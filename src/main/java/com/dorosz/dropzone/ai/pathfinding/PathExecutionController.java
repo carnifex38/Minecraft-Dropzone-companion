@@ -68,13 +68,28 @@ public class PathExecutionController {
     /** How close to the intended landing node counts as "made it" rather than a failed jump. */
     private static final double LANDING_SUCCESS_RADIUS_SQR = 1.2D * 1.2D;
     /**
-     * Roughly how long (in ticks) a normal jump (~0.42 initial vertical velocity, standard
-     * gravity) stays airborne for a same-height landing - used to back-compute the minimum
-     * horizontal speed needed to cover a given gap distance within that window. Deliberately a
-     * bit under the real ~10-11 tick full arc, so the computed minimum comes out slightly high
-     * rather than slightly short - safer to overshoot a landing block than fall into the gap.
+     * Vertical physics constants for a normal (non-flying) mob, pulled directly from decompiled
+     * LivingEntity.java rather than guessed - used to simulate how long a jump stays airborne
+     * for a given net height drop, so a descending jump gets its own accurate airtime instead
+     * of reusing the same-height figure (see assumedAirborneTicks below for why that matters).
+     * GRAVITY matches LivingEntity.DEFAULT_BASE_GRAVITY exactly; VERTICAL_DRAG matches the
+     * 0.98F multiplier LivingEntity.travel() applies to vertical velocity each tick in its
+     * normal (non-water/lava/elytra) ground-or-air branch; JUMP_INITIAL_VERTICAL_VELOCITY
+     * matches this file's own long-standing "~0.42" figure for a standard mob jump.
      */
-    private static final double ASSUMED_AIRBORNE_TICKS = 8.0D;
+    private static final double GRAVITY = 0.08D;
+    private static final double VERTICAL_DRAG = 0.98D;
+    private static final double JUMP_INITIAL_VERTICAL_VELOCITY = 0.42D;
+    /**
+     * Derates the simulated airtime the same way the original hand-tuned ASSUMED_AIRBORNE_TICKS
+     * constant (8.0, replaced by the simulation below) related to the real observed ~10-11 tick
+     * same-height arc: deliberately a bit under the true airtime, so the computed minimum speed
+     * comes out slightly high rather than slightly short - safer to overshoot a landing block
+     * than fall short into the gap. Cross-checked, not just carried over on faith: simulating a
+     * same-height (drop=0) jump below gives ~10 ticks, and 10 * 0.8 = 8.0 reproduces the
+     * original constant exactly, good evidence the simulation model itself is accurate.
+     */
+    private static final double AIRBORNE_TICKS_SAFETY_MARGIN = 0.8D;
     /**
      * How far above the computed minimum required speed the mob's existing momentum is allowed
      * to carry it into a jump before it gets capped back down. Without a ceiling here, the
@@ -344,7 +359,11 @@ public class PathExecutionController {
         double dx = candidateTo.getX() - candidateFrom.getX();
         double dz = candidateTo.getZ() - candidateFrom.getZ();
         double horizontalDistance = Math.sqrt(dx * dx + dz * dz);
-        double requiredSpeed = horizontalDistance / ASSUMED_AIRBORNE_TICKS;
+        // CompanionNodeEvaluator only ever generates same-Y or descending jump candidates
+        // (never ascending), so this is always >= 0 - a genuine height drop, not a rise.
+        int dropHeight = candidateFrom.getY() - candidateTo.getY();
+        double assumedAirborneTicks = simulateAirborneTicks(dropHeight) * AIRBORNE_TICKS_SAFETY_MARGIN;
+        double requiredSpeed = horizontalDistance / assumedAirborneTicks;
         double maxSpeed = requiredSpeed * MAX_SPEED_FACTOR;
         double dirX = dx / horizontalDistance;
         double dirZ = dz / horizontalDistance;
@@ -381,10 +400,12 @@ public class PathExecutionController {
         boolean capped = currentSpeedTowardTarget > maxSpeed;
         if (DebugSettings.isPathDebugEnabled()) {
             Dropzone.LOGGER.info(
-                    "[dropzone] jump triggered: from={} to={} horizontalDistance={} requiredSpeed={} "
-                            + "maxSpeed={} currentSpeedTowardTarget={} launchSpeed={} boosted={} capped={} mobPos={}",
+                    "[dropzone] jump triggered: from={} to={} horizontalDistance={} dropHeight={} "
+                            + "assumedAirborneTicks={} requiredSpeed={} maxSpeed={} currentSpeedTowardTarget={} "
+                            + "launchSpeed={} boosted={} capped={} mobPos={}",
                     candidateFrom, candidateTo,
-                    String.format("%.2f", horizontalDistance), String.format("%.3f", requiredSpeed),
+                    String.format("%.2f", horizontalDistance), dropHeight,
+                    String.format("%.2f", assumedAirborneTicks), String.format("%.3f", requiredSpeed),
                     String.format("%.3f", maxSpeed), String.format("%.3f", currentSpeedTowardTarget),
                     String.format("%.3f", clampedSpeed), boosted, capped,
                     this.mob.position()
@@ -413,6 +434,34 @@ public class PathExecutionController {
         Node from = path.getNode(index - 1);
         Node to = path.getNode(index);
         return Math.max(Math.abs(to.x - from.x), Math.abs(to.z - from.z)) >= 2;
+    }
+
+    /**
+     * Simulates a normal mob jump's vertical arc tick-by-tick (see GRAVITY/VERTICAL_DRAG/
+     * JUMP_INITIAL_VERTICAL_VELOCITY doc comments for where the constants come from) and
+     * returns how many ticks it takes to first reach dropHeight blocks below the takeoff
+     * height. dropHeight=0 (same-height landing) simulates to ~10 ticks, matching this file's
+     * own long-documented "~10-11 tick full arc" - the model reproduces a figure this codebase
+     * already arrived at empirically, not just a theoretical guess. A larger dropHeight
+     * naturally takes more ticks (falling further takes longer), which is exactly why a
+     * descending jump can't reuse the same-height required-speed figure without overshooting -
+     * the same root mechanism as the earlier direction-dependent overshoot bug, just from a
+     * genuine height difference this time instead of leftover approach momentum.
+     */
+    private static int simulateAirborneTicks(int dropHeight) {
+        double y = 0.0;
+        double vy = JUMP_INITIAL_VERTICAL_VELOCITY;
+        int ticks = 0;
+        int maxTicks = 100; // safety cap - should never be reached for any realistic dropHeight
+        while (ticks < maxTicks) {
+            ticks++;
+            vy = (vy - GRAVITY) * VERTICAL_DRAG;
+            y += vy;
+            if (y <= -dropHeight) {
+                return ticks;
+            }
+        }
+        return maxTicks;
     }
 
     /**

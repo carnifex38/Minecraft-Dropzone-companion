@@ -8,8 +8,10 @@ import net.minecraft.world.level.pathfinder.PathType;
 import net.minecraft.world.level.pathfinder.WalkNodeEvaluator;
 
 /**
- * M2: adds straight-line gap-jump candidates on top of vanilla's own walk/diagonal/ascend/fall
- * graph (super.getNeighbors() runs first and is left untouched - we only append).
+ * M2: adds straight-line gap-jump candidates - including ones that also drop down within the
+ * mob's safe-fall envelope, letting a jump double as a shortcut across a gap whose far side is
+ * lower, not just same-height hops - on top of vanilla's own walk/diagonal/ascend/fall graph
+ * (super.getNeighbors() runs first and is left untouched - we only append).
  *
  * Search-time validity here is deliberately a cheap approximation (landing-spot safety via the
  * same PathType/malus system vanilla itself uses, plus a straight-line headroom check) - NOT
@@ -94,7 +96,7 @@ public class CompanionNodeEvaluator extends WalkNodeEvaluator {
                 }
                 int x = node.x + direction[0] * distance;
                 int z = node.z + direction[1] * distance;
-                Node candidate = tryGapJumpCandidate(node, x, node.y, z);
+                Node candidate = tryGapJumpCandidate(node, x, z);
                 if (candidate != null) {
                     neighbors[count++] = candidate;
                 }
@@ -104,15 +106,7 @@ public class CompanionNodeEvaluator extends WalkNodeEvaluator {
     }
 
     @Nullable
-    private Node tryGapJumpCandidate(Node from, int x, int y, int z) {
-        // A jump that recently failed to land near its intended target gets skipped for a
-        // while, forcing the search to look for a different route instead of proposing the
-        // exact same unreliable jump again on the very next recompute (see JumpFailureTracker
-        // and PathExecutionController for where failures get recorded).
-        if (this.failureTracker.isRecentlyFailed(new BlockPos(from.x, from.y, from.z), new BlockPos(x, y, z))) {
-            return null;
-        }
-
+    private Node tryGapJumpCandidate(Node from, int x, int z) {
         // Only worth considering as a jump if there's actually a gap - i.e. at least one
         // intermediate step lacks normal walkable footing. Without this, a straight-line jump
         // costs exactly the same as walking the same distance one step at a time (same total
@@ -120,55 +114,100 @@ public class CompanionNodeEvaluator extends WalkNodeEvaluator {
         // more, see the costMalus comment below for why not), so on ordinary flat terrain A*
         // would arbitrarily pick jumping over walking about half the time. That's exactly what
         // "jumps a lot for no reason on flat ground" turned out to be.
-        if (!hasGap(from.x, from.y, from.z, x, y, z)) {
+        if (!hasGap(from.x, from.y, from.z, x, from.y, z)) {
             return null;
         }
-        if (!isArcRoughlyClear(from.x, from.y, from.z, x, y, z)) {
-            return null;
-        }
-
-        // The landing spot must be genuine solid-ground PathType.WALKABLE at the SAME Y as
-        // takeoff - NOT merely "non-negative malus", which PathType.OPEN also satisfies (its
-        // malus is 0.0, identical to WALKABLE) despite OPEN specifically meaning "no floor
-        // directly here, this position is still open air, you'd keep falling". A previous
-        // version only checked malus >= 0 and could accept a landing that was actually mid-air
-        // with no real ground nearby at the assumed Y, sending the mob off into a long,
-        // sometimes-lethal fall instead of a same-level hop. This check alone can't be the only
-        // safety net though - see the live ground check in PathExecutionController right before
-        // the jump actually commits, which catches this class of problem regardless of source.
-        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos(x, y, z);
-        PathType landingType = getPathTypeStatic(this.currentContext, pos);
-        if (landingType != PathType.WALKABLE) {
+        if (!isArcRoughlyClear(from.x, from.y, from.z, x, from.y, z)) {
             return null;
         }
 
-        double realDistance = Math.sqrt((double) (x - from.x) * (x - from.x) + (double) (z - from.z) * (z - from.z));
-        float malus = this.mob.getPathfindingMalus(landingType) + JUMP_EXTRA_MALUS_PER_BLOCK * (float) realDistance;
-        if (malus < 0.0F) {
-            return null;
+        // Search downward from takeoff height for the first real floor, same-Y first - this is
+        // what makes a jump also work as a shortcut across a gap that drops down on the far
+        // side (a plain gap-jump alone only ever considered a landing at the exact same Y,
+        // missing any edge where the far side is lower even though it's a perfectly safe drop).
+        // Mirrors vanilla's own WalkNodeEvaluator.tryFindFirstGroundNodeBelow: stop scanning at
+        // the FIRST non-open position, whatever it is - if it's real ground, that's the
+        // landing; if it's blocked/hazardous, the whole candidate is invalid (there's solid
+        // matter in the way, not a clean drop, so a deeper Y isn't reachable by falling either).
+        // Bounded by mob.getMaxFallDistance() (CompanionEntity pins this to a real 3-block
+        // safe-fall constant, not vanilla's combat-target-scaled default) so this can never
+        // propose a drop that risks real fall damage - PathExecutionController's fall-distance
+        // reset is a second, independent safety net on top of this, not a substitute for it.
+        BlockPos fromPos = new BlockPos(from.x, from.y, from.z);
+        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+        int maxDrop = this.mob.getMaxFallDistance();
+        for (int dy = 0; dy <= maxDrop; dy++) {
+            int y = from.y - dy;
+            PathType landingType = getPathTypeStatic(this.currentContext, pos.set(x, y, z));
+            if (landingType == PathType.OPEN) {
+                continue; // still nothing but air here - keep scanning down
+            }
+
+            // The landing spot must be genuine solid-ground PathType.WALKABLE - NOT merely
+            // "non-negative malus", which PathType.OPEN also satisfies (its malus is 0.0,
+            // identical to WALKABLE) despite OPEN specifically meaning "no floor directly
+            // here, this position is still open air, you'd keep falling". A previous version
+            // only checked malus >= 0 and could accept a landing that was actually mid-air with
+            // no real ground nearby, sending the mob off into a long, sometimes-lethal fall
+            // instead of a controlled hop. This check alone can't be the only safety net
+            // though - see the live ground check in PathExecutionController right before the
+            // jump actually commits, which catches this class of problem regardless of source.
+            if (landingType != PathType.WALKABLE) {
+                return null; // blocked/hazardous - solid matter in the way, don't scan past it
+            }
+
+            // A jump that recently failed to land near its intended target gets skipped for a
+            // while, forcing the search to look for a different route instead of proposing the
+            // exact same unreliable edge again on the very next recompute (see
+            // JumpFailureTracker and PathExecutionController for where failures get recorded).
+            // This is checked per-exact-landing (not the whole from/x/z family), since a
+            // same-Y hop and a drop-shortcut to the same column are genuinely different edges -
+            // if this SPECIFIC landing failed, that's real ground right here (just confirmed
+            // above), so there's nothing deeper to fall through to instead.
+            BlockPos to = new BlockPos(x, y, z);
+            if (this.failureTracker.isRecentlyFailed(fromPos, to)) {
+                return null;
+            }
+
+            // 3D real distance (including the drop, not just horizontal) so a jump that also
+            // falls further costs proportionately more - same reasoning as the horizontal-only
+            // scaling this replaces, extended to the vertical component a descending shortcut
+            // adds. Keeps the search from dropping further than it needs to when a shallower
+            // landing was also available (it wouldn't be, by construction - this loop always
+            // finds the shallowest one first - but on ties elsewhere in the graph, a shorter
+            // real hop should still look cheaper than a longer one).
+            double dx = x - from.x;
+            double dz = z - from.z;
+            double realDistance = Math.sqrt(dx * dx + dz * dz + (double) dy * dy);
+            float malus = this.mob.getPathfindingMalus(landingType) + JUMP_EXTRA_MALUS_PER_BLOCK * (float) realDistance;
+            if (malus < 0.0F) {
+                return null;
+            }
+
+            // Deliberately a brand-new, private Node - NOT this.getNode(x,y,z) (vanilla's own
+            // shared, position-keyed cache). See the JUMP_EXTRA_MALUS comment above for why:
+            // that cache is read by every edge into this position, including vanilla's own
+            // ordinary walk/diagonal edges through the exact same tile, so writing a
+            // jump-specific cost onto it leaked into completely unrelated normal walking.
+            //
+            // This does mean a tile that's both a legitimate jump landing AND separately
+            // reachable by ordinary walking no longer shares one object between the two routes,
+            // so A* can't directly tie-break "walk there" against "jump there" AT that one
+            // tile. That's fine: this node's own onward neighbors still resolve through the
+            // real shared cache (see WalkNodeEvaluator.getNeighbors, which calls getNode() for
+            // its own candidates), so the search still finds the truly cheapest route to the
+            // actual target - this only costs a small, bounded amount of redundant exploration
+            // at that single tile, not correctness. It also means the `!candidate.closed`
+            // cameFrom-cycle guard from the earlier freeze fix is no longer reachable here at
+            // all: a fresh object every call, never cached or revisited, structurally cannot be
+            // part of a cycle - there's no prior state for a later edge to loop back to.
+            Node candidate = new Node(x, y, z);
+            candidate.type = landingType;
+            candidate.costMalus = malus;
+            return candidate;
         }
 
-        // Deliberately a brand-new, private Node - NOT this.getNode(x,y,z) (vanilla's own
-        // shared, position-keyed cache). See the JUMP_EXTRA_MALUS comment above for why: that
-        // cache is read by every edge into this position, including vanilla's own ordinary
-        // walk/diagonal edges through the exact same tile, so writing a jump-specific cost onto
-        // it leaked into completely unrelated normal walking.
-        //
-        // This does mean a tile that's both a legitimate jump landing AND separately reachable
-        // by ordinary walking no longer shares one object between the two routes, so A* can't
-        // directly tie-break "walk there" against "jump there" AT that one tile. That's fine:
-        // this node's own onward neighbors still resolve through the real shared cache (see
-        // WalkNodeEvaluator.getNeighbors, which calls getNode() for its own candidates), so the
-        // search still finds the truly cheapest route to the actual target - this only costs a
-        // small, bounded amount of redundant exploration at that single tile, not correctness.
-        // It also means the `!candidate.closed` cameFrom-cycle guard from the earlier freeze fix
-        // is no longer reachable here at all: a fresh object every call, never cached or
-        // revisited, structurally cannot be part of a cycle - there's no prior state for a later
-        // edge to loop back to.
-        Node candidate = new Node(x, y, z);
-        candidate.type = landingType;
-        candidate.costMalus = malus;
-        return candidate;
+        return null; // no real floor found within the safe-fall envelope
     }
 
     /**

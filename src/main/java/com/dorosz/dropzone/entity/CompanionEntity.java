@@ -43,6 +43,22 @@ import net.minecraft.world.level.Level;
  */
 public class CompanionEntity extends TamableAnimal {
 
+    /**
+     * Max blocks the companion will voluntarily drop while pathfinding (used by
+     * CompanionNodeEvaluator's descending-jump/shortcut candidates and by the
+     * getMaxFallDistance() override below) - real fall damage in vanilla only starts past 3
+     * blocks, so this is "however far it can drop and land clean," not a tuned guess.
+     *
+     * Explicitly owned here rather than relying on the inherited Mob.getMaxFallDistance()
+     * default (which happens to also be 3 right now, but only while the mob has no combat
+     * target - Mob computes a health/difficulty-scaled value once a target is set, meant for
+     * "how reckless is this mob willing to be mid-fight"). Pathfinding shortcuts should stay
+     * conservative regardless of combat state, so this is pinned to a real constant instead of
+     * inheriting behavior that's coincidentally right today but would silently drift once M3/M4
+     * combat gives the companion a target.
+     */
+    public static final int SAFE_FALL_HEIGHT = 3;
+
     private static final EntityDataAccessor<Integer> DATA_MODE =
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.INT);
 
@@ -86,6 +102,11 @@ public class CompanionEntity extends TamableAnimal {
     @Override
     protected PathNavigation createNavigation(Level level) {
         return new CompanionPathNavigation(this, level);
+    }
+
+    @Override
+    public int getMaxFallDistance() {
+        return SAFE_FALL_HEIGHT;
     }
 
     @Override
