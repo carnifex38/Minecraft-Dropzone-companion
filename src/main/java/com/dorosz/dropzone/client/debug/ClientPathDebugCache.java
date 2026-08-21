@@ -1,0 +1,37 @@
+package com.dorosz.dropzone.client.debug;
+
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
+import com.dorosz.dropzone.network.CompanionPathDebugPayload;
+
+import net.minecraft.Util;
+import net.minecraft.world.level.pathfinder.Path;
+
+/**
+ * Client-side store of the most recent path each companion (by entity id) reported, for
+ * PathDebugRenderer to draw. Entries expire the same way vanilla's own (unused) internal
+ * PathfindingRenderer does - a short timeout so a companion that stops pathing doesn't leave a
+ * stale line on screen forever.
+ */
+public final class ClientPathDebugCache {
+    private ClientPathDebugCache() {}
+
+    private static final long TIMEOUT_MS = 5000L;
+
+    private record Entry(Path path, float maxNodeDistance, long receivedAtMs) {}
+
+    private static final Map<Integer, Entry> PATHS = new ConcurrentHashMap<>();
+
+    public static void handle(CompanionPathDebugPayload payload) {
+        PATHS.put(payload.entityId(), new Entry(payload.toPath(), payload.maxNodeDistance(), Util.getMillis()));
+    }
+
+    public static void forEachActive(java.util.function.BiConsumer<Path, Float> consumer) {
+        long now = Util.getMillis();
+        PATHS.entrySet().removeIf(e -> now - e.getValue().receivedAtMs() > TIMEOUT_MS);
+        for (Entry entry : PATHS.values()) {
+            consumer.accept(entry.path(), entry.maxNodeDistance());
+        }
+    }
+}
