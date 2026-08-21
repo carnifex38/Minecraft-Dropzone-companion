@@ -2,7 +2,7 @@ package com.dorosz.dropzone.entity;
 
 /**
  * The companion's current high-level behavior. Selected via the interaction dialogue
- * (see client.gui.CompanionModeScreen) - deliberately just an enum + a switch in
+ * (see client.gui.CompanionScreen) - deliberately just an enum + a switch in
  * CompanionEntity.applyMode() so it's trivial to relocate the *selection UI* later (a proper
  * conversation system, a radial menu, whatever) without touching how modes are stored, synced,
  * or how goals read them.

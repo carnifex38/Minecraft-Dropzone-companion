@@ -26,6 +26,11 @@ public class DropzoneCommands {
                                         .requires(source -> source.hasPermission(2))
                                         .executes(DropzoneCommands::toggleDebugPath)
                         )
+                        .then(
+                                Commands.literal("debugcombat")
+                                        .requires(source -> source.hasPermission(2))
+                                        .executes(DropzoneCommands::toggleDebugCombat)
+                        )
         );
     }
 
@@ -33,6 +38,15 @@ public class DropzoneCommands {
         boolean enabled = DebugSettings.togglePathDebug();
         context.getSource().sendSuccess(
                 () -> Component.literal("Dropzone path debug rendering: " + (enabled ? "ON" : "OFF")),
+                true
+        );
+        return 1;
+    }
+
+    private static int toggleDebugCombat(com.mojang.brigadier.context.CommandContext<CommandSourceStack> context) {
+        boolean enabled = DebugSettings.toggleCombatDebug();
+        context.getSource().sendSuccess(
+                () -> Component.literal("Dropzone combat debug logging: " + (enabled ? "ON" : "OFF")),
                 true
         );
         return 1;

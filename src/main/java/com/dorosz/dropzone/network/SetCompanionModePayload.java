@@ -9,7 +9,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 
 /**
- * Sent client -> server when the player picks an option in CompanionModeScreen. Server
+ * Sent client -> server when the player picks an option in CompanionScreen. Server
  * validates the sender actually owns the target entity before applying anything - see
  * Dropzone.registerPayloads().
  */

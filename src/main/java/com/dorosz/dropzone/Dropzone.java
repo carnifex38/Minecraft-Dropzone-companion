@@ -6,6 +6,7 @@ import com.mojang.logging.LogUtils;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.ModEntityAttributes;
 import com.dorosz.dropzone.entity.ModEntityTypes;
+import com.dorosz.dropzone.network.SetCombatStancePayload;
 import com.dorosz.dropzone.network.SetCompanionModePayload;
 
 import net.minecraft.server.level.ServerPlayer;
@@ -45,6 +46,17 @@ public class Dropzone {
                             && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
                             && companion.isOwnedBy(serverPlayer)) {
                         companion.setMode(payload.mode());
+                    }
+                }
+        );
+        event.registrar("1").playToServer(
+                SetCombatStancePayload.TYPE,
+                SetCombatStancePayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
+                            && companion.isOwnedBy(serverPlayer)) {
+                        companion.setStance(payload.stance());
                     }
                 }
         );
