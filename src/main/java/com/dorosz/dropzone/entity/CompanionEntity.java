@@ -20,6 +20,7 @@ import com.dorosz.dropzone.ai.pathfinding.CompanionPathNavigation;
 import com.dorosz.dropzone.client.gui.CompanionScreen;
 import com.dorosz.dropzone.inventory.CompanionMenu;
 
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
@@ -27,12 +28,14 @@ import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.util.Mth;
 import net.minecraft.world.ContainerHelper;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.MenuProvider;
 import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.AgeableMob;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -45,6 +48,7 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
 import net.minecraft.world.entity.ai.goal.SitWhenOrderedToGoal;
 import net.minecraft.world.entity.ai.navigation.PathNavigation;
+import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.monster.RangedAttackMob;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -58,7 +62,9 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.ShieldItem;
 import net.minecraft.world.item.SwordItem;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.level.Level;
+import net.neoforged.neoforge.common.ItemAbilities;
 
 /**
  * M1 + behavior-mode pass: uses CompanionPathNavigation (still behaviorally vanilla-equivalent
@@ -131,7 +137,23 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
                 // Vanilla's own teleport-to-owner safety net (inherited via FollowOwnerGoal)
                 // separately kicks in at just 12 blocks regardless of this value, so this mainly
                 // matters for "can the search itself even see that far", not the teleport rescue.
-                .add(Attributes.FOLLOW_RANGE, 64.0D);
+                .add(Attributes.FOLLOW_RANGE, 64.0D)
+                // The three attributes sweep-attack support needs, none of which
+                // LivingEntity.createLivingAttributes() registers by default - confirmed by
+                // reading Player.createAttributes() directly, all three are only ever added
+                // there, not generically for every LivingEntity. Registered with vanilla's own
+                // real base defaults (unmodified) rather than tuned values: ATTACK_SPEED=4.0
+                // means an equipped sword's own real attribute modifier (~-2.4, applied
+                // automatically via the same generic equip-attribute-sync mechanism confirmed
+                // for armor - see the earlier armor-parity investigation) brings this down to a
+                // real ~1.6, exactly like a player wielding the same sword; SWEEPING_DAMAGE_RATIO=0.0
+                // (its own real default) means secondary sweep-hit damage stays vanilla's own
+                // flat baseline unless a Sweeping Edge-enchanted weapon boosts the ratio, via
+                // that same equip-sync mechanism; ENTITY_INTERACTION_RANGE=3.0 (its own real
+                // default too) bounds how far a sweep can reach a secondary target.
+                .add(Attributes.ATTACK_SPEED)
+                .add(Attributes.SWEEPING_DAMAGE_RATIO)
+                .add(Attributes.ENTITY_INTERACTION_RANGE);
     }
 
     @Override
@@ -237,6 +259,14 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         // swing pose never progresses because attackAnim itself never moves off 0. Mirrors
         // Monster.aiStep()'s exact fix - same call, same position, before super.aiStep().
         this.updateSwingTime();
+        // Same story as updateSwingTime() above, one field over: `attackStrengthTicker` is
+        // declared on LivingEntity itself (protected, inheritable), but only Player's own code
+        // ever increments or resets it (verified by reading LivingEntity.java AND Player.java
+        // directly - Mob/MeleeAttackGoal reference it nowhere at all). Needed for
+        // doHurtTarget()'s own sweep-eligibility check below, which mirrors Player.attack()'s
+        // real "attack recharge >= 90%" gate - without this increment the ticker would just sit
+        // at its initial 0 forever and sweep could never become eligible.
+        this.attackStrengthTicker++;
         super.aiStep();
     }
 
@@ -315,14 +345,162 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
     @Override
     public boolean doHurtTarget(Entity target) {
-        boolean landed = super.doHurtTarget(target);
+        // Full reimplementation of Mob.doHurtTarget() (verified against real source, not
+        // guessed) rather than calling super and adjusting after the fact - the crit multiplier
+        // has to be applied to `damage` BEFORE target.hurt(...) is ever called, and that call
+        // happens deep inside Mob's own version with no seam to inject into from outside. This
+        // mirrors the real body exactly (damage attribute -> enchantment modification ->
+        // target.hurt -> knockback/post-attack-effects/sound on a landed hit) with the crit
+        // condition/multiplier/feedback folded in at the same points Player.attack() itself
+        // folds its own crit handling in.
+        float damage = (float) this.getAttributeValue(Attributes.ATTACK_DAMAGE);
+        DamageSource damageSource = this.damageSources().mobAttack(this);
+        if (this.level() instanceof ServerLevel serverLevel) {
+            damage = EnchantmentHelper.modifyDamage(serverLevel, this.getWeaponItem(), target, damageSource, damage);
+        }
+
+        // Real vanilla PLAYER critical-hit condition (Player.attack()'s own flag1, verified
+        // against source) - mobs have no crit concept at all natively (Mob.doHurtTarget just
+        // deals flat attribute damage, confirmed by reading it directly), so this is genuinely
+        // new behavior, not something already lurking in the inherited method. Deliberately
+        // omits the ONE player-only piece of that condition - attackStrengthScale() > 0.9F, a
+        // charge-up mechanic tied to the player's own attack-cooldown UI that a Mob's melee
+        // attack doesn't use or scale by at all, so every companion swing already counts as
+        // "fully wound up." Everything else carries over exactly: falling (not on ground, not
+        // climbing, not in water, no blindness, not a passenger), not sprinting, target must be
+        // a LivingEntity. The companion's own real parkour pathfinding already puts it airborne
+        // mid-jump routinely, so this genuinely triggers during real gameplay the same way a
+        // player's own jump-attack crit does - "if given the time or breathing room," matching
+        // Peter's own framing, not guaranteed on every single hit.
+        boolean isCrit = this.fallDistance > 0.0F
+                && !this.onGround()
+                && !this.onClimbable()
+                && !this.isInWater()
+                && !this.hasEffect(MobEffects.BLINDNESS)
+                && !this.isPassenger()
+                && !this.isSprinting()
+                && target instanceof LivingEntity;
+        if (isCrit) {
+            damage *= 1.5F; // the real vanilla crit multiplier
+        }
+
+        // Real vanilla sweep-attack eligibility (Player.attack()'s own flag2 condition,
+        // verified against source), adapted for a Mob attacker rather than assumed to translate
+        // 1:1: attackStrengthScale > 0.9F needs its own tracking here (see the aiStep()/
+        // attackStrengthTicker doc comments - nothing in the Mob hierarchy increments or resets
+        // that field on its own), roughly-stationary (walkDist delta under movement speed,
+        // exactly like the real player check - both fields/methods are genuinely generic on
+        // Entity/LivingEntity, not player-only), grounded, not already a crit (crit requires
+        // airborne, sweep requires grounded, so these are mutually exclusive by construction
+        // anyway - kept explicit to mirror vanilla's own structure), and the held weapon
+        // actually supports the SWORD_SWEEP item ability - the same real NeoForge check vanilla
+        // itself uses (not a hardcoded SwordItem check), so a modded sword that registers this
+        // ability sweeps too, matching Peter's own explicit ask ("any weapon from a mod that
+        // has this requirement").
+        float attackStrengthScale = Mth.clamp((float) this.attackStrengthTicker / this.getCompanionAttackStrengthDelay(), 0.0F, 1.0F);
+        double walkDistDelta = this.walkDist - this.walkDistO;
+        boolean canSweep = attackStrengthScale > 0.9F
+                && !isCrit
+                && this.onGround()
+                && walkDistDelta < (double) this.getSpeed()
+                && this.getWeaponItem().canPerformAction(ItemAbilities.SWORD_SWEEP);
+
+        boolean landed = target.hurt(damageSource, damage);
+        if (landed) {
+            float knockback = this.getKnockback(target, damageSource);
+            if (knockback > 0.0F && target instanceof LivingEntity livingTarget) {
+                livingTarget.knockback(
+                        knockback * 0.5F,
+                        Mth.sin(this.getYRot() * (float) (Math.PI / 180.0)),
+                        -Mth.cos(this.getYRot() * (float) (Math.PI / 180.0))
+                );
+                this.setDeltaMovement(this.getDeltaMovement().multiply(0.6, 1.0, 0.6));
+            }
+            if (this.level() instanceof ServerLevel serverLevel) {
+                EnchantmentHelper.doPostAttackEffects(serverLevel, target, damageSource);
+            }
+            this.setLastHurtMob(target);
+            this.playAttackSound();
+
+            if (isCrit && this.level() instanceof ServerLevel serverLevel) {
+                // Real vanilla crit feedback: the same sound Player.attack() plays on its own
+                // flag1 branch, and a burst of the same ParticleTypes.CRIT particles at the
+                // target. The real player-side visual (LocalPlayer.crit() -> particleEngine.
+                // createTrackingEmitter(...), verified by reading LocalPlayer.java directly) is
+                // a client-only, local-player-only API that can't be called for an arbitrary
+                // server-side Mob - ServerLevel.sendParticles(...) is the real general
+                // server->all-nearby-clients equivalent (the same method Player.sweepAttack()
+                // itself already uses for ITS OWN particle burst), just aimed at the target's
+                // position instead of tracking it continuously.
+                this.playSound(SoundEvents.PLAYER_ATTACK_CRIT, 1.0F, 1.0F);
+                serverLevel.sendParticles(
+                        ParticleTypes.CRIT, target.getX(), target.getY(0.5), target.getZ(),
+                        10, 0.3, 0.3, 0.3, 0.0
+                );
+            }
+
+            if (canSweep && this.level() instanceof ServerLevel serverLevel) {
+                this.performSweepAttack(serverLevel, target, damage, damageSource);
+            }
+        }
+
+        this.attackStrengthTicker = 0; // real vanilla resets this after every attack, hit or miss
         if (DebugSettings.isCombatDebugEnabled()) {
             Dropzone.LOGGER.info(
-                    "[dropzone] combat attack: target={} landed={} attackDamage={}",
-                    target, landed, this.getAttributeValue(Attributes.ATTACK_DAMAGE)
+                    "[dropzone] combat attack: target={} landed={} damage={} crit={} sweep={}",
+                    target, landed, damage, isCrit, canSweep
             );
         }
         return landed;
+    }
+
+    /** Mirrors Player.getCurrentItemAttackStrengthDelay() (real formula, verified against
+     *  source) - full recharge in ticks for the entity's own current ATTACK_SPEED attribute
+     *  (which, per createAttributes()'s own doc comment, reflects whatever weapon is actually
+     *  equipped via the generic equip-attribute-sync mechanism, same as a player's would). */
+    private float getCompanionAttackStrengthDelay() {
+        return (float) (1.0D / this.getAttributeValue(Attributes.ATTACK_SPEED) * 20.0D);
+    }
+
+    /**
+     * The actual sweep - hits every other LivingEntity in a box around the PRIMARY target (real
+     * vanilla default sweep hit-box geometry, target.getBoundingBox().inflate(1.0, 0.25, 1.0) -
+     * confirmed from IItemExtension.getSweepHitBox()'s own real default body; not called
+     * directly since that method is hard-typed to take a Player as the attacker, not a generic
+     * LivingEntity, so it can't be invoked for a Mob at all - this replicates the same real
+     * default geometry directly instead of going through that player-only indirection),
+     * excluding self, the primary target (already hit above), allies, and marker armor stands -
+     * same exclusions Player.attack()'s own sweep loop uses. Secondary-hit damage uses
+     * EnchantmentHelper.modifyDamage() (the Mob-appropriate generic enchantment path, matching
+     * how the primary hit's own damage was computed above) rather than Player-only
+     * getEnchantedDamage() (confirmed to be an empty no-op on the base LivingEntity class -
+     * only Player overrides it with real logic).
+     */
+    private void performSweepAttack(ServerLevel serverLevel, Entity primaryTarget, float damage, DamageSource damageSource) {
+        float sweepDamageBase = 1.0F + (float) this.getAttributeValue(Attributes.SWEEPING_DAMAGE_RATIO) * damage;
+        double reachSqr = Mth.square(this.getAttributeValue(Attributes.ENTITY_INTERACTION_RANGE));
+        for (LivingEntity nearby : this.level().getEntitiesOfClass(LivingEntity.class, primaryTarget.getBoundingBox().inflate(1.0D, 0.25D, 1.0D))) {
+            if (nearby == this || nearby == primaryTarget || this.isAlliedTo(nearby)
+                    || (nearby instanceof ArmorStand armorStand && armorStand.isMarker())
+                    || this.distanceToSqr(nearby) >= reachSqr) {
+                continue;
+            }
+            float secondaryDamage = EnchantmentHelper.modifyDamage(serverLevel, this.getWeaponItem(), nearby, damageSource, sweepDamageBase);
+            nearby.knockback(
+                    0.4F,
+                    Mth.sin(this.getYRot() * (float) (Math.PI / 180.0)),
+                    -Mth.cos(this.getYRot() * (float) (Math.PI / 180.0))
+            );
+            nearby.hurt(damageSource, secondaryDamage);
+            EnchantmentHelper.doPostAttackEffects(serverLevel, nearby, damageSource);
+        }
+
+        this.playSound(SoundEvents.PLAYER_ATTACK_SWEEP, 1.0F, 1.0F);
+        // Real vanilla sweep-particle call (Player.sweepAttack()'s own body, verified against
+        // source), just aimed from this entity's own position/facing instead of the player's.
+        double facingX = -Mth.sin(this.getYRot() * (float) (Math.PI / 180.0));
+        double facingZ = Mth.cos(this.getYRot() * (float) (Math.PI / 180.0));
+        serverLevel.sendParticles(ParticleTypes.SWEEP_ATTACK, this.getX() + facingX, this.getY(0.5), this.getZ() + facingZ, 0, facingX, 0.0, facingZ, 0.0);
     }
 
     /**
