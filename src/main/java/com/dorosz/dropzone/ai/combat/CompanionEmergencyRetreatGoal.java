@@ -6,7 +6,10 @@ import com.dorosz.dropzone.DebugSettings;
 import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.entity.CompanionEntity;
 
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.goal.Goal;
+import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.phys.Vec3;
 
 /**
@@ -131,6 +134,11 @@ public class CompanionEmergencyRetreatGoal extends Goal {
     private static final double STUCK_MIN_PROGRESS_SQR = 0.25D;
     private long lastStuckCheckTick;
     private Vec3 lastStuckCheckPos;
+    /** Matches CompanionActiveDefenseGoal.SCAN_RADIUS's own reasoning exactly - every candidate
+     *  tickLastStandDefense() considers must already be within real melee attack range to matter
+     *  at all, so a small scan box keeps this cheap enough to run unthrottled, every tick, for
+     *  the entire time the companion is genuinely trapped. */
+    private static final double LAST_STAND_SCAN_RADIUS = 6.0D;
 
     public CompanionEmergencyRetreatGoal(CompanionEntity companion) {
         this.companion = companion;
@@ -195,7 +203,7 @@ public class CompanionEmergencyRetreatGoal extends Goal {
             // case) - not a transient failure worth retrying, just give up and heal wherever we
             // are. threatSensor's own findEscapeDestination() debug log already covers WHY (threat
             // count/split, centroid, attempts tried) - no need to duplicate that here.
-            this.fleeAbandoned = true;
+            this.markTrapped();
             if (DebugSettings.isCombatDebugEnabled()) {
                 Dropzone.LOGGER.info("[dropzone] emergencyRetreat attemptFlee: fleeTarget=null - no viable escape, healing in place");
             }
@@ -230,13 +238,19 @@ public class CompanionEmergencyRetreatGoal extends Goal {
                 // Exhausted the retry window - fall through to healing in place rather than doing
                 // nothing at all indefinitely, matching the same fallback as the no-destination
                 // case above.
-                this.fleeAbandoned = true;
+                this.markTrapped();
             }
         }
     }
 
     @Override
     public void tick() {
+        // Runs every tick for as long as fleeAbandoned is true, regardless of which branch below
+        // is currently executing - see the method's own doc comment for why this needs to be
+        // checked first, unconditionally, rather than folded into either branch.
+        if (this.fleeAbandoned) {
+            this.tickLastStandDefense();
+        }
         if (!this.healStarted) {
             if (!this.fleeMoveSucceeded && !this.fleeAbandoned) {
                 // Retry every tick until a real move actually starts (or gets abandoned), rather
@@ -258,7 +272,7 @@ public class CompanionEmergencyRetreatGoal extends Goal {
                 if (time - this.lastStuckCheckTick >= STUCK_CHECK_INTERVAL_TICKS) {
                     Vec3 currentPos = this.companion.position();
                     if (currentPos.distanceToSqr(this.lastStuckCheckPos) < STUCK_MIN_PROGRESS_SQR) {
-                        this.fleeAbandoned = true;
+                        this.markTrapped();
                         if (DebugSettings.isCombatDebugEnabled()) {
                             Dropzone.LOGGER.info(
                                     "[dropzone] emergencyRetreat: stuck mid-flee (moved less than {} blocks in {} ticks) - abandoning, healing in place",
@@ -324,9 +338,87 @@ public class CompanionEmergencyRetreatGoal extends Goal {
         // lower-priority-number goal like Sit(1) forcing it off mid-flee), tick() never gets that
         // chance. A no-op if already false.
         this.companion.setSprinting(false);
+        // Safety net for markTrapped()'s own isAggressive() flag, covering every exit path -
+        // including an interruption mid-Last-Stand, not just a normal completion. A no-op if
+        // markTrapped() was never called this activation.
+        this.companion.setAggressive(false);
     }
 
     private int countNearbyHostiles() {
         return this.threatSensor.scanThreats(THREAT_SCAN_RADIUS).size();
+    }
+
+    /** Marks this activation as genuinely trapped - sets fleeAbandoned (already-established
+     *  meaning: give up on fleeing, heal wherever we are) AND companion.setAggressive(true)
+     *  together, replacing the three separate fleeAbandoned assignments that used to exist
+     *  independently in this file. The real vanilla Mob flag reuse here is deliberate, not
+     *  incidental: CompanionKitingGoal already sets this exact same flag true/false across its
+     *  own active lifetime specifically so CompanionActiveDefenseGoal skips itself while Kiting
+     *  is handling combat - reusing it here makes that same guard automatically cover
+     *  tickLastStandDefense() too, with zero changes needed to CompanionActiveDefenseGoal itself.
+     *  Safe to reuse: CompanionKitingGoal and this goal can never be active at the same time
+     *  (both claim Flag.MOVE, different priority numbers - GoalSelector's own flag mechanic makes
+     *  them mutually exclusive by construction), so there's no risk of the two fighting over the
+     *  same flag. */
+    private void markTrapped() {
+        this.fleeAbandoned = true;
+        this.companion.setAggressive(true);
+    }
+
+    /** The real Trapped/Last-Stand fix (sub-milestone 4/5) - Peter's own ask, and a real gap
+     *  traced through this goal's own flag mechanics, not guessed: CompanionEmergencyRetreatGoal
+     *  holds Flag.MOVE for its entire lifetime, so CompanionMeleeAttackGoal (needs MOVE+LOOK)
+     *  cannot run at all while trapped and healing in place - and CompanionActiveDefenseGoal
+     *  (which CAN still run, claiming no flags) deliberately excludes companion.getTarget() from
+     *  its own candidate search, specifically to avoid double-attacking whatever
+     *  CompanionMeleeAttackGoal is already handling. In this trapped state, though,
+     *  CompanionMeleeAttackGoal isn't running - so before this fix, NOTHING ever swung at the
+     *  companion's own primary target while stuck healing in place, even if it was standing right
+     *  next to it. Today's "Last Stand" was really "heal and hope."
+     *
+     *  Scans LAST_STAND_SCAN_RADIUS for hostiles that are chasing the companion
+     *  (hostile.getTarget() == companion, the same real vanilla alert-propagation signal used
+     *  throughout this feature), have line of sight, and are already within real melee attack
+     *  range - deliberately NOT excluding the primary target this time, the entire point of this
+     *  method existing. Among matches, picks the LOWEST current health (tie-broken by nearest
+     *  distance) rather than nearest-distance-first the way CompanionActiveDefenseGoal does - a
+     *  genuine "focus the weakest, kill it fastest" tactic to reduce the number of simultaneously
+     *  active attackers as quickly as possible. Swings via the same real
+     *  swing()+doHurtTarget()+isAttackReady() pattern already proven in
+     *  CompanionKitingGoal/CompanionActiveDefenseGoal.
+     *
+     *  No double-attack risk against CompanionActiveDefenseGoal - see markTrapped()'s own doc
+     *  comment for how companion.isAggressive() already guards against that for free. */
+    private void tickLastStandDefense() {
+        if (!this.companion.isAttackReady()) {
+            return;
+        }
+        LivingEntity primary = this.companion.getTarget();
+        Monster weakest = null;
+        double weakestHealth = Double.MAX_VALUE;
+        double weakestDistanceSqr = Double.MAX_VALUE;
+        for (CompanionThreatSensor.ThreatReading reading : this.threatSensor.scanThreats(LAST_STAND_SCAN_RADIUS)) {
+            Monster hostile = reading.hostile();
+            if (hostile.getTarget() != this.companion || !reading.hasLineOfSight() || !this.companion.isWithinMeleeAttackRange(hostile)) {
+                continue;
+            }
+            double health = hostile.getHealth();
+            if (health < weakestHealth || (health == weakestHealth && reading.distanceSqr() < weakestDistanceSqr)) {
+                weakest = hostile;
+                weakestHealth = health;
+                weakestDistanceSqr = reading.distanceSqr();
+            }
+        }
+        if (weakest == null) {
+            return;
+        }
+        this.companion.swing(InteractionHand.MAIN_HAND);
+        this.companion.doHurtTarget(weakest);
+        if (DebugSettings.isCombatDebugEnabled()) {
+            Dropzone.LOGGER.info(
+                    "[dropzone] lastStand attack: target={} health={} primary={}",
+                    weakest, weakestHealth, primary
+            );
+        }
     }
 }
