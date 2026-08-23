@@ -93,7 +93,19 @@ public final class BlockAssignmentListener {
 
         String confirmationMessage;
         if (assignment.type() == AssignmentType.HOME) {
-            companion.setHomePos(pos, level.dimension());
+            // Real bug Peter reported: storing the CLICKED block's own position made the
+            // companion teleport in standing INSIDE that block (its feet land at the clicked
+            // block's own base, which is solid ground, not the open space above it) - the same
+            // real vanilla idiom block-placement code uses fixes this: offset one block in the
+            // direction of whichever face was actually clicked (event.getHitVec().getDirection()),
+            // via the standard BlockPos.relative(Direction) step. Clicking the TOP of a floor
+            // block (the overwhelmingly common case for "pick a spot to stand") correctly resolves
+            // to the open air space directly above it; this also generalizes to a side/bottom
+            // face if one of those is ever clicked instead. Deliberately NOT applied to CHEST
+            // below - that one needs the container BLOCK's own position, not the space beside it,
+            // to actually open/deposit into later.
+            BlockPos standingPos = pos.relative(event.getHitVec().getDirection());
+            companion.setHomePos(standingPos, level.dimension());
             confirmationMessage = "Home set successfully!";
         } else {
             companion.setHomeChestPos(pos);

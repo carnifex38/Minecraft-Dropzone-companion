@@ -9,6 +9,7 @@ import com.dorosz.dropzone.entity.ModEntityTypes;
 import com.dorosz.dropzone.homebase.PendingAssignmentState;
 import com.dorosz.dropzone.inventory.ModMenuTypes;
 import com.dorosz.dropzone.network.OpenCompanionInventoryPayload;
+import com.dorosz.dropzone.network.RequestDismissalPayload;
 import com.dorosz.dropzone.network.SetCombatProfilePayload;
 import com.dorosz.dropzone.network.SetCombatStancePayload;
 import com.dorosz.dropzone.network.SetCompanionModePayload;
@@ -155,6 +156,19 @@ public class Dropzone {
                             && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
                             && companion.isOwnedBy(serverPlayer)) {
                         companion.setDutyEnabled(payload.duty(), payload.enabled());
+                    }
+                }
+        );
+        // M2 (Smart Dismissal) - doesn't mutate the companion beyond arming the request flag;
+        // CompanionDismissalGoal picks it up on its own next canUse() evaluation.
+        event.registrar("1").playToServer(
+                RequestDismissalPayload.TYPE,
+                RequestDismissalPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
+                            && companion.isOwnedBy(serverPlayer)) {
+                        companion.requestDismissal();
                     }
                 }
         );

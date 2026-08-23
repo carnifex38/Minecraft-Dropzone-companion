@@ -10,6 +10,7 @@ import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.CompanionMode;
 import com.dorosz.dropzone.entity.HomeDuty;
 import com.dorosz.dropzone.network.OpenCompanionInventoryPayload;
+import com.dorosz.dropzone.network.RequestDismissalPayload;
 import com.dorosz.dropzone.network.SetCombatProfilePayload;
 import com.dorosz.dropzone.network.SetCombatStancePayload;
 import com.dorosz.dropzone.network.SetCompanionModePayload;
@@ -276,13 +277,15 @@ public class CompanionScreen extends Screen {
             this.addRenderableWidget(button);
         }
 
-        // Real behavior lands in M2 (Smart Dismissal) - shown now, disabled, so the tab already
-        // reads as the complete intended layout, same "Coming soon" honesty already established
-        // by this screen's own CHAT tab placeholder.
-        Button returnHomeButton = Button.builder(Component.literal("Return to Home (coming soon)"), b -> {})
+        // M2 (Smart Dismissal) - real now. Disabled without a home set (same "don't ship a dead
+        // click" reasoning already applied elsewhere in this tab) rather than a "coming soon"
+        // placeholder - CompanionDismissalGoal's own server-side canUse() gates on this exact
+        // same condition too, this is just the client-side reflection of it.
+        boolean hasHome = this.companion.getHomePos().isPresent();
+        Button returnHomeButton = Button.builder(Component.literal("Return to Home"), b -> this.returnHome())
                 .bounds(rightX, dismissStartY, BUTTON_WIDTH, BUTTON_HEIGHT)
                 .build();
-        returnHomeButton.active = false;
+        returnHomeButton.active = hasHome;
         this.addRenderableWidget(returnHomeButton);
     }
 
@@ -369,6 +372,14 @@ public class CompanionScreen extends Screen {
         this.rebuild();
     }
 
+    /** M2 (Smart Dismissal) - a one-shot command, not an ongoing setting, so this mirrors
+     *  assignChest()/setHome()'s own "send + close" shape rather than Mode/Stance/Profile's
+     *  "send + rebuild in place." */
+    private void returnHome() {
+        PacketDistributor.sendToServer(new RequestDismissalPayload(this.companion.getId()));
+        this.onClose();
+    }
+
     @Override
     public void render(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
         super.render(guiGraphics, mouseX, mouseY, partialTick);
@@ -380,7 +391,16 @@ public class CompanionScreen extends Screen {
             int modeStartY = CONTENT_TOP + HEADER_HEIGHT;
             int stanceStartY = nextGroupStartY(modeStartY, MODE_OPTIONS.size());
             int profileStartY = modeStartY;
-            guiGraphics.drawCenteredString(this.font, Component.literal("Mode"), leftCenterX, modeStartY - HEADER_HEIGHT, 0xFFFFFF);
+            // MODE_OPTIONS only lists FOLLOW/STAY/WANDER (HOME isn't player-selectable yet - see
+            // CompanionMode's own doc comment), so a companion currently stationed at home would
+            // otherwise show all three buttons unhighlighted with no indication why - the same
+            // honest-UI gap the hidden stationedAtHome flag caused before HOME became a real
+            // mode. Label the header itself instead of adding a 4th button for a mode nothing
+            // lets a player pick directly yet.
+            Component modeHeader = this.companion.getMode() == CompanionMode.HOME
+                    ? Component.literal("Mode (Home - stationed at base)")
+                    : Component.literal("Mode");
+            guiGraphics.drawCenteredString(this.font, modeHeader, leftCenterX, modeStartY - HEADER_HEIGHT, 0xFFFFFF);
             guiGraphics.drawCenteredString(this.font, Component.literal("Stance"), leftCenterX, stanceStartY - HEADER_HEIGHT, 0xFFFFFF);
             guiGraphics.drawCenteredString(this.font, Component.literal("Profile"), rightCenterX, profileStartY - HEADER_HEIGHT, 0xFFFFFF);
         } else if (this.activeTab == Tab.HOME_BASE) {

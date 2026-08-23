@@ -7,7 +7,10 @@ import javax.annotation.Nullable;
 
 import com.dorosz.dropzone.DebugSettings;
 import com.dorosz.dropzone.Dropzone;
+import com.dorosz.dropzone.ai.CompanionBedSleepGoal;
+import com.dorosz.dropzone.ai.CompanionDismissalGoal;
 import com.dorosz.dropzone.ai.CompanionFollowGoal;
+import com.dorosz.dropzone.ai.CompanionHomeWanderGoal;
 import com.dorosz.dropzone.ai.CompanionWanderGoal;
 import com.dorosz.dropzone.ai.combat.CompanionActiveDefenseGoal;
 import com.dorosz.dropzone.ai.combat.CompanionAssistOwnerGoal;
@@ -84,9 +87,9 @@ import net.neoforged.neoforge.common.ItemAbilities;
 
 /**
  * M1 + behavior-mode pass: uses CompanionPathNavigation (still behaviorally vanilla-equivalent
- * - see that class), and a CompanionMode (FOLLOW/STAY/WANDER, see that enum) selected via a
+ * - see that class), and a CompanionMode (FOLLOW/STAY/WANDER/HOME, see that enum) selected via a
  * right-click "dialogue" (CompanionScreen) rather than a bare sit toggle. isOrderedToSit()
- * is still what actually drives vanilla's SitWhenOrderedToGoal under the hood - applyMode()
+ * is still what actually drives vanilla's SitWhenOrderedToGoal under the hood - setMode()
  * just keeps it in sync with the chosen mode so we get that goal for free.
  *
  * Follow-up milestones (see plan):
@@ -228,7 +231,9 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     public void setMode(CompanionMode mode) {
         this.entityData.set(DATA_MODE, mode.ordinal());
         // Keep vanilla's own sit machinery (SitWhenOrderedToGoal, unableToMoveToOwner()) in
-        // sync with the mode rather than duplicating "stand still" logic ourselves.
+        // sync with the mode rather than duplicating "stand still" logic ourselves. Deliberately
+        // excludes HOME - see CompanionMode's own doc comment for why a "stationed at base"
+        // companion must stay free to move/fight, not sit-locked the way STAY is.
         this.setOrderedToSit(mode == CompanionMode.STAY);
     }
 
@@ -314,6 +319,37 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         }
     }
 
+    /** Set by RequestDismissalPayload's handler when "Return to Home" is clicked, consumed by
+     *  CompanionDismissalGoal.canUse()/start(). Deliberately a plain, non-persisted field - not
+     *  SynchedEntityData (the client never needs to see this) and not saved to NBT (losing
+     *  "still walking home" across a server restart and just reverting to normal Follow/Wander
+     *  is low-stakes, matching the same "not worth persisting" reasoning already used for
+     *  several other transient combat-goal fields in this project). Mirrors
+     *  CompanionEmergencyRetreatGoal's own "clear-and-drive-via-internal-goal-state" shape - the
+     *  request flag itself only needs to survive from the click to the goal's own start(), not
+     *  for the whole dismissal journey. */
+    private boolean dismissalRequested;
+
+    public void requestDismissal() {
+        this.dismissalRequested = true;
+    }
+
+    /** Pure peek, no side effect - CompanionDismissalGoal.canUse() uses this (not
+     *  consumeDismissalRequest()) specifically so an eligible-but-not-yet-actually-started
+     *  request (e.g. a combat goal at the same priority is currently running, so GoalSelector's
+     *  own flag-conflict rules never let this goal reach start()) stays pending and gets
+     *  re-checked next tick, rather than being silently dropped the instant canUse() was merely
+     *  ASKED but the goal didn't actually win control. */
+    public boolean isDismissalRequested() {
+        return this.dismissalRequested;
+    }
+
+    /** Clears the pending flag - called from CompanionDismissalGoal.start(), once the goal has
+     *  actually won control and begun the journey, not from canUse(). */
+    public void consumeDismissalRequest() {
+        this.dismissalRequested = false;
+    }
+
     /**
      * Central hook for the shield/bow sync, found necessary after Peter reported the shield
      * still showing even though the profile was correctly set - root cause was that
@@ -379,7 +415,34 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         // at its initial 0 forever and sweep could never become eligible.
         this.attackStrengthTicker++;
         this.tickWellFedRegen();
+        if (!this.level().isClientSide()) {
+            this.syncHomeRestriction();
+        }
         super.aiStep();
+    }
+
+    /**
+     * Keeps vanilla's own generic movement-restriction primitive (Mob.restrictTo/
+     * isWithinRestriction - real, public, the same one iron golems/villagers use to stay near
+     * their village) in sync with the CURRENT mode + HomePos/HomeRadius every tick, rather than
+     * special-casing every mutation site (setMode/setHomePos/setHomeRadius) individually - always
+     * correct regardless of when Home is (re)set or the radius slider changes mid-session. This
+     * alone is what makes CompanionHomeWanderGoal and CompanionBedSleepGoal's own bed search
+     * respect HomeRadius with zero extra bounding code in either goal (M4) - both already check
+     * isWithinRestriction() internally (real vanilla RandomPos/GoalUtils/MoveToBlockGoal).
+     *
+     * NOTE (accepted, minor): this restriction is a real 3D sphere (isWithinRestriction uses
+     * BlockPos.distSqr, including Y), while HomeRadius is otherwise visualized in this project as
+     * a flat horizontal circle (see HomeRadiusDebugRenderer's own "flat circle outline" doc
+     * comment). For a very tall/multi-level base this restriction is therefore slightly MORE
+     * conservative than the drawn circle - a safe-direction discrepancy, not a functional bug.
+     */
+    private void syncHomeRestriction() {
+        if (this.getMode() == CompanionMode.HOME && this.getHomePos().isPresent()) {
+            this.restrictTo(this.getHomePos().get(), this.getHomeRadius());
+        } else if (this.hasRestriction()) {
+            this.clearRestriction();
+        }
     }
 
     /** Flat "well fed" duration granted by eating ANY real food item, regardless of type -
@@ -529,12 +592,27 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         // CompanionEmergencyRetreatGoal(2)/CompanionKitingGoal(3) - a genuinely critical retreat
         // or an active kiting maneuver should still win over a casual top-up bite.
         this.goalSelector.addGoal(4, new CompanionHealthEatingGoal(this));
+        // M2 (Smart Dismissal) - priority 4, TIED with the attack/eating goals above on purpose:
+        // same-priority goals never preempt each other, so an active fight/heal simply keeps
+        // running (the dismissal request stays pending, re-checked every tick via
+        // isDismissalRequested() - see that method's own doc comment) until it naturally ends,
+        // rather than "go home" yanking control away mid-combat. Still strictly above
+        // CompanionFollowGoal(5)/CompanionWanderGoal(7) so it cleanly interrupts either.
+        this.goalSelector.addGoal(4, new CompanionDismissalGoal(this));
         this.goalSelector.addGoal(5, new CompanionFollowGoal(this, 1.0D, 3.0F, 1.5F));
         // No MOVE/LOOK flags (see the goal's own class doc) so it never competes with the
         // combat/follow/wander goals above and below it for priority - priority number here is
         // mostly nominal, just filling the one open slot in this list.
         this.goalSelector.addGoal(6, new CompanionEquipmentUpgradeGoal(this));
         this.goalSelector.addGoal(7, new CompanionWanderGoal(this, 1.0D));
+        // M4 (Idle Base Life) - priorities 8/9, both gated on mode == HOME (see CompanionMode's
+        // own doc comment) so neither ever competes with FOLLOW(5)/WANDER(7), which already
+        // exclude themselves via their own mode gates. Sleep(8) sits above idle-Wander(9) so it
+        // can preempt an in-progress idle stroll the instant it's night and a bed is found
+        // (WrappedGoal.canBeReplacedBy is strictly-less-than); both still lose to everything at
+        // 0-7, so any real combat/dismissal/eating need immediately overrides idle base life.
+        this.goalSelector.addGoal(8, new CompanionBedSleepGoal(this));
+        this.goalSelector.addGoal(9, new CompanionHomeWanderGoal(this, 1.0D));
 
         // Ordered to match vanilla Wolf's own target-selector priority (defend owner > assist
         // owner > self-defense > proactive hunting) - see each class's own javadoc for which

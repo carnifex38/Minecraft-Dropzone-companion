@@ -2,14 +2,20 @@ package com.dorosz.dropzone.client.render;
 
 import com.dorosz.dropzone.entity.CompanionEntity;
 
+import com.mojang.blaze3d.vertex.PoseStack;
+
 import net.minecraft.client.model.HumanoidArmorModel;
 import net.minecraft.client.model.PlayerModel;
 import net.minecraft.client.model.geom.ModelLayers;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.ItemInHandRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.MobRenderer;
+import net.minecraft.client.renderer.entity.RenderLayerParent;
 import net.minecraft.client.renderer.entity.layers.HumanoidArmorLayer;
 import net.minecraft.client.renderer.entity.layers.ItemInHandLayer;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.Pose;
 
 /**
  * Renders the companion using the actual player model + a player skin texture, rather than
@@ -55,11 +61,43 @@ public class CompanionRenderer extends MobRenderer<CompanionEntity, PlayerModel<
                 new HumanoidArmorModel(context.bakeLayer(ModelLayers.PLAYER_OUTER_ARMOR)),
                 context.getModelManager()
         ));
-        this.addLayer(new ItemInHandLayer<>(this, context.getItemInHandRenderer()));
+        this.addLayer(new SleepAwareItemInHandLayer(this, context.getItemInHandRenderer()));
     }
 
     @Override
     public ResourceLocation getTextureLocation(CompanionEntity entity) {
         return TEXTURE;
+    }
+
+    /**
+     * M4 (Idle Base Life) surfaced a real gap in vanilla's own layer system, not something we're
+     * working around incorrectly: once a companion sleeps in a bed, LivingEntityRenderer itself
+     * correctly rotates the WHOLE model to lie flat (derived from the bed's own facing via
+     * getBedOrientation(), confirmed via decompiled source - nothing to fix there). But
+     * HumanoidModel.setupAnim() has no Pose.SLEEPING case at all, so the arm model parts keep
+     * their normal "holding an item out in front while standing" angle - and neither
+     * ItemInHandLayer nor even the Player-specific PlayerItemInHandLayer (checked both directly)
+     * ever guards against this combination, because vanilla itself never has a Mob-type entity
+     * both hold a rendered item AND enter Pose.SLEEPING at the same time. Result: once the whole
+     * body is rotated to lie down, that unrotated "held forward" arm angle now points straight up
+     * through the ceiling instead of forward - exactly the sword-sticking-out-of-the-bed look
+     * Peter reported. Simplest correct fix: skip the item render entirely while sleeping, the
+     * same way a real player never appears to be gripping a weapon while asleep in vanilla.
+     */
+    private static final class SleepAwareItemInHandLayer extends ItemInHandLayer<CompanionEntity, PlayerModel<CompanionEntity>> {
+        SleepAwareItemInHandLayer(RenderLayerParent<CompanionEntity, PlayerModel<CompanionEntity>> renderer, ItemInHandRenderer itemInHandRenderer) {
+            super(renderer, itemInHandRenderer);
+        }
+
+        @Override
+        public void render(
+                PoseStack poseStack, MultiBufferSource buffer, int packedLight, CompanionEntity entity,
+                float limbSwing, float limbSwingAmount, float partialTicks, float ageInTicks, float netHeadYaw, float headPitch
+        ) {
+            if (entity.hasPose(Pose.SLEEPING)) {
+                return;
+            }
+            super.render(poseStack, buffer, packedLight, entity, limbSwing, limbSwingAmount, partialTicks, ageInTicks, netHeadYaw, headPitch);
+        }
     }
 }
