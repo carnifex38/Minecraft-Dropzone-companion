@@ -18,6 +18,7 @@ import com.dorosz.dropzone.ai.combat.CompanionDefendOwnerGoal;
 import com.dorosz.dropzone.ai.combat.CompanionEmergencyRetreatGoal;
 import com.dorosz.dropzone.ai.combat.CompanionEquipmentUpgradeGoal;
 import com.dorosz.dropzone.ai.combat.CompanionHealthEatingGoal;
+import com.dorosz.dropzone.ai.combat.CompanionDefendHomeGoal;
 import com.dorosz.dropzone.ai.combat.CompanionHuntHostilesGoal;
 import com.dorosz.dropzone.ai.combat.CompanionKitingGoal;
 import com.dorosz.dropzone.ai.combat.CompanionMeleeAttackGoal;
@@ -615,12 +616,21 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.goalSelector.addGoal(9, new CompanionHomeWanderGoal(this, 1.0D));
 
         // Ordered to match vanilla Wolf's own target-selector priority (defend owner > assist
-        // owner > self-defense > proactive hunting) - see each class's own javadoc for which
-        // CombatStance tier activates it.
+        // owner > self-defense) for the first three, then M5's home-defense duty ahead of general
+        // AGGRESSIVE hunting - see CompanionDefendHomeGoal's own class doc for why that specific
+        // ordering (not the reverse) is required to keep its "never chase past HomeRadius"
+        // guarantee airtight: real vanilla WrappedGoal.canBeReplacedBy only lets a strictly lower
+        // priority NUMBER preempt an already-running goal, so CompanionHuntHostilesGoal(5) can
+        // never hijack an in-progress CompanionDefendHomeGoal(4) fight and carry it past the
+        // boundary using HuntHostiles' own boundary-unaware continuation rules, while
+        // CompanionDefendHomeGoal(4) CAN still preempt an in-progress HuntHostiles(5) chase the
+        // instant a separate hostile enters HomeRadius - the behaviorally correct direction. See
+        // each class's own javadoc for which CombatStance tier activates it.
         this.targetSelector.addGoal(1, new CompanionDefendOwnerGoal(this));
         this.targetSelector.addGoal(2, new CompanionAssistOwnerGoal(this));
         this.targetSelector.addGoal(3, new CompanionSelfDefenseGoal(this).setAlertOthers());
-        this.targetSelector.addGoal(4, new CompanionHuntHostilesGoal(this));
+        this.targetSelector.addGoal(4, new CompanionDefendHomeGoal(this));
+        this.targetSelector.addGoal(5, new CompanionHuntHostilesGoal(this));
     }
 
     @Override
@@ -630,6 +640,39 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         // override of this exact method). TamableAnimal.canAttack() already refuses to target
         // the owner specifically; this covers the broader "don't attack someone's pet" case.
         return !(target instanceof TamableAnimal tamed && tamed.isTame());
+    }
+
+    /**
+     * Real bug Peter reported: two same-owner companions fighting each other in "chaotic"
+     * multi-companion combat. Root-caused against real vanilla source, not guessed:
+     * performSweepAttack() already excludes `isAlliedTo(nearby)` from its secondary-hit sweep
+     * (mirrors Player.attack()'s own sweep-loop exclusion list) - but real vanilla
+     * Entity.isAlliedTo(Entity) is PURELY scoreboard-Team-based
+     * (`getTeam() != null ? getTeam().isAlliedTo(team) : false`), and this mod never assigns
+     * companions to a scoreboard team, so that exclusion was a complete no-op for same-owner
+     * companions. Two companions finishing off the same hostile in melee range would sweep-clip
+     * each other, and since CompanionSelfDefenseGoal's own real vanilla base (HurtByTargetGoal)
+     * never consults wantsToAttack() at all (only OwnerHurtByTargetGoal/OwnerHurtTargetGoal do -
+     * confirmed via decompiled source), the hit companion's self-defense would retaliate for
+     * real, escalating into an actual fight from there.
+     *
+     * Fixes the root cause directly: once this returns true for a same-owner tamed companion (or
+     * the owner itself), performSweepAttack()'s EXISTING exclusion starts actually working,
+     * without needing to touch that method at all. Deliberately broader than "just other
+     * CompanionEntity instances" - matches wantsToAttack()'s own already-established "any tamed
+     * animal" philosophy, so a player's other pets (a tamed wolf, say) alongside a companion also
+     * won't be swept into a fight.
+     */
+    @Override
+    public boolean isAlliedTo(Entity entity) {
+        if (super.isAlliedTo(entity)) {
+            return true;
+        }
+        LivingEntity myOwner = this.getOwner();
+        if (myOwner == null) {
+            return false;
+        }
+        return entity == myOwner || (entity instanceof TamableAnimal tamed && tamed.isTame() && tamed.getOwner() == myOwner);
     }
 
     // MenuProvider - opens CompanionMenu (the real drag-and-drop equipment screen). getDisplayName()

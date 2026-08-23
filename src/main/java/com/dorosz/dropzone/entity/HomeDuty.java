@@ -9,9 +9,10 @@ package com.dorosz.dropzone.entity;
  * isDutyEnabled(HomeDuty)/setDutyEnabled(HomeDuty, boolean) pair instead of three near-identical
  * named pairs - see that method's own doc comment.
  *
- * All three are inert in M1 - this milestone only captures/persists the toggle state via the new
- * Home Base tab. The actual behaviors (radius-leashed combat, crop harvesting, animal gathering)
- * are later milestones (M5/M6 per the approved breakdown) that will read these same toggles.
+ * All three were inert in M1 - that milestone only captured/persisted the toggle state via the
+ * new Home Base tab. DEFEND_HOME is now live as of M5 (CompanionDefendHomeGoal, ai/combat/) -
+ * radius-leashed combat while the companion is in CompanionMode.HOME. CROP_FARMING/
+ * ANIMAL_GATHERING remain inert until M6 per the approved breakdown.
  */
 public enum HomeDuty {
     DEFEND_HOME,
