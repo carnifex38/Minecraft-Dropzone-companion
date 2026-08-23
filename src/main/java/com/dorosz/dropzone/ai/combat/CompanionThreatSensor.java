@@ -9,9 +9,14 @@ import com.dorosz.dropzone.DebugSettings;
 import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.entity.CompanionEntity;
 
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.util.DefaultRandomPos;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.monster.RangedAttackMob;
+import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
 
 /**
@@ -56,8 +61,11 @@ public class CompanionThreatSensor {
      *  unchanged, since nothing about the MELEE side of that constant was ever the reported
      *  problem; only the ranged side needed to grow (see RANGED_THREAT_RADIUS). 24 already proved
      *  itself across a full session of real multi-zombie retreat testing - no reason to re-tune
-     *  what wasn't broken. */
-    private static final double MELEE_THREAT_RADIUS = 24.0D;
+     *  what wasn't broken. Public (matching CompanionRangedAttackGoal.ATTACK_RADIUS's own
+     *  precedent for cross-class reuse) so CompanionKitingGoal (sub-milestone 3/5) can reuse the
+     *  same "how close counts as a live melee threat" distance for its own swarm-count scan,
+     *  rather than risk a second, separate radius silently drifting out of sync with this one. */
+    public static final double MELEE_THREAT_RADIUS = 24.0D;
 
     /** Wider than MELEE_THREAT_RADIUS specifically to generalize the one real reported bug this
      *  whole class exists to fix: a skeleton standing further out than the old flat 24-block
@@ -79,6 +87,13 @@ public class CompanionThreatSensor {
      *  local terrain/malus check, not a real pathfind, so this isn't a meaningfully bigger per-tick
      *  cost than a single call already pays. */
     private static final int ESCAPE_CANDIDATE_ATTEMPTS = 5;
+
+    /** Matches CompanionRangedAttackGoal.ATTACK_RADIUS - the range isEffectivelyEngageable()
+     *  considers "close enough to already be sniping effectively," so it agrees with the actual
+     *  distance that goal itself will keep shooting from, rather than a second, separately-tuned
+     *  number that could silently drift out of sync. Same package, no import needed. */
+    private static final double RANGED_ENGAGE_RADIUS_SQR =
+            (double) CompanionRangedAttackGoal.ATTACK_RADIUS * CompanionRangedAttackGoal.ATTACK_RADIUS;
 
     private final CompanionEntity companion;
 
@@ -127,6 +142,122 @@ public class CompanionThreatSensor {
             ));
         }
         return readings;
+    }
+
+    /**
+     * Whether the companion can actually path-walk to meleeTarget right now - Peter's own
+     * reported bug ("zombies outside of the arena was aggro'd to the companion... it needs to
+     * know that it has absolutely zero way of getting to it") is exactly what this exists to
+     * detect. Reuses the exact real reachability idiom CompanionWeaponSelectionGoal.canReachTarget()
+     * already established and battle-tested (melee-range short-circuit via
+     * Attributes.ENTITY_INTERACTION_RANGE, then a real synchronous
+     * PathNavigation.createPath(target, 0) + Path.canReach()) - not duplicated by copy-paste here
+     * out of laziness, but because that method is private to its own class and this is a second,
+     * genuinely different call site (CompanionHuntHostilesGoal, CompanionTargetReachabilityGoal)
+     * that needs the identical check, and CompanionThreatSensor is this codebase's own established
+     * home for shared combat-sensing primitives. Immune to the real airborne-tick
+     * PathNavigation.createPath() null-quirk (verified against decompiled source earlier this
+     * session: GroundPathNavigation.canUpdatePath() requires onGround()/isInLiquid()/isPassenger())
+     * ONLY within melee range, where the short-circuit skips the pathfind entirely - beyond it, a
+     * single call here is still just one instant's reading, so any caller treating "unreachable"
+     * as a genuinely confirmed, actionable fact (rather than one possibly-unlucky snapshot) needs
+     * its own multi-check confirmation on top - see CompanionTargetReachabilityGoal's own
+     * UNREACHABLE_CONFIRM_CHECKS for exactly that.
+     */
+    public boolean canReachByMelee(LivingEntity target) {
+        double meleeReachSqr = Mth.square(this.companion.getAttributeValue(Attributes.ENTITY_INTERACTION_RANGE));
+        if (this.companion.distanceToSqr(target) <= meleeReachSqr) {
+            return true;
+        }
+        // Real lag spike Peter reported, immediately after the long-overflow bug that had been
+        // silently preventing this whole method from ever running in CompanionKitingGoal's own
+        // refresh loop got fixed: once it actually started running against a real 10+-zombie
+        // horde alerted onto the companion from outside a walled arena (real vanilla alert-
+        // propagation - one hit spreads target=companion to the whole nearby pack, wall or no
+        // wall), every one of those genuinely walled-off zombies triggered a real, synchronous
+        // A* search every single refresh (every 10 ticks) - and a FAILED search is the expensive
+        // case: unlike a successful one (which can stop the instant it reaches the target), a
+        // search that can never reach its goal has to exhaust its full node budget before giving
+        // up, every time. Paying that worst case for 10+ hostiles twice a second is a real,
+        // reproducible stutter, not a one-off. Fix: a cheap line-of-sight raycast first - a target
+        // with literally no line of sight is overwhelmingly likely to be genuinely walled off
+        // (exactly the real scenario this whole reachability system exists to detect - a solid
+        // wall blocks sight and pathing together), so treating "no LOS" as "not reachable" without
+        // ever running the real search avoids the expensive case entirely for exactly the
+        // hostiles most likely to have caused it. Deliberately accepted trade-off, not an
+        // oversight: a target that's reachable via a route the companion currently can't see
+        // around (e.g. behind a corner, not a wall) would now also read as unreachable until LOS
+        // is regained - every caller of this method already treats "unreachable" as "not worth
+        // actively engaging right now," where that's a reasonable, low-cost approximation, not a
+        // correctness bug.
+        if (!this.companion.getSensing().hasLineOfSight(target)) {
+            return false;
+        }
+        Path path = this.companion.getNavigation().createPath(target, 0);
+        return path != null && path.canReach();
+    }
+
+    /**
+     * Whether canReachByMelee()'s pathfind fallback (beyond the melee-range shortcut) could
+     * actually run a real search right now, rather than being silently short-circuited to a
+     * false-negative null - real vanilla GroundPathNavigation.canUpdatePath() (verified against
+     * decompiled source, the exact same airborne-tick quirk this project has now hit three times:
+     * CompanionWeaponSelectionGoal's own sword/bow oscillation bug, CompanionEmergencyRetreatGoal's
+     * silent flee failure, and a real regression this method exists to fix - see below) requires
+     * onGround()/isInLiquid()/isPassenger() before PathNavigation.createPath() will even attempt a
+     * search - otherwise it returns null immediately, indistinguishable from "searched and found
+     * no route."
+     *
+     * Real bug this specifically fixes: Peter reported "kiting is broken" immediately after
+     * canReachByMelee() was added as a filter to CompanionKitingGoal/CompanionTargetReachabilityGoal -
+     * root-caused via the debug log (reachableChaserCount stuck at exactly 0 across 271
+     * consecutive samples, spanning 5+ different zombies, over 30+ real seconds - a persistent,
+     * unanimous failure, not the occasional one-off flake this project's earlier fixes for the
+     * same underlying quirk were built around). The earlier two fixes for this quirk both happen
+     * to be immune to it in the exact scenario that broke here: CompanionWeaponSelectionGoal's own
+     * melee-range shortcut absorbs true close combat entirely (the airborne-tick bug in ITS OWN
+     * documented history was found specifically because it was NOT yet shortcut-guarded at melee
+     * range at the time), and CompanionEmergencyRetreatGoal's flee target is normally well outside
+     * melee range where a fleeing companion isn't being actively knocked around. This code's two
+     * new callers are different: they specifically evaluate hostiles NOT yet in melee range,
+     * during ACTIVE combat/kiting (constant strafing, knockback from nearby hits, stepping over
+     * terrain) - exactly the condition under which a ground mob can be airborne often enough that
+     * it isn't rare noise to average out over a few samples, it can dominate an entire throttled
+     * sampling window and make every nearby hostile look permanently unreachable.
+     *
+     * A caller that CACHES a reachability conclusion across multiple ticks (CompanionKitingGoal's
+     * swarm scan, CompanionTargetReachabilityGoal's confirm streak) must check this before
+     * trusting a FALSE result from canReachByMelee() and skip committing that reading if it comes
+     * back false here - a TRUE result never needs this guard (it can only come from the melee-
+     * range shortcut, the ranged-viability check, or a real completed search - none of which
+     * airborne state can fabricate), only a FALSE one needs corroboration that a real search
+     * actually got the chance to run.
+     */
+    public boolean canCheckReachabilityNow() {
+        return this.companion.onGround() || this.companion.isInLiquid() || this.companion.isPassenger();
+    }
+
+    /**
+     * Whether the companion could genuinely fight `target` right now, one way or another - by
+     * walking to real melee range (canReachByMelee()), or, if it's currently holding a ranged
+     * weapon, by simply seeing and shooting it from right where it already stands (a companion
+     * sniping a hostile through a fence gap is a normal, already-working ranged engagement, not
+     * something needing a rescue - deliberately NOT folded into "unreachable," or this check would
+     * wrongly yank a RANGED-profile companion off a target it's actively landing arrows on just
+     * because walking to it isn't possible). Peter's own reported "absolutely zero way of getting
+     * to it" is precisely the case where NEITHER of these is true - the shared definition of
+     * "genuinely stuck" used by both CompanionHuntHostilesGoal (so an AGGRESSIVE hunt never grabs
+     * a target like this in the first place) and CompanionTargetReachabilityGoal (the general
+     * safety net for the three other target-selector goals, none of which reachability-check
+     * their own picks at all).
+     */
+    public boolean isEffectivelyEngageable(LivingEntity target) {
+        if (this.canReachByMelee(target)) {
+            return true;
+        }
+        return CompanionEntity.isRangedWeapon(this.companion.getItemBySlot(EquipmentSlot.MAINHAND))
+                && this.companion.getSensing().hasLineOfSight(target)
+                && this.companion.distanceToSqr(target) <= RANGED_ENGAGE_RADIUS_SQR;
     }
 
     /**

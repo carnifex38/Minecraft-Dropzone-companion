@@ -8,15 +8,18 @@ import com.dorosz.dropzone.DebugSettings;
 import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.ai.CompanionFollowGoal;
 import com.dorosz.dropzone.ai.CompanionWanderGoal;
+import com.dorosz.dropzone.ai.combat.CompanionActiveDefenseGoal;
 import com.dorosz.dropzone.ai.combat.CompanionAssistOwnerGoal;
 import com.dorosz.dropzone.ai.combat.CompanionDefendOwnerGoal;
 import com.dorosz.dropzone.ai.combat.CompanionEmergencyRetreatGoal;
 import com.dorosz.dropzone.ai.combat.CompanionEquipmentUpgradeGoal;
 import com.dorosz.dropzone.ai.combat.CompanionHealthEatingGoal;
 import com.dorosz.dropzone.ai.combat.CompanionHuntHostilesGoal;
+import com.dorosz.dropzone.ai.combat.CompanionKitingGoal;
 import com.dorosz.dropzone.ai.combat.CompanionMeleeAttackGoal;
 import com.dorosz.dropzone.ai.combat.CompanionRangedAttackGoal;
 import com.dorosz.dropzone.ai.combat.CompanionSelfDefenseGoal;
+import com.dorosz.dropzone.ai.combat.CompanionTargetReachabilityGoal;
 import com.dorosz.dropzone.ai.combat.CompanionWeaponSelectionGoal;
 import com.dorosz.dropzone.ai.pathfinding.CompanionPathNavigation;
 import com.dorosz.dropzone.client.gui.CompanionScreen;
@@ -357,7 +360,43 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         // evaluates canUse() in priority order) and the right weapon category is already
         // equipped by the time those goals check what's in MAINHAND.
         this.goalSelector.addGoal(2, new CompanionWeaponSelectionGoal(this));
-        // Priority 3, ahead of CompanionFollowGoal (now 4) - whenever either attack goal has a
+        // No MOVE/LOOK/TARGET flags either (same shape as CompanionWeaponSelectionGoal right
+        // above, same priority for the same reason - a side-effecting check should run before the
+        // combat goals below decide anything this tick, though its own internal 20-tick throttle
+        // means exact same-tick ordering between the two doesn't materially matter either way).
+        // Fixes the real bug Peter reported: a hostile aggro'd onto the companion from outside a
+        // fenced arena (genuinely no path in, ever) that the companion kept trying to engage
+        // instead of switching to something it could actually fight - see the goal's own class
+        // doc for why this needs to be a separate, general safety net rather than a fix inside
+        // the four target-selector goals themselves.
+        this.goalSelector.addGoal(2, new CompanionTargetReachabilityGoal(this));
+        // No MOVE/LOOK/TARGET flags either, same shape as the two goals right above - a pure
+        // per-tick reflex, never "running." Peter's own ask: ordinary (below-swarm) combat should
+        // also hit whichever hostile is actually closest/currently chasing, not stay fixated on
+        // whatever companion.getTarget() happens to be - generalizes Kiting's own "hit nearest
+        // chaser" reflex (below, priority 3) down to normal 1-2 hostile fights. Explicitly skips
+        // while isAggressive() (Kiting's own active-lifetime flag) to avoid double-attacking the
+        // same hostile Kiting is already handling itself - see the goal's own class doc for the
+        // full reasoning.
+        this.goalSelector.addGoal(2, new CompanionActiveDefenseGoal(this));
+        // Priority 3, sub-milestone 3/5 (Swarm Kiting) - the whole 3-7 tier below was shifted up
+        // by one integer (previously 3-6) specifically to open this slot. GoalSelector's own
+        // flag-preemption rule (WrappedGoal.canBeReplacedBy: this.isInterruptable() &amp;&amp;
+        // other.getPriority() &lt; this.getPriority(), strictly-less-than, verified against real
+        // source) means this goal MUST sit strictly below CompanionEmergencyRetreatGoal(2) - a
+        // health-critical retreat always wins over a kiting maneuver - and strictly above the
+        // attack goals below so it can force-stop an already-running melee fight the instant a
+        // 3rd chaser appears mid-combat. No integer exists between 2 and 3 without renumbering;
+        // sharing priority 2 with EmergencyRetreat would have permanently locked EmergencyRetreat
+        // out whenever Kiting was already running (same-priority goals can never preempt each
+        // other) - the identical trap CompanionHealthEatingGoal's own priority-5-&gt;3 move
+        // (documented below) already proved out once before in this exact file. Depends on
+        // CompanionWeaponSelectionGoal(2) having already run this tick and resolved the mainhand
+        // category - same ordering dependency CompanionMeleeAttackGoal's own canWieldMelee()
+        // already relies on, safe here for the identical reason (registered after it, in
+        // ascending-priority insertion order).
+        this.goalSelector.addGoal(3, new CompanionKitingGoal(this));
+        // Priority 4, ahead of CompanionFollowGoal (now 5) - whenever either attack goal has a
         // target to chase (only ever set by the stance-gated target-selector goals below), it
         // preempts ordinary following/wandering for the shared MOVE/LOOK flags, same relative
         // ordering vanilla's own Wolf uses (MeleeAttackGoal(5) < FollowOwnerGoal(6)). No stance
@@ -367,33 +406,34 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         // number - GoalSelector allows that, and in practice they're mutually exclusive (each
         // gates on CombatProfile plus, for ranged, actually holding a bow), so at most one of
         // them is ever actually usable at once.
-        this.goalSelector.addGoal(3, new CompanionMeleeAttackGoal(this, 1.0D, true));
-        this.goalSelector.addGoal(3, new CompanionRangedAttackGoal(this));
-        // Priority 3, tied with the attack goals right above - NOT left at 5 (alongside
+        this.goalSelector.addGoal(4, new CompanionMeleeAttackGoal(this, 1.0D, true));
+        this.goalSelector.addGoal(4, new CompanionRangedAttackGoal(this));
+        // Priority 4, tied with the attack goals right above - NOT left at 5 (alongside
         // CompanionEquipmentUpgradeGoal below), which is where this goal used to live back when
         // it was flagless. Real bug Peter reported ("quite a delay before it eats"), root-caused
         // by re-reading GoalSelector's own flag-preemption rule (WrappedGoal.canBeReplacedBy:
-        // this.isInterruptable() && other.getPriority() &lt; this.getPriority()) now that this goal
-        // claims Flag.MOVE/Flag.LOOK (added several rounds back, in the real-held-item-process
-        // correction - the priority number was never revisited when that happened): at priority 5
-        // it could never preempt CompanionFollowGoal (priority 4) - 5 is not less than 4 - so
-        // whenever Follow was actively running (owner moving around nearby, completely normal
-        // while testing or playing), Eating was structurally blocked from ever starting at all,
-        // not just slow to react, until Follow released MOVE on its own (owner standing still
-        // long enough for it to catch up). Moving to priority 3 lets it preempt Follow immediately
-        // once canUse() goes true. Safe to share priority 3 with the attack goals - no new
-        // conflict: Eating's own canUse() already refuses to start while getTarget() != null, and
-        // the attack goals require a target to run at all, so the two are already mutually
-        // exclusive by their own logic regardless of priority number. Still correctly ranked
-        // below CompanionEmergencyRetreatGoal(2) - a genuinely critical retreat should still win
-        // over a casual top-up bite.
-        this.goalSelector.addGoal(3, new CompanionHealthEatingGoal(this));
-        this.goalSelector.addGoal(4, new CompanionFollowGoal(this, 1.0D, 3.0F, 1.5F));
+        // this.isInterruptable() && other.getPriority() &lt; this.getPriority()) once this goal
+        // claimed Flag.MOVE/Flag.LOOK (added several rounds back, in the real-held-item-process
+        // correction - the priority number was never revisited when that happened): at the old
+        // priority 5 it could never preempt CompanionFollowGoal (then priority 4) - 5 is not less
+        // than 4 - so whenever Follow was actively running (owner moving around nearby,
+        // completely normal while testing or playing), Eating was structurally blocked from ever
+        // starting at all, not just slow to react, until Follow released MOVE on its own (owner
+        // standing still long enough for it to catch up). Moving up to (what is now, after the
+        // Kiting-goal renumbering above) priority 4 lets it preempt Follow immediately once
+        // canUse() goes true. Safe to share priority 4 with the attack goals - no new conflict:
+        // Eating's own canUse() already refuses to start while getTarget() != null, and the
+        // attack goals require a target to run at all, so the two are already mutually exclusive
+        // by their own logic regardless of priority number. Still correctly ranked below
+        // CompanionEmergencyRetreatGoal(2)/CompanionKitingGoal(3) - a genuinely critical retreat
+        // or an active kiting maneuver should still win over a casual top-up bite.
+        this.goalSelector.addGoal(4, new CompanionHealthEatingGoal(this));
+        this.goalSelector.addGoal(5, new CompanionFollowGoal(this, 1.0D, 3.0F, 1.5F));
         // No MOVE/LOOK flags (see the goal's own class doc) so it never competes with the
         // combat/follow/wander goals above and below it for priority - priority number here is
         // mostly nominal, just filling the one open slot in this list.
-        this.goalSelector.addGoal(5, new CompanionEquipmentUpgradeGoal(this));
-        this.goalSelector.addGoal(6, new CompanionWanderGoal(this, 1.0D));
+        this.goalSelector.addGoal(6, new CompanionEquipmentUpgradeGoal(this));
+        this.goalSelector.addGoal(7, new CompanionWanderGoal(this, 1.0D));
 
         // Ordered to match vanilla Wolf's own target-selector priority (defend owner > assist
         // owner > self-defense > proactive hunting) - see each class's own javadoc for which
@@ -556,6 +596,21 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
      *  equipped via the generic equip-attribute-sync mechanism, same as a player's would). */
     private float getCompanionAttackStrengthDelay() {
         return (float) (1.0D / this.getAttributeValue(Attributes.ATTACK_SPEED) * 20.0D);
+    }
+
+    /** Whether the companion's own melee swing has fully recharged, per the same real
+     *  ATTACK_SPEED-driven timing doHurtTarget() itself already uses for its crit/sweep
+     *  eligibility window above - exposed as a public accessor so CompanionKitingGoal (which
+     *  calls doHurtTarget(Entity) directly on a dynamically-retargeted hostile, rather than
+     *  going through vanilla MeleeAttackGoal's own private ticksUntilNextAttack field) can gate
+     *  its own attack timing on the SAME real cooldown the swing itself will reset, instead of
+     *  inventing a second, parallel cooldown concept. attackStrengthTicker is `protected` on
+     *  LivingEntity - reachable here since this class body IS a subclass of LivingEntity (JLS
+     *  6.6.2), but not reachable from a separate Goal class merely holding a CompanionEntity
+     *  reference, same reasoning already documented for canReplaceCurrentItem() elsewhere in
+     *  this file - hence this accessor. */
+    public boolean isAttackReady() {
+        return this.attackStrengthTicker >= this.getCompanionAttackStrengthDelay();
     }
 
     /**
