@@ -10,7 +10,9 @@ import com.dorosz.dropzone.ai.CompanionFollowGoal;
 import com.dorosz.dropzone.ai.CompanionWanderGoal;
 import com.dorosz.dropzone.ai.combat.CompanionAssistOwnerGoal;
 import com.dorosz.dropzone.ai.combat.CompanionDefendOwnerGoal;
+import com.dorosz.dropzone.ai.combat.CompanionEmergencyRetreatGoal;
 import com.dorosz.dropzone.ai.combat.CompanionEquipmentUpgradeGoal;
+import com.dorosz.dropzone.ai.combat.CompanionHealthEatingGoal;
 import com.dorosz.dropzone.ai.combat.CompanionHuntHostilesGoal;
 import com.dorosz.dropzone.ai.combat.CompanionMeleeAttackGoal;
 import com.dorosz.dropzone.ai.combat.CompanionRangedAttackGoal;
@@ -20,6 +22,7 @@ import com.dorosz.dropzone.ai.pathfinding.CompanionPathNavigation;
 import com.dorosz.dropzone.client.gui.CompanionScreen;
 import com.dorosz.dropzone.inventory.CompanionMenu;
 
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -35,6 +38,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.MenuProvider;
 import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.AgeableMob;
 import net.minecraft.world.entity.Entity;
@@ -60,9 +64,12 @@ import net.minecraft.world.item.BowItem;
 import net.minecraft.world.item.DiggerItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.PotionItem;
 import net.minecraft.world.item.ShieldItem;
 import net.minecraft.world.item.SwordItem;
+import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.food.FoodProperties;
 import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.common.ItemAbilities;
 
@@ -267,13 +274,83 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         // real "attack recharge >= 90%" gate - without this increment the ticker would just sit
         // at its initial 0 forever and sweep could never become eligible.
         this.attackStrengthTicker++;
+        this.tickWellFedRegen();
         super.aiStep();
+    }
+
+    /** Flat "well fed" duration granted by eating ANY real food item, regardless of type -
+     *  deliberately NOT scaled by nutrition or any other stat. Peter's own explicit correction:
+     *  no hunger system, no bookkeeping, no "which food is better" to think about - eating food
+     *  is a simple, occasional bonus, not something to manage. Every food item does the exact
+     *  same thing: a flat 30-second window of passive regen, full stop. */
+    private static final int WELL_FED_DURATION_TICKS = 600;
+    /** Vanilla's own real slow-regen interval (FoodData.tick()'s foodLevel&gt;=18 branch,
+     *  verified against source) - 80 ticks, 4 seconds, +1 HP. */
+    private static final int REGEN_INTERVAL_TICKS = 80;
+    private int wellFedTicks;
+    private int regenTickTimer;
+
+    /** Called by CompanionHealingConsumption whenever real food finishes being eaten - see
+     *  tickWellFedRegen()'s own doc comment for the full reasoning. Not additive with itself in
+     *  any special way - just resets the flat window, so eating again before it expires simply
+     *  refreshes it rather than stacking durations. */
+    public void addWellFed() {
+        this.wellFedTicks = WELL_FED_DURATION_TICKS;
+    }
+
+    /** Whether a well-fed regen window from a previous bite is still actively counting down -
+     *  lets CompanionHealthEatingGoal avoid eating MORE food while it's already passively
+     *  healing from the last piece, rather than spamming through its whole supply one bite per
+     *  cooldown tick just because health hasn't crossed back above the eating threshold yet
+     *  (regen is deliberately slow, vanilla's own real rate, so it can take a while). */
+    public boolean isWellFed() {
+        return this.wellFedTicks > 0;
+    }
+
+    /**
+     * Real vanilla player passive health regen (verified against source, not guessed) is driven
+     * entirely by the hunger/saturation system - eating food itself never heals directly, it
+     * just raises foodLevel/saturationLevel, and separately, EVERY tick, FoodData.tick() checks
+     * "is hunger high enough and is the player hurt" - if so, heals over time (the slow, common
+     * path: 1 HP every 80 ticks / 4 seconds once foodLevel &gt;= 18). A companion has no hunger/
+     * saturation system at all to plug into, so plain food (bread, meat - anything without a
+     * real FoodProperties.effects() entry) genuinely did nothing for it, matching what plain
+     * food ALSO does for a player: nothing, directly. Peter asked for a companion-side
+     * equivalent of just that regen-over-time PERK, explicitly NOT a hunger system - no gauge,
+     * no depletion, no requirement to keep feeding it, no penalty for never feeding it at all.
+     * This is that perk: a flat countdown started by eating any real food (see addWellFed()),
+     * which heals at exactly vanilla's own real slow rate while it's still counting down AND
+     * the companion is actually hurt, then simply expires on its own with no consequence.
+     * Deliberately not persisted across save/load - a short-lived bonus (30 seconds at most),
+     * not core stat data worth the extra NBT.
+     */
+    private void tickWellFedRegen() {
+        if (this.wellFedTicks <= 0) {
+            return;
+        }
+        this.wellFedTicks--;
+        if (this.getHealth() < this.getMaxHealth()) {
+            this.regenTickTimer++;
+            if (this.regenTickTimer >= REGEN_INTERVAL_TICKS) {
+                this.heal(1.0F);
+                this.regenTickTimer = 0;
+            }
+        }
     }
 
     @Override
     protected void registerGoals() {
         this.goalSelector.addGoal(0, new FloatGoal(this));
         this.goalSelector.addGoal(1, new SitWhenOrderedToGoal(this));
+        // Claims Goal.Flag.MOVE (real vanilla PanicGoal precedent for "claim MOVE to force a
+        // flee") at priority 2 - low enough to preempt the attack goals(3)/Follow(4) it needs
+        // to interrupt, but still above Sit(1)/Float(0) so an explicit STAY order isn't
+        // overridden by an emergency retreat. Deliberately never touches setTarget() - see the
+        // goal's own class doc for why (three of the four target-selector goals are edge-
+        // triggered on an already-consumed hurt-event timestamp, so clearing the target would
+        // often mean it never gets re-acquired for the same fight under REACTIVE, the
+        // documented default stance).
+        this.goalSelector.addGoal(2, new CompanionEmergencyRetreatGoal(this));
         // No MOVE/LOOK flags (see the goal's own class doc), so it never competes with the
         // combat/follow/wander goals for priority - registered at a LOWER priority number than
         // the two attack goals below specifically so it runs first each tick (GoalSelector
@@ -292,6 +369,25 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         // them is ever actually usable at once.
         this.goalSelector.addGoal(3, new CompanionMeleeAttackGoal(this, 1.0D, true));
         this.goalSelector.addGoal(3, new CompanionRangedAttackGoal(this));
+        // Priority 3, tied with the attack goals right above - NOT left at 5 (alongside
+        // CompanionEquipmentUpgradeGoal below), which is where this goal used to live back when
+        // it was flagless. Real bug Peter reported ("quite a delay before it eats"), root-caused
+        // by re-reading GoalSelector's own flag-preemption rule (WrappedGoal.canBeReplacedBy:
+        // this.isInterruptable() && other.getPriority() &lt; this.getPriority()) now that this goal
+        // claims Flag.MOVE/Flag.LOOK (added several rounds back, in the real-held-item-process
+        // correction - the priority number was never revisited when that happened): at priority 5
+        // it could never preempt CompanionFollowGoal (priority 4) - 5 is not less than 4 - so
+        // whenever Follow was actively running (owner moving around nearby, completely normal
+        // while testing or playing), Eating was structurally blocked from ever starting at all,
+        // not just slow to react, until Follow released MOVE on its own (owner standing still
+        // long enough for it to catch up). Moving to priority 3 lets it preempt Follow immediately
+        // once canUse() goes true. Safe to share priority 3 with the attack goals - no new
+        // conflict: Eating's own canUse() already refuses to start while getTarget() != null, and
+        // the attack goals require a target to run at all, so the two are already mutually
+        // exclusive by their own logic regardless of priority number. Still correctly ranked
+        // below CompanionEmergencyRetreatGoal(2) - a genuinely critical retreat should still win
+        // over a casual top-up bite.
+        this.goalSelector.addGoal(3, new CompanionHealthEatingGoal(this));
         this.goalSelector.addGoal(4, new CompanionFollowGoal(this, 1.0D, 3.0F, 1.5F));
         // No MOVE/LOOK flags (see the goal's own class doc) so it never competes with the
         // combat/follow/wander goals above and below it for priority - priority number here is
@@ -501,6 +597,101 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         double facingX = -Mth.sin(this.getYRot() * (float) (Math.PI / 180.0));
         double facingZ = Mth.cos(this.getYRot() * (float) (Math.PI / 180.0));
         serverLevel.sendParticles(ParticleTypes.SWEEP_ATTACK, this.getX() + facingX, this.getY(0.5), this.getZ() + facingZ, 0, facingX, 0.0, facingZ, 0.0);
+    }
+
+    /**
+     * Health &amp; Resource Management (multi-mob AI overhaul, sub-milestone 1/5) - finds the
+     * hotbar slot of the single best "healing item," WITHOUT consuming it. Two passes, strongest
+     * benefit first: (1) a food item whose real FoodProperties.effects() list is non-empty
+     * (golden apple's real Regeneration+Absorption, etc. - verified during planning:
+     * Foods.GOLDEN_APPLE has real effects, Foods.GOLDEN_CARROT has none) or a potion with at
+     * least one real effect - both apply an immediate, strong benefit; (2) only if nothing from
+     * pass one exists, ANY plain food item at all (bread, meat, whatever - just needs real
+     * FoodProperties), which grants the flat passive-regen "well fed" perk instead (see
+     * addWellFed()) - a real but gentler bonus, correctly deprioritized behind the stronger
+     * pass-one items rather than competing with them index-by-index.
+     *
+     * Query-only, deliberately - ai.combat.CompanionHealingConsumption is what actually drives
+     * the real equip/use/consume(/throw) process across multiple ticks once it has this slot
+     * index, replacing an earlier version where this same method both found AND instantly
+     * consumed the item in one call - Peter reported that version skipped the real held-item
+     * animation/particles a player gets, and splash potions need to be thrown, not drunk, which
+     * an instant single-call design can't represent at all.
+     *
+     * @return the hotbar slot index of the best healing item, or -1 if none found
+     */
+    public int findBestHealingItemSlot() {
+        int plainFoodFallback = -1;
+        for (int i = 0; i < HOTBAR_SIZE; i++) {
+            ItemStack candidate = this.inventory.getItem(i);
+            if (candidate.isEmpty()) {
+                continue;
+            }
+            FoodProperties foodProperties = candidate.getFoodProperties(this);
+            if (foodProperties != null) {
+                if (!foodProperties.effects().isEmpty()) {
+                    return i;
+                }
+                if (plainFoodFallback < 0) {
+                    plainFoodFallback = i;
+                }
+                continue;
+            }
+            if (candidate.getItem() instanceof PotionItem && hasRealEffects(candidate)) {
+                return i;
+            }
+        }
+        return plainFoodFallback;
+    }
+
+    /** Whether a potion stack actually has at least one real effect - shared by
+     *  findBestHealingItemSlot() (deciding whether it's worth grabbing) and drinkPotion()
+     *  (deciding whether there's anything to apply). */
+    private static boolean hasRealEffects(ItemStack potionStack) {
+        PotionContents potionContents = potionStack.get(DataComponents.POTION_CONTENTS);
+        if (potionContents == null) {
+            return false;
+        }
+        for (MobEffectInstance ignored : potionContents.getAllEffects()) {
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * Replicates the real effect-application core of PotionItem.finishUsingItem() (verified
+     * during planning, not guessed) for a generic companion rather than calling that
+     * Player-shaped method directly (it checks `instanceof Player`, awards player stats/
+     * advancements - none of which apply here, and critically only consumes the stack
+     * `if (player != null)`, which would silently leave a non-player drinker's potion
+     * unconsumed forever). Reads the stack's real PotionContents and applies each effect via
+     * the same applyInstantenousEffect/addEffect split the real method uses
+     * (MobEffect.applyInstantenousEffect explicitly accepts nullable source/indirectSource -
+     * confirmed safe to call with null here, no player required), then shrinks the stack the
+     * same way (stack.consume(1, this), the same call PotionItem itself uses) unconditionally.
+     * Keeps the real method's own `!level.isClientSide()` guard around the effect application -
+     * addEffect/applyInstantenousEffect don't self-guard that. Public so
+     * CompanionHealingConsumption (ai/combat - a different package) can call it once its own
+     * multi-tick drinking process completes.
+     *
+     * @return true if the stack actually had at least one effect to apply (and was consumed)
+     */
+    public boolean drinkPotion(ItemStack stack) {
+        if (!hasRealEffects(stack)) {
+            return false;
+        }
+        if (!this.level().isClientSide()) {
+            PotionContents potionContents = stack.get(DataComponents.POTION_CONTENTS);
+            potionContents.forEachEffect(effect -> {
+                if (effect.getEffect().value().isInstantenous()) {
+                    effect.getEffect().value().applyInstantenousEffect(null, null, this, effect.getAmplifier(), 1.0D);
+                } else {
+                    this.addEffect(effect);
+                }
+            });
+        }
+        stack.consume(1, this);
+        return true;
     }
 
     /**
@@ -903,7 +1094,17 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             if (candidate.isEmpty() || !(candidate.getItem() instanceof ArrowItem arrowItem)) {
                 continue;
             }
-            AbstractArrow testArrow = arrowItem.createArrow(this.level(), candidate, this, ItemStack.EMPTY);
+            // The 4th arg is "firedFromWeapon" - real vanilla AbstractArrow's own constructor
+            // (verified against decompiled source, not guessed) only skips its weapon-validity
+            // check when this is Java null; passing ItemStack.EMPTY still counts as "a weapon was
+            // given" (non-null) but then immediately fails `firedFromWeapon.isEmpty()`, throwing
+            // "Invalid weapon firing an arrow". This is only ever a throwaway test arrow (created
+            // purely to read getBaseDamage() for comparison, then discarded below, never actually
+            // fired), so it genuinely has no real weapon behind it - null is correct here, not
+            // ItemStack.EMPTY. Real crash Peter hit: companion holding a bow, arrows in its
+            // hotbar, attacked a mob - selectArrow() ran this exact line server-side and crashed
+            // the ticking entity.
+            AbstractArrow testArrow = arrowItem.createArrow(this.level(), candidate, this, null);
             double damage = testArrow.getBaseDamage();
             testArrow.discard();
             if (damage > bestDamage) {

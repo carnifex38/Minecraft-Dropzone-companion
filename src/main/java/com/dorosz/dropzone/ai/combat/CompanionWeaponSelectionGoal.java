@@ -1,10 +1,14 @@
 package com.dorosz.dropzone.ai.combat;
 
+import com.dorosz.dropzone.DebugSettings;
+import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.entity.CombatProfile;
 import com.dorosz.dropzone.entity.CompanionEntity;
 
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.pathfinder.Path;
@@ -63,11 +67,26 @@ public class CompanionWeaponSelectionGoal extends Goal {
         boolean alreadyRanged = CompanionEntity.isRangedWeapon(mainhand);
         boolean alreadyMelee = CompanionEntity.isMeleeWeapon(mainhand);
 
+        if (DebugSettings.isCombatDebugEnabled()) {
+            Dropzone.LOGGER.info(
+                    "[dropzone] weaponSelection: profile={} wantsRanged={} mainhand={} alreadyRanged={} alreadyMelee={}",
+                    this.companion.getProfile(), wantsRanged, mainhand, alreadyRanged, alreadyMelee
+            );
+        }
+
         if (wantsRanged && !alreadyRanged) {
-            return this.companion.trySwapToWeaponOfCategory(CompanionEntity::isRangedWeapon);
+            boolean swapped = this.companion.trySwapToWeaponOfCategory(CompanionEntity::isRangedWeapon);
+            if (!swapped && DebugSettings.isCombatDebugEnabled()) {
+                Dropzone.LOGGER.info("[dropzone] weaponSelection: wanted ranged but found no bow in hotbar to swap to");
+            }
+            return swapped;
         }
         if (!wantsRanged && !alreadyMelee) {
-            return this.companion.trySwapToWeaponOfCategory(CompanionEntity::isMeleeWeapon);
+            boolean swapped = this.companion.trySwapToWeaponOfCategory(CompanionEntity::isMeleeWeapon);
+            if (!swapped && DebugSettings.isCombatDebugEnabled()) {
+                Dropzone.LOGGER.info("[dropzone] weaponSelection: wanted melee but found no melee weapon in hotbar to swap to");
+            }
+            return swapped;
         }
         return false;
     }
@@ -107,6 +126,12 @@ public class CompanionWeaponSelectionGoal extends Goal {
     private boolean desiresRangedAdaptive(LivingEntity target) {
         double distanceSqr = this.companion.distanceToSqr(target);
         boolean hasLineOfSight = this.companion.getSensing().hasLineOfSight(target);
+        if (DebugSettings.isCombatDebugEnabled()) {
+            Dropzone.LOGGER.info(
+                    "[dropzone] weaponSelection adaptive: distance={} preferredDistance={} hasLineOfSight={}",
+                    Math.sqrt(distanceSqr), RANGED_PREFERRED_DISTANCE, hasLineOfSight
+            );
+        }
         if (distanceSqr >= RANGED_PREFERRED_DISTANCE_SQR && hasLineOfSight) {
             return true;
         }
@@ -118,9 +143,43 @@ public class CompanionWeaponSelectionGoal extends Goal {
      *  whole goal to once per COOLDOWN_TICKS. Goes through the companion's own navigation, which
      *  already installs the parkour-aware CompanionNodeEvaluator - "unreachable" here genuinely
      *  means "even with jump-shortcuts, no route exists," not a false negative from a dumber
-     *  generic evaluator. */
+     *  generic evaluator.
+     *
+     * Real bug Peter reported ("switching back and forth with sword and bow when in close
+     * combat") and root-caused via the debug log: at true melee range (distance ~1.5-3 blocks,
+     * actively fighting) the path kept coming back as literally `null`, never a real "searched
+     * and found no route" result - every other distance returned a genuine Path object. Verified
+     * against decompiled vanilla source why: PathNavigation.createPath() bails out to null
+     * immediately (before ever running the A* search) if `!canUpdatePath()`, and
+     * GroundPathNavigation.canUpdatePath() is `this.mob.onGround() || isInLiquid() ||
+     * isPassenger()` - during an active melee scuffle (lunging at the target, absorbing
+     * knockback, stepping up a block) the companion is very plausibly airborne for a tick right
+     * when this goal's own 20-tick-throttled check happens to land, and `null` was being treated
+     * identically to a real failed search. That's the oscillation: unreachable (wrongly, from a
+     * transient null) -> switch to bow -> next check finds a real path again (now grounded) ->
+     * switch back to sword -> repeat.
+     *
+     * Fix: skip the path computation entirely when already standing within real melee striking
+     * distance (ENTITY_INTERACTION_RANGE, the same attribute performSweepAttack() already uses
+     * for this companion's own attack reach) - obviously reachable by definition, no pathfind
+     * needed, and immune to the airborne-null quirk since the check never runs in the first
+     * place at that range. */
     private boolean canReachTarget(LivingEntity target) {
+        double meleeReachSqr = Mth.square(this.companion.getAttributeValue(Attributes.ENTITY_INTERACTION_RANGE));
+        if (this.companion.distanceToSqr(target) <= meleeReachSqr) {
+            if (DebugSettings.isCombatDebugEnabled()) {
+                Dropzone.LOGGER.info("[dropzone] weaponSelection reachability: already within melee reach, skipping pathfind -> reachable=true");
+            }
+            return true;
+        }
         Path path = this.companion.getNavigation().createPath(target, 0);
-        return path != null && path.canReach();
+        boolean reachable = path != null && path.canReach();
+        if (DebugSettings.isCombatDebugEnabled()) {
+            Dropzone.LOGGER.info(
+                    "[dropzone] weaponSelection reachability: path={} nodeCount={} canReach={} -> reachable={}",
+                    path, path != null ? path.getNodeCount() : -1, path != null && path.canReach(), reachable
+            );
+        }
+        return reachable;
     }
 }
