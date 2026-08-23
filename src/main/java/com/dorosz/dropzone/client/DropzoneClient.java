@@ -2,6 +2,7 @@ package com.dorosz.dropzone.client;
 
 import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.client.debug.ClientPathDebugCache;
+import com.dorosz.dropzone.client.debug.HomeRadiusDebugRenderer;
 import com.dorosz.dropzone.client.debug.PathDebugRenderer;
 import com.dorosz.dropzone.client.gui.CompanionInventoryScreen;
 import com.dorosz.dropzone.client.render.CompanionRenderer;
@@ -50,5 +51,6 @@ public class DropzoneClient {
     @SubscribeEvent
     static void onRenderLevelStage(RenderLevelStageEvent event) {
         PathDebugRenderer.onRenderLevelStage(event);
+        HomeRadiusDebugRenderer.onRenderLevelStage(event);
     }
 }

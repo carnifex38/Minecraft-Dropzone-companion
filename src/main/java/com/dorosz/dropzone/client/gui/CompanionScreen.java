@@ -1,35 +1,47 @@
 package com.dorosz.dropzone.client.gui;
 
 import java.util.List;
+import java.util.Optional;
+import java.util.function.IntConsumer;
 
 import com.dorosz.dropzone.entity.CombatProfile;
 import com.dorosz.dropzone.entity.CombatStance;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.CompanionMode;
+import com.dorosz.dropzone.entity.HomeDuty;
 import com.dorosz.dropzone.network.OpenCompanionInventoryPayload;
 import com.dorosz.dropzone.network.SetCombatProfilePayload;
 import com.dorosz.dropzone.network.SetCombatStancePayload;
 import com.dorosz.dropzone.network.SetCompanionModePayload;
+import com.dorosz.dropzone.client.debug.HomeRadiusDebugState;
+import com.dorosz.dropzone.network.SetHomeDutyPayload;
+import com.dorosz.dropzone.network.SetHomeRadiusPayload;
+import com.dorosz.dropzone.network.StartChestAssignmentPayload;
+import com.dorosz.dropzone.network.StartHomeAssignmentPayload;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.Mth;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
  * The top-level interaction "dialogue" for a tamed companion - a small tab bar (Chat / Behavior
- * / Inventory) with per-tab content below it. Replaces the old CompanionModeScreen, which was
- * just the Behavior tab's content with no tab bar around it at all - as the number of things a
- * player can do with a companion grows (chat/dialogue, a real inventory), a flat button list
- * doesn't scale, so this exists ahead of actually needing it.
+ * / Inventory / Home Base) with per-tab content below it. Replaces the old CompanionModeScreen,
+ * which was just the Behavior tab's content with no tab bar around it at all - as the number of
+ * things a player can do with a companion grows (chat/dialogue, a real inventory, a home base),
+ * a flat button list doesn't scale, so this exists ahead of actually needing it.
  *
- * BEHAVIOR (mode + stance selection) and INVENTORY (opens the real drag-and-drop equipment
- * screen, CompanionInventoryScreen - a genuine vanilla container menu, not a pane within this
- * screen) are wired up. CHAT is still a deliberately unassigned placeholder tab - Peter asked
- * for the structure to exist before there's content for it. Adding real content later is
+ * BEHAVIOR (mode + stance selection), INVENTORY (opens the real drag-and-drop equipment screen,
+ * CompanionInventoryScreen - a genuine vanilla container menu, not a pane within this screen),
+ * and HOME_BASE (M1 of the Home Base &amp; Companion Management System - see buildHomeBaseTab()'s
+ * own doc comment) are wired up. CHAT is still a deliberately unassigned placeholder tab - Peter
+ * asked for the structure to exist before there's content for it. Adding real content later is
  * "replace the placeholder branch in rebuild()/render() with real widgets," not a screen
  * rewrite - same flexible-skeleton spirit the original mode-only screen documented for itself.
  */
@@ -37,7 +49,8 @@ public class CompanionScreen extends Screen {
     private enum Tab {
         CHAT("Chat"),
         BEHAVIOR("Behavior"),
-        INVENTORY("Inventory");
+        INVENTORY("Inventory"),
+        HOME_BASE("Home Base");
 
         final Component label;
 
@@ -51,6 +64,8 @@ public class CompanionScreen extends Screen {
     private record StanceOption(CombatStance stance, Component label) {}
 
     private record ProfileOption(CombatProfile profile, Component label) {}
+
+    private record DutyOption(HomeDuty duty, Component label) {}
 
     private static final List<ModeOption> MODE_OPTIONS = List.of(
             new ModeOption(CompanionMode.FOLLOW, Component.literal("Follow")),
@@ -70,6 +85,12 @@ public class CompanionScreen extends Screen {
             new ProfileOption(CombatProfile.RANGED, Component.literal("Pure Ranged")),
             new ProfileOption(CombatProfile.ADAPTIVE, Component.literal("Adaptive")),
             new ProfileOption(CombatProfile.MELEE_FIRST, Component.literal("Melee-First Hybrid"))
+    );
+
+    private static final List<DutyOption> DUTY_OPTIONS = List.of(
+            new DutyOption(HomeDuty.DEFEND_HOME, Component.literal("Defend Home")),
+            new DutyOption(HomeDuty.CROP_FARMING, Component.literal("Crop Farming")),
+            new DutyOption(HomeDuty.ANIMAL_GATHERING, Component.literal("Animal Gathering"))
     );
 
     private static final int TAB_BUTTON_WIDTH = 80;
@@ -114,6 +135,8 @@ public class CompanionScreen extends Screen {
         this.buildTabBar();
         if (this.activeTab == Tab.BEHAVIOR) {
             this.buildBehaviorTab();
+        } else if (this.activeTab == Tab.HOME_BASE) {
+            this.buildHomeBaseTab();
         }
         // CHAT/INVENTORY: no widgets yet, just the "Coming soon" text drawn in render() below.
     }
@@ -203,6 +226,74 @@ public class CompanionScreen extends Screen {
         }
     }
 
+    /** Home Base Foundation (M1), refined per Peter's own follow-up ask: "Set Home" now works
+     *  the same shift-right-click way "Assign Base Chest" always has (see setHome()'s own doc
+     *  comment), and a new client-only "Show Home Radius" toggle was added - see
+     *  HomeRadiusDebugState's own doc comment. Two-column layout for the same real reason
+     *  BEHAVIOR already uses one (see COLUMN_GAP's own doc comment - Peter reported a third
+     *  stacked group running off the bottom of the screen) - this tab has six groups' worth of
+     *  content, more than BEHAVIOR's two, so a single column risks the same overflow. LEFT:
+     *  Home/Chest/Radius/Show-Radius (4 single-widget groups). RIGHT: Duties (3 toggle buttons)
+     *  + the disabled Dismissal placeholder (4 widgets total) - balances both columns at 4
+     *  widgets each. */
+    private void buildHomeBaseTab() {
+        int leftX = this.leftColumnX();
+        int rightX = this.rightColumnX();
+        int homeStartY = CONTENT_TOP + HEADER_HEIGHT;
+        int chestStartY = nextGroupStartY(homeStartY, 1);
+        int radiusStartY = nextGroupStartY(chestStartY, 1);
+        int showRadiusStartY = nextGroupStartY(radiusStartY, 1);
+        int dutiesStartY = CONTENT_TOP + HEADER_HEIGHT;
+        int dismissStartY = nextGroupStartY(dutiesStartY, DUTY_OPTIONS.size());
+
+        Button setHomeButton = Button.builder(Component.literal("Set Home"), b -> this.setHome())
+                .bounds(leftX, homeStartY, BUTTON_WIDTH, BUTTON_HEIGHT)
+                .build();
+        this.addRenderableWidget(setHomeButton);
+
+        Button assignChestButton = Button.builder(Component.literal("Assign Base Chest"), b -> this.assignChest())
+                .bounds(leftX, chestStartY, BUTTON_WIDTH, BUTTON_HEIGHT)
+                .build();
+        this.addRenderableWidget(assignChestButton);
+
+        this.addRenderableWidget(new HomeRadiusSlider(
+                leftX, radiusStartY, BUTTON_WIDTH, BUTTON_HEIGHT, this.companion.getHomeRadius(), this::setRadius
+        ));
+
+        boolean showingRadius = HomeRadiusDebugState.isVisible(this.companion.getId());
+        Button showRadiusButton = Button.builder(
+                Component.literal("Show Home Radius: " + (showingRadius ? "ON" : "OFF")), b -> this.toggleRadiusVisibility()
+        ).bounds(leftX, showRadiusStartY, BUTTON_WIDTH, BUTTON_HEIGHT).build();
+        this.addRenderableWidget(showRadiusButton);
+
+        for (int i = 0; i < DUTY_OPTIONS.size(); i++) {
+            DutyOption option = DUTY_OPTIONS.get(i);
+            boolean enabled = this.companion.isDutyEnabled(option.duty());
+            Component label = option.label().copy().append(enabled ? ": ON" : ": OFF");
+            Button button = Button.builder(label, b -> this.toggleDuty(option.duty(), !enabled))
+                    .bounds(rightX, dutiesStartY + i * (BUTTON_HEIGHT + BUTTON_SPACING), BUTTON_WIDTH, BUTTON_HEIGHT)
+                    .build();
+            this.addRenderableWidget(button);
+        }
+
+        // Real behavior lands in M2 (Smart Dismissal) - shown now, disabled, so the tab already
+        // reads as the complete intended layout, same "Coming soon" honesty already established
+        // by this screen's own CHAT tab placeholder.
+        Button returnHomeButton = Button.builder(Component.literal("Return to Home (coming soon)"), b -> {})
+                .bounds(rightX, dismissStartY, BUTTON_WIDTH, BUTTON_HEIGHT)
+                .build();
+        returnHomeButton.active = false;
+        this.addRenderableWidget(returnHomeButton);
+    }
+
+    private static Component positionStatus(String label, Optional<BlockPos> pos) {
+        if (pos.isEmpty()) {
+            return Component.literal(label + ": not set");
+        }
+        BlockPos p = pos.get();
+        return Component.literal(label + ": " + p.getX() + ", " + p.getY() + ", " + p.getZ());
+    }
+
     private static int groupHeight(int optionCount) {
         return HEADER_HEIGHT + optionCount * (BUTTON_HEIGHT + BUTTON_SPACING) - BUTTON_SPACING;
     }
@@ -244,6 +335,40 @@ public class CompanionScreen extends Screen {
         this.rebuild();
     }
 
+    /** Works the same shift-right-click way assignChest() always has, per Peter's own follow-up
+     *  ask - no longer an instant capture of the companion's own current position. Mirrors
+     *  assignChest()'s exact shape (send the "start" payload, then close locally - the server
+     *  round-trip for closing a pure client-side Screen isn't needed) on purpose. */
+    private void setHome() {
+        PacketDistributor.sendToServer(new StartHomeAssignmentPayload(this.companion.getId()));
+        this.onClose();
+    }
+
+    private void assignChest() {
+        PacketDistributor.sendToServer(new StartChestAssignmentPayload(this.companion.getId()));
+        // Pure client-side Screen (no server-authoritative menu backing it, unlike Inventory) -
+        // closing it locally is enough, no round-trip needed. Matches Peter's own spec step 1
+        // ("Close the companion GUI immediately") exactly.
+        this.onClose();
+    }
+
+    private void setRadius(int radius) {
+        PacketDistributor.sendToServer(new SetHomeRadiusPayload(this.companion.getId(), radius));
+    }
+
+    private void toggleDuty(HomeDuty duty, boolean enabled) {
+        PacketDistributor.sendToServer(new SetHomeDutyPayload(this.companion.getId(), duty, enabled));
+        this.rebuild();
+    }
+
+    /** Purely client-side - no packet at all. HomePos/HomeRadius are already real synced entity
+     *  data (M1), so HomeRadiusDebugRenderer can draw directly off the already-loaded
+     *  CompanionEntity with nothing new to transmit - see that class's own doc comment. */
+    private void toggleRadiusVisibility() {
+        HomeRadiusDebugState.toggle(this.companion.getId());
+        this.rebuild();
+    }
+
     @Override
     public void render(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
         super.render(guiGraphics, mouseX, mouseY, partialTick);
@@ -258,6 +383,21 @@ public class CompanionScreen extends Screen {
             guiGraphics.drawCenteredString(this.font, Component.literal("Mode"), leftCenterX, modeStartY - HEADER_HEIGHT, 0xFFFFFF);
             guiGraphics.drawCenteredString(this.font, Component.literal("Stance"), leftCenterX, stanceStartY - HEADER_HEIGHT, 0xFFFFFF);
             guiGraphics.drawCenteredString(this.font, Component.literal("Profile"), rightCenterX, profileStartY - HEADER_HEIGHT, 0xFFFFFF);
+        } else if (this.activeTab == Tab.HOME_BASE) {
+            int leftCenterX = this.leftColumnX() + BUTTON_WIDTH / 2;
+            int rightCenterX = this.rightColumnX() + BUTTON_WIDTH / 2;
+            int homeStartY = CONTENT_TOP + HEADER_HEIGHT;
+            int chestStartY = nextGroupStartY(homeStartY, 1);
+            int radiusStartY = nextGroupStartY(chestStartY, 1);
+            int dutiesStartY = CONTENT_TOP + HEADER_HEIGHT;
+            guiGraphics.drawCenteredString(
+                    this.font, positionStatus("Home", this.companion.getHomePos()), leftCenterX, homeStartY - HEADER_HEIGHT, 0xFFFFFF
+            );
+            guiGraphics.drawCenteredString(
+                    this.font, positionStatus("Base Chest", this.companion.getHomeChestPos()), leftCenterX, chestStartY - HEADER_HEIGHT, 0xFFFFFF
+            );
+            guiGraphics.drawCenteredString(this.font, Component.literal("Home Radius"), leftCenterX, radiusStartY - HEADER_HEIGHT, 0xFFFFFF);
+            guiGraphics.drawCenteredString(this.font, Component.literal("Duties"), rightCenterX, dutiesStartY - HEADER_HEIGHT, 0xFFFFFF);
         } else {
             guiGraphics.drawCenteredString(this.font, Component.literal("Coming soon"), this.width / 2, CONTENT_TOP + 20, 0xAAAAAA);
         }
@@ -270,5 +410,46 @@ public class CompanionScreen extends Screen {
 
     public static void open(CompanionEntity companion) {
         Minecraft.getInstance().setScreen(new CompanionScreen(companion));
+    }
+
+    /** Home Base Foundation (M1) - no slider precedent existed anywhere in this codebase before
+     *  this (confirmed via exhaustive grep during planning), so this extends real vanilla
+     *  AbstractSliderButton directly (verified against its real decompiled source during
+     *  planning: `value` is a protected double in [0,1], updateMessage()/applyValue() are the
+     *  two abstract hooks it requires - applyValue() fires on every drag-tick/keyboard-nudge
+     *  value change, not just on release). A plain constructor-injected callback rather than an
+     *  inner-class reference back to CompanionScreen - keeps this a self-contained static class,
+     *  matching the *Option records above already being outer-class-independent too. Sends
+     *  SetHomeRadiusPayload on every value change (via the callback), matching real vanilla
+     *  options sliders' own "apply immediately" convention rather than batching/debouncing. */
+    private static class HomeRadiusSlider extends AbstractSliderButton {
+        private static final int RADIUS_SPAN = CompanionEntity.MAX_HOME_RADIUS - CompanionEntity.MIN_HOME_RADIUS;
+
+        private final IntConsumer onChange;
+
+        HomeRadiusSlider(int x, int y, int width, int height, int initialRadius, IntConsumer onChange) {
+            super(x, y, width, height, Component.empty(), toSliderValue(initialRadius));
+            this.onChange = onChange;
+            this.updateMessage();
+        }
+
+        private static double toSliderValue(int radius) {
+            int clamped = Mth.clamp(radius, CompanionEntity.MIN_HOME_RADIUS, CompanionEntity.MAX_HOME_RADIUS);
+            return (double) (clamped - CompanionEntity.MIN_HOME_RADIUS) / RADIUS_SPAN;
+        }
+
+        private int currentRadius() {
+            return CompanionEntity.MIN_HOME_RADIUS + (int) Math.round(this.value * RADIUS_SPAN);
+        }
+
+        @Override
+        protected void updateMessage() {
+            this.setMessage(Component.literal("Radius: " + this.currentRadius() + " blocks"));
+        }
+
+        @Override
+        protected void applyValue() {
+            this.onChange.accept(this.currentRadius());
+        }
     }
 }

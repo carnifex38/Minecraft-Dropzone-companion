@@ -1,5 +1,6 @@
 package com.dorosz.dropzone.entity;
 
+import java.util.Optional;
 import java.util.function.Predicate;
 
 import javax.annotation.Nullable;
@@ -25,13 +26,18 @@ import com.dorosz.dropzone.ai.pathfinding.CompanionPathNavigation;
 import com.dorosz.dropzone.client.gui.CompanionScreen;
 import com.dorosz.dropzone.inventory.CompanionMenu;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtUtils;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
@@ -128,6 +134,33 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     private static final EntityDataAccessor<Integer> DATA_PROFILE =
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.INT);
 
+    // Home Base Foundation (M1 of the Home Base & Companion Management System) - see HomeDuty's
+    // own doc comment for why the three duty booleans are exposed through one generic pair
+    // instead of three named ones the way Mode/Stance/Profile are.
+    private static final EntityDataAccessor<Optional<BlockPos>> DATA_HOME_POS =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.OPTIONAL_BLOCK_POS);
+    private static final EntityDataAccessor<Optional<BlockPos>> DATA_HOME_CHEST_POS =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.OPTIONAL_BLOCK_POS);
+    private static final EntityDataAccessor<Integer> DATA_HOME_RADIUS =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Boolean> DATA_DEFEND_HOME =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Boolean> DATA_CROP_FARMING =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Boolean> DATA_ANIMAL_GATHERING =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
+    public static final int MIN_HOME_RADIUS = 8;
+    public static final int MAX_HOME_RADIUS = 64;
+    private static final int DEFAULT_HOME_RADIUS = 16;
+    /** The dimension HomePos was captured in - deliberately NOT synced entity data (the Home
+     *  Base tab only needs to display coordinates, per that tab's own scope note; nothing
+     *  consumes this until later Home Base milestones), just a plain server-only field with its
+     *  own NBT round-trip, mirroring how this class already keeps some state (e.g. internal
+     *  goal-driven fields elsewhere in this codebase) off SynchedEntityData when the client has
+     *  no real need to see it. Null exactly when getHomePos() is empty. */
+    @Nullable
+    private ResourceKey<Level> homeDimension;
+
     public CompanionEntity(EntityType<? extends TamableAnimal> type, Level level) {
         super(type, level);
     }
@@ -178,6 +211,12 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         // tamed one, keeps today's always-melee behavior unless a player deliberately opts into
         // ranged/adaptive tactics - no surprise behavior change just from this feature shipping.
         builder.define(DATA_PROFILE, CombatProfile.MELEE.ordinal());
+        builder.define(DATA_HOME_POS, Optional.empty());
+        builder.define(DATA_HOME_CHEST_POS, Optional.empty());
+        builder.define(DATA_HOME_RADIUS, DEFAULT_HOME_RADIUS);
+        builder.define(DATA_DEFEND_HOME, false);
+        builder.define(DATA_CROP_FARMING, false);
+        builder.define(DATA_ANIMAL_GATHERING, false);
     }
 
     public CompanionMode getMode() {
@@ -211,6 +250,68 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
     public void setProfile(CombatProfile profile) {
         this.entityData.set(DATA_PROFILE, profile.ordinal());
+    }
+
+    public Optional<BlockPos> getHomePos() {
+        return this.entityData.get(DATA_HOME_POS);
+    }
+
+    /** The dimension getHomePos() was captured in, if any - null exactly when getHomePos() is
+     *  empty. Server-only (see homeDimension's own doc comment for why this isn't synced). */
+    @Nullable
+    public ResourceKey<Level> getHomeDimension() {
+        return this.homeDimension;
+    }
+
+    /** Sets HomePos to the given position/dimension - called by BlockAssignmentListener once a
+     *  shift-right-click lands during that player's pending HOME assignment window (Peter's own
+     *  follow-up ask: "Set Home" works the same shift-right-click way "Assign Base Chest"
+     *  always has, not an instant capture of the companion's own current position). */
+    public void setHomePos(BlockPos pos, ResourceKey<Level> dimension) {
+        this.entityData.set(DATA_HOME_POS, Optional.of(pos));
+        this.homeDimension = dimension;
+    }
+
+    public Optional<BlockPos> getHomeChestPos() {
+        return this.entityData.get(DATA_HOME_CHEST_POS);
+    }
+
+    /** Sets HomeChestPos - called by BlockAssignmentListener once a shift-right-click on a real
+     *  container lands during that player's pending CHEST assignment window. Assumed to be in the
+     *  same dimension as HomePos (a base is one dimension) - no separate dimension field for the
+     *  chest, matching the scope trim already noted for this milestone. */
+    public void setHomeChestPos(BlockPos pos) {
+        this.entityData.set(DATA_HOME_CHEST_POS, Optional.of(pos));
+    }
+
+    public int getHomeRadius() {
+        return this.entityData.get(DATA_HOME_RADIUS);
+    }
+
+    /** Clamped here too, not just trusted from the client's own already-clamped slider - the
+     *  same "don't trust the network payload's own range" discipline SetHomeRadiusPayload's
+     *  handler doc comment already calls out. */
+    public void setHomeRadius(int radius) {
+        this.entityData.set(DATA_HOME_RADIUS, Mth.clamp(radius, MIN_HOME_RADIUS, MAX_HOME_RADIUS));
+    }
+
+    /** One generic pair for all three Home Base duties rather than three named ones - see
+     *  HomeDuty's own doc comment for why this is a deliberate deviation from the
+     *  Mode/Stance/Profile shape, not an inconsistency. */
+    public boolean isDutyEnabled(HomeDuty duty) {
+        return switch (duty) {
+            case DEFEND_HOME -> this.entityData.get(DATA_DEFEND_HOME);
+            case CROP_FARMING -> this.entityData.get(DATA_CROP_FARMING);
+            case ANIMAL_GATHERING -> this.entityData.get(DATA_ANIMAL_GATHERING);
+        };
+    }
+
+    public void setDutyEnabled(HomeDuty duty, boolean enabled) {
+        switch (duty) {
+            case DEFEND_HOME -> this.entityData.set(DATA_DEFEND_HOME, enabled);
+            case CROP_FARMING -> this.entityData.set(DATA_CROP_FARMING, enabled);
+            case ANIMAL_GATHERING -> this.entityData.set(DATA_ANIMAL_GATHERING, enabled);
+        }
     }
 
     /**
@@ -1211,6 +1312,19 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         tag.putString("Mode", this.getMode().name());
         tag.putString("Stance", this.getStance().name());
         tag.putString("Profile", this.getProfile().name());
+        // Home Base Foundation (M1) - NbtUtils.writeBlockPos/readBlockPos is the same real
+        // vanilla idiom used broadly (e.g. bed/respawn positions) for a single BlockPos.
+        this.getHomePos().ifPresent(pos -> {
+            tag.put("HomePos", NbtUtils.writeBlockPos(pos));
+            if (this.homeDimension != null) {
+                tag.putString("HomeDimension", this.homeDimension.location().toString());
+            }
+        });
+        this.getHomeChestPos().ifPresent(pos -> tag.put("HomeChestPos", NbtUtils.writeBlockPos(pos)));
+        tag.putInt("HomeRadius", this.getHomeRadius());
+        tag.putBoolean("DefendHome", this.isDutyEnabled(HomeDuty.DEFEND_HOME));
+        tag.putBoolean("CropFarming", this.isDutyEnabled(HomeDuty.CROP_FARMING));
+        tag.putBoolean("AnimalGathering", this.isDutyEnabled(HomeDuty.ANIMAL_GATHERING));
         // ContainerHelper.saveAllItems is the standard vanilla idiom for persisting a whole
         // item list (used broadly, e.g. by block-entity containers) - nested under its own key
         // since saveAllItems itself always writes to an "Items" key on whatever tag it's given,
@@ -1246,6 +1360,36 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         }
         if (tag.contains("CompanionInventory")) {
             ContainerHelper.loadAllItems(tag.getCompound("CompanionInventory"), this.inventory.getItems(), this.registryAccess());
+        }
+        // Home Base Foundation (M1). NbtUtils.readBlockPos() already returns Optional, so
+        // ifPresent() alone covers "was HomePos ever set" - no separate tag.contains() check
+        // needed the way the enum fields above need one.
+        NbtUtils.readBlockPos(tag, "HomePos").ifPresent(pos -> {
+            this.entityData.set(DATA_HOME_POS, Optional.of(pos));
+            if (tag.contains("HomeDimension")) {
+                try {
+                    this.homeDimension = ResourceKey.create(Registries.DIMENSION, ResourceLocation.parse(tag.getString("HomeDimension")));
+                } catch (RuntimeException ignored) {
+                    // Malformed/unparsable dimension id somehow saved - leave homeDimension null
+                    // rather than fail the whole load; the coordinates themselves still loaded
+                    // fine above, matching this file's own "no surprise behavior change, degrade
+                    // gracefully" fallback style used for the enum fields above.
+                    this.homeDimension = null;
+                }
+            }
+        });
+        NbtUtils.readBlockPos(tag, "HomeChestPos").ifPresent(pos -> this.entityData.set(DATA_HOME_CHEST_POS, Optional.of(pos)));
+        if (tag.contains("HomeRadius")) {
+            this.setHomeRadius(tag.getInt("HomeRadius"));
+        }
+        if (tag.contains("DefendHome")) {
+            this.setDutyEnabled(HomeDuty.DEFEND_HOME, tag.getBoolean("DefendHome"));
+        }
+        if (tag.contains("CropFarming")) {
+            this.setDutyEnabled(HomeDuty.CROP_FARMING, tag.getBoolean("CropFarming"));
+        }
+        if (tag.contains("AnimalGathering")) {
+            this.setDutyEnabled(HomeDuty.ANIMAL_GATHERING, tag.getBoolean("AnimalGathering"));
         }
         // One-time self-heal for a bow+shield mismatch that was already saved to disk (from
         // before this sync existed, or from any other stale state) - the setItemSlot() override

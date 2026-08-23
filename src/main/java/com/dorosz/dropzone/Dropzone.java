@@ -6,12 +6,18 @@ import com.mojang.logging.LogUtils;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.ModEntityAttributes;
 import com.dorosz.dropzone.entity.ModEntityTypes;
+import com.dorosz.dropzone.homebase.PendingAssignmentState;
 import com.dorosz.dropzone.inventory.ModMenuTypes;
 import com.dorosz.dropzone.network.OpenCompanionInventoryPayload;
 import com.dorosz.dropzone.network.SetCombatProfilePayload;
 import com.dorosz.dropzone.network.SetCombatStancePayload;
 import com.dorosz.dropzone.network.SetCompanionModePayload;
+import com.dorosz.dropzone.network.SetHomeDutyPayload;
+import com.dorosz.dropzone.network.SetHomeRadiusPayload;
+import com.dorosz.dropzone.network.StartChestAssignmentPayload;
+import com.dorosz.dropzone.network.StartHomeAssignmentPayload;
 
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
@@ -91,6 +97,64 @@ public class Dropzone {
                             && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
                             && companion.isOwnedBy(serverPlayer)) {
                         serverPlayer.openMenu(companion, buf -> buf.writeVarInt(companion.getId()));
+                    }
+                }
+        );
+        // Home Base Foundation (M1) - four new payloads, same ownership-check shape as every
+        // handler above. Set Home and Assign Base Chest are now both pure "arm pending
+        // assignment mode" handlers (neither mutates the companion directly) - see
+        // PendingAssignmentState/BlockAssignmentListener's own doc comments for the shared
+        // shift-right-click completion flow.
+        event.registrar("1").playToServer(
+                StartHomeAssignmentPayload.TYPE,
+                StartHomeAssignmentPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
+                            && companion.isOwnedBy(serverPlayer)) {
+                        PendingAssignmentState.begin(serverPlayer.getUUID(), companion.getId(), PendingAssignmentState.AssignmentType.HOME);
+                        serverPlayer.displayClientMessage(
+                                Component.literal("Shift + Right-Click a space to set as Home"), true
+                        );
+                    }
+                }
+        );
+        event.registrar("1").playToServer(
+                StartChestAssignmentPayload.TYPE,
+                StartChestAssignmentPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
+                            && companion.isOwnedBy(serverPlayer)) {
+                        PendingAssignmentState.begin(serverPlayer.getUUID(), companion.getId(), PendingAssignmentState.AssignmentType.CHEST);
+                        serverPlayer.displayClientMessage(
+                                Component.literal("Shift + Right-Click a chest or container to assign as Base Storage"), true
+                        );
+                    }
+                }
+        );
+        event.registrar("1").playToServer(
+                SetHomeRadiusPayload.TYPE,
+                SetHomeRadiusPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
+                            && companion.isOwnedBy(serverPlayer)) {
+                        // setHomeRadius() re-clamps 8-64 itself - see that method's own doc
+                        // comment for why the client's own already-clamped value still isn't
+                        // trusted blindly here.
+                        companion.setHomeRadius(payload.radius());
+                    }
+                }
+        );
+        event.registrar("1").playToServer(
+                SetHomeDutyPayload.TYPE,
+                SetHomeDutyPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
+                            && companion.isOwnedBy(serverPlayer)) {
+                        companion.setDutyEnabled(payload.duty(), payload.enabled());
                     }
                 }
         );
