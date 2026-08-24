@@ -20,6 +20,7 @@ import com.dorosz.dropzone.network.SetCompanionNamePayload;
 import com.dorosz.dropzone.network.SetCompanionSkinPayload;
 import com.dorosz.dropzone.client.debug.HomeRadiusDebugState;
 import com.dorosz.dropzone.network.SetHomeDutyPayload;
+import com.dorosz.dropzone.network.SetLanternEnabledPayload;
 import com.dorosz.dropzone.network.SetHomeRadiusPayload;
 import com.dorosz.dropzone.network.StartChestAssignmentPayload;
 import com.dorosz.dropzone.network.StartHomeAssignmentPayload;
@@ -290,6 +291,23 @@ public class CompanionScreen extends Screen {
                 .bounds(rightX, releaseStartY, BUTTON_WIDTH, BUTTON_HEIGHT)
                 .build();
         this.addRenderableWidget(releaseButton);
+
+        // Lantern Behavior - a general behavior setting (works in any Mode, not Home-specific),
+        // so it lives here rather than alongside the Home Base tab's own duties. Stacked directly
+        // below Release Companion, continuing the same column one more row down - same "spare
+        // room below Profile" reasoning that placed Release Companion here in the first place.
+        // Label mirrors the Home Base tab's own duty-toggle convention exactly.
+        boolean lanternEnabled = this.companion.isLanternEnabled();
+        Component lanternLabel = Component.literal("Use Lantern: " + (lanternEnabled ? "ON" : "OFF"));
+        Button lanternButton = Button.builder(lanternLabel, b -> this.toggleLantern(!lanternEnabled))
+                .bounds(rightX, releaseStartY + BUTTON_HEIGHT + BUTTON_SPACING, BUTTON_WIDTH, BUTTON_HEIGHT)
+                .build();
+        this.addRenderableWidget(lanternButton);
+    }
+
+    private void toggleLantern(boolean enabled) {
+        PacketDistributor.sendToServer(new SetLanternEnabledPayload(this.companion.getId(), enabled));
+        this.rebuild();
     }
 
     /** First click just arms the confirm step (a rebuild() refreshes the label in place, no

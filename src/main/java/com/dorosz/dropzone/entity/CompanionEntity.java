@@ -11,6 +11,7 @@ import com.dorosz.dropzone.ai.CompanionBedSleepGoal;
 import com.dorosz.dropzone.ai.CompanionDismissalGoal;
 import com.dorosz.dropzone.ai.CompanionFollowGoal;
 import com.dorosz.dropzone.ai.CompanionHomeWanderGoal;
+import com.dorosz.dropzone.ai.CompanionLanternGoal;
 import com.dorosz.dropzone.ai.CompanionWanderGoal;
 import com.dorosz.dropzone.ai.combat.CompanionActiveDefenseGoal;
 import com.dorosz.dropzone.ai.combat.CompanionAssistOwnerGoal;
@@ -163,6 +164,31 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     public static final int MAX_NAME_LENGTH = 32;
     public static final int MAX_SKIN_ID_LENGTH = 64;
 
+    /** Lantern Behavior - Peter's own ask: a player-facing toggle enabling the companion to
+     *  equip a real lantern in OFFHAND while dark, displacing a shield if one's equipped. Just
+     *  the toggle itself - see CompanionLanternGoal for the debounced dark/awake decision, and
+     *  setLanternWanted() below for the actual equipment swap. */
+    private static final EntityDataAccessor<Boolean> DATA_LANTERN_ENABLED =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
+
+    /**
+     * Companion Customization follow-up - Peter's own ask: a per-armor-piece VISUAL-ONLY hide
+     * toggle ("The character will still retain the armor value/bonus. This is purely visual.").
+     * Same "one generic pair over several named EntityDataAccessor&lt;Boolean&gt; fields" shape
+     * HomeDuty already established in this file (isDutyEnabled/setDutyEnabled) - not a bitmask,
+     * to avoid introducing a second toggle-storage idiom alongside that existing one. Synced (the
+     * client needs this for rendering) and NBT-persisted, same as every other piece of real
+     * companion state in this file.
+     */
+    private static final EntityDataAccessor<Boolean> DATA_ARMOR_HIDDEN_HEAD =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Boolean> DATA_ARMOR_HIDDEN_CHEST =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Boolean> DATA_ARMOR_HIDDEN_LEGS =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Boolean> DATA_ARMOR_HIDDEN_FEET =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
+
     // Home Base Foundation (M1 of the Home Base & Companion Management System) - see HomeDuty's
     // own doc comment for why the three duty booleans are exposed through one generic pair
     // instead of three named ones the way Mode/Stance/Profile are.
@@ -241,6 +267,11 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         // ranged/adaptive tactics - no surprise behavior change just from this feature shipping.
         builder.define(DATA_PROFILE, CombatProfile.MELEE.ordinal());
         builder.define(DATA_SKIN_ID, "");
+        builder.define(DATA_LANTERN_ENABLED, false);
+        builder.define(DATA_ARMOR_HIDDEN_HEAD, false);
+        builder.define(DATA_ARMOR_HIDDEN_CHEST, false);
+        builder.define(DATA_ARMOR_HIDDEN_LEGS, false);
+        builder.define(DATA_ARMOR_HIDDEN_FEET, false);
         builder.define(DATA_HOME_POS, Optional.empty());
         builder.define(DATA_HOME_CHEST_POS, Optional.empty());
         builder.define(DATA_HOME_RADIUS, DEFAULT_HOME_RADIUS);
@@ -291,6 +322,120 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
     public void setSkinId(String skinId) {
         this.entityData.set(DATA_SKIN_ID, skinId);
+    }
+
+    public boolean isLanternEnabled() {
+        return this.entityData.get(DATA_LANTERN_ENABLED);
+    }
+
+    public void setLanternEnabled(boolean enabled) {
+        this.entityData.set(DATA_LANTERN_ENABLED, enabled);
+    }
+
+    /** A real, hand-held vanilla lantern - either variant, both work identically for this
+     *  purpose. */
+    public static boolean isLantern(ItemStack stack) {
+        return stack.is(Items.LANTERN) || stack.is(Items.SOUL_LANTERN);
+    }
+
+    /**
+     * The real equipment-swap logic behind Lantern Behavior - called only by
+     * CompanionLanternGoal, which owns the actual dark/awake/debounce decision (this method just
+     * executes it). Deliberately reads live reality (isLantern() on the CURRENT OFFHAND item)
+     * rather than trusting a separately-tracked boolean field - correct regardless of when/
+     * whether this has been called before, including the very first check right after a fresh
+     * load (vanilla's own equipment save/load has already restored the real item by then, so
+     * there's nothing to independently track or get out of sync).
+     *
+     * Deliberately does NOT need to know about syncOffhandShieldToWeaponCategory() when EQUIPPING
+     * a lantern - that method only ever acts when OFFHAND currently holds a real ShieldItem or is
+     * empty (confirmed by reading both its branches), so once OFFHAND holds a lantern it already
+     * leaves it completely alone on its own. Only the reverse direction (giving the lantern up)
+     * needs to call it - to naturally restore a shield if the current weapon category still wants
+     * one, reusing that existing logic rather than duplicating it.
+     */
+    public void setLanternWanted(boolean wantsLantern) {
+        ItemStack offhand = this.getItemBySlot(EquipmentSlot.OFFHAND);
+        if (wantsLantern == isLantern(offhand)) {
+            return; // already matches reality, including right after a fresh load
+        }
+        if (wantsLantern) {
+            int lanternSlot = this.findInventorySlot(CompanionEntity::isLantern);
+            if (lanternSlot < 0) {
+                return; // nothing to swap to - leave whatever's currently equipped alone
+            }
+            if (!offhand.isEmpty()) {
+                int emptySlot = this.findInventorySlot(ItemStack::isEmpty);
+                if (emptySlot < 0) {
+                    return; // no room to stow the current item - never discard it; the next
+                            // periodic check retries automatically once room frees up
+                }
+                this.inventory.setItem(emptySlot, offhand);
+            }
+            ItemStack lantern = this.inventory.getItem(lanternSlot);
+            this.inventory.setItem(lanternSlot, ItemStack.EMPTY);
+            this.setItemSlot(EquipmentSlot.OFFHAND, lantern);
+        } else {
+            int emptySlot = this.findInventorySlot(ItemStack::isEmpty);
+            if (emptySlot < 0) {
+                return; // no room to stow the lantern - leave it equipped, retries next check
+            }
+            this.inventory.setItem(emptySlot, offhand);
+            this.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY);
+            this.syncOffhandShieldToWeaponCategory();
+        }
+    }
+
+    /** Whether this armor piece is currently hidden from rendering - see DATA_ARMOR_HIDDEN_HEAD's
+     *  own doc comment. Always false for a non-armor slot (MAINHAND/OFFHAND/BODY) - there's
+     *  nothing to toggle for those, and CompanionRenderer's own getItemBySlot() spoof relies on
+     *  this returning false there to never touch held-item rendering. */
+    public boolean isArmorHidden(EquipmentSlot slot) {
+        return switch (slot) {
+            case HEAD -> this.entityData.get(DATA_ARMOR_HIDDEN_HEAD);
+            case CHEST -> this.entityData.get(DATA_ARMOR_HIDDEN_CHEST);
+            case LEGS -> this.entityData.get(DATA_ARMOR_HIDDEN_LEGS);
+            case FEET -> this.entityData.get(DATA_ARMOR_HIDDEN_FEET);
+            default -> false;
+        };
+    }
+
+    public void setArmorHidden(EquipmentSlot slot, boolean hidden) {
+        switch (slot) {
+            case HEAD -> this.entityData.set(DATA_ARMOR_HIDDEN_HEAD, hidden);
+            case CHEST -> this.entityData.set(DATA_ARMOR_HIDDEN_CHEST, hidden);
+            case LEGS -> this.entityData.set(DATA_ARMOR_HIDDEN_LEGS, hidden);
+            case FEET -> this.entityData.set(DATA_ARMOR_HIDDEN_FEET, hidden);
+            default -> {
+                // No-op for a non-armor slot - nothing to toggle, matches isArmorHidden()'s own
+                // default branch rather than throwing on a call nothing should ever make anyway.
+            }
+        }
+    }
+
+    /**
+     * Client-only, render-scoped spoof window - toggled ONLY by CompanionRenderer, bracketing
+     * ONLY its own super.render() call (in a try/finally). Deliberately not a permanent override
+     * of getItemBySlot(): that method is also what the equipment GUI slots themselves read from
+     * (EquipmentSlotContainer.getTheItem()), so an unconditional spoof would make a hidden-but-
+     * still-equipped item vanish from the inventory screen too, not just off the rendered model -
+     * this flag is what keeps the spoof scoped to exactly the one real consumer (HumanoidArmorLayer,
+     * via CompanionRenderer's own layer set) that needs it, while attribute computation (server-
+     * side, never touches this client-only field), the equipment GUI, and death drops all
+     * continue to see the real item unconditionally.
+     */
+    private boolean armorRenderSpoofActive;
+
+    public void setArmorRenderSpoofActive(boolean active) {
+        this.armorRenderSpoofActive = active;
+    }
+
+    @Override
+    public ItemStack getItemBySlot(EquipmentSlot slot) {
+        if (this.armorRenderSpoofActive && this.isArmorHidden(slot)) {
+            return ItemStack.EMPTY;
+        }
+        return super.getItemBySlot(slot);
     }
 
     public Optional<BlockPos> getHomePos() {
@@ -579,6 +724,11 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         // same hostile Kiting is already handling itself - see the goal's own class doc for the
         // full reasoning.
         this.goalSelector.addGoal(2, new CompanionActiveDefenseGoal(this));
+        // Lantern Behavior - same flagless "side-effecting reflex" shape as the three goals
+        // right above (canContinueToUse() always false, everything happens inside canUse() as a
+        // side effect) - never competes with anything for MOVE/LOOK/TARGET, priority number is
+        // nominal here too.
+        this.goalSelector.addGoal(2, new CompanionLanternGoal(this));
         // Priority 3, sub-milestone 3/5 (Swarm Kiting) - the whole 3-7 tier below was shifted up
         // by one integer (previously 3-6) specifically to open this slot. GoalSelector's own
         // flag-preemption rule (WrappedGoal.canBeReplacedBy: this.isInterruptable() &amp;&amp;
@@ -1563,6 +1713,11 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         // CustomNameVisible round-trip for the rename half is already fully handled by
         // super.addAdditionalSaveData() above, nothing to add here for that.
         tag.putString("SkinId", this.getSkinId());
+        tag.putBoolean("LanternEnabled", this.isLanternEnabled());
+        tag.putBoolean("ArmorHiddenHead", this.isArmorHidden(EquipmentSlot.HEAD));
+        tag.putBoolean("ArmorHiddenChest", this.isArmorHidden(EquipmentSlot.CHEST));
+        tag.putBoolean("ArmorHiddenLegs", this.isArmorHidden(EquipmentSlot.LEGS));
+        tag.putBoolean("ArmorHiddenFeet", this.isArmorHidden(EquipmentSlot.FEET));
         // Home Base Foundation (M1) - NbtUtils.writeBlockPos/readBlockPos is the same real
         // vanilla idiom used broadly (e.g. bed/respawn positions) for a single BlockPos.
         this.getHomePos().ifPresent(pos -> {
@@ -1611,6 +1766,21 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         }
         if (tag.contains("SkinId")) {
             this.setSkinId(tag.getString("SkinId"));
+        }
+        if (tag.contains("LanternEnabled")) {
+            this.setLanternEnabled(tag.getBoolean("LanternEnabled"));
+        }
+        if (tag.contains("ArmorHiddenHead")) {
+            this.setArmorHidden(EquipmentSlot.HEAD, tag.getBoolean("ArmorHiddenHead"));
+        }
+        if (tag.contains("ArmorHiddenChest")) {
+            this.setArmorHidden(EquipmentSlot.CHEST, tag.getBoolean("ArmorHiddenChest"));
+        }
+        if (tag.contains("ArmorHiddenLegs")) {
+            this.setArmorHidden(EquipmentSlot.LEGS, tag.getBoolean("ArmorHiddenLegs"));
+        }
+        if (tag.contains("ArmorHiddenFeet")) {
+            this.setArmorHidden(EquipmentSlot.FEET, tag.getBoolean("ArmorHiddenFeet"));
         }
         if (tag.contains("CompanionInventory")) {
             ContainerHelper.loadAllItems(tag.getCompound("CompanionInventory"), this.inventory.getItems(), this.registryAccess());

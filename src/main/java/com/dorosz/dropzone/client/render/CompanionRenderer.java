@@ -101,7 +101,20 @@ public class CompanionRenderer extends MobRenderer<CompanionEntity, PlayerModel<
         // getParentModel() live, never a cached reference - see this class's own doc comment)
         // pick up the right variant for THIS entity.
         this.model = SkinLibrary.isSlim(entity) ? this.slimModel : this.classicModel;
-        super.render(entity, entityYaw, partialTicks, poseStack, buffer, packedLight);
+        // Companion Customization follow-up (per-armor-piece visual-only hide toggle) - brackets
+        // ONLY this super.render() call (base mesh + both gated HumanoidArmorLayer instances +
+        // SleepAwareItemInHandLayer, all three registered by this renderer - nothing else) with
+        // the render-scoped getItemBySlot() spoof, in a try/finally so a hidden slot can never
+        // get stuck hidden (or a mid-render exception leave the spoof active) past this one call.
+        // See CompanionEntity.setArmorRenderSpoofActive()'s own doc comment for why this can't be
+        // a permanent override instead - the equipment GUI reads the exact same getItemBySlot()
+        // and must never see a spoofed-empty slot.
+        entity.setArmorRenderSpoofActive(true);
+        try {
+            super.render(entity, entityYaw, partialTicks, poseStack, buffer, packedLight);
+        } finally {
+            entity.setArmorRenderSpoofActive(false);
+        }
     }
 
     @Override

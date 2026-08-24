@@ -1,17 +1,27 @@
 package com.dorosz.dropzone.client.gui;
 
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.inventory.CompanionMenu;
+import com.dorosz.dropzone.network.SetArmorVisibilityPayload;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.client.gui.narration.NarratedElementType;
+import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
+import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
  * Renders CompanionMenu as two full copies of vanilla's own real inventory-screen background
@@ -38,6 +48,47 @@ public class CompanionInventoryScreen extends AbstractContainerScreen<CompanionM
         this.imageWidth = CompanionMenu.PLAYER_PANEL_X + PANEL_WIDTH;
         this.imageHeight = PANEL_HEIGHT;
         this.inventoryLabelY = 10000; // hide vanilla's default "Inventory" label - drawn per-panel instead, see renderLabels below
+    }
+
+    // One small ArmorVisibilityDot per companion armor piece - Peter's own ask, refined once he
+    // saw the first pass (a full vanilla Checkbox with a "Hide" label to the right of each slot):
+    // "can we instead have these small dots that they can click on to toggle?" Scoped to the
+    // COMPANION's own panel only - same "Peter only asked about the companion's side" precedent
+    // already established for this screen's stats-area repurposing. Sized/positioned to sit right
+    // at each slot's own top-right corner - see ArmorVisibilityDot's own doc comment.
+    private static final int VISIBILITY_DOT_SIZE = 7;
+
+    @Override
+    protected void init() {
+        super.init();
+        CompanionEntity companion = this.getMenu().getCompanion();
+        for (int i = 0; i < CompanionMenu.ARMOR_ORDER.length; i++) {
+            EquipmentSlot slot = CompanionMenu.ARMOR_ORDER[i];
+            int slotX = this.leftPos + CompanionMenu.COMPANION_PANEL_X + CompanionMenu.ARMOR_X;
+            int slotY = this.topPos + CompanionMenu.ARMOR_Y + i * 18;
+            // Centered roughly ON the slot's own top-right corner point (half in, half out) -
+            // matches the reference Peter pointed at, rather than floating in free space beside
+            // the slot the way the checkbox version did.
+            int dotX = slotX + 18 - VISIBILITY_DOT_SIZE / 2;
+            int dotY = slotY - VISIBILITY_DOT_SIZE / 2;
+            this.addRenderableWidget(new ArmorVisibilityDot(
+                    dotX, dotY, VISIBILITY_DOT_SIZE, Component.literal(armorPieceName(slot)),
+                    () -> companion.isArmorHidden(slot),
+                    hidden -> PacketDistributor.sendToServer(new SetArmorVisibilityPayload(companion.getId(), slot, hidden))
+            ));
+        }
+    }
+
+    /** Real item names ("Helmet"/"Chestplate"/...) rather than the raw EquipmentSlot enum name -
+     *  purely for the dot's own hover tooltip/narration text (see ArmorVisibilityDot). */
+    private static String armorPieceName(EquipmentSlot slot) {
+        return switch (slot) {
+            case HEAD -> "Helmet";
+            case CHEST -> "Chestplate";
+            case LEGS -> "Leggings";
+            case FEET -> "Boots";
+            default -> slot.getName();
+        };
     }
 
     // Bounding box of vanilla's baked-in 2x2 crafting grid + arrow + result slot art within
@@ -92,6 +143,18 @@ public class CompanionInventoryScreen extends AbstractContainerScreen<CompanionM
         int y = this.topPos;
         graphics.blit(TEXTURE, x + CompanionMenu.COMPANION_PANEL_X, y, 0, 0, PANEL_WIDTH, PANEL_HEIGHT);
         graphics.blit(TEXTURE, x + CompanionMenu.PLAYER_PANEL_X, y, 0, 0, PANEL_WIDTH, PANEL_HEIGHT);
+        // MAINHAND (companion-only - see CompanionMenu's own class doc) sits at a position
+        // vanilla's own inventory.png never baked a real slot-box graphic into - that spot is
+        // ordinarily blank filler between the crafting grid and the offhand slot, which is why it
+        // "doesn't look like a slot the way the shield has it" (Peter's own report). Fixed by
+        // copying the texture's own REAL offhand slot-box art - sampled from the exact same
+        // texture at OFFHAND_X/Y, where a real baked slot box already exists - onto the mainhand
+        // position instead of inventing a new asset: pixel-identical to every other real slot box
+        // on this screen, not an approximation of one.
+        graphics.blit(
+                TEXTURE, x + CompanionMenu.COMPANION_PANEL_X + CompanionMenu.MAINHAND_X, y + CompanionMenu.MAINHAND_Y,
+                CompanionMenu.OFFHAND_X, CompanionMenu.OFFHAND_Y, 18, 18
+        );
         graphics.fill(
                 x + CompanionMenu.COMPANION_PANEL_X + CRAFTING_AREA_X1, y + CRAFTING_AREA_Y1,
                 x + CompanionMenu.COMPANION_PANEL_X + CRAFTING_AREA_X2, y + CRAFTING_AREA_Y2,
@@ -203,5 +266,60 @@ public class CompanionInventoryScreen extends AbstractContainerScreen<CompanionM
         // imperceptible at normal frame rates, not worth working around.
         this.xMouse = (float) mouseX;
         this.yMouse = (float) mouseY;
+    }
+
+    /**
+     * A small, compact per-armor-slot visibility toggle - no built-in vanilla widget renders as
+     * a plain colored square this small (Checkbox's own real box art is a fixed 17x17 sprite, too
+     * big for "a small dot"), so this is a minimal custom AbstractWidget rather than a shrunk
+     * vanilla one. Reads its current state fresh every render call via a BooleanSupplier (so it
+     * always reflects the real server-synced value, never a stale local copy) and fires a
+     * Consumer&lt;Boolean&gt; with the new state on click - the same "plain constructor-injected
+     * callback, no reference back to the owning screen" shape CompanionScreen's own
+     * HomeRadiusSlider already established for a self-contained widget.
+     *
+     * Filled white when the piece is shown (the normal/default state) and dark when hidden - an
+     * at-a-glance "lit = visible" reading, the same convention a layer panel's eye icon uses.
+     */
+    private static final class ArmorVisibilityDot extends AbstractWidget {
+        private static final int BORDER_COLOR = 0xFF000000;
+        private static final int SHOWN_COLOR = 0xFFFFFFFF;
+        private static final int HIDDEN_COLOR = 0xFF3F3F3F;
+
+        private final BooleanSupplier isHidden;
+        private final Consumer<Boolean> onToggle;
+
+        ArmorVisibilityDot(int x, int y, int size, Component narrationName, BooleanSupplier isHidden, Consumer<Boolean> onToggle) {
+            super(x, y, size, size, narrationName);
+            this.isHidden = isHidden;
+            this.onToggle = onToggle;
+        }
+
+        @Override
+        protected void renderWidget(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
+            boolean hidden = this.isHidden.getAsBoolean();
+            // Refreshed every frame (cheap - a single Tooltip.create call) rather than set once
+            // at construction, so the text stays accurate across a toggle without needing this
+            // widget to be rebuilt.
+            this.setTooltip(Tooltip.create(Component.literal(
+                    hidden ? this.getMessage().getString() + ": hidden (click to show)" : this.getMessage().getString() + ": click to hide"
+            )));
+            guiGraphics.fill(this.getX(), this.getY(), this.getX() + this.width, this.getY() + this.height, BORDER_COLOR);
+            guiGraphics.fill(this.getX() + 1, this.getY() + 1, this.getX() + this.width - 1, this.getY() + this.height - 1, hidden ? HIDDEN_COLOR : SHOWN_COLOR);
+        }
+
+        @Override
+        public boolean mouseClicked(double mouseX, double mouseY, int button) {
+            if (this.active && this.visible && button == 0 && this.isMouseOver(mouseX, mouseY)) {
+                this.onToggle.accept(!this.isHidden.getAsBoolean());
+                return true;
+            }
+            return false;
+        }
+
+        @Override
+        protected void updateWidgetNarration(NarrationElementOutput narrationElementOutput) {
+            narrationElementOutput.add(NarratedElementType.TITLE, this.getMessage());
+        }
     }
 }

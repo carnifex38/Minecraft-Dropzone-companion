@@ -10,6 +10,7 @@ import com.dorosz.dropzone.homebase.PendingAssignmentState;
 import com.dorosz.dropzone.inventory.ModMenuTypes;
 import com.dorosz.dropzone.network.OpenCompanionInventoryPayload;
 import com.dorosz.dropzone.network.ReleaseCompanionPayload;
+import com.dorosz.dropzone.network.SetArmorVisibilityPayload;
 import com.dorosz.dropzone.network.RequestDismissalPayload;
 import com.dorosz.dropzone.network.SetCombatProfilePayload;
 import com.dorosz.dropzone.network.SetCombatStancePayload;
@@ -17,6 +18,7 @@ import com.dorosz.dropzone.network.SetCompanionModePayload;
 import com.dorosz.dropzone.network.SetCompanionNamePayload;
 import com.dorosz.dropzone.network.SetCompanionSkinPayload;
 import com.dorosz.dropzone.network.SetHomeDutyPayload;
+import com.dorosz.dropzone.network.SetLanternEnabledPayload;
 import com.dorosz.dropzone.network.SetHomeRadiusPayload;
 import com.dorosz.dropzone.network.StartChestAssignmentPayload;
 import com.dorosz.dropzone.network.StartHomeAssignmentPayload;
@@ -187,6 +189,34 @@ public class Dropzone {
                             && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
                             && companion.isOwnedBy(serverPlayer)) {
                         companion.release();
+                    }
+                }
+        );
+        // Companion Customization follow-up - purely visual, see
+        // CompanionEntity.isArmorHidden()'s own doc comment; armor value/attribute bonuses are
+        // completely untouched by this, same ownership-check shape as every other handler above.
+        event.registrar("1").playToServer(
+                SetArmorVisibilityPayload.TYPE,
+                SetArmorVisibilityPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
+                            && companion.isOwnedBy(serverPlayer)) {
+                        companion.setArmorHidden(payload.slot(), payload.hidden());
+                    }
+                }
+        );
+        // Lantern Behavior - just flips the stored preference; the actual dark/awake decision
+        // and equipment swap both live server-side in CompanionLanternGoal/
+        // CompanionEntity.setLanternWanted(), same ownership-check shape as every handler above.
+        event.registrar("1").playToServer(
+                SetLanternEnabledPayload.TYPE,
+                SetLanternEnabledPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
+                            && companion.isOwnedBy(serverPlayer)) {
+                        companion.setLanternEnabled(payload.enabled());
                     }
                 }
         );

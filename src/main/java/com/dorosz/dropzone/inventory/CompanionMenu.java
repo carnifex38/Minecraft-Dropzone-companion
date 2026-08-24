@@ -53,22 +53,25 @@ public class CompanionMenu extends AbstractContainerMenu {
     public static final int COMPANION_PANEL_X = 0;
     public static final int PLAYER_PANEL_X = PANEL_WIDTH + PANEL_GAP;
 
-    private static final int ARMOR_X = 8;
-    private static final int ARMOR_Y = 8; // + row*18, rows top->bottom are HEAD,CHEST,LEGS,FEET
-    private static final int OFFHAND_X = 77;
-    private static final int OFFHAND_Y = 62;
+    // Widened to public (from private) so CompanionInventoryScreen (a different package) can
+    // position its own extra widgets - the armor-slot-box fix for MAINHAND and the per-armor-
+    // piece "Hide" checkboxes - at these exact same coordinates without redeclaring them.
+    public static final int ARMOR_X = 8;
+    public static final int ARMOR_Y = 8; // + row*18, rows top->bottom are HEAD,CHEST,LEGS,FEET
+    public static final int OFFHAND_X = 77;
+    public static final int OFFHAND_Y = 62;
     // Not a vanilla position - there's no player-side equivalent, see the class doc comment for
     // why the companion needs this slot at all. Placed where vanilla's own crafting grid would
     // otherwise sit (unused here - the companion doesn't craft), one row above the offhand slot
     // so it reads as "the companion's other hand," not a stray addition.
-    private static final int MAINHAND_X = 77;
-    private static final int MAINHAND_Y = 44;
+    public static final int MAINHAND_X = 77;
+    public static final int MAINHAND_Y = 44;
     private static final int MAIN_INV_X = 8;
     private static final int MAIN_INV_Y = 84; // + row*18
     private static final int HOTBAR_X = 8;
     private static final int HOTBAR_Y = 142;
 
-    private static final EquipmentSlot[] ARMOR_ORDER = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
+    public static final EquipmentSlot[] ARMOR_ORDER = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
     private static final ResourceLocation[] ARMOR_ICON = {
             InventoryMenu.EMPTY_ARMOR_SLOT_HELMET, InventoryMenu.EMPTY_ARMOR_SLOT_CHESTPLATE,
             InventoryMenu.EMPTY_ARMOR_SLOT_LEGGINGS, InventoryMenu.EMPTY_ARMOR_SLOT_BOOTS
