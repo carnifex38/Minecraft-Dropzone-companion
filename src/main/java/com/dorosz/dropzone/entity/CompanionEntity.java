@@ -43,8 +43,11 @@ import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
+import net.minecraft.world.Containers;
 import net.minecraft.world.ContainerHelper;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.InteractionHand;
@@ -138,6 +141,28 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     private static final EntityDataAccessor<Integer> DATA_PROFILE =
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.INT);
 
+    /**
+     * Companion Customization - an opaque "&lt;classic|slim&gt;/&lt;sanitized-stem&gt;" skin id
+     * (or "" for "no skin chosen"). The server never interprets this string beyond storing/
+     * syncing/persisting it verbatim - mirrors how homeDimension is already kept as an opaque
+     * value elsewhere in this file. Deliberately not paired with a separate synced boolean for
+     * model variant: the client's own SkinLibrary is the only thing that can resolve the id to a
+     * variant anyway (a client without the file can't know the original chooser's variant
+     * either), so a second field would only be one more thing to go stale. EntityDataSerializers
+     * has no OPTIONAL_STRING serializer, so an empty-string sentinel is genuinely the simplest
+     * correct choice for "none" here, unlike HomePos/HomeChestPos above which DO have a real
+     * OPTIONAL_BLOCK_POS serializer to use instead.
+     */
+    private static final EntityDataAccessor<String> DATA_SKIN_ID =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.STRING);
+    /** Defensive length caps for SetCompanionNamePayload/SetCompanionSkinPayload - not "is this a
+     *  real skin" validation (the server has no local way to check that meaningfully, see
+     *  getSkinId()'s own doc comment), just bounding how much a client can make the server store
+     *  and sync, the same discipline every other network payload in this project already applies
+     *  to numeric ranges (e.g. SetHomeRadiusPayload's own re-clamp). */
+    public static final int MAX_NAME_LENGTH = 32;
+    public static final int MAX_SKIN_ID_LENGTH = 64;
+
     // Home Base Foundation (M1 of the Home Base & Companion Management System) - see HomeDuty's
     // own doc comment for why the three duty booleans are exposed through one generic pair
     // instead of three named ones the way Mode/Stance/Profile are.
@@ -215,6 +240,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         // tamed one, keeps today's always-melee behavior unless a player deliberately opts into
         // ranged/adaptive tactics - no surprise behavior change just from this feature shipping.
         builder.define(DATA_PROFILE, CombatProfile.MELEE.ordinal());
+        builder.define(DATA_SKIN_ID, "");
         builder.define(DATA_HOME_POS, Optional.empty());
         builder.define(DATA_HOME_CHEST_POS, Optional.empty());
         builder.define(DATA_HOME_RADIUS, DEFAULT_HOME_RADIUS);
@@ -256,6 +282,15 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
     public void setProfile(CombatProfile profile) {
         this.entityData.set(DATA_PROFILE, profile.ordinal());
+    }
+
+    /** See DATA_SKIN_ID's own doc comment - an opaque id this class never interprets itself. */
+    public String getSkinId() {
+        return this.entityData.get(DATA_SKIN_ID);
+    }
+
+    public void setSkinId(String skinId) {
+        this.entityData.set(DATA_SKIN_ID, skinId);
     }
 
     public Optional<BlockPos> getHomePos() {
@@ -673,6 +708,97 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             return false;
         }
         return entity == myOwner || (entity instanceof TamableAnimal tamed && tamed.isTame() && tamed.getOwner() == myOwner);
+    }
+
+    /**
+     * Peter's own ask: let a player give up a companion entirely - no longer under their control,
+     * free to be tamed by someone else (mobInteract()'s own existing `!isTame()` branch already
+     * handles that for free, real vanilla TamableAnimal.tame() doesn't care who tamed it before),
+     * or genuinely killed (real drops, real removal) - see CompanionDeathRecoveryListener's own
+     * isTame() gate for the other half of that.
+     *
+     * Deliberately wipes Home Base state (HomePos/HomeChestPos/HomeRadius/duties, Mode reset to
+     * WANDER) rather than leaving it intact - a genuinely fresh start for whoever claims it next,
+     * rather than a new owner instantly learning exactly where the previous owner's base and
+     * storage chest are just by claiming an old companion. Inventory/equipment and CombatStance/
+     * CombatProfile are NOT touched - neither is sensitive/location data, and Peter's own spec
+     * only mentions dropping inventory once the released companion is actually killed, not on
+     * release itself.
+     */
+    public void release() {
+        LivingEntity formerOwner = this.getOwner();
+
+        this.setTame(false, false);
+        this.setOwnerUUID(null);
+        this.entityData.set(DATA_HOME_POS, Optional.empty());
+        this.homeDimension = null;
+        this.entityData.set(DATA_HOME_CHEST_POS, Optional.empty());
+        this.setHomeRadius(DEFAULT_HOME_RADIUS);
+        for (HomeDuty duty : HomeDuty.values()) {
+            this.setDutyEnabled(duty, false);
+        }
+        // setMode()'s own setOrderedToSit() side effect correctly clears sit for free if the
+        // companion was in STAY mode - no separate call needed.
+        this.setMode(CompanionMode.WANDER);
+
+        if (this.level() instanceof ServerLevel serverLevel) {
+            serverLevel.sendParticles(ParticleTypes.LARGE_SMOKE, this.getX(), this.getY() + 1.0D, this.getZ(), 15, 0.3, 0.4, 0.3, 0.02);
+        }
+        // Real vanilla "a leash bond was broken" sound - the closest fitting real precedent for
+        // "this tamed animal's bond to its owner just ended," distinct from Dismissal's own
+        // ENDERMAN_TELEPORT ("walked away") and Death Recovery's own TOTEM_USE ("survived a
+        // killing blow").
+        this.level().playSound(null, this.blockPosition(), SoundEvents.LEASH_KNOT_BREAK, SoundSource.NEUTRAL, 1.0F, 1.0F);
+        if (formerOwner instanceof ServerPlayer formerOwnerPlayer) {
+            formerOwnerPlayer.displayClientMessage(
+                    Component.literal("You have released your companion. It can now be claimed by anyone - or killed for real."), false
+            );
+        }
+    }
+
+    /**
+     * A companion should never silently despawn purely from being far from any player - real
+     * vanilla Mob.checkDespawn() would otherwise eventually discard() a non-persistent mob past
+     * its EntityType's own despawn distance, and neither TamableAnimal nor this class previously
+     * overrode anything to prevent that (confirmed via decompiled source: real vanilla tameness
+     * alone does NOT set persistenceRequired). This was already a latent gap for an ordinary
+     * owned companion stationed at home while its owner adventures far away (M4/M5), and now
+     * matters even more directly for a released() companion, which Peter's own spec explicitly
+     * expects to stick around until someone actually claims or kills it, not vanish on its own.
+     */
+    @Override
+    public boolean removeWhenFarAway(double distanceToClosestPlayer) {
+        return false;
+    }
+
+    /**
+     * Guaranteed drop (real vanilla convention - any value &gt; 1.0F, matching Mob's own
+     * setGuaranteedDrop()) for every equipped item on a real death, rather than vanilla's own low
+     * random default (0.085F, meant for "a naturally spawned mob's equipment sometimes drops").
+     * Peter's own explicit spec for a released-then-killed companion: "it will drop its contents
+     * that it was holding" - unconditionally, not usually. Harmless to leave unconditional here -
+     * a still-owned, tamed companion's death is always canceled before any drop logic is ever
+     * reached at all (CompanionDeathRecoveryListener), so this only ever matters post-release.
+     */
+    @Override
+    public float getEquipmentDropChance(EquipmentSlot slot) {
+        return 2.0F;
+    }
+
+    /**
+     * Real vanilla Mob.dropCustomDeathLoot() already handles the 6 equipment slots (gated on
+     * getEquipmentDropChance() above) via its own super call - but has no idea this class's own
+     * separate hotbar/storage `inventory` container exists at all, since it was never wired into
+     * any vanilla death-loot path (confirmed - see CompanionDeathRecoveryListener's own doc
+     * comment, written when that was still true for every companion unconditionally). Now that a
+     * released() companion can die for real, its own inventory needs to spill too -
+     * Containers.dropContents() is the same real, generic vanilla utility block-entity containers
+     * themselves use for exactly this (e.g. a destroyed chest).
+     */
+    @Override
+    protected void dropCustomDeathLoot(ServerLevel level, DamageSource damageSource, boolean recentlyHit) {
+        super.dropCustomDeathLoot(level, damageSource, recentlyHit);
+        Containers.dropContents(this.level(), this, this.inventory);
     }
 
     // MenuProvider - opens CompanionMenu (the real drag-and-drop equipment screen). getDisplayName()
@@ -1433,6 +1559,10 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         tag.putString("Mode", this.getMode().name());
         tag.putString("Stance", this.getStance().name());
         tag.putString("Profile", this.getProfile().name());
+        // Companion Customization - see getSkinId()'s own doc comment; the real Entity.CustomName/
+        // CustomNameVisible round-trip for the rename half is already fully handled by
+        // super.addAdditionalSaveData() above, nothing to add here for that.
+        tag.putString("SkinId", this.getSkinId());
         // Home Base Foundation (M1) - NbtUtils.writeBlockPos/readBlockPos is the same real
         // vanilla idiom used broadly (e.g. bed/respawn positions) for a single BlockPos.
         this.getHomePos().ifPresent(pos -> {
@@ -1478,6 +1608,9 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             } catch (IllegalArgumentException ignored) {
                 this.setProfile(CombatProfile.MELEE);
             }
+        }
+        if (tag.contains("SkinId")) {
+            this.setSkinId(tag.getString("SkinId"));
         }
         if (tag.contains("CompanionInventory")) {
             ContainerHelper.loadAllItems(tag.getCompound("CompanionInventory"), this.inventory.getItems(), this.registryAccess());

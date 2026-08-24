@@ -4,16 +4,20 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.IntConsumer;
 
+import com.dorosz.dropzone.client.skin.SkinLibrary;
 import com.dorosz.dropzone.entity.CombatProfile;
 import com.dorosz.dropzone.entity.CombatStance;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.CompanionMode;
 import com.dorosz.dropzone.entity.HomeDuty;
 import com.dorosz.dropzone.network.OpenCompanionInventoryPayload;
+import com.dorosz.dropzone.network.ReleaseCompanionPayload;
 import com.dorosz.dropzone.network.RequestDismissalPayload;
 import com.dorosz.dropzone.network.SetCombatProfilePayload;
 import com.dorosz.dropzone.network.SetCombatStancePayload;
 import com.dorosz.dropzone.network.SetCompanionModePayload;
+import com.dorosz.dropzone.network.SetCompanionNamePayload;
+import com.dorosz.dropzone.network.SetCompanionSkinPayload;
 import com.dorosz.dropzone.client.debug.HomeRadiusDebugState;
 import com.dorosz.dropzone.network.SetHomeDutyPayload;
 import com.dorosz.dropzone.network.SetHomeRadiusPayload;
@@ -25,6 +29,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
@@ -40,18 +45,21 @@ import net.neoforged.neoforge.network.PacketDistributor;
  *
  * BEHAVIOR (mode + stance selection), INVENTORY (opens the real drag-and-drop equipment screen,
  * CompanionInventoryScreen - a genuine vanilla container menu, not a pane within this screen),
- * and HOME_BASE (M1 of the Home Base &amp; Companion Management System - see buildHomeBaseTab()'s
- * own doc comment) are wired up. CHAT is still a deliberately unassigned placeholder tab - Peter
- * asked for the structure to exist before there's content for it. Adding real content later is
- * "replace the placeholder branch in rebuild()/render() with real widgets," not a screen
- * rewrite - same flexible-skeleton spirit the original mode-only screen documented for itself.
+ * HOME_BASE (M1 of the Home Base &amp; Companion Management System - see buildHomeBaseTab()'s
+ * own doc comment), and CUSTOMIZE (skin picker + model variant + rename - see
+ * buildCustomizeTab()'s own doc comment) are wired up. CHAT is still a deliberately unassigned
+ * placeholder tab - Peter asked for the structure to exist before there's content for it. Adding
+ * real content later is "replace the placeholder branch in rebuild()/render() with real
+ * widgets," not a screen rewrite - same flexible-skeleton spirit the original mode-only screen
+ * documented for itself.
  */
 public class CompanionScreen extends Screen {
     private enum Tab {
         CHAT("Chat"),
         BEHAVIOR("Behavior"),
         INVENTORY("Inventory"),
-        HOME_BASE("Home Base");
+        HOME_BASE("Home Base"),
+        CUSTOMIZE("Customize");
 
         final Component label;
 
@@ -115,9 +123,49 @@ public class CompanionScreen extends Screen {
      *  instead of a third stacked tier - top-aligned with Mode rather than pushed further down. */
     private static final int COLUMN_GAP = 20;
 
+    /** CUSTOMIZE tab layout - a wider, taller tab than the others (a scrollable grid + a large
+     *  live preview, per Peter's own reference image), so it gets its own constants rather than
+     *  reusing leftColumnX()/rightColumnX()/BUTTON_WIDTH (those are tuned for a stack of 150px-
+     *  wide option buttons, too narrow for a skin gallery or a big 3D preview). */
+    private static final int CUSTOMIZE_GAP = 24;
+    private static final int CUSTOMIZE_LEFT_WIDTH = 190;
+    private static final int CUSTOMIZE_BOTTOM_MARGIN = 20;
+    private static final int SEARCH_HEIGHT = 18;
+    private static final int REFRESH_BUTTON_WIDTH = 60;
+    /** Floor on the grid's own height so a very short window (this screen sizes itself to the
+     *  full game window, not a fixed container size) never hands SkinPickerGrid a negative or
+     *  zero height. */
+    private static final int CUSTOMIZE_GRID_MIN_HEIGHT = 62;
+    /** Bounds on the big preview panel's own size - see customizePreviewSize()'s own doc comment
+     *  for why this is computed from the actual available room rather than a single fixed
+     *  constant (Peter's own "goes off screen" report: at a high GUI Scale setting this.height
+     *  can be quite small, and a fixed 150px preview plus the rename controls below it could
+     *  overflow past the bottom of the screen entirely). */
+    private static final int CUSTOMIZE_PREVIEW_MIN_SIZE = 70;
+    private static final int CUSTOMIZE_PREVIEW_MAX_SIZE = 220;
+    /** Vertical room the "Name" label + input box + "Rename" button always need below the big
+     *  preview, regardless of how big the preview itself ends up. */
+    private static final int CUSTOMIZE_NAME_SECTION_HEIGHT = HEADER_HEIGHT + BUTTON_HEIGHT + BUTTON_SPACING + BUTTON_HEIGHT;
+
     private final CompanionEntity companion;
     /** BEHAVIOR is the only functional tab right now, so it opens there directly. */
     private Tab activeTab = Tab.BEHAVIOR;
+    /** Two-click arm/confirm gate for "Release Companion" - Peter's own explicit ask, given how
+     *  hard this is to undo (once someone else claims or kills the released companion, it's
+     *  gone). Purely client-local UI state, reset on tab switch (see selectTab()) so leaving and
+     *  coming back to the Behavior tab doesn't leave a stale "confirm" button armed and waiting. */
+    private boolean releaseArmed;
+
+    /** CUSTOMIZE tab widgets - held so render()'s own big-preview branch and the search/rename
+     *  handlers can reach them without re-walking this.children(). Null outside that tab (or
+     *  before init() first runs), matching this screen's own established "recompute per-tab
+     *  widgets in rebuild(), read them back from render()" shape used for the other tabs. */
+    private SkinPickerGrid skinPickerGrid;
+    private EditBox renameBox;
+    /** Degrees the big preview panel's own live rotation has advanced - a separate counter from
+     *  SkinPickerGrid's own (each widget/panel spins independently, matching the "many different
+     *  candidate skins visible at once" framing - there's no reason they'd need to stay in sync). */
+    private float previewRotation;
 
     public CompanionScreen(CompanionEntity companion) {
         super(Component.literal("Companion"));
@@ -133,11 +181,15 @@ public class CompanionScreen extends Screen {
      *  tab switch, and after picking a mode/stance so the "(current)" label updates live. */
     private void rebuild() {
         this.clearWidgets();
+        this.skinPickerGrid = null;
+        this.renameBox = null;
         this.buildTabBar();
         if (this.activeTab == Tab.BEHAVIOR) {
             this.buildBehaviorTab();
         } else if (this.activeTab == Tab.HOME_BASE) {
             this.buildHomeBaseTab();
+        } else if (this.activeTab == Tab.CUSTOMIZE) {
+            this.buildCustomizeTab();
         }
         // CHAT/INVENTORY: no widgets yet, just the "Coming soon" text drawn in render() below.
     }
@@ -175,6 +227,7 @@ public class CompanionScreen extends Screen {
             return;
         }
         this.activeTab = tab;
+        this.releaseArmed = false;
         this.rebuild();
     }
 
@@ -225,6 +278,33 @@ public class CompanionScreen extends Screen {
                     .build();
             this.addRenderableWidget(button);
         }
+
+        // Stacked below Profile in the right column, which has real spare room below it - Profile
+        // alone is a shorter group than Mode+Stance stacked together in the left column, which is
+        // what actually bounds this tab's overall height (see COLUMN_GAP's own doc comment). No
+        // separate header drawn for this one-button group - matches the Home Base tab's own
+        // "Return to Home" precedent (also positioned via nextGroupStartY, also headerless).
+        int releaseStartY = nextGroupStartY(profileStartY, PROFILE_OPTIONS.size());
+        Component releaseLabel = Component.literal(this.releaseArmed ? "Click again to confirm!" : "Release Companion");
+        Button releaseButton = Button.builder(releaseLabel, b -> this.releaseCompanion())
+                .bounds(rightX, releaseStartY, BUTTON_WIDTH, BUTTON_HEIGHT)
+                .build();
+        this.addRenderableWidget(releaseButton);
+    }
+
+    /** First click just arms the confirm step (a rebuild() refreshes the label in place, no
+     *  packet sent yet - see releaseArmed's own doc comment for why this needs to be a real
+     *  two-step gate). The second, confirming click is the one real "send + close" one-shot
+     *  command - same shape as every other irreversible action in this screen
+     *  (assignChest()/setHome()/returnHome()). */
+    private void releaseCompanion() {
+        if (!this.releaseArmed) {
+            this.releaseArmed = true;
+            this.rebuild();
+            return;
+        }
+        PacketDistributor.sendToServer(new ReleaseCompanionPayload(this.companion.getId()));
+        this.onClose();
     }
 
     /** Home Base Foundation (M1), refined per Peter's own follow-up ask: "Set Home" now works
@@ -289,6 +369,85 @@ public class CompanionScreen extends Screen {
         this.addRenderableWidget(returnHomeButton);
     }
 
+    /** Companion Customization - Peter's own spec, from a reference image (NameMC-style skin
+     *  gallery): LEFT a scrollable, searchable grid of skin thumbnails (SkinPickerGrid - see its
+     *  own doc comment), RIGHT a much larger dedicated live preview of the actual companion (drawn
+     *  directly in render() below, not a widget, since it always reflects this.companion itself
+     *  rather than a candidate) plus a rename field. SkinLibrary.scan() runs once per tab
+     *  (re)build - matches SkinLibrary's own "lazy, tab-open-triggered" scan timing doc comment -
+     *  and again on an explicit "Refresh" click (refreshSkins()) so a newly-dropped file shows up
+     *  without leaving the tab or restarting the game. */
+    private void buildCustomizeTab() {
+        SkinLibrary.scan();
+
+        int top = CONTENT_TOP + HEADER_HEIGHT;
+        int leftX = this.width / 2 - CUSTOMIZE_GAP / 2 - CUSTOMIZE_LEFT_WIDTH;
+        int rightX = this.width / 2 + CUSTOMIZE_GAP / 2;
+        int searchWidth = CUSTOMIZE_LEFT_WIDTH - REFRESH_BUTTON_WIDTH - BUTTON_SPACING;
+
+        EditBox searchBox = new EditBox(this.font, leftX, top, searchWidth, SEARCH_HEIGHT, Component.literal("Search"));
+        searchBox.setMaxLength(64);
+        searchBox.setHint(Component.literal("Search skins..."));
+        // The grid itself is built below, after this box - captured by reference in the
+        // responder so a later grid rebuild (there isn't one today, but matches the defensive
+        // null-check shape used elsewhere in this file) can never NPE.
+        searchBox.setResponder(query -> {
+            if (this.skinPickerGrid != null) {
+                this.skinPickerGrid.setFilter(query);
+            }
+        });
+        this.addRenderableWidget(searchBox);
+
+        Button refreshButton = Button.builder(Component.literal("Refresh"), b -> this.refreshSkins())
+                .bounds(leftX + searchWidth + BUTTON_SPACING, top, REFRESH_BUTTON_WIDTH, SEARCH_HEIGHT)
+                .build();
+        this.addRenderableWidget(refreshButton);
+
+        int gridTop = top + SEARCH_HEIGHT + BUTTON_SPACING;
+        int gridBottom = this.height - CUSTOMIZE_BOTTOM_MARGIN;
+        this.skinPickerGrid = new SkinPickerGrid(
+                leftX, gridTop, CUSTOMIZE_LEFT_WIDTH, Math.max(CUSTOMIZE_GRID_MIN_HEIGHT, gridBottom - gridTop),
+                this.companion::getSkinId, this::pickSkin
+        );
+        this.addRenderableWidget(this.skinPickerGrid);
+
+        // Right column - the big live preview itself is drawn directly in render() below (it
+        // always shows the real companion, not a pickable candidate, so it needs no widget of its
+        // own); the rename controls sit below the reserved preview area.
+        int renameLabelY = top + this.customizePreviewSize() + GROUP_SPACING;
+        this.renameBox = new EditBox(this.font, rightX, renameLabelY + HEADER_HEIGHT, BUTTON_WIDTH, BUTTON_HEIGHT, Component.literal("Name"));
+        this.renameBox.setMaxLength(CompanionEntity.MAX_NAME_LENGTH);
+        Component existingName = this.companion.getCustomName();
+        this.renameBox.setValue(existingName != null ? existingName.getString() : "");
+        this.renameBox.setHint(Component.literal("Companion name"));
+        this.addRenderableWidget(this.renameBox);
+
+        Button renameButton = Button.builder(Component.literal("Rename"), b -> this.renameCompanion())
+                .bounds(rightX, renameLabelY + HEADER_HEIGHT + BUTTON_HEIGHT + BUTTON_SPACING, BUTTON_WIDTH, BUTTON_HEIGHT)
+                .build();
+        this.addRenderableWidget(renameButton);
+    }
+
+    private void pickSkin(String skinId) {
+        // No rebuild() here, deliberately - see SkinPickerGrid's own doc comment for why both the
+        // grid's highlight and the big preview panel read the companion's current skin id live,
+        // every frame, off the server-synced value rather than needing a client-side refresh.
+        PacketDistributor.sendToServer(new SetCompanionSkinPayload(this.companion.getId(), skinId));
+    }
+
+    private void renameCompanion() {
+        PacketDistributor.sendToServer(new SetCompanionNamePayload(this.companion.getId(), this.renameBox.getValue()));
+    }
+
+    /** Purely client-side re-scan. Deliberately NOT a full rebuild() - SkinPickerGrid already
+     *  re-reads SkinLibrary.entries() fresh on every one of its own render calls (no caching), so
+     *  a bare re-scan alone is enough for a newly-dropped file to appear on the very next frame,
+     *  with zero disruption to whatever the player has already typed into the search/rename
+     *  boxes (a rebuild() would silently discard both). */
+    private void refreshSkins() {
+        SkinLibrary.scan();
+    }
+
     private static Component positionStatus(String label, Optional<BlockPos> pos) {
         if (pos.isEmpty()) {
             return Component.literal(label + ": not set");
@@ -316,6 +475,19 @@ public class CompanionScreen extends Screen {
      *  why it's a separate column rather than a third stacked group). */
     private int rightColumnX() {
         return this.width / 2 + COLUMN_GAP / 2;
+    }
+
+    /** How big the CUSTOMIZE tab's big live preview panel gets, given how much vertical room is
+     *  actually available below it for the rename controls - clamped between a floor (still
+     *  recognizably a body) and a ceiling (no point growing huge on an enormous window). Called
+     *  from both buildCustomizeTab() and render() so the two stay in agreement, the same
+     *  "recompute per-tab layout identically in both places" shape the other tabs already use,
+     *  just factored into one shared method here since the formula itself is more than a
+     *  one-line literal. */
+    private int customizePreviewSize() {
+        int top = CONTENT_TOP + HEADER_HEIGHT;
+        int available = this.height - CUSTOMIZE_BOTTOM_MARGIN - top - GROUP_SPACING - CUSTOMIZE_NAME_SECTION_HEIGHT;
+        return Mth.clamp(available, CUSTOMIZE_PREVIEW_MIN_SIZE, CUSTOMIZE_PREVIEW_MAX_SIZE);
     }
 
     private void selectMode(CompanionMode mode) {
@@ -418,6 +590,26 @@ public class CompanionScreen extends Screen {
             );
             guiGraphics.drawCenteredString(this.font, Component.literal("Home Radius"), leftCenterX, radiusStartY - HEADER_HEIGHT, 0xFFFFFF);
             guiGraphics.drawCenteredString(this.font, Component.literal("Duties"), rightCenterX, dutiesStartY - HEADER_HEIGHT, 0xFFFFFF);
+        } else if (this.activeTab == Tab.CUSTOMIZE) {
+            int top = CONTENT_TOP + HEADER_HEIGHT;
+            int leftX = this.width / 2 - CUSTOMIZE_GAP / 2 - CUSTOMIZE_LEFT_WIDTH;
+            int rightX = this.width / 2 + CUSTOMIZE_GAP / 2;
+
+            guiGraphics.drawCenteredString(this.font, Component.literal("Skins"), leftX + CUSTOMIZE_LEFT_WIDTH / 2, CONTENT_TOP, 0xFFFFFF);
+
+            int previewSize = this.customizePreviewSize();
+            int previewX2 = rightX + previewSize;
+            int previewY2 = top + previewSize;
+            guiGraphics.fill(rightX - 1, top - 1, previewX2 + 1, previewY2 + 1, 0xFF555555);
+            guiGraphics.fill(rightX, top, previewX2, previewY2, 0xFF1E1E1E);
+            this.previewRotation = (this.previewRotation + 0.5F) % 360.0F;
+            EntityPreviewRenderer.renderRotating(
+                    guiGraphics, rightX, top, previewX2, previewY2, 0.0F, this.previewRotation, this.companion
+            );
+
+            guiGraphics.drawCenteredString(
+                    this.font, Component.literal("Name"), rightX + BUTTON_WIDTH / 2, top + previewSize + GROUP_SPACING, 0xFFFFFF
+            );
         } else {
             guiGraphics.drawCenteredString(this.font, Component.literal("Coming soon"), this.width / 2, CONTENT_TOP + 20, 0xAAAAAA);
         }

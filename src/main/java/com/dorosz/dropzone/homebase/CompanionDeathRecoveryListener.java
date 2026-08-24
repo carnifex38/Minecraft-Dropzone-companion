@@ -25,7 +25,9 @@ import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
  * M3 (Death Handling &amp; Inventory Persistence) of the Home Base &amp; Companion Management
  * System - Peter's own spec: "Companion must NEVER drop inventory/gear on death - cancel default
  * death drops, teleport back to HomePos at 100% health with full inventory/equipment intact
- * instead."
+ * instead." Only applies to a still-owned, tamed companion (the isTame() gate below) - a
+ * released() companion (a later, separate ask) has deliberately opted OUT of this protection,
+ * real death and real drops.
  *
  * Verified against real decompiled source: LivingEntity.die(DamageSource)'s very first line is
  * `if (CommonHooks.onLivingDeath(this, damageSource)) return;` - canceling the LivingDeathEvent
@@ -58,6 +60,13 @@ public final class CompanionDeathRecoveryListener {
     @SubscribeEvent
     static void onLivingDeath(LivingDeathEvent event) {
         if (!(event.getEntity() instanceof CompanionEntity companion)) {
+            return;
+        }
+        if (!companion.isTame()) {
+            // Released companions (CompanionEntity.release()) are no longer protected - Peter's
+            // own explicit ask: once released, it can genuinely be killed (real drops via
+            // getEquipmentDropChance()/dropCustomDeathLoot(), real removal). This whole "never
+            // die" mechanic exists ONLY for a still-owned, tamed companion.
             return;
         }
         if (!(companion.level() instanceof ServerLevel serverLevel)) {

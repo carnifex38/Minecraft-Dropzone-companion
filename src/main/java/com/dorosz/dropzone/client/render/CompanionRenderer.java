@@ -1,5 +1,8 @@
 package com.dorosz.dropzone.client.render;
 
+import java.util.function.Predicate;
+
+import com.dorosz.dropzone.client.skin.SkinLibrary;
 import com.dorosz.dropzone.entity.CompanionEntity;
 
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -14,6 +17,7 @@ import net.minecraft.client.renderer.entity.MobRenderer;
 import net.minecraft.client.renderer.entity.RenderLayerParent;
 import net.minecraft.client.renderer.entity.layers.HumanoidArmorLayer;
 import net.minecraft.client.renderer.entity.layers.ItemInHandLayer;
+import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Pose;
 
@@ -33,18 +37,32 @@ import net.minecraft.world.entity.Pose;
  * and has a separate opt-in "mob patch" system for third-party mobs). Matching the player
  * model/skin gets us visual parity and skin customization; deeper animation-mod compatibility
  * is a separate integration to evaluate later against each mod's actual API.
+ *
+ * Companion Customization added real slim/classic model+skin switching, per-entity: this
+ * renderer instance is reused sequentially for every CompanionEntity in a frame (confirmed via
+ * decompiled EntityRenderDispatcher - one renderer per registered EntityType, not per entity), so
+ * this.model gets REASSIGNED at the top of render() every call, picked fresh for whichever
+ * companion is currently being drawn (SkinLibrary.isSlim(entity), resolved client-side from that
+ * entity's own synced skin id - see CompanionEntity.getSkinId()'s own doc comment). Both the base
+ * mesh and ItemInHandLayer pick this up for free (confirmed via decompiled source: both read the
+ * live model fresh every call, nothing cached at construction time) - but HumanoidArmorLayer's own
+ * inner/outer armor models are `private final`, baked once to one specific bake target, and real
+ * vanilla slim vs. classic armor uses genuinely different geometry (ModelLayers.PLAYER_SLIM_*_ARMOR,
+ * distinct from the classic pair). A single armor layer instance can never correctly serve both,
+ * so this bakes TWO full HumanoidArmorLayer instances and wraps each in VariantGatedLayer (below) -
+ * generalizing SleepAwareItemInHandLayer's own "conditionally no-op instead of delegating" shape
+ * from one boolean condition to a Predicate.
  */
 public class CompanionRenderer extends MobRenderer<CompanionEntity, PlayerModel<CompanionEntity>> {
-    // NOT DefaultPlayerSkin.getDefaultTexture() - that returns DEFAULT_SKINS[6], which is
-    // (per the real 1.21.1 source) the SLIM steve.png, while we bake the WIDE ModelLayers.PLAYER
-    // mesh below. Slim-texture + wide-geometry samples outside the painted arm region, which is
-    // what caused the transparent "holes" at the arm/shoulder seams. Use the wide variant to match.
-    private static final ResourceLocation TEXTURE =
-            ResourceLocation.withDefaultNamespace("textures/entity/player/wide/steve.png");
+    private final PlayerModel<CompanionEntity> classicModel;
+    private final PlayerModel<CompanionEntity> slimModel;
 
     public CompanionRenderer(EntityRendererProvider.Context context) {
         super(context, new PlayerModel<>(context.bakeLayer(ModelLayers.PLAYER), false), 0.5F);
-        this.getModel().setAllVisible(true);
+        this.classicModel = this.getModel();
+        this.classicModel.setAllVisible(true);
+        this.slimModel = new PlayerModel<>(context.bakeLayer(ModelLayers.PLAYER_SLIM), true);
+        this.slimModel.setAllVisible(true);
 
         // Worn armor and held items are NOT automatic just from the base model/render pipeline
         // - verified by reading PlayerRenderer's own constructor directly, which explicitly
@@ -55,18 +73,40 @@ public class CompanionRenderer extends MobRenderer<CompanionEntity, PlayerModel<
         // Without these, equipping the companion via CompanionMenu correctly updates its real
         // equipment data (confirmed working - the item shows up back in the menu, attribute
         // bonuses apply) but nothing ever draws it on the model itself.
-        this.addLayer(new HumanoidArmorLayer<>(
-                this,
-                new HumanoidArmorModel(context.bakeLayer(ModelLayers.PLAYER_INNER_ARMOR)),
-                new HumanoidArmorModel(context.bakeLayer(ModelLayers.PLAYER_OUTER_ARMOR)),
-                context.getModelManager()
-        ));
+        HumanoidArmorLayer<CompanionEntity, PlayerModel<CompanionEntity>, HumanoidArmorModel<CompanionEntity>> classicArmor =
+                new HumanoidArmorLayer<>(
+                        this,
+                        new HumanoidArmorModel<>(context.bakeLayer(ModelLayers.PLAYER_INNER_ARMOR)),
+                        new HumanoidArmorModel<>(context.bakeLayer(ModelLayers.PLAYER_OUTER_ARMOR)),
+                        context.getModelManager()
+                );
+        HumanoidArmorLayer<CompanionEntity, PlayerModel<CompanionEntity>, HumanoidArmorModel<CompanionEntity>> slimArmor =
+                new HumanoidArmorLayer<>(
+                        this,
+                        new HumanoidArmorModel<>(context.bakeLayer(ModelLayers.PLAYER_SLIM_INNER_ARMOR)),
+                        new HumanoidArmorModel<>(context.bakeLayer(ModelLayers.PLAYER_SLIM_OUTER_ARMOR)),
+                        context.getModelManager()
+                );
+        this.addLayer(new VariantGatedLayer(this, classicArmor, entity -> !SkinLibrary.isSlim(entity)));
+        this.addLayer(new VariantGatedLayer(this, slimArmor, SkinLibrary::isSlim));
         this.addLayer(new SleepAwareItemInHandLayer(this, context.getItemInHandRenderer()));
     }
 
     @Override
+    public void render(
+            CompanionEntity entity, float entityYaw, float partialTicks, PoseStack poseStack,
+            MultiBufferSource buffer, int packedLight
+    ) {
+        // Reassigned before super.render() so the base mesh AND every layer (each reads
+        // getParentModel() live, never a cached reference - see this class's own doc comment)
+        // pick up the right variant for THIS entity.
+        this.model = SkinLibrary.isSlim(entity) ? this.slimModel : this.classicModel;
+        super.render(entity, entityYaw, partialTicks, poseStack, buffer, packedLight);
+    }
+
+    @Override
     public ResourceLocation getTextureLocation(CompanionEntity entity) {
-        return TEXTURE;
+        return SkinLibrary.textureFor(entity);
     }
 
     /**
@@ -98,6 +138,40 @@ public class CompanionRenderer extends MobRenderer<CompanionEntity, PlayerModel<
                 return;
             }
             super.render(poseStack, buffer, packedLight, entity, limbSwing, limbSwingAmount, partialTicks, ageInTicks, netHeadYaw, headPitch);
+        }
+    }
+
+    /**
+     * Companion Customization - delegates to a wrapped RenderLayer only when a
+     * Predicate&lt;CompanionEntity&gt; matches the entity's CURRENT variant, re-evaluated live
+     * every call. Needed because LivingEntityRenderer.render()'s own layer loop (a plain
+     * unconditional for over this.layers, confirmed via decompiled source) has no built-in
+     * per-layer gating of its own - generalizes SleepAwareItemInHandLayer's own "conditionally
+     * no-op instead of delegating" shape from one boolean condition to a Predicate, rather than a
+     * new pattern.
+     */
+    private static final class VariantGatedLayer extends RenderLayer<CompanionEntity, PlayerModel<CompanionEntity>> {
+        private final RenderLayer<CompanionEntity, PlayerModel<CompanionEntity>> delegate;
+        private final Predicate<CompanionEntity> shouldRender;
+
+        VariantGatedLayer(
+                RenderLayerParent<CompanionEntity, PlayerModel<CompanionEntity>> renderer,
+                RenderLayer<CompanionEntity, PlayerModel<CompanionEntity>> delegate,
+                Predicate<CompanionEntity> shouldRender
+        ) {
+            super(renderer);
+            this.delegate = delegate;
+            this.shouldRender = shouldRender;
+        }
+
+        @Override
+        public void render(
+                PoseStack poseStack, MultiBufferSource buffer, int packedLight, CompanionEntity entity,
+                float limbSwing, float limbSwingAmount, float partialTicks, float ageInTicks, float netHeadYaw, float headPitch
+        ) {
+            if (this.shouldRender.test(entity)) {
+                this.delegate.render(poseStack, buffer, packedLight, entity, limbSwing, limbSwingAmount, partialTicks, ageInTicks, netHeadYaw, headPitch);
+            }
         }
     }
 }

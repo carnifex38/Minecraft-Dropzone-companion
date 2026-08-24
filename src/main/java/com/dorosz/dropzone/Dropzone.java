@@ -9,10 +9,13 @@ import com.dorosz.dropzone.entity.ModEntityTypes;
 import com.dorosz.dropzone.homebase.PendingAssignmentState;
 import com.dorosz.dropzone.inventory.ModMenuTypes;
 import com.dorosz.dropzone.network.OpenCompanionInventoryPayload;
+import com.dorosz.dropzone.network.ReleaseCompanionPayload;
 import com.dorosz.dropzone.network.RequestDismissalPayload;
 import com.dorosz.dropzone.network.SetCombatProfilePayload;
 import com.dorosz.dropzone.network.SetCombatStancePayload;
 import com.dorosz.dropzone.network.SetCompanionModePayload;
+import com.dorosz.dropzone.network.SetCompanionNamePayload;
+import com.dorosz.dropzone.network.SetCompanionSkinPayload;
 import com.dorosz.dropzone.network.SetHomeDutyPayload;
 import com.dorosz.dropzone.network.SetHomeRadiusPayload;
 import com.dorosz.dropzone.network.StartChestAssignmentPayload;
@@ -169,6 +172,58 @@ public class Dropzone {
                             && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
                             && companion.isOwnedBy(serverPlayer)) {
                         companion.requestDismissal();
+                    }
+                }
+        );
+        // Release Companion - all the real state changes + feedback (particle/sound/chat) live
+        // inside CompanionEntity.release() itself, not here, matching how CompanionDismissalGoal's
+        // own vanish effects live in the goal rather than the network handler - this stays a
+        // plain ownership-check-then-call, same shape as every other handler above.
+        event.registrar("1").playToServer(
+                ReleaseCompanionPayload.TYPE,
+                ReleaseCompanionPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
+                            && companion.isOwnedBy(serverPlayer)) {
+                        companion.release();
+                    }
+                }
+        );
+        // Companion Customization - the server never interprets either value itself (see
+        // CompanionEntity.getSkinId()'s own doc comment), just stores/syncs it after the same
+        // ownership check every handler above already does.
+        event.registrar("1").playToServer(
+                SetCompanionSkinPayload.TYPE,
+                SetCompanionSkinPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
+                            && companion.isOwnedBy(serverPlayer)) {
+                        companion.setSkinId(payload.skinId());
+                    }
+                }
+        );
+        event.registrar("1").playToServer(
+                SetCompanionNamePayload.TYPE,
+                SetCompanionNamePayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
+                            && companion.isOwnedBy(serverPlayer)) {
+                        // Never trust the client EditBox's own cap alone - same discipline
+                        // SetHomeRadiusPayload's handler already applies to its numeric value.
+                        String trimmed = payload.name().trim();
+                        if (trimmed.length() > CompanionEntity.MAX_NAME_LENGTH) {
+                            trimmed = trimmed.substring(0, CompanionEntity.MAX_NAME_LENGTH);
+                        }
+                        if (trimmed.isEmpty()) {
+                            companion.setCustomName(null);
+                            companion.setCustomNameVisible(false);
+                        } else {
+                            companion.setCustomName(Component.literal(trimmed));
+                            companion.setCustomNameVisible(true);
+                        }
                     }
                 }
         );
