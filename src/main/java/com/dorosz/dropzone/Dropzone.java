@@ -19,6 +19,8 @@ import com.dorosz.dropzone.network.SetCompanionNamePayload;
 import com.dorosz.dropzone.network.SetCompanionSkinPayload;
 import com.dorosz.dropzone.network.SetHomeDutyPayload;
 import com.dorosz.dropzone.network.SetLanternEnabledPayload;
+import com.dorosz.dropzone.network.SetTetherDistancePayload;
+import com.dorosz.dropzone.network.SetWanderRadiusPayload;
 import com.dorosz.dropzone.network.SetHomeRadiusPayload;
 import com.dorosz.dropzone.network.StartChestAssignmentPayload;
 import com.dorosz.dropzone.network.StartHomeAssignmentPayload;
@@ -254,6 +256,34 @@ public class Dropzone {
                             companion.setCustomName(Component.literal(trimmed));
                             companion.setCustomNameVisible(true);
                         }
+                    }
+                }
+        );
+        // Tether Distance & Bounded Wander - both just store a value; the real behavior lives
+        // entirely in CompanionEntity.shouldTryTeleportToOwner()/syncMovementRestriction(), same
+        // ownership-check shape as every handler above.
+        event.registrar("1").playToServer(
+                SetTetherDistancePayload.TYPE,
+                SetTetherDistancePayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
+                            && companion.isOwnedBy(serverPlayer)) {
+                        companion.setTetherDistance(payload.value());
+                    }
+                }
+        );
+        event.registrar("1").playToServer(
+                SetWanderRadiusPayload.TYPE,
+                SetWanderRadiusPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
+                            && companion.isOwnedBy(serverPlayer)) {
+                        // setWanderRadius() re-clamps itself - see that method's own doc comment
+                        // for why the client's own already-clamped value still isn't trusted
+                        // blindly here.
+                        companion.setWanderRadius(payload.radius());
                     }
                 }
         );

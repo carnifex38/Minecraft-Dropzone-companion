@@ -142,6 +142,12 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     private static final EntityDataAccessor<Integer> DATA_PROFILE =
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.INT);
 
+    /** Tether Distance - Peter's own ask: a player-facing dial on the real vanilla teleport-to-
+     *  owner safety net (see shouldTryTeleportToOwner()'s own doc comment). Same synced+NBT shape
+     *  as Mode/Stance/Profile. */
+    private static final EntityDataAccessor<Integer> DATA_TETHER_DISTANCE =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.INT);
+
     /**
      * Companion Customization - an opaque "&lt;classic|slim&gt;/&lt;sanitized-stem&gt;" skin id
      * (or "" for "no skin chosen"). The server never interprets this string beyond storing/
@@ -216,6 +222,26 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     @Nullable
     private ResourceKey<Level> homeDimension;
 
+    /** Bounded Wander - Peter's own ask: WANDER mode shouldn't be able to drift arbitrarily far
+     *  ("won't go missing or [travel] extremely far"). Reuses the exact same MIN/MAX range Home
+     *  Radius already uses (a real, already-tuned "how big should a roam-restriction radius be
+     *  allowed to get" range, not a Home-specific concept despite the constant names) rather than
+     *  adding a redundant Wander-specific pair. Own default, since it's a different concept with
+     *  a different natural default than Home Radius's own 16. */
+    private static final EntityDataAccessor<Integer> DATA_WANDER_RADIUS =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.INT);
+    private static final int DEFAULT_WANDER_RADIUS = 24;
+    /** The live center of the companion's current wander area - captured fresh every time WANDER
+     *  mode is (re-)selected (see setMode()'s own doc comment for why this needs no dedicated
+     *  network payload or persistence of its own). Deliberately NOT synced/NBT-persisted - same
+     *  plain server-only shape homeDimension already uses above; the client never needs to see
+     *  this directly, and re-deriving it via setMode() on load is simpler and just as correct as
+     *  saving/loading a second copy (see setMode()'s own doc comment). Null exactly when the
+     *  companion has never been in WANDER mode this "session" (fresh spawn, or freshly loaded
+     *  before setMode() runs during NBT restore). */
+    @Nullable
+    private BlockPos wanderAnchor;
+
     public CompanionEntity(EntityType<? extends TamableAnimal> type, Level level) {
         super(type, level);
     }
@@ -233,8 +259,10 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
                 // and how far a target can be for goals like CompanionFollowGoal to even
                 // consider engaging - 32 was plausibly too tight for a large built course.
                 // Vanilla's own teleport-to-owner safety net (inherited via FollowOwnerGoal)
-                // separately kicks in at just 12 blocks regardless of this value, so this mainly
-                // matters for "can the search itself even see that far", not the teleport rescue.
+                // separately kicks in at the player's own Tether Distance setting (12/32/64
+                // blocks - see shouldTryTeleportToOwner()'s own doc comment; 12 by default,
+                // real vanilla's own unconfigured value) regardless of this attribute, so this
+                // mainly matters for "can the search itself even see that far", not the rescue.
                 .add(Attributes.FOLLOW_RANGE, 64.0D)
                 // The three attributes sweep-attack support needs, none of which
                 // LivingEntity.createLivingAttributes() registers by default - confirmed by
@@ -266,6 +294,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         // tamed one, keeps today's always-melee behavior unless a player deliberately opts into
         // ranged/adaptive tactics - no surprise behavior change just from this feature shipping.
         builder.define(DATA_PROFILE, CombatProfile.MELEE.ordinal());
+        builder.define(DATA_TETHER_DISTANCE, TetherDistance.DEFAULT.ordinal());
         builder.define(DATA_SKIN_ID, "");
         builder.define(DATA_LANTERN_ENABLED, false);
         builder.define(DATA_ARMOR_HIDDEN_HEAD, false);
@@ -275,6 +304,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         builder.define(DATA_HOME_POS, Optional.empty());
         builder.define(DATA_HOME_CHEST_POS, Optional.empty());
         builder.define(DATA_HOME_RADIUS, DEFAULT_HOME_RADIUS);
+        builder.define(DATA_WANDER_RADIUS, DEFAULT_WANDER_RADIUS);
         builder.define(DATA_DEFEND_HOME, false);
         builder.define(DATA_CROP_FARMING, false);
         builder.define(DATA_ANIMAL_GATHERING, false);
@@ -293,6 +323,17 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         // excludes HOME - see CompanionMode's own doc comment for why a "stationed at base"
         // companion must stay free to move/fight, not sit-locked the way STAY is.
         this.setOrderedToSit(mode == CompanionMode.STAY);
+        // Bounded Wander - the WHOLE "auto-capture the wander area's center" mechanism (Peter's
+        // own approved design, via AskUserQuestion): every time WANDER is (re-)selected, capture
+        // wherever the companion is standing RIGHT NOW as the new anchor - no dedicated network
+        // payload, no separate persistence needed for wanderAnchor itself. This also covers a
+        // companion loading back into WANDER mode for free: setMode() is already called from
+        // readAdditionalSaveData()'s own Mode-restoration branch below, so a freshly-loaded
+        // WANDER-mode companion re-anchors to wherever it was saved standing - the exact same
+        // rule as a live player click, just triggered by load instead of a click.
+        if (mode == CompanionMode.WANDER) {
+            this.wanderAnchor = this.blockPosition();
+        }
     }
 
     public CombatStance getStance() {
@@ -313,6 +354,36 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
     public void setProfile(CombatProfile profile) {
         this.entityData.set(DATA_PROFILE, profile.ordinal());
+    }
+
+    public TetherDistance getTetherDistance() {
+        int ordinal = this.entityData.get(DATA_TETHER_DISTANCE);
+        TetherDistance[] values = TetherDistance.values();
+        return ordinal >= 0 && ordinal < values.length ? values[ordinal] : TetherDistance.DEFAULT;
+    }
+
+    public void setTetherDistance(TetherDistance tetherDistance) {
+        this.entityData.set(DATA_TETHER_DISTANCE, tetherDistance.ordinal());
+    }
+
+    /**
+     * The entire real mechanism behind Tether Distance - overriding vanilla
+     * TamableAnimal.shouldTryTeleportToOwner() (public, not final, confirmed by reading it
+     * directly) is the whole thing. Its real body is exactly
+     * `return owner != null && this.distanceToSqr(owner) >= 144.0;` - a flat, hardcoded 12-block
+     * threshold; this mirrors that body exactly, substituting the configurable value. No new
+     * goal or tick hook needed: FollowOwnerGoal.tick() (real vanilla source, confirmed) already
+     * calls this exact method every recalc cycle and teleports instead of pathing when it returns
+     * true - CompanionFollowGoal (which extends FollowOwnerGoal) already runs it, so the override
+     * alone is enough. Only ever matters while mode == FOLLOW, the only mode
+     * CompanionFollowGoal.canUse() lets the goal run at all - matches Peter's own framing of this
+     * as a follow-time safety net.
+     */
+    @Override
+    public boolean shouldTryTeleportToOwner() {
+        LivingEntity owner = this.getOwner();
+        double threshold = this.getTetherDistance().blocks();
+        return owner != null && this.distanceToSqr(owner) >= threshold * threshold;
     }
 
     /** See DATA_SKIN_ID's own doc comment - an opaque id this class never interprets itself. */
@@ -481,6 +552,17 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.entityData.set(DATA_HOME_RADIUS, Mth.clamp(radius, MIN_HOME_RADIUS, MAX_HOME_RADIUS));
     }
 
+    public int getWanderRadius() {
+        return this.entityData.get(DATA_WANDER_RADIUS);
+    }
+
+    /** Clamped here too, not just trusted from the client - same discipline setHomeRadius() above
+     *  already applies, reusing the exact same real MIN/MAX range (see DATA_WANDER_RADIUS's own
+     *  doc comment for why). */
+    public void setWanderRadius(int radius) {
+        this.entityData.set(DATA_WANDER_RADIUS, Mth.clamp(radius, MIN_HOME_RADIUS, MAX_HOME_RADIUS));
+    }
+
     /** One generic pair for all three Home Base duties rather than three named ones - see
      *  HomeDuty's own doc comment for why this is a deliberate deviation from the
      *  Mode/Stance/Profile shape, not an inconsistency. */
@@ -597,7 +679,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.attackStrengthTicker++;
         this.tickWellFedRegen();
         if (!this.level().isClientSide()) {
-            this.syncHomeRestriction();
+            this.syncMovementRestriction();
         }
         super.aiStep();
     }
@@ -605,12 +687,22 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     /**
      * Keeps vanilla's own generic movement-restriction primitive (Mob.restrictTo/
      * isWithinRestriction - real, public, the same one iron golems/villagers use to stay near
-     * their village) in sync with the CURRENT mode + HomePos/HomeRadius every tick, rather than
-     * special-casing every mutation site (setMode/setHomePos/setHomeRadius) individually - always
-     * correct regardless of when Home is (re)set or the radius slider changes mid-session. This
-     * alone is what makes CompanionHomeWanderGoal and CompanionBedSleepGoal's own bed search
-     * respect HomeRadius with zero extra bounding code in either goal (M4) - both already check
-     * isWithinRestriction() internally (real vanilla RandomPos/GoalUtils/MoveToBlockGoal).
+     * their village) in sync with the CURRENT mode every tick, rather than special-casing every
+     * mutation site (setMode/setHomePos/setHomeRadius/setWanderRadius) individually - always
+     * correct regardless of when Home is (re)set, the radius sliders change mid-session, or the
+     * companion switches between HOME and WANDER. This alone is what makes
+     * CompanionHomeWanderGoal/CompanionBedSleepGoal (HOME, M4) and CompanionWanderGoal (WANDER,
+     * Bounded Wander) respect their own radius with zero extra bounding code in any of them -
+     * they all already check isWithinRestriction() internally (real vanilla
+     * RandomPos/GoalUtils/MoveToBlockGoal).
+     *
+     * Named "movement" rather than "home" since Bounded Wander made this the one real consumer
+     * of Mob's single restriction slot for BOTH modes (Mob.restrictTo()/clearRestriction() hold
+     * exactly one center+radius at a time, not one per mode - confirmed by reading Mob directly -
+     * so this can never be two separate sync methods without them fighting over that one slot).
+     * HOME is checked first and wins if both HomePos and a live WANDER anchor happen to be set
+     * (impossible in practice - CompanionMode is a single value, never both modes at once - but
+     * the ordering is still worth being explicit about).
      *
      * NOTE (accepted, minor): this restriction is a real 3D sphere (isWithinRestriction uses
      * BlockPos.distSqr, including Y), while HomeRadius is otherwise visualized in this project as
@@ -618,9 +710,11 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
      * comment). For a very tall/multi-level base this restriction is therefore slightly MORE
      * conservative than the drawn circle - a safe-direction discrepancy, not a functional bug.
      */
-    private void syncHomeRestriction() {
+    private void syncMovementRestriction() {
         if (this.getMode() == CompanionMode.HOME && this.getHomePos().isPresent()) {
             this.restrictTo(this.getHomePos().get(), this.getHomeRadius());
+        } else if (this.getMode() == CompanionMode.WANDER && this.wanderAnchor != null) {
+            this.restrictTo(this.wanderAnchor, this.getWanderRadius());
         } else if (this.hasRestriction()) {
             this.clearRestriction();
         }
@@ -1709,6 +1803,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         tag.putString("Mode", this.getMode().name());
         tag.putString("Stance", this.getStance().name());
         tag.putString("Profile", this.getProfile().name());
+        tag.putString("TetherDistance", this.getTetherDistance().name());
         // Companion Customization - see getSkinId()'s own doc comment; the real Entity.CustomName/
         // CustomNameVisible round-trip for the rename half is already fully handled by
         // super.addAdditionalSaveData() above, nothing to add here for that.
@@ -1728,6 +1823,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         });
         this.getHomeChestPos().ifPresent(pos -> tag.put("HomeChestPos", NbtUtils.writeBlockPos(pos)));
         tag.putInt("HomeRadius", this.getHomeRadius());
+        tag.putInt("WanderRadius", this.getWanderRadius());
         tag.putBoolean("DefendHome", this.isDutyEnabled(HomeDuty.DEFEND_HOME));
         tag.putBoolean("CropFarming", this.isDutyEnabled(HomeDuty.CROP_FARMING));
         tag.putBoolean("AnimalGathering", this.isDutyEnabled(HomeDuty.ANIMAL_GATHERING));
@@ -1762,6 +1858,13 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
                 this.setProfile(CombatProfile.valueOf(tag.getString("Profile")));
             } catch (IllegalArgumentException ignored) {
                 this.setProfile(CombatProfile.MELEE);
+            }
+        }
+        if (tag.contains("TetherDistance")) {
+            try {
+                this.setTetherDistance(TetherDistance.valueOf(tag.getString("TetherDistance")));
+            } catch (IllegalArgumentException ignored) {
+                this.setTetherDistance(TetherDistance.DEFAULT);
             }
         }
         if (tag.contains("SkinId")) {
@@ -1805,6 +1908,9 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         NbtUtils.readBlockPos(tag, "HomeChestPos").ifPresent(pos -> this.entityData.set(DATA_HOME_CHEST_POS, Optional.of(pos)));
         if (tag.contains("HomeRadius")) {
             this.setHomeRadius(tag.getInt("HomeRadius"));
+        }
+        if (tag.contains("WanderRadius")) {
+            this.setWanderRadius(tag.getInt("WanderRadius"));
         }
         if (tag.contains("DefendHome")) {
             this.setDutyEnabled(HomeDuty.DEFEND_HOME, tag.getBoolean("DefendHome"));

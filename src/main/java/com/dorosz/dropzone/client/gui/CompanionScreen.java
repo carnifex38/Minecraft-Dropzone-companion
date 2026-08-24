@@ -10,6 +10,7 @@ import com.dorosz.dropzone.entity.CombatStance;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.CompanionMode;
 import com.dorosz.dropzone.entity.HomeDuty;
+import com.dorosz.dropzone.entity.TetherDistance;
 import com.dorosz.dropzone.network.OpenCompanionInventoryPayload;
 import com.dorosz.dropzone.network.ReleaseCompanionPayload;
 import com.dorosz.dropzone.network.RequestDismissalPayload;
@@ -22,6 +23,8 @@ import com.dorosz.dropzone.client.debug.HomeRadiusDebugState;
 import com.dorosz.dropzone.network.SetHomeDutyPayload;
 import com.dorosz.dropzone.network.SetLanternEnabledPayload;
 import com.dorosz.dropzone.network.SetHomeRadiusPayload;
+import com.dorosz.dropzone.network.SetTetherDistancePayload;
+import com.dorosz.dropzone.network.SetWanderRadiusPayload;
 import com.dorosz.dropzone.network.StartChestAssignmentPayload;
 import com.dorosz.dropzone.network.StartHomeAssignmentPayload;
 
@@ -77,6 +80,8 @@ public class CompanionScreen extends Screen {
 
     private record DutyOption(HomeDuty duty, Component label) {}
 
+    private record TetherDistanceOption(TetherDistance value, Component label) {}
+
     private static final List<ModeOption> MODE_OPTIONS = List.of(
             new ModeOption(CompanionMode.FOLLOW, Component.literal("Follow")),
             new ModeOption(CompanionMode.STAY, Component.literal("Stay")),
@@ -101,6 +106,14 @@ public class CompanionScreen extends Screen {
             new DutyOption(HomeDuty.DEFEND_HOME, Component.literal("Defend Home")),
             new DutyOption(HomeDuty.CROP_FARMING, Component.literal("Crop Farming")),
             new DutyOption(HomeDuty.ANIMAL_GATHERING, Component.literal("Animal Gathering"))
+    );
+
+    // Labels show the real block count (unlike Mode/Stance/Profile's bare names) - "Default"/
+    // "Large"/"Max" alone say nothing concrete about what's actually being chosen.
+    private static final List<TetherDistanceOption> TETHER_DISTANCE_OPTIONS = List.of(
+            new TetherDistanceOption(TetherDistance.DEFAULT, Component.literal("Default (12 blocks)")),
+            new TetherDistanceOption(TetherDistance.LARGE, Component.literal("Large (32 blocks)")),
+            new TetherDistanceOption(TetherDistance.MAX, Component.literal("Max (64 blocks)"))
     );
 
     private static final int TAB_BUTTON_WIDTH = 80;
@@ -233,12 +246,25 @@ public class CompanionScreen extends Screen {
     }
 
     private void buildBehaviorTab() {
-        int leftX = this.leftColumnX();
-        int rightX = this.rightColumnX();
+        int leftX = this.behaviorColumnX(0);
+        int middleX = this.behaviorColumnX(1);
+        int rightX = this.behaviorColumnX(2);
+        int columnWidth = this.behaviorColumnWidth();
         int modeStartY = CONTENT_TOP + HEADER_HEIGHT;
         int stanceStartY = nextGroupStartY(modeStartY, MODE_OPTIONS.size());
-        // Top-aligned with Mode, not stacked below Stance - see COLUMN_GAP's own doc comment.
+        // Profile and Tether Distance are both top-aligned with Mode, not stacked below
+        // something else - see COLUMN_GAP's own doc comment for why (Profile ran off the bottom
+        // of the screen the one time it was tried as a third stacked tier).
         int profileStartY = modeStartY;
+        int tetherStartY = modeStartY;
+        // Wander Radius stacks below PROFILE (middle column), not below Stance in the left
+        // column - Peter's own report after the left column briefly grew to 8 rows: content was
+        // running off the bottom of the screen at his GUI Scale. The left column (Mode+Stance,
+        // 7 rows) is what already bounded this tab's height before Tether Distance/Bounded
+        // Wander existed, and the middle column (Profile alone, 4 rows) has real spare room -
+        // exactly the same "spare room below a shorter group" reasoning Release Companion's own
+        // placement already established, just applied to a different column this time.
+        int wanderRadiusStartY = nextGroupStartY(profileStartY, PROFILE_OPTIONS.size());
 
         CompanionMode currentMode = this.companion.getMode();
         for (int i = 0; i < MODE_OPTIONS.size(); i++) {
@@ -247,11 +273,12 @@ public class CompanionScreen extends Screen {
             Component label = isCurrent ? option.label().copy().append(" (current)") : option.label();
 
             // Deliberately NOT disabled when isCurrent: re-selecting the active mode still sends
-            // the packet, which re-runs setMode()'s side effects (e.g. re-syncing isOrderedToSit)
-            // and lets a player "kick" a stuck companion back into gear without needing to pick
-            // a different mode first. Same reasoning applies to the stance/profile buttons below.
+            // the packet, which re-runs setMode()'s side effects (e.g. re-syncing isOrderedToSit,
+            // or re-capturing a fresh Wander anchor - see setMode()'s own doc comment) and lets a
+            // player "kick" a stuck companion back into gear without needing to pick a different
+            // mode first. Same reasoning applies to the stance/profile/tether buttons below.
             Button button = Button.builder(label, b -> this.selectMode(option.mode()))
-                    .bounds(leftX, modeStartY + i * (BUTTON_HEIGHT + BUTTON_SPACING), BUTTON_WIDTH, BUTTON_HEIGHT)
+                    .bounds(leftX, modeStartY + i * (BUTTON_HEIGHT + BUTTON_SPACING), columnWidth, BUTTON_HEIGHT)
                     .build();
             this.addRenderableWidget(button);
         }
@@ -263,7 +290,7 @@ public class CompanionScreen extends Screen {
             Component label = isCurrent ? option.label().copy().append(" (current)") : option.label();
 
             Button button = Button.builder(label, b -> this.selectStance(option.stance()))
-                    .bounds(leftX, stanceStartY + i * (BUTTON_HEIGHT + BUTTON_SPACING), BUTTON_WIDTH, BUTTON_HEIGHT)
+                    .bounds(leftX, stanceStartY + i * (BUTTON_HEIGHT + BUTTON_SPACING), columnWidth, BUTTON_HEIGHT)
                     .build();
             this.addRenderableWidget(button);
         }
@@ -275,32 +302,56 @@ public class CompanionScreen extends Screen {
             Component label = isCurrent ? option.label().copy().append(" (current)") : option.label();
 
             Button button = Button.builder(label, b -> this.selectProfile(option.profile()))
-                    .bounds(rightX, profileStartY + i * (BUTTON_HEIGHT + BUTTON_SPACING), BUTTON_WIDTH, BUTTON_HEIGHT)
+                    .bounds(middleX, profileStartY + i * (BUTTON_HEIGHT + BUTTON_SPACING), columnWidth, BUTTON_HEIGHT)
                     .build();
             this.addRenderableWidget(button);
         }
 
-        // Stacked below Profile in the right column, which has real spare room below it - Profile
-        // alone is a shorter group than Mode+Stance stacked together in the left column, which is
-        // what actually bounds this tab's overall height (see COLUMN_GAP's own doc comment). No
-        // separate header drawn for this one-button group - matches the Home Base tab's own
-        // "Return to Home" precedent (also positioned via nextGroupStartY, also headerless).
-        int releaseStartY = nextGroupStartY(profileStartY, PROFILE_OPTIONS.size());
+        // Bounded Wander - see wanderRadiusStartY's own comment above for why this moved to the
+        // middle column. Reuses the exact same min/max range Home Radius already uses - see
+        // RadiusSlider's own doc comment and DATA_WANDER_RADIUS's for why.
+        this.addRenderableWidget(new RadiusSlider(
+                middleX, wanderRadiusStartY, columnWidth, BUTTON_HEIGHT,
+                CompanionEntity.MIN_HOME_RADIUS, CompanionEntity.MAX_HOME_RADIUS,
+                this.companion.getWanderRadius(), this::setWanderRadius
+        ));
+
+        // Tether Distance - its own 3rd column (behaviorColumnX(2)/behaviorColumnWidth(), which
+        // shrink ALL THREE columns uniformly, together, whenever the full 490px-wide 3-column
+        // layout doesn't fit at the player's current GUI Scale - see behaviorColumnWidth()'s own
+        // doc comment. An earlier version only shrank/slid this 3rd column while leaving the
+        // other two at a fixed width; Peter's own report: that made the layout look
+        // "squished together" and uneven once shrinking actually kicked in) rather than stacked
+        // under Profile, which would have pushed Release/Lantern below it. Release Companion and
+        // the Lantern toggle live here too (moved from the middle column) so it stays
+        // Profile(+Wander Radius)-only.
+        for (int i = 0; i < TETHER_DISTANCE_OPTIONS.size(); i++) {
+            TetherDistanceOption option = TETHER_DISTANCE_OPTIONS.get(i);
+            boolean isCurrent = option.value() == this.companion.getTetherDistance();
+            Component label = isCurrent ? option.label().copy().append(" (current)") : option.label();
+
+            Button button = Button.builder(label, b -> this.selectTetherDistance(option.value()))
+                    .bounds(rightX, tetherStartY + i * (BUTTON_HEIGHT + BUTTON_SPACING), columnWidth, BUTTON_HEIGHT)
+                    .build();
+            this.addRenderableWidget(button);
+        }
+
+        // No separate header drawn for the Release/Lantern group - matches the Home Base tab's
+        // own "Return to Home" precedent (also positioned via nextGroupStartY, also headerless).
+        int releaseStartY = nextGroupStartY(tetherStartY, TETHER_DISTANCE_OPTIONS.size());
         Component releaseLabel = Component.literal(this.releaseArmed ? "Click again to confirm!" : "Release Companion");
         Button releaseButton = Button.builder(releaseLabel, b -> this.releaseCompanion())
-                .bounds(rightX, releaseStartY, BUTTON_WIDTH, BUTTON_HEIGHT)
+                .bounds(rightX, releaseStartY, columnWidth, BUTTON_HEIGHT)
                 .build();
         this.addRenderableWidget(releaseButton);
 
         // Lantern Behavior - a general behavior setting (works in any Mode, not Home-specific),
         // so it lives here rather than alongside the Home Base tab's own duties. Stacked directly
-        // below Release Companion, continuing the same column one more row down - same "spare
-        // room below Profile" reasoning that placed Release Companion here in the first place.
-        // Label mirrors the Home Base tab's own duty-toggle convention exactly.
+        // below Release Companion. Label mirrors the Home Base tab's own duty-toggle convention.
         boolean lanternEnabled = this.companion.isLanternEnabled();
         Component lanternLabel = Component.literal("Use Lantern: " + (lanternEnabled ? "ON" : "OFF"));
         Button lanternButton = Button.builder(lanternLabel, b -> this.toggleLantern(!lanternEnabled))
-                .bounds(rightX, releaseStartY + BUTTON_HEIGHT + BUTTON_SPACING, BUTTON_WIDTH, BUTTON_HEIGHT)
+                .bounds(rightX, releaseStartY + BUTTON_HEIGHT + BUTTON_SPACING, columnWidth, BUTTON_HEIGHT)
                 .build();
         this.addRenderableWidget(lanternButton);
     }
@@ -355,8 +406,10 @@ public class CompanionScreen extends Screen {
                 .build();
         this.addRenderableWidget(assignChestButton);
 
-        this.addRenderableWidget(new HomeRadiusSlider(
-                leftX, radiusStartY, BUTTON_WIDTH, BUTTON_HEIGHT, this.companion.getHomeRadius(), this::setRadius
+        this.addRenderableWidget(new RadiusSlider(
+                leftX, radiusStartY, BUTTON_WIDTH, BUTTON_HEIGHT,
+                CompanionEntity.MIN_HOME_RADIUS, CompanionEntity.MAX_HOME_RADIUS,
+                this.companion.getHomeRadius(), this::setRadius
         ));
 
         boolean showingRadius = HomeRadiusDebugState.isVisible(this.companion.getId());
@@ -495,6 +548,55 @@ public class CompanionScreen extends Screen {
         return this.width / 2 + COLUMN_GAP / 2;
     }
 
+    /** Floor on a Behavior-tab column's own width - still reads clearly at this size, matching
+     *  the same "floor so it never hits zero/negative" defensiveness
+     *  CUSTOMIZE_GRID_MIN_HEIGHT/CUSTOMIZE_PREVIEW_MIN_SIZE already established for the Customize
+     *  tab's own high-GUI-Scale fix. */
+    private static final int BEHAVIOR_COLUMN_MIN_WIDTH = 110;
+    /** Kept clear on both sides of the whole 3-column block. */
+    private static final int BEHAVIOR_SIDE_MARGIN = 10;
+    /** Floor on the gap between adjacent Behavior-tab columns. */
+    private static final int BEHAVIOR_MIN_GAP = 8;
+
+    /** Width shared by ALL THREE of the Behavior tab's columns (Mode/Stance, Profile/Wander
+     *  Radius, Tether Distance/Release/Lantern) - normally the standard BUTTON_WIDTH, the same
+     *  every other tab in this screen uses, but shrinks uniformly once 3 full-width columns plus
+     *  their gaps genuinely don't fit the player's current GUI Scale.
+     *
+     *  An earlier version only shrank/repositioned the 3rd column while leaving the first two at
+     *  a fixed BUTTON_WIDTH - Peter's own report once that shrinking actually kicked in: the
+     *  result looked "squished together," uneven columns with an uneven gap between them, rather
+     *  than a page that had genuinely adapted. Shrinking (and, in behaviorColumnX(), re-centering)
+     *  all three together keeps the same visual rhythm - equal columns, equal gaps - at every
+     *  window size, the same "the whole layout adapts as one unit" spirit customizePreviewSize()
+     *  already established for the Customize tab. This screen only computes it for the BEHAVIOR
+     *  tab - leftColumnX()/rightColumnX() (shared with the Home Base tab's own separate, working
+     *  layout) stay completely unchanged. */
+    private int behaviorColumnWidth() {
+        int available = this.width - 2 * BEHAVIOR_SIDE_MARGIN - 2 * BEHAVIOR_MIN_GAP;
+        return Mth.clamp(available / 3, BEHAVIOR_COLUMN_MIN_WIDTH, BUTTON_WIDTH);
+    }
+
+    /** The gap between adjacent Behavior-tab columns - the normal COLUMN_GAP whenever there's
+     *  room for it at the current behaviorColumnWidth(), shrinking down to BEHAVIOR_MIN_GAP only
+     *  once even the floor-width columns need it to fit. */
+    private int behaviorColumnGap() {
+        int columnWidth = this.behaviorColumnWidth();
+        int available = this.width - 2 * BEHAVIOR_SIDE_MARGIN - 3 * columnWidth;
+        return Mth.clamp(available / 2, BEHAVIOR_MIN_GAP, COLUMN_GAP);
+    }
+
+    /** X position of one of the Behavior tab's 3 columns (index 0/1/2, left to right) - the whole
+     *  3-column block is centered on the window regardless of how wide behaviorColumnWidth()/
+     *  behaviorColumnGap() end up, so shrinking never leaves the block looking off-center. */
+    private int behaviorColumnX(int index) {
+        int columnWidth = this.behaviorColumnWidth();
+        int gap = this.behaviorColumnGap();
+        int totalWidth = 3 * columnWidth + 2 * gap;
+        int startX = this.width / 2 - totalWidth / 2;
+        return startX + index * (columnWidth + gap);
+    }
+
     /** How big the CUSTOMIZE tab's big live preview panel gets, given how much vertical room is
      *  actually available below it for the rename controls - clamped between a floor (still
      *  recognizably a body) and a ceiling (no point growing huge on an enormous window). Called
@@ -526,6 +628,15 @@ public class CompanionScreen extends Screen {
     private void selectProfile(CombatProfile profile) {
         PacketDistributor.sendToServer(new SetCombatProfilePayload(this.companion.getId(), profile));
         this.rebuild();
+    }
+
+    private void selectTetherDistance(TetherDistance tetherDistance) {
+        PacketDistributor.sendToServer(new SetTetherDistancePayload(this.companion.getId(), tetherDistance));
+        this.rebuild();
+    }
+
+    private void setWanderRadius(int radius) {
+        PacketDistributor.sendToServer(new SetWanderRadiusPayload(this.companion.getId(), radius));
     }
 
     /** Works the same shift-right-click way assignChest() always has, per Peter's own follow-up
@@ -576,11 +687,18 @@ public class CompanionScreen extends Screen {
         guiGraphics.drawCenteredString(this.font, this.title, this.width / 2, TAB_BAR_Y - 16, 0xFFFFFF);
 
         if (this.activeTab == Tab.BEHAVIOR) {
-            int leftCenterX = this.leftColumnX() + BUTTON_WIDTH / 2;
-            int rightCenterX = this.rightColumnX() + BUTTON_WIDTH / 2;
+            int columnWidth = this.behaviorColumnWidth();
+            int leftCenterX = this.behaviorColumnX(0) + columnWidth / 2;
+            int middleCenterX = this.behaviorColumnX(1) + columnWidth / 2;
+            int rightCenterX = this.behaviorColumnX(2) + columnWidth / 2;
             int modeStartY = CONTENT_TOP + HEADER_HEIGHT;
             int stanceStartY = nextGroupStartY(modeStartY, MODE_OPTIONS.size());
             int profileStartY = modeStartY;
+            int tetherStartY = modeStartY;
+            // Matches buildBehaviorTab()'s own placement exactly - see wanderRadiusStartY's own
+            // doc comment there for why this stacks below Profile (middle column) rather than
+            // below Stance (left column).
+            int wanderRadiusStartY = nextGroupStartY(profileStartY, PROFILE_OPTIONS.size());
             // MODE_OPTIONS only lists FOLLOW/STAY/WANDER (HOME isn't player-selectable yet - see
             // CompanionMode's own doc comment), so a companion currently stationed at home would
             // otherwise show all three buttons unhighlighted with no indication why - the same
@@ -592,7 +710,9 @@ public class CompanionScreen extends Screen {
                     : Component.literal("Mode");
             guiGraphics.drawCenteredString(this.font, modeHeader, leftCenterX, modeStartY - HEADER_HEIGHT, 0xFFFFFF);
             guiGraphics.drawCenteredString(this.font, Component.literal("Stance"), leftCenterX, stanceStartY - HEADER_HEIGHT, 0xFFFFFF);
-            guiGraphics.drawCenteredString(this.font, Component.literal("Profile"), rightCenterX, profileStartY - HEADER_HEIGHT, 0xFFFFFF);
+            guiGraphics.drawCenteredString(this.font, Component.literal("Profile"), middleCenterX, profileStartY - HEADER_HEIGHT, 0xFFFFFF);
+            guiGraphics.drawCenteredString(this.font, Component.literal("Wander Radius"), middleCenterX, wanderRadiusStartY - HEADER_HEIGHT, 0xFFFFFF);
+            guiGraphics.drawCenteredString(this.font, Component.literal("Tether Distance"), rightCenterX, tetherStartY - HEADER_HEIGHT, 0xFFFFFF);
         } else if (this.activeTab == Tab.HOME_BASE) {
             int leftCenterX = this.leftColumnX() + BUTTON_WIDTH / 2;
             int rightCenterX = this.rightColumnX() + BUTTON_WIDTH / 2;
@@ -649,27 +769,34 @@ public class CompanionScreen extends Screen {
      *  two abstract hooks it requires - applyValue() fires on every drag-tick/keyboard-nudge
      *  value change, not just on release). A plain constructor-injected callback rather than an
      *  inner-class reference back to CompanionScreen - keeps this a self-contained static class,
-     *  matching the *Option records above already being outer-class-independent too. Sends
-     *  SetHomeRadiusPayload on every value change (via the callback), matching real vanilla
-     *  options sliders' own "apply immediately" convention rather than batching/debouncing. */
-    private static class HomeRadiusSlider extends AbstractSliderButton {
-        private static final int RADIUS_SPAN = CompanionEntity.MAX_HOME_RADIUS - CompanionEntity.MIN_HOME_RADIUS;
-
+     *  matching the *Option records above already being outer-class-independent too. Sends the
+     *  right payload on every value change (via the callback), matching real vanilla options
+     *  sliders' own "apply immediately" convention rather than batching/debouncing.
+     *
+     *  Generalized from an original HomeRadiusSlider (min/max were hardcoded references to
+     *  CompanionEntity.MIN_HOME_RADIUS/MAX_HOME_RADIUS) once Bounded Wander's own Wander Radius
+     *  slider became a second real consumer - the same "generalize once a second real need
+     *  appears" precedent this project already followed for HomePositioning/VariantGatedLayer. */
+    private static class RadiusSlider extends AbstractSliderButton {
+        private final int minRadius;
+        private final int radiusSpan;
         private final IntConsumer onChange;
 
-        HomeRadiusSlider(int x, int y, int width, int height, int initialRadius, IntConsumer onChange) {
-            super(x, y, width, height, Component.empty(), toSliderValue(initialRadius));
+        RadiusSlider(int x, int y, int width, int height, int minRadius, int maxRadius, int initialRadius, IntConsumer onChange) {
+            super(x, y, width, height, Component.empty(), toSliderValue(minRadius, maxRadius, initialRadius));
+            this.minRadius = minRadius;
+            this.radiusSpan = maxRadius - minRadius;
             this.onChange = onChange;
             this.updateMessage();
         }
 
-        private static double toSliderValue(int radius) {
-            int clamped = Mth.clamp(radius, CompanionEntity.MIN_HOME_RADIUS, CompanionEntity.MAX_HOME_RADIUS);
-            return (double) (clamped - CompanionEntity.MIN_HOME_RADIUS) / RADIUS_SPAN;
+        private static double toSliderValue(int minRadius, int maxRadius, int radius) {
+            int clamped = Mth.clamp(radius, minRadius, maxRadius);
+            return (double) (clamped - minRadius) / (maxRadius - minRadius);
         }
 
         private int currentRadius() {
-            return CompanionEntity.MIN_HOME_RADIUS + (int) Math.round(this.value * RADIUS_SPAN);
+            return this.minRadius + (int) Math.round(this.value * this.radiusSpan);
         }
 
         @Override

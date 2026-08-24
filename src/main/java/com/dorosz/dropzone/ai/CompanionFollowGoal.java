@@ -13,9 +13,10 @@ import net.minecraft.world.entity.ai.goal.FollowOwnerGoal;
  *
  * The `mode == FOLLOW` gate alone is also what keeps a just-dismissed companion from immediately
  * teleporting back to the owner: FollowOwnerGoal.tick()'s own teleport-to-owner safety net
- * (TamableAnimal.shouldTryTeleportToOwner(), a flat real 12-block threshold) only ever runs once
- * this goal has actually engaged, and CompanionDismissalGoal now switches the companion into
- * CompanionMode.HOME the moment it arrives home - so this goal's canUse() already returns false
+ * (TamableAnimal.shouldTryTeleportToOwner(), overridden in CompanionEntity to use the player's
+ * own Tether Distance setting - 12 blocks by default, real vanilla's own unconfigured value)
+ * only ever runs once this goal has actually engaged, and CompanionDismissalGoal now switches
+ * the companion into CompanionMode.HOME the moment it arrives home - so this goal's canUse() already returns false
  * before super.canUse() (and therefore the teleport safety net) is ever reached. An earlier
  * version of this fix used a separate hidden "stationedAtHome" flag instead of a real mode, since
  * dismissal originally left CompanionMode untouched on arrival; that split was removed once

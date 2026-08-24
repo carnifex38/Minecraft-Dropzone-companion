@@ -46,7 +46,7 @@ import net.minecraft.world.entity.monster.Monster;
  * entity-construction time, it would NPE. This fixed ceiling only bounds the internal candidate-
  * search net (findTarget()'s AABB + TargetingConditions range); it is NOT what enforces the real
  * boundary - isWithinRestriction() below does that, fed fresh every tick by
- * CompanionEntity.syncHomeRestriction(), so widening HomeRadius via the slider takes effect
+ * CompanionEntity.syncMovementRestriction(), so widening HomeRadius via the slider takes effect
  * immediately with zero staleness, exactly like CompanionHomeWanderGoal/CompanionBedSleepGoal's
  * own precedent from M4.
  *
