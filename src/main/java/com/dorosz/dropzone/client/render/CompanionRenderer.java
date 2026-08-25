@@ -27,9 +27,8 @@ import net.minecraft.world.entity.Pose;
  *   - It fixes a real bug where HumanoidModel (mob geometry) + a legacy 64x32 mob texture
  *     left the left arm/leg transparent - PlayerModel's mesh expects a 64x64 skin layout
  *     with distinct left/right-side UV regions, so model and texture format must match.
- *   - It's the right foundation for a swappable/customizable companion skin later (default
- *     Steve skin for now; swapping in a real player's skin or a custom uploaded one is a
- *     texture-source change, not a model change).
+ *   - It supports the current per-companion classic/slim skin presets while retaining Steve as
+ *     the fallback when no selected local texture is available.
  *
  * Note: this does NOT by itself make the companion count as a "player" to combat/animation
  * mods like Epic Fight or Better Combat - those mods key their custom animation systems off

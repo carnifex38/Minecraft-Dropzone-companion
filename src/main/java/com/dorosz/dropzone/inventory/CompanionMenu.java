@@ -23,11 +23,9 @@ import net.minecraft.world.item.ItemStack;
  *
  * The companion's "main inventory + hotbar" area (the same screen-space the player's own
  * panel uses for its own inventory) is backed by CompanionEntity's own SimpleContainer, NOT
- * its equipment - genuinely separate storage, per Peter's own framing: the hotbar section is
- * reserved for a future combat-AI pass to read weapon/tool candidates from when deciding to
- * swap what's equipped (that decision logic is explicitly NOT built here, only the storage +
- * a clear index range for it to read later - see CompanionEntity.HOTBAR_SIZE), the main
- * section is just "hold whatever the player hands you," no AI significance.
+ * its equipment - genuinely separate storage. The hotbar is the live AI candidate range for
+ * weapons, arrows, shields, food, and potions (see CompanionEntity.HOTBAR_SIZE); the main section
+ * is general cargo with no AI significance.
  *
  * The one deliberate equipment-panel asymmetry: the companion has an extra MAINHAND slot the
  * player's own armor doesn't. This isn't a style mismatch, it's a real functional difference -

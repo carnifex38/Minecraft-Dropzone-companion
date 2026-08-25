@@ -1,0 +1,36 @@
+# Agent entry point
+
+Keep this file small: it is standing context for repository agents. Load the detailed guide that matches the task instead of treating this file as the architecture manual.
+
+Dropzone Companion is a Java 21 NeoForge mod targeting Minecraft 1.21.1 and NeoForge 21.1.248. It implements a persistent humanoid `TamableAnimal` with configurable movement, combat, inventory, home-base behavior, and appearance.
+
+## Read on demand
+
+| Need | Read |
+| --- | --- |
+| Product status, setup, or first in-game test | `README.md` |
+| Runtime architecture, state, AI priorities, networking, or package ownership | `docs/ARCHITECTURE.md` |
+| JDK/Gradle setup, validation, manual test matrices, or Git hygiene | `docs/DEVELOPMENT.md` |
+| Pinned versions and CI behavior | `gradle.properties`, `build.gradle`, `.github/workflows/build.yml` |
+| Why existing code behaves a certain way | Owning source, recent `git log`, then `git blame` |
+
+Before changing gameplay or Java code, read `docs/ARCHITECTURE.md` and the owning source completely enough to understand its invariants. Before running or claiming validation, read `docs/DEVELOPMENT.md`.
+
+## Always-on rules
+
+- Code and tests outrank prose. When they disagree, verify the behavior and update stale documentation in the same change.
+- Maintainers can decide desired player behavior; derive implementation details from the repository and authoritative Minecraft/NeoForge APIs rather than asking them to reconstruct the code.
+- Inspect `git status` first and preserve unrelated user changes. Do not commit generated output, `.gradle/`, `build/`, `run/`, IDE files, or local skins.
+- Keep the server authoritative. Owner-only payloads must resolve the companion from the sending player's level, verify ownership, and validate values again server-side.
+- Protect client/server class-loading boundaries. Client classes belong behind `Dist.CLIENT` registration or an equivalent safe boundary.
+- Treat synced-data/NBT pairing, backward-compatible defaults, AI goal priorities/flags, and inventory slot/index ranges as load-bearing. Read their architecture sections before editing them.
+- Make the smallest coherent change and reuse existing vanilla/NeoForge primitives and project patterns.
+- Use feature names or qualified milestone names such as “Home Base M4.” Bare M-numbers are ambiguous because the history contains multiple milestone series.
+- Update `README.md`, architecture, development guidance, mod metadata, and source comments whenever a change makes their current-state claims inaccurate.
+- At minimum, run `gradlew build`, `git diff --check`, and inspect final status. Never describe the build as gameplay coverage; this repository currently has no automated tests.
+
+## GitHub work tracking
+
+Every deliberate incomplete feature or newly discovered implementation gap should have one discoverable GitHub issue. Search open and closed issues first, include evidence and acceptance criteria, and link related work rather than creating duplicates.
+
+Use milestones for repository-scoped delivery targets such as a release or named initiative. Use a GitHub Project only when the team needs a board/roadmap, custom fields, automation, or cross-milestone/cross-repository views.

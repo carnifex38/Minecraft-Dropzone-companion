@@ -91,17 +91,16 @@ import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.common.ItemAbilities;
 
 /**
- * M1 + behavior-mode pass: uses CompanionPathNavigation (still behaviorally vanilla-equivalent
- * - see that class), and a CompanionMode (FOLLOW/STAY/WANDER/HOME, see that enum) selected via a
- * right-click "dialogue" (CompanionScreen) rather than a bare sit toggle. isOrderedToSit()
- * is still what actually drives vanilla's SitWhenOrderedToGoal under the hood - setMode()
- * just keeps it in sync with the chosen mode so we get that goal for free.
+ * The server-authoritative companion aggregate: owns synced/persistent behavior state, its
+ * separate cargo/hotbar inventory, interaction/menu entry points, combat and equipment helpers,
+ * custom navigation, and the complete GoalSelector/targetSelector wiring. High-level movement is
+ * represented by CompanionMode (FOLLOW/STAY/WANDER/HOME), selected through CompanionScreen or by
+ * lifecycle actions such as dismissal/death recovery. isOrderedToSit() still drives vanilla's
+ * SitWhenOrderedToGoal under the hood; setMode() keeps it synchronized with STAY.
  *
- * Follow-up milestones (see plan):
- *   - M2: parkour movement types in CompanionNodeEvaluator + PathExecutionController
- *   - M3/M4: combat goals (CompanionAttackGoal, CompanionTargetGoal, DefendOwnerGoal, GuardPositionGoal)
- *   - Later: real taming item/ritual (currently: free instant-tame on interact, a dev stand-in),
- *     a GUARD mode (guard-post position + goal), Brain-based chores/sleep
+ * Current product gaps are a real acquisition/taming item or ritual (claiming is an empty-hand
+ * interaction), a distinct GUARD mode, chat, and the Crop Farming/Animal Gathering home duties.
+ * See docs/ARCHITECTURE.md for the current feature and subsystem map.
  */
 public class CompanionEntity extends TamableAnimal implements MenuProvider, RangedAttackMob {
 
@@ -116,20 +115,17 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
      * target - Mob computes a health/difficulty-scaled value once a target is set, meant for
      * "how reckless is this mob willing to be mid-fight"). Pathfinding shortcuts should stay
      * conservative regardless of combat state, so this is pinned to a real constant instead of
-     * inheriting behavior that's coincidentally right today but would silently drift once M3/M4
-     * combat gives the companion a target.
+     * inheriting behavior that would silently drift whenever combat gives the companion a target.
      */
     public static final int SAFE_FALL_HEIGHT = 3;
 
     /**
      * General-purpose storage the companion carries, separate from its 6 real equipment slots
-     * (CompanionMenu's equip panel) - two purposes, per Peter's own framing: HOTBAR_SIZE slots
-     * (indices 0..HOTBAR_SIZE-1) meant as weapon/tool candidates a future combat-AI pass can
-     * read from when deciding to swap what's equipped (that decision logic itself is explicitly
-     * NOT built yet - this only reserves the storage + a clear index range for it to read
-     * later), and MAIN_INV_SIZE slots after that for plain "hold whatever I hand you" storage,
-     * no AI significance. A plain SimpleContainer, not tied to LivingEntity's own equipment
-     * system the way the 6 equip slots are - this is just cargo.
+     * (CompanionMenu's equip panel) - two purposes: HOTBAR_SIZE slots (indices
+     * 0..HOTBAR_SIZE-1) are weapon, arrow, shield, food, and potion candidates consumed by the
+     * combat/resource AI; MAIN_INV_SIZE slots after that are general cargo with no AI
+     * significance. A plain SimpleContainer, not tied to LivingEntity's own equipment system the
+     * way the 6 equip slots are.
      */
     public static final int HOTBAR_SIZE = 9;
     public static final int MAIN_INV_SIZE = 27;
