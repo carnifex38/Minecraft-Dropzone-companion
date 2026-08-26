@@ -1,15 +1,14 @@
 package com.dorosz.dropzone.entity;
 
 /**
- * The companion's current high-level behavior. Selected via the interaction dialogue
- * (see client.gui.CompanionScreen) - deliberately just an enum + a switch in
- * CompanionEntity.applyMode() so it's trivial to relocate the *selection UI* later (a proper
- * conversation system, a radial menu, whatever) without touching how modes are stored, synced,
- * or how goals read them.
+ * The companion's current high-level behavior. Player-selectable values are chosen through
+ * client.gui.CompanionScreen and applied by CompanionEntity.setMode(); HOME is entered by
+ * dismissal or death recovery instead. Keeping the value as a small enum lets the selection UI
+ * change without altering how modes are stored, synced, persisted, or read by goals.
  *
- * GUARD is not implemented yet (needs a guard-post position + a goal to hold it) - add it here
- * and wire a corresponding case in applyMode()/a new goal when that's built; nothing else in
- * this enum's callers needs to change shape to support it.
+ * GUARD is not implemented (it would need a guard-post position and a separately gated goal).
+ * HOME plus the Defend Home duty provides radius-bound base defense but is not a generic guard
+ * post selected away from home.
  *
  * HOME is different from GUARD: it IS fully wired today, just not player-selectable yet.
  * CompanionDismissalGoal (M2) switches a companion into HOME the instant it arrives home after
@@ -24,10 +23,9 @@ package com.dorosz.dropzone.entity;
  * setOrderedToSit(true) for HOME - vanilla's SitWhenOrderedToGoal claims MOVE at a higher real
  * priority than every combat goal in this mod, so a "sitting" companion literally cannot defend
  * itself; a companion living independently at its base still needs to be able to fight back.
- * Not yet exposed as a 4th Behavior-tab button - selecting it manually, away from home, wouldn't
- * do anything M4 (Idle Base Life) doesn't yet give it real content for; CompanionScreen instead
- * just labels the Mode header honestly ("Home - stationed at base") when this is the live mode,
- * the same "surface real state, don't add a premature control" call already made for GUARD.
+ * HOME is deliberately not exposed as a 4th Behavior-tab button: it is a lifecycle state whose
+ * useful behavior depends on an assigned home, not a general movement order. CompanionScreen
+ * instead labels the Mode header honestly ("Home - stationed at base") when this is live.
  */
 public enum CompanionMode {
     FOLLOW,

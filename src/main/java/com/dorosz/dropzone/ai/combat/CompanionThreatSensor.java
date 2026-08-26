@@ -34,9 +34,9 @@ import net.minecraft.world.phys.Vec3;
  * cheap, freshly-recomputed-every-call world scan with nothing to persist). Mirrors
  * CompanionHealingConsumption/PathExecutionController's own established shape instead: owned as
  * a field by whichever Goal uses it, constructed directly in that Goal's own constructor - cheap
- * enough that a future Kiting/Trapped-Last-Stand/Surrounded goal can just construct its own
- * instance too, the same way CompanionHealthEatingGoal and CompanionEmergencyRetreatGoal already
- * each construct their own separate CompanionHealingConsumption today.
+ * enough that Kiting/Trapped-Last-Stand/Active-Defense consumers each construct their own
+ * instance, the same way CompanionHealthEatingGoal and CompanionEmergencyRetreatGoal each own a
+ * separate CompanionHealingConsumption.
  *
  * Deliberately stance/profile-agnostic - reports facts about the world only. CombatStance/
  * CombatProfile gating stays each individual Goal's own job (same separation of concerns already
@@ -113,10 +113,8 @@ public class CompanionThreatSensor {
      *  held item for weapon-swap decisions, whereas a hostile's actual ability to attack from
      *  range is a property of the mob TYPE (whether its AI can fire a shot at all), not of
      *  whatever it happens to be holding - RangedAttackMob is the correct signal here, not a
-     *  reuse of that unrelated pair. hasLineOfSight is computed now but not yet consumed by any
-     *  method below (see findWeightedThreatCentroid()'s own doc for why that's deliberately
-     *  deferred, not an oversight) - cheap to compute alongside the rest of the scan, and
-     *  immediately useful to a future Kiting/Surrounded consumer without a second scan. */
+     *  reuse of that unrelated pair. hasLineOfSight is snapshotted alongside the classification
+     *  and consumed by sleep, active-defense, and last-stand decisions without a second scan. */
     public record ThreatReading(Monster hostile, double distanceSqr, boolean isRangedThreat, boolean hasLineOfSight) {
     }
 

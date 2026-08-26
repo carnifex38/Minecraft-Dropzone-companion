@@ -162,7 +162,7 @@ public class CompanionScreen extends Screen {
     private static final int CUSTOMIZE_NAME_SECTION_HEIGHT = HEADER_HEIGHT + BUTTON_HEIGHT + BUTTON_SPACING + BUTTON_HEIGHT;
 
     private final CompanionEntity companion;
-    /** BEHAVIOR is the only functional tab right now, so it opens there directly. */
+    /** Behavior is the most common control surface, so the screen opens there directly. */
     private Tab activeTab = Tab.BEHAVIOR;
     /** Two-click arm/confirm gate for "Release Companion" - Peter's own explicit ask, given how
      *  hard this is to undo (once someone else claims or kills the released companion, it's
