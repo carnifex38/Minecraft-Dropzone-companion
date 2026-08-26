@@ -6,40 +6,6 @@ The repository has moved well beyond the original M0-M4 outline that used to be 
 
 This is still a development project rather than a finished player release. See [Current state](#current-state) for the important gaps.
 
-## What works today
-
-- Claim an untamed companion and select Follow, Stay, or bounded Wander behavior.
-- Choose Passive, Defensive, Reactive, or Aggressive combat stances.
-- Choose Melee, Ranged, Adaptive, or Melee-First weapon tactics.
-- Equip armor, main-hand/off-hand items, and a 36-slot companion inventory with a 9-slot AI hotbar.
-- Jump one- and two-block gaps, take safe descending shortcuts, and recover from failed jump attempts.
-- Retreat, heal from food or potions, kite groups, select reachable targets, swap weapons, and defend the owner.
-- Set a home, record a future-duty base-storage position, and choose a home radius; dismiss the companion home; let it wander, sleep, and defend the base.
-- Recover a still-owned companion from ordinary lethal damage at full health without losing gear. Released companions can be claimed or killed normally.
-- Rename the companion, load local classic/slim skin presets, hide individual armor pieces visually, and optionally equip a lantern in dark areas.
-- Inspect paths and combat decisions with in-game debug commands.
-
-For the runtime design and file-level map, read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
-
-## Current state
-
-The project version is `0.1.0`. The original foundation/combat milestones M0-M4 are implemented, the later five-part combat hardening work is implemented, and the separate Home Base & Companion Management milestones M1-M5 are implemented.
-
-The main incomplete areas are:
-
-- Chat is a placeholder tab.
-- Crop Farming and Animal Gathering can be toggled and persisted, but have no behavior yet.
-- Base Storage can be assigned and persisted, but no duty deposits into or withdraws from it yet.
-- There is no separate Guard mode; home defense is available through Home mode and the Defend Home duty.
-- There is no spawn item, recipe, or survival acquisition loop. Development testing uses `/summon`.
-- Home return and death recovery only teleport to a home in the companion's current dimension.
-- Custom skin PNGs are client-local and are not transferred to other players.
-- Path-debug packets are intentionally limited to the integrated-server/single-player setup currently used for testing.
-- There are no unit, GameTest, or integration tests. GitHub Actions only runs `gradlew build`.
-- Most screen labels and feedback messages are hard-coded English rather than language keys.
-
-Milestone numbers are not globally unique in the history: the original foundation/combat roadmap and the later home-base roadmap each have their own M-series. Prefer feature names or qualified labels such as “Home Base M4.”
-
 ## Requirements
 
 - A full JDK 21 installation. A JRE is not sufficient; `javac -version` should report 21.
@@ -120,29 +86,6 @@ These commands require command permission level 2 and reset when the server rest
 ```
 
 `debugpath` renders the active path and jump execution state in the supported single-player development setup. `debugcombat` enables detailed server-log output for target and combat decisions. The Home Base tab also has a client-local Show Home Radius toggle.
-
-## Repository map
-
-```text
-src/main/java/com/dorosz/dropzone/
-├── Dropzone.java              common bootstrap and server-bound payload handlers
-├── entity/                    companion state, registration, and domain enums
-├── ai/                        movement, home-life, and lantern goals
-│   ├── combat/                targeting, attacks, healing, retreat, and kiting
-│   └── pathfinding/           custom path graph and jump execution
-├── homebase/                  assignment and death-recovery event handlers
-├── inventory/                 server-authoritative menu and equipment slots
-├── network/                   custom payload record types
-└── client/                    screens, rendering, skins, and debug overlays
-```
-
-Build configuration lives in `build.gradle` and `gradle.properties`; mod metadata is generated from `src/main/templates/META-INF/neoforge.mods.toml`. [AGENTS.md](AGENTS.md) is the compact agent entry point, [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) contains detailed build/validation guidance, and [CLAUDE.md](CLAUDE.md) is the Claude Code entry point.
-
-## Contributing
-
-Read [AGENTS.md](AGENTS.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) before changing behavior, and use [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for validation. The AI goal priorities, client/server class-loading boundary, synced-data/NBT pairing, network ownership checks, and inventory slot ranges are all correctness-sensitive.
-
-At minimum, run `gradlew build`. Behavior changes also need an appropriate `runClient` smoke test because the repository currently has no automated gameplay tests. Document exactly what was and was not exercised.
 
 ## License
 
