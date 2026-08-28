@@ -53,6 +53,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.ItemTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.Containers;
 import net.minecraft.world.ContainerHelper;
@@ -94,6 +95,7 @@ import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.food.FoodProperties;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.common.ItemAbilities;
 
 public class CompanionEntity extends TamableAnimal implements MenuProvider, RangedAttackMob {
@@ -208,6 +210,12 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     private static final EntityDataAccessor<String> DATA_WORK_CRAFTING_WHITELIST =
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.STRING);
 
+    private static final EntityDataAccessor<Optional<BlockPos>> DATA_WORK_MINING_MARKER_POS =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.OPTIONAL_BLOCK_POS);
+
+    @Nullable
+    private ResourceKey<Level> workMiningMarkerDimension;
+
     private static final String DEFAULT_WORK_JOB_ORDER =
             "MINING,FISHING,FARMING,HUSBANDRY,WOOD_CUTTING,COOKING,CRAFTING";
     private static final String DEFAULT_WORK_SETTINGS_TWO_SLIDERS = "0;2,2;";
@@ -280,6 +288,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         builder.define(DATA_WORK_WOOD_CUTTING_BLACKLIST, "");
         builder.define(DATA_WORK_COOKING_WHITELIST, "");
         builder.define(DATA_WORK_CRAFTING_WHITELIST, "");
+        builder.define(DATA_WORK_MINING_MARKER_POS, Optional.empty());
     }
 
     public CompanionMode getMode() {
@@ -638,6 +647,46 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         return items;
     }
 
+    public Optional<BlockPos> getWorkSiteMarkerPos(WorkJob job) {
+        EntityDataAccessor<Optional<BlockPos>> accessor = workSiteMarkerPosAccessor(job);
+        return accessor == null ? Optional.empty() : this.entityData.get(accessor);
+    }
+
+    @Nullable
+    public ResourceKey<Level> getWorkSiteMarkerDimension(WorkJob job) {
+        return job == WorkJob.MINING ? this.workMiningMarkerDimension : null;
+    }
+
+    public void setWorkSiteMarker(WorkJob job, BlockPos pos, ResourceKey<Level> dimension) {
+        EntityDataAccessor<Optional<BlockPos>> accessor = workSiteMarkerPosAccessor(job);
+        if (accessor == null) {
+            return;
+        }
+        this.entityData.set(accessor, Optional.of(pos));
+        if (job == WorkJob.MINING) {
+            this.workMiningMarkerDimension = dimension;
+        }
+    }
+
+    public void clearWorkSiteMarker(WorkJob job) {
+        EntityDataAccessor<Optional<BlockPos>> accessor = workSiteMarkerPosAccessor(job);
+        if (accessor == null) {
+            return;
+        }
+        this.entityData.set(accessor, Optional.empty());
+        if (job == WorkJob.MINING) {
+            this.workMiningMarkerDimension = null;
+        }
+    }
+
+    @Nullable
+    private static EntityDataAccessor<Optional<BlockPos>> workSiteMarkerPosAccessor(WorkJob job) {
+        return switch (job) {
+            case MINING -> DATA_WORK_MINING_MARKER_POS;
+            case FISHING, FARMING, HUSBANDRY, WOOD_CUTTING, COOKING, CRAFTING -> null;
+        };
+    }
+
     private boolean dismissalRequested;
 
     public void requestDismissal() {
@@ -721,6 +770,12 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         }
     }
 
+    private CompanionWorkGoal workGoal;
+
+    public CompanionWorkGoal getWorkGoal() {
+        return this.workGoal;
+    }
+
     @Override
     protected void registerGoals() {
         this.goalSelector.addGoal(0, new FloatGoal(this));
@@ -750,8 +805,9 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.goalSelector.addGoal(7, new CompanionWanderGoal(this, 1.0D));
 
         this.goalSelector.addGoal(8, new CompanionBedSleepGoal(this));
-        this.goalSelector.addGoal(9, new CompanionHomeWanderGoal(this, 1.0D));
-        this.goalSelector.addGoal(10, new CompanionWorkGoal(this));
+        this.workGoal = new CompanionWorkGoal(this);
+        this.goalSelector.addGoal(9, this.workGoal);
+        this.goalSelector.addGoal(10, new CompanionHomeWanderGoal(this, 1.0D));
 
         this.targetSelector.addGoal(1, new CompanionDefendOwnerGoal(this));
         this.targetSelector.addGoal(2, new CompanionAssistOwnerGoal(this));
@@ -805,6 +861,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         }
         this.setAllJobsEnabled(false);
         this.setWorkJobOrder(List.of(WorkJob.values()));
+        this.clearWorkSiteMarker(WorkJob.MINING);
 
         this.setMode(CompanionMode.WANDER);
 
@@ -1122,6 +1179,40 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         return true;
     }
 
+    public boolean tryEquipPickaxe(BlockState targetState) {
+        ItemStack currentMainhand = this.getItemBySlot(EquipmentSlot.MAINHAND);
+        if (isPickaxe(currentMainhand) && currentMainhand.isCorrectToolForDrops(targetState)) {
+            return true;
+        }
+
+        int totalSlots = HOTBAR_SIZE + MAIN_INV_SIZE;
+        int bestIndex = -1;
+        ItemStack best = ItemStack.EMPTY;
+        float bestSpeed = -1.0F;
+        for (int i = 0; i < totalSlots; i++) {
+            ItemStack candidate = this.inventory.getItem(i);
+            if (candidate.isEmpty() || !isPickaxe(candidate) || !candidate.isCorrectToolForDrops(targetState)) {
+                continue;
+            }
+            float speed = candidate.getDestroySpeed(targetState);
+            if (speed > bestSpeed) {
+                bestIndex = i;
+                best = candidate;
+                bestSpeed = speed;
+            }
+        }
+        if (bestIndex < 0) {
+            return false;
+        }
+        this.inventory.setItem(bestIndex, currentMainhand);
+        this.setItemSlot(EquipmentSlot.MAINHAND, best);
+        return true;
+    }
+
+    private static boolean isPickaxe(ItemStack stack) {
+        return stack.is(ItemTags.PICKAXES);
+    }
+
     private void syncOffhandShieldToWeaponCategory() {
         ItemStack offhand = this.getItemBySlot(EquipmentSlot.OFFHAND);
         boolean nowRanged = isRangedWeapon(this.getItemBySlot(EquipmentSlot.MAINHAND));
@@ -1301,6 +1392,13 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         tag.putString("WorkWhitelist.COOKING", encodeItemSet(this.getWorkJobWhitelist(WorkJob.COOKING)));
         tag.putString("WorkWhitelist.CRAFTING", encodeItemSet(this.getWorkJobWhitelist(WorkJob.CRAFTING)));
 
+        this.getWorkSiteMarkerPos(WorkJob.MINING).ifPresent(pos -> {
+            tag.put("WorkMarkerPos.MINING", NbtUtils.writeBlockPos(pos));
+            if (this.workMiningMarkerDimension != null) {
+                tag.putString("WorkMarkerDimension.MINING", this.workMiningMarkerDimension.location().toString());
+            }
+        });
+
         CompoundTag inventoryTag = new CompoundTag();
         ContainerHelper.saveAllItems(inventoryTag, this.inventory.getItems(), this.registryAccess());
         tag.put("CompanionInventory", inventoryTag);
@@ -1424,6 +1522,12 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         if (tag.contains("WorkWhitelist.CRAFTING")) {
             this.setWorkJobWhitelist(WorkJob.CRAFTING, decodeItemSet(tag.getString("WorkWhitelist.CRAFTING")));
         }
+        NbtUtils.readBlockPos(tag, "WorkMarkerPos.MINING").ifPresent(pos -> {
+            ResourceKey<Level> dimension = tag.contains("WorkMarkerDimension.MINING")
+                    ? ResourceKey.create(Registries.DIMENSION, ResourceLocation.parse(tag.getString("WorkMarkerDimension.MINING")))
+                    : this.level().dimension();
+            this.setWorkSiteMarker(WorkJob.MINING, pos, dimension);
+        });
 
         this.syncOffhandShieldToWeaponCategory();
     }

@@ -2,13 +2,19 @@ package com.dorosz.dropzone;
 
 import java.util.LinkedHashSet;
 import java.util.Set;
+import java.util.UUID;
 
 import org.slf4j.Logger;
 
 import com.mojang.logging.LogUtils;
+import com.dorosz.dropzone.ai.work.WorkJobBehaviorRegistry;
+import com.dorosz.dropzone.ai.work.mining.MiningJobBehavior;
+import com.dorosz.dropzone.attachment.ModAttachmentTypes;
+import com.dorosz.dropzone.attachment.WorkSiteMarkerData;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.ModEntityAttributes;
 import com.dorosz.dropzone.entity.ModEntityTypes;
+import com.dorosz.dropzone.entity.WorkJob;
 import com.dorosz.dropzone.entity.WorkJobSettings;
 import com.dorosz.dropzone.homebase.PendingAssignmentState;
 import com.dorosz.dropzone.inventory.ModMenuTypes;
@@ -16,6 +22,8 @@ import com.dorosz.dropzone.network.CompanionPathDebugPayload;
 import com.dorosz.dropzone.network.CompanionPathDebugClearPayload;
 import com.dorosz.dropzone.network.CompanionPathDebugSink;
 import com.dorosz.dropzone.network.OpenCompanionInventoryPayload;
+import com.dorosz.dropzone.network.OpenWorkSiteMarkerPayload;
+import com.dorosz.dropzone.network.OpenWorkSiteMarkerSink;
 import com.dorosz.dropzone.network.ReleaseCompanionPayload;
 import com.dorosz.dropzone.network.SetArmorVisibilityPayload;
 import com.dorosz.dropzone.network.RequestDismissalPayload;
@@ -36,12 +44,20 @@ import com.dorosz.dropzone.network.SetWorkJobItemPayload;
 import com.dorosz.dropzone.network.SetWorkJobOrderPayload;
 import com.dorosz.dropzone.network.SetWorkJobSliderPayload;
 import com.dorosz.dropzone.network.SetWorkJobTaskTogglePayload;
+import com.dorosz.dropzone.network.SetWorkSiteMarkerRulesPayload;
 import com.dorosz.dropzone.network.StartChestAssignmentPayload;
 import com.dorosz.dropzone.network.StartHomeAssignmentPayload;
+import com.dorosz.dropzone.network.StartWorkMarkerCreationPayload;
+import com.dorosz.dropzone.network.StartWorkMarkerLinkPayload;
 
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Containers;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.entity.SignBlockEntity;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
@@ -62,6 +78,10 @@ public class Dropzone {
 
         ModMenuTypes.MENU_TYPES.register(modEventBus);
 
+        ModAttachmentTypes.ATTACHMENT_TYPES.register(modEventBus);
+
+        WorkJobBehaviorRegistry.register(WorkJob.MINING, new MiningJobBehavior());
+
         modEventBus.addListener(this::registerPayloads);
     }
 
@@ -75,6 +95,30 @@ public class Dropzone {
                 CompanionPathDebugClearPayload.TYPE,
                 CompanionPathDebugClearPayload.STREAM_CODEC,
                 (payload, context) -> CompanionPathDebugSink.clear(payload)
+        );
+        event.registrar("1").playToClient(
+                OpenWorkSiteMarkerPayload.TYPE,
+                OpenWorkSiteMarkerPayload.STREAM_CODEC,
+                (payload, context) -> OpenWorkSiteMarkerSink.handle(payload)
+        );
+        event.registrar("1").playToServer(
+                SetWorkSiteMarkerRulesPayload.TYPE,
+                SetWorkSiteMarkerRulesPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (!(context.player() instanceof ServerPlayer serverPlayer)
+                            || !(serverPlayer.level().getBlockEntity(payload.pos()) instanceof SignBlockEntity sign)) {
+                        return;
+                    }
+                    WorkSiteMarkerData data = sign.getExistingData(ModAttachmentTypes.WORK_SITE_MARKER.get()).orElse(null);
+                    if (data == null || data.bookmarks().keySet().stream().noneMatch(id -> ownsCompanion(serverPlayer, id))) {
+                        return;
+                    }
+                    WorkSiteMarkerData.MiningRules rules = new WorkSiteMarkerData.MiningRules(
+                            payload.strategy(), payload.boreWidth(), payload.boreHeight(), payload.maxDistance()
+                    );
+                    sign.setData(ModAttachmentTypes.WORK_SITE_MARKER.get(), data.withMiningRules(rules));
+                    sign.setChanged();
+                }
         );
         event.registrar("1").playToServer(
                 SetCompanionModePayload.TYPE,
@@ -396,5 +440,48 @@ public class Dropzone {
                     }
                 }
         );
+        event.registrar("1").playToServer(
+                StartWorkMarkerCreationPayload.TYPE,
+                StartWorkMarkerCreationPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
+                            && companion.isOwnedBy(serverPlayer)) {
+                        PendingAssignmentState.begin(
+                                serverPlayer.getUUID(), companion.getUUID(), PendingAssignmentState.AssignmentType.WORK_MARKER_CREATE,
+                                serverPlayer.level().dimension(), serverPlayer.getServer().getTickCount(), payload.job()
+                        );
+                        ItemStack sign = new ItemStack(Items.OAK_SIGN);
+                        if (!serverPlayer.getInventory().add(sign)) {
+                            Containers.dropItemStack(serverPlayer.level(), serverPlayer.getX(), serverPlayer.getY(), serverPlayer.getZ(), sign);
+                        }
+                        serverPlayer.displayClientMessage(Component.literal("Place the sign to mark the work site"), true);
+                    }
+                }
+        );
+        event.registrar("1").playToServer(
+                StartWorkMarkerLinkPayload.TYPE,
+                StartWorkMarkerLinkPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
+                            && companion.isOwnedBy(serverPlayer)) {
+                        PendingAssignmentState.begin(
+                                serverPlayer.getUUID(), companion.getUUID(), PendingAssignmentState.AssignmentType.WORK_MARKER_LINK,
+                                serverPlayer.level().dimension(), serverPlayer.getServer().getTickCount(), payload.job()
+                        );
+                        serverPlayer.displayClientMessage(Component.literal("Shift + Right-Click an existing marker to link this companion"), true);
+                    }
+                }
+        );
+    }
+
+    private static boolean ownsCompanion(ServerPlayer player, UUID companionId) {
+        for (ServerLevel level : player.getServer().getAllLevels()) {
+            if (level.getEntity(companionId) instanceof CompanionEntity companion) {
+                return companion.isOwnedBy(player);
+            }
+        }
+        return false;
     }
 }

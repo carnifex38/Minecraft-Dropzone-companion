@@ -18,4 +18,8 @@ public final class TickThrottle {
         this.lastTick = now;
         return true;
     }
+
+    public void forceReady() {
+        this.lastTick = Long.MIN_VALUE / 2;
+    }
 }

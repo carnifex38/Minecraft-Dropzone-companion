@@ -88,7 +88,9 @@ flowchart LR
 1. Registers `ModEntityTypes.ENTITY_TYPES`.
 2. Adds the companion attribute-creation listener.
 3. Registers `ModMenuTypes.MENU_TYPES`.
-4. Adds common custom-payload registration.
+4. Registers `ModAttachmentTypes.ATTACHMENT_TYPES` — the same `DeferredRegister` shape as the entity/menu registrations above, targeting `NeoForgeRegistries.Keys.ATTACHMENT_TYPES` instead of a vanilla registry; currently holds one entry, the Work Site Marker data attached to player-placed `SignBlockEntity`s.
+5. Registers the Mining `WorkJobBehavior`.
+6. Adds common custom-payload registration.
 
 Metadata is generated from `src/main/templates/META-INF/neoforge.mods.toml` by `generateModMetadata` and included in the main resources.
 
@@ -96,7 +98,8 @@ Metadata is generated from `src/main/templates/META-INF/neoforge.mods.toml` by `
 
 - `DropzoneCommands` registers `/dropzone debugpath` and `/dropzone debugcombat` on the server command dispatcher.
 - `DebugLifecycleListener` removes path-debug viewers on logout, permission loss, and server shutdown.
-- `BlockAssignmentListener` handles server-side sneak-right-clicks while a player has a pending home or chest assignment.
+- `BlockAssignmentListener` handles server-side sneak-right-clicks while a player has a pending home, chest, or Work Site Marker link assignment, and separately opens the marker rule-editor screen on a plain (non-sneak) right-click of an existing marker sign.
+- `WorkSiteMarkerListener` reacts to `BlockEvent.EntityPlaceEvent`, promoting a freshly placed sign into a Work Site Marker when the placer has a pending marker-creation assignment.
 - `CompanionDeathRecoveryListener` cancels ordinary death for a tamed companion, restores health and gear, and returns it to a same-dimension home when possible. Damage that bypasses invulnerability still kills it.
 - `DropzoneClientSetup` owns renderer/menu/debug-sink setup events; `DropzoneClient` owns client interaction and render-stage events.
 
@@ -179,8 +182,10 @@ The project uses vanilla `GoalSelector`; lower numbers have higher priority. Fla
 | 6 | Equipment Upgrade | Flagless equipment improvement |
 | 7 | Wander | Bounded Wander-mode locomotion |
 | 8 | Bed Sleep | Home-mode idle life; preempts idle home wandering |
-| 9 | Home Wander | Lowest-priority Home-mode movement |
-| 10 | `CompanionWorkGoal` | Work-job dispatch; delegates to whichever registered `WorkJobBehavior` the scheduler selects. No behavior is registered yet, so this goal never activates in practice |
+| 9 | `CompanionWorkGoal` | Work-job dispatch, Home-mode only (see below); delegates to whichever registered `WorkJobBehavior` the scheduler selects. `MINING` is registered (`MiningJobBehavior`) and digs for real (Strip only — Branch/Quarry/Caving still no-op). The other six jobs remain unregistered. Two debug commands, `/dropzone debugwork start\|next`, drive this goal directly for testing (see `IMPLEMENTATION.md`) |
+| 10 | Home Wander | Lowest-priority Home-mode movement; loses to an eligible Work job |
+
+`CompanionWorkGoal` requires `CompanionMode.HOME` in both `canUse()` and `canContinueToUse()` — the same mode-check idiom `CompanionFollowGoal`/`CompanionWanderGoal`/`CompanionHomeWanderGoal` already use, not a flag-conflict side effect. It sits one slot above Home Wander specifically so that, within Home mode, an eligible job wins the flag conflict and interrupts an in-progress wander stroll; outside Home mode it never becomes eligible at all, regardless of throttle state. This was not true when Foundation first registered the goal at priority 10 below Home Wander — nothing exercised it end-to-end until Mining existed, so the goal never actually got a turn against Follow/Wander/Home's movement goals during live play until this was caught and fixed.
 
 ### Target goals
 
@@ -238,7 +243,7 @@ Every `FieldRow` (Mode, Stance, Profile, and each Work category's own field) ope
 - Behavior: mode/stance/profile as dropdown field rows, wander radius, tether distance, lantern toggle, release, and the entry to Inventory.
 - Inventory: sends an open-menu request; the server opens `CompanionMenu` and the client transitions to `CompanionInventoryScreen`, which now has its own "< Back" button to return to `CompanionScreen`.
 - Home Base: home/storage assignment, home radius, client-only radius overlay toggle, duty toggles, and Return to Home.
-- Work: real, entity-backed settings as of Milestone 6 Foundation — a draggable job-priority list (Mining, Fishing, Farming, Husbandry, Wood Cutting, Cooking, Crafting; press-drag-release with a live ghost row and drop-line indicator) plus Enable All/Disable All buttons underneath it, and a per-category settings card. Item-based categories (Mining/Farming/Wood Cutting/Cooking/Crafting) use a slot-grid + "+" picker backed by the real item registry filtered through `ItemCategory` (NeoForge `c:ores`/`c:crops`/`c:foods` tags, vanilla `#minecraft:logs`, or the full registry for Crafting), so modded items appear automatically; Fishing has no item filter (catches are random); Husbandry uses task toggles (Collect Milk/Shear Wool/Collect Eggs/Auto-Slaughter Surplus) plus a slaughter-threshold slider instead of an item list. Every control reads from and writes through `CompanionEntity` (`WorkJob`-keyed enabled flags, job order, per-job `WorkJobSettings`, whitelist/blacklist item sets) and sends one of the `SetWorkJob*`/`SetAllWorkJobsEnabled` payloads on change, so state now persists across screen close/reopen and world save/reload. No job behavior runs yet — see "AI scheduling" and `IMPLEMENTATION.md` for why the scheduler intentionally stays idle until #16 onward register `WorkJobBehavior`s.
+- Work: real, entity-backed settings as of Milestone 6 Foundation — a draggable job-priority list (Mining, Fishing, Farming, Husbandry, Wood Cutting, Cooking, Crafting; press-drag-release with a live ghost row and drop-line indicator) plus Enable All/Disable All buttons underneath it, and a per-category settings card. Item-based categories (Mining/Farming/Wood Cutting/Cooking/Crafting) use a slot-grid + "+" picker backed by the real item registry filtered through `ItemCategory` (NeoForge `c:ores`/`c:crops`/`c:foods` tags, vanilla `#minecraft:logs`, or the full registry for Crafting), so modded items appear automatically; Fishing has no item filter (catches are random); Husbandry uses task toggles (Collect Milk/Shear Wool/Collect Eggs/Auto-Slaughter Surplus) plus a slaughter-threshold slider instead of an item list. Every control reads from and writes through `CompanionEntity` (`WorkJob`-keyed enabled flags, job order, per-job `WorkJobSettings`, whitelist/blacklist item sets) and sends one of the `SetWorkJob*`/`SetAllWorkJobsEnabled` payloads on change, so state now persists across screen close/reopen and world save/reload. Mining's card also has "Get Marker"/"Link Existing Marker" buttons for the Work Site Marker system (see "AI scheduling" and `IMPLEMENTATION.md`'s Work Site Marker / Strip Mining sections) — Strip digs for real now; Branch/Quarry/Caving are still no-ops, and the other six jobs still register nothing and stay idle until their own issues land.
 - Customize: local skin scan/search/preview plus rename, unchanged in behavior, laid out inside a fixed-width card frame (preview, name field, and outer panel all share one column width so the preview centers correctly instead of overflowing it).
 
 The screen updates its client replica optimistically before sending settings payloads, so rebuilt controls reflect the click immediately. The server remains authoritative and independently validates the request.

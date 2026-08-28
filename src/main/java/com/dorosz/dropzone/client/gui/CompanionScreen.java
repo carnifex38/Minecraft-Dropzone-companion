@@ -43,6 +43,8 @@ import com.dorosz.dropzone.network.SetWorkJobSliderPayload;
 import com.dorosz.dropzone.network.SetWorkJobTaskTogglePayload;
 import com.dorosz.dropzone.network.StartChestAssignmentPayload;
 import com.dorosz.dropzone.network.StartHomeAssignmentPayload;
+import com.dorosz.dropzone.network.StartWorkMarkerCreationPayload;
+import com.dorosz.dropzone.network.StartWorkMarkerLinkPayload;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -926,7 +928,40 @@ public class CompanionScreen extends Screen {
             WorkChipGroupDef group = def.chipGroups().get(groupIndex);
             y = this.addItemSelectionGroup(x, y, w, group, def, state, groupIndex);
         }
+
+        if (def.job() == WorkJob.MINING) {
+            y = this.addWorkSiteMarkerControls(x, y, w, def.job());
+        }
         return y;
+    }
+
+    private int addWorkSiteMarkerControls(int x, int y, int w, WorkJob job) {
+        y = this.addSectionLabel(x, y, w, "Work Site Marker");
+
+        this.addCardWidget(new SectionLabel(x, y, w, positionStatus("Marker", this.companion.getWorkSiteMarkerPos(job))));
+        y += 12;
+
+        Button getMarkerButton = Button.builder(Component.literal("Get Marker"), b -> this.getWorkSiteMarker(job))
+                .bounds(x, y, w, ROW_HEIGHT)
+                .build();
+        this.addCardWidget(getMarkerButton);
+        y += ROW_HEIGHT + ROW_GAP;
+
+        Button linkMarkerButton = Button.builder(Component.literal("Link Existing Marker"), b -> this.linkWorkSiteMarker(job))
+                .bounds(x, y, w, ROW_HEIGHT)
+                .build();
+        this.addCardWidget(linkMarkerButton);
+        y += ROW_HEIGHT + ROW_GAP;
+
+        return y;
+    }
+
+    private void getWorkSiteMarker(WorkJob job) {
+        PacketDistributor.sendToServer(new StartWorkMarkerCreationPayload(this.companion.getId(), job));
+    }
+
+    private void linkWorkSiteMarker(WorkJob job) {
+        PacketDistributor.sendToServer(new StartWorkMarkerLinkPayload(this.companion.getId(), job));
     }
 
     private int addItemSelectionGroup(int x, int y, int w, WorkChipGroupDef group, WorkCategoryDef def, WorkCategoryState state, int groupIndex) {

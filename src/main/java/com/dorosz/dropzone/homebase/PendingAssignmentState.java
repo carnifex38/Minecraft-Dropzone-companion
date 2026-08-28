@@ -7,6 +7,10 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
+import javax.annotation.Nullable;
+
+import com.dorosz.dropzone.entity.WorkJob;
+
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.Level;
 
@@ -15,7 +19,9 @@ public final class PendingAssignmentState {
 
     public enum AssignmentType {
         HOME,
-        CHEST
+        CHEST,
+        WORK_MARKER_CREATE,
+        WORK_MARKER_LINK
     }
 
     public enum LookupStatus {
@@ -29,7 +35,8 @@ public final class PendingAssignmentState {
             UUID companionId,
             AssignmentType type,
             ResourceKey<Level> playerDimension,
-            long expiresAtTick
+            long expiresAtTick,
+            @Nullable WorkJob job
     ) {}
 
     public record LookupResult(Optional<PendingAssignment> assignment, LookupStatus status) {}
@@ -44,9 +51,20 @@ public final class PendingAssignmentState {
             ResourceKey<Level> playerDimension,
             long currentTick
     ) {
+        return begin(playerId, companionId, type, playerDimension, currentTick, null);
+    }
+
+    public static Optional<PendingAssignment> begin(
+            UUID playerId,
+            UUID companionId,
+            AssignmentType type,
+            ResourceKey<Level> playerDimension,
+            long currentTick,
+            @Nullable WorkJob job
+    ) {
         return Optional.ofNullable(pending.put(
                 playerId,
-                new PendingAssignment(companionId, type, playerDimension, currentTick + ASSIGNMENT_TIMEOUT_TICKS)
+                new PendingAssignment(companionId, type, playerDimension, currentTick + ASSIGNMENT_TIMEOUT_TICKS, job)
         ));
     }
 

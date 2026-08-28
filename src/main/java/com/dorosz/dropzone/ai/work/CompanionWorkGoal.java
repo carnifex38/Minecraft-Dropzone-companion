@@ -6,18 +6,24 @@ import java.util.Optional;
 import javax.annotation.Nullable;
 
 import com.dorosz.dropzone.entity.CompanionEntity;
+import com.dorosz.dropzone.entity.CompanionMode;
 import com.dorosz.dropzone.entity.WorkJob;
 
 import net.minecraft.world.entity.ai.goal.Goal;
 
 public class CompanionWorkGoal extends Goal {
     private static final long EVALUATION_INTERVAL_TICKS = 40L;
+    private static final long DEBUG_SKIP_WINDOW_TICKS = 20L * 10L;
 
     private final CompanionEntity companion;
     private final TickThrottle throttle;
 
     @Nullable
     private WorkJob activeJob;
+
+    @Nullable
+    private WorkJob debugSkippedJob;
+    private long debugSkipUntilTick;
 
     public CompanionWorkGoal(CompanionEntity companion) {
         this.companion = companion;
@@ -27,6 +33,10 @@ public class CompanionWorkGoal extends Goal {
 
     @Override
     public boolean canUse() {
+        if (this.companion.getMode() != CompanionMode.HOME) {
+            return false;
+        }
+
         long time = this.companion.level().getGameTime();
         if (!this.throttle.ready(time, EVALUATION_INTERVAL_TICKS)) {
             return false;
@@ -34,7 +44,7 @@ public class CompanionWorkGoal extends Goal {
 
         Optional<WorkJob> selected = WorkJobScheduler.selectEligibleJob(
                 this.companion.getWorkJobOrder(),
-                this.companion::isJobEnabled,
+                job -> this.companion.isJobEnabled(job) && !this.isDebugSkipped(job),
                 job -> {
                     WorkJobBehavior behavior = WorkJobBehaviorRegistry.get(job);
                     return behavior != null && behavior.isDomainReady(this.companion);
@@ -46,7 +56,10 @@ public class CompanionWorkGoal extends Goal {
 
     @Override
     public boolean canContinueToUse() {
-        if (this.activeJob == null) {
+        if (this.companion.getMode() != CompanionMode.HOME) {
+            return false;
+        }
+        if (this.activeJob == null || this.isDebugSkipped(this.activeJob)) {
             return false;
         }
         WorkJobBehavior behavior = WorkJobBehaviorRegistry.get(this.activeJob);
@@ -76,5 +89,40 @@ public class CompanionWorkGoal extends Goal {
             behavior.stop(this.companion);
         }
         this.activeJob = null;
+    }
+
+    @Nullable
+    public WorkJob activeJob() {
+        return this.activeJob;
+    }
+
+    public void debugForceEvaluationNow() {
+        this.throttle.forceReady();
+    }
+
+    @Nullable
+    public WorkJob debugSkipCurrentJob() {
+        WorkJob toSkip = this.activeJob;
+        if (toSkip == null) {
+            toSkip = WorkJobScheduler.selectEligibleJob(
+                    this.companion.getWorkJobOrder(),
+                    this.companion::isJobEnabled,
+                    job -> {
+                        WorkJobBehavior behavior = WorkJobBehaviorRegistry.get(job);
+                        return behavior != null && behavior.isDomainReady(this.companion);
+                    }
+            ).orElse(null);
+        }
+        if (toSkip == null) {
+            return null;
+        }
+        this.debugSkippedJob = toSkip;
+        this.debugSkipUntilTick = this.companion.level().getGameTime() + DEBUG_SKIP_WINDOW_TICKS;
+        this.throttle.forceReady();
+        return toSkip;
+    }
+
+    private boolean isDebugSkipped(WorkJob job) {
+        return job == this.debugSkippedJob && this.companion.level().getGameTime() < this.debugSkipUntilTick;
     }
 }
