@@ -18,4 +18,10 @@ public class CompanionAssistOwnerGoal extends OwnerHurtTargetGoal {
         CombatStance stance = this.companion.getStance();
         return (stance == CombatStance.REACTIVE || stance == CombatStance.AGGRESSIVE) && super.canUse();
     }
+
+    @Override
+    public boolean canContinueToUse() {
+        CombatStance stance = this.companion.getStance();
+        return (stance == CombatStance.REACTIVE || stance == CombatStance.AGGRESSIVE) && super.canContinueToUse();
+    }
 }

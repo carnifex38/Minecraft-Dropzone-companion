@@ -14,8 +14,7 @@ The implemented feature set is broad, but the repository is not release-ready:
 - Chat is a placeholder, Crop Farming and Animal Gathering are stored toggles without behavior, and assigned base storage has no consumer;
 - dismissal and death recovery only use homes in the companion's current dimension;
 - custom PNG skins are local to each client and most UI text is hard-coded English;
-- there are no automated tests or GameTests;
-- the current implementation has known correctness and performance defects in jump-node deduplication, healing/inventory coordination, home-position validation, maximum-radius bed scanning, Passive transitions, offline ally detection, assignment state, immediate UI refresh, modded-bed handling, and path-debug naming.
+- there are no automated tests or GameTests, so gameplay behavior still requires the manual matrices in the development guide.
 
 See [Architecture](docs/ARCHITECTURE.md) for the system map, [Implementation contracts](docs/IMPLEMENTATION.md) for exact behavior and known failure modes, and [Development](docs/DEVELOPMENT.md) for validation expectations.
 
@@ -54,7 +53,7 @@ From the repository root:
 
 Windows users can also run `launch-test-client.bat`, which changes to the repository directory and invokes `gradlew.bat runClient`.
 
-The first run can take several minutes while Minecraft and NeoForge artifacts are prepared. A successful build writes the mod JAR under `build/libs/`. `runClient` uses the ignored `run/` directory as its game directory.
+The Gradle run tasks provision the pinned Minecraft and NeoForge development runtime, so repository testing does not require a separate launcher profile or NeoForge installation. The first run can take several minutes while those artifacts are prepared. A successful build writes the mod JAR under `build/libs/`. `runClient` uses the ignored `run/` directory as its game directory.
 
 ### Java setup errors
 
@@ -75,6 +74,8 @@ Point `JAVA_HOME` at a JDK 21 installation, open a new terminal (or update the c
 3. With an empty hand, right-click the untamed companion to claim it.
 4. With an empty hand, right-click it again to open the companion screen.
 5. Use Behavior to set movement/combat choices, Inventory to move equipment and supplies, Home Base to set a home, and Customize to rename or select a local skin.
+
+For an existing single-player world without commands, use **Open to LAN**, enable cheats, and start the LAN world before summoning. `/summon minecraft:pig ~ ~ ~` is a useful permission sanity check: if it fails too, the problem is command access rather than Dropzone's entity registration.
 
 Home and storage assignment are two-step actions: click the button in the Home Base tab, then sneak-right-click the desired block. “Set Home” stores the adjacent standing space selected by the clicked face; “Assign Base Chest” accepts any block entity implementing Minecraft's `Container` interface.
 
@@ -98,7 +99,7 @@ These commands require command permission level 2 and reset when the server rest
 /dropzone debugcombat
 ```
 
-`debugpath` renders the active path and jump execution state in the supported single-player development setup. It currently uses the companion's custom-name field for status and does not restore an existing name, so use an unnamed disposable companion until that defect is fixed. `debugcombat` enables detailed server-log output for target and combat decisions. The Home Base tab also has a client-local Show Home Radius toggle.
+`debugpath` renders the active path and jump execution state for tracking clients. `debugcombat` enables detailed server-log output for target and combat decisions. The Home Base tab also has a client-local Show Home Radius toggle.
 
 ## License
 

@@ -1,6 +1,7 @@
 package com.dorosz.dropzone.homebase;
 
 import java.util.Optional;
+import java.util.UUID;
 
 import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.entity.CompanionEntity;
@@ -19,6 +20,7 @@ import net.minecraft.world.level.Level;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 
 @EventBusSubscriber(modid = Dropzone.MODID)
 public final class BlockAssignmentListener {
@@ -29,7 +31,9 @@ public final class BlockAssignmentListener {
         if (!(event.getEntity() instanceof ServerPlayer serverPlayer) || !serverPlayer.isShiftKeyDown()) {
             return;
         }
-        Optional<PendingAssignment> pendingAssignment = PendingAssignmentState.consume(serverPlayer.getUUID());
+        Optional<PendingAssignment> pendingAssignment = PendingAssignmentState.get(
+                serverPlayer.getUUID(), serverPlayer.serverLevel().getGameTime()
+        );
         if (pendingAssignment.isEmpty()) {
             return;
         }
@@ -46,23 +50,29 @@ public final class BlockAssignmentListener {
             }
         }
 
-        if (!(serverPlayer.level().getEntity(assignment.companionEntityId()) instanceof CompanionEntity companion)
-                || !companion.isOwnedBy(serverPlayer)) {
-
+        CompanionEntity companion = resolveCompanion(serverPlayer, assignment.companionId());
+        if (companion == null || !companion.isOwnedBy(serverPlayer)) {
+            PendingAssignmentState.cancel(serverPlayer.getUUID());
             return;
         }
 
         String confirmationMessage;
         if (assignment.type() == AssignmentType.HOME) {
 
-            BlockPos standingPos = pos.relative(event.getHitVec().getDirection());
-            companion.setHomePos(standingPos, level.dimension());
+            BlockPos requestedPos = pos.relative(event.getHitVec().getDirection());
+            Optional<BlockPos> standingPos = HomePositioning.resolveSafeStandingPos(level, companion, requestedPos);
+            if (standingPos.isEmpty()) {
+                serverPlayer.displayClientMessage(Component.literal("That area has no safe standing space. Choose another block."), true);
+                return;
+            }
+            companion.setHomePos(standingPos.get(), level.dimension());
             confirmationMessage = "Home set successfully!";
         } else {
             companion.setHomeChestPos(pos);
             confirmationMessage = "Base chest assigned successfully!";
         }
 
+        PendingAssignmentState.complete(serverPlayer.getUUID(), assignment);
         event.setCanceled(true);
 
         if (level instanceof ServerLevel serverLevel) {
@@ -73,5 +83,19 @@ public final class BlockAssignmentListener {
         }
         level.playSound(null, pos, SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 1.0F, 1.0F);
         serverPlayer.displayClientMessage(Component.literal(confirmationMessage), false);
+    }
+
+    @SubscribeEvent
+    static void onPlayerLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
+        PendingAssignmentState.cancel(event.getEntity().getUUID());
+    }
+
+    private static CompanionEntity resolveCompanion(ServerPlayer player, UUID companionId) {
+        for (ServerLevel level : player.getServer().getAllLevels()) {
+            if (level.getEntity(companionId) instanceof CompanionEntity companion) {
+                return companion;
+            }
+        }
+        return null;
     }
 }

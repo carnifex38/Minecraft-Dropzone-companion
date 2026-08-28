@@ -23,4 +23,9 @@ public class CompanionSelfDefenseGoal extends HurtByTargetGoal {
 
         return attacker == null || this.companion.wantsToAttack(attacker, this.companion);
     }
+
+    @Override
+    public boolean canContinueToUse() {
+        return this.companion.getStance() != CombatStance.PASSIVE && super.canContinueToUse();
+    }
 }

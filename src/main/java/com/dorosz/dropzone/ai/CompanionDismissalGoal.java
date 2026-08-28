@@ -11,8 +11,10 @@ import com.dorosz.dropzone.homebase.HomePositioning;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.LivingEntity;
@@ -143,16 +145,19 @@ public class CompanionDismissalGoal extends Goal {
     }
 
     private void vanishAndTeleport() {
-        this.playVanishEffects(this.companion.position());
-
         Optional<BlockPos> homePos = this.companion.getHomePos();
         ResourceKey<Level> homeDimension = this.companion.getHomeDimension();
         if (homePos.isPresent() && homeDimension != null && homeDimension.equals(this.companion.level().dimension())) {
-            BlockPos pos = HomePositioning.resolveSafeStandingPos(this.companion.level(), homePos.get());
-            this.companion.teleportTo(pos.getX() + 0.5D, pos.getY(), pos.getZ() + 0.5D);
-            this.playVanishEffects(this.companion.position());
-
-            this.companion.setMode(CompanionMode.HOME);
+            Optional<BlockPos> safeHome = HomePositioning.resolveSafeStandingPos(this.companion.level(), this.companion, homePos.get());
+            if (safeHome.isPresent()) {
+                this.playVanishEffects(this.companion.position());
+                BlockPos pos = safeHome.get();
+                this.companion.teleportTo(pos.getX() + 0.5D, pos.getY(), pos.getZ() + 0.5D);
+                this.playVanishEffects(this.companion.position());
+                this.companion.setMode(CompanionMode.HOME);
+            } else if (this.companion.getOwner() instanceof ServerPlayer owner) {
+                owner.displayClientMessage(Component.literal("Home is blocked. Clear a safe standing space and try again."), false);
+            }
         } else if (DebugSettings.isCombatDebugEnabled()) {
             Dropzone.LOGGER.info(
                     "[dropzone] dismissal vanishAndTeleport: skipping teleport - HomePos dimension={} does not match current dimension={} (cross-dimension homes not yet supported)",

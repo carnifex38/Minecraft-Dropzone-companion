@@ -108,36 +108,36 @@ Use `runClient` for behavior work and report exactly what was exercised.
 ### AI and combat
 
 - Exercise every affected mode, stance, and profile transition.
-- Test both target acquisition and continuation, including target loss/replacement and switching to Passive during an active fight.
+- Test both target acquisition and continuation, including target loss/replacement; switching to Passive during an active fight must clear the target and stop attacks/navigation.
 - Cover a single melee hostile, a ranged hostile, an unreachable hostile, and a three-hostile swarm when relevant.
-- Check same-owner pets for direct and sweep friendly fire with the owner online and offline.
+- Check same-owner pets for direct and sweep friendly fire with the owner online and offline; UUID-based ally protection must hold in both cases.
 
 ### Navigation
 
 - Test ordinary walking plus same-height and descending jump candidates.
 - Test a successful landing, a missed landing, failed-edge blacklisting/replanning, and a non-jump alternative.
-- Include a two-way gap whose endpoints can jump back to one another and inspect visited-node behavior for duplicate coordinate states.
-- Use `/dropzone debugpath` in the supported integrated-server setup.
-- Use an unnamed disposable companion until path-debug labels stop overwriting custom names.
+- Include a two-way gap whose endpoints can jump back to one another and verify each coordinate has one A* node state without reverse-edge cycling.
+- Use `/dropzone debugpath` in integrated and dedicated-server setups and verify existing custom names and visibility are unchanged.
 
 ### Inventory and equipment
 
 - Test manual drag and shift-click in both directions.
 - Confirm armor/equipment attributes update and the AI still sees hotbar indices `0..8`.
 - Check main-hand/off-hand shield synchronization and menu invalidation by distance/ownership.
-- Keep the menu open while food and potion consumption starts, completes, and is canceled; move items through the reserved hotbar and hand slots and verify no stack is lost, overwritten, duplicated, or consumed for free.
+- Keep the menu open while food and potion consumption starts, completes, and is canceled; move or replace the source hotbar stack and verify the pending use cancels without loss, overwrite, duplication, or a free effect.
+- Fill storage before consuming a container-returning item and verify the result is inserted or dropped rather than discarded.
 
 ### Home and lifecycle
 
 - Test valid home, missing home, invalid/replaced base storage, and cross-dimension behavior.
-- Test invalid Base Storage clicks and verify whether assignment remains armed.
-- Test home recovery with a solid head block, no supporting floor, fluids, partial collision shapes, and a completely blocked 16-block upward column.
-- Test bed discovery at minimum and maximum radius, with no bed, an occupied bed, both bed halves, and a modded bed without vanilla `BedBlock` properties.
+- Test invalid Base Storage and unsafe Home clicks; assignment must remain armed until success, timeout, logout, or invalid ownership.
+- Test home recovery with a solid head block, no supporting floor, fluids, partial collision shapes, unloaded chunks, world-border overlap, and a completely blocked 16-block upward column; no failed validation may teleport to the unsafe fallback.
+- Test bed discovery at minimum and maximum radius, with no bed, multiple distances, an occupied bed, both bed halves, a compatible modded Home POI, and a modded bed without required vanilla properties. The nearest compatible free bed must win and incompatible beds must not throw.
 - Test ordinary owned-companion recovery, dismissal, release, reclaiming, and real death/drop paths as applicable.
 
 ### Rendering and skins
 
-- Test classic and slim presets, hidden armor, rename, and missing/invalid local skin files.
+- Test classic and slim presets, hidden armor, rename, changed pixels under the same filename, deterministic sanitized-name collisions, deleted files, and malformed local skin files.
 - Verify a missing selected PNG falls back to Steve without crashing.
 
 Use `/dropzone debugcombat` for target/combat logging. Both debug commands require permission level 2 and reset on restart. The Home Base radius overlay is client-local.

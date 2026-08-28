@@ -4,6 +4,7 @@ import java.util.EnumSet;
 
 import com.dorosz.dropzone.DebugSettings;
 import com.dorosz.dropzone.Dropzone;
+import com.dorosz.dropzone.entity.CombatStance;
 import com.dorosz.dropzone.entity.CompanionEntity;
 
 import net.minecraft.world.InteractionHand;
@@ -54,7 +55,8 @@ public class CompanionEmergencyRetreatGoal extends Goal {
 
     @Override
     public boolean canUse() {
-        if (this.companion.getHealth() >= this.companion.getMaxHealth() * HEALTH_THRESHOLD_FRACTION) {
+        if (this.companion.getStance() == CombatStance.PASSIVE
+                || this.companion.getHealth() >= this.companion.getMaxHealth() * HEALTH_THRESHOLD_FRACTION) {
             return false;
         }
         if (DebugSettings.isCombatDebugEnabled()) {
@@ -169,8 +171,8 @@ public class CompanionEmergencyRetreatGoal extends Goal {
 
     @Override
     public boolean canContinueToUse() {
-
-        return !this.healStarted || this.consumption.isActive();
+        return this.companion.getStance() != CombatStance.PASSIVE
+                && (!this.healStarted || this.consumption.isActive());
     }
 
     @Override

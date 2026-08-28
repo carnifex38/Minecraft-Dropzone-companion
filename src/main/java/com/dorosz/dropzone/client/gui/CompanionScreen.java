@@ -134,6 +134,7 @@ public class CompanionScreen extends Screen {
 
     private SkinPickerGrid skinPickerGrid;
     private EditBox renameBox;
+    private boolean skinsScanned;
 
     private float previewRotation;
 
@@ -273,6 +274,7 @@ public class CompanionScreen extends Screen {
     }
 
     private void toggleLantern(boolean enabled) {
+        this.companion.setLanternEnabled(enabled);
         PacketDistributor.sendToServer(new SetLanternEnabledPayload(this.companion.getId(), enabled));
         this.rebuild();
     }
@@ -338,7 +340,10 @@ public class CompanionScreen extends Screen {
     }
 
     private void buildCustomizeTab() {
-        SkinLibrary.scan();
+        if (!this.skinsScanned) {
+            SkinLibrary.scan();
+            this.skinsScanned = true;
+        }
 
         int top = CONTENT_TOP + HEADER_HEIGHT;
         int leftX = this.width / 2 - CUSTOMIZE_GAP / 2 - CUSTOMIZE_LEFT_WIDTH;
@@ -384,12 +389,15 @@ public class CompanionScreen extends Screen {
     }
 
     private void pickSkin(String skinId) {
-
+        this.companion.setSkinId(skinId);
         PacketDistributor.sendToServer(new SetCompanionSkinPayload(this.companion.getId(), skinId));
     }
 
     private void renameCompanion() {
-        PacketDistributor.sendToServer(new SetCompanionNamePayload(this.companion.getId(), this.renameBox.getValue()));
+        String name = this.renameBox.getValue().trim();
+        this.companion.setCustomName(name.isEmpty() ? null : Component.literal(name));
+        this.companion.setCustomNameVisible(!name.isEmpty());
+        PacketDistributor.sendToServer(new SetCompanionNamePayload(this.companion.getId(), name));
     }
 
     private void refreshSkins() {
@@ -452,27 +460,32 @@ public class CompanionScreen extends Screen {
     }
 
     private void selectMode(CompanionMode mode) {
+        this.companion.setMode(mode);
         PacketDistributor.sendToServer(new SetCompanionModePayload(this.companion.getId(), mode));
 
         this.rebuild();
     }
 
     private void selectStance(CombatStance stance) {
+        this.companion.setStance(stance);
         PacketDistributor.sendToServer(new SetCombatStancePayload(this.companion.getId(), stance));
         this.rebuild();
     }
 
     private void selectProfile(CombatProfile profile) {
+        this.companion.setProfile(profile);
         PacketDistributor.sendToServer(new SetCombatProfilePayload(this.companion.getId(), profile));
         this.rebuild();
     }
 
     private void selectTetherDistance(TetherDistance tetherDistance) {
+        this.companion.setTetherDistance(tetherDistance);
         PacketDistributor.sendToServer(new SetTetherDistancePayload(this.companion.getId(), tetherDistance));
         this.rebuild();
     }
 
     private void setWanderRadius(int radius) {
+        this.companion.setWanderRadius(radius);
         PacketDistributor.sendToServer(new SetWanderRadiusPayload(this.companion.getId(), radius));
     }
 
@@ -488,10 +501,12 @@ public class CompanionScreen extends Screen {
     }
 
     private void setRadius(int radius) {
+        this.companion.setHomeRadius(radius);
         PacketDistributor.sendToServer(new SetHomeRadiusPayload(this.companion.getId(), radius));
     }
 
     private void toggleDuty(HomeDuty duty, boolean enabled) {
+        this.companion.setDutyEnabled(duty, enabled);
         PacketDistributor.sendToServer(new SetHomeDutyPayload(this.companion.getId(), duty, enabled));
         this.rebuild();
     }

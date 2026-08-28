@@ -6,7 +6,6 @@ import com.dorosz.dropzone.DebugSettings;
 import com.dorosz.dropzone.Dropzone;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.level.pathfinder.Node;
@@ -67,7 +66,6 @@ public class PathExecutionController {
                             this.mob.position(), String.format("%.2f", landedDistance)
                     );
                 }
-                setDebugStatus((landedOk ? "Landed OK, " : "MISSED! ") + String.format("%.2fm off target", landedDistance));
                 if (!landedOk) {
                     this.failureTracker.recordFailure(this.jumpFrom, this.jumpTo);
                     return true;
@@ -92,7 +90,6 @@ public class PathExecutionController {
                             this.jumpFrom, this.jumpTo, this.mob.position()
                     );
                 }
-                setDebugStatus("MISSED! (still falling after " + MAX_AIRBORNE_TICKS + " ticks)");
                 this.failureTracker.recordFailure(this.jumpFrom, this.jumpTo);
                 return true;
             }
@@ -101,7 +98,6 @@ public class PathExecutionController {
 
         if (path == null || path.isDone()) {
             this.mob.setSprinting(false);
-            setDebugStatus(null);
             return false;
         }
 
@@ -114,11 +110,6 @@ public class PathExecutionController {
         if (!currentIsJump) {
 
             this.lastLandingPos = null;
-            if (nextIsJump) {
-                setDebugStatus("Sprinting toward jump...");
-            } else {
-                setDebugStatus(null);
-            }
             return false;
         }
 
@@ -139,7 +130,6 @@ public class PathExecutionController {
 
         if (!chainedFromLastLanding && distFromTakeoffSqr < MIN_RUNUP_DISTANCE_SQR) {
 
-            setDebugStatus("Building run-up...");
             return false;
         }
 
@@ -151,7 +141,6 @@ public class PathExecutionController {
                         candidateFrom, candidateTo, this.mob.position()
                 );
             }
-            setDebugStatus("Already past edge, waiting...");
             return false;
         }
 
@@ -199,12 +188,6 @@ public class PathExecutionController {
                     this.mob.position()
             );
         }
-        setDebugStatus(String.format(
-                "JUMP! dist=%.1f req=%.2f cur=%.2f%s",
-                horizontalDistance, requiredSpeed, currentSpeedTowardTarget,
-                boosted ? " (boosted)" : capped ? " (capped)" : ""
-        ));
-
         this.lastLandingPos = null;
         this.jumpFrom = candidateFrom;
         this.jumpTo = candidateTo;
@@ -240,18 +223,4 @@ public class PathExecutionController {
         return maxTicks;
     }
 
-    private void setDebugStatus(@Nullable String text) {
-        if (!DebugSettings.isPathDebugEnabled()) {
-            if (this.mob.isCustomNameVisible()) {
-                this.mob.setCustomNameVisible(false);
-            }
-            return;
-        }
-        if (text == null) {
-            this.mob.setCustomNameVisible(false);
-        } else {
-            this.mob.setCustomName(Component.literal(text));
-            this.mob.setCustomNameVisible(true);
-        }
-    }
 }

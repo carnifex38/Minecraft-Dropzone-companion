@@ -12,8 +12,10 @@ import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.CompanionMode;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.tags.BlockTags;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.ai.goal.Goal;
+import net.minecraft.world.entity.ai.village.poi.PoiManager;
+import net.minecraft.world.entity.ai.village.poi.PoiTypes;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -164,11 +166,17 @@ public class CompanionBedSleepGoal extends Goal {
 
     private boolean isFreeBed(Level level, BlockPos pos) {
         BlockState state = level.getBlockState(pos);
-        return state.is(BlockTags.BEDS) && !state.getValue(BedBlock.OCCUPIED) && state.isBed(level, pos, this.companion);
+        return state.isBed(level, pos, this.companion)
+                && state.hasProperty(BedBlock.FACING)
+                && state.hasProperty(BedBlock.OCCUPIED)
+                && !state.getValue(BedBlock.OCCUPIED);
     }
 
     private static BlockPos headPartOf(Level level, BlockPos pos) {
         BlockState state = level.getBlockState(pos);
+        if (!state.hasProperty(BedBlock.PART) || !state.hasProperty(BedBlock.FACING)) {
+            return pos;
+        }
         return state.getValue(BedBlock.PART) == BedPart.HEAD ? pos : pos.relative(state.getValue(BedBlock.FACING));
     }
 
@@ -180,18 +188,17 @@ public class CompanionBedSleepGoal extends Goal {
         }
         BlockPos home = homePos.get();
         int radius = this.companion.getHomeRadius();
-        Level level = this.companion.level();
-        BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
-        for (int dy = VERTICAL_SEARCH_MIN; dy <= VERTICAL_SEARCH_MAX; dy++) {
-            for (int dx = -radius; dx <= radius; dx++) {
-                for (int dz = -radius; dz <= radius; dz++) {
-                    cursor.setWithOffset(home, dx, dy, dz);
-                    if (isFreeBed(level, cursor)) {
-                        return headPartOf(level, cursor.immutable());
-                    }
-                }
-            }
+        if (!(this.companion.level() instanceof ServerLevel level)) {
+            return null;
         }
-        return null;
+        return level.getPoiManager().findClosest(
+                holder -> holder.is(PoiTypes.HOME),
+                pos -> pos.getY() - home.getY() >= VERTICAL_SEARCH_MIN
+                        && pos.getY() - home.getY() <= VERTICAL_SEARCH_MAX
+                        && this.isFreeBed(level, pos),
+                home,
+                radius,
+                PoiManager.Occupancy.ANY
+        ).map(pos -> headPartOf(level, pos)).orElse(null);
     }
 }

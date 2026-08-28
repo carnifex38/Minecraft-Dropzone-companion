@@ -17,4 +17,9 @@ public class CompanionDefendOwnerGoal extends OwnerHurtByTargetGoal {
     public boolean canUse() {
         return this.companion.getStance() != CombatStance.PASSIVE && super.canUse();
     }
+
+    @Override
+    public boolean canContinueToUse() {
+        return this.companion.getStance() != CombatStance.PASSIVE && super.canContinueToUse();
+    }
 }

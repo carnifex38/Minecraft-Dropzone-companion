@@ -54,7 +54,10 @@ public class CompanionInventoryScreen extends AbstractContainerScreen<CompanionM
             this.addRenderableWidget(new ArmorVisibilityDot(
                     dotX, dotY, VISIBILITY_DOT_SIZE, Component.literal(armorPieceName(slot)),
                     () -> companion.isArmorHidden(slot),
-                    hidden -> PacketDistributor.sendToServer(new SetArmorVisibilityPayload(companion.getId(), slot, hidden))
+                    hidden -> {
+                        companion.setArmorHidden(slot, hidden);
+                        PacketDistributor.sendToServer(new SetArmorVisibilityPayload(companion.getId(), slot, hidden));
+                    }
             ));
         }
     }

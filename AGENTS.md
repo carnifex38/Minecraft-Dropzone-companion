@@ -27,7 +27,7 @@ Before changing gameplay or Java code, read `docs/ARCHITECTURE.md`, the relevant
 - Treat synced-data/NBT pairing, backward-compatible defaults, AI goal priorities/flags, and inventory slot/index ranges as load-bearing. Read their architecture sections before editing them.
 - Make the smallest coherent change and reuse existing vanilla/NeoForge primitives and project patterns.
 - Use feature names or qualified milestone names such as “Home Base M4.” Bare M-numbers are ambiguous because the history contains multiple milestone series.
-- Keep hand-maintained source and configuration comment-free. Generated Gradle wrapper scripts and documentation are exempt. Use names and types for local intent; put non-obvious contracts and rationale in `docs/IMPLEMENTATION.md`.
+- Do not write comments or Javadocs in hand-maintained source or configuration. Generated Gradle wrapper scripts and documentation are exempt. Use self-describing names and types, then update `docs/IMPLEMENTATION.md`, `docs/ARCHITECTURE.md`, or `docs/DEVELOPMENT.md` when non-obvious behavior, rationale, or validation requirements change.
 - Update `README.md`, architecture, implementation contracts, development guidance, and mod metadata whenever a change makes their current-state claims inaccurate.
 - At minimum, run `gradlew build`, `git diff --check`, and inspect final status. Never describe the build as gameplay coverage; this repository currently has no automated tests.
 

@@ -8,6 +8,8 @@ import com.dorosz.dropzone.entity.ModEntityAttributes;
 import com.dorosz.dropzone.entity.ModEntityTypes;
 import com.dorosz.dropzone.homebase.PendingAssignmentState;
 import com.dorosz.dropzone.inventory.ModMenuTypes;
+import com.dorosz.dropzone.network.CompanionPathDebugPayload;
+import com.dorosz.dropzone.network.CompanionPathDebugSink;
 import com.dorosz.dropzone.network.OpenCompanionInventoryPayload;
 import com.dorosz.dropzone.network.ReleaseCompanionPayload;
 import com.dorosz.dropzone.network.SetArmorVisibilityPayload;
@@ -51,6 +53,11 @@ public class Dropzone {
     }
 
     private void registerPayloads(RegisterPayloadHandlersEvent event) {
+        event.registrar("1").playToClient(
+                CompanionPathDebugPayload.TYPE,
+                CompanionPathDebugPayload.STREAM_CODEC,
+                (payload, context) -> CompanionPathDebugSink.handle(payload)
+        );
         event.registrar("1").playToServer(
                 SetCompanionModePayload.TYPE,
                 SetCompanionModePayload.STREAM_CODEC,
@@ -91,7 +98,8 @@ public class Dropzone {
 
                     if (context.player() instanceof ServerPlayer serverPlayer
                             && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
-                            && companion.isOwnedBy(serverPlayer)) {
+                            && companion.isOwnedBy(serverPlayer)
+                            && serverPlayer.canInteractWithEntity(companion, 4.0D)) {
                         serverPlayer.openMenu(companion, buf -> buf.writeVarInt(companion.getId()));
                     }
                 }
@@ -104,7 +112,10 @@ public class Dropzone {
                     if (context.player() instanceof ServerPlayer serverPlayer
                             && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
                             && companion.isOwnedBy(serverPlayer)) {
-                        PendingAssignmentState.begin(serverPlayer.getUUID(), companion.getId(), PendingAssignmentState.AssignmentType.HOME);
+                        PendingAssignmentState.begin(
+                                serverPlayer.getUUID(), companion.getUUID(), PendingAssignmentState.AssignmentType.HOME,
+                                serverPlayer.serverLevel().getGameTime()
+                        );
                         serverPlayer.displayClientMessage(
                                 Component.literal("Shift + Right-Click a space to set as Home"), true
                         );
@@ -118,7 +129,10 @@ public class Dropzone {
                     if (context.player() instanceof ServerPlayer serverPlayer
                             && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
                             && companion.isOwnedBy(serverPlayer)) {
-                        PendingAssignmentState.begin(serverPlayer.getUUID(), companion.getId(), PendingAssignmentState.AssignmentType.CHEST);
+                        PendingAssignmentState.begin(
+                                serverPlayer.getUUID(), companion.getUUID(), PendingAssignmentState.AssignmentType.CHEST,
+                                serverPlayer.serverLevel().getGameTime()
+                        );
                         serverPlayer.displayClientMessage(
                                 Component.literal("Shift + Right-Click a chest or container to assign as Base Storage"), true
                         );

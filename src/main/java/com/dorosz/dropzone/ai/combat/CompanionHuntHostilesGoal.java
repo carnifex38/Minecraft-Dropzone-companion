@@ -32,4 +32,9 @@ public class CompanionHuntHostilesGoal extends NearestAttackableTargetGoal<Monst
 
         return this.target == null || this.threatSensor.isEffectivelyEngageable(this.target);
     }
+
+    @Override
+    public boolean canContinueToUse() {
+        return this.companion.getStance() == CombatStance.AGGRESSIVE && super.canContinueToUse();
+    }
 }

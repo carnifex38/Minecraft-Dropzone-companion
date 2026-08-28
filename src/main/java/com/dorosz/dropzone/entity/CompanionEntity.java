@@ -1,6 +1,7 @@
 package com.dorosz.dropzone.entity;
 
 import java.util.Optional;
+import java.util.UUID;
 import java.util.function.Predicate;
 
 import javax.annotation.Nullable;
@@ -28,7 +29,6 @@ import com.dorosz.dropzone.ai.combat.CompanionSelfDefenseGoal;
 import com.dorosz.dropzone.ai.combat.CompanionTargetReachabilityGoal;
 import com.dorosz.dropzone.ai.combat.CompanionWeaponSelectionGoal;
 import com.dorosz.dropzone.ai.pathfinding.CompanionPathNavigation;
-import com.dorosz.dropzone.client.gui.CompanionScreen;
 import com.dorosz.dropzone.inventory.CompanionMenu;
 
 import net.minecraft.core.BlockPos;
@@ -221,6 +221,11 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
     public void setStance(CombatStance stance) {
         this.entityData.set(DATA_STANCE, stance.ordinal());
+        if (stance == CombatStance.PASSIVE) {
+            this.setTarget(null);
+            this.setAggressive(false);
+            this.getNavigation().stop();
+        }
     }
 
     public CombatProfile getProfile() {
@@ -255,7 +260,9 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     }
 
     public void setSkinId(String skinId) {
-        this.entityData.set(DATA_SKIN_ID, skinId);
+        this.entityData.set(DATA_SKIN_ID, skinId.length() <= MAX_SKIN_ID_LENGTH
+                ? skinId
+                : skinId.substring(0, MAX_SKIN_ID_LENGTH));
     }
 
     public boolean isLanternEnabled() {
@@ -524,11 +531,16 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         if (super.isAlliedTo(entity)) {
             return true;
         }
-        LivingEntity myOwner = this.getOwner();
-        if (myOwner == null) {
+        UUID ownerId = this.getOwnerUUID();
+        if (ownerId == null) {
             return false;
         }
-        return entity == myOwner || (entity instanceof TamableAnimal tamed && tamed.isTame() && tamed.getOwner() == myOwner);
+        if (ownerId.equals(entity.getUUID())) {
+            return true;
+        }
+        return entity instanceof TamableAnimal tamed
+                && tamed.isTame()
+                && ownerId.equals(tamed.getOwnerUUID());
     }
 
     public void release() {
@@ -976,10 +988,6 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         }
 
         if (this.isOwnedBy(player)) {
-
-            if (this.level().isClientSide()) {
-                CompanionScreen.open(this);
-            }
             return InteractionResult.SUCCESS;
         }
 
@@ -1028,6 +1036,8 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             } catch (IllegalArgumentException ignored) {
                 this.setMode(CompanionMode.WANDER);
             }
+        } else {
+            this.setMode(CompanionMode.WANDER);
         }
         if (tag.contains("Stance")) {
             try {

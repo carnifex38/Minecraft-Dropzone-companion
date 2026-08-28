@@ -53,11 +53,12 @@ public final class CompanionDeathRecoveryListener {
 
         Optional<BlockPos> homePos = companion.getHomePos();
         ResourceKey<Level> homeDimension = companion.getHomeDimension();
-        boolean teleported = homePos.isPresent() && homeDimension != null
-                && homeDimension.equals(companion.level().dimension());
-        if (teleported) {
-
-            BlockPos pos = HomePositioning.resolveSafeStandingPos(companion.level(), homePos.get());
+        Optional<BlockPos> safeHome = homePos.isPresent() && homeDimension != null
+                && homeDimension.equals(companion.level().dimension())
+                ? HomePositioning.resolveSafeStandingPos(companion.level(), companion, homePos.get())
+                : Optional.empty();
+        if (safeHome.isPresent()) {
+            BlockPos pos = safeHome.get();
             companion.teleportTo(pos.getX() + 0.5D, pos.getY(), pos.getZ() + 0.5D);
             playArrivalEffects(serverLevel, companion.position());
 
@@ -65,7 +66,7 @@ public final class CompanionDeathRecoveryListener {
         }
 
         if (companion.getOwner() instanceof ServerPlayer ownerPlayer) {
-            ownerPlayer.displayClientMessage(Component.literal(teleported
+            ownerPlayer.displayClientMessage(Component.literal(safeHome.isPresent()
                     ? "Your companion was defeated, but made it home to recover!"
                     : "Your companion was defeated, but recovered!"), false);
         }

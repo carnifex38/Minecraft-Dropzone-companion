@@ -5,8 +5,12 @@ import java.io.InputStream;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
@@ -41,14 +45,23 @@ public final class SkinLibrary {
     public static void scan() {
         Path skinsRoot = FMLPaths.GAMEDIR.get().resolve("dropzone").resolve("skins");
         Map<String, SkinEntry> found = new TreeMap<>();
-        scanVariant(skinsRoot.resolve(CLASSIC_DIR), false, found);
-        scanVariant(skinsRoot.resolve(SLIM_DIR), true, found);
+        Set<String> loaded = new HashSet<>();
+        scanVariant(skinsRoot.resolve(CLASSIC_DIR), false, found, loaded);
+        scanVariant(skinsRoot.resolve(SLIM_DIR), true, found, loaded);
+
+        Minecraft minecraft = Minecraft.getInstance();
+        for (String id : Set.copyOf(REGISTERED_TEXTURE_IDS)) {
+            if (!loaded.contains(id)) {
+                minecraft.getTextureManager().release(textureLocation(id));
+                REGISTERED_TEXTURE_IDS.remove(id);
+            }
+        }
 
         ENTRIES.clear();
         ENTRIES.putAll(found);
     }
 
-    private static void scanVariant(Path dir, boolean slim, Map<String, SkinEntry> found) {
+    private static void scanVariant(Path dir, boolean slim, Map<String, SkinEntry> found, Set<String> loaded) {
         try {
             Files.createDirectories(dir);
         } catch (IOException e) {
@@ -56,8 +69,20 @@ public final class SkinLibrary {
             return;
         }
 
+        List<Path> files = new ArrayList<>();
         try (DirectoryStream<Path> stream = Files.newDirectoryStream(dir, Files::isRegularFile)) {
-            for (Path file : stream) {
+            stream.forEach(files::add);
+        } catch (IOException e) {
+            Dropzone.LOGGER.warn("[dropzone] could not list skin folder {}: {}", dir, e.getMessage());
+            return;
+        }
+        files.sort(Comparator.comparing(
+                file -> file.getFileName().toString(),
+                String.CASE_INSENSITIVE_ORDER.thenComparing(Comparator.naturalOrder())
+        ));
+
+        for (Path file : files) {
+            try {
                 String fileName = file.getFileName().toString();
                 if (!fileName.toLowerCase(Locale.ROOT).endsWith(".png")) {
                     continue;
@@ -69,30 +94,45 @@ public final class SkinLibrary {
                     continue;
                 }
                 String id = (slim ? SLIM_DIR : CLASSIC_DIR) + "/" + sanitizedStem;
-                ResourceLocation texture = ResourceLocation.fromNamespaceAndPath(Dropzone.MODID, "skin/" + id);
-
-                if (!REGISTERED_TEXTURE_IDS.contains(id)) {
-                    if (!loadAndRegister(file, texture)) {
-                        continue;
-                    }
-                    REGISTERED_TEXTURE_IDS.add(id);
+                if (found.containsKey(id)) {
+                    Dropzone.LOGGER.warn("[dropzone] skipping skin {} because its id collides with {}", file, found.get(id).displayName());
+                    continue;
                 }
+                ResourceLocation texture = textureLocation(id);
+
+                if (!loadAndRegister(file, texture)) {
+                    continue;
+                }
+                REGISTERED_TEXTURE_IDS.add(id);
+                loaded.add(id);
                 found.put(id, new SkinEntry(id, slim, stem, texture));
+            } catch (RuntimeException e) {
+                Dropzone.LOGGER.warn("[dropzone] skipping invalid skin file {}: {}", file, e.getMessage());
             }
-        } catch (IOException e) {
-            Dropzone.LOGGER.warn("[dropzone] could not list skin folder {}: {}", dir, e.getMessage());
         }
     }
 
     private static boolean loadAndRegister(Path file, ResourceLocation texture) {
+        NativeImage image = null;
+        DynamicTexture dynamicTexture = null;
         try (InputStream in = Files.newInputStream(file)) {
-            NativeImage image = NativeImage.read(in);
-            Minecraft.getInstance().getTextureManager().register(texture, new DynamicTexture(image));
+            image = NativeImage.read(in);
+            dynamicTexture = new DynamicTexture(image);
+            Minecraft.getInstance().getTextureManager().register(texture, dynamicTexture);
             return true;
-        } catch (IOException e) {
+        } catch (IOException | RuntimeException e) {
+            if (dynamicTexture != null) {
+                dynamicTexture.close();
+            } else if (image != null) {
+                image.close();
+            }
             Dropzone.LOGGER.warn("[dropzone] skipping unreadable skin file {}: {}", file, e.getMessage());
             return false;
         }
+    }
+
+    private static ResourceLocation textureLocation(String id) {
+        return ResourceLocation.fromNamespaceAndPath(Dropzone.MODID, "skin/" + id);
     }
 
     private static String stripExtension(String fileName) {

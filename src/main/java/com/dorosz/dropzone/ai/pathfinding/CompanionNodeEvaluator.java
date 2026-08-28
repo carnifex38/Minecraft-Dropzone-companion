@@ -15,8 +15,6 @@ public class CompanionNodeEvaluator extends WalkNodeEvaluator {
             {0, -1}, {1, -1}, {1, 0}, {1, 1}, {0, 1}, {-1, 1}, {-1, 0}, {-1, -1}
     };
 
-    private static final float JUMP_EXTRA_MALUS_PER_BLOCK = 3.0F;
-
     private final JumpFailureTracker failureTracker = new JumpFailureTracker();
 
     public JumpFailureTracker failureTracker() {
@@ -75,17 +73,17 @@ public class CompanionNodeEvaluator extends WalkNodeEvaluator {
                 return null;
             }
 
-            double dx = x - from.x;
-            double dz = z - from.z;
-            double realDistance = Math.sqrt(dx * dx + dz * dz + (double) dy * dy);
-            float malus = this.mob.getPathfindingMalus(landingType) + JUMP_EXTRA_MALUS_PER_BLOCK * (float) realDistance;
+            float malus = this.mob.getPathfindingMalus(landingType);
             if (malus < 0.0F) {
                 return null;
             }
 
-            Node candidate = new Node(x, y, z);
+            Node candidate = this.getNode(x, y, z);
+            if (candidate.closed) {
+                return null;
+            }
             candidate.type = landingType;
-            candidate.costMalus = malus;
+            candidate.costMalus = Math.max(candidate.costMalus, malus);
             return candidate;
         }
 

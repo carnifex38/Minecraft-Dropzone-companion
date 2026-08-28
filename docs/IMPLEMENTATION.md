@@ -47,9 +47,9 @@ Movement mode and combat stance/profile are independent.
 | Lantern | Enabled/disabled | Disabled. |
 | Armor visibility | One flag for each armor slot | Visible. Hiding is render-only and does not remove equipment or attributes. |
 
-The current Passive implementation gates target acquisition but does not cancel an already-running target goal or clear the current target. A companion switched to Passive during combat can therefore continue the existing fight. This is a known correctness defect, not an intended exception.
+Selecting Passive clears the active target, clears aggression, stops combat navigation, and makes target-goal continuation fail. Emergency retreat and its last-stand attack also stop on a Passive transition. Ordinary out-of-combat healing remains available.
 
-Same-owner ally detection currently compares live owner entity objects. When the owner is offline and cannot be resolved, companions cease recognizing same-owner pets as allies. Sweep damage can therefore hit them. Target selection still refuses to intentionally attack any tamed animal.
+Same-owner ally detection compares stored owner UUIDs rather than live owner entity objects, so it continues to protect companions while the owner is offline. Target selection also refuses to intentionally attack any tamed animal.
 
 ## Synced and persisted state
 
@@ -72,7 +72,7 @@ Client-visible settings use `SynchedEntityData`; durable settings are paired wit
 | `DefendHome`, `CropFarming`, `AnimalGathering` | booleans | false |
 | `CompanionInventory` | container tag | empty 36-slot inventory |
 
-`homeDimension` and the Wander anchor are server-only. The Wander anchor is not saved separately; restoring a present `Mode=WANDER` key through `setMode` captures the loaded entity position. A save with the `Mode` key entirely absent retains the synced Wander default without calling `setMode`, leaving the anchor null until Wander is selected; this is a compatibility gap. Dismissal requests, well-fed timers, consumption phases, goal timers, path execution state, jump failure memory, and pending block assignments are transient.
+`homeDimension` and the Wander anchor are server-only. The Wander anchor is not saved separately; restoring `Mode=WANDER`, including the missing-key compatibility default, calls `setMode` and captures the loaded entity position. Dismissal requests, well-fed timers, consumption phases, goal timers, path execution state, jump failure memory, and pending block assignments are transient. Skin IDs are capped to 64 characters both for network mutations and NBT loads.
 
 ## Attributes and equipment
 
@@ -128,47 +128,47 @@ Ranged combat uses the best-damage arrow found in hotbar indices `0..8`; when no
 
 ## Healing transaction
 
-Healing chooses from hotbar indices `0..8`. Splash and lingering potions are moved to the main hand for a 10-tick windup and thrown downward at velocity `0.35`. Food and drinkable potions use the off hand. Food delegates consumption to vanilla item use, then grants the well-fed window. Drinkable potions maintain their own duration counter and apply potion contents through the entity helper.
+Healing chooses from hotbar indices `0..8`. It snapshots one matching item and runs a 10-tick splash/lingering windup or the item's normal food/potion duration without moving live inventory or hand stacks. At completion it verifies that the original slot still contains the same item and components, then atomically removes exactly one. Moving or replacing the item during the timer cancels consumption without an effect.
 
-The implementation temporarily empties the source hotbar slot, equips the entire stack, and later restores the remaining stack and displaced hand item. The inventory menu does not reserve those locations. Player edits during consumption can be overwritten, and ending item use early can award well-fed regeneration without consuming food. This item-loss/exploit window is a known correctness defect.
+Splash and lingering potions are thrown downward at velocity `0.35`. Food delegates completion to the item's vanilla `finishUsingItem` contract and grants the well-fed window only when the returned stack proves consumption occurred. Drinkable potions apply their contents through the entity helper and return a glass bottle. Container/remainder items are inserted into companion storage; if storage is full they are dropped at the companion rather than discarded.
 
-Two goals own separate `CompanionHealingConsumption` instances: ordinary healing and emergency retreat. Goal `stop` calls `cancel` so a preempted attempt restores its hand state.
+Two goals own separate `CompanionHealingConsumption` instances: ordinary healing and emergency retreat. Goal `stop` calls `cancel` so a preempted attempt clears its pending snapshot without mutating inventory or applying an effect.
 
 ## Navigation and jump execution
 
-`CompanionPathNavigation` uses `CompanionNodeEvaluator`, enables passing and opening doors, and triples the vanilla visited-node budget. Entity paths use the target's most recent grounded block while it is airborne, held in a weak-key map.
+`CompanionPathNavigation` uses `CompanionNodeEvaluator` with `CompanionPathFinder`, enables passing and opening doors, and triples the vanilla visited-node budget. Entity paths use the target's most recent grounded block while it is airborne, held in a weak-key map.
 
-The evaluator first retains every vanilla walking neighbor, then considers 2- and 3-step landings in all eight horizontal directions. It only proposes a jump when an intermediate position is not `WALKABLE`, the two-block-high rough arc is collision-free, and the first non-open landing found at or below takeoff height is `WALKABLE`. Descending landings are bounded by the entity's fixed safe-fall height of 3. Jump candidates add a cost malus of `3 * three-dimensional distance`.
+The evaluator first retains every vanilla walking neighbor, then considers 2- and 3-step landings in all eight horizontal directions. It only proposes a jump when an intermediate position is not `WALKABLE`, the two-block-high rough arc is collision-free, and the first non-open landing found at or below takeoff height is `WALKABLE`. Descending landings are bounded by the entity's fixed safe-fall height of 3. Every coordinate uses the evaluator cache, preserving one A* state per position and rejecting already-closed candidates.
 
-Jump candidates are currently created as fresh `Node` objects rather than using the evaluator's coordinate cache. Vanilla A* stores open/closed and score state on each object, so identical coordinates can be reintroduced repeatedly and reverse jump edges can consume the visited-node budget. This is a known correctness and performance defect. A repair must represent edge-specific jump cost without mutating the ordinary walking node's shared cost.
+The pathfinder recognizes a horizontal edge of at least two blocks as a gap jump and multiplies only its A* traversal cost by 4. Geometric walked distance remains unchanged for maximum-range enforcement. This preserves the previous base distance plus `3 * distance` jump penalty without mutating the shared destination node's normal walking malus.
 
 Execution recognizes a jump when consecutive path nodes differ by at least two horizontal blocks. It starts sprinting one node before takeoff, normally requires 0.35 blocks of run-up past the takeoff center, and waives that check for an immediate chained jump. Before launch it rejects a missing solid-render floor, centers the entity on takeoff, points it at the landing, and clamps horizontal speed between the simulated minimum and 125% of that minimum.
 
 The vertical simulation uses gravity `0.08`, drag `0.98`, initial jump velocity `0.42`, and an 80% airtime safety margin. A landing within 1.2 blocks of the target is accepted, horizontal momentum is zeroed, and the entity is centered on the landing block. Controlled jumps reset fall distance while airborne and fail after 24 ticks. Failed edges are excluded for 15 seconds and navigation stops so the owning goal can recompute.
 
-`JumpFailureTracker` never removes expired entries and combines two packed block positions with `from * 31 + to`, which is collision-prone. Long-lived traveling companions can accumulate stale entries; this is a known memory/correctness defect.
+`JumpFailureTracker` keys failures by an exact pair of packed source/destination positions. It uses Minecraft's monotonic millisecond clock, removes the queried edge when expired, and prunes all expired entries whenever a new failure is recorded.
 
-Path-debug payloads are sent only when the physical process is a client, which supports an integrated server but not a dedicated server. Debug status is written into the entity custom-name field. Disabling debug hides that name without restoring the original, so path debugging can destroy a player-assigned name and persist a debug label. Use an unnamed disposable companion for path debugging until this is fixed.
+Path-debug payloads are registered in common code and sent from the logical server to tracking clients, including on a dedicated server. A common sink defaults to a no-op and receives its client cache handler behind client-only registration. Debugging renders path state and logs jump details without reading or mutating the entity custom-name field.
 
 ## Home assignment and lifecycle
 
-Starting Home or Base Storage assignment stores one transient record per player UUID containing a runtime companion entity ID and assignment type. Starting another assignment overwrites the first. The static map has no timeout or logout cleanup, and entity IDs are not durable across dimension changes or entity replacement.
+Starting Home or Base Storage assignment stores one transient record per player UUID containing the companion UUID, assignment type, and a two-minute server-tick deadline. Starting another assignment overwrites the first. Logout removes the record, expiration is enforced on the next click, and completion resolves the companion UUID across every loaded server level.
 
-Completion listens for a server-side sneak-right-click and rechecks that the entity still exists in the player's current level and is owned by that player. Home stores the position adjacent to the clicked face. Base Storage stores the clicked block position and accepts block entities implementing `Container`. Successful assignment cancels normal block interaction.
+Completion listens for a server-side sneak-right-click and rechecks that the companion still exists in a loaded server level and is owned by that player. Home stores the position adjacent to the clicked face. Base Storage stores the clicked block position and accepts block entities implementing `Container`. Successful assignment cancels normal block interaction.
 
-The listener currently removes pending state before validating the clicked block. An invalid Base Storage click therefore cancels assignment instead of preserving the intended forgiving assignment flow. This is a known UX defect.
+Invalid Base Storage clicks and home clicks without a safe standing result leave assignment armed. A successful assignment removes the exact pending record; a missing or no-longer-owned companion cancels it.
 
 Dismissal requires a pending request, a home, and a currently resolvable owner. It tries up to five random destinations away from the owner within a 20-by-8 search region. Path start is retried up to 20 times. The companion vanishes when line of sight to the owner breaks or distance reaches 24 blocks, with an immediate fallback when no walk-away route starts. Teleport occurs only when the stored home dimension equals the current dimension; successful arrival selects Home mode.
 
-`HomePositioning` searches upward at most 16 blocks and accepts the first feet block with an empty collision shape and no fluid. It does not validate headroom, supporting floor, the full entity bounding box, chunk/world-border state, or neighboring collision shapes. Failure returns the original unsafe position, which dismissal and death recovery teleport to unconditionally. Calls to this method must not be treated as proof of safety.
+`HomePositioning` searches the requested block through 16 blocks above it. A result requires a loaded in-bounds chunk, a floor that can support the companion, the companion's complete standing bounding box free of block/entity collision and fluids, and containment inside the world border. Failure returns an empty result. Home assignment remains armed, dismissal reports a blocked home without teleporting, and death recovery occurs in place.
 
 ## Home idle behavior
 
 Home movement uses vanilla `Mob.restrictTo` with the stored home and radius. The restriction is a three-dimensional sphere. The radius overlay is only a horizontal client rendering.
 
-At night (`dayTime % 24000 >= 13000`), the sleep goal scans from two blocks below home through six blocks above it. It scans the full square from `-radius` through `+radius` in both horizontal axes every 100 ticks until a bed is found, then walks within 2 blocks and sleeps at the head half. A visible monster within Home Radius is checked every 10 ticks and wakes it; wake cooldown is 100 ticks.
+At night (`dayTime % 24000 >= 13000`), the sleep goal queries the server's Home POI index every 100 ticks for the nearest bed within Home Radius and from two blocks below home through six blocks above it. It then walks within 2 blocks and sleeps at the head half. A visible monster within Home Radius is checked every 10 ticks and wakes it; wake cooldown is 100 ticks.
 
-At radius 64, one failed bed scan performs 149,769 block-state reads in one tick per companion. It returns the first scan-order bed rather than the nearest. It also reads vanilla `BedBlock` properties before proving a custom tagged bed provides them, so some modded beds can throw. Both are known defects.
+Candidate POIs must report themselves as beds and expose the facing and occupied properties required by Minecraft's sleeping lifecycle. Compatible modded Home POIs work; incompatible custom beds are ignored without reading absent properties or throwing.
 
 Home wandering is lower priority than sleeping and remains bounded by the home restriction. Defend Home requires Home mode, the duty toggle, a non-Passive stance, a valid home, and a target inside the live radius. It gates both acquisition and continuation to prevent a home-defense target from being chased beyond the boundary.
 
@@ -191,17 +191,17 @@ Menu indices are load-bearing:
 | `47..73` | Player main inventory |
 | `74..82` | Player hotbar |
 
-The two panels reuse vanilla 176-by-166 inventory geometry with an 8-pixel gap. `stillValid` requires a living companion, ownership, and a four-block interaction range. The open-menu payload checks ownership but not initial distance; vanilla container-click handling calls `stillValid` before applying a click.
+The two panels reuse vanilla 176-by-166 inventory geometry with an 8-pixel gap. `stillValid` requires a living companion, ownership, and Minecraft's `canInteractWithEntity(companion, 4)` predicate: the player's entity-interaction reach plus a four-block allowance. The open-menu payload enforces the same predicate before creating the menu.
 
 Equipment slots call `LivingEntity.onEquipItem` before updating their container so attribute/equip transitions occur. Armor slots accept only their matching equipment category and have stack size one; hand slots use normal stack limits. Companion equipment storage is adapted through `EquipmentSlotContainer`, ensuring main-hand changes pass through `CompanionEntity.setItemSlot`.
 
 Shift-click from any companion slot or player armor slot moves into the player's main inventory/hotbar. Shift-click from player inventory first fills an empty matching off-hand or armor slot on the companion, then the corresponding player slot, otherwise shuffles between player inventory and hotbar. It intentionally does not infer arbitrary main-hand equipment and does not route general items into companion cargo.
 
-The companion's hotbar and hand slots remain live while AI healing moves the same stacks, which creates the healing transaction defect described above.
+The companion's hotbar and hand slots remain live during AI healing. A player may move items freely; the pending use succeeds only if its original source slot still contains a matching item at completion.
 
 ## Control screen and client state
 
-`CompanionScreen` is not backed by a server menu. It reads the currently synchronized entity and sends owner-only settings payloads. Mode, stance, profile, tether, lantern, and duty handlers send a packet and immediately rebuild controls. The rebuild occurs before the server round trip updates entity data, so labels and captured toggle values are stale until another rebuild occurs. Rapid clicks can resend the same old value.
+`CompanionScreen` is not backed by a server menu. It applies mode, stance, profile, tether, lantern, duty, radius, skin, and name changes optimistically to the client replica before sending owner-only payloads, so rebuilt labels and rapid toggles use the latest local selection. The server remains authoritative and validates each mutation independently.
 
 Home-radius and Wander-radius sliders send values without rebuilding. Home-radius visibility is client-local. Home and storage assignment close the screen after arming the server-side interaction. Release uses a two-click local confirmation before sending its irreversible payload and closing.
 
@@ -213,7 +213,7 @@ The renderer selects a classic or slim vanilla player model and matching armor l
 
 Local skins are read from `<game directory>/dropzone/skins/classic` and `slim`. Filenames are lowercased and every invalid resource-path character becomes `_`; the resulting ID is `<variant>/<sanitized-stem>`. Empty sanitized names are skipped. The display name remains the original filename stem.
 
-Texture IDs are registered once per process. Refresh rescans filenames but does not re-upload changed pixels for an already-registered ID. Two filenames that sanitize to the same ID overwrite the entry map nondeterministically while retaining the first registered texture. Invalid/unreadable PNGs are logged and skipped when they raise `IOException`; other image-decoding failures are not caught. Missing selected IDs fall back to classic Steve.
+Opening Customize scans once per screen, while Refresh rescans and re-registers every active texture so changed pixels appear immediately. Files are sorted case-insensitively with a natural tie-breaker; the first sanitized ID wins and later collisions are logged and skipped. Deleted IDs release their texture registrations. I/O and runtime decoding failures are logged and skipped. Missing selected IDs fall back to classic Steve.
 
 Skin IDs, not PNG bytes, are synced and persisted. Every multiplayer client must have the same local files to see the same appearance.
 
@@ -221,14 +221,14 @@ Skin IDs, not PNG bytes, are synced and persisted. Every multiplayer client must
 
 The payload protocol version is `"1"`. Sixteen server-bound payloads cover mode, stance, profile, inventory opening, two assignment starts, home radius, home duty, dismissal, release, armor visibility, lantern preference, skin, name, tether, and Wander radius. One client-bound payload carries a debug path snapshot.
 
-Every server mutation handler resolves the entity ID from the sending player's current level and requires ownership. Home and Wander radii are clamped again by entity setters. Name and skin codecs cap encoded strings at 32 and 64 characters respectively; the name handler trims and caps again. The skin setter does not independently cap values loaded from NBT.
+Every server mutation handler resolves the entity ID from the sending player's current level and requires ownership. Inventory opening additionally requires the same interaction-reach predicate as the menu's ongoing validity check. Home and Wander radii are clamped again by entity setters. Name and skin codecs cap encoded strings at 32 and 64 characters respectively; the name handler trims and caps again, and the skin setter enforces its cap for both payload and NBT input.
 
 [NeoForge invokes registered payload handlers on the main game thread by default](https://docs.neoforged.net/docs/networking/payload/) because registration never selects the network thread. A `ConcurrentHashMap` is therefore not required for pending assignments under the current registration.
 
-Client-only renderer, screen, debug cache, and overlay registration lives in `DropzoneClient` behind `Dist.CLIENT`. `CompanionEntity.mobInteract` still contains a direct reference to `CompanionScreen` inside a client-side branch; future common code should prefer a client event boundary rather than adding more client symbols.
+Client-only setup is split by responsibility. `DropzoneClientSetup` is `Dist.CLIENT`-restricted and handles renderer, menu-screen, and debug-sink registration events. `DropzoneClient` handles client interaction and render events. The loader routes each subscriber method to the event bus appropriate for its event type. Common entity interaction returns success without referencing a client screen class.
 
 ## Debug behavior
 
-`/dropzone debugcombat` and `/dropzone debugpath` require permission level 2. Flags are process-local static booleans and reset on restart. Combat debug logs target changes, sensor decisions, healing phases, retreat, kiting, and attacks. Path debug publishes the current path and jump state in the integrated-client setup. The Home Radius overlay is a separate client-local toggle keyed by runtime entity ID and is not persisted.
+`/dropzone debugcombat` and `/dropzone debugpath` require permission level 2. Flags are process-local static booleans and reset on restart. Combat debug logs target changes, sensor decisions, healing phases, retreat, kiting, and attacks. Path debug publishes the current path and jump state to tracking clients from integrated and dedicated servers. The Home Radius overlay is a separate client-local toggle keyed by runtime entity ID and is not persisted.
 
-The debug path's use of custom names and its dedicated-server limitation are documented under navigation. Debug facilities are diagnostics, not test coverage.
+Debug facilities are diagnostics, not test coverage.

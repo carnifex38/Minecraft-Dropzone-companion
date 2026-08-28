@@ -14,7 +14,6 @@ import net.minecraft.world.entity.ai.navigation.GroundPathNavigation;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.level.pathfinder.PathFinder;
-import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 public class CompanionPathNavigation extends GroundPathNavigation {
@@ -51,7 +50,7 @@ public class CompanionPathNavigation extends GroundPathNavigation {
         this.nodeEvaluator = new CompanionNodeEvaluator();
         this.nodeEvaluator.setCanPassDoors(true);
         this.nodeEvaluator.setCanOpenDoors(true);
-        return new PathFinder(this.nodeEvaluator, maxVisitedNodes);
+        return new CompanionPathFinder((CompanionNodeEvaluator) this.nodeEvaluator, maxVisitedNodes);
     }
 
     @Override
@@ -65,7 +64,7 @@ public class CompanionPathNavigation extends GroundPathNavigation {
             this.stop();
         }
 
-        if (DebugSettings.isPathDebugEnabled() && FMLEnvironment.dist.isClient() && path != null) {
+        if (DebugSettings.isPathDebugEnabled() && !this.level.isClientSide() && path != null) {
             PacketDistributor.sendToPlayersTrackingEntityAndSelf(
                     this.mob,
                     CompanionPathDebugPayload.of(this.mob.getId(), path, this.getMaxDistanceToWaypoint())
