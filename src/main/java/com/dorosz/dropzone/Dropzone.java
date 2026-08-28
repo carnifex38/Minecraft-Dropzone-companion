@@ -9,6 +9,7 @@ import com.dorosz.dropzone.entity.ModEntityTypes;
 import com.dorosz.dropzone.homebase.PendingAssignmentState;
 import com.dorosz.dropzone.inventory.ModMenuTypes;
 import com.dorosz.dropzone.network.CompanionPathDebugPayload;
+import com.dorosz.dropzone.network.CompanionPathDebugClearPayload;
 import com.dorosz.dropzone.network.CompanionPathDebugSink;
 import com.dorosz.dropzone.network.OpenCompanionInventoryPayload;
 import com.dorosz.dropzone.network.ReleaseCompanionPayload;
@@ -57,6 +58,11 @@ public class Dropzone {
                 CompanionPathDebugPayload.TYPE,
                 CompanionPathDebugPayload.STREAM_CODEC,
                 (payload, context) -> CompanionPathDebugSink.handle(payload)
+        );
+        event.registrar("1").playToClient(
+                CompanionPathDebugClearPayload.TYPE,
+                CompanionPathDebugClearPayload.STREAM_CODEC,
+                (payload, context) -> CompanionPathDebugSink.clear(payload)
         );
         event.registrar("1").playToServer(
                 SetCompanionModePayload.TYPE,
@@ -114,7 +120,7 @@ public class Dropzone {
                             && companion.isOwnedBy(serverPlayer)) {
                         PendingAssignmentState.begin(
                                 serverPlayer.getUUID(), companion.getUUID(), PendingAssignmentState.AssignmentType.HOME,
-                                serverPlayer.serverLevel().getGameTime()
+                                serverPlayer.level().dimension(), serverPlayer.getServer().getTickCount()
                         );
                         serverPlayer.displayClientMessage(
                                 Component.literal("Shift + Right-Click a space to set as Home"), true
@@ -131,7 +137,7 @@ public class Dropzone {
                             && companion.isOwnedBy(serverPlayer)) {
                         PendingAssignmentState.begin(
                                 serverPlayer.getUUID(), companion.getUUID(), PendingAssignmentState.AssignmentType.CHEST,
-                                serverPlayer.serverLevel().getGameTime()
+                                serverPlayer.level().dimension(), serverPlayer.getServer().getTickCount()
                         );
                         serverPlayer.displayClientMessage(
                                 Component.literal("Shift + Right-Click a chest or container to assign as Base Storage"), true

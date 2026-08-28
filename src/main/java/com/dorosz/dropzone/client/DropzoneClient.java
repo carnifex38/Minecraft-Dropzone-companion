@@ -1,7 +1,9 @@
 package com.dorosz.dropzone.client;
 
 import com.dorosz.dropzone.Dropzone;
+import com.dorosz.dropzone.client.debug.ClientPathDebugCache;
 import com.dorosz.dropzone.client.debug.HomeRadiusDebugRenderer;
+import com.dorosz.dropzone.client.debug.HomeRadiusDebugState;
 import com.dorosz.dropzone.client.debug.PathDebugRenderer;
 import com.dorosz.dropzone.client.gui.CompanionScreen;
 import com.dorosz.dropzone.entity.CompanionEntity;
@@ -9,7 +11,10 @@ import com.dorosz.dropzone.entity.CompanionEntity;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 
 @EventBusSubscriber(modid = Dropzone.MODID, value = Dist.CLIENT)
@@ -31,5 +36,40 @@ public class DropzoneClient {
             return;
         }
         CompanionScreen.open(companion);
+    }
+
+    @SubscribeEvent
+    static void onEntityLeaveLevel(EntityLeaveLevelEvent event) {
+        if (event.getLevel().isClientSide() && event.getEntity() instanceof CompanionEntity companion) {
+            ClientPathDebugCache.clear(companion.getId());
+            HomeRadiusDebugState.remove(companion.getId());
+        }
+    }
+
+    @SubscribeEvent
+    static void onClientLoggingIn(ClientPlayerNetworkEvent.LoggingIn event) {
+        clearDebugState();
+    }
+
+    @SubscribeEvent
+    static void onClientLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
+        clearDebugState();
+    }
+
+    @SubscribeEvent
+    static void onClientPlayerClone(ClientPlayerNetworkEvent.Clone event) {
+        clearDebugState();
+    }
+
+    @SubscribeEvent
+    static void onClientPlayerChangedDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
+        if (event.getEntity().level().isClientSide()) {
+            clearDebugState();
+        }
+    }
+
+    private static void clearDebugState() {
+        ClientPathDebugCache.clearAll();
+        HomeRadiusDebugState.clear();
     }
 }

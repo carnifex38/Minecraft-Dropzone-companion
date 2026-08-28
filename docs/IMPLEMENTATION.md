@@ -148,15 +148,15 @@ The vertical simulation uses gravity `0.08`, drag `0.98`, initial jump velocity 
 
 `JumpFailureTracker` keys failures by an exact pair of packed source/destination positions. It uses Minecraft's monotonic millisecond clock, removes the queried edge when expired, and prunes all expired entries whenever a new failure is recorded.
 
-Path-debug payloads are registered in common code and sent from the logical server to tracking clients, including on a dedicated server. A common sink defaults to a no-op and receives its client cache handler behind client-only registration. Debugging renders path state and logs jump details without reading or mutating the entity custom-name field.
+Path-debug payloads are registered in common code and emitted from the logical server, including on a dedicated server. The command is a per-player session toggle available only to permission-level-2 players. Each companion publishes at most once every five ticks to enabled players tracking its chunk, within its entity tracking range, with permission rechecked at send time and once per second globally. Snapshots retain at most 128 nodes beginning immediately before the live next node. The clear payload removes one entity or the whole cache; disabling sends it immediately. A common sink defaults to no-ops and receives client cache handlers behind client-only registration. Entity unload, login, logout, player recreation, and dimension changes clear relevant client state; entries also expire after five seconds. Debugging renders path state and logs jump details without reading or mutating the entity custom-name field.
 
 ## Home assignment and lifecycle
 
-Starting Home or Base Storage assignment stores one transient record per player UUID containing the companion UUID, assignment type, and a two-minute server-tick deadline. Starting another assignment overwrites the first. Logout removes the record, expiration is enforced on the next click, and completion resolves the companion UUID across every loaded server level.
+Starting Home or Base Storage assignment stores one transient record per player UUID containing the companion UUID, assignment type, the player's starting dimension, and a two-minute server-tick deadline. Starting another assignment atomically replaces the first. A server-tick sweep expires records at their deadline and notifies online players; lookup also enforces deadline and dimension as a defensive backstop. Server shutdown clears the map.
 
-Completion listens for a server-side sneak-right-click and rechecks that the companion still exists in a loaded server level and is owned by that player. Home stores the position adjacent to the clicked face. Base Storage stores the clicked block position and accepts block entities implementing `Container`. Successful assignment cancels normal block interaction.
+Completion listens for a server-side sneak-right-click and rechecks that the companion still exists in a loaded server level and is owned by that player. Home stores the position adjacent to the clicked face. Base Storage stores the clicked block position and accepts block entities implementing `Container`. Successful assignment removes the exact record and cancels normal block interaction.
 
-Invalid Base Storage clicks and home clicks without a safe standing result leave assignment armed. A successful assignment removes the exact pending record; a missing or no-longer-owned companion cancels it.
+Invalid Base Storage clicks and home clicks without a safe standing result report the problem and leave assignment armed. Logout, player dimension change, companion unload/removal, release, real death, timeout, missing companion, and ownership loss cancel the record. Online cancellation paths provide action-bar feedback. Companion references use persistent UUIDs rather than runtime entity IDs, so entity-ID reuse cannot redirect an assignment.
 
 Dismissal requires a pending request, a home, and a currently resolvable owner. It tries up to five random destinations away from the owner within a 20-by-8 search region. Path start is retried up to 20 times. The companion vanishes when line of sight to the owner breaks or distance reaches 24 blocks, with an immediate fallback when no walk-away route starts. Teleport occurs only when the stored home dimension equals the current dimension; successful arrival selects Home mode.
 
@@ -213,13 +213,13 @@ The renderer selects a classic or slim vanilla player model and matching armor l
 
 Local skins are read from `<game directory>/dropzone/skins/classic` and `slim`. Filenames are lowercased and every invalid resource-path character becomes `_`; the resulting ID is `<variant>/<sanitized-stem>`. Empty sanitized names are skipped. The display name remains the original filename stem.
 
-Opening Customize scans once per screen, while Refresh rescans and re-registers every active texture so changed pixels appear immediately. Files are sorted case-insensitively with a natural tie-breaker; the first sanitized ID wins and later collisions are logged and skipped. Deleted IDs release their texture registrations. I/O and runtime decoding failures are logged and skipped. Missing selected IDs fall back to classic Steve.
+Client renderer setup performs the initial scan before any world renders a companion, so a persisted ID resolves without opening Customize after reload or reconnect. Opening Customize scans at most once again per screen, while Refresh rescans and re-registers every active texture so changed pixels appear immediately. Files are sorted case-insensitively with a natural tie-breaker; the first sanitized ID wins and later collisions are logged and skipped. Deleted IDs release their texture registrations. I/O and runtime decoding failures are logged and skipped. Missing selected IDs fall back to classic Steve without changing the entity's stored selection, so restoring the asset and refreshing makes it usable again.
 
 Skin IDs, not PNG bytes, are synced and persisted. Every multiplayer client must have the same local files to see the same appearance.
 
 ## Payload and authority contracts
 
-The payload protocol version is `"1"`. Sixteen server-bound payloads cover mode, stance, profile, inventory opening, two assignment starts, home radius, home duty, dismissal, release, armor visibility, lantern preference, skin, name, tether, and Wander radius. One client-bound payload carries a debug path snapshot.
+The payload protocol version is `"1"`. Sixteen server-bound payloads cover mode, stance, profile, inventory opening, two assignment starts, home radius, home duty, dismissal, release, armor visibility, lantern preference, skin, name, tether, and Wander radius. Two client-bound payloads carry a bounded debug path snapshot and cache-clear scope.
 
 Every server mutation handler resolves the entity ID from the sending player's current level and requires ownership. Inventory opening additionally requires the same interaction-reach predicate as the menu's ongoing validity check. Home and Wander radii are clamped again by entity setters. Name and skin codecs cap encoded strings at 32 and 64 characters respectively; the name handler trims and caps again, and the skin setter enforces its cap for both payload and NBT input.
 
@@ -229,6 +229,6 @@ Client-only setup is split by responsibility. `DropzoneClientSetup` is `Dist.CLI
 
 ## Debug behavior
 
-`/dropzone debugcombat` and `/dropzone debugpath` require permission level 2. Flags are process-local static booleans and reset on restart. Combat debug logs target changes, sensor decisions, healing phases, retreat, kiting, and attacks. Path debug publishes the current path and jump state to tracking clients from integrated and dedicated servers. The Home Radius overlay is a separate client-local toggle keyed by runtime entity ID and is not persisted.
+`/dropzone debugcombat` and `/dropzone debugpath` require permission level 2 and reset on restart. Combat debug is a process-wide boolean and logs target changes, sensor decisions, healing phases, retreat, kiting, and attacks. Path debug is scoped to the invoking player's UUID and publishes current path and jump state only to that enabled, authorized player when the companion is tracked. Permission loss revokes it automatically. The Home Radius overlay is a separate client-local toggle keyed by runtime entity ID and is not persisted.
 
 Debug facilities are diagnostics, not test coverage.

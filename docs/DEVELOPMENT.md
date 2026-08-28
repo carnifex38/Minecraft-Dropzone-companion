@@ -48,6 +48,8 @@ Use the checked-in wrapper from the repository root:
 ```powershell
 # Windows PowerShell
 .\gradlew.bat build
+.\gradlew.bat test
+.\scripts\run-gametests.bat
 .\gradlew.bat runClient
 .\gradlew.bat runServer
 ```
@@ -55,13 +57,15 @@ Use the checked-in wrapper from the repository root:
 ```bash
 # macOS/Linux
 ./gradlew build
+./gradlew test
+./scripts/run-gametests.sh
 ./gradlew runClient
 ./gradlew runServer
 ```
 
 Other configured tasks:
 
-- `gameTestServer` launches NeoForge's GameTest server, but the repository has no GameTests yet.
+- `runGameTestServer` launches NeoForge's GameTest server directly. Prefer the platform wrapper above because it also rejects a run that discovers zero tests.
 - `runData` runs data generation into `src/generated/resources`.
 - `launch-test-client.bat` is a Windows convenience wrapper for `gradlew.bat runClient`.
 
@@ -73,6 +77,7 @@ The first build needs network access and may spend several minutes preparing Min
 - `src/generated/resources` participates in the main resource set. Blockbench `.bbmodel` files and data-generator cache files are excluded from packaged output.
 - Mod metadata is expanded from `src/main/templates/META-INF/neoforge.mods.toml` by `generateModMetadata`; IDE synchronization runs that task automatically.
 - Configured development launches are client, server, GameTest server, and data generation. Client/server logging enables the `REGISTRIES` marker at debug level.
+- JUnit 5 covers pure Java state machines. NeoForge GameTests live in `DropzoneGameTests`; the text fixture at `src/gametest/empty.nbt.base64` is decoded into the generated main resource set so binary NBT remains reproducible and reviewable.
 - `localRuntime` extends the runtime classpath for development-only optional mods without publishing them as transitive dependencies. It is currently empty.
 - Java compilation uses UTF-8. IDEA import requests sources and Javadocs for dependencies.
 - The publishing block creates a Maven publication targeting the repository-local `repo/` directory; no remote publication target is configured.
@@ -83,11 +88,12 @@ The first build needs network access and may spend several minutes preparing Min
 For every change:
 
 1. Run `gradlew build` with JDK 21.
-2. Run `git diff --check`.
-3. Inspect `git status --short` for generated or accidental files.
-4. Review the complete diff for stale documentation, unintended side changes, and secrets or machine-specific paths.
+2. Run `scripts/run-gametests.sh` or `scripts\run-gametests.bat` for gameplay, persistence, networking, menu, or lifecycle changes.
+3. Run `git diff --check`.
+4. Inspect `git status --short` for generated or accidental files.
+5. Review the complete diff for stale documentation, unintended side changes, and secrets or machine-specific paths.
 
-`build` currently compiles and packages only. The test tasks report `NO-SOURCE`; never present a green build as proof of gameplay behavior.
+`build` compiles, packages, and runs discovered JUnit tests. It does not start Minecraft. The GameTest wrappers start a headless NeoForge server, propagate test failures, and fail when the completion count is zero. CI runs both layers. Neither layer replaces focused client, dedicated-server, rendering, or multiplayer validation outside its assertions.
 
 ## Focused manual validation
 
@@ -117,7 +123,7 @@ Use `runClient` for behavior work and report exactly what was exercised.
 - Test ordinary walking plus same-height and descending jump candidates.
 - Test a successful landing, a missed landing, failed-edge blacklisting/replanning, and a non-jump alternative.
 - Include a two-way gap whose endpoints can jump back to one another and verify each coordinate has one A* node state without reverse-edge cycling.
-- Use `/dropzone debugpath` in integrated and dedicated-server setups and verify existing custom names and visibility are unchanged.
+- Use `/dropzone debugpath` in integrated and dedicated-server setups. Verify only the invoking permission-level-2 player receives rendering, disabling clears immediately, permission loss stops updates, non-op players remain isolated, and entity unload/dimension change/logout clears stale paths. Existing custom names and visibility must remain unchanged.
 
 ### Inventory and equipment
 
@@ -130,7 +136,7 @@ Use `runClient` for behavior work and report exactly what was exercised.
 ### Home and lifecycle
 
 - Test valid home, missing home, invalid/replaced base storage, and cross-dimension behavior.
-- Test invalid Base Storage and unsafe Home clicks; assignment must remain armed until success, timeout, logout, or invalid ownership.
+- Test invalid Base Storage and unsafe Home clicks; assignment must remain armed with feedback. Verify successful completion, replacement, exact timeout feedback, logout, player dimension change, companion unload/removal, release, real death, and ownership loss all clean up the transient assignment.
 - Test home recovery with a solid head block, no supporting floor, fluids, partial collision shapes, unloaded chunks, world-border overlap, and a completely blocked 16-block upward column; no failed validation may teleport to the unsafe fallback.
 - Test bed discovery at minimum and maximum radius, with no bed, multiple distances, an occupied bed, both bed halves, a compatible modded Home POI, and a modded bed without required vanilla properties. The nearest compatible free bed must win and incompatible beds must not throw.
 - Test ordinary owned-companion recovery, dismissal, release, reclaiming, and real death/drop paths as applicable.
@@ -140,7 +146,7 @@ Use `runClient` for behavior work and report exactly what was exercised.
 - Test classic and slim presets, hidden armor, rename, changed pixels under the same filename, deterministic sanitized-name collisions, deleted files, and malformed local skin files.
 - Verify a missing selected PNG falls back to Steve without crashing.
 
-Use `/dropzone debugcombat` for target/combat logging. Both debug commands require permission level 2 and reset on restart. The Home Base radius overlay is client-local.
+Use `/dropzone debugcombat` for target/combat logging. Both debug commands require permission level 2 and reset on restart. Path rendering is scoped to each invoking player; combat logging remains server-wide. The Home Base radius overlay is client-local.
 
 ## Documentation and Git hygiene
 

@@ -29,6 +29,7 @@ import com.dorosz.dropzone.ai.combat.CompanionSelfDefenseGoal;
 import com.dorosz.dropzone.ai.combat.CompanionTargetReachabilityGoal;
 import com.dorosz.dropzone.ai.combat.CompanionWeaponSelectionGoal;
 import com.dorosz.dropzone.ai.pathfinding.CompanionPathNavigation;
+import com.dorosz.dropzone.homebase.PendingAssignmentLifecycle;
 import com.dorosz.dropzone.inventory.CompanionMenu;
 
 import net.minecraft.core.BlockPos;
@@ -546,6 +547,14 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     public void release() {
         LivingEntity formerOwner = this.getOwner();
 
+        if (this.level() instanceof ServerLevel serverLevel) {
+            PendingAssignmentLifecycle.cancelForCompanion(
+                    serverLevel.getServer(),
+                    this.getUUID(),
+                    Component.literal("Assignment canceled because the companion was released.")
+            );
+        }
+
         this.setTame(false, false);
         this.setOwnerUUID(null);
         this.entityData.set(DATA_HOME_POS, Optional.empty());
@@ -566,6 +575,21 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         if (formerOwner instanceof ServerPlayer formerOwnerPlayer) {
             formerOwnerPlayer.displayClientMessage(
                     Component.literal("You have released your companion. It can now be claimed by anyone - or killed for real."), false
+            );
+        }
+    }
+
+    @Override
+    public void setOwnerUUID(@Nullable UUID ownerId) {
+        UUID previousOwnerId = this.getOwnerUUID();
+        super.setOwnerUUID(ownerId);
+        if (previousOwnerId != null
+                && !previousOwnerId.equals(ownerId)
+                && this.level() instanceof ServerLevel serverLevel) {
+            PendingAssignmentLifecycle.cancelForCompanion(
+                    serverLevel.getServer(),
+                    this.getUUID(),
+                    Component.literal("Assignment canceled because the companion's ownership changed.")
             );
         }
     }

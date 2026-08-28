@@ -5,6 +5,11 @@ plugins {
     id 'idea'
 }
 
+dependencies {
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
 tasks.named('wrapper', Wrapper).configure {
     distributionType = Wrapper.DistributionType.BIN
 }
@@ -89,6 +94,19 @@ var generateModMetadata = tasks.register("generateModMetadata", ProcessResources
 sourceSets.main.resources.srcDir generateModMetadata
 neoForge.ideSyncTask generateModMetadata
 
+var gameTestStructureOutput = layout.buildDirectory.dir("generated/gameTestStructure")
+var gameTestStructureSource = layout.projectDirectory.file("src/gametest/empty.nbt.base64")
+var generateGameTestStructure = tasks.register("generateGameTestStructure") {
+    inputs.file(gameTestStructureSource)
+    outputs.dir(gameTestStructureOutput)
+    doLast {
+        var outputFile = gameTestStructureOutput.get().file("data/dropzone/structure/empty.nbt").asFile
+        outputFile.parentFile.mkdirs()
+        outputFile.bytes = java.util.Base64.getMimeDecoder().decode(gameTestStructureSource.asFile.text)
+    }
+}
+sourceSets.main.resources.srcDir generateGameTestStructure
+
 publishing {
     publications {
         register('mavenJava', MavenPublication) {
@@ -104,6 +122,18 @@ publishing {
 
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
+}
+
+tasks.withType(Test).configureEach {
+    useJUnitPlatform()
+    testLogging {
+        events "passed", "skipped", "failed"
+    }
+    afterSuite { descriptor, result ->
+        if (descriptor.parent == null && result.testCount == 0) {
+            throw new GradleException("No unit tests executed")
+        }
+    }
 }
 
 idea {

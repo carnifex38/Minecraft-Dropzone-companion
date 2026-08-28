@@ -24,4 +24,12 @@ public final class HomeRadiusDebugState {
     public static Set<Integer> visibleIds() {
         return Collections.unmodifiableSet(visible);
     }
+
+    public static void remove(int companionEntityId) {
+        visible.remove(companionEntityId);
+    }
+
+    public static void clear() {
+        visible.clear();
+    }
 }

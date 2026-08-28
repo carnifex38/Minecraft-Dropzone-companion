@@ -6,6 +6,8 @@ import java.util.UUID;
 import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.homebase.PendingAssignmentState.AssignmentType;
+import com.dorosz.dropzone.homebase.PendingAssignmentState.LookupResult;
+import com.dorosz.dropzone.homebase.PendingAssignmentState.LookupStatus;
 import com.dorosz.dropzone.homebase.PendingAssignmentState.PendingAssignment;
 
 import net.minecraft.core.BlockPos;
@@ -19,8 +21,11 @@ import net.minecraft.world.Container;
 import net.minecraft.world.level.Level;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 @EventBusSubscriber(modid = Dropzone.MODID)
 public final class BlockAssignmentListener {
@@ -31,28 +36,41 @@ public final class BlockAssignmentListener {
         if (!(event.getEntity() instanceof ServerPlayer serverPlayer) || !serverPlayer.isShiftKeyDown()) {
             return;
         }
-        Optional<PendingAssignment> pendingAssignment = PendingAssignmentState.get(
-                serverPlayer.getUUID(), serverPlayer.serverLevel().getGameTime()
+        LookupResult lookup = PendingAssignmentState.lookup(
+                serverPlayer.getUUID(), serverPlayer.level().dimension(), serverPlayer.getServer().getTickCount()
         );
-        if (pendingAssignment.isEmpty()) {
+        if (lookup.status() == LookupStatus.EXPIRED) {
+            serverPlayer.displayClientMessage(Component.literal("Assignment expired. Start it again from Home Base."), true);
             return;
         }
-        PendingAssignment assignment = pendingAssignment.get();
+        if (lookup.status() == LookupStatus.DIMENSION_CHANGED) {
+            serverPlayer.displayClientMessage(Component.literal("Assignment canceled because you changed dimensions."), true);
+            return;
+        }
+        if (lookup.status() != LookupStatus.ACTIVE) {
+            return;
+        }
+        PendingAssignment assignment = lookup.assignment().orElseThrow();
 
         Level level = event.getLevel();
         BlockPos pos = event.getPos();
 
         if (assignment.type() == AssignmentType.CHEST) {
-
             if (!(level.getBlockEntity(pos) instanceof Container)) {
-
+                serverPlayer.displayClientMessage(Component.literal("That block is not a container. Choose another block."), true);
                 return;
             }
         }
 
         CompanionEntity companion = resolveCompanion(serverPlayer, assignment.companionId());
-        if (companion == null || !companion.isOwnedBy(serverPlayer)) {
+        if (companion == null) {
             PendingAssignmentState.cancel(serverPlayer.getUUID());
+            serverPlayer.displayClientMessage(Component.literal("Assignment canceled because the companion is unavailable."), true);
+            return;
+        }
+        if (!companion.isOwnedBy(serverPlayer)) {
+            PendingAssignmentState.cancel(serverPlayer.getUUID());
+            serverPlayer.displayClientMessage(Component.literal("Assignment canceled because you no longer own that companion."), true);
             return;
         }
 
@@ -88,6 +106,42 @@ public final class BlockAssignmentListener {
     @SubscribeEvent
     static void onPlayerLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
         PendingAssignmentState.cancel(event.getEntity().getUUID());
+    }
+
+    @SubscribeEvent
+    static void onPlayerChangedDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
+        if (event.getEntity() instanceof ServerPlayer serverPlayer
+                && PendingAssignmentState.cancel(serverPlayer.getUUID()).isPresent()) {
+            serverPlayer.displayClientMessage(Component.literal("Assignment canceled because you changed dimensions."), true);
+        }
+    }
+
+    @SubscribeEvent
+    static void onEntityLeaveLevel(EntityLeaveLevelEvent event) {
+        if (!(event.getEntity() instanceof CompanionEntity companion)
+                || !(event.getLevel() instanceof ServerLevel serverLevel)) {
+            return;
+        }
+        PendingAssignmentLifecycle.cancelForCompanion(
+                serverLevel.getServer(),
+                companion.getUUID(),
+                Component.literal("Assignment canceled because the companion became unavailable.")
+        );
+    }
+
+    @SubscribeEvent
+    static void onServerTick(ServerTickEvent.Post event) {
+        int tick = event.getServer().getTickCount();
+        PendingAssignmentLifecycle.notifyPlayers(
+                event.getServer(),
+                PendingAssignmentState.cancelExpired(tick),
+                Component.literal("Assignment expired. Start it again from Home Base.")
+        );
+    }
+
+    @SubscribeEvent
+    static void onServerStopped(ServerStoppedEvent event) {
+        PendingAssignmentState.clear();
     }
 
     private static CompanionEntity resolveCompanion(ServerPlayer player, UUID companionId) {

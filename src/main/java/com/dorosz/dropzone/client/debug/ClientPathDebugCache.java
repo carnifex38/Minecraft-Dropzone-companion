@@ -4,6 +4,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 import com.dorosz.dropzone.network.CompanionPathDebugPayload;
+import com.dorosz.dropzone.network.CompanionPathDebugClearPayload;
 
 import net.minecraft.Util;
 import net.minecraft.world.level.pathfinder.Path;
@@ -19,6 +20,18 @@ public final class ClientPathDebugCache {
 
     public static void handle(CompanionPathDebugPayload payload) {
         PATHS.put(payload.entityId(), new Entry(payload.toPath(), payload.maxNodeDistance(), Util.getMillis()));
+    }
+
+    public static void clear(int entityId) {
+        if (entityId == CompanionPathDebugClearPayload.ALL_ENTITIES) {
+            PATHS.clear();
+        } else {
+            PATHS.remove(entityId);
+        }
+    }
+
+    public static void clearAll() {
+        PATHS.clear();
     }
 
     public static void forEachActive(java.util.function.BiConsumer<Path, Float> consumer) {

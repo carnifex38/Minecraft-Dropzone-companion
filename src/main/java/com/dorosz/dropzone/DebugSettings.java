@@ -1,18 +1,41 @@
 package com.dorosz.dropzone;
 
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+
 public final class DebugSettings {
     private DebugSettings() {}
 
-    private static volatile boolean pathDebug = false;
+    private static final Set<UUID> pathDebugViewers = ConcurrentHashMap.newKeySet();
     private static volatile boolean combatDebug = false;
 
-    public static boolean isPathDebugEnabled() {
-        return pathDebug;
+    public static boolean isPathDebugEnabled(UUID playerId) {
+        return pathDebugViewers.contains(playerId);
     }
 
-    public static boolean togglePathDebug() {
-        pathDebug = !pathDebug;
-        return pathDebug;
+    public static boolean togglePathDebug(UUID playerId) {
+        if (!pathDebugViewers.add(playerId)) {
+            pathDebugViewers.remove(playerId);
+            return false;
+        }
+        return true;
+    }
+
+    public static boolean hasPathDebugViewers() {
+        return !pathDebugViewers.isEmpty();
+    }
+
+    public static Set<UUID> pathDebugViewers() {
+        return Set.copyOf(pathDebugViewers);
+    }
+
+    public static void disablePathDebug(UUID playerId) {
+        pathDebugViewers.remove(playerId);
+    }
+
+    public static void clearPathDebugViewers() {
+        pathDebugViewers.clear();
     }
 
     public static boolean isCombatDebugEnabled() {

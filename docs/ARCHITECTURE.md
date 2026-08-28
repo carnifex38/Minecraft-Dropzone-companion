@@ -21,8 +21,8 @@ The implementation is feature-rich but concentrated: even after removing explana
 | Build | Gradle wrapper 9.2.1 with ModDevGradle 2.0.144 |
 | Mod ID / version | `dropzone` / `0.1.0` |
 | Base package | `com.dorosz.dropzone` |
-| CI | One GitHub Actions job: JDK 21, then `./gradlew build` |
-| Tests | None under `src/test` and no registered GameTests |
+| CI | One GitHub Actions job: JDK 21, `./gradlew build`, then headless NeoForge GameTests |
+| Tests | JUnit 5 for pure Java logic plus registered NeoForge GameTests for entity state, authority, assignment, home, menu, and debug-payload contracts |
 | Runtime assets | One English entity-name entry; UI text is otherwise constructed in Java |
 
 ## Delivery state
@@ -38,7 +38,7 @@ The repository history contains multiple milestone sequences, so an unqualified 
 | Home Base M6 chores | Not implemented: Crop Farming and Animal Gathering are stored toggles only |
 | Chat/conversation | Placeholder tab only |
 
-Other known product gaps are a missing survival acquisition/spawn flow, no standalone Guard mode, no behavior that uses the assigned base-storage container, same-dimension-only home return/recovery, no network distribution for custom skin files, hard-coded English UI/messages, and no automated gameplay tests.
+Other known product gaps are a missing survival acquisition/spawn flow, no standalone Guard mode, no behavior that uses the assigned base-storage container, same-dimension-only home return/recovery, no network distribution for custom skin files, hard-coded English UI/messages, and automated coverage that does not exercise rendering or full multiplayer gameplay.
 
 ## Runtime context
 
@@ -67,13 +67,13 @@ flowchart LR
     Entity <-->|save/load| NBT
     Entity -->|synced entity data/menu state| Screen
     Entity --> Renderer
-    Navigation -->|debug payload to tracking clients| Renderer
+    Navigation -->|bounded debug payload to authorized tracking players| Renderer
 ```
 
 ### Authority and side boundaries
 
 - The server is authoritative for settings, inventory, targets, movement, release/dismissal, home assignment, and death recovery.
-- `Dropzone.java` is common bootstrap code. It registers the entity, attributes, menu, and 16 server-bound payload types.
+- `Dropzone.java` is common bootstrap code. It registers the entity, attributes, menu, 16 server-bound payload types, and two client-bound debug payload types.
 - Each mutating payload handler resolves the entity in the sending player's level and requires `companion.isOwnedBy(serverPlayer)`.
 - `DropzoneClientSetup.java` is `Dist.CLIENT`-restricted and handles renderer, menu-screen, and client debug-sink registration events. `DropzoneClient.java` handles client interaction and world-render events.
 - `CompanionScreen` is a plain client screen. `CompanionInventoryScreen` is backed by the server-authoritative `CompanionMenu`.
@@ -95,6 +95,7 @@ Metadata is generated from `src/main/templates/META-INF/neoforge.mods.toml` by `
 ### Annotation-discovered events
 
 - `DropzoneCommands` registers `/dropzone debugpath` and `/dropzone debugcombat` on the server command dispatcher.
+- `DebugLifecycleListener` removes path-debug viewers on logout, permission loss, and server shutdown.
 - `BlockAssignmentListener` handles server-side sneak-right-clicks while a player has a pending home or chest assignment.
 - `CompanionDeathRecoveryListener` cancels ordinary death for a tamed companion, restores health and gear, and returns it to a same-dimension home when possible. Damage that bypasses invulnerability still kills it.
 - `DropzoneClientSetup` owns renderer/menu/debug-sink setup events; `DropzoneClient` owns client interaction and render-stage events.
@@ -112,7 +113,7 @@ Metadata is generated from `src/main/templates/META-INF/neoforge.mods.toml` by `
 | `ai/pathfinding/` | Custom graph neighbors, jump execution, failure memory | vanilla ground navigation/pathfinder |
 | `homebase/` | Two-step block assignment, home-position resolution, death recovery | NeoForge world events, entity home state |
 | `inventory/` | Menu type, equipment-container adapters, slot rules, shift-click routing | entity equipment and 36-slot storage |
-| `network/` | 17 payload records and codecs | common/client registration sites |
+| `network/` | 18 payload records and codecs | common/client registration sites |
 | `client/gui/` | Tabbed control screen and two-panel inventory screen | synced entity state and server payloads |
 | `client/render/`, `client/skin/` | Player-model renderer and local PNG skin library | entity appearance data |
 | `client/DropzoneClient*`, `client/debug/` | Client setup, interaction and render events, path and home-radius overlays | debug payload/cache and synced home data |
@@ -156,8 +157,8 @@ Server-only or transient state is kept out of synced data when the client does n
 - `homeDimension` is server-only but NBT-persisted.
 - `wanderAnchor` is server-only and re-captured when Wander is selected or restored.
 - dismissal requests, well-fed regeneration timers, healing phases, goal-local timers, and jump failure memory are session/transient state.
-- pending block assignments are held in a static per-player map, expire after two minutes, are removed on logout, and are not persisted.
-- debug toggles are static, server-process-wide, and reset on restart.
+- pending block assignments are held in a static per-player map keyed by player UUID, store the companion UUID and starting dimension, expire after two minutes, and are not persisted.
+- path-debug viewers are a transient per-player UUID set; combat debug is a transient server-process-wide flag. Both reset on restart.
 
 When adding persistent state, define a safe default, decide whether the client needs synchronization, save it, load it defensively for older/malformed saves, and preserve behavior for saves where the key is absent.
 
@@ -208,7 +209,7 @@ The pipeline is:
 
 Entity-target paths use the target's last grounded block while the target is airborne, reducing transient follow/chase paths into gaps. Movement restrictions use vanilla `Mob.restrictTo`: Home uses the home position/radius and Wander uses its captured anchor/radius. The restriction is a 3D sphere even though the debug overlay draws a horizontal circle.
 
-Path debugging is registered through the common payload boundary and sent server-side to tracking clients. A common no-op sink keeps dedicated-server class loading free of client classes; the client installs its cache handler during renderer registration. Debugging never mutates entity names. Jump nodes use the evaluator's coordinate cache, while `CompanionPathFinder` applies the jump-specific traversal cost separately from geometric range so ordinary walking into the same coordinate retains its normal cost.
+Path debugging is registered through the common payload boundary and produced only on the logical server. `/dropzone debugpath` maintains a per-player session toggle, requires permission level 2, and updates only enabled, still-authorized players who track the companion within its entity tracking range. Snapshots are limited to 128 nodes and one send per five ticks per companion. A separate clear payload handles disabling and completed paths. Client caches also clear on entity unload, login/logout, player recreation, and dimension change, with a five-second timeout as a final safety net. A common no-op sink keeps dedicated-server class loading free of client classes. Debugging never mutates entity names. Jump nodes use the evaluator's coordinate cache, while `CompanionPathFinder` applies the jump-specific traversal cost separately from geometric range so ordinary walking into the same coordinate retains its normal cost.
 
 ## Combat and survival
 
@@ -250,7 +251,7 @@ The plain screen updates its client replica optimistically before sending settin
 
 ### Payloads
 
-The `network` package has 17 records: 16 server-bound control/action payloads and one client-bound path-debug payload. Payloads use registrar protocol version `"1"`. Records only encode values; authority checks and effects live in `Dropzone` or the client bootstrap.
+The `network` package has 18 records: 16 server-bound control/action payloads plus client-bound path-debug snapshot and clear payloads. Payloads use registrar protocol version `"1"`. Records only encode values; authority checks and effects live in `Dropzone`, navigation, or the client bootstrap.
 
 The current pattern for a new owner-only setting is:
 
@@ -267,7 +268,7 @@ Numeric/string limits must be enforced again on the entity/server, even when the
 
 `CompanionRenderer` uses a vanilla `PlayerModel` and the default wide Steve texture unless `SkinLibrary` resolves a selected local preset. Armor layers are wrapped so each visual piece can be hidden without removing equipment or attributes. Item rendering is adjusted for sleep state.
 
-`SkinLibrary` lazily scans `<game directory>/dropzone/skins/classic` and `slim`, creates the directories if absent, sanitizes filenames into resource IDs, and registers dynamic textures. The model shape comes from the folder. Only the opaque skin ID is synced; PNG contents remain local, so multiplayer clients need matching files or see Steve. Refresh reloads active textures, releases deleted registrations, and resolves sanitized-ID collisions deterministically as detailed in `IMPLEMENTATION.md`.
+`SkinLibrary` scans `<game directory>/dropzone/skins/classic` and `slim` during client renderer setup, creates the directories if absent, sanitizes filenames into resource IDs, and registers dynamic textures before a world can render companions. The model shape comes from the folder. Only the opaque skin ID is synced; PNG contents remain local, so multiplayer clients need matching files or see Steve. Refresh reloads active textures, releases deleted registrations, and resolves sanitized-ID collisions deterministically as detailed in `IMPLEMENTATION.md`.
 
 ## Build and validation
 
@@ -279,13 +280,14 @@ Primary commands:
 
 ```text
 gradlew build
+gradlew test
 gradlew runClient
 gradlew runServer
-gradlew gameTestServer
+scripts/run-gametests.sh
 gradlew runData
 ```
 
-Only `build` is run in CI. `gameTestServer` is configured by the NeoForge template but currently has no GameTests and is expected to fail/exit without them. Behavior work therefore needs a focused `runClient` smoke test in addition to compilation.
+CI runs `build`, including JUnit discovery, and then the headless GameTest wrapper. Both layers reject zero discovered tests. Behavior work outside their assertions still needs a focused `runClient` smoke test, and side-boundary changes need a dedicated-server check.
 
 Useful manual checks include:
 
@@ -303,7 +305,7 @@ Useful manual checks include:
 ### Current risks
 
 - `CompanionEntity` is a large aggregate with many reasons to change. Extract only when a coherent behavior has a second consumer or a stable interface; partial duplication is worse than its current concentration.
-- There is no automated regression coverage for save compatibility, packet authorization, goal scheduling, menu indices, or gameplay behavior.
+- Automated coverage protects representative save compatibility, owner gating, pending assignments, safe-home resolution, menu indices, jump-failure expiry, and debug scope/payload bounds. Goal scheduling, rendering, full network transport, and multiplayer gameplay remain manual risks.
 - Much UI text is hard-coded rather than translated through language keys.
 - The assigned base-storage position is synced/persisted and shown in the UI, but no goal reads it yet.
 - Dismissal and death recovery deliberately skip cross-dimension teleportation.

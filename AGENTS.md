@@ -29,7 +29,7 @@ Before changing gameplay or Java code, read `docs/ARCHITECTURE.md`, the relevant
 - Use feature names or qualified milestone names such as “Home Base M4.” Bare M-numbers are ambiguous because the history contains multiple milestone series.
 - Do not write comments or Javadocs in hand-maintained source or configuration. Generated Gradle wrapper scripts and documentation are exempt. Use self-describing names and types, then update `docs/IMPLEMENTATION.md`, `docs/ARCHITECTURE.md`, or `docs/DEVELOPMENT.md` when non-obvious behavior, rationale, or validation requirements change.
 - Update `README.md`, architecture, implementation contracts, development guidance, and mod metadata whenever a change makes their current-state claims inaccurate.
-- At minimum, run `gradlew build`, `git diff --check`, and inspect final status. Never describe the build as gameplay coverage; this repository currently has no automated tests.
+- At minimum, run `gradlew build`, `git diff --check`, and inspect final status. Run the platform GameTest wrapper for gameplay, persistence, networking, menu, or lifecycle changes. Never describe either automated layer as coverage beyond its assertions.
 
 ## GitHub work tracking
 

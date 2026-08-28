@@ -1,0 +1,25 @@
+package com.dorosz.dropzone.homebase;
+
+import java.util.Set;
+import java.util.UUID;
+
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+
+public final class PendingAssignmentLifecycle {
+    private PendingAssignmentLifecycle() {}
+
+    public static void cancelForCompanion(MinecraftServer server, UUID companionId, Component message) {
+        notifyPlayers(server, PendingAssignmentState.cancelForCompanion(companionId), message);
+    }
+
+    public static void notifyPlayers(MinecraftServer server, Set<UUID> playerIds, Component message) {
+        for (UUID playerId : playerIds) {
+            ServerPlayer player = server.getPlayerList().getPlayer(playerId);
+            if (player != null) {
+                player.displayClientMessage(message, true);
+            }
+        }
+    }
+}

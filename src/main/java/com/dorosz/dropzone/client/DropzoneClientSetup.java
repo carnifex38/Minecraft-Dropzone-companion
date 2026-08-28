@@ -4,6 +4,7 @@ import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.client.debug.ClientPathDebugCache;
 import com.dorosz.dropzone.client.gui.CompanionInventoryScreen;
 import com.dorosz.dropzone.client.render.CompanionRenderer;
+import com.dorosz.dropzone.client.skin.SkinLibrary;
 import com.dorosz.dropzone.entity.ModEntityTypes;
 import com.dorosz.dropzone.inventory.ModMenuTypes;
 import com.dorosz.dropzone.network.CompanionPathDebugSink;
@@ -18,7 +19,8 @@ import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
 public class DropzoneClientSetup {
     @SubscribeEvent
     static void registerRenderers(EntityRenderersEvent.RegisterRenderers event) {
-        CompanionPathDebugSink.install(ClientPathDebugCache::handle);
+        CompanionPathDebugSink.install(ClientPathDebugCache::handle, ClientPathDebugCache::clear);
+        SkinLibrary.scan();
         event.registerEntityRenderer(ModEntityTypes.COMPANION.get(), CompanionRenderer::new);
     }
 

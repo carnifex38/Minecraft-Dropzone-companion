@@ -39,7 +39,11 @@ public final class CompanionDeathRecoveryListener {
             return;
         }
         if (event.getSource().is(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
-
+            PendingAssignmentLifecycle.cancelForCompanion(
+                    serverLevel.getServer(),
+                    companion.getUUID(),
+                    Component.literal("Assignment canceled because the companion died.")
+            );
             return;
         }
 

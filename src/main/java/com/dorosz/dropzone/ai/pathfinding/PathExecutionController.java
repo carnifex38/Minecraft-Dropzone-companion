@@ -58,7 +58,7 @@ public class PathExecutionController {
                 Vec3 targetCenter = Vec3.atBottomCenterOf(this.jumpTo);
                 double landedDistance = Math.sqrt(this.mob.position().distanceToSqr(targetCenter));
                 boolean landedOk = landedDistance * landedDistance <= LANDING_SUCCESS_RADIUS_SQR;
-                if (DebugSettings.isPathDebugEnabled()) {
+                if (DebugSettings.hasPathDebugViewers()) {
                     Dropzone.LOGGER.info(
                             "[dropzone] jump landed {}: from={} to={} actualPos={} distanceFromTarget={}",
                             landedOk ? "OK" : "FAILED",
@@ -83,7 +83,7 @@ public class PathExecutionController {
                 this.jumpTriggered = false;
                 this.jumpAirborneTicks = 0;
                 this.mob.setSprinting(false);
-                if (DebugSettings.isPathDebugEnabled()) {
+                if (DebugSettings.hasPathDebugViewers()) {
                     Dropzone.LOGGER.info(
                             "[dropzone] jump ABORTED (airborne too long, likely missed): from={} to={} "
                                     + "mobPos={}",
@@ -135,7 +135,7 @@ public class PathExecutionController {
 
         if (this.mob.position().distanceToSqr(landingCenter) < distFromTakeoffSqr) {
 
-            if (DebugSettings.isPathDebugEnabled()) {
+            if (DebugSettings.hasPathDebugViewers()) {
                 Dropzone.LOGGER.info(
                         "[dropzone] jump SKIPPED (already past this edge): from={} to={} mobPos={}",
                         candidateFrom, candidateTo, this.mob.position()
@@ -175,7 +175,7 @@ public class PathExecutionController {
 
         boolean boosted = currentSpeedTowardTarget < requiredSpeed;
         boolean capped = currentSpeedTowardTarget > maxSpeed;
-        if (DebugSettings.isPathDebugEnabled()) {
+        if (DebugSettings.hasPathDebugViewers()) {
             Dropzone.LOGGER.info(
                     "[dropzone] jump triggered: from={} to={} horizontalDistance={} dropHeight={} "
                             + "assumedAirborneTicks={} requiredSpeed={} maxSpeed={} currentSpeedTowardTarget={} "

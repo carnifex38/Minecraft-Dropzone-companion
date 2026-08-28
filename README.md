@@ -14,7 +14,7 @@ The implemented feature set is broad, but the repository is not release-ready:
 - Chat is a placeholder, Crop Farming and Animal Gathering are stored toggles without behavior, and assigned base storage has no consumer;
 - dismissal and death recovery only use homes in the companion's current dimension;
 - custom PNG skins are local to each client and most UI text is hard-coded English;
-- there are no automated tests or GameTests, so gameplay behavior still requires the manual matrices in the development guide.
+- automated JUnit and NeoForge GameTests cover core state contracts, but rendering, full multiplayer behavior, and broad gameplay still require the manual matrices in the development guide.
 
 See [Architecture](docs/ARCHITECTURE.md) for the system map, [Implementation contracts](docs/IMPLEMENTATION.md) for exact behavior and known failure modes, and [Development](docs/DEVELOPMENT.md) for validation expectations.
 
@@ -42,12 +42,14 @@ From the repository root:
 ```powershell
 # Windows PowerShell
 .\gradlew.bat build
+.\scripts\run-gametests.bat
 .\gradlew.bat runClient
 ```
 
 ```bash
 # macOS/Linux
 ./gradlew build
+./scripts/run-gametests.sh
 ./gradlew runClient
 ```
 
@@ -81,7 +83,7 @@ Home and storage assignment are two-step actions: click the button in the Home B
 
 ## Local skins
 
-Opening the Customize tab creates these folders inside the development game directory:
+Client renderer setup creates these folders inside the development game directory:
 
 ```text
 run/dropzone/skins/classic/
@@ -99,7 +101,7 @@ These commands require command permission level 2 and reset when the server rest
 /dropzone debugcombat
 ```
 
-`debugpath` renders the active path and jump execution state for tracking clients. `debugcombat` enables detailed server-log output for target and combat decisions. The Home Base tab also has a client-local Show Home Radius toggle.
+`debugpath` renders the active path and jump execution state only for the permission-level-2 player who enabled it. `debugcombat` enables detailed server-log output for target and combat decisions. The Home Base tab also has a client-local Show Home Radius toggle.
 
 ## License
 
