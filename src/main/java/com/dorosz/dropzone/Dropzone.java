@@ -1,11 +1,15 @@
 package com.dorosz.dropzone;
 
+import java.util.LinkedHashSet;
+import java.util.Set;
+
 import org.slf4j.Logger;
 
 import com.mojang.logging.LogUtils;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.ModEntityAttributes;
 import com.dorosz.dropzone.entity.ModEntityTypes;
+import com.dorosz.dropzone.entity.WorkJobSettings;
 import com.dorosz.dropzone.homebase.PendingAssignmentState;
 import com.dorosz.dropzone.inventory.ModMenuTypes;
 import com.dorosz.dropzone.network.CompanionPathDebugPayload;
@@ -25,10 +29,18 @@ import com.dorosz.dropzone.network.SetLanternEnabledPayload;
 import com.dorosz.dropzone.network.SetTetherDistancePayload;
 import com.dorosz.dropzone.network.SetWanderRadiusPayload;
 import com.dorosz.dropzone.network.SetHomeRadiusPayload;
+import com.dorosz.dropzone.network.SetAllWorkJobsEnabledPayload;
+import com.dorosz.dropzone.network.SetWorkJobEnabledPayload;
+import com.dorosz.dropzone.network.SetWorkJobFieldPayload;
+import com.dorosz.dropzone.network.SetWorkJobItemPayload;
+import com.dorosz.dropzone.network.SetWorkJobOrderPayload;
+import com.dorosz.dropzone.network.SetWorkJobSliderPayload;
+import com.dorosz.dropzone.network.SetWorkJobTaskTogglePayload;
 import com.dorosz.dropzone.network.StartChestAssignmentPayload;
 import com.dorosz.dropzone.network.StartHomeAssignmentPayload;
 
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
@@ -271,6 +283,116 @@ public class Dropzone {
                             && companion.isOwnedBy(serverPlayer)) {
 
                         companion.setWanderRadius(payload.radius());
+                    }
+                }
+        );
+
+        event.registrar("1").playToServer(
+                SetWorkJobEnabledPayload.TYPE,
+                SetWorkJobEnabledPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
+                            && companion.isOwnedBy(serverPlayer)) {
+                        companion.setJobEnabled(payload.job(), payload.enabled());
+                    }
+                }
+        );
+        event.registrar("1").playToServer(
+                SetAllWorkJobsEnabledPayload.TYPE,
+                SetAllWorkJobsEnabledPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
+                            && companion.isOwnedBy(serverPlayer)) {
+                        companion.setAllJobsEnabled(payload.enabled());
+                    }
+                }
+        );
+        event.registrar("1").playToServer(
+                SetWorkJobOrderPayload.TYPE,
+                SetWorkJobOrderPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
+                            && companion.isOwnedBy(serverPlayer)) {
+                        companion.setWorkJobOrder(payload.order());
+                    }
+                }
+        );
+        event.registrar("1").playToServer(
+                SetWorkJobFieldPayload.TYPE,
+                SetWorkJobFieldPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
+                            && companion.isOwnedBy(serverPlayer)) {
+                        WorkJobSettings current = companion.getWorkJobSettings(payload.job());
+                        companion.setWorkJobSettings(
+                                payload.job(),
+                                new WorkJobSettings(payload.fieldIndex(), current.sliderIndices(), current.taskToggles())
+                        );
+                    }
+                }
+        );
+        event.registrar("1").playToServer(
+                SetWorkJobSliderPayload.TYPE,
+                SetWorkJobSliderPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
+                            && companion.isOwnedBy(serverPlayer)) {
+                        WorkJobSettings current = companion.getWorkJobSettings(payload.job());
+                        if (payload.sliderIndex() >= 0 && payload.sliderIndex() < current.sliderIndices().length) {
+                            int[] sliderIndices = current.sliderIndices().clone();
+                            sliderIndices[payload.sliderIndex()] = payload.stepIndex();
+                            companion.setWorkJobSettings(
+                                    payload.job(),
+                                    new WorkJobSettings(current.fieldIndex(), sliderIndices, current.taskToggles())
+                            );
+                        }
+                    }
+                }
+        );
+        event.registrar("1").playToServer(
+                SetWorkJobTaskTogglePayload.TYPE,
+                SetWorkJobTaskTogglePayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
+                            && companion.isOwnedBy(serverPlayer)) {
+                        WorkJobSettings current = companion.getWorkJobSettings(payload.job());
+                        if (payload.toggleIndex() >= 0 && payload.toggleIndex() < current.taskToggles().length) {
+                            boolean[] taskToggles = current.taskToggles().clone();
+                            taskToggles[payload.toggleIndex()] = payload.on();
+                            companion.setWorkJobSettings(
+                                    payload.job(),
+                                    new WorkJobSettings(current.fieldIndex(), current.sliderIndices(), taskToggles)
+                            );
+                        }
+                    }
+                }
+        );
+        event.registrar("1").playToServer(
+                SetWorkJobItemPayload.TYPE,
+                SetWorkJobItemPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
+                            && companion.isOwnedBy(serverPlayer)) {
+                        Set<ResourceLocation> items = new LinkedHashSet<>(
+                                payload.blacklist() ? companion.getWorkJobBlacklist(payload.job()) : companion.getWorkJobWhitelist(payload.job())
+                        );
+                        if (payload.added()) {
+                            items.add(payload.item());
+                        } else {
+                            items.remove(payload.item());
+                        }
+                        if (payload.blacklist()) {
+                            companion.setWorkJobBlacklist(payload.job(), items);
+                        } else {
+                            companion.setWorkJobWhitelist(payload.job(), items);
+                        }
                     }
                 }
         );

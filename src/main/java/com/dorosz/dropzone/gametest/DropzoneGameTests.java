@@ -1,14 +1,18 @@
 package com.dorosz.dropzone.gametest;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.CompanionMode;
 import com.dorosz.dropzone.entity.ModEntityTypes;
+import com.dorosz.dropzone.entity.WorkJob;
+import com.dorosz.dropzone.entity.WorkJobSettings;
 import com.dorosz.dropzone.homebase.HomePositioning;
 import com.dorosz.dropzone.homebase.PendingAssignmentState;
 import com.dorosz.dropzone.inventory.CompanionMenu;
@@ -19,6 +23,7 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Inventory;
@@ -63,6 +68,43 @@ public final class DropzoneGameTests {
         loadedOlderSave.load(olderSave);
         helper.assertValueEqual(loadedOlderSave.getSkinId(), "", "missing skin default");
         helper.assertValueEqual(loadedOlderSave.getMode(), CompanionMode.WANDER, "missing mode default");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void workJobSettingsRoundTrip(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        List<WorkJob> order = List.of(
+                WorkJob.FARMING, WorkJob.MINING, WorkJob.CRAFTING, WorkJob.FISHING,
+                WorkJob.HUSBANDRY, WorkJob.WOOD_CUTTING, WorkJob.COOKING
+        );
+        companion.setWorkJobOrder(order);
+        companion.setJobEnabled(WorkJob.MINING, true);
+        companion.setJobEnabled(WorkJob.FARMING, false);
+        WorkJobSettings miningSettings = new WorkJobSettings(2, new int[] {1, 3}, new boolean[0]);
+        companion.setWorkJobSettings(WorkJob.MINING, miningSettings);
+        Set<ResourceLocation> whitelist = Set.of(
+                ResourceLocation.withDefaultNamespace("iron_ore"), ResourceLocation.withDefaultNamespace("diamond_ore")
+        );
+        companion.setWorkJobWhitelist(WorkJob.MINING, whitelist);
+        Set<ResourceLocation> blacklist = Set.of(ResourceLocation.withDefaultNamespace("stone"));
+        companion.setWorkJobBlacklist(WorkJob.MINING, blacklist);
+
+        CompanionEntity loaded = loadCopy(helper, companion);
+
+        helper.assertValueEqual(loaded.getWorkJobOrder(), order, "work job order");
+        helper.assertTrue(loaded.isJobEnabled(WorkJob.MINING), "mining enabled did not round-trip");
+        helper.assertFalse(loaded.isJobEnabled(WorkJob.FARMING), "farming disabled did not round-trip");
+        WorkJobSettings loadedMiningSettings = loaded.getWorkJobSettings(WorkJob.MINING);
+        helper.assertValueEqual(loadedMiningSettings.fieldIndex(), miningSettings.fieldIndex(), "mining field index");
+        helper.assertTrue(
+                Arrays.equals(loadedMiningSettings.sliderIndices(), miningSettings.sliderIndices()), "mining slider indices"
+        );
+        helper.assertTrue(
+                Arrays.equals(loadedMiningSettings.taskToggles(), miningSettings.taskToggles()), "mining task toggles"
+        );
+        helper.assertValueEqual(loaded.getWorkJobWhitelist(WorkJob.MINING), whitelist, "mining whitelist");
+        helper.assertValueEqual(loaded.getWorkJobBlacklist(WorkJob.MINING), blacklist, "mining blacklist");
         helper.succeed();
     }
 
