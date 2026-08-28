@@ -8,13 +8,6 @@ import net.minecraft.world.entity.MobCategory;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
-/**
- * Entity type registration for the mod.
- *
- * Note: there is no DeferredRegister.createEntities() shorthand at this Minecraft version
- * (unlike .createBlocks()/.createItems()), so we use the generic DeferredRegister.create(...)
- * form against the vanilla EntityType registry key.
- */
 public class ModEntityTypes {
     public static final DeferredRegister<EntityType<?>> ENTITY_TYPES =
             DeferredRegister.create(Registries.ENTITY_TYPE, Dropzone.MODID);

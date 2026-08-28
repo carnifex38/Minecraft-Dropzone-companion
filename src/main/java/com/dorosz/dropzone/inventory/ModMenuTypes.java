@@ -9,23 +9,6 @@ import net.neoforged.neoforge.common.extensions.IMenuTypeExtension;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
-/**
- * MenuType registration for CompanionMenu - the first real vanilla container-menu type this
- * project registers (everything before this, mode/stance, used a client-only Screen with no
- * server-authoritative menu at all).
- *
- * Uses NeoForge's IMenuTypeExtension.create(IContainerFactory) rather than a plain
- * MenuType.create(...) reference - verified by reading MenuType.java directly that its real
- * constructor is private and its own MenuSupplier factory shape only carries (windowId,
- * Inventory), with no room for extra data. IMenuTypeExtension is NeoForge's supported way to
- * register a menu that needs something more - here, the companion's entity id, read back out
- * of the extra data buffer the server writes when opening the menu (see
- * OpenCompanionInventoryPayload's handler in Dropzone.registerPayloads()).
- *
- * Same DeferredRegister shape as ModEntityTypes - no DeferredRegister.createMenuTypes()
- * shorthand exists at this Minecraft version either, so this uses the same generic
- * DeferredRegister.create(...) form against the vanilla MENU registry key.
- */
 public class ModMenuTypes {
     public static final DeferredRegister<MenuType<?>> MENU_TYPES =
             DeferredRegister.create(Registries.MENU, Dropzone.MODID);

@@ -9,10 +9,6 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 
-/**
- * Not Dist-restricted (unlike DropzoneClient) - commands must register on a dedicated server
- * too, not just the client's integrated server.
- */
 @EventBusSubscriber(modid = Dropzone.MODID)
 public class DropzoneCommands {
 

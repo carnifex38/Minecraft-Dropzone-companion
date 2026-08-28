@@ -6,6 +6,19 @@ The repository has moved well beyond the original M0-M4 outline that used to be 
 
 This is still a development project rather than a finished player release. See [Current state](#current-state) for the important gaps.
 
+## Current state
+
+The implemented feature set is broad, but the repository is not release-ready:
+
+- companions currently enter survival worlds only through commands; there is no natural spawn or acquisition item;
+- Chat is a placeholder, Crop Farming and Animal Gathering are stored toggles without behavior, and assigned base storage has no consumer;
+- dismissal and death recovery only use homes in the companion's current dimension;
+- custom PNG skins are local to each client and most UI text is hard-coded English;
+- there are no automated tests or GameTests;
+- the current implementation has known correctness and performance defects in jump-node deduplication, healing/inventory coordination, home-position validation, maximum-radius bed scanning, Passive transitions, offline ally detection, assignment state, immediate UI refresh, modded-bed handling, and path-debug naming.
+
+See [Architecture](docs/ARCHITECTURE.md) for the system map, [Implementation contracts](docs/IMPLEMENTATION.md) for exact behavior and known failure modes, and [Development](docs/DEVELOPMENT.md) for validation expectations.
+
 ## Requirements
 
 - A full JDK 21 installation. A JRE is not sufficient; `javac -version` should report 21.
@@ -85,7 +98,7 @@ These commands require command permission level 2 and reset when the server rest
 /dropzone debugcombat
 ```
 
-`debugpath` renders the active path and jump execution state in the supported single-player development setup. `debugcombat` enables detailed server-log output for target and combat decisions. The Home Base tab also has a client-local Show Home Radius toggle.
+`debugpath` renders the active path and jump execution state in the supported single-player development setup. It currently uses the companion's custom-name field for status and does not restore an existing name, so use an unnamed disposable companion until that defect is fixed. `debugcombat` enables detailed server-log output for target and combat decisions. The Home Base tab also has a client-local Show Home Radius toggle.
 
 ## License
 

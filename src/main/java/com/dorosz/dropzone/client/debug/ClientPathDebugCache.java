@@ -8,12 +8,6 @@ import com.dorosz.dropzone.network.CompanionPathDebugPayload;
 import net.minecraft.Util;
 import net.minecraft.world.level.pathfinder.Path;
 
-/**
- * Client-side store of the most recent path each companion (by entity id) reported, for
- * PathDebugRenderer to draw. Entries expire the same way vanilla's own (unused) internal
- * PathfindingRenderer does - a short timeout so a companion that stops pathing doesn't leave a
- * stale line on screen forever.
- */
 public final class ClientPathDebugCache {
     private ClientPathDebugCache() {}
 

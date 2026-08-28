@@ -7,14 +7,6 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 
-/**
- * Sent client -> server when the player clicks the Inventory tab in CompanionScreen. Unlike
- * SetCompanionModePayload/SetCombatStancePayload (which mutate synced entity data directly),
- * this one asks the server to open a real vanilla container menu - opening a menu is
- * inherently server-authoritative (ServerPlayer.openMenu sends the ClientboundOpenScreenPacket
- * itself), so there's no client-side equivalent of "just push a Screen" the way the mode/
- * stance dialogue works. Mirrors the other two payloads' exact record/StreamCodec/Type shape.
- */
 public record OpenCompanionInventoryPayload(int entityId) implements CustomPacketPayload {
     public static final StreamCodec<FriendlyByteBuf, OpenCompanionInventoryPayload> STREAM_CODEC =
             CustomPacketPayload.codec(OpenCompanionInventoryPayload::write, OpenCompanionInventoryPayload::new);

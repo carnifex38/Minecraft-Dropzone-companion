@@ -5,18 +5,6 @@ import java.util.Map;
 
 import net.minecraft.core.BlockPos;
 
-/**
- * Remembers gap-jump edges (by takeoff+landing block position) that recently failed to land
- * near their intended target, so CompanionNodeEvaluator can avoid proposing the exact same
- * jump again immediately.
- *
- * Routing cost (JUMP_EXTRA_MALUS in CompanionNodeEvaluator) can only ever be a prediction of
- * whether a jump is a good idea - only actually attempting it tells us for sure whether it's
- * reliably landable from wherever the mob approaches it from. Without this, a jump that looks
- * fine on paper but isn't reliable in practice (marginal run-up room, an awkwardly-placed
- * ledge) gets recomputed and retried forever, since nothing else about the world changes
- * between attempts.
- */
 public class JumpFailureTracker {
     private static final long EXPIRY_MS = 15_000L;
 

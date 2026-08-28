@@ -8,14 +8,6 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 
-/**
- * Sent client -&gt; server when the player clicks "Rename" in the Customize tab
- * (CompanionScreen.renameCompanion()). The server-side handler trims and re-clamps to
- * MAX_NAME_LENGTH again itself - the same "don't trust the client's own already-clamped value"
- * discipline SetHomeRadiusPayload's own handler already documents - and clears the name entirely
- * if the trimmed value is empty. Mirrors ReleaseCompanionPayload's exact record/StreamCodec/Type
- * shape, plus a bounded string the same way SetCompanionSkinPayload bounds its own.
- */
 public record SetCompanionNamePayload(int entityId, String name) implements CustomPacketPayload {
     public static final StreamCodec<FriendlyByteBuf, SetCompanionNamePayload> STREAM_CODEC =
             CustomPacketPayload.codec(SetCompanionNamePayload::write, SetCompanionNamePayload::new);

@@ -23,44 +23,11 @@ import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.fml.loading.FMLPaths;
 
-/**
- * Companion Customization - client-only, static holder (same "plain static holder" shape as
- * DebugSettings) for the skin preset gallery. Scans {@code &lt;gamedir&gt;/dropzone/skins/classic/}
- * and {@code .../slim/} for PNG files - Peter's own pick (via AskUserQuestion) of "two subfolders"
- * over a filename-prefix convention. Model variant is derived ENTIRELY from which subfolder a
- * file was found in - never a separate flag to keep in sync.
- *
- * Verified against real decompiled source before design: FMLPaths.GAMEDIR (real NeoForge
- * game-directory API, confirmed on this project's compile classpath via javap - no build.gradle
- * change needed), NativeImage.read(InputStream) / new DynamicTexture(NativeImage) /
- * TextureManager.register(ResourceLocation, AbstractTexture) (real vanilla runtime-texture-load
- * APIs), and ResourceLocation.validPathChar's real [a-z0-9/._-] restriction (raw filenames -
- * spaces, uppercase - are sanitized before being used in a skin id/ResourceLocation, never
- * trusted as-is).
- *
- * Scan timing is lazy: (re)run on every Customize-tab (re)open and on an explicit "Refresh"
- * click (see CompanionScreen.buildCustomizeTab()), not a client-startup hook - avoids
- * unconditional cost for a feature that might never be opened, and means a newly-dropped file
- * shows up without a full game restart, the least-new-machinery way to satisfy Peter's own "just
- * drop a file in" framing (no file-watcher, no background polling needed).
- *
- * A skin id, once its texture has been uploaded to the GPU once, is never re-uploaded by a later
- * scan() even if the id is still present (cheap re-scans) - and simply drops out of entries() if
- * its file goes missing on a later scan (mid-session deletion), which is exactly what
- * SkinLibrary.textureFor()/isSlim() need to fall back correctly without any explicit cleanup:
- * the already-registered GPU texture becomes unreferenced but harmless (a few KB, same lifetime
- * as any other cached texture, freed on game exit) rather than something this class needs to
- * track and dispose of mid-session.
- */
 public final class SkinLibrary {
     private SkinLibrary() {}
 
     public record SkinEntry(String id, boolean slim, String displayName, ResourceLocation texture) {}
 
-    /** The same real texture CompanionRenderer already hardcoded before this feature existed -
-     *  the deliberate, single fallback for "no skin chosen," "chosen but this client doesn't have
-     *  the file" (the real, named multiplayer limitation - see the plan's own doc comment), and
-     *  "chosen but the file was since deleted." Never a missing-texture glitch, never a crash. */
     public static final ResourceLocation DEFAULT_TEXTURE =
             ResourceLocation.withDefaultNamespace("textures/entity/player/wide/steve.png");
 
@@ -68,13 +35,9 @@ public final class SkinLibrary {
     private static final String SLIM_DIR = "slim";
 
     private static final Map<String, SkinEntry> ENTRIES = new LinkedHashMap<>();
-    /** Ids whose texture has already been uploaded to the GPU in this JVM session - see this
-     *  class's own doc comment for why a re-scan never re-uploads an already-known id. */
+
     private static final Set<String> REGISTERED_TEXTURE_IDS = ConcurrentHashMap.newKeySet();
 
-    /** (Re)scans both subfolders, auto-creating either one that's missing. Safe to call
-     *  repeatedly (tab open, Refresh click) - see this class's own doc comment for the
-     *  re-upload-avoidance/stale-entry-drop behavior. */
     public static void scan() {
         Path skinsRoot = FMLPaths.GAMEDIR.get().resolve("dropzone").resolve("skins");
         Map<String, SkinEntry> found = new TreeMap<>();
@@ -93,10 +56,6 @@ public final class SkinLibrary {
             return;
         }
 
-        // Filtered in code rather than via a DirectoryStream glob - a glob's case-sensitivity
-        // depends on the underlying filesystem (matches "MyFile.PNG" on Windows for free, but
-        // would need every case permutation spelled out to behave the same on Linux/macOS), so a
-        // plain case-insensitive endsWith() check here is the actually-portable choice.
         try (DirectoryStream<Path> stream = Files.newDirectoryStream(dir, Files::isRegularFile)) {
             for (Path file : stream) {
                 String fileName = file.getFileName().toString();
@@ -114,7 +73,7 @@ public final class SkinLibrary {
 
                 if (!REGISTERED_TEXTURE_IDS.contains(id)) {
                     if (!loadAndRegister(file, texture)) {
-                        continue; // unreadable PNG - skip this one file, not the whole scan
+                        continue;
                     }
                     REGISTERED_TEXTURE_IDS.add(id);
                 }
@@ -141,8 +100,6 @@ public final class SkinLibrary {
         return dot > 0 ? fileName.substring(0, dot) : fileName;
     }
 
-    /** Lower-cases and replaces any character ResourceLocation.validPathChar() would reject with
-     *  '_' - raw filenames (spaces, uppercase, etc.) are never trusted as-is. */
     private static String sanitize(String raw) {
         StringBuilder sb = new StringBuilder(raw.length());
         for (char c : raw.toLowerCase(Locale.ROOT).toCharArray()) {
@@ -159,8 +116,6 @@ public final class SkinLibrary {
         return Optional.ofNullable(ENTRIES.get(id));
     }
 
-    /** false (classic) if the id is empty (no skin ever chosen) or doesn't resolve on THIS
-     *  client - see this class's own doc comment for the deliberate multiplayer fallback. */
     public static boolean isSlim(CompanionEntity entity) {
         return get(entity.getSkinId()).map(SkinEntry::slim).orElse(false);
     }

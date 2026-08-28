@@ -18,10 +18,6 @@ import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 
-// This class will not load on dedicated servers. Accessing client side code from here is safe.
-// Payload registration lives here (rather than in common Dropzone.java) specifically so a
-// dedicated server never even attempts to load code that touches client-only classes - see the
-// limitation noted in CompanionPathNavigation.
 @EventBusSubscriber(modid = Dropzone.MODID, value = Dist.CLIENT)
 public class DropzoneClient {
 
@@ -30,10 +26,6 @@ public class DropzoneClient {
         event.registerEntityRenderer(ModEntityTypes.COMPANION.get(), CompanionRenderer::new);
     }
 
-    // Mod-bus event NeoForge fires specifically for this (net.neoforged.neoforge.client.event.
-    // RegisterMenuScreensEvent, verified real signature from the neoforge-21.1.248 sources jar,
-    // not decompiled/obfuscated guesswork) - vanilla's own MenuScreens.register is visibility-
-    // inconsistent across mappings, this is NeoForge's supported entry point for mod code.
     @SubscribeEvent
     static void registerMenuScreens(RegisterMenuScreensEvent event) {
         event.register(ModMenuTypes.COMPANION_MENU.get(), CompanionInventoryScreen::new);

@@ -19,33 +19,12 @@ import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 
-/**
- * Companion Customization - the left-panel skin gallery (Peter's own reference image: a
- * NameMC-style scrollable grid of live 3D character-preview thumbnails). A real, self-contained
- * AbstractWidget - matches CompanionScreen's own HomeRadiusSlider as the one other
- * self-contained interactive widget already in this codebase, rather than manual mouseClicked/
- * mouseScrolled overrides bolted onto the screen itself - Screen's own inherited event-routing
- * (addRenderableWidget) handles clicks/scroll for free this way.
- *
- * Owns ONE throwaway CompanionEntity, constructed against the real client Level - confirmed cheap
- * and inert (verified against decompiled Mob's own constructor: registerGoals() is skipped
- * entirely whenever the given Level.isClientSide() is true, so no AI ever spins up) - whose skin
- * id gets reassigned immediately before each visible cell's own render call, so many different
- * candidate skins can be shown at once without ever touching the REAL companion's own synced
- * state before the player actually picks one.
- *
- * Deliberately reads the companion's CURRENT skin id fresh every render call (via a Supplier)
- * rather than needing an explicit external refresh after a pick - the highlight just reflects
- * whatever the server has synced back, live, every frame, the same way the big preview panel in
- * CompanionScreen itself does.
- */
 public class SkinPickerGrid extends AbstractWidget {
     private static final int CELL_WIDTH = 50;
     private static final int CELL_HEIGHT = 62;
     private static final int PREVIEW_SIZE = 44;
     private static final int CELL_PADDING = 3;
-    /** Degrees the shared preview rotation advances per render call - slow enough to read as
-     *  "live," not distracting. */
+
     private static final float ROTATION_STEP = 0.6F;
 
     private final Supplier<String> currentSkinIdSupplier;
@@ -61,9 +40,7 @@ public class SkinPickerGrid extends AbstractWidget {
         super(x, y, width, height, Component.literal("Skins"));
         this.currentSkinIdSupplier = currentSkinIdSupplier;
         this.onPick = onPick;
-        // A real client Level is always present while this screen is open (in-game only) - see
-        // this class's own doc comment for why constructing a CompanionEntity against it is safe
-        // and cheap.
+
         this.previewEntity = new CompanionEntity(ModEntityTypes.COMPANION.get(), Minecraft.getInstance().level);
     }
 
@@ -121,7 +98,7 @@ public class SkinPickerGrid extends AbstractWidget {
             int cellX = this.getX() + col * CELL_WIDTH;
             int cellY = this.getY() + row * CELL_HEIGHT - (int) this.scrollOffset;
             if (cellY + CELL_HEIGHT < this.getY() || cellY > this.getY() + this.height) {
-                continue; // vertical culling - off-screen row
+                continue;
             }
 
             SkinLibrary.SkinEntry entry = this.visibleEntries.get(i);
@@ -165,8 +142,7 @@ public class SkinPickerGrid extends AbstractWidget {
                 return true;
             }
         }
-        // The click still landed inside the panel background (a gap between cells, or below the
-        // last row) - consume it anyway so it doesn't fall through to whatever's behind this tab.
+
         return true;
     }
 

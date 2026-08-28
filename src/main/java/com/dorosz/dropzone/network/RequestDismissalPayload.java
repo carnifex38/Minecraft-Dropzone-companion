@@ -7,12 +7,6 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 
-/**
- * Sent client -> server when the player clicks "Return to Home" in the Home Base tab
- * (CompanionScreen) - M2, Smart Dismissal. The server-side handler calls
- * companion.requestDismissal(), which CompanionDismissalGoal.canUse() picks up on its own next
- * evaluation. Mirrors StartHomeAssignmentPayload's exact record/StreamCodec/Type shape.
- */
 public record RequestDismissalPayload(int entityId) implements CustomPacketPayload {
     public static final StreamCodec<FriendlyByteBuf, RequestDismissalPayload> STREAM_CODEC =
             CustomPacketPayload.codec(RequestDismissalPayload::write, RequestDismissalPayload::new);

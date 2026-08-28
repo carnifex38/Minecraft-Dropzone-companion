@@ -10,11 +10,12 @@ Dropzone Companion is a Java 21 NeoForge mod targeting Minecraft 1.21.1 and NeoF
 | --- | --- |
 | Product status, setup, or first in-game test | `README.md` |
 | Runtime architecture, state, AI priorities, networking, or package ownership | `docs/ARCHITECTURE.md` |
+| Detailed gameplay contracts, tuning rationale, external API assumptions, or known defects | `docs/IMPLEMENTATION.md` |
 | JDK/Gradle setup, validation, manual test matrices, or Git hygiene | `docs/DEVELOPMENT.md` |
 | Pinned versions and CI behavior | `gradle.properties`, `build.gradle`, `.github/workflows/build.yml` |
 | Why existing code behaves a certain way | Owning source, recent `git log`, then `git blame` |
 
-Before changing gameplay or Java code, read `docs/ARCHITECTURE.md` and the owning source completely enough to understand its invariants. Before running or claiming validation, read `docs/DEVELOPMENT.md`.
+Before changing gameplay or Java code, read `docs/ARCHITECTURE.md`, the relevant section of `docs/IMPLEMENTATION.md`, and the owning source completely enough to understand its invariants. Before running or claiming validation, read `docs/DEVELOPMENT.md`.
 
 ## Always-on rules
 
@@ -26,7 +27,8 @@ Before changing gameplay or Java code, read `docs/ARCHITECTURE.md` and the ownin
 - Treat synced-data/NBT pairing, backward-compatible defaults, AI goal priorities/flags, and inventory slot/index ranges as load-bearing. Read their architecture sections before editing them.
 - Make the smallest coherent change and reuse existing vanilla/NeoForge primitives and project patterns.
 - Use feature names or qualified milestone names such as “Home Base M4.” Bare M-numbers are ambiguous because the history contains multiple milestone series.
-- Update `README.md`, architecture, development guidance, mod metadata, and source comments whenever a change makes their current-state claims inaccurate.
+- Keep hand-maintained source and configuration comment-free. Generated Gradle wrapper scripts and documentation are exempt. Use names and types for local intent; put non-obvious contracts and rationale in `docs/IMPLEMENTATION.md`.
+- Update `README.md`, architecture, implementation contracts, development guidance, and mod metadata whenever a change makes their current-state claims inaccurate.
 - At minimum, run `gradlew build`, `git diff --check`, and inspect final status. Never describe the build as gameplay coverage; this repository currently has no automated tests.
 
 ## GitHub work tracking

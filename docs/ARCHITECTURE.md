@@ -1,6 +1,6 @@
 # Dropzone Companion architecture
 
-This document describes the repository as it exists at commit `8cf1ece` (August 25, 2026), before the documentation refresh that added this file. It is a current-state map, not an aspirational design.
+This document is a current-state system map, not an aspirational design. Detailed behavior, tuning rationale, external API assumptions, and known defects live in `IMPLEMENTATION.md`.
 
 ## Executive summary
 
@@ -8,7 +8,7 @@ Dropzone Companion is a single-module Java 21 NeoForge mod for Minecraft 1.21.1.
 
 There is no database, service process, mixin, capability/attachment system, data generator output, or separate common/client source set. Persistence is Minecraft entity NBT plus vanilla equipment serialization. The mod uses NeoForge event subscribers for commands and world events, and deferred registers for the entity and menu types.
 
-The implementation is feature-rich but concentrated: `CompanionEntity.java` is roughly 1,950 lines and owns synced data, persistence, combat helpers, inventory, interaction, and goal registration. That makes it the most important integration point and the largest source of coupling.
+The implementation is feature-rich but concentrated: even after removing explanatory prose from source, `CompanionEntity.java` is roughly 1,100 lines and owns synced data, persistence, combat helpers, inventory, interaction, and goal registration. That makes it the most important integration point and the largest source of coupling.
 
 ## Technology snapshot
 
@@ -110,7 +110,7 @@ Metadata is generated from `src/main/templates/META-INF/neoforge.mods.toml` by `
 | `ai/` | Follow, bounded wander, dismissal, home wandering/sleeping, lantern reflex | `CompanionEntity`, vanilla goals |
 | `ai/combat/` | Target selection, attacks, healing, retreat, threat sensing, kiting, reachability | entity combat helpers, navigation |
 | `ai/pathfinding/` | Custom graph neighbors, jump execution, failure memory | vanilla ground navigation/pathfinder |
-| `homebase/` | Two-step block assignment, safe home positioning, death recovery | NeoForge world events, entity home state |
+| `homebase/` | Two-step block assignment, home-position resolution, death recovery | NeoForge world events, entity home state |
 | `inventory/` | Menu type, equipment-container adapters, slot rules, shift-click routing | entity equipment and 36-slot storage |
 | `network/` | 17 payload records and codecs | common/client registration sites |
 | `client/gui/` | Tabbed control screen and two-panel inventory screen | synced entity state and server payloads |
@@ -125,8 +125,8 @@ Metadata is generated from `src/main/templates/META-INF/neoforge.mods.toml` by `
 2. Empty-hand interaction with an untamed companion calls `tame(player)` and switches it to Follow.
 3. Empty-hand interaction by the owner opens `CompanionScreen`. Holding an item delegates to vanilla interaction instead.
 4. The player configures behavior, combat, inventory, home, and appearance from the UI.
-5. “Return to Home” arms `CompanionDismissalGoal`; it waits for conflicting combat/healing to end, travels or teleports safely, and changes the real mode to Home.
-6. Ordinary lethal damage to a tamed companion is canceled by `CompanionDeathRecoveryListener`; gear remains intact and the companion recovers, returning home when a valid same-dimension position exists.
+5. “Return to Home” arms `CompanionDismissalGoal`; it waits for conflicting combat/healing to end, walks away from the owner when possible, teleports to a same-dimension home, and changes the real mode to Home.
+6. Ordinary lethal damage to a tamed companion is canceled by `CompanionDeathRecoveryListener`; gear remains intact and the companion recovers, returning to a stored same-dimension home when one exists.
 7. Release removes ownership and private home data. The untamed entity remains persistent, can be claimed by another player, and dies/drops equipment and stored inventory normally.
 
 ### Player-facing state
@@ -190,7 +190,7 @@ The project uses vanilla `GoalSelector`; lower numbers have higher priority. Fla
 | 4 | Defend Home | Home mode plus enabled duty and home radius |
 | 5 | Hunt Hostiles | Aggressive stance |
 
-Target selection decides whether and whom to fight; melee/ranged action goals decide how to fight. Combat profile is separate from stance. Same-owner pets are treated as allies to prevent sweep damage from escalating into companion-on-companion retaliation.
+Target selection decides whether and whom to fight; melee/ranged action goals decide how to fight. Combat profile is separate from stance. Stance gates acquisition, but the current target-goal continuation paths do not all recheck stance, so switching to Passive mid-fight does not reliably stop the active fight. Same-owner ally checks also depend on resolving the live owner and fail while that owner is offline. Both are documented defects in `IMPLEMENTATION.md`.
 
 Changing flags, priorities, `canUse()`, or `canContinueToUse()` requires reviewing the full tables, not just the edited class.
 
@@ -208,7 +208,7 @@ The pipeline is:
 
 Entity-target paths use the target's last grounded block while the target is airborne, reducing transient follow/chase paths into gaps. Movement restrictions use vanilla `Mob.restrictTo`: Home uses the home position/radius and Wander uses its captured anchor/radius. The restriction is a 3D sphere even though the debug overlay draws a horizontal circle.
 
-Path debugging sends a client-bound payload from navigation only when the physical process is a client, matching the current integrated-server test target. Dedicated-server support would require moving that registration/sending boundary into common code and validating real multiplayer behavior.
+Path debugging sends a client-bound payload from navigation only when the physical process is a client, matching the current integrated-server test target. Dedicated-server support would require moving that registration/sending boundary into common code and validating real multiplayer behavior. The evaluator's fresh jump-node representation and the debug label's custom-name side effect are documented in `IMPLEMENTATION.md`.
 
 ## Combat and survival
 
@@ -223,7 +223,7 @@ Combat is split into focused goals and shared helpers:
 - `CompanionHealingConsumption` runs real item-use phases for food and potions. Food grants a transient 30-second slow-regeneration window rather than introducing hunger.
 - Main-hand changes synchronize shield suitability, including manual menu changes and a post-load self-heal for older mismatched saves.
 
-Most combat tuning lives in constants and detailed invariants inside the relevant class. Prefer changing the owning goal/helper rather than adding more branches to `CompanionEntity` unless the behavior genuinely spans equipment, persistence, or multiple goals.
+Combat tuning constants remain in the owning class; their cross-class meaning and rationale live in `IMPLEMENTATION.md`. Prefer changing the owning goal/helper rather than adding more branches to `CompanionEntity` unless the behavior genuinely spans equipment, persistence, or multiple goals.
 
 ## UI, inventory, and networking
 
@@ -237,7 +237,7 @@ Most combat tuning lives in constants and detailed invariants inside the relevan
 - Home Base: home/storage assignment, home radius, client-only radius overlay, duty toggles, and Return to Home.
 - Customize: local skin scan/search/preview plus rename.
 
-The plain screen reads synced entity data optimistically but does not directly mutate authoritative gameplay state.
+The plain screen reads synced entity data and does not directly mutate authoritative gameplay state. Several controls immediately rebuild from the old synced value after sending a packet, so their labels can remain stale until a later rebuild; see `IMPLEMENTATION.md`.
 
 ### Inventory
 
@@ -267,7 +267,7 @@ Numeric/string limits must be enforced again on the entity/server, even when the
 
 `CompanionRenderer` uses a vanilla `PlayerModel` and the default wide Steve texture unless `SkinLibrary` resolves a selected local preset. Armor layers are wrapped so each visual piece can be hidden without removing equipment or attributes. Item rendering is adjusted for sleep state.
 
-`SkinLibrary` lazily scans `<game directory>/dropzone/skins/classic` and `slim`, creates the directories if absent, sanitizes filenames into resource IDs, and registers dynamic textures. The model shape comes from the folder. Only the opaque skin ID is synced; PNG contents remain local, so multiplayer clients need matching files or see Steve.
+`SkinLibrary` lazily scans `<game directory>/dropzone/skins/classic` and `slim`, creates the directories if absent, sanitizes filenames into resource IDs, and registers dynamic textures. The model shape comes from the folder. Only the opaque skin ID is synced; PNG contents remain local, so multiplayer clients need matching files or see Steve. Refresh and sanitized-ID collision limitations are recorded in `IMPLEMENTATION.md`.
 
 ## Build and validation
 
@@ -304,13 +304,18 @@ Useful manual checks include:
 
 - `CompanionEntity` is a large aggregate with many reasons to change. Extract only when a coherent behavior has a second consumer or a stable interface; partial duplication is worse than its current concentration.
 - There is no automated regression coverage for save compatibility, packet authorization, goal scheduling, menu indices, or gameplay behavior.
+- Jump candidates bypass the evaluator's coordinate cache, allowing duplicate A* states and repeated-coordinate cycles until the visited-node budget is exhausted.
+- Healing temporarily moves live menu stacks without reserving their slots, allowing item loss and free-regeneration edge cases.
+- Home placement validates only the feet block, and failed search falls back to the original unsafe position.
+- Bed discovery can perform 149,769 block-state reads in one tick at maximum radius and assumes vanilla bed properties.
+- Passive transition, offline ally detection, pending-assignment consumption, stale control labels, and path-debug name restoration have known correctness gaps detailed in `IMPLEMENTATION.md`.
 - Much UI text is hard-coded rather than translated through language keys.
 - The assigned base-storage position is synced/persisted and shown in the UI, but no goal reads it yet.
 - Dismissal and death recovery deliberately skip cross-dimension teleportation.
 - Pending home/chest assignment survives in memory across disconnect and is keyed to a runtime entity ID; it is intentionally lightweight but not durable.
 - Client-bound path debug is not dedicated-server-ready.
 - Skin selections are IDs without asset distribution.
-- Comments contain valuable source-level reasoning but also historical milestone language; code behavior and current docs take precedence when a comment describes an earlier phase as future work.
+- Hand-maintained source and configuration intentionally contain no explanatory comments. Architectural rationale belongs in `IMPLEMENTATION.md` and validation requirements belong in `DEVELOPMENT.md`; generated Gradle wrappers and documentation are exempt.
 
 ### Intended extension seams
 
@@ -319,19 +324,20 @@ Useful manual checks include:
 - Base storage: reuse `getHomeChestPos()` and validate the live block entity/container before any duty transfers items; the stored coordinate alone is not proof the container still exists.
 - Chat: replace the placeholder branches in `CompanionScreen`; no dialogue model or server protocol exists yet.
 - New combat sensing shared by multiple goals: extend/extract through `CompanionThreatSensor` rather than repeating world scans.
-- Shared home placement rules: use `HomePositioning`.
+- Shared home placement rules: centralize them in `HomePositioning`, but address its documented headroom, support, bounding-box, and failure-result gaps before treating it as a safety guarantee.
 - Dedicated multiplayer debug: register the client-bound payload in common code and verify recipient selection on a real dedicated server.
 - Cross-dimension home: define chunk/dimension loading and safe-placement behavior before changing dismissal/recovery; both currently require the companion and home to share a dimension.
 
 ## Documentation rules
 
-Use this document for current architecture, `README.md` for newcomer setup/product status, and `DEVELOPMENT.md` for build and validation detail. `AGENTS.md` is the compact agent routing/always-on guide; `CLAUDE.md` points Claude Code to the same sources.
+Use this document for the system map, `IMPLEMENTATION.md` for detailed contracts and rationale, `README.md` for newcomer setup/product status, and `DEVELOPMENT.md` for build and validation detail. `AGENTS.md` is the compact agent routing/always-on guide; `CLAUDE.md` points Claude Code to the same sources.
 
 When behavior or boundaries change, update all affected sources in the same change:
 
 - this architecture document for package/runtime/state-flow changes;
+- IMPLEMENTATION for non-obvious behavior, tuning, external API assumptions, and known defects;
 - the README for visible features, prerequisites, setup, or current gaps;
 - DEVELOPMENT for build or validation changes;
 - AGENTS only for routing or truly always-on repository rules;
 - mod metadata for the player-visible summary;
-- code comments when an old milestone/future-work statement becomes false.
+- no explanatory comments in hand-maintained source or configuration; use names and types locally and update the owning document for wider context.

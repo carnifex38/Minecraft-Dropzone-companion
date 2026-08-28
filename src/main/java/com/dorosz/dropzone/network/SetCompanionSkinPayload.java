@@ -8,13 +8,6 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 
-/**
- * Sent client -&gt; server when the player picks a skin thumbnail in the Customize tab
- * (SkinPickerGrid, via CompanionScreen.pickSkin()). The server-side handler stores the id
- * verbatim - see CompanionEntity.getSkinId()'s own doc comment for why the server never
- * interprets it. Mirrors ReleaseCompanionPayload's exact record/StreamCodec/Type shape, plus a
- * bounded string the same way SetHomeRadiusPayload bounds its own numeric value.
- */
 public record SetCompanionSkinPayload(int entityId, String skinId) implements CustomPacketPayload {
     public static final StreamCodec<FriendlyByteBuf, SetCompanionSkinPayload> STREAM_CODEC =
             CustomPacketPayload.codec(SetCompanionSkinPayload::write, SetCompanionSkinPayload::new);

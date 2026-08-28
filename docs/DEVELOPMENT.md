@@ -1,6 +1,6 @@
 # Development and validation
 
-This guide covers local setup and evidence expected from changes. Read `ARCHITECTURE.md` before changing gameplay or Java code.
+This guide covers local setup and evidence expected from changes. Read `ARCHITECTURE.md` before changing gameplay or Java code, then use `IMPLEMENTATION.md` for the affected subsystem's detailed contracts and known failure modes.
 
 ## Compatibility baseline
 
@@ -33,6 +33,14 @@ Common failures:
 
 CurseForge's Minecraft installation may include a full Java 21 runtime under its `java-runtime-delta` directory. It is suitable for a one-session `JAVA_HOME` when `javac -version` confirms 21; do not hard-code a contributor-specific absolute path into build files.
 
+Homebrew installs OpenJDK 21 as a keg-only formula on Apple Silicon. A one-command build can select it without changing global Java configuration:
+
+```bash
+JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home ./gradlew build
+```
+
+The optional `/Library/Java/JavaVirtualMachines` symlink and a permanent `PATH` change are not required when `JAVA_HOME` is supplied explicitly.
+
 ## Commands
 
 Use the checked-in wrapper from the repository root:
@@ -58,6 +66,17 @@ Other configured tasks:
 - `launch-test-client.bat` is a Windows convenience wrapper for `gradlew.bat runClient`.
 
 The first build needs network access and may spend several minutes preparing Minecraft/NeoForge artifacts. A successful build writes `build/libs/dropzone-0.1.0.jar`. The development client uses the ignored `run/` directory.
+
+### Build structure
+
+- The wrapper uses the Gradle 9.2.1 binary distribution. Switching to the `all` distribution is only useful when IDE-attached Gradle sources and documentation justify the larger download; regenerate the wrapper consistently if that changes.
+- `src/generated/resources` participates in the main resource set. Blockbench `.bbmodel` files and data-generator cache files are excluded from packaged output.
+- Mod metadata is expanded from `src/main/templates/META-INF/neoforge.mods.toml` by `generateModMetadata`; IDE synchronization runs that task automatically.
+- Configured development launches are client, server, GameTest server, and data generation. Client/server logging enables the `REGISTRIES` marker at debug level.
+- `localRuntime` extends the runtime classpath for development-only optional mods without publishing them as transitive dependencies. It is currently empty.
+- Java compilation uses UTF-8. IDEA import requests sources and Javadocs for dependencies.
+- The publishing block creates a Maven publication targeting the repository-local `repo/` directory; no remote publication target is configured.
+- Generated metadata declares required NeoForge and Minecraft dependencies on both logical sides. There are no mixins, access transformers, coremods, update URL, issue URL, homepage, logo, author, or OpenGL feature declaration.
 
 ## Baseline validation
 
@@ -89,25 +108,31 @@ Use `runClient` for behavior work and report exactly what was exercised.
 ### AI and combat
 
 - Exercise every affected mode, stance, and profile transition.
-- Test both target acquisition and continuation, including target loss/replacement.
+- Test both target acquisition and continuation, including target loss/replacement and switching to Passive during an active fight.
 - Cover a single melee hostile, a ranged hostile, an unreachable hostile, and a three-hostile swarm when relevant.
-- Check same-owner pets for direct and sweep friendly fire.
+- Check same-owner pets for direct and sweep friendly fire with the owner online and offline.
 
 ### Navigation
 
 - Test ordinary walking plus same-height and descending jump candidates.
 - Test a successful landing, a missed landing, failed-edge blacklisting/replanning, and a non-jump alternative.
+- Include a two-way gap whose endpoints can jump back to one another and inspect visited-node behavior for duplicate coordinate states.
 - Use `/dropzone debugpath` in the supported integrated-server setup.
+- Use an unnamed disposable companion until path-debug labels stop overwriting custom names.
 
 ### Inventory and equipment
 
 - Test manual drag and shift-click in both directions.
 - Confirm armor/equipment attributes update and the AI still sees hotbar indices `0..8`.
 - Check main-hand/off-hand shield synchronization and menu invalidation by distance/ownership.
+- Keep the menu open while food and potion consumption starts, completes, and is canceled; move items through the reserved hotbar and hand slots and verify no stack is lost, overwritten, duplicated, or consumed for free.
 
 ### Home and lifecycle
 
 - Test valid home, missing home, invalid/replaced base storage, and cross-dimension behavior.
+- Test invalid Base Storage clicks and verify whether assignment remains armed.
+- Test home recovery with a solid head block, no supporting floor, fluids, partial collision shapes, and a completely blocked 16-block upward column.
+- Test bed discovery at minimum and maximum radius, with no bed, an occupied bed, both bed halves, and a modded bed without vanilla `BedBlock` properties.
 - Test ordinary owned-companion recovery, dismissal, release, reclaiming, and real death/drop paths as applicable.
 
 ### Rendering and skins
@@ -121,9 +146,12 @@ Use `/dropzone debugcombat` for target/combat logging. Both debug commands requi
 
 - `README.md` owns newcomer setup, player-visible capabilities, and current gaps.
 - `ARCHITECTURE.md` owns current runtime design and constraints.
+- `IMPLEMENTATION.md` owns detailed contracts, tuning rationale, external API assumptions, and known defects.
 - `DEVELOPMENT.md` owns build and validation detail.
 - `AGENTS.md` is only the compact routing and always-on rule set.
 - `CLAUDE.md` is a small Claude Code entry point.
 - `src/main/templates/META-INF/neoforge.mods.toml` owns the in-game mod-list summary.
 
 Keep those sources consistent. Do not commit the CurseForge instance, local worlds, local skin files, Gradle caches, or generated build artifacts.
+
+Hand-maintained source and configuration are intentionally comment-free. This covers Java, Groovy build logic, properties, metadata templates, ignore rules, attributes, and launcher scripts; generated Gradle wrapper scripts and Markdown documentation are exempt. Prefer self-describing names and types for local behavior. Move non-obvious cross-class rationale into `IMPLEMENTATION.md` and validation obligations into this guide. Do not reintroduce milestone diaries, issue transcripts, or comments that paraphrase the next statement. If an external constraint truly requires a source-level pointer, keep it to a short reference to a stable documentation heading.
