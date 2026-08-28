@@ -10,6 +10,7 @@ import com.dorosz.dropzone.network.SetArmorVisibilityPayload;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.narration.NarratedElementType;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
@@ -43,6 +44,11 @@ public class CompanionInventoryScreen extends AbstractContainerScreen<CompanionM
     @Override
     protected void init() {
         super.init();
+        Button backButton = Button.builder(Component.literal("< Back"), b -> this.goBack())
+                .bounds(4, 4, 50, 14)
+                .build();
+        this.addRenderableWidget(backButton);
+
         CompanionEntity companion = this.getMenu().getCompanion();
         for (int i = 0; i < CompanionMenu.ARMOR_ORDER.length; i++) {
             EquipmentSlot slot = CompanionMenu.ARMOR_ORDER[i];
@@ -60,6 +66,12 @@ public class CompanionInventoryScreen extends AbstractContainerScreen<CompanionM
                     }
             ));
         }
+    }
+
+    private void goBack() {
+        CompanionEntity companion = this.getMenu().getCompanion();
+        this.onClose();
+        CompanionScreen.open(companion);
     }
 
     private static String armorPieceName(EquipmentSlot slot) {

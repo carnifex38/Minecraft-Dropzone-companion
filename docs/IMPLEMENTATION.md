@@ -207,6 +207,18 @@ Home-radius and Wander-radius sliders send values without rebuilding. Home-radiu
 
 The inventory screen is a real `AbstractContainerScreen` over `CompanionMenu`. Armor-hide controls send separate payloads and only affect rendering. Entity previews use scissoring and model transforms rather than spawning a second entity.
 
+### Work tab shell (pre-Milestone 6)
+
+The Work nav item and its per-category card are a UI-only mock, not a feature. `WorkCategoryDef` (id, label, icon, one field, up to three sliders, task-toggle labels, item chip groups) is a fixed table for all seven categories (Mining, Fishing, Farming, Husbandry, Wood Cutting, Cooking, Crafting). `WorkCategoryState` holds the mutable selections per category — field index, slider indices, task-toggle flags, item selections, enabled flag — entirely as `CompanionScreen` instance state, created fresh (`ensureWorkInitialized`) the first time the tab is opened per screen instance. Nothing here reaches `CompanionEntity`, is NBT-persisted, or is synced: closing and reopening the screen resets every Work-tab selection and the job order to defaults.
+
+Item chip groups are not hardcoded strings: `WorkChipGroupDef` carries an `ItemCategory` enum whose `candidates()` scans `BuiltInRegistries.ITEM` against a `Predicate<Item>` — a NeoForge convention tag (`c:ores`, `c:crops`, `c:foods`), the vanilla `ItemTags.LOGS` tag, or `item -> true` for Crafting's full-registry pool — so modded items appear automatically without any mod-specific code. Selections are stored as `ResourceLocation` (registry id), not `Item` references. Mining and Wood Cutting use the same category for both their whitelist and blacklist groups; Cooking and Crafting are whitelist-only (no blacklist); Fishing has no item filter at all, since catches are random; Husbandry has no item filter either, using four task toggles (Collect Milk/Shear Wool/Collect Eggs/Auto-Slaughter Surplus) and a Slaughter Threshold slider instead. Picking an item replaces the category card with a searchable `ItemCandidateGrid` (already-selected items excluded) via `CompanionScreen.itemPicker`; Cancel or a pick both return to the normal card.
+
+Every `FieldRow` (Mode/Stance/Profile in Behavior, and each Work category's own field) opens a full-option list via `CompanionScreen.fieldPicker`, replacing the card content the same way the item picker does, rather than cycling through options on repeated clicks.
+
+Dragging a `WorkJobRow` by press-drag-release reorders the local job list; while dragging, `CompanionScreen.renderWorkDragOverlay` draws a floating ghost of the row following the cursor and an insertion line at the computed drop index, reading live mouse position each frame rather than driving the drag through `mouseDragged`.
+
+Milestone 6 should replace `WorkCategoryState` with entity-backed, synced, payload-driven equivalents and keep the same visual/interaction shape.
+
 ## Rendering and local skins
 
 The renderer selects a classic or slim vanilla player model and matching armor layer. Armor hiding temporarily makes selected armor slots appear empty only during the renderer's `try/finally`-bounded render call, preserving gameplay equipment. Hand items are suppressed while sleeping.

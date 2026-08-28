@@ -1,9 +1,17 @@
 package com.dorosz.dropzone.client.gui;
 
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
+import java.util.function.Consumer;
 import java.util.function.IntConsumer;
+import java.util.function.Predicate;
 
+import com.dorosz.dropzone.client.debug.HomeRadiusDebugState;
 import com.dorosz.dropzone.client.skin.SkinLibrary;
 import com.dorosz.dropzone.entity.CombatProfile;
 import com.dorosz.dropzone.entity.CombatStance;
@@ -19,39 +27,51 @@ import com.dorosz.dropzone.network.SetCombatStancePayload;
 import com.dorosz.dropzone.network.SetCompanionModePayload;
 import com.dorosz.dropzone.network.SetCompanionNamePayload;
 import com.dorosz.dropzone.network.SetCompanionSkinPayload;
-import com.dorosz.dropzone.client.debug.HomeRadiusDebugState;
 import com.dorosz.dropzone.network.SetHomeDutyPayload;
-import com.dorosz.dropzone.network.SetLanternEnabledPayload;
 import com.dorosz.dropzone.network.SetHomeRadiusPayload;
+import com.dorosz.dropzone.network.SetLanternEnabledPayload;
 import com.dorosz.dropzone.network.SetTetherDistancePayload;
 import com.dorosz.dropzone.network.SetWanderRadiusPayload;
 import com.dorosz.dropzone.network.StartChestAssignmentPayload;
 import com.dorosz.dropzone.network.StartHomeAssignmentPayload;
 
-import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractSliderButton;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.narration.NarratedElementType;
+import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.tags.TagKey;
+import net.minecraft.tags.ItemTags;
 import net.minecraft.util.Mth;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 public class CompanionScreen extends Screen {
     private enum Tab {
-        CHAT("Chat"),
-        BEHAVIOR("Behavior"),
-        INVENTORY("Inventory"),
-        HOME_BASE("Home Base"),
-        CUSTOMIZE("Customize");
+        BEHAVIOR("Behavior", Items.COMPASS),
+        INVENTORY("Inventory", Items.CHEST),
+        HOME_BASE("Home Base", Items.RED_BED),
+        WORK("Work", Items.CRAFTING_TABLE),
+        CUSTOMIZE("Customize", Items.NAME_TAG);
 
         final Component label;
+        final Item icon;
 
-        Tab(String label) {
+        Tab(String label, Item icon) {
             this.label = Component.literal(label);
+            this.icon = icon;
         }
     }
 
@@ -97,34 +117,196 @@ public class CompanionScreen extends Screen {
             new TetherDistanceOption(TetherDistance.MAX, Component.literal("Max (64 blocks)"))
     );
 
-    private static final int TAB_BUTTON_WIDTH = 80;
-    private static final int TAB_BUTTON_HEIGHT = 20;
-    private static final int TAB_BAR_Y = 20;
+    private record WorkFieldDef(String label, List<String> optionLabels) {}
 
-    private static final int CONTENT_TOP = TAB_BAR_Y + 30;
+    private record WorkSliderDef(String label, int[] steps, String unit) {}
 
-    private static final int BUTTON_WIDTH = 150;
-    private static final int BUTTON_HEIGHT = 20;
-    private static final int BUTTON_SPACING = 4;
+    private record WorkChipGroupDef(String label, ItemCategory category, int accentColor) {}
 
-    private static final int GROUP_SPACING = 16;
+    private record WorkCategoryDef(
+            String id, String label, Item icon,
+            WorkFieldDef field, List<WorkSliderDef> sliders, List<String> taskToggles, List<WorkChipGroupDef> chipGroups
+    ) {}
 
-    private static final int HEADER_HEIGHT = 16;
+    private enum ItemCategory {
+        ORES(tag("ores")),
+        CROPS(tag("crops")),
+        FOODS(tag("foods")),
+        LOGS(item -> item.builtInRegistryHolder().is(ItemTags.LOGS)),
+        ALL_ITEMS(item -> true);
 
-    private static final int COLUMN_GAP = 20;
+        private final Predicate<Item> matcher;
+
+        ItemCategory(Predicate<Item> matcher) {
+            this.matcher = matcher;
+        }
+
+        List<Item> candidates() {
+            List<Item> result = new ArrayList<>();
+            for (Item item : BuiltInRegistries.ITEM) {
+                if (item != Items.AIR && this.matcher.test(item)) {
+                    result.add(item);
+                }
+            }
+            result.sort(Comparator.comparing(item -> item.getDefaultInstance().getHoverName().getString()));
+            return result;
+        }
+
+        private static Predicate<Item> tag(String path) {
+            TagKey<Item> key = TagKey.create(Registries.ITEM, ResourceLocation.fromNamespaceAndPath("c", path));
+            return item -> item.builtInRegistryHolder().is(key);
+        }
+    }
+
+    private static final WorkFieldDef AUTO_MANUAL_FIELD = new WorkFieldDef("Mode", List.of("Auto", "Manual"));
+    private static final WorkSliderDef JOB_TIMER_SLIDER = new WorkSliderDef("Job Timer", new int[]{5, 10, 15, 30}, "min");
+
+    private static final List<WorkCategoryDef> WORK_CATEGORIES = List.of(
+            new WorkCategoryDef(
+                    "mining", "Mining", Items.IRON_PICKAXE,
+                    new WorkFieldDef("Mining Type", List.of("Strip", "Branch", "Quarry")),
+                    List.of(new WorkSliderDef("Start Depth", new int[]{-64, -32, -16, 0}, "Y"), JOB_TIMER_SLIDER),
+                    List.of(),
+                    List.of(
+                            new WorkChipGroupDef("White List Ores", ItemCategory.ORES, ACCENT_COLOR()),
+                            new WorkChipGroupDef("Black List Ores", ItemCategory.ORES, DANGER_COLOR())
+                    )
+            ),
+            new WorkCategoryDef(
+                    "fishing", "Fishing", Items.FISHING_ROD,
+                    AUTO_MANUAL_FIELD,
+                    List.of(new WorkSliderDef("Idle Radius", new int[]{4, 8, 12, 16}, "blocks"), JOB_TIMER_SLIDER),
+                    List.of(),
+                    List.of()
+            ),
+            new WorkCategoryDef(
+                    "farming", "Farming", Items.WHEAT,
+                    AUTO_MANUAL_FIELD,
+                    List.of(new WorkSliderDef("Field Radius", new int[]{8, 16, 24, 32}, "blocks"), JOB_TIMER_SLIDER),
+                    List.of(),
+                    List.of(
+                            new WorkChipGroupDef("White List Crops", ItemCategory.CROPS, ACCENT_COLOR()),
+                            new WorkChipGroupDef("Black List Crops", ItemCategory.CROPS, DANGER_COLOR())
+                    )
+            ),
+            new WorkCategoryDef(
+                    "husbandry", "Husbandry", Items.EGG,
+                    AUTO_MANUAL_FIELD,
+                    List.of(
+                            new WorkSliderDef("Pen Radius", new int[]{8, 16, 24, 32}, "blocks"),
+                            new WorkSliderDef("Slaughter Threshold", new int[]{4, 6, 8, 10, 12}, "adults"),
+                            JOB_TIMER_SLIDER
+                    ),
+                    List.of("Collect Milk", "Shear Wool", "Collect Eggs", "Auto-Slaughter Surplus"),
+                    List.of()
+            ),
+            new WorkCategoryDef(
+                    "woodcutting", "Wood Cutting", Items.IRON_AXE,
+                    AUTO_MANUAL_FIELD,
+                    List.of(new WorkSliderDef("Search Radius", new int[]{16, 32, 48, 64}, "blocks"), JOB_TIMER_SLIDER),
+                    List.of(),
+                    List.of(
+                            new WorkChipGroupDef("White List Trees", ItemCategory.LOGS, ACCENT_COLOR()),
+                            new WorkChipGroupDef("Black List Trees", ItemCategory.LOGS, DANGER_COLOR())
+                    )
+            ),
+            new WorkCategoryDef(
+                    "cooking", "Cooking", Items.FURNACE,
+                    AUTO_MANUAL_FIELD,
+                    List.of(new WorkSliderDef("Stock Threshold", new int[]{4, 8, 16, 32}, "items"), JOB_TIMER_SLIDER),
+                    List.of(),
+                    List.of(new WorkChipGroupDef("White List Recipes", ItemCategory.FOODS, ACCENT_COLOR()))
+            ),
+            new WorkCategoryDef(
+                    "crafting", "Crafting", Items.ANVIL,
+                    AUTO_MANUAL_FIELD,
+                    List.of(new WorkSliderDef("Restock Threshold", new int[]{4, 8, 16, 32}, "items"), JOB_TIMER_SLIDER),
+                    List.of(),
+                    List.of(new WorkChipGroupDef("White List Items", ItemCategory.ALL_ITEMS, ACCENT_COLOR()))
+            )
+    );
+
+    private static int ACCENT_COLOR() {
+        return 0xFF4FD1A5;
+    }
+
+    private static int DANGER_COLOR() {
+        return 0xFFE2574C;
+    }
+
+    private static final class WorkCategoryState {
+        final WorkCategoryDef def;
+        boolean enabled = true;
+        int fieldOptionIndex;
+        final int[] sliderIndices;
+        final boolean[] taskToggleStates;
+        final List<Set<ResourceLocation>> chipSelections = new ArrayList<>();
+
+        WorkCategoryState(WorkCategoryDef def) {
+            this.def = def;
+            this.sliderIndices = new int[def.sliders().size()];
+            for (int i = 0; i < def.sliders().size(); i++) {
+                this.sliderIndices[i] = def.sliders().get(i).steps().length / 2;
+            }
+            this.taskToggleStates = new boolean[def.taskToggles().size()];
+            for (int i = 0; i < this.taskToggleStates.length; i++) {
+                this.taskToggleStates[i] = true;
+            }
+            for (int groupIndex = 0; groupIndex < def.chipGroups().size(); groupIndex++) {
+                WorkChipGroupDef group = def.chipGroups().get(groupIndex);
+                Set<ResourceLocation> selected = new LinkedHashSet<>();
+                if (groupIndex == 0) {
+                    List<Item> candidates = group.category().candidates();
+                    for (int i = 0; i < Math.min(3, candidates.size()); i++) {
+                        selected.add(BuiltInRegistries.ITEM.getKey(candidates.get(i)));
+                    }
+                }
+                this.chipSelections.add(selected);
+            }
+        }
+    }
+
+    private static final int SIDE_MARGIN = 10;
+    private static final int TITLE_Y = 12;
+    private static final int CONTENT_TOP = 34;
+    private static final int BOTTOM_MARGIN = 10;
+    private static final int COLUMN_GAP = 10;
+
+    private static final int NAV_RAIL_MAX = 132;
+    private static final int NAV_RAIL_MIN = 98;
+    private static final int NAV_ROW_HEIGHT = 24;
+    private static final int NAV_ROW_GAP = 4;
+    private static final int NAV_ICON_SIZE = 16;
+
+    private static final int WORK_LIST_MAX = 150;
+    private static final int WORK_LIST_MIN = 112;
+    private static final int WORK_ROW_HEIGHT = 22;
+    private static final int WORK_ROW_GAP = 4;
+    private static final int WORK_LIST_HEADER_HEIGHT = 12;
+
+    private static final int CARD_TARGET_MIN_WIDTH = 260;
+    private static final int CARD_ABS_MIN_WIDTH = 170;
+    private static final int CARD_MAX_WIDTH = 520;
+    private static final int CARD_PADDING = 14;
+    private static final int CARD_BG = 0xCC141414;
+    private static final int CARD_BORDER = 0xFF3A3A3A;
+    private static final int SCROLLBAR_WIDTH = 3;
+    private static final double SCROLL_STEP = 16.0;
+
+    private static final int ROW_HEIGHT = 20;
+    private static final int ROW_GAP = 6;
+    private static final int TITLE_ROW_HEIGHT = 16;
+    private static final int SLIDER_HEIGHT = 30;
 
     private static final int CUSTOMIZE_GAP = 24;
     private static final int CUSTOMIZE_LEFT_WIDTH = 190;
-    private static final int CUSTOMIZE_BOTTOM_MARGIN = 20;
+    private static final int CUSTOMIZE_RIGHT_WIDTH = 180;
     private static final int SEARCH_HEIGHT = 18;
     private static final int REFRESH_BUTTON_WIDTH = 60;
-
     private static final int CUSTOMIZE_GRID_MIN_HEIGHT = 62;
-
     private static final int CUSTOMIZE_PREVIEW_MIN_SIZE = 70;
     private static final int CUSTOMIZE_PREVIEW_MAX_SIZE = 220;
-
-    private static final int CUSTOMIZE_NAME_SECTION_HEIGHT = HEADER_HEIGHT + BUTTON_HEIGHT + BUTTON_SPACING + BUTTON_HEIGHT;
+    private static final int CUSTOMIZE_NAME_SECTION_HEIGHT = TITLE_ROW_HEIGHT + ROW_HEIGHT + ROW_GAP + ROW_HEIGHT;
 
     private final CompanionEntity companion;
 
@@ -136,7 +318,28 @@ public class CompanionScreen extends Screen {
     private EditBox renameBox;
     private boolean skinsScanned;
 
-    private float previewRotation;
+    private List<WorkCategoryState> workJobs;
+    private String activeWorkCategoryId;
+    private Integer workDragFromIndex;
+
+    private record ItemPickerTarget(WorkCategoryState state, int groupIndex) {}
+
+    private ItemPickerTarget itemPicker;
+    private String itemPickerFilter = "";
+    private ItemCandidateGrid itemCandidateGrid;
+
+    private record FieldPickerContext(String title, List<Component> optionLabels, int currentIndex, IntConsumer onPick) {}
+
+    private FieldPickerContext fieldPicker;
+
+    private int layoutRailWidth = NAV_RAIL_MAX;
+    private int layoutWorkListWidth = WORK_LIST_MAX;
+    private int layoutCardWidth = CARD_TARGET_MIN_WIDTH;
+
+    private final List<AbstractWidget> cardWidgets = new ArrayList<>();
+    private double cardScrollOffset;
+    private int cardContentHeight;
+    private int cardMaxScroll;
 
     public CompanionScreen(CompanionEntity companion) {
         super(Component.literal("Companion"));
@@ -150,127 +353,239 @@ public class CompanionScreen extends Screen {
 
     private void rebuild() {
         this.clearWidgets();
+        this.cardWidgets.clear();
         this.skinPickerGrid = null;
+        this.itemCandidateGrid = null;
         this.renameBox = null;
-        this.buildTabBar();
-        if (this.activeTab == Tab.BEHAVIOR) {
-            this.buildBehaviorTab();
-        } else if (this.activeTab == Tab.HOME_BASE) {
-            this.buildHomeBaseTab();
-        } else if (this.activeTab == Tab.CUSTOMIZE) {
-            this.buildCustomizeTab();
+        this.recomputeLayout();
+        this.buildNavRail();
+
+        if (this.activeTab == Tab.WORK) {
+            this.ensureWorkInitialized();
+            this.buildWorkJobList();
         }
 
+        int naturalStartY = this.cardTop() + CARD_PADDING;
+        int finalY = naturalStartY;
+        if (this.fieldPicker != null) {
+            finalY = this.buildFieldPickerCard(this.fieldPicker);
+        } else if (this.activeTab == Tab.BEHAVIOR) {
+            finalY = this.buildBehaviorCard();
+        } else if (this.activeTab == Tab.HOME_BASE) {
+            finalY = this.buildHomeBaseCard();
+        } else if (this.activeTab == Tab.WORK) {
+            finalY = this.buildWorkCard();
+        } else if (this.activeTab == Tab.CUSTOMIZE) {
+            this.buildCustomizeCard();
+        }
+        this.finalizeCardScrolling(naturalStartY, finalY);
     }
 
-    private void buildTabBar() {
-        Tab[] tabs = Tab.values();
-        int totalWidth = tabs.length * TAB_BUTTON_WIDTH;
-        int startX = this.width / 2 - totalWidth / 2;
+    private void recomputeLayout() {
+        boolean workVisible = this.activeTab == Tab.WORK;
+        int rail = NAV_RAIL_MAX;
+        int workList = workVisible ? WORK_LIST_MAX : 0;
+        int gapCount = workVisible ? 2 : 1;
+        int fixed = 2 * SIDE_MARGIN + rail + workList + gapCount * COLUMN_GAP;
+        int available = this.width - fixed;
 
-        for (int i = 0; i < tabs.length; i++) {
-            Tab tab = tabs[i];
-            boolean isActive = tab == this.activeTab;
-            Component label = isActive ? tab.label.copy().withStyle(ChatFormatting.UNDERLINE) : tab.label;
-            Button button = Button.builder(label, b -> this.selectTab(tab))
-                    .bounds(startX + i * TAB_BUTTON_WIDTH, TAB_BAR_Y, TAB_BUTTON_WIDTH, TAB_BUTTON_HEIGHT)
-                    .build();
+        if (available < CARD_TARGET_MIN_WIDTH) {
+            int deficit = CARD_TARGET_MIN_WIDTH - available;
+            int railShrink = Math.min(deficit, NAV_RAIL_MAX - NAV_RAIL_MIN);
+            rail -= railShrink;
+            deficit -= railShrink;
+            if (workVisible && deficit > 0) {
+                int workShrink = Math.min(deficit, WORK_LIST_MAX - WORK_LIST_MIN);
+                workList -= workShrink;
+                deficit -= workShrink;
+            }
+            fixed = 2 * SIDE_MARGIN + rail + workList + gapCount * COLUMN_GAP;
+            available = this.width - fixed;
+        }
 
-            button.active = !isActive;
-            this.addRenderableWidget(button);
+        this.layoutRailWidth = rail;
+        this.layoutWorkListWidth = workList;
+        this.layoutCardWidth = Mth.clamp(available, CARD_ABS_MIN_WIDTH, CARD_MAX_WIDTH);
+    }
+
+    private int railX() {
+        return SIDE_MARGIN;
+    }
+
+    private int railWidth() {
+        return this.layoutRailWidth;
+    }
+
+    private int contentAreaX() {
+        return this.railX() + this.railWidth() + COLUMN_GAP;
+    }
+
+    private int workListX() {
+        return this.contentAreaX();
+    }
+
+    private int workListWidth() {
+        return this.layoutWorkListWidth;
+    }
+
+    private int cardX() {
+        return this.activeTab == Tab.WORK
+                ? this.workListX() + this.workListWidth() + COLUMN_GAP
+                : this.contentAreaX();
+    }
+
+    private int cardWidth() {
+        return this.layoutCardWidth;
+    }
+
+    private int cardTop() {
+        return CONTENT_TOP;
+    }
+
+    private int cardBottom() {
+        return this.height - BOTTOM_MARGIN;
+    }
+
+    private boolean isOverCard(double mouseX, double mouseY) {
+        return mouseX >= this.cardX() && mouseX < this.cardX() + this.cardWidth()
+                && mouseY >= this.cardTop() && mouseY < this.cardBottom();
+    }
+
+    private void finalizeCardScrolling(int naturalStartY, int finalYAtCurrentScroll) {
+        if (this.cardWidgets.isEmpty()) {
+            this.cardContentHeight = 0;
+            this.cardMaxScroll = 0;
+            return;
+        }
+        int naturalHeight = finalYAtCurrentScroll - naturalStartY + (int) Math.round(this.cardScrollOffset);
+        int visibleHeight = this.cardBottom() - CARD_PADDING - naturalStartY;
+        this.cardContentHeight = naturalHeight;
+        this.cardMaxScroll = Math.max(0, naturalHeight - visibleHeight);
+        double clamped = Mth.clamp(this.cardScrollOffset, 0, this.cardMaxScroll);
+        if (clamped != this.cardScrollOffset) {
+            this.cardScrollOffset = clamped;
+        }
+    }
+
+    private void buildNavRail() {
+        int x = this.railX();
+        int y = this.cardTop();
+        for (Tab tab : Tab.values()) {
+            boolean active = tab == this.activeTab;
+            this.addRenderableWidget(new NavRailButton(
+                    x, y, this.railWidth(), NAV_ROW_HEIGHT, tab.label, tab.icon, active, () -> this.selectTab(tab)
+            ));
+            y += NAV_ROW_HEIGHT + NAV_ROW_GAP;
         }
     }
 
     private void selectTab(Tab tab) {
         if (tab == Tab.INVENTORY) {
-
             PacketDistributor.sendToServer(new OpenCompanionInventoryPayload(this.companion.getId()));
             return;
         }
         this.activeTab = tab;
         this.releaseArmed = false;
+        this.cardScrollOffset = 0;
+        this.itemPicker = null;
+        this.fieldPicker = null;
         this.rebuild();
     }
 
-    private void buildBehaviorTab() {
-        int leftX = this.behaviorColumnX(0);
-        int middleX = this.behaviorColumnX(1);
-        int rightX = this.behaviorColumnX(2);
-        int columnWidth = this.behaviorColumnWidth();
-        int modeStartY = CONTENT_TOP + HEADER_HEIGHT;
-        int stanceStartY = nextGroupStartY(modeStartY, MODE_OPTIONS.size());
-
-        int profileStartY = modeStartY;
-        int tetherStartY = modeStartY;
-
-        int wanderRadiusStartY = nextGroupStartY(profileStartY, PROFILE_OPTIONS.size());
-
-        CompanionMode currentMode = this.companion.getMode();
-        for (int i = 0; i < MODE_OPTIONS.size(); i++) {
-            ModeOption option = MODE_OPTIONS.get(i);
-            boolean isCurrent = option.mode() == currentMode;
-            Component label = isCurrent ? option.label().copy().append(" (current)") : option.label();
-
-            Button button = Button.builder(label, b -> this.selectMode(option.mode()))
-                    .bounds(leftX, modeStartY + i * (BUTTON_HEIGHT + BUTTON_SPACING), columnWidth, BUTTON_HEIGHT)
-                    .build();
-            this.addRenderableWidget(button);
+    private static <T> T currentOf(List<T> options, Predicate<T> matches) {
+        for (T option : options) {
+            if (matches.test(option)) {
+                return option;
+            }
         }
+        return options.get(0);
+    }
 
-        CombatStance currentStance = this.companion.getStance();
-        for (int i = 0; i < STANCE_OPTIONS.size(); i++) {
-            StanceOption option = STANCE_OPTIONS.get(i);
-            boolean isCurrent = option.stance() == currentStance;
-            Component label = isCurrent ? option.label().copy().append(" (current)") : option.label();
-
-            Button button = Button.builder(label, b -> this.selectStance(option.stance()))
-                    .bounds(leftX, stanceStartY + i * (BUTTON_HEIGHT + BUTTON_SPACING), columnWidth, BUTTON_HEIGHT)
-                    .build();
-            this.addRenderableWidget(button);
+    private static <T> int indexOfCurrent(List<T> options, Predicate<T> matches) {
+        for (int i = 0; i < options.size(); i++) {
+            if (matches.test(options.get(i))) {
+                return i;
+            }
         }
+        return 0;
+    }
 
-        CombatProfile currentProfile = this.companion.getProfile();
-        for (int i = 0; i < PROFILE_OPTIONS.size(); i++) {
-            ProfileOption option = PROFILE_OPTIONS.get(i);
-            boolean isCurrent = option.profile() == currentProfile;
-            Component label = isCurrent ? option.label().copy().append(" (current)") : option.label();
+    private AbstractWidget addCardWidget(AbstractWidget widget) {
+        this.addWidget(widget);
+        this.cardWidgets.add(widget);
+        return widget;
+    }
 
-            Button button = Button.builder(label, b -> this.selectProfile(option.profile()))
-                    .bounds(middleX, profileStartY + i * (BUTTON_HEIGHT + BUTTON_SPACING), columnWidth, BUTTON_HEIGHT)
-                    .build();
-            this.addRenderableWidget(button);
-        }
+    private int addFieldRow(int x, int y, int w, String label, Component value, Runnable onClick) {
+        this.addCardWidget(new FieldRow(x, y, w, ROW_HEIGHT, Component.literal(label), value, onClick));
+        return y + ROW_HEIGHT + ROW_GAP;
+    }
 
-        this.addRenderableWidget(new RadiusSlider(
-                middleX, wanderRadiusStartY, columnWidth, BUTTON_HEIGHT,
+    private int addToggleRow(int x, int y, int w, String label, boolean on, Consumer<Boolean> onToggle) {
+        this.addCardWidget(new ToggleRow(x, y, w, ROW_HEIGHT, Component.literal(label), on, onToggle));
+        return y + ROW_HEIGHT + ROW_GAP;
+    }
+
+    private int addSectionLabel(int x, int y, int w, String text) {
+        this.addCardWidget(new SectionLabel(x, y, w, Component.literal(text)));
+        return y + TITLE_ROW_HEIGHT;
+    }
+
+    private int buildBehaviorCard() {
+        int x = this.cardX() + CARD_PADDING;
+        int w = this.cardWidth() - CARD_PADDING * 2;
+        int y = this.cardTop() + CARD_PADDING - (int) Math.round(this.cardScrollOffset);
+
+        y = this.addSectionLabel(x, y, w, "Behavior");
+
+        CompanionMode mode = this.companion.getMode();
+        int modeIndex = indexOfCurrent(MODE_OPTIONS, o -> o.mode() == mode);
+        String modeLabel = mode == CompanionMode.HOME ? "Mode (Home)" : "Mode";
+        y = this.addFieldRow(x, y, w, modeLabel, MODE_OPTIONS.get(modeIndex).label(), () -> this.openFieldPicker(
+                modeLabel, MODE_OPTIONS.stream().map(ModeOption::label).toList(), modeIndex,
+                picked -> this.selectMode(MODE_OPTIONS.get(picked).mode())
+        ));
+
+        CombatStance stance = this.companion.getStance();
+        int stanceIndex = indexOfCurrent(STANCE_OPTIONS, o -> o.stance() == stance);
+        y = this.addFieldRow(x, y, w, "Stance", STANCE_OPTIONS.get(stanceIndex).label(), () -> this.openFieldPicker(
+                "Stance", STANCE_OPTIONS.stream().map(StanceOption::label).toList(), stanceIndex,
+                picked -> this.selectStance(STANCE_OPTIONS.get(picked).stance())
+        ));
+
+        CombatProfile profile = this.companion.getProfile();
+        int profileIndex = indexOfCurrent(PROFILE_OPTIONS, o -> o.profile() == profile);
+        y = this.addFieldRow(x, y, w, "Profile", PROFILE_OPTIONS.get(profileIndex).label(), () -> this.openFieldPicker(
+                "Profile", PROFILE_OPTIONS.stream().map(ProfileOption::label).toList(), profileIndex,
+                picked -> this.selectProfile(PROFILE_OPTIONS.get(picked).profile())
+        ));
+
+        this.addCardWidget(new RadiusSlider(
+                x, y, w, SLIDER_HEIGHT, "Wander Radius",
                 CompanionEntity.MIN_HOME_RADIUS, CompanionEntity.MAX_HOME_RADIUS,
                 this.companion.getWanderRadius(), this::setWanderRadius
         ));
+        y += SLIDER_HEIGHT + ROW_GAP;
 
-        for (int i = 0; i < TETHER_DISTANCE_OPTIONS.size(); i++) {
-            TetherDistanceOption option = TETHER_DISTANCE_OPTIONS.get(i);
-            boolean isCurrent = option.value() == this.companion.getTetherDistance();
-            Component label = isCurrent ? option.label().copy().append(" (current)") : option.label();
-
-            Button button = Button.builder(label, b -> this.selectTetherDistance(option.value()))
-                    .bounds(rightX, tetherStartY + i * (BUTTON_HEIGHT + BUTTON_SPACING), columnWidth, BUTTON_HEIGHT)
-                    .build();
-            this.addRenderableWidget(button);
-        }
-
-        int releaseStartY = nextGroupStartY(tetherStartY, TETHER_DISTANCE_OPTIONS.size());
-        Component releaseLabel = Component.literal(this.releaseArmed ? "Click again to confirm!" : "Release Companion");
-        Button releaseButton = Button.builder(releaseLabel, b -> this.releaseCompanion())
-                .bounds(rightX, releaseStartY, columnWidth, BUTTON_HEIGHT)
-                .build();
-        this.addRenderableWidget(releaseButton);
+        TetherDistance tether = this.companion.getTetherDistance();
+        this.addCardWidget(new StepSlider<>(
+                x, y, w, SLIDER_HEIGHT, "Tether Distance",
+                TETHER_DISTANCE_OPTIONS.stream().map(TetherDistanceOption::value).toList(),
+                TETHER_DISTANCE_OPTIONS.stream().map(TetherDistanceOption::label).toList(),
+                tether, this::selectTetherDistance
+        ));
+        y += SLIDER_HEIGHT + ROW_GAP;
 
         boolean lanternEnabled = this.companion.isLanternEnabled();
-        Component lanternLabel = Component.literal("Use Lantern: " + (lanternEnabled ? "ON" : "OFF"));
-        Button lanternButton = Button.builder(lanternLabel, b -> this.toggleLantern(!lanternEnabled))
-                .bounds(rightX, releaseStartY + BUTTON_HEIGHT + BUTTON_SPACING, columnWidth, BUTTON_HEIGHT)
+        y = this.addToggleRow(x, y, w, "Use Lantern", lanternEnabled, this::toggleLantern);
+
+        Component releaseLabel = Component.literal(this.releaseArmed ? "Click again to confirm!" : "Release Companion");
+        Button releaseButton = Button.builder(releaseLabel, b -> this.releaseCompanion())
+                .bounds(x, y, w, ROW_HEIGHT)
                 .build();
-        this.addRenderableWidget(lanternButton);
+        this.addCardWidget(releaseButton);
+        y += ROW_HEIGHT;
+        return y;
     }
 
     private void toggleLantern(boolean enabled) {
@@ -289,71 +604,367 @@ public class CompanionScreen extends Screen {
         this.onClose();
     }
 
-    private void buildHomeBaseTab() {
-        int leftX = this.leftColumnX();
-        int rightX = this.rightColumnX();
-        int homeStartY = CONTENT_TOP + HEADER_HEIGHT;
-        int chestStartY = nextGroupStartY(homeStartY, 1);
-        int radiusStartY = nextGroupStartY(chestStartY, 1);
-        int showRadiusStartY = nextGroupStartY(radiusStartY, 1);
-        int dutiesStartY = CONTENT_TOP + HEADER_HEIGHT;
-        int dismissStartY = nextGroupStartY(dutiesStartY, DUTY_OPTIONS.size());
+    private int buildHomeBaseCard() {
+        int x = this.cardX() + CARD_PADDING;
+        int w = this.cardWidth() - CARD_PADDING * 2;
+        int y = this.cardTop() + CARD_PADDING - (int) Math.round(this.cardScrollOffset);
 
+        y = this.addSectionLabel(x, y, w, "Home Base");
+
+        this.addCardWidget(new SectionLabel(x, y, w, positionStatus("Home", this.companion.getHomePos())));
+        y += 12;
         Button setHomeButton = Button.builder(Component.literal("Set Home"), b -> this.setHome())
-                .bounds(leftX, homeStartY, BUTTON_WIDTH, BUTTON_HEIGHT)
+                .bounds(x, y, w, ROW_HEIGHT)
                 .build();
-        this.addRenderableWidget(setHomeButton);
+        this.addCardWidget(setHomeButton);
+        y += ROW_HEIGHT + ROW_GAP;
 
+        this.addCardWidget(new SectionLabel(x, y, w, positionStatus("Base Chest", this.companion.getHomeChestPos())));
+        y += 12;
         Button assignChestButton = Button.builder(Component.literal("Assign Base Chest"), b -> this.assignChest())
-                .bounds(leftX, chestStartY, BUTTON_WIDTH, BUTTON_HEIGHT)
+                .bounds(x, y, w, ROW_HEIGHT)
                 .build();
-        this.addRenderableWidget(assignChestButton);
+        this.addCardWidget(assignChestButton);
+        y += ROW_HEIGHT + ROW_GAP;
 
-        this.addRenderableWidget(new RadiusSlider(
-                leftX, radiusStartY, BUTTON_WIDTH, BUTTON_HEIGHT,
+        this.addCardWidget(new RadiusSlider(
+                x, y, w, SLIDER_HEIGHT, "Home Radius",
                 CompanionEntity.MIN_HOME_RADIUS, CompanionEntity.MAX_HOME_RADIUS,
                 this.companion.getHomeRadius(), this::setRadius
         ));
+        y += SLIDER_HEIGHT + ROW_GAP;
 
         boolean showingRadius = HomeRadiusDebugState.isVisible(this.companion.getId());
-        Button showRadiusButton = Button.builder(
-                Component.literal("Show Home Radius: " + (showingRadius ? "ON" : "OFF")), b -> this.toggleRadiusVisibility()
-        ).bounds(leftX, showRadiusStartY, BUTTON_WIDTH, BUTTON_HEIGHT).build();
-        this.addRenderableWidget(showRadiusButton);
+        y = this.addToggleRow(x, y, w, "Show Home Radius", showingRadius, enabled -> this.toggleRadiusVisibility());
 
-        for (int i = 0; i < DUTY_OPTIONS.size(); i++) {
-            DutyOption option = DUTY_OPTIONS.get(i);
+        y = this.addSectionLabel(x, y, w, "Duties");
+        for (DutyOption option : DUTY_OPTIONS) {
             boolean enabled = this.companion.isDutyEnabled(option.duty());
-            Component label = option.label().copy().append(enabled ? ": ON" : ": OFF");
-            Button button = Button.builder(label, b -> this.toggleDuty(option.duty(), !enabled))
-                    .bounds(rightX, dutiesStartY + i * (BUTTON_HEIGHT + BUTTON_SPACING), BUTTON_WIDTH, BUTTON_HEIGHT)
-                    .build();
-            this.addRenderableWidget(button);
+            y = this.addToggleRow(x, y, w, option.label().getString(), enabled, on -> this.toggleDuty(option.duty(), on));
         }
 
         boolean hasHome = this.companion.getHomePos().isPresent();
         Button returnHomeButton = Button.builder(Component.literal("Return to Home"), b -> this.returnHome())
-                .bounds(rightX, dismissStartY, BUTTON_WIDTH, BUTTON_HEIGHT)
+                .bounds(x, y, w, ROW_HEIGHT)
                 .build();
         returnHomeButton.active = hasHome;
-        this.addRenderableWidget(returnHomeButton);
+        this.addCardWidget(returnHomeButton);
+        y += ROW_HEIGHT;
+        return y;
     }
 
-    private void buildCustomizeTab() {
+    private void ensureWorkInitialized() {
+        if (this.workJobs != null) {
+            return;
+        }
+        this.workJobs = new ArrayList<>();
+        for (WorkCategoryDef def : WORK_CATEGORIES) {
+            this.workJobs.add(new WorkCategoryState(def));
+        }
+        this.activeWorkCategoryId = WORK_CATEGORIES.get(0).id();
+    }
+
+    private int workListRowsTop() {
+        return this.cardTop() + WORK_LIST_HEADER_HEIGHT;
+    }
+
+    private void buildWorkJobList() {
+        int x = this.workListX();
+        int w = this.workListWidth();
+
+        this.addRenderableWidget(new SectionLabel(x, this.cardTop(), w, Component.literal("Job Priority Order")));
+        int y = this.workListRowsTop();
+
+        for (int i = 0; i < this.workJobs.size(); i++) {
+            WorkCategoryState state = this.workJobs.get(i);
+            boolean active = state.def.id().equals(this.activeWorkCategoryId);
+            boolean dragging = this.workDragFromIndex != null && this.workDragFromIndex == i;
+            this.addRenderableWidget(new WorkJobRow(
+                    x, y, w, WORK_ROW_HEIGHT, Component.literal(state.def.label()), state.def.icon(), state.enabled, active, dragging,
+                    enabled -> this.toggleWorkJobEnabled(state, enabled),
+                    () -> this.selectWorkCategory(state.def.id())
+            ));
+            y += WORK_ROW_HEIGHT + WORK_ROW_GAP;
+        }
+    }
+
+    private boolean isOverWorkList(double mouseX, double mouseY) {
+        int x = this.workListX();
+        int top = this.workListRowsTop();
+        int bottom = top + this.workJobs.size() * (WORK_ROW_HEIGHT + WORK_ROW_GAP);
+        return mouseX >= x && mouseX < x + this.workListWidth() && mouseY >= top && mouseY < bottom;
+    }
+
+    private int workRowIndexAt(double mouseY) {
+        int top = this.workListRowsTop();
+        int index = (int) ((mouseY - top) / (WORK_ROW_HEIGHT + WORK_ROW_GAP));
+        return Mth.clamp(index, 0, this.workJobs.size() - 1);
+    }
+
+    private void toggleWorkJobEnabled(WorkCategoryState state, boolean enabled) {
+        state.enabled = enabled;
+        this.rebuild();
+    }
+
+    private void selectWorkCategory(String id) {
+        this.activeWorkCategoryId = id;
+        this.cardScrollOffset = 0;
+        this.itemPicker = null;
+        this.fieldPicker = null;
+        this.rebuild();
+    }
+
+    private void reorderWorkJob(int fromIndex, int toIndex) {
+        WorkCategoryState moved = this.workJobs.remove(fromIndex);
+        this.workJobs.add(toIndex, moved);
+        this.rebuild();
+    }
+
+    private WorkCategoryState activeWorkState() {
+        for (WorkCategoryState state : this.workJobs) {
+            if (state.def.id().equals(this.activeWorkCategoryId)) {
+                return state;
+            }
+        }
+        return this.workJobs.get(0);
+    }
+
+    private void setWorkField(WorkCategoryState state, int optionIndex) {
+        state.fieldOptionIndex = optionIndex;
+        this.rebuild();
+    }
+
+    private void setWorkSliderIndex(WorkCategoryState state, int sliderIndex, int stepIndex) {
+        state.sliderIndices[sliderIndex] = stepIndex;
+    }
+
+    private void setWorkTaskToggle(WorkCategoryState state, int toggleIndex, boolean on) {
+        state.taskToggleStates[toggleIndex] = on;
+        this.rebuild();
+    }
+
+    private void openFieldPicker(String title, List<Component> optionLabels, int currentIndex, IntConsumer onPick) {
+        this.fieldPicker = new FieldPickerContext(title, optionLabels, currentIndex, onPick);
+        this.itemPicker = null;
+        this.cardScrollOffset = 0;
+        this.rebuild();
+    }
+
+    private void closeFieldPicker() {
+        this.fieldPicker = null;
+        this.cardScrollOffset = 0;
+        this.rebuild();
+    }
+
+    private int buildFieldPickerCard(FieldPickerContext context) {
+        int x = this.cardX() + CARD_PADDING;
+        int w = this.cardWidth() - CARD_PADDING * 2;
+        int y = this.cardTop() + CARD_PADDING - (int) Math.round(this.cardScrollOffset);
+
+        y = this.addSectionLabel(x, y, w, "Select " + context.title());
+
+        for (int i = 0; i < context.optionLabels().size(); i++) {
+            boolean current = i == context.currentIndex();
+            int picked = i;
+            this.addCardWidget(new DropdownOptionRow(x, y, w, ROW_HEIGHT, context.optionLabels().get(i), current, () -> {
+                context.onPick().accept(picked);
+                this.closeFieldPicker();
+            }));
+            y += ROW_HEIGHT + ROW_GAP;
+        }
+
+        Button cancelButton = Button.builder(Component.literal("Cancel"), b -> this.closeFieldPicker())
+                .bounds(x, y, w, ROW_HEIGHT)
+                .build();
+        this.addCardWidget(cancelButton);
+        y += ROW_HEIGHT;
+        return y;
+    }
+
+    private void openItemPicker(WorkCategoryState state, int groupIndex) {
+        this.itemPicker = new ItemPickerTarget(state, groupIndex);
+        this.fieldPicker = null;
+        this.itemPickerFilter = "";
+        this.cardScrollOffset = 0;
+        this.rebuild();
+    }
+
+    private void closeItemPicker() {
+        this.itemPicker = null;
+        this.cardScrollOffset = 0;
+        this.rebuild();
+    }
+
+    private void pickWorkItem(Item item) {
+        if (this.itemPicker == null) {
+            return;
+        }
+        Set<ResourceLocation> selected = this.itemPicker.state().chipSelections.get(this.itemPicker.groupIndex());
+        selected.add(BuiltInRegistries.ITEM.getKey(item));
+        this.closeItemPicker();
+    }
+
+    private void removeWorkItem(WorkCategoryState state, int groupIndex, Item item) {
+        state.chipSelections.get(groupIndex).remove(BuiltInRegistries.ITEM.getKey(item));
+        this.rebuild();
+    }
+
+    private int buildWorkCard() {
+        WorkCategoryState state = this.activeWorkState();
+        if (this.itemPicker != null && this.itemPicker.state() == state) {
+            return this.buildItemPickerCard(this.itemPicker);
+        }
+        WorkCategoryDef def = state.def;
+
+        int x = this.cardX() + CARD_PADDING;
+        int w = this.cardWidth() - CARD_PADDING * 2;
+        int y = this.cardTop() + CARD_PADDING - (int) Math.round(this.cardScrollOffset);
+
+        y = this.addSectionLabel(x, y, w, "Work · " + def.label());
+
+        List<String> fieldLabels = def.field().optionLabels();
+        Component fieldValue = Component.literal(fieldLabels.get(state.fieldOptionIndex));
+        List<Component> fieldOptionComponents = fieldLabels.stream().<Component>map(Component::literal).toList();
+        y = this.addFieldRow(x, y, w, def.field().label(), fieldValue, () -> this.openFieldPicker(
+                def.field().label(), fieldOptionComponents, state.fieldOptionIndex, picked -> this.setWorkField(state, picked)
+        ));
+
+        for (int sliderIndex = 0; sliderIndex < def.sliders().size(); sliderIndex++) {
+            WorkSliderDef sliderDef = def.sliders().get(sliderIndex);
+            List<Integer> steps = new ArrayList<>();
+            for (int step : sliderDef.steps()) {
+                steps.add(step);
+            }
+            List<Component> stepLabels = steps.stream().<Component>map(v -> Component.literal(v + " " + sliderDef.unit())).toList();
+            int currentSliderIndex = sliderIndex;
+            this.addCardWidget(new StepSlider<>(
+                    x, y, w, SLIDER_HEIGHT, sliderDef.label(), steps, stepLabels,
+                    steps.get(state.sliderIndices[sliderIndex]),
+                    picked -> this.setWorkSliderIndex(state, currentSliderIndex, steps.indexOf(picked))
+            ));
+            y += SLIDER_HEIGHT + ROW_GAP;
+        }
+
+        for (int toggleIndex = 0; toggleIndex < def.taskToggles().size(); toggleIndex++) {
+            String label = def.taskToggles().get(toggleIndex);
+            boolean on = state.taskToggleStates[toggleIndex];
+            int currentToggleIndex = toggleIndex;
+            y = this.addToggleRow(x, y, w, label, on, value -> this.setWorkTaskToggle(state, currentToggleIndex, value));
+        }
+
+        for (int groupIndex = 0; groupIndex < def.chipGroups().size(); groupIndex++) {
+            WorkChipGroupDef group = def.chipGroups().get(groupIndex);
+            y = this.addItemSelectionGroup(x, y, w, group, state, groupIndex);
+        }
+        return y;
+    }
+
+    private int addItemSelectionGroup(int x, int y, int w, WorkChipGroupDef group, WorkCategoryState state, int groupIndex) {
+        y = this.addSectionLabel(x, y, w, group.label());
+
+        int cellSize = 40;
+        int cellGap = 4;
+        int labelHeight = 12;
+        int cols = Math.max(1, (w + cellGap) / (cellSize + cellGap));
+
+        Set<ResourceLocation> selected = state.chipSelections.get(groupIndex);
+        List<Item> selectedItems = new ArrayList<>();
+        for (ResourceLocation id : selected) {
+            Item item = BuiltInRegistries.ITEM.get(id);
+            if (item != Items.AIR) {
+                selectedItems.add(item);
+            }
+        }
+
+        int rowX = x;
+        int rowY = y;
+        int col = 0;
+        for (Item item : selectedItems) {
+            this.addCardWidget(new ItemSlotCell(
+                    rowX, rowY, cellSize, item, () -> this.removeWorkItem(state, groupIndex, item)
+            ));
+            col++;
+            rowX += cellSize + cellGap;
+            if (col >= cols) {
+                col = 0;
+                rowX = x;
+                rowY += cellSize + labelHeight + cellGap;
+            }
+        }
+        this.addCardWidget(new ItemSlotCell(rowX, rowY, cellSize, null, () -> this.openItemPicker(state, groupIndex)));
+
+        return rowY + cellSize + labelHeight + ROW_GAP;
+    }
+
+    private int buildItemPickerCard(ItemPickerTarget target) {
+        WorkChipGroupDef group = target.state().def.chipGroups().get(target.groupIndex());
+
+        int x = this.cardX() + CARD_PADDING;
+        int w = this.cardWidth() - CARD_PADDING * 2;
+        int y = this.cardTop() + CARD_PADDING - (int) Math.round(this.cardScrollOffset);
+
+        y = this.addSectionLabel(x, y, w, "Add to " + group.label());
+
+        EditBox search = new EditBox(this.font, x, y, w, SEARCH_HEIGHT, Component.literal("Search"));
+        search.setMaxLength(64);
+        search.setHint(Component.literal("Search items..."));
+        search.setValue(this.itemPickerFilter);
+        search.setResponder(query -> {
+            this.itemPickerFilter = query;
+            if (this.itemCandidateGrid != null) {
+                this.itemCandidateGrid.setFilter(query);
+            }
+        });
+        this.addCardWidget(search);
+        y += SEARCH_HEIGHT + ROW_GAP;
+
+        Set<ResourceLocation> selected = target.state().chipSelections.get(target.groupIndex());
+        List<Item> available = new ArrayList<>();
+        for (Item item : group.category().candidates()) {
+            if (!selected.contains(BuiltInRegistries.ITEM.getKey(item))) {
+                available.add(item);
+            }
+        }
+
+        int gridBottom = this.cardBottom() - CARD_PADDING - ROW_GAP - ROW_HEIGHT;
+        int gridHeight = Math.max(40, gridBottom - y);
+        this.itemCandidateGrid = new ItemCandidateGrid(x, y, w, gridHeight, available, this::pickWorkItem);
+        this.itemCandidateGrid.setFilter(this.itemPickerFilter);
+        this.addCardWidget(this.itemCandidateGrid);
+        y += gridHeight + ROW_GAP;
+
+        Button cancelButton = Button.builder(Component.literal("Cancel"), b -> this.closeItemPicker())
+                .bounds(x, y, w, ROW_HEIGHT)
+                .build();
+        this.addCardWidget(cancelButton);
+        y += ROW_HEIGHT;
+        return y;
+    }
+
+    private int customizeLeftX() {
+        return this.contentAreaX();
+    }
+
+    private int customizeRightX() {
+        return this.customizeLeftX() + CUSTOMIZE_LEFT_WIDTH + CUSTOMIZE_GAP;
+    }
+
+    private void buildCustomizeCard() {
         if (!this.skinsScanned) {
             SkinLibrary.scan();
             this.skinsScanned = true;
         }
 
-        int top = CONTENT_TOP + HEADER_HEIGHT;
-        int leftX = this.width / 2 - CUSTOMIZE_GAP / 2 - CUSTOMIZE_LEFT_WIDTH;
-        int rightX = this.width / 2 + CUSTOMIZE_GAP / 2;
-        int searchWidth = CUSTOMIZE_LEFT_WIDTH - REFRESH_BUTTON_WIDTH - BUTTON_SPACING;
+        int top = this.cardTop() + CARD_PADDING;
+        int leftX = this.customizeLeftX();
+        int rightX = this.customizeRightX();
+        int searchWidth = CUSTOMIZE_LEFT_WIDTH - REFRESH_BUTTON_WIDTH - ROW_GAP;
+
+        this.addRenderableWidget(new SectionLabel(leftX, top - 12, CUSTOMIZE_LEFT_WIDTH, Component.literal("Skins")));
 
         EditBox searchBox = new EditBox(this.font, leftX, top, searchWidth, SEARCH_HEIGHT, Component.literal("Search"));
         searchBox.setMaxLength(64);
         searchBox.setHint(Component.literal("Search skins..."));
-
         searchBox.setResponder(query -> {
             if (this.skinPickerGrid != null) {
                 this.skinPickerGrid.setFilter(query);
@@ -362,20 +973,25 @@ public class CompanionScreen extends Screen {
         this.addRenderableWidget(searchBox);
 
         Button refreshButton = Button.builder(Component.literal("Refresh"), b -> this.refreshSkins())
-                .bounds(leftX + searchWidth + BUTTON_SPACING, top, REFRESH_BUTTON_WIDTH, SEARCH_HEIGHT)
+                .bounds(leftX + searchWidth + ROW_GAP, top, REFRESH_BUTTON_WIDTH, SEARCH_HEIGHT)
                 .build();
         this.addRenderableWidget(refreshButton);
 
-        int gridTop = top + SEARCH_HEIGHT + BUTTON_SPACING;
-        int gridBottom = this.height - CUSTOMIZE_BOTTOM_MARGIN;
+        int gridTop = top + SEARCH_HEIGHT + ROW_GAP;
+        int gridBottom = this.cardBottom();
         this.skinPickerGrid = new SkinPickerGrid(
                 leftX, gridTop, CUSTOMIZE_LEFT_WIDTH, Math.max(CUSTOMIZE_GRID_MIN_HEIGHT, gridBottom - gridTop),
                 this.companion::getSkinId, this::pickSkin
         );
         this.addRenderableWidget(this.skinPickerGrid);
 
-        int renameLabelY = top + this.customizePreviewSize() + GROUP_SPACING;
-        this.renameBox = new EditBox(this.font, rightX, renameLabelY + HEADER_HEIGHT, BUTTON_WIDTH, BUTTON_HEIGHT, Component.literal("Name"));
+        int previewSize = this.customizePreviewSize();
+        int previewX = rightX + (CUSTOMIZE_RIGHT_WIDTH - previewSize) / 2;
+        this.addRenderableWidget(new EntityPreviewPanel(previewX, top, previewSize, this.companion));
+
+        int renameTop = top + previewSize + ROW_GAP + TITLE_ROW_HEIGHT;
+        this.addRenderableWidget(new SectionLabel(rightX, renameTop - TITLE_ROW_HEIGHT, CUSTOMIZE_RIGHT_WIDTH, Component.literal("Name")));
+        this.renameBox = new EditBox(this.font, rightX, renameTop, CUSTOMIZE_RIGHT_WIDTH, ROW_HEIGHT, Component.literal("Name"));
         this.renameBox.setMaxLength(CompanionEntity.MAX_NAME_LENGTH);
         Component existingName = this.companion.getCustomName();
         this.renameBox.setValue(existingName != null ? existingName.getString() : "");
@@ -383,7 +999,7 @@ public class CompanionScreen extends Screen {
         this.addRenderableWidget(this.renameBox);
 
         Button renameButton = Button.builder(Component.literal("Rename"), b -> this.renameCompanion())
-                .bounds(rightX, renameLabelY + HEADER_HEIGHT + BUTTON_HEIGHT + BUTTON_SPACING, BUTTON_WIDTH, BUTTON_HEIGHT)
+                .bounds(rightX, renameTop + ROW_HEIGHT + ROW_GAP, CUSTOMIZE_RIGHT_WIDTH, ROW_HEIGHT)
                 .build();
         this.addRenderableWidget(renameButton);
     }
@@ -412,57 +1028,15 @@ public class CompanionScreen extends Screen {
         return Component.literal(label + ": " + p.getX() + ", " + p.getY() + ", " + p.getZ());
     }
 
-    private static int groupHeight(int optionCount) {
-        return HEADER_HEIGHT + optionCount * (BUTTON_HEIGHT + BUTTON_SPACING) - BUTTON_SPACING;
-    }
-
-    private static int nextGroupStartY(int previousGroupStartY, int previousGroupOptionCount) {
-        return previousGroupStartY + (groupHeight(previousGroupOptionCount) - HEADER_HEIGHT) + GROUP_SPACING + HEADER_HEIGHT;
-    }
-
-    private int leftColumnX() {
-        return this.width / 2 - COLUMN_GAP / 2 - BUTTON_WIDTH;
-    }
-
-    private int rightColumnX() {
-        return this.width / 2 + COLUMN_GAP / 2;
-    }
-
-    private static final int BEHAVIOR_COLUMN_MIN_WIDTH = 110;
-
-    private static final int BEHAVIOR_SIDE_MARGIN = 10;
-
-    private static final int BEHAVIOR_MIN_GAP = 8;
-
-    private int behaviorColumnWidth() {
-        int available = this.width - 2 * BEHAVIOR_SIDE_MARGIN - 2 * BEHAVIOR_MIN_GAP;
-        return Mth.clamp(available / 3, BEHAVIOR_COLUMN_MIN_WIDTH, BUTTON_WIDTH);
-    }
-
-    private int behaviorColumnGap() {
-        int columnWidth = this.behaviorColumnWidth();
-        int available = this.width - 2 * BEHAVIOR_SIDE_MARGIN - 3 * columnWidth;
-        return Mth.clamp(available / 2, BEHAVIOR_MIN_GAP, COLUMN_GAP);
-    }
-
-    private int behaviorColumnX(int index) {
-        int columnWidth = this.behaviorColumnWidth();
-        int gap = this.behaviorColumnGap();
-        int totalWidth = 3 * columnWidth + 2 * gap;
-        int startX = this.width / 2 - totalWidth / 2;
-        return startX + index * (columnWidth + gap);
-    }
-
     private int customizePreviewSize() {
-        int top = CONTENT_TOP + HEADER_HEIGHT;
-        int available = this.height - CUSTOMIZE_BOTTOM_MARGIN - top - GROUP_SPACING - CUSTOMIZE_NAME_SECTION_HEIGHT;
-        return Mth.clamp(available, CUSTOMIZE_PREVIEW_MIN_SIZE, CUSTOMIZE_PREVIEW_MAX_SIZE);
+        int top = this.cardTop() + CARD_PADDING;
+        int available = this.cardBottom() - top - ROW_GAP - CUSTOMIZE_NAME_SECTION_HEIGHT;
+        return Mth.clamp(available, CUSTOMIZE_PREVIEW_MIN_SIZE, Math.min(CUSTOMIZE_PREVIEW_MAX_SIZE, CUSTOMIZE_RIGHT_WIDTH));
     }
 
     private void selectMode(CompanionMode mode) {
         this.companion.setMode(mode);
         PacketDistributor.sendToServer(new SetCompanionModePayload(this.companion.getId(), mode));
-
         this.rebuild();
     }
 
@@ -496,7 +1070,6 @@ public class CompanionScreen extends Screen {
 
     private void assignChest() {
         PacketDistributor.sendToServer(new StartChestAssignmentPayload(this.companion.getId()));
-
         this.onClose();
     }
 
@@ -522,68 +1095,125 @@ public class CompanionScreen extends Screen {
     }
 
     @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (this.activeTab == Tab.WORK && button == 0 && this.isOverWorkList(mouseX, mouseY)) {
+            this.workDragFromIndex = this.workRowIndexAt(mouseY);
+        }
+        return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    @Override
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (button == 0 && this.workDragFromIndex != null) {
+            int from = this.workDragFromIndex;
+            this.workDragFromIndex = null;
+            if (this.activeTab == Tab.WORK && this.isOverWorkList(mouseX, mouseY)) {
+                int to = this.workRowIndexAt(mouseY);
+                if (to != from) {
+                    this.reorderWorkJob(from, to);
+                    return true;
+                }
+            }
+            this.rebuild();
+            return true;
+        }
+        return super.mouseReleased(mouseX, mouseY, button);
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        if (!this.cardWidgets.isEmpty() && this.cardMaxScroll > 0 && this.isOverCard(mouseX, mouseY)) {
+            this.cardScrollOffset = Mth.clamp(this.cardScrollOffset - scrollY * SCROLL_STEP, 0, this.cardMaxScroll);
+            this.rebuild();
+            return true;
+        }
+        return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+    }
+
+    @Override
     public void render(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
         super.render(guiGraphics, mouseX, mouseY, partialTick);
-        guiGraphics.drawCenteredString(this.font, this.title, this.width / 2, TAB_BAR_Y - 16, 0xFFFFFF);
+        this.renderCardBackgrounds(guiGraphics);
+        this.renderCardWidgets(guiGraphics, mouseX, mouseY, partialTick);
+        this.renderWorkDragOverlay(guiGraphics, mouseX, mouseY);
+        guiGraphics.drawCenteredString(this.font, this.companion.getDisplayName(), this.width / 2, TITLE_Y, 0xFFFFFF);
+    }
 
-        if (this.activeTab == Tab.BEHAVIOR) {
-            int columnWidth = this.behaviorColumnWidth();
-            int leftCenterX = this.behaviorColumnX(0) + columnWidth / 2;
-            int middleCenterX = this.behaviorColumnX(1) + columnWidth / 2;
-            int rightCenterX = this.behaviorColumnX(2) + columnWidth / 2;
-            int modeStartY = CONTENT_TOP + HEADER_HEIGHT;
-            int stanceStartY = nextGroupStartY(modeStartY, MODE_OPTIONS.size());
-            int profileStartY = modeStartY;
-            int tetherStartY = modeStartY;
-
-            int wanderRadiusStartY = nextGroupStartY(profileStartY, PROFILE_OPTIONS.size());
-
-            Component modeHeader = this.companion.getMode() == CompanionMode.HOME
-                    ? Component.literal("Mode (Home - stationed at base)")
-                    : Component.literal("Mode");
-            guiGraphics.drawCenteredString(this.font, modeHeader, leftCenterX, modeStartY - HEADER_HEIGHT, 0xFFFFFF);
-            guiGraphics.drawCenteredString(this.font, Component.literal("Stance"), leftCenterX, stanceStartY - HEADER_HEIGHT, 0xFFFFFF);
-            guiGraphics.drawCenteredString(this.font, Component.literal("Profile"), middleCenterX, profileStartY - HEADER_HEIGHT, 0xFFFFFF);
-            guiGraphics.drawCenteredString(this.font, Component.literal("Wander Radius"), middleCenterX, wanderRadiusStartY - HEADER_HEIGHT, 0xFFFFFF);
-            guiGraphics.drawCenteredString(this.font, Component.literal("Tether Distance"), rightCenterX, tetherStartY - HEADER_HEIGHT, 0xFFFFFF);
-        } else if (this.activeTab == Tab.HOME_BASE) {
-            int leftCenterX = this.leftColumnX() + BUTTON_WIDTH / 2;
-            int rightCenterX = this.rightColumnX() + BUTTON_WIDTH / 2;
-            int homeStartY = CONTENT_TOP + HEADER_HEIGHT;
-            int chestStartY = nextGroupStartY(homeStartY, 1);
-            int radiusStartY = nextGroupStartY(chestStartY, 1);
-            int dutiesStartY = CONTENT_TOP + HEADER_HEIGHT;
-            guiGraphics.drawCenteredString(
-                    this.font, positionStatus("Home", this.companion.getHomePos()), leftCenterX, homeStartY - HEADER_HEIGHT, 0xFFFFFF
-            );
-            guiGraphics.drawCenteredString(
-                    this.font, positionStatus("Base Chest", this.companion.getHomeChestPos()), leftCenterX, chestStartY - HEADER_HEIGHT, 0xFFFFFF
-            );
-            guiGraphics.drawCenteredString(this.font, Component.literal("Home Radius"), leftCenterX, radiusStartY - HEADER_HEIGHT, 0xFFFFFF);
-            guiGraphics.drawCenteredString(this.font, Component.literal("Duties"), rightCenterX, dutiesStartY - HEADER_HEIGHT, 0xFFFFFF);
-        } else if (this.activeTab == Tab.CUSTOMIZE) {
-            int top = CONTENT_TOP + HEADER_HEIGHT;
-            int leftX = this.width / 2 - CUSTOMIZE_GAP / 2 - CUSTOMIZE_LEFT_WIDTH;
-            int rightX = this.width / 2 + CUSTOMIZE_GAP / 2;
-
-            guiGraphics.drawCenteredString(this.font, Component.literal("Skins"), leftX + CUSTOMIZE_LEFT_WIDTH / 2, CONTENT_TOP, 0xFFFFFF);
-
-            int previewSize = this.customizePreviewSize();
-            int previewX2 = rightX + previewSize;
-            int previewY2 = top + previewSize;
-            guiGraphics.fill(rightX - 1, top - 1, previewX2 + 1, previewY2 + 1, 0xFF555555);
-            guiGraphics.fill(rightX, top, previewX2, previewY2, 0xFF1E1E1E);
-            this.previewRotation = (this.previewRotation + 0.5F) % 360.0F;
-            EntityPreviewRenderer.renderRotating(
-                    guiGraphics, rightX, top, previewX2, previewY2, 0.0F, this.previewRotation, this.companion
-            );
-
-            guiGraphics.drawCenteredString(
-                    this.font, Component.literal("Name"), rightX + BUTTON_WIDTH / 2, top + previewSize + GROUP_SPACING, 0xFFFFFF
-            );
-        } else {
-            guiGraphics.drawCenteredString(this.font, Component.literal("Coming soon"), this.width / 2, CONTENT_TOP + 20, 0xAAAAAA);
+    private void renderWorkDragOverlay(GuiGraphics g, int mouseX, int mouseY) {
+        if (this.activeTab != Tab.WORK || this.workDragFromIndex == null) {
+            return;
         }
+        WorkCategoryState dragged = this.workJobs.get(this.workDragFromIndex);
+        int x = this.workListX();
+        int w = this.workListWidth();
+        int top = this.workListRowsTop();
+        int bottom = top + this.workJobs.size() * (WORK_ROW_HEIGHT + WORK_ROW_GAP) - WORK_ROW_GAP;
+
+        int targetIndex = this.workRowIndexAt(mouseY);
+        int lineY = top + targetIndex * (WORK_ROW_HEIGHT + WORK_ROW_GAP) - WORK_ROW_GAP / 2;
+        g.fill(x, lineY - 1, x + w, lineY + 1, ACCENT_COLOR());
+
+        int ghostY = Mth.clamp(mouseY - WORK_ROW_HEIGHT / 2, top, Math.max(top, bottom - WORK_ROW_HEIGHT));
+        g.fill(x, ghostY, x + w, ghostY + WORK_ROW_HEIGHT, 0xCC1E1E1E);
+        g.fill(x, ghostY, x + w, ghostY + 1, ACCENT_COLOR());
+        g.fill(x, ghostY + WORK_ROW_HEIGHT - 1, x + w, ghostY + WORK_ROW_HEIGHT, ACCENT_COLOR());
+
+        drawHamburgerHandle(g, x + 4, ghostY, WORK_ROW_HEIGHT, 0xFFFFFFFF);
+        int iconX = x + WorkJobRow.HANDLE_WIDTH;
+        int iconY = ghostY + (WORK_ROW_HEIGHT - 16) / 2;
+        g.renderItem(new ItemStack(dragged.def.icon()), iconX, iconY);
+
+        Font font = Minecraft.getInstance().font;
+        int textY = centeredTextY(ghostY, WORK_ROW_HEIGHT, font.lineHeight);
+        g.drawString(font, Component.literal(dragged.def.label()), iconX + 18, textY, 0xFFFFFFFF, false);
+    }
+
+    private void renderCardWidgets(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
+        if (this.cardWidgets.isEmpty()) {
+            return;
+        }
+        int x1 = this.cardX();
+        int y1 = this.cardTop();
+        int x2 = x1 + this.cardWidth();
+        int y2 = this.cardBottom();
+        guiGraphics.enableScissor(x1, y1, x2, y2);
+        for (AbstractWidget widget : this.cardWidgets) {
+            widget.render(guiGraphics, mouseX, mouseY, partialTick);
+        }
+        guiGraphics.disableScissor();
+
+        if (this.cardMaxScroll > 0) {
+            int trackX = x2 - SCROLLBAR_WIDTH - 2;
+            int trackY1 = y1 + 2;
+            int trackY2 = y2 - 2;
+            guiGraphics.fill(trackX, trackY1, trackX + SCROLLBAR_WIDTH, trackY2, 0x33FFFFFF);
+            int trackHeight = trackY2 - trackY1;
+            int visibleHeight = y2 - CARD_PADDING - (y1 + CARD_PADDING);
+            int handleHeight = Math.max(12, (int) ((double) visibleHeight / this.cardContentHeight * trackHeight));
+            int handleY = trackY1 + (int) ((trackHeight - handleHeight) * (this.cardScrollOffset / this.cardMaxScroll));
+            guiGraphics.fill(trackX, handleY, trackX + SCROLLBAR_WIDTH, handleY + handleHeight, ACCENT_COLOR());
+        }
+    }
+
+    private void renderCardBackgrounds(GuiGraphics guiGraphics) {
+        if (this.activeTab == Tab.CUSTOMIZE) {
+            int leftX = this.customizeLeftX();
+            int top = this.cardTop() + CARD_PADDING;
+            drawPanel(guiGraphics, leftX - 4, top - 4, leftX + CUSTOMIZE_LEFT_WIDTH + 4, this.cardBottom() + 4);
+            int rightX = this.customizeRightX();
+            int previewSize = this.customizePreviewSize();
+            drawPanel(guiGraphics, rightX - 4, top - 4, rightX + CUSTOMIZE_RIGHT_WIDTH + 4, top + previewSize + CUSTOMIZE_NAME_SECTION_HEIGHT + 4);
+            return;
+        }
+        drawPanel(guiGraphics, this.cardX(), this.cardTop(), this.cardX() + this.cardWidth(), this.cardBottom());
+    }
+
+    private static void drawPanel(GuiGraphics guiGraphics, int x1, int y1, int x2, int y2) {
+        guiGraphics.fill(x1, y1, x2, y2, CARD_BG);
+        guiGraphics.fill(x1, y1, x2, y1 + 1, CARD_BORDER);
+        guiGraphics.fill(x1, y2 - 1, x2, y2, CARD_BORDER);
+        guiGraphics.fill(x1, y1, x1 + 1, y2, CARD_BORDER);
+        guiGraphics.fill(x2 - 1, y1, x2, y2, CARD_BORDER);
     }
 
     @Override
@@ -595,13 +1225,525 @@ public class CompanionScreen extends Screen {
         Minecraft.getInstance().setScreen(new CompanionScreen(companion));
     }
 
-    private static class RadiusSlider extends AbstractSliderButton {
+    private static void drawTrack(GuiGraphics g, int x, int y, int w, double fraction) {
+        g.fill(x, y, x + w, y + 2, 0x33FFFFFF);
+        int fillEndX = x + (int) Math.round(w * fraction);
+        g.fill(x, y, fillEndX, y + 2, ACCENT_COLOR());
+    }
+
+    private static int centeredTextY(int boxY, int boxHeight, int textHeight) {
+        return boxY + Math.round((boxHeight - textHeight) / 2.0F);
+    }
+
+    private static final class NavRailButton extends AbstractWidget {
+        private final Item icon;
+        private final boolean active;
+        private final Runnable onClick;
+
+        NavRailButton(int x, int y, int width, int height, Component label, Item icon, boolean active, Runnable onClick) {
+            super(x, y, width, height, label);
+            this.icon = icon;
+            this.active = active;
+            this.onClick = onClick;
+        }
+
+        @Override
+        protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+            if (this.active) {
+                g.fill(this.getX(), this.getY(), this.getX() + this.width, this.getY() + this.height, 0x334FD1A5);
+                g.fill(this.getX(), this.getY(), this.getX() + 2, this.getY() + this.height, ACCENT_COLOR());
+            } else if (this.isHovered) {
+                g.fill(this.getX(), this.getY(), this.getX() + this.width, this.getY() + this.height, 0x1AFFFFFF);
+            }
+
+            int iconX = this.getX() + 6;
+            int iconY = this.getY() + (this.height - NAV_ICON_SIZE) / 2;
+            g.renderItem(new ItemStack(this.icon), iconX, iconY);
+
+            Font font = Minecraft.getInstance().font;
+            int textX = iconX + NAV_ICON_SIZE + 8;
+            int textY = centeredTextY(this.getY(), this.height, font.lineHeight);
+            g.drawString(font, this.getMessage(), textX, textY, this.active ? 0xFFFFFFFF : 0xFFCCCCCC, false);
+        }
+
+        @Override
+        public boolean mouseClicked(double mouseX, double mouseY, int button) {
+            if (this.active || !this.isMouseOver(mouseX, mouseY) || button != 0) {
+                return false;
+            }
+            this.onClick.run();
+            return true;
+        }
+
+        @Override
+        protected void updateWidgetNarration(NarrationElementOutput narrationElementOutput) {
+            narrationElementOutput.add(NarratedElementType.TITLE, this.getMessage());
+        }
+    }
+
+    private static final class SectionLabel extends AbstractWidget {
+        SectionLabel(int x, int y, int w, Component text) {
+            super(x, y, w, 10, text);
+        }
+
+        @Override
+        protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+            g.drawString(Minecraft.getInstance().font, this.getMessage(), this.getX(), this.getY(), 0xB3FFFFFF, false);
+        }
+
+        @Override
+        public boolean mouseClicked(double mouseX, double mouseY, int button) {
+            return false;
+        }
+
+        @Override
+        protected void updateWidgetNarration(NarrationElementOutput narrationElementOutput) {
+            narrationElementOutput.add(NarratedElementType.TITLE, this.getMessage());
+        }
+    }
+
+    private static final class FieldRow extends AbstractWidget {
+        private final Component value;
+        private final Runnable onClick;
+
+        FieldRow(int x, int y, int w, int h, Component label, Component value, Runnable onClick) {
+            super(x, y, w, h, label);
+            this.value = value;
+            this.onClick = onClick;
+        }
+
+        @Override
+        protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+            g.fill(this.getX(), this.getY(), this.getX() + this.width, this.getY() + this.height, this.isHovered ? 0x24FFFFFF : 0x14FFFFFF);
+            Font font = Minecraft.getInstance().font;
+            int textY = centeredTextY(this.getY(), this.height, font.lineHeight);
+            g.drawString(font, this.getMessage(), this.getX() + 6, textY, 0xB3FFFFFF, false);
+
+            Component arrow = Component.literal(">");
+            int arrowWidth = font.width(arrow);
+            int arrowX = this.getX() + this.width - 6 - arrowWidth;
+            g.drawString(font, arrow, arrowX, textY, 0x80FFFFFF, false);
+            int valueWidth = font.width(this.value);
+            g.drawString(font, this.value, arrowX - 6 - valueWidth, textY, 0xFFFFFFFF, false);
+        }
+
+        @Override
+        public boolean mouseClicked(double mouseX, double mouseY, int button) {
+            if (button != 0 || !this.isMouseOver(mouseX, mouseY)) {
+                return false;
+            }
+            this.onClick.run();
+            return true;
+        }
+
+        @Override
+        protected void updateWidgetNarration(NarrationElementOutput narrationElementOutput) {
+            narrationElementOutput.add(NarratedElementType.TITLE, this.getMessage());
+        }
+    }
+
+    private static final class DropdownOptionRow extends AbstractWidget {
+        private final boolean current;
+        private final Runnable onClick;
+
+        DropdownOptionRow(int x, int y, int w, int h, Component label, boolean current, Runnable onClick) {
+            super(x, y, w, h, label);
+            this.current = current;
+            this.onClick = onClick;
+        }
+
+        @Override
+        protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+            int bg = this.current ? 0x334FD1A5 : (this.isHovered ? 0x24FFFFFF : 0x14FFFFFF);
+            g.fill(this.getX(), this.getY(), this.getX() + this.width, this.getY() + this.height, bg);
+            if (this.current) {
+                g.fill(this.getX(), this.getY(), this.getX() + 2, this.getY() + this.height, ACCENT_COLOR());
+            }
+            Font font = Minecraft.getInstance().font;
+            int textY = centeredTextY(this.getY(), this.height, font.lineHeight);
+            g.drawString(font, this.getMessage(), this.getX() + 8, textY, this.current ? 0xFFFFFFFF : 0xD9FFFFFF, false);
+        }
+
+        @Override
+        public boolean mouseClicked(double mouseX, double mouseY, int button) {
+            if (button != 0 || !this.isMouseOver(mouseX, mouseY)) {
+                return false;
+            }
+            this.onClick.run();
+            return true;
+        }
+
+        @Override
+        protected void updateWidgetNarration(NarrationElementOutput narrationElementOutput) {
+            narrationElementOutput.add(NarratedElementType.TITLE, this.getMessage());
+        }
+    }
+
+    private static final class ToggleRow extends AbstractWidget {
+        private final boolean on;
+        private final Consumer<Boolean> onToggle;
+
+        ToggleRow(int x, int y, int w, int h, Component label, boolean on, Consumer<Boolean> onToggle) {
+            super(x, y, w, h, label);
+            this.on = on;
+            this.onToggle = onToggle;
+        }
+
+        @Override
+        protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+            g.fill(this.getX(), this.getY(), this.getX() + this.width, this.getY() + this.height, this.isHovered ? 0x24FFFFFF : 0x14FFFFFF);
+            Font font = Minecraft.getInstance().font;
+            int textY = centeredTextY(this.getY(), this.height, font.lineHeight);
+            g.drawString(font, this.getMessage(), this.getX() + 6, textY, 0xD9FFFFFF, false);
+
+            int switchWidth = 26;
+            int switchHeight = 12;
+            int switchX = this.getX() + this.width - 6 - switchWidth;
+            int switchY = this.getY() + (this.height - switchHeight) / 2;
+            g.fill(switchX, switchY, switchX + switchWidth, switchY + switchHeight, this.on ? ACCENT_COLOR() : 0x4DFFFFFF);
+            int knobSize = switchHeight - 4;
+            int knobX = this.on ? switchX + switchWidth - knobSize - 2 : switchX + 2;
+            g.fill(knobX, switchY + 2, knobX + knobSize, switchY + 2 + knobSize, 0xFFFFFFFF);
+        }
+
+        @Override
+        public boolean mouseClicked(double mouseX, double mouseY, int button) {
+            if (button != 0 || !this.isMouseOver(mouseX, mouseY)) {
+                return false;
+            }
+            this.onToggle.accept(!this.on);
+            return true;
+        }
+
+        @Override
+        protected void updateWidgetNarration(NarrationElementOutput narrationElementOutput) {
+            narrationElementOutput.add(NarratedElementType.TITLE, this.getMessage());
+        }
+    }
+
+    private static void drawDashedBorder(GuiGraphics g, int x, int y, int size, int color) {
+        drawDashedBorder(g, x, y, size, size, color);
+    }
+
+    private static void drawDashedBorder(GuiGraphics g, int x, int y, int w, int h, int color) {
+        int dash = 3;
+        int step = dash + 2;
+        for (int i = 0; i < w; i += step) {
+            int len = Math.min(dash, w - i);
+            g.fill(x + i, y, x + i + len, y + 1, color);
+            g.fill(x + i, y + h - 1, x + i + len, y + h, color);
+        }
+        for (int i = 0; i < h; i += step) {
+            int len = Math.min(dash, h - i);
+            g.fill(x, y + i, x + 1, y + i + len, color);
+            g.fill(x + w - 1, y + i, x + w, y + i + len, color);
+        }
+    }
+
+    private static final class ItemSlotCell extends AbstractWidget {
+        private final Item item;
+        private final Runnable onClick;
+
+        ItemSlotCell(int x, int y, int size, Item item, Runnable onClick) {
+            super(x, y, size, size + 12, item != null ? item.getDefaultInstance().getHoverName() : Component.literal("Add item"));
+            this.item = item;
+            this.onClick = onClick;
+        }
+
+        @Override
+        protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+            int boxSize = this.width;
+            Font font = Minecraft.getInstance().font;
+            if (this.item != null) {
+                int border = this.isHovered ? 0xFFAAAAAA : 0xFF555555;
+                g.fill(this.getX(), this.getY(), this.getX() + boxSize, this.getY() + boxSize, border);
+                g.fill(this.getX() + 1, this.getY() + 1, this.getX() + boxSize - 1, this.getY() + boxSize - 1, 0xFF1E1E1E);
+                int iconX = this.getX() + (boxSize - 16) / 2;
+                int iconY = this.getY() + (boxSize - 16) / 2;
+                g.renderItem(new ItemStack(this.item), iconX, iconY);
+                g.fill(this.getX() + boxSize - 7, this.getY(), this.getX() + boxSize, this.getY() + 7, 0xCCE2574C);
+                String name = this.getMessage().getString();
+                String label = font.width(name) <= boxSize ? name : font.plainSubstrByWidth(name, boxSize - font.width("...")) + "...";
+                g.drawCenteredString(font, Component.literal(label), this.getX() + boxSize / 2, this.getY() + boxSize + 2, 0xFFCCCCCC);
+            } else {
+                int color = this.isHovered ? ACCENT_COLOR() : 0x66FFFFFF;
+                drawDashedBorder(g, this.getX(), this.getY(), boxSize, color);
+                g.drawCenteredString(font, Component.literal("+"), this.getX() + boxSize / 2, this.getY() + boxSize / 2 - font.lineHeight / 2, color);
+            }
+        }
+
+        @Override
+        public boolean mouseClicked(double mouseX, double mouseY, int button) {
+            if (button != 0 || !this.isMouseOver(mouseX, mouseY)) {
+                return false;
+            }
+            this.onClick.run();
+            return true;
+        }
+
+        @Override
+        protected void updateWidgetNarration(NarrationElementOutput narrationElementOutput) {
+            narrationElementOutput.add(NarratedElementType.TITLE, this.getMessage());
+        }
+    }
+
+    private static final class ItemCandidateGrid extends AbstractWidget {
+        private static final int CELL_WIDTH = 64;
+        private static final int CELL_HEIGHT = 34;
+
+        private final List<Item> allItems;
+        private final Consumer<Item> onPick;
+        private List<Item> visible;
+        private String filter = "";
+        private String lastFilterApplied;
+        private double scrollOffset;
+
+        ItemCandidateGrid(int x, int y, int w, int h, List<Item> items, Consumer<Item> onPick) {
+            super(x, y, w, h, Component.literal("Items"));
+            this.allItems = items;
+            this.visible = items;
+            this.onPick = onPick;
+        }
+
+        void setFilter(String filter) {
+            this.filter = filter == null ? "" : filter.toLowerCase(Locale.ROOT);
+        }
+
+        private int columns() {
+            return Math.max(1, this.width / CELL_WIDTH);
+        }
+
+        private List<Item> filtered() {
+            if (this.filter.isEmpty()) {
+                return this.allItems;
+            }
+            List<Item> result = new ArrayList<>();
+            for (Item item : this.allItems) {
+                if (item.getDefaultInstance().getHoverName().getString().toLowerCase(Locale.ROOT).contains(this.filter)) {
+                    result.add(item);
+                }
+            }
+            return result;
+        }
+
+        private int maxScroll(int columns) {
+            int rows = (this.visible.size() + columns - 1) / columns;
+            int contentHeight = rows * CELL_HEIGHT;
+            return Math.max(0, contentHeight - this.height);
+        }
+
+        @Override
+        protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+            if (!this.filter.equals(this.lastFilterApplied)) {
+                this.visible = this.filtered();
+                this.lastFilterApplied = this.filter;
+            }
+
+            g.fill(this.getX(), this.getY(), this.getX() + this.width, this.getY() + this.height, 0x33000000);
+
+            Font font = Minecraft.getInstance().font;
+            if (this.visible.isEmpty()) {
+                g.drawWordWrap(font, Component.literal("No matches"), this.getX() + 4, this.getY() + 4, this.width - 8, 0xAAAAAA);
+                return;
+            }
+
+            int columns = this.columns();
+            this.scrollOffset = Mth.clamp(this.scrollOffset, 0, this.maxScroll(columns));
+
+            g.enableScissor(this.getX(), this.getY(), this.getX() + this.width, this.getY() + this.height);
+            for (int i = 0; i < this.visible.size(); i++) {
+                int col = i % columns;
+                int row = i / columns;
+                int cellX = this.getX() + col * CELL_WIDTH;
+                int cellY = this.getY() + row * CELL_HEIGHT - (int) this.scrollOffset;
+                if (cellY + CELL_HEIGHT < this.getY() || cellY > this.getY() + this.height) {
+                    continue;
+                }
+                Item item = this.visible.get(i);
+                boolean hovered = mouseX >= cellX && mouseX < cellX + CELL_WIDTH && mouseY >= cellY && mouseY < cellY + CELL_HEIGHT;
+                if (hovered) {
+                    g.fill(cellX, cellY, cellX + CELL_WIDTH, cellY + CELL_HEIGHT, 0x33FFFFFF);
+                }
+                g.renderItem(new ItemStack(item), cellX + 4, cellY + 4);
+                String name = item.getDefaultInstance().getHoverName().getString();
+                int maxWidth = CELL_WIDTH - 22;
+                String label = font.width(name) <= maxWidth ? name : font.plainSubstrByWidth(name, maxWidth - font.width("...")) + "...";
+                g.drawString(font, Component.literal(label), cellX + 22, cellY + 8, 0xFFFFFFFF, false);
+            }
+            g.disableScissor();
+        }
+
+        @Override
+        public boolean mouseClicked(double mouseX, double mouseY, int button) {
+            if (button != 0 || !this.isMouseOver(mouseX, mouseY)) {
+                return false;
+            }
+            int columns = this.columns();
+            for (int i = 0; i < this.visible.size(); i++) {
+                int col = i % columns;
+                int row = i / columns;
+                int cellX = this.getX() + col * CELL_WIDTH;
+                int cellY = this.getY() + row * CELL_HEIGHT - (int) this.scrollOffset;
+                if (mouseX >= cellX && mouseX < cellX + CELL_WIDTH && mouseY >= cellY && mouseY < cellY + CELL_HEIGHT) {
+                    this.onPick.accept(this.visible.get(i));
+                    return true;
+                }
+            }
+            return true;
+        }
+
+        @Override
+        public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+            if (!this.isMouseOver(mouseX, mouseY)) {
+                return false;
+            }
+            this.scrollOffset = Mth.clamp(this.scrollOffset - scrollY * (CELL_HEIGHT / 2.0), 0, this.maxScroll(this.columns()));
+            return true;
+        }
+
+        @Override
+        protected void updateWidgetNarration(NarrationElementOutput narrationElementOutput) {
+            narrationElementOutput.add(NarratedElementType.TITLE, Component.literal("Item picker"));
+        }
+    }
+
+    private static void drawHamburgerHandle(GuiGraphics g, int x, int y, int h, int color) {
+        int barY = y + h / 2 - 3;
+        for (int i = 0; i < 3; i++) {
+            g.fill(x, barY + i * 3, x + 8, barY + i * 3 + 1, color);
+        }
+    }
+
+    private static final class WorkJobRow extends AbstractWidget {
+        static final int HANDLE_WIDTH = 16;
+
+        private final Item icon;
+        private final boolean enabled;
+        private final boolean active;
+        private final boolean dragging;
+        private final Consumer<Boolean> onToggleEnabled;
+        private final Runnable onSelect;
+
+        WorkJobRow(
+                int x, int y, int w, int h, Component label, Item icon, boolean enabled, boolean active, boolean dragging,
+                Consumer<Boolean> onToggleEnabled, Runnable onSelect
+        ) {
+            super(x, y, w, h, label);
+            this.icon = icon;
+            this.enabled = enabled;
+            this.active = active;
+            this.dragging = dragging;
+            this.onToggleEnabled = onToggleEnabled;
+            this.onSelect = onSelect;
+        }
+
+        private int dotX() {
+            return this.getX() + this.width - 14;
+        }
+
+        private int dotSize() {
+            return 8;
+        }
+
+        @Override
+        protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+            if (this.dragging) {
+                drawDashedBorder(g, this.getX(), this.getY(), this.width, this.height, ACCENT_COLOR());
+                return;
+            }
+
+            int bg;
+            int border;
+            if (this.active) {
+                bg = 0x334FD1A5;
+                border = ACCENT_COLOR();
+            } else if (!this.enabled) {
+                bg = 0x26E2574C;
+                border = 0x80E2574C;
+            } else {
+                bg = this.isHovered ? 0x1FFFFFFF : 0x14FFFFFF;
+                border = 0x33FFFFFF;
+            }
+            g.fill(this.getX(), this.getY(), this.getX() + this.width, this.getY() + this.height, bg);
+            g.fill(this.getX(), this.getY(), this.getX() + this.width, this.getY() + 1, border);
+            g.fill(this.getX(), this.getY() + this.height - 1, this.getX() + this.width, this.getY() + this.height, border);
+
+            drawHamburgerHandle(g, this.getX() + 4, this.getY(), this.height, this.enabled ? 0x99FFFFFF : 0x66FFFFFF);
+
+            int iconX = this.getX() + HANDLE_WIDTH;
+            int iconY = this.getY() + (this.height - 16) / 2;
+            g.renderItem(new ItemStack(this.icon), iconX, iconY);
+
+            Font font = Minecraft.getInstance().font;
+            int textX = iconX + 18;
+            int textY = centeredTextY(this.getY(), this.height, font.lineHeight);
+            g.drawString(font, this.getMessage(), textX, textY, this.enabled ? 0xFFFFFFFF : 0xFFAAAAAA, false);
+
+            int dotX = this.dotX();
+            int dotY = this.getY() + (this.height - this.dotSize()) / 2;
+            g.fill(dotX, dotY, dotX + this.dotSize(), dotY + this.dotSize(), this.enabled ? ACCENT_COLOR() : 0x66FFFFFF);
+        }
+
+        @Override
+        public boolean mouseClicked(double mouseX, double mouseY, int button) {
+            if (button != 0 || !this.isMouseOver(mouseX, mouseY)) {
+                return false;
+            }
+            int dotX = this.dotX();
+            int dotY = this.getY() + (this.height - this.dotSize()) / 2;
+            if (mouseX >= dotX && mouseX < dotX + this.dotSize() && mouseY >= dotY && mouseY < dotY + this.dotSize()) {
+                this.onToggleEnabled.accept(!this.enabled);
+                return true;
+            }
+            this.onSelect.run();
+            return true;
+        }
+
+        @Override
+        protected void updateWidgetNarration(NarrationElementOutput narrationElementOutput) {
+            narrationElementOutput.add(NarratedElementType.TITLE, this.getMessage());
+        }
+    }
+
+    private static final class EntityPreviewPanel extends AbstractWidget {
+        private final CompanionEntity companion;
+        private float rotation;
+
+        EntityPreviewPanel(int x, int y, int size, CompanionEntity companion) {
+            super(x, y, size, size, Component.literal("Preview"));
+            this.companion = companion;
+        }
+
+        @Override
+        protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+            g.fill(this.getX() - 1, this.getY() - 1, this.getX() + this.width + 1, this.getY() + this.height + 1, 0xFF555555);
+            g.fill(this.getX(), this.getY(), this.getX() + this.width, this.getY() + this.height, 0xFF1E1E1E);
+            this.rotation = (this.rotation + 0.5F) % 360.0F;
+            EntityPreviewRenderer.renderRotating(
+                    g, this.getX(), this.getY(), this.getX() + this.width, this.getY() + this.height, 0.0F, this.rotation, this.companion
+            );
+        }
+
+        @Override
+        public boolean mouseClicked(double mouseX, double mouseY, int button) {
+            return false;
+        }
+
+        @Override
+        protected void updateWidgetNarration(NarrationElementOutput narrationElementOutput) {
+            narrationElementOutput.add(NarratedElementType.TITLE, this.getMessage());
+        }
+    }
+
+    private static final class RadiusSlider extends AbstractSliderButton {
+        private final String title;
         private final int minRadius;
         private final int radiusSpan;
         private final IntConsumer onChange;
 
-        RadiusSlider(int x, int y, int width, int height, int minRadius, int maxRadius, int initialRadius, IntConsumer onChange) {
+        RadiusSlider(int x, int y, int width, int height, String title, int minRadius, int maxRadius, int initialRadius, IntConsumer onChange) {
             super(x, y, width, height, Component.empty(), toSliderValue(minRadius, maxRadius, initialRadius));
+            this.title = title;
             this.minRadius = minRadius;
             this.radiusSpan = maxRadius - minRadius;
             this.onChange = onChange;
@@ -619,12 +1761,78 @@ public class CompanionScreen extends Screen {
 
         @Override
         protected void updateMessage() {
-            this.setMessage(Component.literal("Radius: " + this.currentRadius() + " blocks"));
+            this.setMessage(Component.literal(this.title + ": " + this.currentRadius() + " blocks"));
         }
 
         @Override
         protected void applyValue() {
             this.onChange.accept(this.currentRadius());
+        }
+
+        @Override
+        public void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+            g.drawCenteredString(Minecraft.getInstance().font, this.getMessage(), this.getX() + this.width / 2, this.getY(), 0xFFFFFF);
+            int trackY = this.getY() + 20;
+            drawTrack(g, this.getX(), trackY, this.width, this.value);
+            int knobX = this.getX() + (int) Math.round(this.width * this.value);
+            g.fill(knobX - 3, trackY - 3, knobX + 3, trackY + 5, ACCENT_COLOR());
+        }
+    }
+
+    private static final class StepSlider<T> extends AbstractSliderButton {
+        private final List<T> steps;
+        private final List<Component> stepLabels;
+        private final String title;
+        private final Consumer<T> onChange;
+
+        StepSlider(int x, int y, int w, int h, String title, List<T> steps, List<Component> stepLabels, T initial, Consumer<T> onChange) {
+            super(x, y, w, h, Component.empty(), toSliderValue(steps, initial));
+            this.steps = steps;
+            this.stepLabels = stepLabels;
+            this.title = title;
+            this.onChange = onChange;
+            this.updateMessage();
+        }
+
+        private static <T> double toSliderValue(List<T> steps, T initial) {
+            int idx = steps.indexOf(initial);
+            if (idx < 0) {
+                idx = 0;
+            }
+            return steps.size() <= 1 ? 0.0 : (double) idx / (steps.size() - 1);
+        }
+
+        private int currentIndex() {
+            if (this.steps.size() <= 1) {
+                return 0;
+            }
+            return Mth.clamp((int) Math.round(this.value * (this.steps.size() - 1)), 0, this.steps.size() - 1);
+        }
+
+        @Override
+        protected void updateMessage() {
+            this.setMessage(Component.literal(this.title + ": ").append(this.stepLabels.get(this.currentIndex())));
+        }
+
+        @Override
+        protected void applyValue() {
+            this.onChange.accept(this.steps.get(this.currentIndex()));
+        }
+
+        @Override
+        public void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+            g.drawCenteredString(Minecraft.getInstance().font, this.getMessage(), this.getX() + this.width / 2, this.getY(), 0xFFFFFF);
+            int trackY = this.getY() + 20;
+            drawTrack(g, this.getX(), trackY, this.width, this.value);
+            int currentIndex = this.currentIndex();
+            int stepCount = this.steps.size();
+            for (int i = 0; i < stepCount; i++) {
+                int tickX = stepCount <= 1 ? this.getX() : this.getX() + Mth.floor((double) i / (stepCount - 1) * this.width);
+                boolean isCurrent = i == currentIndex;
+                int size = isCurrent ? 6 : 4;
+                int color = isCurrent ? ACCENT_COLOR() : 0x4DFFFFFF;
+                g.fill(tickX - size / 2, trackY + 1 - size / 2, tickX + size / 2, trackY + 1 + size / 2, color);
+            }
         }
     }
 }

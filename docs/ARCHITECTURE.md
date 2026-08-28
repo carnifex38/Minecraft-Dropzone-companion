@@ -230,15 +230,19 @@ Combat tuning constants remain in the owning class; their cross-class meaning an
 
 ### Tabbed control screen
 
-`CompanionScreen` opens locally after an owned empty-hand interaction and contains:
+`CompanionScreen` opens locally after an owned empty-hand interaction. It is a left icon nav rail plus one settings card on the right, all built from small `AbstractWidget` subclasses local to the screen (`NavRailButton`, `FieldRow`, `DropdownOptionRow`, `ToggleRow`, `StepSlider`, `RadiusSlider`, `ItemSlotCell`, `ItemCandidateGrid`, `WorkJobRow`, `SectionLabel`, `EntityPreviewPanel`) — no textures, panels are `GuiGraphics.fill` borders/backgrounds, consistent with the rest of the client package. Chat is not in the nav rail; there is no dialogue model or server protocol for it yet. Nav-rail and Work-job icons are real vanilla `Item` icons via `GuiGraphics.renderItem`, not drawn shapes.
 
-- Chat: placeholder.
-- Behavior: mode, stance, combat profile, wander radius, tether distance, lantern, release, and the entry to Inventory.
-- Inventory: sends an open-menu request; the server opens `CompanionMenu` and the client transitions to `CompanionInventoryScreen`.
-- Home Base: home/storage assignment, home radius, client-only radius overlay, duty toggles, and Return to Home.
-- Customize: local skin scan/search/preview plus rename.
+Every `FieldRow` (Mode, Stance, Profile, and each Work category's own field) opens a full-option dropdown list in place of the card content rather than cycling on click; picking an option or Cancel returns to the normal card. The Behavior/Home Base/Work cards scroll (mouse wheel, with a scrollbar) independently of the nav rail and Work job list, since their content can exceed the visible height.
 
-The plain screen updates its client replica optimistically before sending settings payloads, so rebuilt controls reflect the click immediately. The server remains authoritative and independently validates the request.
+- Behavior: mode/stance/profile as dropdown field rows, wander radius, tether distance, lantern toggle, release, and the entry to Inventory.
+- Inventory: sends an open-menu request; the server opens `CompanionMenu` and the client transitions to `CompanionInventoryScreen`, which now has its own "< Back" button to return to `CompanionScreen`.
+- Home Base: home/storage assignment, home radius, client-only radius overlay toggle, duty toggles, and Return to Home.
+- Work: a client-only static shell for Milestone 6 — a draggable job-priority list (Mining, Fishing, Farming, Husbandry, Wood Cutting, Cooking, Crafting; press-drag-release with a live ghost row and drop-line indicator) and a per-category settings card. Item-based categories (Mining/Farming/Wood Cutting/Cooking/Crafting) use a slot-grid + "+" picker backed by the real item registry filtered through `ItemCategory` (NeoForge `c:ores`/`c:crops`/`c:foods` tags, vanilla `#minecraft:logs`, or the full registry for Crafting), so modded items appear automatically; Fishing has no item filter (catches are random); Husbandry uses task toggles (Collect Milk/Shear Wool/Collect Eggs/Auto-Slaughter Surplus) plus a slaughter-threshold slider instead of an item list. All of it is local `CompanionScreen` state (`WorkCategoryState`) with no entity storage and no network payloads; it resets every time the screen is reopened. Milestone 6 replaces this local state with real entity data and payloads.
+- Customize: local skin scan/search/preview plus rename, unchanged in behavior, laid out inside a fixed-width card frame (preview, name field, and outer panel all share one column width so the preview centers correctly instead of overflowing it).
+
+The screen updates its client replica optimistically before sending settings payloads, so rebuilt controls reflect the click immediately. The server remains authoritative and independently validates the request.
+
+`CompanionScreen.render()` must call `super.render()` before drawing any of its own card/panel content: vanilla `Screen.render()` triggers the world-blur post-process as its first action, and anything already drawn to the framebuffer at that point gets blurred along with the world. Content drawn after `super.render()` returns is unaffected.
 
 ### Inventory
 
@@ -317,7 +321,8 @@ Useful manual checks include:
 - New behavior modes: add the enum value, synced/NBT compatibility, UI control if player-selectable, and separately gated goals.
 - New home duties: use `HomeDuty` plus entity storage/UI/payload, then implement an explicit Home-mode goal. Crop Farming and Animal Gathering already have the storage half only.
 - Base storage: reuse `getHomeChestPos()` and validate the live block entity/container before any duty transfers items; the stored coordinate alone is not proof the container still exists.
-- Chat: replace the placeholder branches in `CompanionScreen`; no dialogue model or server protocol exists yet.
+- Chat: add a nav rail entry and card to `CompanionScreen`; no dialogue model or server protocol exists yet.
+- Work (Milestone 6): `CompanionScreen`'s `WorkCategoryDef`/`WorkCategoryState` shell defines the UI shape only, including the `ItemCategory`-driven item pickers. Replace local state with entity-synced data, add payloads per category setting, and back the job list with a real priority-ordered goal.
 - New combat sensing shared by multiple goals: extend/extract through `CompanionThreatSensor` rather than repeating world scans.
 - Shared home placement rules: use `HomePositioning`, which returns an empty result unless the full standing box, support, fluids, loaded chunk, build height, and world border are valid.
 - Cross-dimension home: define chunk/dimension loading and safe-placement behavior before changing dismissal/recovery; both currently require the companion and home to share a dimension.
