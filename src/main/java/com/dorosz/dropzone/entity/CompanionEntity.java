@@ -34,6 +34,7 @@ import com.dorosz.dropzone.ai.combat.CompanionSelfDefenseGoal;
 import com.dorosz.dropzone.ai.combat.CompanionTargetReachabilityGoal;
 import com.dorosz.dropzone.ai.combat.CompanionWeaponSelectionGoal;
 import com.dorosz.dropzone.ai.pathfinding.CompanionPathNavigation;
+import com.dorosz.dropzone.attachment.WorkSiteMarkerData;
 import com.dorosz.dropzone.homebase.PendingAssignmentLifecycle;
 import com.dorosz.dropzone.inventory.CompanionMenu;
 
@@ -213,6 +214,14 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     private static final EntityDataAccessor<Optional<BlockPos>> DATA_WORK_MINING_MARKER_POS =
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.OPTIONAL_BLOCK_POS);
 
+    // Construction Material Filter - what the Mining job is allowed to use for step repairs and hazard plugs.
+    // Per-companion rather than per-marker: it is a preference about how this companion builds, not part of the
+    // dig geometry a Work Site Marker's MiningRules otherwise describes.
+    private static final EntityDataAccessor<Boolean> DATA_MINING_ANY_BUILDING_BLOCK =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<String> DATA_MINING_BUILDING_MATERIALS =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.STRING);
+
     @Nullable
     private ResourceKey<Level> workMiningMarkerDimension;
 
@@ -289,6 +298,8 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         builder.define(DATA_WORK_COOKING_WHITELIST, "");
         builder.define(DATA_WORK_CRAFTING_WHITELIST, "");
         builder.define(DATA_WORK_MINING_MARKER_POS, Optional.empty());
+        builder.define(DATA_MINING_ANY_BUILDING_BLOCK, true);
+        builder.define(DATA_MINING_BUILDING_MATERIALS, "");
     }
 
     public CompanionMode getMode() {
@@ -645,6 +656,49 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             }
         }
         return items;
+    }
+
+    public boolean isMiningAnyBuildingBlock() {
+        return this.entityData.get(DATA_MINING_ANY_BUILDING_BLOCK);
+    }
+
+    public void setMiningAnyBuildingBlock(boolean anyBuildingBlock) {
+        this.entityData.set(DATA_MINING_ANY_BUILDING_BLOCK, anyBuildingBlock);
+    }
+
+    public Set<WorkSiteMarkerData.BuildingMaterial> getMiningBuildingMaterials() {
+        return decodeBuildingMaterials(this.entityData.get(DATA_MINING_BUILDING_MATERIALS));
+    }
+
+    public void setMiningBuildingMaterials(Set<WorkSiteMarkerData.BuildingMaterial> materials) {
+        this.entityData.set(DATA_MINING_BUILDING_MATERIALS, encodeBuildingMaterials(materials));
+    }
+
+    private static String encodeBuildingMaterials(Set<WorkSiteMarkerData.BuildingMaterial> materials) {
+        StringBuilder builder = new StringBuilder();
+        boolean first = true;
+        for (WorkSiteMarkerData.BuildingMaterial material : materials) {
+            if (!first) {
+                builder.append(',');
+            }
+            builder.append(material.name());
+            first = false;
+        }
+        return builder.toString();
+    }
+
+    private static Set<WorkSiteMarkerData.BuildingMaterial> decodeBuildingMaterials(String raw) {
+        Set<WorkSiteMarkerData.BuildingMaterial> materials = new LinkedHashSet<>();
+        if (raw.isEmpty()) {
+            return materials;
+        }
+        for (String entry : raw.split(",")) {
+            try {
+                materials.add(WorkSiteMarkerData.BuildingMaterial.valueOf(entry));
+            } catch (IllegalArgumentException ignored) {
+            }
+        }
+        return materials;
     }
 
     public Optional<BlockPos> getWorkSiteMarkerPos(WorkJob job) {
@@ -1391,6 +1445,8 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         tag.putString("WorkBlacklist.WOOD_CUTTING", encodeItemSet(this.getWorkJobBlacklist(WorkJob.WOOD_CUTTING)));
         tag.putString("WorkWhitelist.COOKING", encodeItemSet(this.getWorkJobWhitelist(WorkJob.COOKING)));
         tag.putString("WorkWhitelist.CRAFTING", encodeItemSet(this.getWorkJobWhitelist(WorkJob.CRAFTING)));
+        tag.putBoolean("MiningAnyBuildingBlock", this.isMiningAnyBuildingBlock());
+        tag.putString("MiningBuildingMaterials", encodeBuildingMaterials(this.getMiningBuildingMaterials()));
 
         this.getWorkSiteMarkerPos(WorkJob.MINING).ifPresent(pos -> {
             tag.put("WorkMarkerPos.MINING", NbtUtils.writeBlockPos(pos));
@@ -1521,6 +1577,12 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         }
         if (tag.contains("WorkWhitelist.CRAFTING")) {
             this.setWorkJobWhitelist(WorkJob.CRAFTING, decodeItemSet(tag.getString("WorkWhitelist.CRAFTING")));
+        }
+        if (tag.contains("MiningAnyBuildingBlock")) {
+            this.setMiningAnyBuildingBlock(tag.getBoolean("MiningAnyBuildingBlock"));
+        }
+        if (tag.contains("MiningBuildingMaterials")) {
+            this.setMiningBuildingMaterials(decodeBuildingMaterials(tag.getString("MiningBuildingMaterials")));
         }
         NbtUtils.readBlockPos(tag, "WorkMarkerPos.MINING").ifPresent(pos -> {
             ResourceKey<Level> dimension = tag.contains("WorkMarkerDimension.MINING")

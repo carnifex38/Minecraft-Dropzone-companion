@@ -16,7 +16,11 @@ public record OpenWorkSiteMarkerPayload(
         WorkSiteMarkerData.MiningStrategy strategy,
         int boreWidth,
         int boreHeight,
-        int maxDistance
+        int maxDistance,
+        boolean invertDirection,
+        int totalBranches,
+        int branchFloors,
+        int branchLength
 ) implements CustomPacketPayload {
     public static final StreamCodec<FriendlyByteBuf, OpenWorkSiteMarkerPayload> STREAM_CODEC =
             CustomPacketPayload.codec(OpenWorkSiteMarkerPayload::write, OpenWorkSiteMarkerPayload::new);
@@ -25,12 +29,16 @@ public record OpenWorkSiteMarkerPayload(
 
     public static OpenWorkSiteMarkerPayload of(BlockPos pos, WorkSiteMarkerData data) {
         WorkSiteMarkerData.MiningRules rules = data.miningRules();
-        return new OpenWorkSiteMarkerPayload(pos, data.job(), rules.strategy(), rules.boreWidth(), rules.boreHeight(), rules.maxDistance());
+        return new OpenWorkSiteMarkerPayload(
+                pos, data.job(), rules.strategy(), rules.boreWidth(), rules.boreHeight(), rules.maxDistance(), rules.invertDirection(),
+                rules.totalBranches(), rules.branchFloors(), rules.branchLength()
+        );
     }
 
     private OpenWorkSiteMarkerPayload(FriendlyByteBuf buffer) {
         this(
                 buffer.readBlockPos(), buffer.readEnum(WorkJob.class), buffer.readEnum(WorkSiteMarkerData.MiningStrategy.class),
+                buffer.readVarInt(), buffer.readVarInt(), buffer.readVarInt(), buffer.readBoolean(),
                 buffer.readVarInt(), buffer.readVarInt(), buffer.readVarInt()
         );
     }
@@ -42,6 +50,10 @@ public record OpenWorkSiteMarkerPayload(
         buffer.writeVarInt(this.boreWidth);
         buffer.writeVarInt(this.boreHeight);
         buffer.writeVarInt(this.maxDistance);
+        buffer.writeBoolean(this.invertDirection);
+        buffer.writeVarInt(this.totalBranches);
+        buffer.writeVarInt(this.branchFloors);
+        buffer.writeVarInt(this.branchLength);
     }
 
     @Override

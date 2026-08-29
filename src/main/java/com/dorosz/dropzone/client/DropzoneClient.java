@@ -4,6 +4,8 @@ import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.client.debug.ClientPathDebugCache;
 import com.dorosz.dropzone.client.debug.HomeRadiusDebugRenderer;
 import com.dorosz.dropzone.client.debug.HomeRadiusDebugState;
+import com.dorosz.dropzone.client.debug.MiningPatternDebugRenderer;
+import com.dorosz.dropzone.client.debug.MiningPatternPreviewState;
 import com.dorosz.dropzone.client.debug.PathDebugRenderer;
 import com.dorosz.dropzone.client.gui.CompanionScreen;
 import com.dorosz.dropzone.entity.CompanionEntity;
@@ -24,6 +26,7 @@ public class DropzoneClient {
     static void onRenderLevelStage(RenderLevelStageEvent event) {
         PathDebugRenderer.onRenderLevelStage(event);
         HomeRadiusDebugRenderer.onRenderLevelStage(event);
+        MiningPatternDebugRenderer.onRenderLevelStage(event);
     }
 
     @SubscribeEvent
@@ -71,5 +74,6 @@ public class DropzoneClient {
     private static void clearDebugState() {
         ClientPathDebugCache.clearAll();
         HomeRadiusDebugState.clear();
+        MiningPatternPreviewState.clear();
     }
 }

@@ -46,6 +46,11 @@ public class DropzoneCommands {
                                         .executes(DropzoneCommands::toggleDebugCombat)
                         )
                         .then(
+                                Commands.literal("debugmining")
+                                        .requires(source -> source.isPlayer() && source.hasPermission(2))
+                                        .executes(DropzoneCommands::toggleDebugMining)
+                        )
+                        .then(
                                 Commands.literal("debugwork")
                                         .requires(source -> source.hasPermission(2))
                                         .then(
@@ -67,6 +72,13 @@ public class DropzoneCommands {
                                                         .then(
                                                                 Commands.argument("companion", EntityArgument.entity())
                                                                         .executes(DropzoneCommands::debugWorkStatus)
+                                                        )
+                                        )
+                                        .then(
+                                                Commands.literal("reset")
+                                                        .then(
+                                                                Commands.argument("companion", EntityArgument.entity())
+                                                                        .executes(DropzoneCommands::debugWorkReset)
                                                         )
                                         )
                         )
@@ -95,6 +107,17 @@ public class DropzoneCommands {
         context.getSource().sendSuccess(
                 () -> Component.literal("Dropzone combat debug logging: " + (enabled ? "ON" : "OFF")),
                 true
+        );
+        return 1;
+    }
+
+    private static int toggleDebugMining(com.mojang.brigadier.context.CommandContext<CommandSourceStack> context)
+            throws CommandSyntaxException {
+        ServerPlayer player = context.getSource().getPlayerOrException();
+        boolean enabled = DebugSettings.toggleMiningDebug(player.getUUID());
+        context.getSource().sendSuccess(
+                () -> Component.literal("Dropzone mining debug tracking: " + (enabled ? "ON" : "OFF")),
+                false
         );
         return 1;
     }
@@ -147,6 +170,22 @@ public class DropzoneCommands {
         for (String line : lines) {
             context.getSource().sendSuccess(() -> Component.literal(line), false);
         }
+        return 1;
+    }
+
+    private static int debugWorkReset(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        CompanionEntity companion = resolveCompanion(context);
+        for (WorkJob job : WorkJob.values()) {
+            WorkJobBehavior behavior = WorkJobBehaviorRegistry.get(job);
+            if (behavior != null) {
+                behavior.debugReset(companion);
+            }
+        }
+        companion.getWorkGoal().debugForceEvaluationNow();
+        context.getSource().sendSuccess(
+                () -> Component.literal("Reset Work Timer state for every registered job and forced an immediate evaluation."),
+                true
+        );
         return 1;
     }
 

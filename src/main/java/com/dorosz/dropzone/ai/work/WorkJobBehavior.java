@@ -10,4 +10,6 @@ public interface WorkJobBehavior {
     void tick(CompanionEntity companion);
 
     void stop(CompanionEntity companion);
+
+    default void debugReset(CompanionEntity companion) {}
 }

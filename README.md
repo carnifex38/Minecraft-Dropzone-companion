@@ -99,9 +99,11 @@ These commands require command permission level 2 and reset when the server rest
 ```mcfunction
 /dropzone debugpath
 /dropzone debugcombat
+/dropzone debugmining
+/dropzone debugwork start|next|status|reset <companion>
 ```
 
-`debugpath` renders the active path and jump execution state only for the permission-level-2 player who enabled it. `debugcombat` enables detailed server-log output for target and combat decisions. The Home Base tab also has a client-local Show Home Radius toggle.
+`debugpath` renders the active path and jump execution state only for the permission-level-2 player who enabled it. `debugcombat` enables detailed server-log output for target and combat decisions. `debugmining` (per-player, like `debugpath`) sends an actionbar message and a smoke-particle burst whenever a mining companion's stuck fallback breaks an off-pattern block near it, or gets stuck with nothing safe nearby to clear; `debugwork status <companion>` reports recent off-pattern/vein events for that companion's mining job even without the toggle on. The Home Base tab also has a client-local Show Home Radius toggle.
 
 ## License
 

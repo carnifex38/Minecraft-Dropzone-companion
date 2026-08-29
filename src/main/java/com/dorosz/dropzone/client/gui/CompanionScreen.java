@@ -11,6 +11,9 @@ import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 import java.util.function.Predicate;
 
+import javax.annotation.Nullable;
+
+import com.dorosz.dropzone.attachment.WorkSiteMarkerData;
 import com.dorosz.dropzone.client.debug.HomeRadiusDebugState;
 import com.dorosz.dropzone.client.skin.SkinLibrary;
 import com.dorosz.dropzone.entity.CombatProfile;
@@ -24,11 +27,13 @@ import com.dorosz.dropzone.entity.WorkJobSettings;
 import com.dorosz.dropzone.network.OpenCompanionInventoryPayload;
 import com.dorosz.dropzone.network.ReleaseCompanionPayload;
 import com.dorosz.dropzone.network.RequestDismissalPayload;
+import com.dorosz.dropzone.network.ResetWorkSiteBookmarkPayload;
 import com.dorosz.dropzone.network.SetAllWorkJobsEnabledPayload;
 import com.dorosz.dropzone.network.SetCombatProfilePayload;
 import com.dorosz.dropzone.network.SetCombatStancePayload;
 import com.dorosz.dropzone.network.SetCompanionModePayload;
 import com.dorosz.dropzone.network.SetCompanionNamePayload;
+import com.dorosz.dropzone.network.SetCompanionMiningMaterialFilterPayload;
 import com.dorosz.dropzone.network.SetCompanionSkinPayload;
 import com.dorosz.dropzone.network.SetHomeDutyPayload;
 import com.dorosz.dropzone.network.SetHomeRadiusPayload;
@@ -135,7 +140,7 @@ public class CompanionScreen extends Screen {
 
     private record WorkCategoryDef(
             WorkJob job, String label, Item icon,
-            WorkFieldDef field, List<WorkSliderDef> sliders, List<String> taskToggles, List<WorkChipGroupDef> chipGroups
+            @Nullable WorkFieldDef field, List<WorkSliderDef> sliders, List<String> taskToggles, List<WorkChipGroupDef> chipGroups
     ) {}
 
     private enum ItemCategory {
@@ -174,8 +179,8 @@ public class CompanionScreen extends Screen {
     private static final List<WorkCategoryDef> WORK_CATEGORIES = List.of(
             new WorkCategoryDef(
                     WorkJob.MINING, "Mining", Items.IRON_PICKAXE,
-                    new WorkFieldDef("Mining Type", List.of("Strip", "Branch", "Quarry")),
-                    List.of(new WorkSliderDef("Start Depth", new int[]{-64, -32, -16, 0}, "Y"), JOB_TIMER_SLIDER),
+                    null,
+                    List.of(JOB_TIMER_SLIDER),
                     List.of(),
                     List.of(
                             new WorkChipGroupDef("White List Ores", ItemCategory.ORES, false, ACCENT_COLOR()),
@@ -340,6 +345,7 @@ public class CompanionScreen extends Screen {
     private Tab activeTab = Tab.BEHAVIOR;
 
     private boolean releaseArmed;
+    private boolean resetBookmarkArmed;
 
     private SkinPickerGrid skinPickerGrid;
     private EditBox renameBox;
@@ -517,6 +523,7 @@ public class CompanionScreen extends Screen {
         }
         this.activeTab = tab;
         this.releaseArmed = false;
+        this.resetBookmarkArmed = false;
         this.cardScrollOffset = 0;
         this.itemPicker = null;
         this.fieldPicker = null;
@@ -756,6 +763,7 @@ public class CompanionScreen extends Screen {
         this.cardScrollOffset = 0;
         this.itemPicker = null;
         this.fieldPicker = null;
+        this.resetBookmarkArmed = false;
         this.rebuild();
     }
 
@@ -894,12 +902,14 @@ public class CompanionScreen extends Screen {
 
         y = this.addSectionLabel(x, y, w, "Work · " + def.label());
 
-        List<String> fieldLabels = def.field().optionLabels();
-        Component fieldValue = Component.literal(fieldLabels.get(state.fieldOptionIndex));
-        List<Component> fieldOptionComponents = fieldLabels.stream().<Component>map(Component::literal).toList();
-        y = this.addFieldRow(x, y, w, def.field().label(), fieldValue, () -> this.openFieldPicker(
-                def.field().label(), fieldOptionComponents, state.fieldOptionIndex, picked -> this.setWorkField(def, state, picked)
-        ));
+        if (def.field() != null) {
+            List<String> fieldLabels = def.field().optionLabels();
+            Component fieldValue = Component.literal(fieldLabels.get(state.fieldOptionIndex));
+            List<Component> fieldOptionComponents = fieldLabels.stream().<Component>map(Component::literal).toList();
+            y = this.addFieldRow(x, y, w, def.field().label(), fieldValue, () -> this.openFieldPicker(
+                    def.field().label(), fieldOptionComponents, state.fieldOptionIndex, picked -> this.setWorkField(def, state, picked)
+            ));
+        }
 
         for (int sliderIndex = 0; sliderIndex < def.sliders().size(); sliderIndex++) {
             WorkSliderDef sliderDef = def.sliders().get(sliderIndex);
@@ -953,7 +963,59 @@ public class CompanionScreen extends Screen {
         this.addCardWidget(linkMarkerButton);
         y += ROW_HEIGHT + ROW_GAP;
 
+        Optional<BlockPos> markerPos = this.companion.getWorkSiteMarkerPos(job);
+        if (markerPos.isPresent()) {
+            Component resetLabel = Component.literal(this.resetBookmarkArmed ? "Click again to confirm!" : "Reset Mining Progress");
+            this.addCardWidget(new ConfirmButton(x, y, w, ROW_HEIGHT, resetLabel, this.resetBookmarkArmed, () -> this.resetWorkSiteBookmark(job)));
+            y += ROW_HEIGHT + ROW_GAP;
+        }
+
+        y = this.addSectionLabel(x, y, w, "Construction Material Filter");
+        boolean anyBuildingBlock = this.companion.isMiningAnyBuildingBlock();
+        y = this.addToggleRow(x, y, w, "Any Solid Block", anyBuildingBlock, this::setMiningAnyBuildingBlock);
+        if (!anyBuildingBlock) {
+            Set<WorkSiteMarkerData.BuildingMaterial> materials = this.companion.getMiningBuildingMaterials();
+            for (WorkSiteMarkerData.BuildingMaterial material : WorkSiteMarkerData.BuildingMaterial.values()) {
+                boolean selected = materials.contains(material);
+                y = this.addToggleRow(x, y, w, materialLabel(material), selected, value -> this.toggleMiningBuildingMaterial(material, value));
+            }
+        }
+
         return y;
+    }
+
+    private void setMiningAnyBuildingBlock(boolean anyBuildingBlock) {
+        this.companion.setMiningAnyBuildingBlock(anyBuildingBlock);
+        this.sendMiningMaterialFilterUpdate();
+        this.rebuild();
+    }
+
+    private void toggleMiningBuildingMaterial(WorkSiteMarkerData.BuildingMaterial material, boolean selected) {
+        Set<WorkSiteMarkerData.BuildingMaterial> materials = new LinkedHashSet<>(this.companion.getMiningBuildingMaterials());
+        if (selected) {
+            materials.add(material);
+        } else {
+            materials.remove(material);
+        }
+        this.companion.setMiningBuildingMaterials(materials);
+        this.sendMiningMaterialFilterUpdate();
+        this.rebuild();
+    }
+
+    private void sendMiningMaterialFilterUpdate() {
+        PacketDistributor.sendToServer(new SetCompanionMiningMaterialFilterPayload(
+                this.companion.getId(), this.companion.isMiningAnyBuildingBlock(),
+                WorkSiteMarkerData.BuildingMaterial.toBitmask(this.companion.getMiningBuildingMaterials())
+        ));
+    }
+
+    private static String materialLabel(WorkSiteMarkerData.BuildingMaterial material) {
+        return switch (material) {
+            case COBBLESTONE -> "Cobblestone";
+            case STONE -> "Stone";
+            case DIRT -> "Dirt";
+            case PLANKS -> "Wooden Planks";
+        };
     }
 
     private void getWorkSiteMarker(WorkJob job) {
@@ -962,6 +1024,17 @@ public class CompanionScreen extends Screen {
 
     private void linkWorkSiteMarker(WorkJob job) {
         PacketDistributor.sendToServer(new StartWorkMarkerLinkPayload(this.companion.getId(), job));
+    }
+
+    private void resetWorkSiteBookmark(WorkJob job) {
+        if (!this.resetBookmarkArmed) {
+            this.resetBookmarkArmed = true;
+            this.rebuild();
+            return;
+        }
+        this.resetBookmarkArmed = false;
+        PacketDistributor.sendToServer(new ResetWorkSiteBookmarkPayload(this.companion.getId(), job));
+        this.rebuild();
     }
 
     private int addItemSelectionGroup(int x, int y, int w, WorkChipGroupDef group, WorkCategoryDef def, WorkCategoryState state, int groupIndex) {

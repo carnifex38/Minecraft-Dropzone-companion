@@ -11,6 +11,7 @@ import com.dorosz.dropzone.ai.work.WorkJobBehaviorRegistry;
 import com.dorosz.dropzone.ai.work.mining.MiningJobBehavior;
 import com.dorosz.dropzone.attachment.ModAttachmentTypes;
 import com.dorosz.dropzone.attachment.WorkSiteMarkerData;
+import com.dorosz.dropzone.attachment.WorkSiteMarkerLookup;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.ModEntityAttributes;
 import com.dorosz.dropzone.entity.ModEntityTypes;
@@ -27,6 +28,7 @@ import com.dorosz.dropzone.network.OpenWorkSiteMarkerSink;
 import com.dorosz.dropzone.network.ReleaseCompanionPayload;
 import com.dorosz.dropzone.network.SetArmorVisibilityPayload;
 import com.dorosz.dropzone.network.RequestDismissalPayload;
+import com.dorosz.dropzone.network.ResetWorkSiteBookmarkPayload;
 import com.dorosz.dropzone.network.SetCombatProfilePayload;
 import com.dorosz.dropzone.network.SetCombatStancePayload;
 import com.dorosz.dropzone.network.SetCompanionModePayload;
@@ -40,6 +42,7 @@ import com.dorosz.dropzone.network.SetHomeRadiusPayload;
 import com.dorosz.dropzone.network.SetAllWorkJobsEnabledPayload;
 import com.dorosz.dropzone.network.SetWorkJobEnabledPayload;
 import com.dorosz.dropzone.network.SetWorkJobFieldPayload;
+import com.dorosz.dropzone.network.SetCompanionMiningMaterialFilterPayload;
 import com.dorosz.dropzone.network.SetWorkJobItemPayload;
 import com.dorosz.dropzone.network.SetWorkJobOrderPayload;
 import com.dorosz.dropzone.network.SetWorkJobSliderPayload;
@@ -114,9 +117,19 @@ public class Dropzone {
                         return;
                     }
                     WorkSiteMarkerData.MiningRules rules = new WorkSiteMarkerData.MiningRules(
-                            payload.strategy(), payload.boreWidth(), payload.boreHeight(), payload.maxDistance()
+                            payload.strategy(), payload.boreWidth(), payload.boreHeight(), payload.maxDistance(), payload.invertDirection(),
+                            payload.totalBranches(), payload.branchFloors(), payload.branchLength()
                     );
-                    sign.setData(ModAttachmentTypes.WORK_SITE_MARKER.get(), data.withMiningRules(rules));
+                    WorkSiteMarkerData updated = data.withMiningRules(rules);
+                    if (!rules.equals(data.miningRules())) {
+                        // Every companion's bookmark encodes progress in terms of the rules that were active
+                        // when it was made - changing any of them (direction, bore size, branch counts, ...)
+                        // can make that progress point at geometry that was never actually dug, leaving a
+                        // companion permanently stuck. Resetting on any real change keeps that from happening
+                        // silently; the owner can always dig back through the old rows again if they want to.
+                        updated = updated.withAllBookmarksCleared();
+                    }
+                    sign.setData(ModAttachmentTypes.WORK_SITE_MARKER.get(), updated);
                     sign.setChanged();
                 }
         );
@@ -343,6 +356,20 @@ public class Dropzone {
                 }
         );
         event.registrar("1").playToServer(
+                ResetWorkSiteBookmarkPayload.TYPE,
+                ResetWorkSiteBookmarkPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (!(context.player() instanceof ServerPlayer serverPlayer)
+                            || !(serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion)
+                            || !companion.isOwnedBy(serverPlayer)) {
+                        return;
+                    }
+                    WorkSiteMarkerLookup.resolveHandle(companion, payload.job()).ifPresent(handle ->
+                            handle.save(handle.data().withBookmark(companion.getUUID(), WorkSiteMarkerData.Bookmark.EMPTY))
+                    );
+                }
+        );
+        event.registrar("1").playToServer(
                 SetAllWorkJobsEnabledPayload.TYPE,
                 SetAllWorkJobsEnabledPayload.STREAM_CODEC,
                 (payload, context) -> {
@@ -437,6 +464,18 @@ public class Dropzone {
                         } else {
                             companion.setWorkJobWhitelist(payload.job(), items);
                         }
+                    }
+                }
+        );
+        event.registrar("1").playToServer(
+                SetCompanionMiningMaterialFilterPayload.TYPE,
+                SetCompanionMiningMaterialFilterPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
+                            && companion.isOwnedBy(serverPlayer)) {
+                        companion.setMiningAnyBuildingBlock(payload.anyBuildingBlock());
+                        companion.setMiningBuildingMaterials(WorkSiteMarkerData.BuildingMaterial.fromBitmask(payload.buildingMaterialsMask()));
                     }
                 }
         );

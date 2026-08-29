@@ -23,8 +23,6 @@ import net.minecraft.world.level.block.state.properties.BedPart;
 import net.minecraft.world.phys.Vec3;
 
 public class CompanionBedSleepGoal extends Goal {
-    private static final long NIGHT_START_TICK = 13000L;
-    private static final long DAY_LENGTH_TICKS = 24000L;
     private static final double WALK_SPEED_MODIFIER = 1.0D;
 
     private static final double SLEEP_START_DISTANCE = 2.0D;
@@ -56,7 +54,7 @@ public class CompanionBedSleepGoal extends Goal {
 
     @Override
     public boolean canUse() {
-        if (this.companion.getMode() != CompanionMode.HOME || !isNight(this.companion.level())) {
+        if (this.companion.getMode() != CompanionMode.HOME || !CompanionTimeOfDay.isNight(this.companion.level())) {
             return false;
         }
         if (this.companion.isSleeping()) {
@@ -87,7 +85,7 @@ public class CompanionBedSleepGoal extends Goal {
 
     @Override
     public boolean canContinueToUse() {
-        if (this.companion.getMode() != CompanionMode.HOME || !isNight(this.companion.level())) {
+        if (this.companion.getMode() != CompanionMode.HOME || !CompanionTimeOfDay.isNight(this.companion.level())) {
             return false;
         }
         if (this.companion.isSleeping()) {
@@ -153,15 +151,11 @@ public class CompanionBedSleepGoal extends Goal {
             this.companion.stopSleeping();
             this.wakeCooldownUntilTick = this.companion.level().getGameTime() + WAKE_COOLDOWN_TICKS;
             if (DebugSettings.isCombatDebugEnabled()) {
-                Dropzone.LOGGER.info("[dropzone] companion bedSleep: stopped sleeping (still night={})", isNight(this.companion.level()));
+                Dropzone.LOGGER.info("[dropzone] companion bedSleep: stopped sleeping (still night={})", CompanionTimeOfDay.isNight(this.companion.level()));
             }
         }
         this.companion.getNavigation().stop();
         this.targetBed = null;
-    }
-
-    private static boolean isNight(Level level) {
-        return level.getDayTime() % DAY_LENGTH_TICKS >= NIGHT_START_TICK;
     }
 
     private boolean isFreeBed(Level level, BlockPos pos) {
