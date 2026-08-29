@@ -6,6 +6,7 @@ import com.mojang.logging.LogUtils;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.ModEntityAttributes;
 import com.dorosz.dropzone.entity.ModEntityTypes;
+import com.dorosz.dropzone.entity.SpiderCompanionEntity;
 import com.dorosz.dropzone.homebase.PendingAssignmentState;
 import com.dorosz.dropzone.inventory.ModMenuTypes;
 import com.dorosz.dropzone.network.CompanionPathDebugPayload;
@@ -20,6 +21,7 @@ import com.dorosz.dropzone.network.SetCombatStancePayload;
 import com.dorosz.dropzone.network.SetCompanionModePayload;
 import com.dorosz.dropzone.network.SetCompanionNamePayload;
 import com.dorosz.dropzone.network.SetCompanionSkinPayload;
+import com.dorosz.dropzone.network.SetSpiderTintPayload;
 import com.dorosz.dropzone.network.SetHomeDutyPayload;
 import com.dorosz.dropzone.network.SetLanternEnabledPayload;
 import com.dorosz.dropzone.network.SetTetherDistancePayload;
@@ -199,7 +201,8 @@ public class Dropzone {
                 (payload, context) -> {
                     if (context.player() instanceof ServerPlayer serverPlayer
                             && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
-                            && companion.isOwnedBy(serverPlayer)) {
+                            && companion.isOwnedBy(serverPlayer)
+                            && companion.usesHumanoidAppearance()) {
                         companion.setArmorHidden(payload.slot(), payload.hidden());
                     }
                 }
@@ -223,8 +226,20 @@ public class Dropzone {
                 (payload, context) -> {
                     if (context.player() instanceof ServerPlayer serverPlayer
                             && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
-                            && companion.isOwnedBy(serverPlayer)) {
+                            && companion.isOwnedBy(serverPlayer)
+                            && companion.usesHumanoidAppearance()) {
                         companion.setSkinId(payload.skinId());
+                    }
+                }
+        );
+        event.registrar("1").playToServer(
+                SetSpiderTintPayload.TYPE,
+                SetSpiderTintPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.level().getEntity(payload.entityId()) instanceof SpiderCompanionEntity companion
+                            && companion.isOwnedBy(serverPlayer)) {
+                        companion.setTint(payload.tint());
                     }
                 }
         );

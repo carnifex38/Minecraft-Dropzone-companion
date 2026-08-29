@@ -77,7 +77,7 @@ The first build needs network access and may spend several minutes preparing Min
 - `src/generated/resources` participates in the main resource set. Blockbench `.bbmodel` files and data-generator cache files are excluded from packaged output.
 - Mod metadata is expanded from `src/main/templates/META-INF/neoforge.mods.toml` by `generateModMetadata`; IDE synchronization runs that task automatically.
 - Configured development launches are client, server, GameTest server, and data generation. Client/server logging enables the `REGISTRIES` marker at debug level.
-- JUnit 5 covers pure Java state machines. NeoForge GameTests live in `DropzoneGameTests`; the text fixture at `src/gametest/empty.nbt.base64` is decoded into the generated main resource set so binary NBT remains reproducible and reviewable.
+- JUnit 5 covers pure Java state machines. NeoForge GameTests live in `DropzoneGameTests`; the 8-by-8-by-8 empty fixture at `src/gametest/empty.nbt.base64` bounds every current test and is decoded into the generated main resource set so binary NBT remains reproducible and reviewable.
 - `localRuntime` extends the runtime classpath for development-only optional mods without publishing them as transitive dependencies. It is currently empty.
 - Java compilation uses UTF-8. IDEA import requests sources and Javadocs for dependencies.
 - The publishing block creates a Maven publication targeting the repository-local `repo/` directory; no remote publication target is configured.
@@ -124,6 +124,7 @@ Use `runClient` for behavior work and report exactly what was exercised.
 - Test a successful landing, a missed landing, failed-edge blacklisting/replanning, and a non-jump alternative.
 - Include a two-way gap whose endpoints can jump back to one another and verify each coordinate has one A* node state without reverse-edge cycling.
 - Use `/dropzone debugpath` in integrated and dedicated-server setups. Verify only the invoking permission-level-2 player receives rendering, disabling clears immediately, permission loss stops updates, non-op players remain isolated, and entity unload/dimension change/logout clears stale paths. Existing custom names and visibility must remain unchanged.
+- For spider companions, test wall approach and ascent from every horizontal direction, target-directed descent without fall damage, loss of wall contact, reaching a ledge, block and entity targets above and below the spider, combat/follow interruption, save/reload beside a wall, cobweb traversal, and coexistence with parkour jump edges. Confirm climbing state clears when horizontal collision and controlled-descent wall proximity both end.
 
 ### Inventory and equipment
 
@@ -145,6 +146,7 @@ Use `runClient` for behavior work and report exactly what was exercised.
 
 - Test classic and slim presets, hidden armor, rename, changed pixels under the same filename, deterministic sanitized-name collisions, deleted files, and malformed local skin files.
 - Verify a missing selected PNG falls back to Steve without crashing.
+- Verify spider companions use the spider model, eight animated legs, emissive eyes, RGB sliders with immediate preview, a white reset, and no humanoid skin or armor-visibility controls. Test black, white, saturated, and mixed tints; save/reload, reconnect, change dimensions, and reload resources to confirm the selected value persists while generated textures are recreated. Check that two spiders with the same tint share the visible result and that more than 64 visited colors do not corrupt current rendering. Main-hand and off-hand items must render broadside at the enlarged scale, keep tool heads pointed upward, place the front-leg grip on the handle rather than the tool head, follow the corresponding animated legs, and avoid clipping through the body. Test every armor material separately and as a full mixed set: the helmet must track the head, chestplate and leggings must cover separate body sections with outward-lit faces and correctly oriented textures, all eight boot caps must point outward and follow their animated legs, and leather dye, trims, enchantment glint, and a modded armor texture hook must render without changing mechanical armor values.
 
 Use `/dropzone debugcombat` for target/combat logging. Both debug commands require permission level 2 and reset on restart. Path rendering is scoped to each invoking player; combat logging remains server-wide. The Home Base radius overlay is client-local.
 

@@ -1,6 +1,6 @@
 # Dropzone Companion
 
-Dropzone Companion is an early-stage [NeoForge](https://neoforged.net/) mod targeting Minecraft 1.21.1 and NeoForge 21.1.248. It adds a persistent, player-owned humanoid companion that can follow or roam, fight with configurable tactics, carry and equip items, and live at a player-defined home base.
+Dropzone Companion is an early-stage [NeoForge](https://neoforged.net/) mod targeting Minecraft 1.21.1 and NeoForge 21.1.248. It adds persistent, player-owned humanoid and spider companions that can follow or roam, fight with configurable tactics, carry and equip items, and live at a player-defined home base. Spider companions use eight-legged vanilla spider animation and can climb and safely descend walls while pursuing navigation targets.
 
 The repository has moved well beyond the original M0-M4 outline that used to be here. The current code includes parkour-aware pathfinding, melee and ranged combat, survival behavior, a two-panel inventory, home dismissal and recovery, home defense, customization, lantern handling, and configurable follow/wander distances.
 
@@ -13,6 +13,7 @@ The implemented feature set is broad, but the repository is not release-ready:
 - companions currently enter survival worlds only through commands; there is no natural spawn or acquisition item;
 - Chat is a placeholder, Crop Farming and Animal Gathering are stored toggles without behavior, and assigned base storage has no consumer;
 - dismissal and death recovery only use homes in the companion's current dimension;
+- spider companions use the vanilla spider model with a persisted RGB body tint, fitted helmets and body armor, eight animated boots, and front-leg-held items;
 - custom PNG skins are local to each client and most UI text is hard-coded English;
 - automated JUnit and NeoForge GameTests cover core state contracts, but rendering, full multiplayer behavior, and broad gameplay still require the manual matrices in the development guide.
 
@@ -67,15 +68,16 @@ Point `JAVA_HOME` at a JDK 21 installation, open a new terminal (or update the c
 ## First in-game test
 
 1. Run the development client and create a world with commands enabled.
-2. Spawn a companion:
+2. Spawn either companion species:
 
    ```mcfunction
    /summon dropzone:companion ~ ~ ~
+   /summon dropzone:spider_companion ~ ~ ~
    ```
 
 3. With an empty hand, right-click the untamed companion to claim it.
 4. With an empty hand, right-click it again to open the companion screen.
-5. Use Behavior to set movement/combat choices, Inventory to move equipment and supplies, Home Base to set a home, and Customize to rename or select a local skin.
+5. Use Behavior to set movement/combat choices, Inventory to move equipment and supplies, Home Base to set a home, and Customize to rename or change the species-specific appearance.
 
 For an existing single-player world without commands, use **Open to LAN**, enable cheats, and start the LAN world before summoning. `/summon minecraft:pig ~ ~ ~` is a useful permission sanity check: if it fails too, the problem is command access rather than Dropzone's entity registration.
 
@@ -90,7 +92,7 @@ run/dropzone/skins/classic/
 run/dropzone/skins/slim/
 ```
 
-Place PNG skins in the folder matching their player-model shape, then click Refresh. The selected skin ID is synced and persisted, but the PNG itself is not sent over the network. A client without the same file falls back to the default Steve texture.
+Place PNG skins in the folder matching their player-model shape, then click Refresh. The selected skin ID is synced and persisted, but the PNG itself is not sent over the network. A client without the same file falls back to the default Steve texture. These local player skins apply only to humanoid companions. Spider companions instead persist and sync an RGB tint; every client generates the matching tinted vanilla spider texture at runtime.
 
 ## Debugging
 

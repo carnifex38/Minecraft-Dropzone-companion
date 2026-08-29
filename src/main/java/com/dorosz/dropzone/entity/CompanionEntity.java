@@ -161,6 +161,10 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         return this.inventory;
     }
 
+    public boolean usesHumanoidAppearance() {
+        return true;
+    }
+
     public static AttributeSupplier.Builder createAttributes() {
         return Mob.createMobAttributes()
                 .add(Attributes.MAX_HEALTH, 20.0D)

@@ -4,7 +4,7 @@ This document is a current-state system map, not an aspirational design. Detaile
 
 ## Executive summary
 
-Dropzone Companion is a single-module Java 21 NeoForge mod for Minecraft 1.21.1. Its main domain object is one custom `TamableAnimal`, `CompanionEntity`. The server owns companion state and gameplay decisions. Vanilla Minecraft AI `Goal` and target selectors provide the behavior scheduler; the project adds small gated goals for most behaviors and a custom navigation stack for parkour jumps. Client screens send narrow custom payloads to server handlers, which verify ownership before changing the entity.
+Dropzone Companion is a single-module Java 21 NeoForge mod for Minecraft 1.21.1. `CompanionEntity` is the shared `TamableAnimal` domain object and the concrete humanoid species; `SpiderCompanionEntity` is a second registered species that inherits the same ownership, state, inventory, lifecycle, and goals while adding spider dimensions and wall climbing. The server owns companion state and gameplay decisions. Vanilla Minecraft AI `Goal` and target selectors provide the behavior scheduler; the project adds small gated goals for most behaviors and a custom navigation stack for parkour jumps and spider wall-target fallback. Client screens send narrow custom payloads to server handlers, which verify ownership before changing the entity.
 
 There is no database, service process, mixin, capability/attachment system, data generator output, or separate common/client source set. Persistence is Minecraft entity NBT plus vanilla equipment serialization. The mod uses NeoForge event subscribers for commands and world events, and deferred registers for the entity and menu types.
 
@@ -73,7 +73,7 @@ flowchart LR
 ### Authority and side boundaries
 
 - The server is authoritative for settings, inventory, targets, movement, release/dismissal, home assignment, and death recovery.
-- `Dropzone.java` is common bootstrap code. It registers the entity, attributes, menu, 16 server-bound payload types, and two client-bound debug payload types.
+- `Dropzone.java` is common bootstrap code. It registers the entity, attributes, menu, 17 server-bound payload types, and two client-bound debug payload types.
 - Each mutating payload handler resolves the entity in the sending player's level and requires `companion.isOwnedBy(serverPlayer)`.
 - `DropzoneClientSetup.java` is `Dist.CLIENT`-restricted and handles renderer, menu-screen, and client debug-sink registration events. `DropzoneClient.java` handles client interaction and world-render events.
 - `CompanionScreen` is a plain client screen. `CompanionInventoryScreen` is backed by the server-authoritative `CompanionMenu`.
@@ -85,7 +85,7 @@ flowchart LR
 
 `Dropzone` is the `@Mod("dropzone")` entry point. During construction it:
 
-1. Registers `ModEntityTypes.ENTITY_TYPES`.
+1. Registers the humanoid and spider types through `ModEntityTypes.ENTITY_TYPES`.
 2. Adds the companion attribute-creation listener.
 3. Registers `ModMenuTypes.MENU_TYPES`.
 4. Adds common custom-payload registration.
@@ -106,23 +106,24 @@ Metadata is generated from `src/main/templates/META-INF/neoforge.mods.toml` by `
 | --- | --- | --- |
 | `Dropzone.java` | Common registration and server-bound payload handlers | entity state, pending assignments, menus |
 | `DropzoneCommands.java`, `DebugSettings.java` | Process-local debug toggles and commands | navigation/combat logging and rendering |
-| `entity/CompanionEntity.java` | Aggregate root: state, NBT, inventory, interaction, AI wiring, combat/equipment helpers | nearly every gameplay package |
+| `entity/CompanionEntity.java` | Shared aggregate root and humanoid species: state, NBT, inventory, interaction, AI wiring, combat/equipment helpers | nearly every gameplay package |
+| `entity/SpiderCompanionEntity.java` | Spider species dimensions, climbing state, sounds, cobweb movement, appearance capability | shared companion aggregate and spider navigation |
 | `entity/*Mode`, `*Stance`, `*Profile`, `HomeDuty`, `TetherDistance` | Player-facing domain values | UI, payload codecs, goal gates, NBT |
 | `ai/` | Follow, bounded wander, dismissal, home wandering/sleeping, lantern reflex | `CompanionEntity`, vanilla goals |
 | `ai/combat/` | Target selection, attacks, healing, retreat, threat sensing, kiting, reachability | entity combat helpers, navigation |
-| `ai/pathfinding/` | Custom graph neighbors, jump execution, failure memory | vanilla ground navigation/pathfinder |
+| `ai/pathfinding/` | Custom graph neighbors, jump execution, failure memory, spider wall-target fallback | vanilla ground navigation/pathfinder and movement control |
 | `homebase/` | Two-step block assignment, home-position resolution, death recovery | NeoForge world events, entity home state |
 | `inventory/` | Menu type, equipment-container adapters, slot rules, shift-click routing | entity equipment and 36-slot storage |
-| `network/` | 18 payload records and codecs | common/client registration sites |
+| `network/` | 19 payload records and codecs | common/client registration sites |
 | `client/gui/` | Tabbed control screen and two-panel inventory screen | synced entity state and server payloads |
-| `client/render/`, `client/skin/` | Player-model renderer and local PNG skin library | entity appearance data |
+| `client/render/`, `client/skin/` | Species renderers, local player-skin library, bounded spider-tint texture cache | entity appearance data and client resource manager |
 | `client/DropzoneClient*`, `client/debug/` | Client setup, interaction and render events, path and home-radius overlays | debug payload/cache and synced home data |
 
 ## Companion domain model
 
 ### Lifecycle
 
-1. The entity currently enters play through a command such as `/summon dropzone:companion`; no item or natural spawning is registered.
+1. A humanoid or spider currently enters play through `/summon dropzone:companion` or `/summon dropzone:spider_companion`; no item or natural spawning is registered.
 2. Empty-hand interaction with an untamed companion calls `tame(player)` and switches it to Follow.
 3. Empty-hand interaction by the owner opens `CompanionScreen`. Holding an item delegates to vanilla interaction instead.
 4. The player configures behavior, combat, inventory, home, and appearance from the UI.
@@ -141,14 +142,14 @@ Metadata is generated from `src/main/templates/META-INF/neoforge.mods.toml` by `
 | Wander radius | 8-64, default 24 | vanilla movement restriction while wandering |
 | Home | position, dimension, storage position, radius 8-64/default 16 | dismissal, recovery, home life, home defense; storage has no consumer yet |
 | Home duties | Defend Home, Crop Farming, Animal Gathering | only Defend Home has runtime behavior |
-| Appearance | name, opaque skin ID, four armor-hide flags | renderer and UI |
+| Appearance | name, opaque humanoid skin ID, spider RGB tint, four armor-hide flags | renderer and UI |
 | Lantern | enabled toggle | flagless light-level reflex and off-hand equipment swap |
 
 Home is intentionally not a selectable button. It represents the real “stationed at base” state reached by dismissal or recovery. Stay uses vanilla sitting and blocks movement; Home leaves the companion free to wander, sleep, and defend itself.
 
 ### State storage
 
-State visible to the client is generally stored as `SynchedEntityData` and also written to NBT. This includes mode, stance, profile, tether, skin ID, lantern preference, armor visibility, home positions/radius, wander radius, and duty toggles. Custom name and vanilla equipment use inherited Minecraft persistence.
+State visible to the client is generally stored as `SynchedEntityData` and also written to NBT. This includes mode, stance, profile, tether, skin ID, spider tint, lantern preference, armor visibility, home positions/radius, wander radius, and duty toggles. Custom name and vanilla equipment use inherited Minecraft persistence.
 
 The 36-slot `SimpleContainer` is written beneath `CompanionInventory`. Indices `0..8` are the AI-visible hotbar; indices `9..35` are general cargo. The menu deliberately draws the cargo grid before the hotbar but maps them back to those semantic ranges.
 
@@ -199,6 +200,8 @@ Changing flags, priorities, `canUse()`, or `canContinueToUse()` requires reviewi
 
 `CompanionPathNavigation` replaces `GroundPathNavigation`'s `WalkNodeEvaluator` with `CompanionNodeEvaluator` and raises the visited-node multiplier to account for extra branching.
 
+`SpiderCompanionNavigation` extends that same stack rather than replacing it with vanilla `WallClimberNavigation`, preserving parkour execution and scoped path debugging. It remembers the requested block or entity position. When the ordinary path is complete or cannot reach the final vertical target, it drives movement toward the remembered position using the vanilla wall-climber fallback. `SpiderCompanionEntity` synchronizes a transient climbing bit from server-side horizontal collision and from nearby wall collision during a target-directed descent; `onClimbable()` exposes that state to vanilla movement physics. Controlled descent resets accumulated fall distance while wall grip continues. The bit is not persisted because collision reconstructs it after loading.
+
 The pipeline is:
 
 1. Vanilla walking neighbors are generated unchanged.
@@ -238,7 +241,7 @@ Every `FieldRow` (Mode, Stance, Profile, and each Work category's own field) ope
 - Inventory: sends an open-menu request; the server opens `CompanionMenu` and the client transitions to `CompanionInventoryScreen`, which now has its own "< Back" button to return to `CompanionScreen`.
 - Home Base: home/storage assignment, home radius, client-only radius overlay toggle, duty toggles, and Return to Home.
 - Work: a client-only static shell for Milestone 6 — a draggable job-priority list (Mining, Fishing, Farming, Husbandry, Wood Cutting, Cooking, Crafting; press-drag-release with a live ghost row and drop-line indicator) and a per-category settings card. Item-based categories (Mining/Farming/Wood Cutting/Cooking/Crafting) use a slot-grid + "+" picker backed by the real item registry filtered through `ItemCategory` (NeoForge `c:ores`/`c:crops`/`c:foods` tags, vanilla `#minecraft:logs`, or the full registry for Crafting), so modded items appear automatically; Fishing has no item filter (catches are random); Husbandry uses task toggles (Collect Milk/Shear Wool/Collect Eggs/Auto-Slaughter Surplus) plus a slaughter-threshold slider instead of an item list. All of it is local `CompanionScreen` state (`WorkCategoryState`) with no entity storage and no network payloads; it resets every time the screen is reopened. Milestone 6 replaces this local state with real entity data and payloads.
-- Customize: local skin scan/search/preview plus rename, unchanged in behavior, laid out inside a fixed-width card frame (preview, name field, and outer panel all share one column width so the preview centers correctly instead of overflowing it).
+- Customize: local humanoid skin scan/search or spider RGB sliders/reset, plus the shared preview and rename controls, laid out inside a fixed-width card frame (preview, name field, and outer panel all share one column width so the preview centers correctly instead of overflowing it).
 
 The screen updates its client replica optimistically before sending settings payloads, so rebuilt controls reflect the click immediately. The server remains authoritative and independently validates the request.
 
@@ -255,7 +258,7 @@ The screen updates its client replica optimistically before sending settings pay
 
 ### Payloads
 
-The `network` package has 18 records: 16 server-bound control/action payloads plus client-bound path-debug snapshot and clear payloads. Payloads use registrar protocol version `"1"`. Records only encode values; authority checks and effects live in `Dropzone`, navigation, or the client bootstrap.
+The `network` package has 19 records: 17 server-bound control/action payloads plus client-bound path-debug snapshot and clear payloads. Payloads use registrar protocol version `"1"`. Records only encode values; authority checks and effects live in `Dropzone`, navigation, or the client bootstrap.
 
 The current pattern for a new owner-only setting is:
 
@@ -271,6 +274,8 @@ Numeric/string limits must be enforced again on the entity/server, even when the
 ## Rendering and customization
 
 `CompanionRenderer` uses a vanilla `PlayerModel` and the default wide Steve texture unless `SkinLibrary` resolves a selected local preset. Armor layers are wrapped so each visual piece can be hidden without removing equipment or attributes. Item rendering is adjusted for sleep state.
+
+`SpiderCompanionRenderer` uses Minecraft's built-in `SpiderModel`, spider texture, and emissive eye layer. `SpiderHeldItemLayer` anchors the main-hand and off-hand stacks to the animated right and left front legs. `SpiderArmorLayer` renders a code-defined fitted armor model: the head slot covers the head, the chest and legs slots cover the thorax and abdomen, and the feet slot produces eight caps whose transforms follow the base model's eight animated legs. It uses the equipped armor's normal material layers, client texture hooks, dye tint, trim atlas, and enchantment glint rather than spider-specific equipment items or texture assets. The Customize screen replaces the humanoid skin picker with red, green, and blue tint controls. `SpiderTintTextureCache` derives per-pixel brightness from the vanilla texture, scales the synced RGB tint by that brightness, registers the result as a dynamic texture, and shares up to 64 least-recently-used variants across spiders. White uses the vanilla resource directly. Login, logout, player recreation, dimension changes, and resource reload clear generated variants; rendering lazily regenerates the required texture from the current resource pack. The inventory screen omits armor-visibility controls, so equipped spider armor is always visible.
 
 `SkinLibrary` scans `<game directory>/dropzone/skins/classic` and `slim` during client renderer setup, creates the directories if absent, sanitizes filenames into resource IDs, and registers dynamic textures before a world can render companions. The model shape comes from the folder. Only the opaque skin ID is synced; PNG contents remain local, so multiplayer clients need matching files or see Steve. Refresh reloads active textures, releases deleted registrations, and resolves sanitized-ID collisions deterministically as detailed in `IMPLEMENTATION.md`.
 
@@ -302,6 +307,8 @@ Useful manual checks include:
 - ordinary death recovery versus release and real death;
 - single hostile, ranged hostile, unreachable hostile, and three-hostile swarm combat;
 - path-debug jump success/failure and replanning;
+- spider wall ascent from each horizontal direction, losing wall contact, reaching a ledge, cobweb traversal, and wall-target interruption;
+- spider tint preview, persistence across reload/reconnect, resource-pack regeneration, fitted armor and eight animated boots, eight-leg animation, emissive eyes, naming preview, and absence of humanoid skin and armor-visibility controls;
 - client fallback when a selected skin file is missing.
 
 ## Risks and extension seams
