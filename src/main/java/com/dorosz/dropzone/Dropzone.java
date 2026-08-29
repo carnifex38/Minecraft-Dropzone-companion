@@ -118,7 +118,7 @@ public class Dropzone {
                     }
                     WorkSiteMarkerData.MiningRules rules = new WorkSiteMarkerData.MiningRules(
                             payload.strategy(), payload.boreWidth(), payload.boreHeight(), payload.maxDistance(), payload.invertDirection(),
-                            payload.totalBranches(), payload.branchFloors(), payload.branchLength()
+                            payload.totalBranches(), payload.branchFloors(), payload.branchLength(), payload.quarryDepth()
                     );
                     WorkSiteMarkerData updated = data.withMiningRules(rules);
                     if (!rules.equals(data.miningRules())) {

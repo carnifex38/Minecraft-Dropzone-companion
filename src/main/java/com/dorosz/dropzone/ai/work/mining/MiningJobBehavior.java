@@ -227,10 +227,10 @@ public final class MiningJobBehavior implements WorkJobBehavior {
             return;
         }
 
-        if (rules.strategy() == WorkSiteMarkerData.MiningStrategy.BRANCH) {
-            this.tickBranch(companion, level, handle, data, rules, bookmark, markerPos, facing, markerGuard);
-        } else {
-            this.tickStrip(companion, level, handle, data, rules, bookmark, markerPos, facing, markerGuard);
+        switch (rules.strategy()) {
+            case BRANCH -> this.tickBranch(companion, level, handle, data, rules, bookmark, markerPos, facing, markerGuard);
+            case QUARRY -> this.tickQuarry(companion, level, handle, data, rules, bookmark, markerPos, facing, markerGuard);
+            default -> this.tickStrip(companion, level, handle, data, rules, bookmark, markerPos, facing, markerGuard);
         }
     }
 
@@ -452,6 +452,96 @@ public final class MiningJobBehavior implements WorkJobBehavior {
         };
     }
 
+    private void tickQuarry(
+            CompanionEntity companion, ServerLevel level, WorkSiteMarkerLookup.Handle handle, WorkSiteMarkerData data,
+            WorkSiteMarkerData.MiningRules rules, WorkSiteMarkerData.Bookmark bookmark, BlockPos markerPos, Direction facing,
+            Predicate<BlockPos> markerGuard
+    ) {
+        BlockPos origin = markerPos.relative(facing, 1);
+        BlockPos shaftCenter = QuarryTunnel.shaftCenter(origin, facing, rules);
+
+        List<BlockPos> cells = this.currentQuarryCells(rules, bookmark, origin, shaftCenter, facing);
+        RowScan scan = this.scanRow(companion, level, cells);
+        if (scan.needsAction()) {
+            BlockPos waypoint = this.quarryTravelWaypoint(bookmark, markerPos, origin, shaftCenter, facing);
+            Predicate<BlockPos> obstacleGuard = markerGuard;
+            if (bookmark.branchPhase() == WorkSiteMarkerData.BranchPhase.DESCENDING) {
+                obstacleGuard = obstacleGuard.or(pos -> pos.getX() == shaftCenter.getX() && pos.getZ() == shaftCenter.getZ());
+            }
+            this.act(companion, level, scan.actionPos(), scan.actionStatus(), waypoint, obstacleGuard);
+            return;
+        }
+        if (scan.fullyBlocked()) {
+            return;
+        }
+
+        WorkSiteMarkerData.Bookmark next = bookmark.branchPhase() == WorkSiteMarkerData.BranchPhase.DESCENDING
+                ? this.advanceQuarryDescent(companion, level, bookmark, shaftCenter)
+                : this.advanceQuarryLayer(companion, level, rules, bookmark, origin, facing);
+        handle.save(data.withBookmark(companion.getUUID(), next));
+    }
+
+    // Quarry reuses Branch's Bookmark shape rather than adding new fields: TRUNK means "sweeping the current
+    // layer" and DESCENDING means "digging the shaft down one level." LEFT_BRANCH/RIGHT_BRANCH/branchPairIndex
+    // are never touched, the same way Strip already leaves every Branch-only bookmark field alone. floor()
+    // doubles as both "which layer is active" and "which shaft level to dig/place a step at while descending" -
+    // a Quarry descent is always exactly one shaft level per layer transition, so no second counter is needed
+    // the way Branch's multi-level per-floor shaft needs branchProgress.
+    private List<BlockPos> currentQuarryCells(
+            WorkSiteMarkerData.MiningRules rules, WorkSiteMarkerData.Bookmark bookmark, BlockPos origin, BlockPos shaftCenter, Direction facing
+    ) {
+        if (bookmark.branchPhase() == WorkSiteMarkerData.BranchPhase.DESCENDING) {
+            return BranchTunnel.ringPositions(shaftCenter, bookmark.floor());
+        }
+        return QuarryTunnel.layerRow(origin, facing, rules, bookmark.floor(), bookmark.advanced());
+    }
+
+    private BlockPos quarryTravelWaypoint(
+            WorkSiteMarkerData.Bookmark bookmark, BlockPos markerPos, BlockPos origin, BlockPos shaftCenter, Direction facing
+    ) {
+        if (bookmark.branchPhase() == WorkSiteMarkerData.BranchPhase.DESCENDING) {
+            // The previous transition's ring is already fully cleared with its own step placed, so its open
+            // edge is a safe staging point at this same layer's Y. Level 0 has no previous ring - the layer
+            // that was just fully swept to trigger this very first transition is entirely walkable instead.
+            return bookmark.floor() > 0 ? BranchTunnel.openRingPosition(shaftCenter, bookmark.floor() - 1) : origin;
+        }
+        if (bookmark.advanced() > 0) {
+            return QuarryTunnel.layerFloorOf(origin, facing, bookmark.floor(), bookmark.advanced() - 1);
+        }
+        // A fresh layer's very first row hasn't been dug yet, so its own floor isn't guaranteed walkable.
+        // Floor 0 routes through the marker (guaranteed clear, the owner stood there to place it); every later
+        // floor instead routes through the shaft ring that was just cleared to reach it.
+        return bookmark.floor() > 0 ? BranchTunnel.openRingPosition(shaftCenter, bookmark.floor() - 1) : markerPos;
+    }
+
+    private WorkSiteMarkerData.Bookmark advanceQuarryLayer(
+            CompanionEntity companion, ServerLevel level, WorkSiteMarkerData.MiningRules rules, WorkSiteMarkerData.Bookmark bookmark,
+            BlockPos origin, Direction facing
+    ) {
+        int completedRows = bookmark.advanced() + 1;
+        int length = Math.max(1, rules.maxDistance());
+        if (completedRows < length) {
+            this.maybePlaceTorch(
+                    companion, level, QuarryTunnel.layerFloorOf(origin, facing, bookmark.floor(), bookmark.advanced()), (long) completedRows
+            );
+            return new WorkSiteMarkerData.Bookmark(completedRows, bookmark.branchPhase(), 0, 0, bookmark.floor());
+        }
+        // This layer is fully swept - descend one level unless the configured depth is already reached, in
+        // which case the site is simply exhausted (mirrors Branch's own final-floor handling in nextPhaseAfterTrunk).
+        int quarryDepth = Math.max(1, rules.quarryDepth());
+        if (bookmark.floor() + 1 >= quarryDepth) {
+            return new WorkSiteMarkerData.Bookmark(completedRows, WorkSiteMarkerData.BranchPhase.TRUNK, 0, 0, quarryDepth);
+        }
+        return new WorkSiteMarkerData.Bookmark(completedRows, WorkSiteMarkerData.BranchPhase.DESCENDING, 0, 0, bookmark.floor());
+    }
+
+    private WorkSiteMarkerData.Bookmark advanceQuarryDescent(
+            CompanionEntity companion, ServerLevel level, WorkSiteMarkerData.Bookmark bookmark, BlockPos shaftCenter
+    ) {
+        this.maybePlaceStep(companion, level, BranchTunnel.descentStep(shaftCenter, bookmark.floor()));
+        return new WorkSiteMarkerData.Bookmark(0, WorkSiteMarkerData.BranchPhase.TRUNK, 0, 0, bookmark.floor() + 1);
+    }
+
     @Override
     public void stop(CompanionEntity companion) {
         companion.getNavigation().stop();
@@ -493,14 +583,21 @@ public final class MiningJobBehavior implements WorkJobBehavior {
             lines.add("mining: floor=" + bookmark.floor() + " branchPhase=" + bookmark.branchPhase()
                     + " branchPairIndex=" + bookmark.branchPairIndex() + " branchProgress=" + bookmark.branchProgress());
         }
+        if (rules.strategy() == WorkSiteMarkerData.MiningStrategy.QUARRY) {
+            lines.add("mining: quarryLayer=" + bookmark.floor() + "/" + rules.quarryDepth()
+                    + " phase=" + (bookmark.branchPhase() == WorkSiteMarkerData.BranchPhase.DESCENDING ? "DESCENDING" : "SWEEPING"));
+        }
         lines.add("mining: veinQueueSize=" + this.veinFor(companion).size());
 
         if (!exhausted) {
             BlockPos markerPos = handle.sign().getBlockPos();
             Direction facing = StripTunnel.excavationFacing(handle.sign().getBlockState(), rules);
-            List<BlockPos> cells = rules.strategy() == WorkSiteMarkerData.MiningStrategy.BRANCH
-                    ? this.currentBranchCells(rules, bookmark, markerPos, facing)
-                    : StripTunnel.crossSection(markerPos.relative(facing, 1), facing, rules, bookmark.advanced());
+            BlockPos origin = markerPos.relative(facing, 1);
+            List<BlockPos> cells = switch (rules.strategy()) {
+                case BRANCH -> this.currentBranchCells(rules, bookmark, markerPos, facing);
+                case QUARRY -> this.currentQuarryCells(rules, bookmark, origin, QuarryTunnel.shaftCenter(origin, facing, rules), facing);
+                default -> StripTunnel.crossSection(origin, facing, rules, bookmark.advanced());
+            };
             RowScan scan = this.scanRow(companion, level, cells);
             if (scan.needsAction()) {
                 lines.add("mining: currentRow action=" + scan.actionStatus() + " at " + scan.actionPos());
@@ -808,10 +905,11 @@ public final class MiningJobBehavior implements WorkJobBehavior {
     }
 
     private static boolean isExhausted(WorkSiteMarkerData.MiningRules rules, WorkSiteMarkerData.Bookmark bookmark) {
-        if (rules.strategy() == WorkSiteMarkerData.MiningStrategy.BRANCH) {
-            return bookmark.floor() >= Math.max(1, rules.branchFloors());
-        }
-        return StripTunnel.isExhausted(rules, bookmark.advanced());
+        return switch (rules.strategy()) {
+            case BRANCH -> bookmark.floor() >= Math.max(1, rules.branchFloors());
+            case QUARRY -> bookmark.floor() >= Math.max(1, rules.quarryDepth());
+            default -> StripTunnel.isExhausted(rules, bookmark.advanced());
+        };
     }
 
     private void tickReturningToDeposit(CompanionEntity companion, ServerLevel level) {
@@ -865,10 +963,11 @@ public final class MiningJobBehavior implements WorkJobBehavior {
             CompanionEntity companion, ServerLevel level, WorkSiteMarkerData.MiningRules rules, BlockPos markerPos, Direction facing,
             int currentFloor
     ) {
-        if (rules.strategy() != WorkSiteMarkerData.MiningStrategy.BRANCH) {
-            return false;
-        }
-        Optional<BlockPos> brokenStep = findBrokenAscentStep(rules, markerPos, facing, currentFloor, level);
+        Optional<BlockPos> brokenStep = switch (rules.strategy()) {
+            case BRANCH -> findBrokenBranchAscentStep(rules, markerPos, facing, currentFloor, level);
+            case QUARRY -> findBrokenQuarryAscentStep(rules, markerPos, facing, currentFloor, level);
+            default -> Optional.empty();
+        };
         if (brokenStep.isEmpty()) {
             return false;
         }
@@ -879,7 +978,7 @@ public final class MiningJobBehavior implements WorkJobBehavior {
     // Walks every shaft between the companion's current floor and the surface, nearest to the companion first,
     // and returns the first missing step found. currentFloor is exactly "how many floors down this companion is
     // currently working," re-derived fresh like everything else in this file - no new state needed.
-    private static Optional<BlockPos> findBrokenAscentStep(
+    private static Optional<BlockPos> findBrokenBranchAscentStep(
             WorkSiteMarkerData.MiningRules rules, BlockPos markerPos, Direction facing, int currentFloor, ServerLevel level
     ) {
         if (currentFloor <= 0) {
@@ -895,6 +994,25 @@ public final class MiningJobBehavior implements WorkJobBehavior {
                 if (level.getBlockState(step).isAir()) {
                     return Optional.of(step);
                 }
+            }
+        }
+        return Optional.empty();
+    }
+
+    // Quarry has exactly one shaft spanning its whole depth (no per-floor split the way Branch has), so this
+    // walks its already-dug levels directly - currentFloor - 1 down to 0 - with no outer per-floor loop.
+    private static Optional<BlockPos> findBrokenQuarryAscentStep(
+            WorkSiteMarkerData.MiningRules rules, BlockPos markerPos, Direction facing, int currentFloor, ServerLevel level
+    ) {
+        if (currentFloor <= 0) {
+            return Optional.empty();
+        }
+        BlockPos origin = markerPos.relative(facing, 1);
+        BlockPos shaftCenter = QuarryTunnel.shaftCenter(origin, facing, rules);
+        for (int levelDown = currentFloor - 1; levelDown >= 0; levelDown--) {
+            BlockPos step = BranchTunnel.descentStep(shaftCenter, levelDown);
+            if (level.getBlockState(step).isAir()) {
+                return Optional.of(step);
             }
         }
         return Optional.empty();

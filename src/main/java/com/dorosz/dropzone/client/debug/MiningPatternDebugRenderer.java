@@ -3,6 +3,7 @@ package com.dorosz.dropzone.client.debug;
 import java.util.List;
 
 import com.dorosz.dropzone.ai.work.mining.BranchTunnel;
+import com.dorosz.dropzone.ai.work.mining.QuarryTunnel;
 import com.dorosz.dropzone.ai.work.mining.StripTunnel;
 import com.dorosz.dropzone.attachment.WorkSiteMarkerData;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -34,7 +35,8 @@ public final class MiningPatternDebugRenderer {
             return;
         }
         WorkSiteMarkerData.MiningRules rules = snapshot.rules();
-        if (rules.strategy() != WorkSiteMarkerData.MiningStrategy.STRIP && rules.strategy() != WorkSiteMarkerData.MiningStrategy.BRANCH) {
+        if (rules.strategy() != WorkSiteMarkerData.MiningStrategy.STRIP && rules.strategy() != WorkSiteMarkerData.MiningStrategy.BRANCH
+                && rules.strategy() != WorkSiteMarkerData.MiningStrategy.QUARRY) {
             return;
         }
         ClientLevel level = Minecraft.getInstance().level;
@@ -51,10 +53,10 @@ public final class MiningPatternDebugRenderer {
         Vec3 camPos = event.getCamera().getPosition();
         VertexConsumer consumer = bufferSource.getBuffer(RenderType.lines());
 
-        if (rules.strategy() == WorkSiteMarkerData.MiningStrategy.STRIP) {
-            renderStrip(poseStack, consumer, camPos, origin, facing, rules);
-        } else {
-            renderBranch(poseStack, consumer, camPos, origin, facing, rules);
+        switch (rules.strategy()) {
+            case STRIP -> renderStrip(poseStack, consumer, camPos, origin, facing, rules);
+            case QUARRY -> renderQuarry(poseStack, consumer, camPos, origin, facing, rules);
+            default -> renderBranch(poseStack, consumer, camPos, origin, facing, rules);
         }
 
         bufferSource.endBatch();
@@ -111,6 +113,29 @@ public final class MiningPatternDebugRenderer {
                     int ringHeight = depth == 0 ? rules.boreHeight() : 1;
                     drawRowBox(poseStack, consumer, BranchTunnel.descentRing(shaftCenter, ringHeight, depth), camPos, SHAFT_COLOR);
                 }
+            }
+        }
+    }
+
+    private static void renderQuarry(
+            PoseStack poseStack, VertexConsumer consumer, Vec3 camPos, BlockPos origin, Direction facing, WorkSiteMarkerData.MiningRules rules
+    ) {
+        int depthLevels = Math.max(1, rules.quarryDepth());
+        int rows = Math.max(1, rules.maxDistance());
+        int leftSpan = StripTunnel.leftSpan(rules.boreWidth());
+        int rightSpan = StripTunnel.rightSpan(rules.boreWidth());
+        Direction perpendicular = facing.getClockWise();
+        BlockPos shaftCenter = QuarryTunnel.shaftCenter(origin, facing, rules);
+
+        for (int depthLevel = 0; depthLevel < depthLevels; depthLevel++) {
+            // One box per layer, not per row - the two diagonal corners are enough to bound the whole
+            // rectangular footprint, far cheaper than Strip/Branch's per-row boxes.
+            BlockPos nearCorner = QuarryTunnel.layerFloorOf(origin, facing, depthLevel, 0).relative(perpendicular, -leftSpan);
+            BlockPos farCorner = QuarryTunnel.layerFloorOf(origin, facing, depthLevel, rows - 1).relative(perpendicular, rightSpan);
+            drawRowBox(poseStack, consumer, List.of(nearCorner, farCorner), camPos, TRUNK_COLOR);
+
+            if (depthLevel + 1 < depthLevels) {
+                drawRowBox(poseStack, consumer, BranchTunnel.ringPositions(shaftCenter, depthLevel), camPos, SHAFT_COLOR);
             }
         }
     }

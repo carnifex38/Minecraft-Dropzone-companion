@@ -18,7 +18,8 @@ public record SetWorkSiteMarkerRulesPayload(
         boolean invertDirection,
         int totalBranches,
         int branchFloors,
-        int branchLength
+        int branchLength,
+        int quarryDepth
 ) implements CustomPacketPayload {
     public static final StreamCodec<FriendlyByteBuf, SetWorkSiteMarkerRulesPayload> STREAM_CODEC =
             CustomPacketPayload.codec(SetWorkSiteMarkerRulesPayload::write, SetWorkSiteMarkerRulesPayload::new);
@@ -29,7 +30,7 @@ public record SetWorkSiteMarkerRulesPayload(
         this(
                 buffer.readBlockPos(), buffer.readEnum(WorkSiteMarkerData.MiningStrategy.class),
                 buffer.readVarInt(), buffer.readVarInt(), buffer.readVarInt(), buffer.readBoolean(),
-                buffer.readVarInt(), buffer.readVarInt(), buffer.readVarInt()
+                buffer.readVarInt(), buffer.readVarInt(), buffer.readVarInt(), buffer.readVarInt()
         );
     }
 
@@ -43,6 +44,7 @@ public record SetWorkSiteMarkerRulesPayload(
         buffer.writeVarInt(this.totalBranches);
         buffer.writeVarInt(this.branchFloors);
         buffer.writeVarInt(this.branchLength);
+        buffer.writeVarInt(this.quarryDepth);
     }
 
     @Override

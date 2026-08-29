@@ -138,7 +138,7 @@ public record WorkSiteMarkerData(WorkJob job, WorkSiteMarkerData.MiningRules min
 
     public record MiningRules(
             MiningStrategy strategy, int boreWidth, int boreHeight, int maxDistance, boolean invertDirection,
-            int totalBranches, int branchFloors, int branchLength
+            int totalBranches, int branchFloors, int branchLength, int quarryDepth
     ) {
         public static final int MIN_BORE_WIDTH = 1;
         public static final int MAX_BORE_WIDTH = 16;
@@ -152,8 +152,20 @@ public record WorkSiteMarkerData(WorkJob job, WorkSiteMarkerData.MiningRules min
         public static final int MAX_BRANCH_FLOORS = 8;
         public static final int MIN_BRANCH_LENGTH = 1;
         public static final int MAX_BRANCH_LENGTH = 64;
+        public static final int MIN_QUARRY_DEPTH = 1;
+        public static final int MAX_QUARRY_DEPTH = 64;
 
         public static final MiningRules DEFAULT = new MiningRules(MiningStrategy.STRIP, 2, 3, 32, false, 2, 1, 8);
+
+        // Pre-Quarry callers (the ~35 test call sites built before quarryDepth existed) never need to name a
+        // depth at all, so they keep compiling unchanged against this instead of every one of them needing a
+        // 9th argument that means nothing to them.
+        public MiningRules(
+                MiningStrategy strategy, int boreWidth, int boreHeight, int maxDistance, boolean invertDirection,
+                int totalBranches, int branchFloors, int branchLength
+        ) {
+            this(strategy, boreWidth, boreHeight, maxDistance, invertDirection, totalBranches, branchFloors, branchLength, 8);
+        }
 
         // A single choke point every construction path funnels through - the network handler, the GUI's own
         // currentRules(), codec decode of a hand-edited or corrupted save, tests - so nothing can ever hand this
@@ -166,6 +178,7 @@ public record WorkSiteMarkerData(WorkJob job, WorkSiteMarkerData.MiningRules min
             totalBranches = Mth.clamp(totalBranches, MIN_TOTAL_BRANCHES, MAX_TOTAL_BRANCHES);
             branchFloors = Mth.clamp(branchFloors, MIN_BRANCH_FLOORS, MAX_BRANCH_FLOORS);
             branchLength = Mth.clamp(branchLength, MIN_BRANCH_LENGTH, MAX_BRANCH_LENGTH);
+            quarryDepth = Mth.clamp(quarryDepth, MIN_QUARRY_DEPTH, MAX_QUARRY_DEPTH);
         }
 
         public static final Codec<MiningRules> CODEC = RecordCodecBuilder.create(instance -> instance.group(
@@ -176,7 +189,8 @@ public record WorkSiteMarkerData(WorkJob job, WorkSiteMarkerData.MiningRules min
                 Codec.BOOL.optionalFieldOf("invert_direction", false).forGetter(MiningRules::invertDirection),
                 Codec.INT.optionalFieldOf("total_branches", 2).forGetter(MiningRules::totalBranches),
                 Codec.INT.optionalFieldOf("branch_floors", 1).forGetter(MiningRules::branchFloors),
-                Codec.INT.optionalFieldOf("branch_length", 8).forGetter(MiningRules::branchLength)
+                Codec.INT.optionalFieldOf("branch_length", 8).forGetter(MiningRules::branchLength),
+                Codec.INT.optionalFieldOf("quarry_depth", 8).forGetter(MiningRules::quarryDepth)
         ).apply(instance, MiningRules::new));
     }
 }

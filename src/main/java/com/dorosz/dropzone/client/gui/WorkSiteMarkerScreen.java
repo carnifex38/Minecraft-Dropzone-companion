@@ -25,10 +25,10 @@ public final class WorkSiteMarkerScreen extends Screen {
     private static final int ROW_GAP = 6;
     private static final int WIDTH = 220;
 
-    // Quarry and Caving exist in MiningStrategy for future work but MiningJobBehavior has no distinct
-    // implementation for either yet - it silently runs Strip-mining logic for anything that isn't Branch. Until
-    // that changes, only offer the strategies that actually behave the way their name says.
-    private static final MiningStrategy[] IMPLEMENTED_STRATEGIES = {MiningStrategy.STRIP, MiningStrategy.BRANCH};
+    // Caving exists in MiningStrategy for future work but MiningJobBehavior has no distinct implementation for
+    // it yet - it silently runs Strip-mining logic for anything that isn't Branch/Quarry. Until that changes,
+    // only offer the strategies that actually behave the way their name says.
+    private static final MiningStrategy[] IMPLEMENTED_STRATEGIES = {MiningStrategy.STRIP, MiningStrategy.BRANCH, MiningStrategy.QUARRY};
 
     private static final int[] BORE_WIDTH_STEPS = {1, 2, 3};
     private static final int[] BORE_HEIGHT_STEPS = {2, 3, 4};
@@ -45,6 +45,7 @@ public final class WorkSiteMarkerScreen extends Screen {
     private int totalBranches;
     private int branchFloors;
     private int branchLength;
+    private int quarryDepth;
     private boolean previewArmed;
 
     private WorkSiteMarkerScreen(OpenWorkSiteMarkerPayload payload) {
@@ -58,6 +59,7 @@ public final class WorkSiteMarkerScreen extends Screen {
         this.totalBranches = payload.totalBranches();
         this.branchFloors = payload.branchFloors();
         this.branchLength = payload.branchLength();
+        this.quarryDepth = payload.quarryDepth();
         this.previewArmed = MiningPatternPreviewState.isActiveFor(this.pos);
     }
 
@@ -79,15 +81,21 @@ public final class WorkSiteMarkerScreen extends Screen {
                 .bounds(x, y, WIDTH, ROW_HEIGHT).build());
         y += ROW_HEIGHT + ROW_GAP;
 
-        this.addRenderableWidget(Button.builder(Component.literal("Bore Width: " + this.boreWidth), b -> this.cycleBoreWidth())
-                .bounds(x, y, WIDTH, ROW_HEIGHT).build());
+        boolean isQuarry = this.strategy == MiningStrategy.QUARRY;
+        this.addRenderableWidget(Button.builder(
+                Component.literal((isQuarry ? "Width: " : "Bore Width: ") + this.boreWidth), b -> this.cycleBoreWidth()
+        ).bounds(x, y, WIDTH, ROW_HEIGHT).build());
         y += ROW_HEIGHT + ROW_GAP;
 
-        this.addRenderableWidget(Button.builder(Component.literal("Bore Height: " + this.boreHeight), b -> this.cycleBoreHeight())
-                .bounds(x, y, WIDTH, ROW_HEIGHT).build());
-        y += ROW_HEIGHT + ROW_GAP;
+        // Bore Height has no effect on a Quarry - its layers are always exactly 1 block tall, an open pit rather
+        // than a tunnel with headroom - so it is hidden rather than shown doing nothing.
+        if (!isQuarry) {
+            this.addRenderableWidget(Button.builder(Component.literal("Bore Height: " + this.boreHeight), b -> this.cycleBoreHeight())
+                    .bounds(x, y, WIDTH, ROW_HEIGHT).build());
+            y += ROW_HEIGHT + ROW_GAP;
+        }
 
-        y = this.addLengthField(x, y, "Max Distance:", this.maxDistance, this::onMaxDistanceChanged);
+        y = this.addLengthField(x, y, isQuarry ? "Length:" : "Max Distance:", this.maxDistance, this::onMaxDistanceChanged);
 
         this.addRenderableWidget(Button.builder(
                 Component.literal("Direction: " + (this.invertDirection ? "Inverted" : "Normal")), b -> this.toggleDirection()
@@ -106,6 +114,10 @@ public final class WorkSiteMarkerScreen extends Screen {
             y += ROW_HEIGHT + ROW_GAP;
 
             y = this.addLengthField(x, y, "Branch Length:", this.branchLength, this::onBranchLengthChanged);
+        }
+
+        if (isQuarry) {
+            y = this.addLengthField(x, y, "Depth:", this.quarryDepth, this::onQuarryDepthChanged);
         }
 
         this.addRenderableWidget(Button.builder(Component.literal(this.previewLabel()), b -> this.togglePreview())
@@ -153,6 +165,19 @@ public final class WorkSiteMarkerScreen extends Screen {
         }
     }
 
+    private void onQuarryDepthChanged(String text) {
+        try {
+            int value = Integer.parseInt(text.trim());
+            if (value > 0) {
+                this.quarryDepth = value;
+                this.sendUpdate();
+                this.syncPreview();
+            }
+        } catch (NumberFormatException ignored) {
+            // leave the last valid value in place while the player is still typing or has cleared the field
+        }
+    }
+
     private boolean previewSupported() {
         for (MiningStrategy implemented : IMPLEMENTED_STRATEGIES) {
             if (implemented == this.strategy) {
@@ -164,7 +189,7 @@ public final class WorkSiteMarkerScreen extends Screen {
 
     private String previewLabel() {
         if (!this.previewSupported()) {
-            return "Preview Pattern: unavailable (Strip/Branch only)";
+            return "Preview Pattern: unavailable (Strip/Branch/Quarry only)";
         }
         return "Preview Pattern: " + (this.previewArmed ? "ON" : "OFF");
     }
@@ -189,7 +214,7 @@ public final class WorkSiteMarkerScreen extends Screen {
     private WorkSiteMarkerData.MiningRules currentRules() {
         return new WorkSiteMarkerData.MiningRules(
                 this.strategy, this.boreWidth, this.boreHeight, this.maxDistance, this.invertDirection,
-                this.totalBranches, this.branchFloors, this.branchLength
+                this.totalBranches, this.branchFloors, this.branchLength, this.quarryDepth
         );
     }
 
@@ -257,7 +282,7 @@ public final class WorkSiteMarkerScreen extends Screen {
         PacketDistributor.sendToServer(
                 new SetWorkSiteMarkerRulesPayload(
                         this.pos, this.strategy, this.boreWidth, this.boreHeight, this.maxDistance, this.invertDirection,
-                        this.totalBranches, this.branchFloors, this.branchLength
+                        this.totalBranches, this.branchFloors, this.branchLength, this.quarryDepth
                 )
         );
     }

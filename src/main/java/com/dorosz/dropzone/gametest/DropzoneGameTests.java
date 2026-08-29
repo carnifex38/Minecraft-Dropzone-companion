@@ -15,6 +15,7 @@ import com.dorosz.dropzone.ai.work.CompanionWorkGoal;
 import com.dorosz.dropzone.ai.work.WorldSafety;
 import com.dorosz.dropzone.ai.work.mining.BranchTunnel;
 import com.dorosz.dropzone.ai.work.mining.MiningJobBehavior;
+import com.dorosz.dropzone.ai.work.mining.QuarryTunnel;
 import com.dorosz.dropzone.ai.work.mining.StripTunnel;
 import com.dorosz.dropzone.attachment.ModAttachmentTypes;
 import com.dorosz.dropzone.attachment.WorkSiteMarkerData;
@@ -379,7 +380,7 @@ public final class DropzoneGameTests {
         // save, tests) funnels through MiningRules' own compact canonical constructor, so this is the one place
         // that needs to prove the clamp actually applies - no caller can bypass it.
         WorkSiteMarkerData.MiningRules tooLow =
-                new WorkSiteMarkerData.MiningRules(WorkSiteMarkerData.MiningStrategy.BRANCH, 0, 0, 0, false, -5, 0, 0);
+                new WorkSiteMarkerData.MiningRules(WorkSiteMarkerData.MiningStrategy.BRANCH, 0, 0, 0, false, -5, 0, 0, 0);
         helper.assertValueEqual(tooLow.boreWidth(), WorkSiteMarkerData.MiningRules.MIN_BORE_WIDTH, "bore width should clamp up to its minimum");
         helper.assertValueEqual(tooLow.boreHeight(), WorkSiteMarkerData.MiningRules.MIN_BORE_HEIGHT, "bore height should clamp up to its minimum");
         helper.assertValueEqual(tooLow.maxDistance(), WorkSiteMarkerData.MiningRules.MIN_MAX_DISTANCE, "max distance should clamp up to its minimum");
@@ -392,9 +393,12 @@ public final class DropzoneGameTests {
         helper.assertValueEqual(
                 tooLow.branchLength(), WorkSiteMarkerData.MiningRules.MIN_BRANCH_LENGTH, "branch length should clamp up to its minimum"
         );
+        helper.assertValueEqual(
+                tooLow.quarryDepth(), WorkSiteMarkerData.MiningRules.MIN_QUARRY_DEPTH, "quarry depth should clamp up to its minimum"
+        );
 
         WorkSiteMarkerData.MiningRules tooHigh = new WorkSiteMarkerData.MiningRules(
-                WorkSiteMarkerData.MiningStrategy.BRANCH, 999_999, 999_999, 999_999, false, 999_999, 999_999, 999_999
+                WorkSiteMarkerData.MiningStrategy.BRANCH, 999_999, 999_999, 999_999, false, 999_999, 999_999, 999_999, 999_999
         );
         helper.assertValueEqual(tooHigh.boreWidth(), WorkSiteMarkerData.MiningRules.MAX_BORE_WIDTH, "bore width should clamp down to its maximum");
         helper.assertValueEqual(
@@ -413,6 +417,9 @@ public final class DropzoneGameTests {
         );
         helper.assertValueEqual(
                 tooHigh.branchLength(), WorkSiteMarkerData.MiningRules.MAX_BRANCH_LENGTH, "branch length should clamp down to its maximum"
+        );
+        helper.assertValueEqual(
+                tooHigh.quarryDepth(), WorkSiteMarkerData.MiningRules.MAX_QUARRY_DEPTH, "quarry depth should clamp down to its maximum"
         );
 
         WorkSiteMarkerData.MiningRules inRange =
@@ -1465,6 +1472,170 @@ public final class DropzoneGameTests {
         );
         helper.assertFalse(
                 behavior.isDomainReady(companion), "with 2 floors configured and both completed, the site should be exhausted"
+        );
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void miningJobQuarryDigsEveryLayerAndSpiralsDownBeforeExhausting(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        ServerLevel level = helper.getLevel();
+
+        BlockPos markerPos = helper.absolutePos(new BlockPos(0, 2, 0));
+        level.setBlockAndUpdate(markerPos, Blocks.OAK_WALL_SIGN.defaultBlockState().setValue(WallSignBlock.FACING, Direction.SOUTH));
+        SignBlockEntity sign = (SignBlockEntity) level.getBlockEntity(markerPos);
+        // boreWidth=2 (an even width, the asymmetric leftSpan/rightSpan split) actually exercises the pit being
+        // more than a single-file corridor, unlike every other geometry test in this file which uses width 1.
+        int boreWidth = 2;
+        int length = 2;
+        int quarryDepth = 2;
+        WorkSiteMarkerData.MiningRules rules =
+                new WorkSiteMarkerData.MiningRules(WorkSiteMarkerData.MiningStrategy.QUARRY, boreWidth, 1, length, false, 0, 1, 8, quarryDepth);
+        WorkSiteMarkerData data = WorkSiteMarkerData.create(WorkJob.MINING, companion.getUUID()).withMiningRules(rules);
+        sign.setData(ModAttachmentTypes.WORK_SITE_MARKER.get(), data);
+        sign.setChanged();
+        companion.setWorkSiteMarker(WorkJob.MINING, markerPos, level.dimension());
+
+        BlockPos origin = markerPos.relative(Direction.SOUTH, 1);
+        BlockPos shaftCenter = QuarryTunnel.shaftCenter(origin, Direction.SOUTH, rules);
+        for (int dx = -3; dx <= 3; dx++) {
+            for (int dz = -3; dz <= 3; dz++) {
+                for (int dy = -(quarryDepth + 1); dy <= 1; dy++) {
+                    BlockPos pos = origin.offset(dx, dy, dz);
+                    if (pos.equals(markerPos)) {
+                        continue;
+                    }
+                    level.setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState());
+                }
+            }
+        }
+        companion.setPos(origin.getX() + 0.5, origin.getY(), origin.getZ() + 0.5);
+        companion.getInventory().setItem(0, new ItemStack(Items.COBBLESTONE, 32));
+
+        MiningJobBehavior behavior = new MiningJobBehavior();
+        behavior.start(companion);
+        for (int i = 0; i < 150; i++) {
+            WorkSiteMarkerData current = sign.getExistingData(ModAttachmentTypes.WORK_SITE_MARKER.get()).orElseThrow();
+            WorkSiteMarkerData.Bookmark bookmark = current.bookmarks().getOrDefault(companion.getUUID(), WorkSiteMarkerData.Bookmark.EMPTY);
+            BlockPos focus;
+            if (bookmark.branchPhase() == WorkSiteMarkerData.BranchPhase.DESCENDING) {
+                List<BlockPos> ring = BranchTunnel.ringPositions(shaftCenter, bookmark.floor());
+                focus = ring.get(0);
+                for (BlockPos cell : ring) {
+                    if (!level.getBlockState(cell).isAir()) {
+                        focus = cell;
+                        break;
+                    }
+                }
+            } else {
+                List<BlockPos> row = QuarryTunnel.layerRow(origin, Direction.SOUTH, rules, bookmark.floor(), bookmark.advanced());
+                focus = row.get(0);
+                for (BlockPos cell : row) {
+                    if (!level.getBlockState(cell).isAir()) {
+                        focus = cell;
+                        break;
+                    }
+                }
+            }
+            companion.setPos(focus.getX() + 0.5, focus.getY(), focus.getZ() + 0.5);
+            behavior.tick(companion);
+        }
+
+        helper.assertTrue(level.getBlockState(markerPos).is(Blocks.OAK_WALL_SIGN), "the marker sign itself must never be excavated");
+        for (int depthLevel = 0; depthLevel < quarryDepth; depthLevel++) {
+            for (int advanced = 0; advanced < length; advanced++) {
+                for (BlockPos cell : QuarryTunnel.layerRow(origin, Direction.SOUTH, rules, depthLevel, advanced)) {
+                    helper.assertTrue(
+                            level.getBlockState(cell).isAir(),
+                            "every cell of layer " + depthLevel + " row " + advanced + " should have been fully excavated"
+                    );
+                }
+            }
+        }
+        for (int depth = 0; depth < quarryDepth - 1; depth++) {
+            helper.assertFalse(
+                    level.getBlockState(shaftCenter.below(depth)).isAir(), "the shaft's center pillar must remain solid at depth " + depth
+            );
+            BlockPos step = BranchTunnel.descentStep(shaftCenter, depth);
+            helper.assertTrue(level.getBlockState(step).is(Blocks.COBBLESTONE), "the rotating step at shaft depth " + depth + " should be placed");
+        }
+        helper.assertFalse(
+                behavior.isDomainReady(companion), "with quarryDepth=" + quarryDepth + " fully dug, the site should be exhausted"
+        );
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void miningJobRepairsABrokenQuarryAscentStep(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        ServerLevel level = helper.getLevel();
+        level.addFreshEntity(companion);
+
+        BlockPos markerPos = helper.absolutePos(new BlockPos(0, 30, 0));
+        level.setBlockAndUpdate(markerPos, Blocks.OAK_WALL_SIGN.defaultBlockState().setValue(WallSignBlock.FACING, Direction.SOUTH));
+        SignBlockEntity sign = (SignBlockEntity) level.getBlockEntity(markerPos);
+        // floor=2: the companion is currently working the third layer down and must climb both shaft levels
+        // dug so far (0 and 1) to get home - level 0 (the shallower one, nearer the surface) is deliberately
+        // left broken; level 1 (the deepest, where the companion actually starts) stays intact.
+        WorkSiteMarkerData.Bookmark seeded = new WorkSiteMarkerData.Bookmark(0, WorkSiteMarkerData.BranchPhase.TRUNK, 0, 0, 2);
+        WorkSiteMarkerData.MiningRules rules =
+                new WorkSiteMarkerData.MiningRules(WorkSiteMarkerData.MiningStrategy.QUARRY, 1, 1, 2, false, 0, 1, 8, 4);
+        WorkSiteMarkerData data = new WorkSiteMarkerData(WorkJob.MINING, rules, Map.of(companion.getUUID(), seeded));
+        sign.setData(ModAttachmentTypes.WORK_SITE_MARKER.get(), data);
+        sign.setChanged();
+        companion.setWorkSiteMarker(WorkJob.MINING, markerPos, level.dimension());
+
+        BlockPos origin = markerPos.relative(Direction.SOUTH, 1);
+        BlockPos shaftCenter = QuarryTunnel.shaftCenter(origin, Direction.SOUTH, rules);
+        int brokenDepth = 0;
+
+        // Layer 0 (the surface layer, already fully swept) needs to be real walkable ground so the deposit trip
+        // has somewhere to arrive once the shaft is climbed, connected to a short corridor leading home.
+        level.setBlockAndUpdate(origin.below(), Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(origin, Blocks.AIR.defaultBlockState());
+        level.setBlockAndUpdate(origin.above(), Blocks.AIR.defaultBlockState());
+        for (int x = -5; x <= 5; x++) {
+            for (int z = 0; z <= 3; z++) {
+                BlockPos bridgePos = origin.offset(x, 0, z);
+                level.setBlockAndUpdate(bridgePos.below(), Blocks.STONE.defaultBlockState());
+                level.setBlockAndUpdate(bridgePos, Blocks.AIR.defaultBlockState());
+                level.setBlockAndUpdate(bridgePos.above(), Blocks.AIR.defaultBlockState());
+            }
+        }
+        BlockPos homePos = origin.relative(Direction.SOUTH, 8);
+        for (int z = 0; z <= 8; z++) {
+            BlockPos rowPos = origin.relative(Direction.SOUTH, z);
+            level.setBlockAndUpdate(rowPos.below(), Blocks.STONE.defaultBlockState());
+            level.setBlockAndUpdate(rowPos, Blocks.AIR.defaultBlockState());
+            level.setBlockAndUpdate(rowPos.above(), Blocks.AIR.defaultBlockState());
+        }
+        companion.setHomePos(homePos, level.dimension());
+
+        buildAscentShaft(level, shaftCenter, 2, Set.of(brokenDepth));
+
+        BlockPos startStep = BranchTunnel.descentStep(shaftCenter, 1);
+        companion.setPos(startStep.getX() + 0.5, startStep.getY() + 1, startStep.getZ() + 0.5);
+        companion.setOnGround(true);
+
+        for (int slot = 0; slot < 35; slot++) {
+            companion.getInventory().setItem(slot, new ItemStack(Items.RAW_IRON, 1));
+        }
+        companion.getInventory().setItem(35, new ItemStack(Items.COBBLESTONE, 4));
+
+        MiningJobBehavior behavior = new MiningJobBehavior();
+        behavior.start(companion);
+        for (int i = 0; i < 400; i++) {
+            behavior.tick(companion);
+        }
+
+        BlockPos brokenStep = BranchTunnel.descentStep(shaftCenter, brokenDepth);
+        helper.assertTrue(
+                level.getBlockState(brokenStep).is(Blocks.COBBLESTONE),
+                "the missing quarry shaft step should have been repaired with a building block from cargo"
+        );
+        helper.assertTrue(
+                companion.distanceToSqr(Vec3.atCenterOf(homePos)) <= 25.0,
+                "once the shaft was repaired, the companion should have continued on and reached home"
         );
         helper.succeed();
     }
