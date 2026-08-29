@@ -717,7 +717,14 @@ public final class MiningJobBehavior implements WorkJobBehavior {
 
     private void travelToward(CompanionEntity companion, ServerLevel level, BlockPos pos, Predicate<BlockPos> obstacleGuard) {
         if (this.noProgressTowards(companion, pos)) {
-            this.breakNearestObstacle(companion, level, obstacleGuard, pos);
+            // breakNearestObstacle can itself do nothing - stuck somewhere already fully excavated, with no
+            // walkable route AND nothing nearby left to break (e.g. returning through an old dig toward a
+            // target that moved elsewhere after a reset or a resize). Every waypoint this file ever hands to
+            // travelToward is, by construction, a position already known to be clear - so teleporting directly
+            // onto it is always safe, and is the only way out of a spot with genuinely no other recourse.
+            if (!this.breakNearestObstacle(companion, level, obstacleGuard, pos)) {
+                companion.teleportTo(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+            }
             return;
         }
 
@@ -757,7 +764,9 @@ public final class MiningJobBehavior implements WorkJobBehavior {
         return false;
     }
 
-    private void breakNearestObstacle(CompanionEntity companion, ServerLevel level, Predicate<BlockPos> obstacleGuard, BlockPos stuckTarget) {
+    // Returns whether it actually found and acted on something, so travelToward knows whether this genuinely
+    // resolved the stall or left the companion with no recourse but a teleport.
+    private boolean breakNearestObstacle(CompanionEntity companion, ServerLevel level, Predicate<BlockPos> obstacleGuard, BlockPos stuckTarget) {
         BlockPos base = companion.blockPosition();
         BlockPos bestPos = null;
         CellStatus bestStatus = null;
@@ -786,9 +795,11 @@ public final class MiningJobBehavior implements WorkJobBehavior {
                 companion, bestPos != null ? MiningEventKind.OFF_PATTERN_BREAK : MiningEventKind.STALL_NO_ACTION, stuckTarget, bestPos
         );
         this.notifyMiningDebugIfEnabled(companion, level, stuckTarget, bestPos);
-        if (bestPos != null) {
-            this.act(companion, level, bestPos, bestStatus, bestPos, pos -> false);
+        if (bestPos == null) {
+            return false;
         }
+        this.act(companion, level, bestPos, bestStatus, bestPos, pos -> false);
+        return true;
     }
 
     private void notifyMiningDebugIfEnabled(

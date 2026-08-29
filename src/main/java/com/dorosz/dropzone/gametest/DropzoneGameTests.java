@@ -3014,6 +3014,65 @@ public final class DropzoneGameTests {
         helper.succeed();
     }
 
+    // Regression test for a real bug reported live: after a Reset Mining Progress (or a rule change that resets
+    // the bookmark the same way), a companion sitting somewhere already fully excavated - with no walkable
+    // route to the new target and nothing left nearby worth breaking - used to have no recourse at all.
+    // breakNearestObstacle found nothing (STALL_NO_ACTION, exactly what the sibling test above already proves),
+    // and unlike the deposit/ascent-repair paths, ordinary dig travel had no teleport fallback of its own -
+    // so it just sat there forever, never trying to resume digging. travelToward now teleports directly onto
+    // the waypoint once breakNearestObstacle comes back empty, the same "waypoints are always already-known-safe"
+    // guarantee the ascent-repair and deposit-trip teleports already rely on.
+    @GameTest(template = "empty")
+    public static void miningJobTeleportsOntoTheWaypointWhenStuckWithNothingToBreak(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        ServerLevel level = helper.getLevel();
+        level.addFreshEntity(companion);
+
+        BlockPos markerPos = helper.absolutePos(new BlockPos(0, 2, 0));
+        BlockPos markerSupport = markerPos.relative(Direction.NORTH, 1);
+        level.setBlockAndUpdate(markerSupport, Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(markerPos, Blocks.OAK_WALL_SIGN.defaultBlockState().setValue(WallSignBlock.FACING, Direction.SOUTH));
+        SignBlockEntity sign = (SignBlockEntity) level.getBlockEntity(markerPos);
+        WorkSiteMarkerData data = WorkSiteMarkerData.create(WorkJob.MINING, companion.getUUID())
+                .withMiningRules(new WorkSiteMarkerData.MiningRules(WorkSiteMarkerData.MiningStrategy.STRIP, 1, 1, 32, false, 2, 1, 8));
+        sign.setData(ModAttachmentTypes.WORK_SITE_MARKER.get(), data);
+        sign.setChanged();
+        companion.setWorkSiteMarker(WorkJob.MINING, markerPos, level.dimension());
+        level.setBlockAndUpdate(markerPos.relative(Direction.SOUTH, 1), Blocks.STONE.defaultBlockState());
+
+        // Sealed entirely inside the companion's own Home safe zone - genuinely unreachable from the marker
+        // (~14 blocks away) and, being a safe zone, nothing around it ever reads as breakable either.
+        BlockPos sealed = helper.absolutePos(new BlockPos(10, 2, 10));
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dy = 0; dy <= 1; dy++) {
+                for (int dz = -1; dz <= 1; dz++) {
+                    if (dx == 0 && dz == 0) {
+                        continue;
+                    }
+                    level.setBlockAndUpdate(sealed.offset(dx, dy, dz), Blocks.STONE.defaultBlockState());
+                }
+            }
+        }
+        companion.setPos(sealed.getX() + 0.5, sealed.getY(), sealed.getZ() + 0.5);
+        companion.setOnGround(true);
+        companion.setHomeRadius(CompanionEntity.MIN_HOME_RADIUS);
+        companion.setHomePos(sealed, level.dimension());
+
+        MiningJobBehavior behavior = new MiningJobBehavior();
+        behavior.start(companion);
+        for (int i = 0; i < 70; i++) {
+            behavior.tick(companion);
+        }
+
+        // advanced=0, so the waypoint is the marker itself (StripTunnel's own "nothing dug yet" fallback).
+        helper.assertTrue(
+                companion.blockPosition().equals(markerPos),
+                "with nothing reachable and nothing to break, the companion should have teleported onto the waypoint "
+                        + "instead of staying stuck forever - actual position was " + companion.blockPosition()
+        );
+        helper.succeed();
+    }
+
     @GameTest(template = "empty")
     public static void miningJobNeverBreaksTheMarkerSignOrItsSupportWhenStuck(GameTestHelper helper) {
         CompanionEntity companion = createCompanion(helper);
