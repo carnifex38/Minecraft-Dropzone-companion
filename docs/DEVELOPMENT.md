@@ -77,7 +77,7 @@ The first build needs network access and may spend several minutes preparing Min
 - `src/generated/resources` participates in the main resource set. Blockbench `.bbmodel` files and data-generator cache files are excluded from packaged output.
 - Mod metadata is expanded from `src/main/templates/META-INF/neoforge.mods.toml` by `generateModMetadata`; IDE synchronization runs that task automatically.
 - Configured development launches are client, server, GameTest server, and data generation. Client/server logging enables the `REGISTRIES` marker at debug level.
-- JUnit 5 covers pure Java state machines. NeoForge GameTests live in `DropzoneGameTests`; the text fixture at `src/gametest/empty.nbt.base64` is decoded into the generated main resource set so binary NBT remains reproducible and reviewable.
+- JUnit 5 covers pure Java state machines. NeoForge GameTests live in `DropzoneGameTests`; the 8-by-8-by-8 empty fixture at `src/gametest/empty.nbt.base64` bounds every current test and is decoded into the generated main resource set so binary NBT remains reproducible and reviewable.
 - `localRuntime` extends the runtime classpath for development-only optional mods without publishing them as transitive dependencies. It is currently empty.
 - Java compilation uses UTF-8. IDEA import requests sources and Javadocs for dependencies.
 - The publishing block creates a Maven publication targeting the repository-local `repo/` directory; no remote publication target is configured.

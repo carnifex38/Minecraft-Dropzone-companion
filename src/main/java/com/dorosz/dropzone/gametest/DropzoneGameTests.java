@@ -295,6 +295,7 @@ public final class DropzoneGameTests {
         SpiderCompanionEntity spider = helper.spawn(
                 ModEntityTypes.SPIDER_COMPANION.get(), new Vec3(3.71D, 6.0D, 2.5D)
         );
+        spider.setMode(CompanionMode.FOLLOW);
         spider.getNavigation().createPath(helper.absolutePos(new BlockPos(3, 1, 2)), 1);
         spider.setDeltaMovement(0.0D, -0.5D, 0.0D);
         float startingHealth = spider.getHealth();
@@ -302,7 +303,14 @@ public final class DropzoneGameTests {
 
         helper.succeedWhen(() -> {
             observedWallGrip[0] |= spider.isClimbing();
-            helper.assertTrue(observedWallGrip[0], "spider never gripped the wall during descent");
+            helper.assertTrue(
+                    observedWallGrip[0],
+                    "spider never gripped the wall during descent: position=" + spider.position()
+                            + ", onGround=" + spider.onGround()
+                            + ", descending="
+                            + ((SpiderCompanionNavigation) spider.getNavigation()).isDescendingTowardTarget()
+                            + ", movement=" + spider.getDeltaMovement()
+            );
             helper.assertTrue(spider.onGround(), "spider did not finish its wall descent: position=" + spider.position());
             helper.assertValueEqual(spider.getHealth(), startingHealth, "wall descent health");
         });
