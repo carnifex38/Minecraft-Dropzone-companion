@@ -720,10 +720,14 @@ public final class MiningJobBehavior implements WorkJobBehavior {
             // breakNearestObstacle can itself do nothing - stuck somewhere already fully excavated, with no
             // walkable route AND nothing nearby left to break (e.g. returning through an old dig toward a
             // target that moved elsewhere after a reset or a resize). Every waypoint this file ever hands to
-            // travelToward is, by construction, a position already known to be clear - so teleporting directly
-            // onto it is always safe, and is the only way out of a spot with genuinely no other recourse.
+            // travelToward is clear to walk into, but "clear" says nothing about what - if anything - is still
+            // solid underneath it: a Quarry column a previous, deeper dig already hollowed out all the way down
+            // has nothing but open air below this exact spot. Landing on the nearest solid floor below instead
+            // of the waypoint's own raw Y keeps this genuinely last-resort teleport from turning into a fatal
+            // fall - the only way out of a spot with no other recourse should never itself be lethal.
             if (!this.breakNearestObstacle(companion, level, obstacleGuard, pos)) {
-                companion.teleportTo(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+                BlockPos landing = findSafeLandingBelow(level, pos);
+                companion.teleportTo(landing.getX() + 0.5, landing.getY(), landing.getZ() + 0.5);
             }
             return;
         }
@@ -762,6 +766,21 @@ public final class MiningJobBehavior implements WorkJobBehavior {
             return true;
         }
         return false;
+    }
+
+    // Scans straight down from pos for the first solid block and returns the cell on top of it - pos itself if
+    // it already has solid footing (the overwhelmingly common case for every non-Quarry waypoint, and for a
+    // Quarry column that was never previously dug out from above). Bounded generously past the deepest a
+    // Quarry can legally reach (MAX_QUARRY_DEPTH) so a genuinely bottomless column (should never happen inside
+    // a real world's build limits) still terminates rather than scanning forever.
+    private static BlockPos findSafeLandingBelow(ServerLevel level, BlockPos pos) {
+        BlockPos floor = pos.below();
+        int searched = 0;
+        while (floor.getY() > level.getMinBuildHeight() && searched < 384 && level.getBlockState(floor).isAir()) {
+            floor = floor.below();
+            searched++;
+        }
+        return floor.above();
     }
 
     // Returns whether it actually found and acted on something, so travelToward knows whether this genuinely
