@@ -6,9 +6,11 @@ import java.util.Optional;
 import java.util.UUID;
 
 import com.dorosz.dropzone.Dropzone;
+import com.dorosz.dropzone.ai.pathfinding.SpiderCompanionNavigation;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.CompanionMode;
 import com.dorosz.dropzone.entity.ModEntityTypes;
+import com.dorosz.dropzone.entity.SpiderCompanionEntity;
 import com.dorosz.dropzone.homebase.HomePositioning;
 import com.dorosz.dropzone.homebase.PendingAssignmentState;
 import com.dorosz.dropzone.inventory.CompanionMenu;
@@ -28,6 +30,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.pathfinder.Node;
 import net.minecraft.world.level.pathfinder.Path;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -199,9 +202,122 @@ public final class DropzoneGameTests {
         helper.succeed();
     }
 
+    @GameTest(template = "empty")
+    public static void spiderCompanionSharesStateAndUsesClimbingNavigation(GameTestHelper helper) {
+        SpiderCompanionEntity spider = createSpiderCompanion(helper);
+        UUID ownerId = UUID.randomUUID();
+        spider.setOwnerUUID(ownerId);
+        spider.setMode(CompanionMode.FOLLOW);
+        spider.setCustomName(Component.literal("Webster"));
+        spider.setTint(0x3366CC);
+
+        helper.assertTrue(spider.getNavigation() instanceof SpiderCompanionNavigation, "spider navigation was not installed");
+        helper.assertFalse(spider.usesHumanoidAppearance(), "spider exposed humanoid appearance controls");
+        helper.assertFalse(spider.onClimbable(), "fresh spider started in climbing state");
+        spider.setClimbing(true);
+        helper.assertTrue(spider.onClimbable(), "climbing flag did not drive climbable state");
+
+        CompoundTag tag = spider.saveWithoutId(new CompoundTag());
+        SpiderCompanionEntity loaded = createSpiderCompanion(helper);
+        loaded.load(tag);
+        helper.assertValueEqual(loaded.getOwnerUUID(), ownerId, "spider owner");
+        helper.assertValueEqual(loaded.getMode(), CompanionMode.FOLLOW, "spider mode");
+        helper.assertValueEqual(loaded.getCustomName().getString(), "Webster", "spider name");
+        helper.assertValueEqual(loaded.getTint(), 0x3366CC, "spider tint");
+        helper.assertFalse(loaded.isClimbing(), "transient climbing state persisted");
+
+        tag.remove("SpiderTint");
+        SpiderCompanionEntity loadedOlderSave = createSpiderCompanion(helper);
+        loadedOlderSave.load(tag);
+        helper.assertValueEqual(loadedOlderSave.getTint(), SpiderCompanionEntity.DEFAULT_TINT, "missing spider tint default");
+        loadedOlderSave.setTint(-1);
+        helper.assertValueEqual(loadedOlderSave.getTint(), 0, "negative spider tint clamp");
+        loadedOlderSave.setTint(0x1000000);
+        helper.assertValueEqual(loadedOlderSave.getTint(), 0xFFFFFF, "oversized spider tint clamp");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    @SuppressWarnings("removal")
+    public static void spiderCompanionClimbsTowardElevatedTarget(GameTestHelper helper) {
+        for (int x = 0; x <= 4; x++) {
+            for (int z = 0; z <= 4; z++) {
+                helper.setBlock(x, 0, z, Blocks.STONE);
+            }
+        }
+        for (int y = 1; y <= 4; y++) {
+            for (int x = 0; x <= 4; x++) {
+                helper.setBlock(x, y, 0, Blocks.STONE);
+                helper.setBlock(x, y, 4, Blocks.STONE);
+            }
+            for (int z = 0; z <= 4; z++) {
+                helper.setBlock(0, y, z, Blocks.STONE);
+                helper.setBlock(4, y, z, Blocks.STONE);
+            }
+        }
+        helper.setBlock(5, 4, 2, Blocks.STONE);
+
+        SpiderCompanionEntity spider = helper.spawn(
+                ModEntityTypes.SPIDER_COMPANION.get(), new Vec3(2.5D, 1.0D, 2.5D)
+        );
+        ServerPlayer owner = helper.makeMockServerPlayerInLevel();
+        Vec3 ownerPosition = helper.absoluteVec(new Vec3(5.5D, 5.0D, 2.5D));
+        owner.moveTo(ownerPosition.x, ownerPosition.y, ownerPosition.z);
+        spider.setOwnerUUID(owner.getUUID());
+        spider.setMode(CompanionMode.FOLLOW);
+        double startingY = spider.getY();
+        boolean[] observedWallContact = {false};
+
+        helper.succeedWhen(() -> {
+            observedWallContact[0] |= spider.isClimbing();
+            helper.assertTrue(observedWallContact[0], "spider never entered climbing state");
+            helper.assertTrue(
+                    spider.getY() >= startingY + 2.0D,
+                    "spider did not ascend the wall: position=" + spider.position()
+                            + ", climbing=" + spider.isClimbing()
+                            + ", horizontalCollision=" + spider.horizontalCollision
+                            + ", movement=" + spider.getDeltaMovement()
+            );
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 120)
+    public static void spiderCompanionDescendsWallWithoutFallDamage(GameTestHelper helper) {
+        for (int x = 0; x <= 4; x++) {
+            for (int z = 0; z <= 4; z++) {
+                helper.setBlock(x, 0, z, Blocks.STONE);
+            }
+        }
+        for (int y = 1; y <= 6; y++) {
+            helper.setBlock(2, y, 2, Blocks.STONE);
+        }
+
+        SpiderCompanionEntity spider = helper.spawn(
+                ModEntityTypes.SPIDER_COMPANION.get(), new Vec3(3.71D, 6.0D, 2.5D)
+        );
+        spider.getNavigation().createPath(helper.absolutePos(new BlockPos(3, 1, 2)), 1);
+        spider.setDeltaMovement(0.0D, -0.5D, 0.0D);
+        float startingHealth = spider.getHealth();
+        boolean[] observedWallGrip = {false};
+
+        helper.succeedWhen(() -> {
+            observedWallGrip[0] |= spider.isClimbing();
+            helper.assertTrue(observedWallGrip[0], "spider never gripped the wall during descent");
+            helper.assertTrue(spider.onGround(), "spider did not finish its wall descent: position=" + spider.position());
+            helper.assertValueEqual(spider.getHealth(), startingHealth, "wall descent health");
+        });
+    }
+
     private static CompanionEntity createCompanion(GameTestHelper helper) {
         CompanionEntity companion = ModEntityTypes.COMPANION.get().create(helper.getLevel());
         helper.assertTrue(companion != null, "companion entity creation failed");
+        companion.setUUID(UUID.randomUUID());
+        return companion;
+    }
+
+    private static SpiderCompanionEntity createSpiderCompanion(GameTestHelper helper) {
+        SpiderCompanionEntity companion = ModEntityTypes.SPIDER_COMPANION.get().create(helper.getLevel());
+        helper.assertTrue(companion != null, "spider companion entity creation failed");
         companion.setUUID(UUID.randomUUID());
         return companion;
     }

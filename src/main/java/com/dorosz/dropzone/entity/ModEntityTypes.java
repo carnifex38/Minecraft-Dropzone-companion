@@ -17,4 +17,11 @@ public class ModEntityTypes {
                     .sized(0.6F, 1.95F)
                     .clientTrackingRange(10)
                     .build("companion"));
+
+    public static final DeferredHolder<EntityType<?>, EntityType<SpiderCompanionEntity>> SPIDER_COMPANION =
+            ENTITY_TYPES.register("spider_companion", () -> EntityType.Builder.of(SpiderCompanionEntity::new, MobCategory.CREATURE)
+                    .sized(1.4F, 0.9F)
+                    .eyeHeight(0.65F)
+                    .clientTrackingRange(10)
+                    .build("spider_companion"));
 }

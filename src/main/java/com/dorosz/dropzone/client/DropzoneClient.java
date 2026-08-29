@@ -6,6 +6,7 @@ import com.dorosz.dropzone.client.debug.HomeRadiusDebugRenderer;
 import com.dorosz.dropzone.client.debug.HomeRadiusDebugState;
 import com.dorosz.dropzone.client.debug.PathDebugRenderer;
 import com.dorosz.dropzone.client.gui.CompanionScreen;
+import com.dorosz.dropzone.client.skin.SpiderTintTextureCache;
 import com.dorosz.dropzone.entity.CompanionEntity;
 
 import net.neoforged.api.distmarker.Dist;
@@ -48,28 +49,29 @@ public class DropzoneClient {
 
     @SubscribeEvent
     static void onClientLoggingIn(ClientPlayerNetworkEvent.LoggingIn event) {
-        clearDebugState();
+        clearClientState();
     }
 
     @SubscribeEvent
     static void onClientLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
-        clearDebugState();
+        clearClientState();
     }
 
     @SubscribeEvent
     static void onClientPlayerClone(ClientPlayerNetworkEvent.Clone event) {
-        clearDebugState();
+        clearClientState();
     }
 
     @SubscribeEvent
     static void onClientPlayerChangedDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
         if (event.getEntity().level().isClientSide()) {
-            clearDebugState();
+            clearClientState();
         }
     }
 
-    private static void clearDebugState() {
+    private static void clearClientState() {
         ClientPathDebugCache.clearAll();
         HomeRadiusDebugState.clear();
+        SpiderTintTextureCache.clear();
     }
 }

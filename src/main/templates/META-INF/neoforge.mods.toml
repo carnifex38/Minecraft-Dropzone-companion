@@ -7,8 +7,8 @@ modId="${mod_id}"
 version="${mod_version}"
 displayName="${mod_name}"
 description='''
-Adds a persistent humanoid companion with configurable movement and combat, equipment and
-storage, parkour-aware navigation, home-base behavior, survival instincts, and customization.
+Adds persistent humanoid and wall-climbing spider companions with configurable movement and
+combat, equipment and storage, home-base behavior, survival instincts, and customization.
 '''
 
 [[dependencies.${mod_id}]]

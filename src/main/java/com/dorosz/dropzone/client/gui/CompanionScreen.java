@@ -18,6 +18,7 @@ import com.dorosz.dropzone.entity.CombatStance;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.CompanionMode;
 import com.dorosz.dropzone.entity.HomeDuty;
+import com.dorosz.dropzone.entity.SpiderCompanionEntity;
 import com.dorosz.dropzone.entity.TetherDistance;
 import com.dorosz.dropzone.network.OpenCompanionInventoryPayload;
 import com.dorosz.dropzone.network.ReleaseCompanionPayload;
@@ -30,6 +31,7 @@ import com.dorosz.dropzone.network.SetCompanionSkinPayload;
 import com.dorosz.dropzone.network.SetHomeDutyPayload;
 import com.dorosz.dropzone.network.SetHomeRadiusPayload;
 import com.dorosz.dropzone.network.SetLanternEnabledPayload;
+import com.dorosz.dropzone.network.SetSpiderTintPayload;
 import com.dorosz.dropzone.network.SetTetherDistancePayload;
 import com.dorosz.dropzone.network.SetWanderRadiusPayload;
 import com.dorosz.dropzone.network.StartChestAssignmentPayload;
@@ -950,7 +952,8 @@ public class CompanionScreen extends Screen {
     }
 
     private void buildCustomizeCard() {
-        if (!this.skinsScanned) {
+        boolean usesHumanoidAppearance = this.companion.usesHumanoidAppearance();
+        if (usesHumanoidAppearance && !this.skinsScanned) {
             SkinLibrary.scan();
             this.skinsScanned = true;
         }
@@ -960,30 +963,53 @@ public class CompanionScreen extends Screen {
         int rightX = this.customizeRightX();
         int searchWidth = CUSTOMIZE_LEFT_WIDTH - REFRESH_BUTTON_WIDTH - ROW_GAP;
 
-        this.addRenderableWidget(new SectionLabel(leftX, top - 12, CUSTOMIZE_LEFT_WIDTH, Component.literal("Skins")));
+        if (usesHumanoidAppearance) {
+            this.addRenderableWidget(new SectionLabel(leftX, top - 12, CUSTOMIZE_LEFT_WIDTH, Component.literal("Skins")));
 
-        EditBox searchBox = new EditBox(this.font, leftX, top, searchWidth, SEARCH_HEIGHT, Component.literal("Search"));
-        searchBox.setMaxLength(64);
-        searchBox.setHint(Component.literal("Search skins..."));
-        searchBox.setResponder(query -> {
-            if (this.skinPickerGrid != null) {
-                this.skinPickerGrid.setFilter(query);
-            }
-        });
-        this.addRenderableWidget(searchBox);
+            EditBox searchBox = new EditBox(this.font, leftX, top, searchWidth, SEARCH_HEIGHT, Component.literal("Search"));
+            searchBox.setMaxLength(64);
+            searchBox.setHint(Component.literal("Search skins..."));
+            searchBox.setResponder(query -> {
+                if (this.skinPickerGrid != null) {
+                    this.skinPickerGrid.setFilter(query);
+                }
+            });
+            this.addRenderableWidget(searchBox);
 
-        Button refreshButton = Button.builder(Component.literal("Refresh"), b -> this.refreshSkins())
-                .bounds(leftX + searchWidth + ROW_GAP, top, REFRESH_BUTTON_WIDTH, SEARCH_HEIGHT)
-                .build();
-        this.addRenderableWidget(refreshButton);
+            Button refreshButton = Button.builder(Component.literal("Refresh"), b -> this.refreshSkins())
+                    .bounds(leftX + searchWidth + ROW_GAP, top, REFRESH_BUTTON_WIDTH, SEARCH_HEIGHT)
+                    .build();
+            this.addRenderableWidget(refreshButton);
 
-        int gridTop = top + SEARCH_HEIGHT + ROW_GAP;
-        int gridBottom = this.cardBottom();
-        this.skinPickerGrid = new SkinPickerGrid(
-                leftX, gridTop, CUSTOMIZE_LEFT_WIDTH, Math.max(CUSTOMIZE_GRID_MIN_HEIGHT, gridBottom - gridTop),
-                this.companion::getSkinId, this::pickSkin
-        );
-        this.addRenderableWidget(this.skinPickerGrid);
+            int gridTop = top + SEARCH_HEIGHT + ROW_GAP;
+            int gridBottom = this.cardBottom();
+            this.skinPickerGrid = new SkinPickerGrid(
+                    leftX, gridTop, CUSTOMIZE_LEFT_WIDTH, Math.max(CUSTOMIZE_GRID_MIN_HEIGHT, gridBottom - gridTop),
+                    this.companion::getSkinId, this::pickSkin
+            );
+            this.addRenderableWidget(this.skinPickerGrid);
+        } else if (this.companion instanceof SpiderCompanionEntity spider) {
+            this.addRenderableWidget(new SectionLabel(leftX, top - 12, CUSTOMIZE_LEFT_WIDTH, Component.literal("Spider Tint")));
+            this.addRenderableWidget(new ColorChannelSlider(
+                    leftX, top, CUSTOMIZE_LEFT_WIDTH, SLIDER_HEIGHT,
+                    "Red", spider.getTint() >> 16 & 0xFF, value -> this.setSpiderTintChannel(16, value)
+            ));
+            this.addRenderableWidget(new ColorChannelSlider(
+                    leftX, top + SLIDER_HEIGHT + ROW_GAP, CUSTOMIZE_LEFT_WIDTH, SLIDER_HEIGHT,
+                    "Green", spider.getTint() >> 8 & 0xFF, value -> this.setSpiderTintChannel(8, value)
+            ));
+            this.addRenderableWidget(new ColorChannelSlider(
+                    leftX, top + 2 * (SLIDER_HEIGHT + ROW_GAP), CUSTOMIZE_LEFT_WIDTH, SLIDER_HEIGHT,
+                    "Blue", spider.getTint() & 0xFF, value -> this.setSpiderTintChannel(0, value)
+            ));
+            int resetY = top + 3 * (SLIDER_HEIGHT + ROW_GAP);
+            this.addRenderableWidget(Button.builder(
+                    Component.literal("Reset Color"), b -> this.setSpiderTint(SpiderCompanionEntity.DEFAULT_TINT, true)
+            ).bounds(leftX, resetY, CUSTOMIZE_LEFT_WIDTH, ROW_HEIGHT).build());
+            this.addRenderableWidget(new SpiderTintSwatch(
+                    leftX, resetY + ROW_HEIGHT + ROW_GAP, CUSTOMIZE_LEFT_WIDTH, 30, spider
+            ));
+        }
 
         int previewSize = this.customizePreviewSize();
         int previewX = rightX + (CUSTOMIZE_RIGHT_WIDTH - previewSize) / 2;
@@ -1007,6 +1033,25 @@ public class CompanionScreen extends Screen {
     private void pickSkin(String skinId) {
         this.companion.setSkinId(skinId);
         PacketDistributor.sendToServer(new SetCompanionSkinPayload(this.companion.getId(), skinId));
+    }
+
+    private void setSpiderTintChannel(int shift, int value) {
+        if (!(this.companion instanceof SpiderCompanionEntity spider)) {
+            return;
+        }
+        int tint = (spider.getTint() & ~(0xFF << shift)) | (value << shift);
+        this.setSpiderTint(tint, false);
+    }
+
+    private void setSpiderTint(int tint, boolean rebuild) {
+        if (!(this.companion instanceof SpiderCompanionEntity spider)) {
+            return;
+        }
+        spider.setTint(tint);
+        PacketDistributor.sendToServer(new SetSpiderTintPayload(spider.getId(), spider.getTint()));
+        if (rebuild) {
+            this.rebuild();
+        }
     }
 
     private void renameCompanion() {
@@ -1289,6 +1334,40 @@ public class CompanionScreen extends Screen {
         @Override
         protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
             g.drawString(Minecraft.getInstance().font, this.getMessage(), this.getX(), this.getY(), 0xB3FFFFFF, false);
+        }
+
+        @Override
+        public boolean mouseClicked(double mouseX, double mouseY, int button) {
+            return false;
+        }
+
+        @Override
+        protected void updateWidgetNarration(NarrationElementOutput narrationElementOutput) {
+            narrationElementOutput.add(NarratedElementType.TITLE, this.getMessage());
+        }
+    }
+
+    private static final class SpiderTintSwatch extends AbstractWidget {
+        private final SpiderCompanionEntity spider;
+
+        SpiderTintSwatch(int x, int y, int width, int height, SpiderCompanionEntity spider) {
+            super(x, y, width, height, Component.literal("Spider tint"));
+            this.spider = spider;
+        }
+
+        @Override
+        protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+            Font font = Minecraft.getInstance().font;
+            int tint = this.spider.getTint();
+            g.drawCenteredString(
+                    font,
+                    Component.literal(String.format(Locale.ROOT, "Color: #%06X", tint)),
+                    this.getX() + this.width / 2,
+                    this.getY(),
+                    0xFFFFFFFF
+            );
+            int swatchTop = this.getY() + 13;
+            g.fill(this.getX(), swatchTop, this.getX() + this.width, this.getY() + this.height, 0xFF000000 | tint);
         }
 
         @Override
@@ -1767,6 +1846,41 @@ public class CompanionScreen extends Screen {
         @Override
         protected void applyValue() {
             this.onChange.accept(this.currentRadius());
+        }
+
+        @Override
+        public void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+            g.drawCenteredString(Minecraft.getInstance().font, this.getMessage(), this.getX() + this.width / 2, this.getY(), 0xFFFFFF);
+            int trackY = this.getY() + 20;
+            drawTrack(g, this.getX(), trackY, this.width, this.value);
+            int knobX = this.getX() + (int) Math.round(this.width * this.value);
+            g.fill(knobX - 3, trackY - 3, knobX + 3, trackY + 5, ACCENT_COLOR());
+        }
+    }
+
+    private static final class ColorChannelSlider extends AbstractSliderButton {
+        private final String channel;
+        private final IntConsumer onChange;
+
+        ColorChannelSlider(int x, int y, int width, int height, String channel, int initialValue, IntConsumer onChange) {
+            super(x, y, width, height, Component.empty(), Mth.clamp(initialValue, 0, 255) / 255.0D);
+            this.channel = channel;
+            this.onChange = onChange;
+            this.updateMessage();
+        }
+
+        private int currentValue() {
+            return (int) Math.round(this.value * 255.0D);
+        }
+
+        @Override
+        protected void updateMessage() {
+            this.setMessage(Component.literal(this.channel + ": " + this.currentValue()));
+        }
+
+        @Override
+        protected void applyValue() {
+            this.onChange.accept(this.currentValue());
         }
 
         @Override

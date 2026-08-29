@@ -50,6 +50,9 @@ public class CompanionInventoryScreen extends AbstractContainerScreen<CompanionM
         this.addRenderableWidget(backButton);
 
         CompanionEntity companion = this.getMenu().getCompanion();
+        if (!companion.usesHumanoidAppearance()) {
+            return;
+        }
         for (int i = 0; i < CompanionMenu.ARMOR_ORDER.length; i++) {
             EquipmentSlot slot = CompanionMenu.ARMOR_ORDER[i];
             int slotX = this.leftPos + CompanionMenu.COMPANION_PANEL_X + CompanionMenu.ARMOR_X;
