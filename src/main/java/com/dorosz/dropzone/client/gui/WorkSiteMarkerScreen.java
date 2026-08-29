@@ -30,10 +30,6 @@ public final class WorkSiteMarkerScreen extends Screen {
     // only offer the strategies that actually behave the way their name says.
     private static final MiningStrategy[] IMPLEMENTED_STRATEGIES = {MiningStrategy.STRIP, MiningStrategy.BRANCH, MiningStrategy.QUARRY};
 
-    private static final int[] BORE_WIDTH_STEPS = {1, 2, 3};
-    private static final int[] BORE_HEIGHT_STEPS = {2, 3, 4};
-    private static final int[] TOTAL_BRANCHES_STEPS = {1, 2, 3, 4, 6, 8};
-    private static final int[] BRANCH_FLOORS_STEPS = {1, 2, 3, 4};
     private static final int LABEL_WIDTH = 96;
 
     private final BlockPos pos;
@@ -82,17 +78,12 @@ public final class WorkSiteMarkerScreen extends Screen {
         y += ROW_HEIGHT + ROW_GAP;
 
         boolean isQuarry = this.strategy == MiningStrategy.QUARRY;
-        this.addRenderableWidget(Button.builder(
-                Component.literal((isQuarry ? "Width: " : "Bore Width: ") + this.boreWidth), b -> this.cycleBoreWidth()
-        ).bounds(x, y, WIDTH, ROW_HEIGHT).build());
-        y += ROW_HEIGHT + ROW_GAP;
+        y = this.addLengthField(x, y, isQuarry ? "Width:" : "Bore Width:", this.boreWidth, this::onBoreWidthChanged);
 
         // Bore Height has no effect on a Quarry - its layers are always exactly 1 block tall, an open pit rather
         // than a tunnel with headroom - so it is hidden rather than shown doing nothing.
         if (!isQuarry) {
-            this.addRenderableWidget(Button.builder(Component.literal("Bore Height: " + this.boreHeight), b -> this.cycleBoreHeight())
-                    .bounds(x, y, WIDTH, ROW_HEIGHT).build());
-            y += ROW_HEIGHT + ROW_GAP;
+            y = this.addLengthField(x, y, "Bore Height:", this.boreHeight, this::onBoreHeightChanged);
         }
 
         y = this.addLengthField(x, y, isQuarry ? "Length:" : "Max Distance:", this.maxDistance, this::onMaxDistanceChanged);
@@ -103,16 +94,8 @@ public final class WorkSiteMarkerScreen extends Screen {
         y += ROW_HEIGHT + ROW_GAP;
 
         if (this.strategy == MiningStrategy.BRANCH) {
-            this.addRenderableWidget(
-                    Button.builder(Component.literal("Total Branches: " + this.totalBranches), b -> this.cycleTotalBranches())
-                            .bounds(x, y, WIDTH, ROW_HEIGHT).build()
-            );
-            y += ROW_HEIGHT + ROW_GAP;
-
-            this.addRenderableWidget(Button.builder(Component.literal("Floors: " + this.branchFloors), b -> this.cycleBranchFloors())
-                    .bounds(x, y, WIDTH, ROW_HEIGHT).build());
-            y += ROW_HEIGHT + ROW_GAP;
-
+            y = this.addLengthField(x, y, "Total Branches:", this.totalBranches, this::onTotalBranchesChanged);
+            y = this.addLengthField(x, y, "Floors:", this.branchFloors, this::onBranchFloorsChanged);
             y = this.addLengthField(x, y, "Branch Length:", this.branchLength, this::onBranchLengthChanged);
         }
 
@@ -137,6 +120,58 @@ public final class WorkSiteMarkerScreen extends Screen {
         box.setResponder(onChange);
         this.addRenderableWidget(box);
         return y + ROW_HEIGHT + ROW_GAP;
+    }
+
+    private void onBoreWidthChanged(String text) {
+        try {
+            int value = Integer.parseInt(text.trim());
+            if (value > 0) {
+                this.boreWidth = value;
+                this.sendUpdate();
+                this.syncPreview();
+            }
+        } catch (NumberFormatException ignored) {
+            // leave the last valid value in place while the player is still typing or has cleared the field
+        }
+    }
+
+    private void onBoreHeightChanged(String text) {
+        try {
+            int value = Integer.parseInt(text.trim());
+            if (value > 0) {
+                this.boreHeight = value;
+                this.sendUpdate();
+                this.syncPreview();
+            }
+        } catch (NumberFormatException ignored) {
+            // leave the last valid value in place while the player is still typing or has cleared the field
+        }
+    }
+
+    private void onTotalBranchesChanged(String text) {
+        try {
+            int value = Integer.parseInt(text.trim());
+            if (value >= 0) {
+                this.totalBranches = value;
+                this.sendUpdate();
+                this.syncPreview();
+            }
+        } catch (NumberFormatException ignored) {
+            // leave the last valid value in place while the player is still typing or has cleared the field
+        }
+    }
+
+    private void onBranchFloorsChanged(String text) {
+        try {
+            int value = Integer.parseInt(text.trim());
+            if (value > 0) {
+                this.branchFloors = value;
+                this.sendUpdate();
+                this.syncPreview();
+            }
+        } catch (NumberFormatException ignored) {
+            // leave the last valid value in place while the player is still typing or has cleared the field
+        }
     }
 
     private void onMaxDistanceChanged(String text) {
@@ -239,43 +274,6 @@ public final class WorkSiteMarkerScreen extends Screen {
         this.sendUpdate();
         this.syncPreview();
         this.rebuild();
-    }
-
-    private void cycleBoreWidth() {
-        this.boreWidth = nextStep(BORE_WIDTH_STEPS, this.boreWidth);
-        this.sendUpdate();
-        this.syncPreview();
-        this.rebuild();
-    }
-
-    private void cycleBoreHeight() {
-        this.boreHeight = nextStep(BORE_HEIGHT_STEPS, this.boreHeight);
-        this.sendUpdate();
-        this.syncPreview();
-        this.rebuild();
-    }
-
-    private void cycleTotalBranches() {
-        this.totalBranches = nextStep(TOTAL_BRANCHES_STEPS, this.totalBranches);
-        this.sendUpdate();
-        this.syncPreview();
-        this.rebuild();
-    }
-
-    private void cycleBranchFloors() {
-        this.branchFloors = nextStep(BRANCH_FLOORS_STEPS, this.branchFloors);
-        this.sendUpdate();
-        this.syncPreview();
-        this.rebuild();
-    }
-
-    private static int nextStep(int[] steps, int current) {
-        for (int i = 0; i < steps.length; i++) {
-            if (steps[i] == current) {
-                return steps[(i + 1) % steps.length];
-            }
-        }
-        return steps[0];
     }
 
     private void sendUpdate() {

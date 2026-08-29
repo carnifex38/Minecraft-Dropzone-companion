@@ -1565,6 +1565,74 @@ public final class DropzoneGameTests {
         helper.succeed();
     }
 
+    // Regression test for a real bug: a wide bore width puts a row's far cells many blocks off its own center
+    // line - well outside INTERACT_RANGE_SQR of any single fixed waypoint (marker, previous row's midpoint).
+    // Without quarryTravelWaypoint's backward search for an adjacent already-cleared cell, the companion would
+    // reach a waypoint it could never get any closer to, trip the stuck fallback after ~3 seconds, and start
+    // breaking whatever was nearest to its own feet instead - which is usually straight down, self-tunneling it
+    // deep below the pit rather than sweeping the row. Checks the computed path's own target (same technique
+    // the descent entrance-ring waypoint regression test uses) rather than simulating multi-tick real movement,
+    // which a synchronous test loop with no intervening server ticks cannot actually exercise.
+    @GameTest(template = "empty")
+    public static void miningJobQuarryWaypointForAWideRowTargetsTheAdjacentClearedCellNotTheCenterLine(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        ServerLevel level = helper.getLevel();
+        level.addFreshEntity(companion);
+
+        BlockPos markerPos = helper.absolutePos(new BlockPos(0, 2, 0));
+        level.setBlockAndUpdate(markerPos, Blocks.OAK_WALL_SIGN.defaultBlockState().setValue(WallSignBlock.FACING, Direction.SOUTH));
+        SignBlockEntity sign = (SignBlockEntity) level.getBlockEntity(markerPos);
+        int boreWidth = 10;
+        WorkSiteMarkerData.MiningRules rules =
+                new WorkSiteMarkerData.MiningRules(WorkSiteMarkerData.MiningStrategy.QUARRY, boreWidth, 1, 1, false, 0, 1, 8, 1);
+        WorkSiteMarkerData data = WorkSiteMarkerData.create(WorkJob.MINING, companion.getUUID()).withMiningRules(rules);
+        sign.setData(ModAttachmentTypes.WORK_SITE_MARKER.get(), data);
+        sign.setChanged();
+        companion.setWorkSiteMarker(WorkJob.MINING, markerPos, level.dimension());
+
+        BlockPos origin = markerPos.relative(Direction.SOUTH, 1);
+        List<BlockPos> row = QuarryTunnel.layerRow(origin, Direction.SOUTH, rules, 0, 0);
+        for (int dx = -8; dx <= 8; dx++) {
+            for (int dz = -2; dz <= 2; dz++) {
+                BlockPos pos = origin.offset(dx, 0, dz);
+                if (pos.equals(markerPos)) {
+                    continue;
+                }
+                level.setBlockAndUpdate(pos.below(), Blocks.STONE.defaultBlockState());
+                level.setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState());
+                level.setBlockAndUpdate(pos.above(), Blocks.AIR.defaultBlockState());
+            }
+        }
+        // Every cell but the far one is already cleared, simulating a row swept most of the way across -
+        // exactly the situation where a fixed, non-target-aware waypoint stops helping.
+        BlockPos farCell = row.get(boreWidth - 1);
+        for (BlockPos cell : row) {
+            if (!cell.equals(farCell)) {
+                level.setBlockAndUpdate(cell, Blocks.AIR.defaultBlockState());
+            }
+        }
+        BlockPos nearCell = row.get(0);
+        companion.setPos(nearCell.getX() + 0.5, nearCell.getY(), nearCell.getZ() + 0.5);
+        companion.setOnGround(true);
+
+        MiningJobBehavior behavior = new MiningJobBehavior();
+        behavior.start(companion);
+        behavior.tick(companion);
+
+        Path path = companion.getNavigation().getPath();
+        helper.assertTrue(path != null, "a path toward the row's one remaining cell should have been created");
+        BlockPos expectedWaypoint = row.get(boreWidth - 2);
+        helper.assertValueEqual(
+                path.getTarget().getX(), expectedWaypoint.getX(),
+                "the waypoint should be the already-cleared cell right next to the target, not the row's center line"
+        );
+        helper.assertValueEqual(
+                path.getTarget().getZ(), expectedWaypoint.getZ(),
+                "the waypoint should be the already-cleared cell right next to the target, not the row's center line"
+        );
+        helper.succeed();
+    }
+
     @GameTest(template = "empty")
     public static void miningJobRepairsABrokenQuarryAscentStep(GameTestHelper helper) {
         CompanionEntity companion = createCompanion(helper);

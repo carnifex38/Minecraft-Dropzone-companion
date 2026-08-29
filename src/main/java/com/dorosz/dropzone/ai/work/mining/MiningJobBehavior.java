@@ -463,7 +463,7 @@ public final class MiningJobBehavior implements WorkJobBehavior {
         List<BlockPos> cells = this.currentQuarryCells(rules, bookmark, origin, shaftCenter, facing);
         RowScan scan = this.scanRow(companion, level, cells);
         if (scan.needsAction()) {
-            BlockPos waypoint = this.quarryTravelWaypoint(bookmark, markerPos, origin, shaftCenter, facing);
+            BlockPos waypoint = this.quarryTravelWaypoint(level, rules, bookmark, markerPos, origin, shaftCenter, facing, scan.actionPos());
             Predicate<BlockPos> obstacleGuard = markerGuard;
             if (bookmark.branchPhase() == WorkSiteMarkerData.BranchPhase.DESCENDING) {
                 obstacleGuard = obstacleGuard.or(pos -> pos.getX() == shaftCenter.getX() && pos.getZ() == shaftCenter.getZ());
@@ -496,8 +496,17 @@ public final class MiningJobBehavior implements WorkJobBehavior {
         return QuarryTunnel.layerRow(origin, facing, rules, bookmark.floor(), bookmark.advanced());
     }
 
+    // A wide bore width can put the pending cell many blocks off the row's own center line - well outside
+    // interact range of any single fixed waypoint (marker, previous row's center, ...) once boreWidth is wide
+    // enough that leftSpan/rightSpan alone exceeds a few blocks. Every cell scanned before the target in
+    // layerRow's own list order is already resolved - air if actually cleared, permanently blocked otherwise -
+    // so searching backward from the target for the nearest AIR one always finds a waypoint at most 1 block
+    // away, self-bootstrapping the sweep across any width one adjacent step at a time rather than trying to
+    // jump straight there. Mirrors the same "search backward through already-scanned cells for a known-safe
+    // one" trick the Branch entrance-ring waypoint fix uses for the identical reason.
     private BlockPos quarryTravelWaypoint(
-            WorkSiteMarkerData.Bookmark bookmark, BlockPos markerPos, BlockPos origin, BlockPos shaftCenter, Direction facing
+            ServerLevel level, WorkSiteMarkerData.MiningRules rules, WorkSiteMarkerData.Bookmark bookmark, BlockPos markerPos,
+            BlockPos origin, BlockPos shaftCenter, Direction facing, BlockPos target
     ) {
         if (bookmark.branchPhase() == WorkSiteMarkerData.BranchPhase.DESCENDING) {
             // The previous transition's ring is already fully cleared with its own step placed, so its open
@@ -505,12 +514,19 @@ public final class MiningJobBehavior implements WorkJobBehavior {
             // that was just fully swept to trigger this very first transition is entirely walkable instead.
             return bookmark.floor() > 0 ? BranchTunnel.openRingPosition(shaftCenter, bookmark.floor() - 1) : origin;
         }
+        List<BlockPos> row = QuarryTunnel.layerRow(origin, facing, rules, bookmark.floor(), bookmark.advanced());
+        int targetIndex = row.indexOf(target);
+        for (int i = targetIndex - 1; i >= 0; i--) {
+            if (level.getBlockState(row.get(i)).isAir()) {
+                return row.get(i);
+            }
+        }
+        // Nothing in this row is cleared yet (the very first cell of the row needs travel) - fall back to
+        // whatever got the companion to this layer in the first place, the same way Branch falls back to its
+        // own floor origin/marker before anything has been dug.
         if (bookmark.advanced() > 0) {
             return QuarryTunnel.layerFloorOf(origin, facing, bookmark.floor(), bookmark.advanced() - 1);
         }
-        // A fresh layer's very first row hasn't been dug yet, so its own floor isn't guaranteed walkable.
-        // Floor 0 routes through the marker (guaranteed clear, the owner stood there to place it); every later
-        // floor instead routes through the shaft ring that was just cleared to reach it.
         return bookmark.floor() > 0 ? BranchTunnel.openRingPosition(shaftCenter, bookmark.floor() - 1) : markerPos;
     }
 
