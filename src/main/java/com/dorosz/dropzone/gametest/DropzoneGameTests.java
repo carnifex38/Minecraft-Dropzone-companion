@@ -8,6 +8,10 @@ import java.util.Set;
 import java.util.UUID;
 
 import com.dorosz.dropzone.Dropzone;
+import com.dorosz.dropzone.ai.work.CompanionJobGoal;
+import com.dorosz.dropzone.ai.work.ControlLossReason;
+import com.dorosz.dropzone.ai.work.WorkJobBehavior;
+import com.dorosz.dropzone.ai.work.WorkJobBehaviorRegistry;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.CompanionMode;
 import com.dorosz.dropzone.entity.ModEntityTypes;
@@ -132,6 +136,61 @@ public final class DropzoneGameTests {
         CompanionEntity loaded = loadCopy(helper, companion);
         helper.assertValueEqual(loaded.getWorkRadius(), 70, "work radius did not round-trip");
         helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void jobGoalDistinguishesInterruptedFromReleased(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        companion.setMode(CompanionMode.HOME);
+        companion.setJobEnabled(WorkJob.MINING, true);
+
+        List<ControlLossReason> reasons = new ArrayList<>();
+        var probe = new WorkJobBehavior() {
+            boolean active = true;
+
+            @Override
+            public boolean isActive(CompanionEntity c) {
+                return this.active;
+            }
+
+            @Override
+            public void onGainControl(CompanionEntity c) {}
+
+            @Override
+            public void tick(CompanionEntity c) {}
+
+            @Override
+            public void onLoseControl(CompanionEntity c, ControlLossReason reason) {
+                reasons.add(reason);
+            }
+        };
+        WorkJobBehaviorRegistry.register(WorkJob.MINING, probe);
+        CompanionJobGoal goal = new CompanionJobGoal(companion);
+
+        helper.runAfterDelay(45, () -> {
+            helper.assertTrue(goal.canUse(), "goal did not want to start with an active enabled job");
+            goal.start();
+            goal.stop();
+            helper.assertValueEqual(reasons.size(), 1, "expected exactly one control-loss notification");
+            helper.assertValueEqual(
+                    reasons.get(0), ControlLossReason.INTERRUPTED,
+                    "a still-active job stopped externally was not reported as interrupted"
+            );
+
+            helper.runAfterDelay(45, () -> {
+                helper.assertTrue(goal.canUse(), "goal did not want to restart with an active enabled job");
+                goal.start();
+                probe.active = false;
+                goal.stop();
+                helper.assertValueEqual(reasons.size(), 2, "expected a second control-loss notification");
+                helper.assertValueEqual(
+                        reasons.get(1), ControlLossReason.RELEASED,
+                        "a job that finished on its own was not reported as released"
+                );
+                WorkJobBehaviorRegistry.register(WorkJob.MINING, null);
+                helper.succeed();
+            });
+        });
     }
 
     @GameTest(template = "empty")

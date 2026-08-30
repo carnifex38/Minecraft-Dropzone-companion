@@ -9,7 +9,7 @@ public interface WorkJobBehavior {
 
     void tick(CompanionEntity companion);
 
-    void onLoseControl(CompanionEntity companion);
+    void onLoseControl(CompanionEntity companion, ControlLossReason reason);
 
     default void debugReset(CompanionEntity companion) {}
 }

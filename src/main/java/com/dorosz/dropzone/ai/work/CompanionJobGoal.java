@@ -79,7 +79,8 @@ public class CompanionJobGoal extends Goal {
     public void stop() {
         WorkJobBehavior behavior = WorkJobBehaviorRegistry.get(this.activeJob);
         if (behavior != null) {
-            behavior.onLoseControl(this.companion);
+            boolean stillWantsControl = this.companion.getMode() == CompanionMode.HOME && behavior.isActive(this.companion);
+            behavior.onLoseControl(this.companion, stillWantsControl ? ControlLossReason.INTERRUPTED : ControlLossReason.RELEASED);
         }
         this.activeJob = null;
         this.companion.setWorkJobRunning(false);
