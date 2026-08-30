@@ -154,6 +154,15 @@ Use `runClient` for behavior work and report exactly what was exercised.
 - Verify `/dropzone debugmining` toggles on/off, tracks the highlighted target as the companion selects a new one, turns red after a couple of seconds of failing to close the distance, and clears the moment the target is mined, abandoned, or the job stops.
 - In a real generated world (not a GameTest structure), verify moving through an ore-sparse area with Mining enabled does not produce a visible stutter when the companion exhausts its Search Radius and finds nothing.
 
+### Work Site markers
+
+- Place a Work Site Marker and verify it faces away from the player, matching furnace/chest placement convention.
+- Right-click cycles Tunnel/Branch/Quarry with an action-bar confirmation; verify the cycle wraps back to Tunnel and that the selection survives a world save/reload.
+- Breaking the marker drops itself as an item.
+- Confirm there is no per-companion or per-task setting yet driving Tunnel/Branch/Quarry - as of #36 nothing consumes a claimed site, so this milestone is infrastructure-only and not yet player-visible as a working job.
+
+
+
 ### Rendering and skins
 
 - Test classic and slim presets, hidden armor, rename, changed pixels under the same filename, deterministic sanitized-name collisions, deleted files, and malformed local skin files.

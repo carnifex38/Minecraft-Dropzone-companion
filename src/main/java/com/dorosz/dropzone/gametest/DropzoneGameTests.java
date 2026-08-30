@@ -18,11 +18,16 @@ import com.dorosz.dropzone.entity.CompanionMode;
 import com.dorosz.dropzone.entity.ModEntityTypes;
 import com.dorosz.dropzone.entity.WorkJob;
 import com.dorosz.dropzone.entity.WorkJobSettings;
+import com.dorosz.dropzone.entity.WorkSiteJobType;
 import com.dorosz.dropzone.homebase.AssignedStorage;
 import com.dorosz.dropzone.homebase.HomePositioning;
 import com.dorosz.dropzone.homebase.PendingAssignmentState;
 import com.dorosz.dropzone.inventory.CompanionMenu;
 import com.dorosz.dropzone.network.CompanionPathDebugPayload;
+import com.dorosz.dropzone.worksite.ModWorkSiteBlocks;
+import com.dorosz.dropzone.worksite.WorkSiteFinder;
+import com.dorosz.dropzone.worksite.WorkSiteMarkerBlock;
+import com.dorosz.dropzone.worksite.WorkSiteMarkerBlockEntity;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -43,6 +48,7 @@ import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.pathfinder.Node;
 import net.minecraft.world.level.pathfinder.Path;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -485,6 +491,129 @@ public final class DropzoneGameTests {
                 "an out-of-range slider index did not clamp to the largest step"
         );
         helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void workSiteMarkerPersistsFacingAndJobType(GameTestHelper helper) {
+        BlockPos pos = helper.absolutePos(new BlockPos(1, 2, 1));
+        var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.EAST);
+        helper.getLevel().setBlockAndUpdate(pos, placed);
+
+        helper.assertValueEqual(
+                helper.getLevel().getBlockState(pos).getValue(WorkSiteMarkerBlock.FACING), Direction.EAST, "facing was not preserved on placement"
+        );
+        helper.assertTrue(
+                helper.getLevel().getBlockState(pos).getRenderShape() != RenderShape.INVISIBLE,
+                "a BaseEntityBlock defaults to RenderShape.INVISIBLE and must override getRenderShape() or the block never renders"
+        );
+
+        WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(pos);
+        helper.assertTrue(site != null, "block entity was not created");
+        helper.assertValueEqual(site.jobType(), WorkSiteJobType.TUNNEL, "default job type should be Tunnel");
+
+        site.cycleJobType();
+        helper.assertValueEqual(site.jobType(), WorkSiteJobType.BRANCH, "job type did not cycle to Branch");
+        site.cycleJobType();
+        helper.assertValueEqual(site.jobType(), WorkSiteJobType.QUARRY, "job type did not cycle to Quarry");
+        site.cycleJobType();
+        helper.assertValueEqual(site.jobType(), WorkSiteJobType.TUNNEL, "job type did not wrap back to Tunnel");
+
+        CompoundTag saved = site.saveWithoutMetadata(helper.getLevel().registryAccess());
+        site.cycleJobType();
+        WorkSiteMarkerBlockEntity reloaded = new WorkSiteMarkerBlockEntity(pos, placed);
+        reloaded.loadCustomOnly(saved, helper.getLevel().registryAccess());
+        helper.assertValueEqual(reloaded.jobType(), WorkSiteJobType.TUNNEL, "job type did not round-trip through save/load");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void workSiteClaimIsExclusiveAndReleasable(GameTestHelper helper) {
+        CompanionEntity companionA = createCompanion(helper);
+        CompanionEntity companionB = createCompanion(helper);
+        BlockPos pos = helper.absolutePos(new BlockPos(1, 2, 1));
+        helper.getLevel().setBlockAndUpdate(pos, ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState());
+        WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(pos);
+
+        helper.assertTrue(site.tryClaim(companionA, 0L), "first claim should succeed");
+        helper.assertFalse(site.tryClaim(companionB, 10L), "a second companion should not be able to claim an actively-held site");
+        helper.assertTrue(site.tryClaim(companionA, 20L), "the claimant renewing its own claim should succeed");
+
+        site.release(companionB);
+        helper.assertTrue(site.isClaimedBy(companionA), "release by a non-claimant must not clear the claim");
+
+        site.release(companionA);
+        helper.assertFalse(site.isClaimed(), "release by the claimant should clear the claim");
+        helper.assertTrue(site.tryClaim(companionB, 30L), "an unclaimed site should be claimable by anyone");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void workSiteClaimBecomesReclaimableAfterTimeout(GameTestHelper helper) {
+        CompanionEntity companionA = createCompanion(helper);
+        CompanionEntity companionB = createCompanion(helper);
+        BlockPos pos = helper.absolutePos(new BlockPos(1, 2, 1));
+        helper.getLevel().setBlockAndUpdate(pos, ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState());
+        WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(pos);
+
+        helper.assertTrue(site.tryClaim(companionA, 0L), "first claim should succeed");
+        helper.assertFalse(
+                site.tryClaim(companionB, WorkSiteMarkerBlockEntity.CLAIM_TIMEOUT_TICKS - 1),
+                "a claim within the timeout window should not be reclaimable by another companion"
+        );
+        helper.assertTrue(
+                site.tryClaim(companionB, WorkSiteMarkerBlockEntity.CLAIM_TIMEOUT_TICKS + 1),
+                "a claim that has gone stale past the timeout should become reclaimable"
+        );
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void workSiteFinderRespectsJobTypeClaimAndRadius(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos home = helper.absolutePos(new BlockPos(0, 2, 0));
+        companion.setPos(home.getX() + 0.5, home.getY(), home.getZ() + 0.5);
+
+        BlockPos branchPos = helper.absolutePos(new BlockPos(2, 2, 3));
+        helper.getLevel().setBlockAndUpdate(branchPos, ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState());
+        ((WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(branchPos)).cycleJobType();
+
+        BlockPos tunnelPos = helper.absolutePos(new BlockPos(3, 2, -2));
+        helper.getLevel().setBlockAndUpdate(tunnelPos, ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState());
+
+        // WorkSiteMarkerBlockEntity.onLoad() (and therefore WorkSiteRegistry registration) is only invoked from
+        // Level.tickBlockEntities() on the next tick, not synchronously from setBlockAndUpdate.
+        helper.runAfterDelay(1, () -> {
+            Optional<WorkSiteMarkerBlockEntity> wrongType =
+                    WorkSiteFinder.findClaimableSite(companion, helper.getLevel(), WorkSiteJobType.TUNNEL, 6);
+            helper.assertTrue(
+                    wrongType.isEmpty() || !wrongType.get().getBlockPos().equals(branchPos),
+                    "a Branch site should never satisfy a Tunnel search"
+            );
+
+            Optional<WorkSiteMarkerBlockEntity> found =
+                    WorkSiteFinder.findClaimableSite(companion, helper.getLevel(), WorkSiteJobType.TUNNEL, 6);
+            helper.assertTrue(
+                    found.isPresent() && found.get().getBlockPos().equals(tunnelPos),
+                    "expected the matching unclaimed Tunnel site to be found"
+            );
+
+            WorkSiteMarkerBlockEntity tunnelSite = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(tunnelPos);
+            tunnelSite.tryClaim(createCompanion(helper), 0L);
+            Optional<WorkSiteMarkerBlockEntity> foundAfterClaim =
+                    WorkSiteFinder.findClaimableSite(companion, helper.getLevel(), WorkSiteJobType.TUNNEL, 6);
+            helper.assertTrue(
+                    foundAfterClaim.isEmpty() || !foundAfterClaim.get().getBlockPos().equals(tunnelPos),
+                    "a site claimed by another companion should not be found as claimable"
+            );
+
+            Optional<WorkSiteMarkerBlockEntity> foundOutOfRange =
+                    WorkSiteFinder.findClaimableSite(companion, helper.getLevel(), WorkSiteJobType.TUNNEL, 1);
+            helper.assertTrue(
+                    foundOutOfRange.isEmpty() || !foundOutOfRange.get().getBlockPos().equals(tunnelPos),
+                    "a site beyond the search radius should not be found"
+            );
+            helper.succeed();
+        });
     }
 
     @GameTest(template = "empty")

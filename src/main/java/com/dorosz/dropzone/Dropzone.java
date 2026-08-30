@@ -21,6 +21,9 @@ import com.dorosz.dropzone.network.CompanionMiningDebugSink;
 import com.dorosz.dropzone.network.CompanionPathDebugPayload;
 import com.dorosz.dropzone.network.CompanionPathDebugClearPayload;
 import com.dorosz.dropzone.network.CompanionPathDebugSink;
+import com.dorosz.dropzone.worksite.ModWorkSiteBlockEntities;
+import com.dorosz.dropzone.worksite.ModWorkSiteBlocks;
+import com.dorosz.dropzone.worksite.ModWorkSiteItems;
 import com.dorosz.dropzone.network.OpenCompanionInventoryPayload;
 import com.dorosz.dropzone.network.ReleaseCompanionPayload;
 import com.dorosz.dropzone.network.SetArmorVisibilityPayload;
@@ -55,6 +58,8 @@ import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
+import net.minecraft.world.item.CreativeModeTabs;
+import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 
 @Mod(Dropzone.MODID)
@@ -72,9 +77,20 @@ public class Dropzone {
 
         ModMenuTypes.MENU_TYPES.register(modEventBus);
 
+        ModWorkSiteBlocks.BLOCKS.register(modEventBus);
+        ModWorkSiteBlockEntities.BLOCK_ENTITY_TYPES.register(modEventBus);
+        ModWorkSiteItems.ITEMS.register(modEventBus);
+
         WorkJobBehaviorRegistry.register(WorkJob.MINING, new MiningJobBehavior());
 
         modEventBus.addListener(this::registerPayloads);
+        modEventBus.addListener(this::addCreativeTabItems);
+    }
+
+    private void addCreativeTabItems(BuildCreativeModeTabContentsEvent event) {
+        if (event.getTabKey() == CreativeModeTabs.FUNCTIONAL_BLOCKS) {
+            event.accept(ModWorkSiteItems.WORK_SITE_MARKER);
+        }
     }
 
     private void registerPayloads(RegisterPayloadHandlersEvent event) {

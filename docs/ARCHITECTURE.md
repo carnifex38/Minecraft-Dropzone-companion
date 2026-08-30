@@ -89,14 +89,16 @@ flowchart LR
 1. Registers `ModEntityTypes.ENTITY_TYPES`.
 2. Adds the companion attribute-creation listener.
 3. Registers `ModMenuTypes.MENU_TYPES`.
-4. Adds common custom-payload registration.
+4. Registers `worksite/ModWorkSiteBlocks`, `ModWorkSiteBlockEntities`, and `ModWorkSiteItems` - the mod's first custom `Block`/`BlockEntity`/`Item`, everything before this having been entity- or menu-based.
+5. Adds common custom-payload registration.
 
 Metadata is generated from `src/main/templates/META-INF/neoforge.mods.toml` by `generateModMetadata` and included in the main resources.
 
 ### Annotation-discovered events
 
-- `DropzoneCommands` registers `/dropzone debugpath` and `/dropzone debugcombat` on the server command dispatcher.
-- `DebugLifecycleListener` removes path-debug viewers on logout, permission loss, and server shutdown.
+- `DropzoneCommands` registers `/dropzone debugpath`, `/dropzone debugcombat`, and `/dropzone debugmining` on the server command dispatcher.
+- `DebugLifecycleListener` removes path-debug and mining-debug viewers on logout, permission loss, and server shutdown.
+- `WorkSiteRegistry` clears its in-memory loaded-site index on server shutdown, mirroring `DebugSettings`'s viewer-cleanup pattern.
 - `BlockAssignmentListener` handles server-side sneak-right-clicks while a player has a pending home or chest assignment.
 - `CompanionDeathRecoveryListener` cancels ordinary death for a tamed companion, restores health and gear, and returns it to a same-dimension home when possible. Damage that bypasses invulnerability still kills it.
 - `DropzoneClientSetup` owns renderer/menu/debug-sink setup events; `DropzoneClient` owns client interaction and render-stage events.
@@ -114,6 +116,7 @@ Metadata is generated from `src/main/templates/META-INF/neoforge.mods.toml` by `
 | `ai/pathfinding/` | Custom graph neighbors, jump execution, failure memory | vanilla ground navigation/pathfinder |
 | `ai/work/` | `CompanionJobGoal`, the job-priority scheduler/registry, between-job break control | `CompanionEntity` work-tab state, `homebase/AssignedStorage` |
 | `ai/mining/` | `MiningJobBehavior`, `CompanionMiningController` (Scout: scan/approach/mine/deposit), per-companion `CompanionMiningState`/`FailedTargetTracker` | `ai/work` contract, `homebase/AssignedStorage`, vanilla block-drop/tool APIs |
+| `worksite/` | `WorkSiteMarkerBlock`/`BlockEntity` (a global, companion-agnostic placed marker carrying job type and a claim), `WorkSiteRegistry` (in-memory index of currently-loaded markers), `WorkSiteFinder` (nearest-unclaimed-matching-site query) | vanilla block/block-entity registration, `entity/WorkSiteJobType` |
 | `homebase/` | Two-step block assignment, home-position resolution, death recovery, assigned-storage deposit | NeoForge world events, entity home state |
 | `inventory/` | Menu type, equipment-container adapters, slot rules, shift-click routing | entity equipment and 36-slot storage |
 | `network/` | 18 payload records and codecs | common/client registration sites |
@@ -334,6 +337,7 @@ Useful manual checks include:
 - Chat: add a nav rail entry and card to `CompanionScreen`; no dialogue model or server protocol exists yet.
 - Work (Milestone 6): Foundation is done — `CompanionJobGoal` (priority 10), `ai/work/WorkJobBehaviorRegistry`, and `ai/work/WorkJobScheduler` are wired and entity-backed. A new job implements `WorkJobBehavior` (`isActive`/`onGainControl`/`tick`/`onLoseControl`, the last receiving a `ControlLossReason` of `INTERRUPTED` or `RELEASED`) and registers itself into `WorkJobBehaviorRegistry` (see `Dropzone`'s constructor for the one bootstrap call site); it never touches `registerGoals()` or vanilla priorities. See `IMPLEMENTATION.md`'s "Why job dispatch is one shared Goal" for the full contract, including Work Radius and the Job Timer time-slice rule.
 - Mining (#16 epic): `MiningJobBehavior` (`ai/mining`) is registered for `WorkJob.MINING` and delegates to `CompanionMiningController`, which dispatches on the persisted `MiningTask` (only `SCOUT` implemented; #32-#35 add `TUNNEL`/`BRANCH`/`SPELUNK`/`QUARRY` behavior one at a time). Per-companion mining state (current target, an expiring set of recently-failed target positions shaped like `ai/pathfinding/JumpFailureTracker`) lives on `CompanionEntity.getMiningState()` rather than on `MiningJobBehavior` itself, because exactly one `MiningJobBehavior` instance is shared by every companion — see `IMPLEMENTATION.md`'s "Mining: Scout" section before adding a field to a `WorkJobBehavior` implementation.
+- Work Sites (#36): Tunnel/Branch/Quarry (#32/#33/#35) get their origin, direction, and per-job settings from a claimed `worksite/WorkSiteMarkerBlockEntity` rather than a per-companion setting - the site is global and companion-agnostic, and owns its own excavation progress so any companion can claim, work, and release it. `WorkSiteFinder.findClaimableSite` is the discovery query a future task's dispatch logic calls; `WorkSiteRegistry` backs it with an in-memory index of currently-loaded markers (populated from `WorkSiteMarkerBlockEntity.onLoad()`/`onChunkUnloaded()`) so discovery never needs to brute-force scan blocks, following the lesson in `IMPLEMENTATION.md`'s "Mining: Scout" section about unbounded world scans. #36 itself ships only the marker, its claim/release/timeout lifecycle, and the discovery query - it does not yet wire a companion's own tick loop to scan and claim automatically, since no task has real work to do once claimed; that wiring lands with Tunnel (#32), the first consumer.
 - New combat sensing shared by multiple goals: extend/extract through `CompanionThreatSensor` rather than repeating world scans.
 - Shared home placement rules: use `HomePositioning`, which returns an empty result unless the full standing box, support, fluids, loaded chunk, build height, and world border are valid.
 - Cross-dimension home: define chunk/dimension loading and safe-placement behavior before changing dismissal/recovery; both currently require the companion and home to share a dimension.
