@@ -8,7 +8,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BaseEntityBlock;
@@ -61,14 +63,28 @@ public class WorkSiteMarkerBlock extends BaseEntityBlock {
 
     @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hitResult) {
+        if (!(level.getBlockEntity(pos) instanceof WorkSiteMarkerBlockEntity site)) {
+            return InteractionResult.PASS;
+        }
+        if (!site.isPlacedBy(player)) {
+            if (!level.isClientSide) {
+                player.displayClientMessage(Component.literal("Only the player who placed this Work Site can configure it."), true);
+            }
+            return InteractionResult.CONSUME;
+        }
         if (level.isClientSide) {
             return InteractionResult.SUCCESS;
         }
-        if (level.getBlockEntity(pos) instanceof WorkSiteMarkerBlockEntity site) {
-            site.cycleJobType();
-            player.displayClientMessage(Component.literal("Work Site: " + site.jobType().name()), true);
-        }
         return InteractionResult.CONSUME;
+    }
+
+    @Override
+    public void setPlacedBy(Level level, BlockPos pos, BlockState state, @Nullable LivingEntity placer, ItemStack stack) {
+        super.setPlacedBy(level, pos, state, placer, stack);
+        if (!level.isClientSide && placer instanceof Player player
+                && level.getBlockEntity(pos) instanceof WorkSiteMarkerBlockEntity site) {
+            site.setPlacedBy(player.getUUID());
+        }
     }
 
     @Override

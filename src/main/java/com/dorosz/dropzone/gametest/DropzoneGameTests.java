@@ -509,20 +509,46 @@ public final class DropzoneGameTests {
 
         WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(pos);
         helper.assertTrue(site != null, "block entity was not created");
-        helper.assertValueEqual(site.jobType(), WorkSiteJobType.TUNNEL, "default job type should be Tunnel");
+        helper.assertValueEqual(site.miningTask(), WorkSiteJobType.TUNNEL, "default mining task should be Tunnel");
 
-        site.cycleJobType();
-        helper.assertValueEqual(site.jobType(), WorkSiteJobType.BRANCH, "job type did not cycle to Branch");
-        site.cycleJobType();
-        helper.assertValueEqual(site.jobType(), WorkSiteJobType.QUARRY, "job type did not cycle to Quarry");
-        site.cycleJobType();
-        helper.assertValueEqual(site.jobType(), WorkSiteJobType.TUNNEL, "job type did not wrap back to Tunnel");
+        site.cycleMiningTask();
+        helper.assertValueEqual(site.miningTask(), WorkSiteJobType.BRANCH, "mining task did not cycle to Branch");
+        site.cycleMiningTask();
+        helper.assertValueEqual(site.miningTask(), WorkSiteJobType.QUARRY, "mining task did not cycle to Quarry");
+        site.cycleMiningTask();
+        helper.assertValueEqual(site.miningTask(), WorkSiteJobType.TUNNEL, "mining task did not wrap back to Tunnel");
 
         CompoundTag saved = site.saveWithoutMetadata(helper.getLevel().registryAccess());
-        site.cycleJobType();
+        site.cycleMiningTask();
         WorkSiteMarkerBlockEntity reloaded = new WorkSiteMarkerBlockEntity(pos, placed);
         reloaded.loadCustomOnly(saved, helper.getLevel().registryAccess());
-        helper.assertValueEqual(reloaded.jobType(), WorkSiteJobType.TUNNEL, "job type did not round-trip through save/load");
+        helper.assertValueEqual(reloaded.miningTask(), WorkSiteJobType.TUNNEL, "mining task did not round-trip through save/load");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void workSiteMarkerCyclesCategoryAndGatesAccessToPlacer(GameTestHelper helper) {
+        BlockPos pos = helper.absolutePos(new BlockPos(1, 2, 1));
+        helper.getLevel().setBlockAndUpdate(pos, ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState());
+        WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(pos);
+
+        helper.assertValueEqual(site.category(), WorkJob.MINING, "default category should be Mining");
+        site.cycleCategory();
+        helper.assertValueEqual(site.category(), WorkJob.WOOD_CUTTING, "category did not cycle to Wood Cutting");
+        site.cycleCategory();
+        helper.assertValueEqual(site.category(), WorkJob.FARMING, "category did not cycle to Farming");
+        site.cycleCategory();
+        helper.assertValueEqual(site.category(), WorkJob.HUSBANDRY, "category did not cycle to Husbandry");
+        site.cycleCategory();
+        helper.assertValueEqual(site.category(), WorkJob.MINING, "category did not wrap back to Mining");
+
+        Player placer = helper.makeMockPlayer(GameType.CREATIVE);
+        Player stranger = helper.makeMockPlayer(GameType.CREATIVE);
+        helper.assertTrue(site.isPlacedBy(placer), "a site with no recorded placer should be open to anyone");
+
+        site.setPlacedBy(placer.getUUID());
+        helper.assertTrue(site.isPlacedBy(placer), "the recorded placer should be recognized");
+        helper.assertFalse(site.isPlacedBy(stranger), "a different player should not be recognized as the placer");
         helper.succeed();
     }
 
@@ -575,7 +601,7 @@ public final class DropzoneGameTests {
 
         BlockPos branchPos = helper.absolutePos(new BlockPos(2, 2, 3));
         helper.getLevel().setBlockAndUpdate(branchPos, ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState());
-        ((WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(branchPos)).cycleJobType();
+        ((WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(branchPos)).cycleMiningTask();
 
         BlockPos tunnelPos = helper.absolutePos(new BlockPos(3, 2, -2));
         helper.getLevel().setBlockAndUpdate(tunnelPos, ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState());

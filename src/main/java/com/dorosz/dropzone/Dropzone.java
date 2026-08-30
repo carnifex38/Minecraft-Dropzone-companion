@@ -24,8 +24,12 @@ import com.dorosz.dropzone.network.CompanionPathDebugSink;
 import com.dorosz.dropzone.worksite.ModWorkSiteBlockEntities;
 import com.dorosz.dropzone.worksite.ModWorkSiteBlocks;
 import com.dorosz.dropzone.worksite.ModWorkSiteItems;
+import com.dorosz.dropzone.worksite.WorkSiteMarkerBlockEntity;
 import com.dorosz.dropzone.network.OpenCompanionInventoryPayload;
 import com.dorosz.dropzone.network.ReleaseCompanionPayload;
+import com.dorosz.dropzone.network.ReleaseWorkSiteClaimPayload;
+import com.dorosz.dropzone.network.SetWorkSiteCategoryPayload;
+import com.dorosz.dropzone.network.SetWorkSiteMiningTaskPayload;
 import com.dorosz.dropzone.network.SetArmorVisibilityPayload;
 import com.dorosz.dropzone.network.RequestDismissalPayload;
 import com.dorosz.dropzone.network.SetCombatProfilePayload;
@@ -479,6 +483,39 @@ public class Dropzone {
                         } else {
                             companion.setWorkJobWhitelist(payload.job(), items);
                         }
+                    }
+                }
+        );
+        event.registrar("1").playToServer(
+                SetWorkSiteCategoryPayload.TYPE,
+                SetWorkSiteCategoryPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.level().getBlockEntity(payload.pos()) instanceof WorkSiteMarkerBlockEntity site
+                            && site.isPlacedBy(serverPlayer)) {
+                        site.setCategory(payload.category());
+                    }
+                }
+        );
+        event.registrar("1").playToServer(
+                SetWorkSiteMiningTaskPayload.TYPE,
+                SetWorkSiteMiningTaskPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.level().getBlockEntity(payload.pos()) instanceof WorkSiteMarkerBlockEntity site
+                            && site.isPlacedBy(serverPlayer)) {
+                        site.setMiningTask(payload.miningTask());
+                    }
+                }
+        );
+        event.registrar("1").playToServer(
+                ReleaseWorkSiteClaimPayload.TYPE,
+                ReleaseWorkSiteClaimPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.level().getBlockEntity(payload.pos()) instanceof WorkSiteMarkerBlockEntity site
+                            && site.isPlacedBy(serverPlayer)) {
+                        site.forceReleaseClaim();
                     }
                 }
         );

@@ -157,9 +157,11 @@ Use `runClient` for behavior work and report exactly what was exercised.
 ### Work Site markers
 
 - Place a Work Site Marker and verify it faces away from the player, matching furnace/chest placement convention.
-- Right-click cycles Tunnel/Branch/Quarry with an action-bar confirmation; verify the cycle wraps back to Tunnel and that the selection survives a world save/reload.
+- Right-clicking a site you placed opens the Work Site screen; right-clicking one someone else placed shows the "Only the player who placed this Work Site can configure it" message instead and does not open anything.
+- In the screen, changing Job to Mining reveals the nested Mining Task field; changing it away hides that field again. Verify both selections survive a world save/reload.
+- Claim status shows "Unclaimed" with no companion holding the site, and the claiming companion's name once one does; Release Claim only appears while claimed and clears the claim immediately (verify from a second client that the change is visible there too, confirming the block-entity sync path).
 - Breaking the marker drops itself as an item.
-- Confirm there is no per-companion or per-task setting yet driving Tunnel/Branch/Quarry - as of #36 nothing consumes a claimed site, so this milestone is infrastructure-only and not yet player-visible as a working job.
+- Confirm there is no per-task excavation behavior yet driving Tunnel/Branch/Quarry - as of #36 nothing consumes a claimed site, so this milestone is infrastructure and configuration only, not yet player-visible as a working job.
 
 
 

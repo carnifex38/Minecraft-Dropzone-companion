@@ -10,8 +10,13 @@ import com.dorosz.dropzone.client.debug.PathDebugRenderer;
 import com.dorosz.dropzone.client.debug.WorkRadiusDebugRenderer;
 import com.dorosz.dropzone.client.debug.WorkRadiusDebugState;
 import com.dorosz.dropzone.client.gui.CompanionScreen;
+import com.dorosz.dropzone.client.gui.WorkSiteScreen;
 import com.dorosz.dropzone.entity.CompanionEntity;
+import com.dorosz.dropzone.worksite.WorkSiteMarkerBlock;
+import com.dorosz.dropzone.worksite.WorkSiteMarkerBlockEntity;
 
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.Level;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -42,6 +47,20 @@ public class DropzoneClient {
             return;
         }
         CompanionScreen.open(companion);
+    }
+
+    @SubscribeEvent
+    static void onRightClickBlock(PlayerInteractEvent.RightClickBlock event) {
+        Level level = event.getLevel();
+        BlockPos pos = event.getPos();
+        if (!level.isClientSide()
+                || !event.getItemStack().isEmpty()
+                || !(level.getBlockState(pos).getBlock() instanceof WorkSiteMarkerBlock)
+                || !(level.getBlockEntity(pos) instanceof WorkSiteMarkerBlockEntity site)
+                || !site.isPlacedBy(event.getEntity())) {
+            return;
+        }
+        WorkSiteScreen.open(site);
     }
 
     @SubscribeEvent

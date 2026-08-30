@@ -3,6 +3,7 @@ package com.dorosz.dropzone.worksite;
 import java.util.Optional;
 
 import com.dorosz.dropzone.entity.CompanionEntity;
+import com.dorosz.dropzone.entity.WorkJob;
 import com.dorosz.dropzone.entity.WorkSiteJobType;
 
 import net.minecraft.core.BlockPos;
@@ -27,7 +28,7 @@ public final class WorkSiteFinder {
             if (!(level.getBlockEntity(pos) instanceof WorkSiteMarkerBlockEntity site)) {
                 continue;
             }
-            if (site.jobType() != jobType) {
+            if (site.category() != WorkJob.MINING || site.miningTask() != jobType) {
                 continue;
             }
             if (site.isClaimed() && !site.isClaimedBy(companion)) {
