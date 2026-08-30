@@ -18,7 +18,10 @@ import com.dorosz.dropzone.ai.CompanionFollowGoal;
 import com.dorosz.dropzone.ai.CompanionHomeWanderGoal;
 import com.dorosz.dropzone.ai.CompanionLanternGoal;
 import com.dorosz.dropzone.ai.CompanionWanderGoal;
+import com.dorosz.dropzone.ai.mining.CompanionMiningState;
 import com.dorosz.dropzone.ai.work.CompanionJobGoal;
+import com.dorosz.dropzone.ai.work.WorkJobBehavior;
+import com.dorosz.dropzone.ai.work.WorkJobBehaviorRegistry;
 import com.dorosz.dropzone.ai.combat.CompanionActiveDefenseGoal;
 import com.dorosz.dropzone.ai.combat.CompanionAssistOwnerGoal;
 import com.dorosz.dropzone.ai.combat.CompanionDefendOwnerGoal;
@@ -771,6 +774,12 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.workJobRunning = running;
     }
 
+    private final CompanionMiningState miningState = new CompanionMiningState();
+
+    public CompanionMiningState getMiningState() {
+        return this.miningState;
+    }
+
     private void syncMovementRestriction() {
         if (this.getMode() == CompanionMode.HOME && this.getHomePos().isPresent()) {
             int radius = this.workJobRunning ? this.getWorkRadius() : this.getHomeRadius();
@@ -899,6 +908,12 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         }
         this.setAllJobsEnabled(false);
         this.setWorkJobOrder(List.of(WorkJob.values()));
+        for (WorkJob job : WorkJob.values()) {
+            WorkJobBehavior behavior = WorkJobBehaviorRegistry.get(job);
+            if (behavior != null) {
+                behavior.debugReset(this);
+            }
+        }
 
         this.setMode(CompanionMode.WANDER);
 

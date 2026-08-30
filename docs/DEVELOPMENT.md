@@ -140,15 +140,26 @@ Use `runClient` for behavior work and report exactly what was exercised.
 - Test home recovery with a solid head block, no supporting floor, fluids, partial collision shapes, unloaded chunks, world-border overlap, and a completely blocked 16-block upward column; no failed validation may teleport to the unsafe fallback.
 - Test bed discovery at minimum and maximum radius, with no bed, multiple distances, an occupied bed, both bed halves, a compatible modded Home POI, and a modded bed without required vanilla properties. The nearest compatible free bed must win and incompatible beds must not throw.
 - Test ordinary owned-companion recovery, dismissal, release, reclaiming, and real death/drop paths as applicable.
-- Test the break routine once a `WorkJobBehavior` exists to trigger it: a finished job with cargo and a valid chest should walk over, deposit, then idle for the remainder of the break duration; with no chest assigned or empty cargo it should skip straight to idling; with Take Breaks disabled it should start the next job immediately. Verify the Work tab's break status/timer only appears while actually on break and counts down live, and that Break Duration and Job Timer changes take effect on the next break/job.
+- Test the break routine: a finished Mining job with cargo and a valid chest should walk over, deposit, then idle for the remainder of the break duration; with no chest assigned or empty cargo it should skip straight to idling; with Take Breaks disabled it should start the next job immediately. Verify the Work tab's break status/timer only appears while actually on break and counts down live, and that Break Duration and Job Timer changes take effect on the next break/job.
 - Test the Work tab's job-priority list scrollbar at a small window height: it should appear only when the list's content (seven rows plus Enable All/Disable All, break status, Take Breaks, Break Duration, and Job Timer) exceeds the available height, and drag-reordering a job must still work correctly while scrolled.
+
+### Mining: Scout
+
+- Enable Mining with an exposed, allowed ore block within Search Radius and a pickaxe in the hotbar; verify the companion walks to it, equips the pickaxe (without disturbing an already-equipped better one), mines it, and the drop lands in cargo rather than the hotbar. Verify a full cargo hold pops the remainder at the mined block instead of losing it.
+- Verify ore with `mobGriefing` disabled is never mined; re-enabling it resumes mining without any other change.
+- Verify an ore block only exposed via a lava or water face is never targeted, but the same block is targeted once at least one non-fluid face is open.
+- Verify the Mining whitelist/blacklist chip pickers actually gate Scout's target selection, not just persistence: a blacklisted ore is skipped even when reachable, and once a whitelist is set only its items are considered.
+- Verify the Search Radius slider changes how far Scout will look from the companion's current position, and that raising Work Radius lets it range farther from home without changing Search Radius.
+- Verify an unreachable target (walled off, or across a gap the companion cannot cross) is skipped up front rather than ever being selected; `/dropzone debugmining` should never show a box sitting on ground the companion cannot open a path into.
+- Verify `/dropzone debugmining` toggles on/off, tracks the highlighted target as the companion selects a new one, turns red after a couple of seconds of failing to close the distance, and clears the moment the target is mined, abandoned, or the job stops.
+- In a real generated world (not a GameTest structure), verify moving through an ore-sparse area with Mining enabled does not produce a visible stutter when the companion exhausts its Search Radius and finds nothing.
 
 ### Rendering and skins
 
 - Test classic and slim presets, hidden armor, rename, changed pixels under the same filename, deterministic sanitized-name collisions, deleted files, and malformed local skin files.
 - Verify a missing selected PNG falls back to Steve without crashing.
 
-Use `/dropzone debugcombat` for target/combat logging. Both debug commands require permission level 2 and reset on restart. Path rendering is scoped to each invoking player; combat logging remains server-wide. The Home Base Home Radius and Work Radius overlays are both client-local.
+Use `/dropzone debugcombat` for target/combat logging, and `/dropzone debugmining` to highlight Mining's current target block (green while approaching normally, red once it has taken longer than expected to reach) with a floating status label. All three debug commands require permission level 2 and reset on restart. Path and mining rendering are scoped to each invoking player; combat logging remains server-wide. The Home Base Home Radius and Work Radius overlays are both client-local.
 
 ## Documentation and Git hygiene
 

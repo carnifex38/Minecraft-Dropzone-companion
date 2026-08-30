@@ -8,6 +8,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import com.dorosz.dropzone.Dropzone;
+import com.dorosz.dropzone.ai.mining.CompanionMiningController;
 import com.dorosz.dropzone.ai.work.CompanionJobGoal;
 import com.dorosz.dropzone.ai.work.ControlLossReason;
 import com.dorosz.dropzone.ai.work.WorkJobBehavior;
@@ -24,6 +25,8 @@ import com.dorosz.dropzone.inventory.CompanionMenu;
 import com.dorosz.dropzone.network.CompanionPathDebugPayload;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
@@ -36,6 +39,7 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
@@ -168,6 +172,7 @@ public final class DropzoneGameTests {
                 reasons.add(reason);
             }
         };
+        WorkJobBehavior previousMiningBehavior = WorkJobBehaviorRegistry.get(WorkJob.MINING);
         WorkJobBehaviorRegistry.register(WorkJob.MINING, probe);
         CompanionJobGoal goal = new CompanionJobGoal(companion);
 
@@ -193,7 +198,7 @@ public final class DropzoneGameTests {
                         "a job that finished on its own was not reported as released"
                 );
                 helper.assertTrue(companion.isOnBreak(), "a released job with breaks enabled did not start a break");
-                WorkJobBehaviorRegistry.register(WorkJob.MINING, null);
+                WorkJobBehaviorRegistry.register(WorkJob.MINING, previousMiningBehavior);
                 helper.succeed();
             });
         });
@@ -287,6 +292,198 @@ public final class DropzoneGameTests {
 
         helper.assertFalse(depositedAny, "nothing should have been deposited into a full chest");
         helper.assertValueEqual(companion.getInventory().getItem(CompanionEntity.HOTBAR_SIZE).getCount(), 32, "cargo should be unchanged when storage is full");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void assignedStorageInsertIntoCargoSkipsHotbar(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        companion.getInventory().setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
+
+        ItemStack remainder = AssignedStorage.insertIntoCargo(companion, new ItemStack(Items.RAW_IRON, 5));
+
+        helper.assertTrue(remainder.isEmpty(), "expected the full stack to be inserted into cargo");
+        helper.assertTrue(companion.getInventory().getItem(0).is(Items.DIAMOND_PICKAXE), "hotbar slot should not receive cargo insertions");
+        boolean foundInCargo = false;
+        for (int slot = CompanionEntity.HOTBAR_SIZE; slot < companion.getInventory().getContainerSize(); slot++) {
+            ItemStack stack = companion.getInventory().getItem(slot);
+            if (stack.is(Items.RAW_IRON) && stack.getCount() == 5) {
+                foundInCargo = true;
+            }
+        }
+        helper.assertTrue(foundInCargo, "raw iron was not inserted into a cargo slot");
+        helper.succeed();
+    }
+
+    private static CompanionEntity setUpHomeMiner(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos home = helper.absolutePos(new BlockPos(0, 2, 0));
+        companion.setPos(home.getX() + 0.5, home.getY(), home.getZ() + 0.5);
+        companion.setHomePos(home, helper.getLevel().dimension());
+        companion.setMode(CompanionMode.HOME);
+        companion.setJobEnabled(WorkJob.MINING, true);
+        return companion;
+    }
+
+    @GameTest(template = "empty")
+    public static void miningFindsAndMinesExposedOreIntoCargo(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeMiner(helper);
+        companion.getInventory().setItem(0, new ItemStack(Items.IRON_PICKAXE));
+
+        BlockPos orePos = helper.absolutePos(new BlockPos(1, 2, 0));
+        helper.getLevel().setBlockAndUpdate(orePos, Blocks.IRON_ORE.defaultBlockState());
+
+        helper.assertTrue(CompanionMiningController.isActive(companion), "expected mining to find the exposed ore");
+        helper.assertValueEqual(companion.getMiningState().targetPos(), orePos, "wrong mining target chosen");
+
+        CompanionMiningController.tick(companion);
+
+        helper.assertTrue(helper.getLevel().getBlockState(orePos).isAir(), "ore block was not mined");
+        helper.assertTrue(companion.getItemBySlot(EquipmentSlot.MAINHAND).is(Items.IRON_PICKAXE), "pickaxe was not equipped from hotbar");
+        boolean gotRawIron = false;
+        for (int slot = CompanionEntity.HOTBAR_SIZE; slot < companion.getInventory().getContainerSize(); slot++) {
+            if (companion.getInventory().getItem(slot).is(Items.RAW_IRON)) {
+                gotRawIron = true;
+            }
+        }
+        helper.assertTrue(gotRawIron, "mined ore drops were not deposited into cargo");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void miningNeverTargetsOreOnlyExposedToLava(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeMiner(helper);
+
+        BlockPos orePos = helper.absolutePos(new BlockPos(2, 2, 0));
+        for (Direction face : Direction.values()) {
+            helper.getLevel().setBlockAndUpdate(orePos.relative(face), Blocks.STONE.defaultBlockState());
+        }
+        helper.getLevel().setBlockAndUpdate(orePos.relative(Direction.UP), Blocks.LAVA.defaultBlockState());
+        helper.getLevel().setBlockAndUpdate(orePos, Blocks.IRON_ORE.defaultBlockState());
+
+        CompanionMiningController.isActive(companion);
+        helper.assertTrue(
+                !orePos.equals(companion.getMiningState().targetPos()), "ore exposed only via lava should never be targeted"
+        );
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void miningTargetsOreWithAtLeastOneSafeFace(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeMiner(helper);
+
+        BlockPos orePos = helper.absolutePos(new BlockPos(2, 2, 0));
+        for (Direction face : Direction.values()) {
+            helper.getLevel().setBlockAndUpdate(orePos.relative(face), Blocks.STONE.defaultBlockState());
+        }
+        helper.getLevel().setBlockAndUpdate(orePos.relative(Direction.NORTH), Blocks.WATER.defaultBlockState());
+        helper.getLevel().setBlockAndUpdate(orePos.relative(Direction.UP), Blocks.AIR.defaultBlockState());
+        helper.getLevel().setBlockAndUpdate(orePos, Blocks.IRON_ORE.defaultBlockState());
+
+        helper.assertTrue(CompanionMiningController.isActive(companion), "ore with a safe open face should be targeted despite an adjacent fluid");
+        helper.assertValueEqual(companion.getMiningState().targetPos(), orePos, "wrong mining target chosen");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void miningIdleWhenMobGriefingDisabled(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeMiner(helper);
+        BlockPos orePos = helper.absolutePos(new BlockPos(1, 2, 0));
+        helper.getLevel().setBlockAndUpdate(orePos, Blocks.IRON_ORE.defaultBlockState());
+
+        GameRules.BooleanValue mobGriefing = helper.getLevel().getGameRules().getRule(GameRules.RULE_MOBGRIEFING);
+        mobGriefing.set(false, helper.getLevel().getServer());
+        try {
+            helper.assertFalse(CompanionMiningController.isActive(companion), "mining should respect mobGriefing being disabled");
+        } finally {
+            mobGriefing.set(true, helper.getLevel().getServer());
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void miningSkipsExposedOreWithNoReachablePath(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeMiner(helper);
+
+        BlockPos orePos = helper.absolutePos(new BlockPos(10, 2, 10));
+        BlockPos bubble = orePos.above();
+        for (int dx = -3; dx <= 3; dx++) {
+            for (int dy = -3; dy <= 3; dy++) {
+                for (int dz = -3; dz <= 3; dz++) {
+                    BlockPos pos = orePos.offset(dx, dy, dz);
+                    if (pos.equals(orePos) || pos.equals(bubble)) {
+                        continue;
+                    }
+                    helper.getLevel().setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState());
+                }
+            }
+        }
+        helper.getLevel().setBlockAndUpdate(bubble, Blocks.AIR.defaultBlockState());
+        helper.getLevel().setBlockAndUpdate(orePos, Blocks.IRON_ORE.defaultBlockState());
+
+        helper.assertFalse(
+                CompanionMiningController.isActive(companion),
+                "ore exposed only into a sealed pocket with no external opening should never be reachable"
+        );
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void miningBlacklistExcludesConfiguredOre(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeMiner(helper);
+        companion.setWorkJobBlacklist(WorkJob.MINING, Set.of(BuiltInRegistries.ITEM.getKey(Items.IRON_ORE)));
+
+        BlockPos orePos = helper.absolutePos(new BlockPos(1, 2, 0));
+        helper.getLevel().setBlockAndUpdate(orePos, Blocks.IRON_ORE.defaultBlockState());
+
+        CompanionMiningController.isActive(companion);
+        helper.assertTrue(!orePos.equals(companion.getMiningState().targetPos()), "blacklisted ore should never be targeted");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void miningWhitelistRestrictsToConfiguredOres(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeMiner(helper);
+        companion.setWorkJobWhitelist(WorkJob.MINING, Set.of(BuiltInRegistries.ITEM.getKey(Items.DIAMOND_ORE)));
+
+        BlockPos ironPos = helper.absolutePos(new BlockPos(1, 2, 0));
+        helper.getLevel().setBlockAndUpdate(ironPos, Blocks.IRON_ORE.defaultBlockState());
+        CompanionMiningController.isActive(companion);
+        helper.assertTrue(
+                !ironPos.equals(companion.getMiningState().targetPos()), "non-whitelisted ore should be skipped when a whitelist is set"
+        );
+
+        BlockPos diamondPos = helper.absolutePos(new BlockPos(2, 2, 0));
+        helper.getLevel().setBlockAndUpdate(diamondPos, Blocks.DIAMOND_ORE.defaultBlockState());
+        helper.assertTrue(CompanionMiningController.isActive(companion), "whitelisted ore should be targeted");
+        helper.assertValueEqual(companion.getMiningState().targetPos(), diamondPos, "whitelisted ore was not selected as the target");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void miningSearchRadiusSliderMapsToConfiguredDistance(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+
+        companion.setWorkJobSettings(WorkJob.MINING, new WorkJobSettings(0, new int[] {0}, new boolean[0]));
+        helper.assertValueEqual(
+                CompanionMiningController.searchRadiusBlocks(companion),
+                CompanionMiningController.SEARCH_RADIUS_STEPS[0],
+                "search radius slider index 0 did not map to the smallest step"
+        );
+
+        companion.setWorkJobSettings(WorkJob.MINING, new WorkJobSettings(0, new int[] {3}, new boolean[0]));
+        helper.assertValueEqual(
+                CompanionMiningController.searchRadiusBlocks(companion),
+                CompanionMiningController.SEARCH_RADIUS_STEPS[3],
+                "search radius slider index 3 did not map to the largest step"
+        );
+
+        companion.setWorkJobSettings(WorkJob.MINING, new WorkJobSettings(0, new int[] {99}, new boolean[0]));
+        helper.assertValueEqual(
+                CompanionMiningController.searchRadiusBlocks(companion),
+                CompanionMiningController.SEARCH_RADIUS_STEPS[CompanionMiningController.SEARCH_RADIUS_STEPS.length - 1],
+                "an out-of-range slider index did not clamp to the largest step"
+        );
         helper.succeed();
     }
 

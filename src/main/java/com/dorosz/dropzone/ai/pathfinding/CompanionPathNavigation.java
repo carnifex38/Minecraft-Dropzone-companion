@@ -6,6 +6,7 @@ import java.util.WeakHashMap;
 import com.dorosz.dropzone.DebugSettings;
 import com.dorosz.dropzone.network.CompanionPathDebugClearPayload;
 import com.dorosz.dropzone.network.CompanionPathDebugPayload;
+import com.dorosz.dropzone.network.DebugPacketDistribution;
 import com.google.common.collect.ImmutableSet;
 
 import net.minecraft.core.BlockPos;
@@ -13,11 +14,9 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.navigation.GroundPathNavigation;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.level.pathfinder.PathFinder;
-import net.neoforged.neoforge.network.PacketDistributor;
 
 public class CompanionPathNavigation extends GroundPathNavigation {
     private static final int DEBUG_PACKET_INTERVAL_TICKS = 5;
@@ -86,34 +85,20 @@ public class CompanionPathNavigation extends GroundPathNavigation {
         this.lastDebugPacketTick = tick;
 
         if (path != null) {
-            this.debugPathPublished = this.sendToAuthorizedTrackingPlayers(
+            this.debugPathPublished = DebugPacketDistribution.sendToAuthorizedTrackingPlayers(
                     serverLevel,
+                    this.mob,
+                    DebugSettings::isPathDebugEnabled,
                     CompanionPathDebugPayload.of(this.mob.getId(), path, this.getMaxDistanceToWaypoint())
             );
         } else if (this.debugPathPublished) {
-            this.sendToAuthorizedTrackingPlayers(
+            DebugPacketDistribution.sendToAuthorizedTrackingPlayers(
                     serverLevel,
+                    this.mob,
+                    DebugSettings::isPathDebugEnabled,
                     new CompanionPathDebugClearPayload(this.mob.getId())
             );
             this.debugPathPublished = false;
         }
-    }
-
-    private boolean sendToAuthorizedTrackingPlayers(
-            ServerLevel serverLevel,
-            net.minecraft.network.protocol.common.custom.CustomPacketPayload payload
-    ) {
-        boolean sent = false;
-        double trackingRange = this.mob.getType().clientTrackingRange() * 16.0D;
-        double trackingRangeSqr = trackingRange * trackingRange;
-        for (ServerPlayer player : serverLevel.getChunkSource().chunkMap.getPlayers(this.mob.chunkPosition(), false)) {
-            if (DebugSettings.isPathDebugEnabled(player.getUUID())
-                    && player.createCommandSourceStack().hasPermission(2)
-                    && player.distanceToSqr(this.mob) <= trackingRangeSqr) {
-                PacketDistributor.sendToPlayer(player, payload);
-                sent = true;
-            }
-        }
-        return sent;
     }
 }

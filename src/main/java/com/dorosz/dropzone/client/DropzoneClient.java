@@ -1,9 +1,11 @@
 package com.dorosz.dropzone.client;
 
 import com.dorosz.dropzone.Dropzone;
+import com.dorosz.dropzone.client.debug.ClientMiningDebugCache;
 import com.dorosz.dropzone.client.debug.ClientPathDebugCache;
 import com.dorosz.dropzone.client.debug.HomeRadiusDebugRenderer;
 import com.dorosz.dropzone.client.debug.HomeRadiusDebugState;
+import com.dorosz.dropzone.client.debug.MiningDebugRenderer;
 import com.dorosz.dropzone.client.debug.PathDebugRenderer;
 import com.dorosz.dropzone.client.debug.WorkRadiusDebugRenderer;
 import com.dorosz.dropzone.client.debug.WorkRadiusDebugState;
@@ -25,6 +27,7 @@ public class DropzoneClient {
     @SubscribeEvent
     static void onRenderLevelStage(RenderLevelStageEvent event) {
         PathDebugRenderer.onRenderLevelStage(event);
+        MiningDebugRenderer.onRenderLevelStage(event);
         HomeRadiusDebugRenderer.onRenderLevelStage(event);
         WorkRadiusDebugRenderer.onRenderLevelStage(event);
     }
@@ -45,6 +48,7 @@ public class DropzoneClient {
     static void onEntityLeaveLevel(EntityLeaveLevelEvent event) {
         if (event.getLevel().isClientSide() && event.getEntity() instanceof CompanionEntity companion) {
             ClientPathDebugCache.clear(companion.getId());
+            ClientMiningDebugCache.clear(companion.getId());
             HomeRadiusDebugState.remove(companion.getId());
             WorkRadiusDebugState.remove(companion.getId());
         }
@@ -74,6 +78,7 @@ public class DropzoneClient {
 
     private static void clearDebugState() {
         ClientPathDebugCache.clearAll();
+        ClientMiningDebugCache.clearAll();
         HomeRadiusDebugState.clear();
         WorkRadiusDebugState.clear();
     }

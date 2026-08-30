@@ -11,6 +11,7 @@ import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 import java.util.function.Predicate;
 
+import com.dorosz.dropzone.ai.mining.CompanionMiningController;
 import com.dorosz.dropzone.client.debug.HomeRadiusDebugState;
 import com.dorosz.dropzone.client.debug.WorkRadiusDebugState;
 import com.dorosz.dropzone.client.skin.SkinLibrary;
@@ -176,8 +177,8 @@ public class CompanionScreen extends Screen {
     private static final List<WorkCategoryDef> WORK_CATEGORIES = List.of(
             new WorkCategoryDef(
                     WorkJob.MINING, "Mining", Items.IRON_PICKAXE,
-                    new WorkFieldDef("Mining Type", List.of("Strip", "Branch", "Quarry")),
-                    List.of(),
+                    new WorkFieldDef("Mining Type", List.of("Scout")),
+                    List.of(new WorkSliderDef("Search Radius", CompanionMiningController.SEARCH_RADIUS_STEPS, "blocks")),
                     List.of(),
                     List.of(
                             new WorkChipGroupDef("White List Ores", ItemCategory.ORES, false, ACCENT_COLOR()),
@@ -266,7 +267,7 @@ public class CompanionScreen extends Screen {
             this.def = def;
             this.enabled = companion.isJobEnabled(def.job());
             WorkJobSettings settings = companion.getWorkJobSettings(def.job());
-            this.fieldOptionIndex = settings.fieldIndex();
+            this.fieldOptionIndex = Mth.clamp(settings.fieldIndex(), 0, def.field().optionLabels().size() - 1);
             this.sliderIndices = padSliders(settings.sliderIndices(), def.sliders());
             this.taskToggleStates = padToggles(settings.taskToggles(), def.taskToggles().size());
             for (WorkChipGroupDef group : def.chipGroups()) {

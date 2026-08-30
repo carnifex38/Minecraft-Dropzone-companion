@@ -3,6 +3,7 @@ package com.dorosz.dropzone;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 
+import com.dorosz.dropzone.network.CompanionMiningDebugClearPayload;
 import com.dorosz.dropzone.network.CompanionPathDebugClearPayload;
 
 import net.minecraft.commands.CommandSourceStack;
@@ -32,6 +33,11 @@ public class DropzoneCommands {
                                         .requires(source -> source.hasPermission(2))
                                         .executes(DropzoneCommands::toggleDebugCombat)
                         )
+                        .then(
+                                Commands.literal("debugmining")
+                                        .requires(source -> source.isPlayer() && source.hasPermission(2))
+                                        .executes(DropzoneCommands::toggleDebugMining)
+                        )
         );
     }
 
@@ -57,6 +63,23 @@ public class DropzoneCommands {
         context.getSource().sendSuccess(
                 () -> Component.literal("Dropzone combat debug logging: " + (enabled ? "ON" : "OFF")),
                 true
+        );
+        return 1;
+    }
+
+    private static int toggleDebugMining(com.mojang.brigadier.context.CommandContext<CommandSourceStack> context)
+            throws CommandSyntaxException {
+        ServerPlayer player = context.getSource().getPlayerOrException();
+        boolean enabled = DebugSettings.toggleMiningDebug(player.getUUID());
+        if (!enabled) {
+            PacketDistributor.sendToPlayer(
+                    player,
+                    new CompanionMiningDebugClearPayload(CompanionMiningDebugClearPayload.ALL_ENTITIES)
+            );
+        }
+        context.getSource().sendSuccess(
+                () -> Component.literal("Dropzone mining debug rendering: " + (enabled ? "ON" : "OFF")),
+                false
         );
         return 1;
     }

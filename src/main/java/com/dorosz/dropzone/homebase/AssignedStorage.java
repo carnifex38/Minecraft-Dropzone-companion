@@ -31,12 +31,16 @@ public final class AssignedStorage {
     }
 
     public static ItemStack insert(Container destination, ItemStack stack) {
+        return insert(destination, stack, 0, destination.getContainerSize());
+    }
+
+    public static ItemStack insert(Container destination, ItemStack stack, int fromSlot, int toSlotExclusive) {
         if (stack.isEmpty()) {
             return ItemStack.EMPTY;
         }
         ItemStack remaining = stack.copy();
 
-        for (int slot = 0; slot < destination.getContainerSize() && !remaining.isEmpty(); slot++) {
+        for (int slot = fromSlot; slot < toSlotExclusive && !remaining.isEmpty(); slot++) {
             ItemStack existing = destination.getItem(slot);
             if (existing.isEmpty() || !ItemStack.isSameItemSameComponents(existing, remaining) || !destination.canPlaceItem(slot, remaining)) {
                 continue;
@@ -51,7 +55,7 @@ public final class AssignedStorage {
             remaining.shrink(moved);
         }
 
-        for (int slot = 0; slot < destination.getContainerSize() && !remaining.isEmpty(); slot++) {
+        for (int slot = fromSlot; slot < toSlotExclusive && !remaining.isEmpty(); slot++) {
             if (!destination.getItem(slot).isEmpty() || !destination.canPlaceItem(slot, remaining)) {
                 continue;
             }
@@ -64,6 +68,11 @@ public final class AssignedStorage {
 
         destination.setChanged();
         return remaining;
+    }
+
+    public static ItemStack insertIntoCargo(CompanionEntity companion, ItemStack stack) {
+        SimpleContainer cargo = companion.getInventory();
+        return insert(cargo, stack, CompanionEntity.HOTBAR_SIZE, cargo.getContainerSize());
     }
 
     public static boolean depositCargo(CompanionEntity companion, Container destination) {

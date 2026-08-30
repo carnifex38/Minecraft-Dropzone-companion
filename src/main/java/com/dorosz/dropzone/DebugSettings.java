@@ -8,6 +8,7 @@ public final class DebugSettings {
     private DebugSettings() {}
 
     private static final Set<UUID> pathDebugViewers = ConcurrentHashMap.newKeySet();
+    private static final Set<UUID> miningDebugViewers = ConcurrentHashMap.newKeySet();
     private static volatile boolean combatDebug = false;
 
     public static boolean isPathDebugEnabled(UUID playerId) {
@@ -45,5 +46,33 @@ public final class DebugSettings {
     public static boolean toggleCombatDebug() {
         combatDebug = !combatDebug;
         return combatDebug;
+    }
+
+    public static boolean isMiningDebugEnabled(UUID playerId) {
+        return miningDebugViewers.contains(playerId);
+    }
+
+    public static boolean toggleMiningDebug(UUID playerId) {
+        if (!miningDebugViewers.add(playerId)) {
+            miningDebugViewers.remove(playerId);
+            return false;
+        }
+        return true;
+    }
+
+    public static boolean hasMiningDebugViewers() {
+        return !miningDebugViewers.isEmpty();
+    }
+
+    public static Set<UUID> miningDebugViewers() {
+        return Set.copyOf(miningDebugViewers);
+    }
+
+    public static void disableMiningDebug(UUID playerId) {
+        miningDebugViewers.remove(playerId);
+    }
+
+    public static void clearMiningDebugViewers() {
+        miningDebugViewers.clear();
     }
 }

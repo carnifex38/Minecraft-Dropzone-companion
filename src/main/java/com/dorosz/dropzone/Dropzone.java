@@ -6,12 +6,18 @@ import java.util.Set;
 import org.slf4j.Logger;
 
 import com.mojang.logging.LogUtils;
+import com.dorosz.dropzone.ai.mining.MiningJobBehavior;
+import com.dorosz.dropzone.ai.work.WorkJobBehaviorRegistry;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.ModEntityAttributes;
 import com.dorosz.dropzone.entity.ModEntityTypes;
+import com.dorosz.dropzone.entity.WorkJob;
 import com.dorosz.dropzone.entity.WorkJobSettings;
 import com.dorosz.dropzone.homebase.PendingAssignmentState;
 import com.dorosz.dropzone.inventory.ModMenuTypes;
+import com.dorosz.dropzone.network.CompanionMiningDebugClearPayload;
+import com.dorosz.dropzone.network.CompanionMiningDebugPayload;
+import com.dorosz.dropzone.network.CompanionMiningDebugSink;
 import com.dorosz.dropzone.network.CompanionPathDebugPayload;
 import com.dorosz.dropzone.network.CompanionPathDebugClearPayload;
 import com.dorosz.dropzone.network.CompanionPathDebugSink;
@@ -66,6 +72,8 @@ public class Dropzone {
 
         ModMenuTypes.MENU_TYPES.register(modEventBus);
 
+        WorkJobBehaviorRegistry.register(WorkJob.MINING, new MiningJobBehavior());
+
         modEventBus.addListener(this::registerPayloads);
     }
 
@@ -79,6 +87,16 @@ public class Dropzone {
                 CompanionPathDebugClearPayload.TYPE,
                 CompanionPathDebugClearPayload.STREAM_CODEC,
                 (payload, context) -> CompanionPathDebugSink.clear(payload)
+        );
+        event.registrar("1").playToClient(
+                CompanionMiningDebugPayload.TYPE,
+                CompanionMiningDebugPayload.STREAM_CODEC,
+                (payload, context) -> CompanionMiningDebugSink.handle(payload)
+        );
+        event.registrar("1").playToClient(
+                CompanionMiningDebugClearPayload.TYPE,
+                CompanionMiningDebugClearPayload.STREAM_CODEC,
+                (payload, context) -> CompanionMiningDebugSink.clear(payload)
         );
         event.registrar("1").playToServer(
                 SetCompanionModePayload.TYPE,
