@@ -1,6 +1,10 @@
 package com.dorosz.dropzone.entity;
 
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
 
@@ -14,6 +18,7 @@ import com.dorosz.dropzone.ai.CompanionFollowGoal;
 import com.dorosz.dropzone.ai.CompanionHomeWanderGoal;
 import com.dorosz.dropzone.ai.CompanionLanternGoal;
 import com.dorosz.dropzone.ai.CompanionWanderGoal;
+import com.dorosz.dropzone.ai.work.CompanionJobGoal;
 import com.dorosz.dropzone.ai.combat.CompanionActiveDefenseGoal;
 import com.dorosz.dropzone.ai.combat.CompanionAssistOwnerGoal;
 import com.dorosz.dropzone.ai.combat.CompanionDefendOwnerGoal;
@@ -143,6 +148,12 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     public static final int MAX_HOME_RADIUS = 64;
     private static final int DEFAULT_HOME_RADIUS = 16;
 
+    private static final EntityDataAccessor<Integer> DATA_WORK_RADIUS =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.INT);
+    public static final int MIN_WORK_RADIUS = 16;
+    public static final int MAX_WORK_RADIUS = 128;
+    private static final int DEFAULT_WORK_RADIUS = 48;
+
     @Nullable
     private ResourceKey<Level> homeDimension;
 
@@ -152,6 +163,61 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
     @Nullable
     private BlockPos wanderAnchor;
+
+    private static final EntityDataAccessor<Boolean> DATA_WORK_MINING_ENABLED =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Boolean> DATA_WORK_FISHING_ENABLED =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Boolean> DATA_WORK_FARMING_ENABLED =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Boolean> DATA_WORK_HUSBANDRY_ENABLED =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Boolean> DATA_WORK_WOOD_CUTTING_ENABLED =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Boolean> DATA_WORK_COOKING_ENABLED =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Boolean> DATA_WORK_CRAFTING_ENABLED =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
+
+    private static final EntityDataAccessor<String> DATA_WORK_JOB_ORDER =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.STRING);
+
+    private static final EntityDataAccessor<String> DATA_WORK_MINING_SETTINGS =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<String> DATA_WORK_FISHING_SETTINGS =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<String> DATA_WORK_FARMING_SETTINGS =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<String> DATA_WORK_HUSBANDRY_SETTINGS =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<String> DATA_WORK_WOOD_CUTTING_SETTINGS =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<String> DATA_WORK_COOKING_SETTINGS =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<String> DATA_WORK_CRAFTING_SETTINGS =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.STRING);
+
+    private static final EntityDataAccessor<String> DATA_WORK_MINING_WHITELIST =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<String> DATA_WORK_MINING_BLACKLIST =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<String> DATA_WORK_FARMING_WHITELIST =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<String> DATA_WORK_FARMING_BLACKLIST =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<String> DATA_WORK_WOOD_CUTTING_WHITELIST =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<String> DATA_WORK_WOOD_CUTTING_BLACKLIST =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<String> DATA_WORK_COOKING_WHITELIST =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<String> DATA_WORK_CRAFTING_WHITELIST =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.STRING);
+
+    private static final String DEFAULT_WORK_JOB_ORDER =
+            "MINING,FISHING,FARMING,HUSBANDRY,WOOD_CUTTING,COOKING,CRAFTING";
+    private static final String DEFAULT_WORK_SETTINGS_TWO_SLIDERS = "0;2,2;";
+    private static final String DEFAULT_WORK_SETTINGS_HUSBANDRY = "0;2,2,2;true,true,true,true";
 
     public CompanionEntity(EntityType<? extends TamableAnimal> type, Level level) {
         super(type, level);
@@ -192,10 +258,35 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         builder.define(DATA_HOME_POS, Optional.empty());
         builder.define(DATA_HOME_CHEST_POS, Optional.empty());
         builder.define(DATA_HOME_RADIUS, DEFAULT_HOME_RADIUS);
+        builder.define(DATA_WORK_RADIUS, DEFAULT_WORK_RADIUS);
         builder.define(DATA_WANDER_RADIUS, DEFAULT_WANDER_RADIUS);
         builder.define(DATA_DEFEND_HOME, false);
         builder.define(DATA_CROP_FARMING, false);
         builder.define(DATA_ANIMAL_GATHERING, false);
+
+        builder.define(DATA_WORK_MINING_ENABLED, false);
+        builder.define(DATA_WORK_FISHING_ENABLED, false);
+        builder.define(DATA_WORK_FARMING_ENABLED, false);
+        builder.define(DATA_WORK_HUSBANDRY_ENABLED, false);
+        builder.define(DATA_WORK_WOOD_CUTTING_ENABLED, false);
+        builder.define(DATA_WORK_COOKING_ENABLED, false);
+        builder.define(DATA_WORK_CRAFTING_ENABLED, false);
+        builder.define(DATA_WORK_JOB_ORDER, DEFAULT_WORK_JOB_ORDER);
+        builder.define(DATA_WORK_MINING_SETTINGS, DEFAULT_WORK_SETTINGS_TWO_SLIDERS);
+        builder.define(DATA_WORK_FISHING_SETTINGS, DEFAULT_WORK_SETTINGS_TWO_SLIDERS);
+        builder.define(DATA_WORK_FARMING_SETTINGS, DEFAULT_WORK_SETTINGS_TWO_SLIDERS);
+        builder.define(DATA_WORK_HUSBANDRY_SETTINGS, DEFAULT_WORK_SETTINGS_HUSBANDRY);
+        builder.define(DATA_WORK_WOOD_CUTTING_SETTINGS, DEFAULT_WORK_SETTINGS_TWO_SLIDERS);
+        builder.define(DATA_WORK_COOKING_SETTINGS, DEFAULT_WORK_SETTINGS_TWO_SLIDERS);
+        builder.define(DATA_WORK_CRAFTING_SETTINGS, DEFAULT_WORK_SETTINGS_TWO_SLIDERS);
+        builder.define(DATA_WORK_MINING_WHITELIST, "");
+        builder.define(DATA_WORK_MINING_BLACKLIST, "");
+        builder.define(DATA_WORK_FARMING_WHITELIST, "");
+        builder.define(DATA_WORK_FARMING_BLACKLIST, "");
+        builder.define(DATA_WORK_WOOD_CUTTING_WHITELIST, "");
+        builder.define(DATA_WORK_WOOD_CUTTING_BLACKLIST, "");
+        builder.define(DATA_WORK_COOKING_WHITELIST, "");
+        builder.define(DATA_WORK_CRAFTING_WHITELIST, "");
     }
 
     public CompanionMode getMode() {
@@ -376,6 +467,14 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.entityData.set(DATA_HOME_RADIUS, Mth.clamp(radius, MIN_HOME_RADIUS, MAX_HOME_RADIUS));
     }
 
+    public int getWorkRadius() {
+        return this.entityData.get(DATA_WORK_RADIUS);
+    }
+
+    public void setWorkRadius(int radius) {
+        this.entityData.set(DATA_WORK_RADIUS, Mth.clamp(radius, MIN_WORK_RADIUS, MAX_WORK_RADIUS));
+    }
+
     public int getWanderRadius() {
         return this.entityData.get(DATA_WANDER_RADIUS);
     }
@@ -398,6 +497,160 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             case CROP_FARMING -> this.entityData.set(DATA_CROP_FARMING, enabled);
             case ANIMAL_GATHERING -> this.entityData.set(DATA_ANIMAL_GATHERING, enabled);
         }
+    }
+
+    public boolean isJobEnabled(WorkJob job) {
+        return switch (job) {
+            case MINING -> this.entityData.get(DATA_WORK_MINING_ENABLED);
+            case FISHING -> this.entityData.get(DATA_WORK_FISHING_ENABLED);
+            case FARMING -> this.entityData.get(DATA_WORK_FARMING_ENABLED);
+            case HUSBANDRY -> this.entityData.get(DATA_WORK_HUSBANDRY_ENABLED);
+            case WOOD_CUTTING -> this.entityData.get(DATA_WORK_WOOD_CUTTING_ENABLED);
+            case COOKING -> this.entityData.get(DATA_WORK_COOKING_ENABLED);
+            case CRAFTING -> this.entityData.get(DATA_WORK_CRAFTING_ENABLED);
+        };
+    }
+
+    public void setJobEnabled(WorkJob job, boolean enabled) {
+        switch (job) {
+            case MINING -> this.entityData.set(DATA_WORK_MINING_ENABLED, enabled);
+            case FISHING -> this.entityData.set(DATA_WORK_FISHING_ENABLED, enabled);
+            case FARMING -> this.entityData.set(DATA_WORK_FARMING_ENABLED, enabled);
+            case HUSBANDRY -> this.entityData.set(DATA_WORK_HUSBANDRY_ENABLED, enabled);
+            case WOOD_CUTTING -> this.entityData.set(DATA_WORK_WOOD_CUTTING_ENABLED, enabled);
+            case COOKING -> this.entityData.set(DATA_WORK_COOKING_ENABLED, enabled);
+            case CRAFTING -> this.entityData.set(DATA_WORK_CRAFTING_ENABLED, enabled);
+        }
+    }
+
+    public void setAllJobsEnabled(boolean enabled) {
+        for (WorkJob job : WorkJob.values()) {
+            this.setJobEnabled(job, enabled);
+        }
+    }
+
+    public List<WorkJob> getWorkJobOrder() {
+        String raw = this.entityData.get(DATA_WORK_JOB_ORDER);
+        List<WorkJob> order = new ArrayList<>();
+        for (String name : raw.split(",")) {
+            try {
+                WorkJob job = WorkJob.valueOf(name);
+                if (!order.contains(job)) {
+                    order.add(job);
+                }
+            } catch (IllegalArgumentException ignored) {
+            }
+        }
+        for (WorkJob job : WorkJob.values()) {
+            if (!order.contains(job)) {
+                order.add(job);
+            }
+        }
+        return order;
+    }
+
+    public void setWorkJobOrder(List<WorkJob> order) {
+        StringBuilder builder = new StringBuilder();
+        for (int i = 0; i < order.size(); i++) {
+            if (i > 0) {
+                builder.append(',');
+            }
+            builder.append(order.get(i).name());
+        }
+        this.entityData.set(DATA_WORK_JOB_ORDER, builder.toString());
+    }
+
+    public WorkJobSettings getWorkJobSettings(WorkJob job) {
+        return WorkJobSettings.decode(this.entityData.get(workJobSettingsAccessor(job)));
+    }
+
+    public void setWorkJobSettings(WorkJob job, WorkJobSettings settings) {
+        this.entityData.set(workJobSettingsAccessor(job), settings.encode());
+    }
+
+    private static EntityDataAccessor<String> workJobSettingsAccessor(WorkJob job) {
+        return switch (job) {
+            case MINING -> DATA_WORK_MINING_SETTINGS;
+            case FISHING -> DATA_WORK_FISHING_SETTINGS;
+            case FARMING -> DATA_WORK_FARMING_SETTINGS;
+            case HUSBANDRY -> DATA_WORK_HUSBANDRY_SETTINGS;
+            case WOOD_CUTTING -> DATA_WORK_WOOD_CUTTING_SETTINGS;
+            case COOKING -> DATA_WORK_COOKING_SETTINGS;
+            case CRAFTING -> DATA_WORK_CRAFTING_SETTINGS;
+        };
+    }
+
+    public Set<ResourceLocation> getWorkJobWhitelist(WorkJob job) {
+        EntityDataAccessor<String> accessor = workJobWhitelistAccessor(job);
+        return accessor == null ? Set.of() : decodeItemSet(this.entityData.get(accessor));
+    }
+
+    public void setWorkJobWhitelist(WorkJob job, Set<ResourceLocation> items) {
+        EntityDataAccessor<String> accessor = workJobWhitelistAccessor(job);
+        if (accessor != null) {
+            this.entityData.set(accessor, encodeItemSet(items));
+        }
+    }
+
+    public Set<ResourceLocation> getWorkJobBlacklist(WorkJob job) {
+        EntityDataAccessor<String> accessor = workJobBlacklistAccessor(job);
+        return accessor == null ? Set.of() : decodeItemSet(this.entityData.get(accessor));
+    }
+
+    public void setWorkJobBlacklist(WorkJob job, Set<ResourceLocation> items) {
+        EntityDataAccessor<String> accessor = workJobBlacklistAccessor(job);
+        if (accessor != null) {
+            this.entityData.set(accessor, encodeItemSet(items));
+        }
+    }
+
+    @Nullable
+    private static EntityDataAccessor<String> workJobWhitelistAccessor(WorkJob job) {
+        return switch (job) {
+            case MINING -> DATA_WORK_MINING_WHITELIST;
+            case FARMING -> DATA_WORK_FARMING_WHITELIST;
+            case WOOD_CUTTING -> DATA_WORK_WOOD_CUTTING_WHITELIST;
+            case COOKING -> DATA_WORK_COOKING_WHITELIST;
+            case CRAFTING -> DATA_WORK_CRAFTING_WHITELIST;
+            case FISHING, HUSBANDRY -> null;
+        };
+    }
+
+    @Nullable
+    private static EntityDataAccessor<String> workJobBlacklistAccessor(WorkJob job) {
+        return switch (job) {
+            case MINING -> DATA_WORK_MINING_BLACKLIST;
+            case FARMING -> DATA_WORK_FARMING_BLACKLIST;
+            case WOOD_CUTTING -> DATA_WORK_WOOD_CUTTING_BLACKLIST;
+            case FISHING, HUSBANDRY, COOKING, CRAFTING -> null;
+        };
+    }
+
+    private static String encodeItemSet(Set<ResourceLocation> items) {
+        StringBuilder builder = new StringBuilder();
+        boolean first = true;
+        for (ResourceLocation item : items) {
+            if (!first) {
+                builder.append(',');
+            }
+            builder.append(item);
+            first = false;
+        }
+        return builder.toString();
+    }
+
+    private static Set<ResourceLocation> decodeItemSet(String raw) {
+        Set<ResourceLocation> items = new LinkedHashSet<>();
+        if (raw.isEmpty()) {
+            return items;
+        }
+        for (String entry : raw.split(",")) {
+            try {
+                items.add(ResourceLocation.parse(entry));
+            } catch (RuntimeException ignored) {
+            }
+        }
+        return items;
     }
 
     private boolean dismissalRequested;
@@ -445,9 +698,16 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         super.aiStep();
     }
 
+    private boolean workJobRunning;
+
+    public void setWorkJobRunning(boolean running) {
+        this.workJobRunning = running;
+    }
+
     private void syncMovementRestriction() {
         if (this.getMode() == CompanionMode.HOME && this.getHomePos().isPresent()) {
-            this.restrictTo(this.getHomePos().get(), this.getHomeRadius());
+            int radius = this.workJobRunning ? this.getWorkRadius() : this.getHomeRadius();
+            this.restrictTo(this.getHomePos().get(), radius);
         } else if (this.getMode() == CompanionMode.WANDER && this.wanderAnchor != null) {
             this.restrictTo(this.wanderAnchor, this.getWanderRadius());
         } else if (this.hasRestriction()) {
@@ -513,6 +773,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
         this.goalSelector.addGoal(8, new CompanionBedSleepGoal(this));
         this.goalSelector.addGoal(9, new CompanionHomeWanderGoal(this, 1.0D));
+        this.goalSelector.addGoal(10, new CompanionJobGoal(this));
 
         this.targetSelector.addGoal(1, new CompanionDefendOwnerGoal(this));
         this.targetSelector.addGoal(2, new CompanionAssistOwnerGoal(this));
@@ -561,9 +822,12 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.homeDimension = null;
         this.entityData.set(DATA_HOME_CHEST_POS, Optional.empty());
         this.setHomeRadius(DEFAULT_HOME_RADIUS);
+        this.setWorkRadius(DEFAULT_WORK_RADIUS);
         for (HomeDuty duty : HomeDuty.values()) {
             this.setDutyEnabled(duty, false);
         }
+        this.setAllJobsEnabled(false);
+        this.setWorkJobOrder(List.of(WorkJob.values()));
 
         this.setMode(CompanionMode.WANDER);
 
@@ -1041,10 +1305,25 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         });
         this.getHomeChestPos().ifPresent(pos -> tag.put("HomeChestPos", NbtUtils.writeBlockPos(pos)));
         tag.putInt("HomeRadius", this.getHomeRadius());
+        tag.putInt("WorkRadius", this.getWorkRadius());
         tag.putInt("WanderRadius", this.getWanderRadius());
         tag.putBoolean("DefendHome", this.isDutyEnabled(HomeDuty.DEFEND_HOME));
         tag.putBoolean("CropFarming", this.isDutyEnabled(HomeDuty.CROP_FARMING));
         tag.putBoolean("AnimalGathering", this.isDutyEnabled(HomeDuty.ANIMAL_GATHERING));
+
+        tag.putString("WorkJobOrder", this.entityData.get(DATA_WORK_JOB_ORDER));
+        for (WorkJob job : WorkJob.values()) {
+            tag.putBoolean("WorkEnabled." + job.name(), this.isJobEnabled(job));
+            tag.putString("WorkSettings." + job.name(), this.getWorkJobSettings(job).encode());
+        }
+        tag.putString("WorkWhitelist.MINING", encodeItemSet(this.getWorkJobWhitelist(WorkJob.MINING)));
+        tag.putString("WorkBlacklist.MINING", encodeItemSet(this.getWorkJobBlacklist(WorkJob.MINING)));
+        tag.putString("WorkWhitelist.FARMING", encodeItemSet(this.getWorkJobWhitelist(WorkJob.FARMING)));
+        tag.putString("WorkBlacklist.FARMING", encodeItemSet(this.getWorkJobBlacklist(WorkJob.FARMING)));
+        tag.putString("WorkWhitelist.WOOD_CUTTING", encodeItemSet(this.getWorkJobWhitelist(WorkJob.WOOD_CUTTING)));
+        tag.putString("WorkBlacklist.WOOD_CUTTING", encodeItemSet(this.getWorkJobBlacklist(WorkJob.WOOD_CUTTING)));
+        tag.putString("WorkWhitelist.COOKING", encodeItemSet(this.getWorkJobWhitelist(WorkJob.COOKING)));
+        tag.putString("WorkWhitelist.CRAFTING", encodeItemSet(this.getWorkJobWhitelist(WorkJob.CRAFTING)));
 
         CompoundTag inventoryTag = new CompoundTag();
         ContainerHelper.saveAllItems(inventoryTag, this.inventory.getItems(), this.registryAccess());
@@ -1121,6 +1400,9 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         if (tag.contains("HomeRadius")) {
             this.setHomeRadius(tag.getInt("HomeRadius"));
         }
+        if (tag.contains("WorkRadius")) {
+            this.setWorkRadius(tag.getInt("WorkRadius"));
+        }
         if (tag.contains("WanderRadius")) {
             this.setWanderRadius(tag.getInt("WanderRadius"));
         }
@@ -1132,6 +1414,42 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         }
         if (tag.contains("AnimalGathering")) {
             this.setDutyEnabled(HomeDuty.ANIMAL_GATHERING, tag.getBoolean("AnimalGathering"));
+        }
+
+        if (tag.contains("WorkJobOrder")) {
+            this.entityData.set(DATA_WORK_JOB_ORDER, tag.getString("WorkJobOrder"));
+        }
+        for (WorkJob job : WorkJob.values()) {
+            if (tag.contains("WorkEnabled." + job.name())) {
+                this.setJobEnabled(job, tag.getBoolean("WorkEnabled." + job.name()));
+            }
+            if (tag.contains("WorkSettings." + job.name())) {
+                this.setWorkJobSettings(job, WorkJobSettings.decode(tag.getString("WorkSettings." + job.name())));
+            }
+        }
+        if (tag.contains("WorkWhitelist.MINING")) {
+            this.setWorkJobWhitelist(WorkJob.MINING, decodeItemSet(tag.getString("WorkWhitelist.MINING")));
+        }
+        if (tag.contains("WorkBlacklist.MINING")) {
+            this.setWorkJobBlacklist(WorkJob.MINING, decodeItemSet(tag.getString("WorkBlacklist.MINING")));
+        }
+        if (tag.contains("WorkWhitelist.FARMING")) {
+            this.setWorkJobWhitelist(WorkJob.FARMING, decodeItemSet(tag.getString("WorkWhitelist.FARMING")));
+        }
+        if (tag.contains("WorkBlacklist.FARMING")) {
+            this.setWorkJobBlacklist(WorkJob.FARMING, decodeItemSet(tag.getString("WorkBlacklist.FARMING")));
+        }
+        if (tag.contains("WorkWhitelist.WOOD_CUTTING")) {
+            this.setWorkJobWhitelist(WorkJob.WOOD_CUTTING, decodeItemSet(tag.getString("WorkWhitelist.WOOD_CUTTING")));
+        }
+        if (tag.contains("WorkBlacklist.WOOD_CUTTING")) {
+            this.setWorkJobBlacklist(WorkJob.WOOD_CUTTING, decodeItemSet(tag.getString("WorkBlacklist.WOOD_CUTTING")));
+        }
+        if (tag.contains("WorkWhitelist.COOKING")) {
+            this.setWorkJobWhitelist(WorkJob.COOKING, decodeItemSet(tag.getString("WorkWhitelist.COOKING")));
+        }
+        if (tag.contains("WorkWhitelist.CRAFTING")) {
+            this.setWorkJobWhitelist(WorkJob.CRAFTING, decodeItemSet(tag.getString("WorkWhitelist.CRAFTING")));
         }
 
         this.syncOffhandShieldToWeaponCategory();

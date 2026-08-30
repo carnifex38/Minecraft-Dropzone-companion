@@ -12,6 +12,7 @@ import java.util.function.IntConsumer;
 import java.util.function.Predicate;
 
 import com.dorosz.dropzone.client.debug.HomeRadiusDebugState;
+import com.dorosz.dropzone.client.debug.WorkRadiusDebugState;
 import com.dorosz.dropzone.client.skin.SkinLibrary;
 import com.dorosz.dropzone.entity.CombatProfile;
 import com.dorosz.dropzone.entity.CombatStance;
@@ -19,9 +20,12 @@ import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.CompanionMode;
 import com.dorosz.dropzone.entity.HomeDuty;
 import com.dorosz.dropzone.entity.TetherDistance;
+import com.dorosz.dropzone.entity.WorkJob;
+import com.dorosz.dropzone.entity.WorkJobSettings;
 import com.dorosz.dropzone.network.OpenCompanionInventoryPayload;
 import com.dorosz.dropzone.network.ReleaseCompanionPayload;
 import com.dorosz.dropzone.network.RequestDismissalPayload;
+import com.dorosz.dropzone.network.SetAllWorkJobsEnabledPayload;
 import com.dorosz.dropzone.network.SetCombatProfilePayload;
 import com.dorosz.dropzone.network.SetCombatStancePayload;
 import com.dorosz.dropzone.network.SetCompanionModePayload;
@@ -29,9 +33,16 @@ import com.dorosz.dropzone.network.SetCompanionNamePayload;
 import com.dorosz.dropzone.network.SetCompanionSkinPayload;
 import com.dorosz.dropzone.network.SetHomeDutyPayload;
 import com.dorosz.dropzone.network.SetHomeRadiusPayload;
+import com.dorosz.dropzone.network.SetWorkRadiusPayload;
 import com.dorosz.dropzone.network.SetLanternEnabledPayload;
 import com.dorosz.dropzone.network.SetTetherDistancePayload;
 import com.dorosz.dropzone.network.SetWanderRadiusPayload;
+import com.dorosz.dropzone.network.SetWorkJobEnabledPayload;
+import com.dorosz.dropzone.network.SetWorkJobFieldPayload;
+import com.dorosz.dropzone.network.SetWorkJobItemPayload;
+import com.dorosz.dropzone.network.SetWorkJobOrderPayload;
+import com.dorosz.dropzone.network.SetWorkJobSliderPayload;
+import com.dorosz.dropzone.network.SetWorkJobTaskTogglePayload;
 import com.dorosz.dropzone.network.StartChestAssignmentPayload;
 import com.dorosz.dropzone.network.StartHomeAssignmentPayload;
 
@@ -42,6 +53,7 @@ import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.narration.NarratedElementType;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.screens.Screen;
@@ -106,9 +118,7 @@ public class CompanionScreen extends Screen {
     );
 
     private static final List<DutyOption> DUTY_OPTIONS = List.of(
-            new DutyOption(HomeDuty.DEFEND_HOME, Component.literal("Defend Home")),
-            new DutyOption(HomeDuty.CROP_FARMING, Component.literal("Crop Farming")),
-            new DutyOption(HomeDuty.ANIMAL_GATHERING, Component.literal("Animal Gathering"))
+            new DutyOption(HomeDuty.DEFEND_HOME, Component.literal("Defend Home"))
     );
 
     private static final List<TetherDistanceOption> TETHER_DISTANCE_OPTIONS = List.of(
@@ -121,10 +131,10 @@ public class CompanionScreen extends Screen {
 
     private record WorkSliderDef(String label, int[] steps, String unit) {}
 
-    private record WorkChipGroupDef(String label, ItemCategory category, int accentColor) {}
+    private record WorkChipGroupDef(String label, ItemCategory category, boolean blacklist, int accentColor) {}
 
     private record WorkCategoryDef(
-            String id, String label, Item icon,
+            WorkJob job, String label, Item icon,
             WorkFieldDef field, List<WorkSliderDef> sliders, List<String> taskToggles, List<WorkChipGroupDef> chipGroups
     ) {}
 
@@ -163,34 +173,34 @@ public class CompanionScreen extends Screen {
 
     private static final List<WorkCategoryDef> WORK_CATEGORIES = List.of(
             new WorkCategoryDef(
-                    "mining", "Mining", Items.IRON_PICKAXE,
+                    WorkJob.MINING, "Mining", Items.IRON_PICKAXE,
                     new WorkFieldDef("Mining Type", List.of("Strip", "Branch", "Quarry")),
                     List.of(new WorkSliderDef("Start Depth", new int[]{-64, -32, -16, 0}, "Y"), JOB_TIMER_SLIDER),
                     List.of(),
                     List.of(
-                            new WorkChipGroupDef("White List Ores", ItemCategory.ORES, ACCENT_COLOR()),
-                            new WorkChipGroupDef("Black List Ores", ItemCategory.ORES, DANGER_COLOR())
+                            new WorkChipGroupDef("White List Ores", ItemCategory.ORES, false, ACCENT_COLOR()),
+                            new WorkChipGroupDef("Black List Ores", ItemCategory.ORES, true, DANGER_COLOR())
                     )
             ),
             new WorkCategoryDef(
-                    "fishing", "Fishing", Items.FISHING_ROD,
+                    WorkJob.FISHING, "Fishing", Items.FISHING_ROD,
                     AUTO_MANUAL_FIELD,
                     List.of(new WorkSliderDef("Idle Radius", new int[]{4, 8, 12, 16}, "blocks"), JOB_TIMER_SLIDER),
                     List.of(),
                     List.of()
             ),
             new WorkCategoryDef(
-                    "farming", "Farming", Items.WHEAT,
+                    WorkJob.FARMING, "Farming", Items.WHEAT,
                     AUTO_MANUAL_FIELD,
                     List.of(new WorkSliderDef("Field Radius", new int[]{8, 16, 24, 32}, "blocks"), JOB_TIMER_SLIDER),
                     List.of(),
                     List.of(
-                            new WorkChipGroupDef("White List Crops", ItemCategory.CROPS, ACCENT_COLOR()),
-                            new WorkChipGroupDef("Black List Crops", ItemCategory.CROPS, DANGER_COLOR())
+                            new WorkChipGroupDef("White List Crops", ItemCategory.CROPS, false, ACCENT_COLOR()),
+                            new WorkChipGroupDef("Black List Crops", ItemCategory.CROPS, true, DANGER_COLOR())
                     )
             ),
             new WorkCategoryDef(
-                    "husbandry", "Husbandry", Items.EGG,
+                    WorkJob.HUSBANDRY, "Husbandry", Items.EGG,
                     AUTO_MANUAL_FIELD,
                     List.of(
                             new WorkSliderDef("Pen Radius", new int[]{8, 16, 24, 32}, "blocks"),
@@ -201,30 +211,39 @@ public class CompanionScreen extends Screen {
                     List.of()
             ),
             new WorkCategoryDef(
-                    "woodcutting", "Wood Cutting", Items.IRON_AXE,
+                    WorkJob.WOOD_CUTTING, "Wood Cutting", Items.IRON_AXE,
                     AUTO_MANUAL_FIELD,
                     List.of(new WorkSliderDef("Search Radius", new int[]{16, 32, 48, 64}, "blocks"), JOB_TIMER_SLIDER),
                     List.of(),
                     List.of(
-                            new WorkChipGroupDef("White List Trees", ItemCategory.LOGS, ACCENT_COLOR()),
-                            new WorkChipGroupDef("Black List Trees", ItemCategory.LOGS, DANGER_COLOR())
+                            new WorkChipGroupDef("White List Trees", ItemCategory.LOGS, false, ACCENT_COLOR()),
+                            new WorkChipGroupDef("Black List Trees", ItemCategory.LOGS, true, DANGER_COLOR())
                     )
             ),
             new WorkCategoryDef(
-                    "cooking", "Cooking", Items.FURNACE,
+                    WorkJob.COOKING, "Cooking", Items.FURNACE,
                     AUTO_MANUAL_FIELD,
                     List.of(new WorkSliderDef("Stock Threshold", new int[]{4, 8, 16, 32}, "items"), JOB_TIMER_SLIDER),
                     List.of(),
-                    List.of(new WorkChipGroupDef("White List Recipes", ItemCategory.FOODS, ACCENT_COLOR()))
+                    List.of(new WorkChipGroupDef("White List Recipes", ItemCategory.FOODS, false, ACCENT_COLOR()))
             ),
             new WorkCategoryDef(
-                    "crafting", "Crafting", Items.ANVIL,
+                    WorkJob.CRAFTING, "Crafting", Items.ANVIL,
                     AUTO_MANUAL_FIELD,
                     List.of(new WorkSliderDef("Restock Threshold", new int[]{4, 8, 16, 32}, "items"), JOB_TIMER_SLIDER),
                     List.of(),
-                    List.of(new WorkChipGroupDef("White List Items", ItemCategory.ALL_ITEMS, ACCENT_COLOR()))
+                    List.of(new WorkChipGroupDef("White List Items", ItemCategory.ALL_ITEMS, false, ACCENT_COLOR()))
             )
     );
+
+    private static WorkCategoryDef defFor(WorkJob job) {
+        for (WorkCategoryDef def : WORK_CATEGORIES) {
+            if (def.job() == job) {
+                return def;
+            }
+        }
+        throw new IllegalStateException("No WorkCategoryDef for " + job);
+    }
 
     private static int ACCENT_COLOR() {
         return 0xFF4FD1A5;
@@ -236,33 +255,40 @@ public class CompanionScreen extends Screen {
 
     private static final class WorkCategoryState {
         final WorkCategoryDef def;
-        boolean enabled = true;
-        int fieldOptionIndex;
+        final boolean enabled;
+        final int fieldOptionIndex;
         final int[] sliderIndices;
         final boolean[] taskToggleStates;
         final List<Set<ResourceLocation>> chipSelections = new ArrayList<>();
 
-        WorkCategoryState(WorkCategoryDef def) {
+        WorkCategoryState(CompanionEntity companion, WorkCategoryDef def) {
             this.def = def;
-            this.sliderIndices = new int[def.sliders().size()];
-            for (int i = 0; i < def.sliders().size(); i++) {
-                this.sliderIndices[i] = def.sliders().get(i).steps().length / 2;
+            this.enabled = companion.isJobEnabled(def.job());
+            WorkJobSettings settings = companion.getWorkJobSettings(def.job());
+            this.fieldOptionIndex = settings.fieldIndex();
+            this.sliderIndices = padSliders(settings.sliderIndices(), def.sliders());
+            this.taskToggleStates = padToggles(settings.taskToggles(), def.taskToggles().size());
+            for (WorkChipGroupDef group : def.chipGroups()) {
+                this.chipSelections.add(group.blacklist()
+                        ? companion.getWorkJobBlacklist(def.job())
+                        : companion.getWorkJobWhitelist(def.job()));
             }
-            this.taskToggleStates = new boolean[def.taskToggles().size()];
-            for (int i = 0; i < this.taskToggleStates.length; i++) {
-                this.taskToggleStates[i] = true;
+        }
+
+        private static int[] padSliders(int[] source, List<WorkSliderDef> sliders) {
+            int[] result = new int[sliders.size()];
+            for (int i = 0; i < result.length; i++) {
+                result[i] = i < source.length ? source[i] : sliders.get(i).steps().length / 2;
             }
-            for (int groupIndex = 0; groupIndex < def.chipGroups().size(); groupIndex++) {
-                WorkChipGroupDef group = def.chipGroups().get(groupIndex);
-                Set<ResourceLocation> selected = new LinkedHashSet<>();
-                if (groupIndex == 0) {
-                    List<Item> candidates = group.category().candidates();
-                    for (int i = 0; i < Math.min(3, candidates.size()); i++) {
-                        selected.add(BuiltInRegistries.ITEM.getKey(candidates.get(i)));
-                    }
-                }
-                this.chipSelections.add(selected);
+            return result;
+        }
+
+        private static boolean[] padToggles(boolean[] source, int count) {
+            boolean[] result = new boolean[count];
+            for (int i = 0; i < result.length; i++) {
+                result[i] = i >= source.length || source[i];
             }
+            return result;
         }
     }
 
@@ -282,11 +308,12 @@ public class CompanionScreen extends Screen {
     private static final int WORK_LIST_MIN = 112;
     private static final int WORK_ROW_HEIGHT = 22;
     private static final int WORK_ROW_GAP = 4;
-    private static final int WORK_LIST_HEADER_HEIGHT = 12;
+    private static final int WORK_LIST_PADDING_X = 8;
+    private static final int WORK_LIST_TOP_PADDING = 10;
 
-    private static final int CARD_TARGET_MIN_WIDTH = 260;
+    private static final int CARD_TARGET_MIN_WIDTH = 240;
     private static final int CARD_ABS_MIN_WIDTH = 170;
-    private static final int CARD_MAX_WIDTH = 520;
+    private static final int CARD_MAX_WIDTH = 360;
     private static final int CARD_PADDING = 14;
     private static final int CARD_BG = 0xCC141414;
     private static final int CARD_BORDER = 0xFF3A3A3A;
@@ -318,11 +345,10 @@ public class CompanionScreen extends Screen {
     private EditBox renameBox;
     private boolean skinsScanned;
 
-    private List<WorkCategoryState> workJobs;
-    private String activeWorkCategoryId;
+    private WorkJob selectedWorkJob = WorkJob.MINING;
     private Integer workDragFromIndex;
 
-    private record ItemPickerTarget(WorkCategoryState state, int groupIndex) {}
+    private record ItemPickerTarget(WorkCategoryDef def, int groupIndex) {}
 
     private ItemPickerTarget itemPicker;
     private String itemPickerFilter = "";
@@ -335,6 +361,7 @@ public class CompanionScreen extends Screen {
     private int layoutRailWidth = NAV_RAIL_MAX;
     private int layoutWorkListWidth = WORK_LIST_MAX;
     private int layoutCardWidth = CARD_TARGET_MIN_WIDTH;
+    private int layoutClusterX = SIDE_MARGIN;
 
     private final List<AbstractWidget> cardWidgets = new ArrayList<>();
     private double cardScrollOffset;
@@ -361,7 +388,6 @@ public class CompanionScreen extends Screen {
         this.buildNavRail();
 
         if (this.activeTab == Tab.WORK) {
-            this.ensureWorkInitialized();
             this.buildWorkJobList();
         }
 
@@ -406,10 +432,15 @@ public class CompanionScreen extends Screen {
         this.layoutRailWidth = rail;
         this.layoutWorkListWidth = workList;
         this.layoutCardWidth = Mth.clamp(available, CARD_ABS_MIN_WIDTH, CARD_MAX_WIDTH);
+
+        int contentWidth = this.activeTab == Tab.CUSTOMIZE
+                ? rail + COLUMN_GAP + CUSTOMIZE_LEFT_WIDTH + CUSTOMIZE_GAP + CUSTOMIZE_RIGHT_WIDTH
+                : rail + gapCount * COLUMN_GAP + workList + this.layoutCardWidth;
+        this.layoutClusterX = Math.max(SIDE_MARGIN, (this.width - contentWidth) / 2);
     }
 
     private int railX() {
-        return SIDE_MARGIN;
+        return this.layoutClusterX;
     }
 
     private int railWidth() {
@@ -580,10 +611,7 @@ public class CompanionScreen extends Screen {
         y = this.addToggleRow(x, y, w, "Use Lantern", lanternEnabled, this::toggleLantern);
 
         Component releaseLabel = Component.literal(this.releaseArmed ? "Click again to confirm!" : "Release Companion");
-        Button releaseButton = Button.builder(releaseLabel, b -> this.releaseCompanion())
-                .bounds(x, y, w, ROW_HEIGHT)
-                .build();
-        this.addCardWidget(releaseButton);
+        this.addCardWidget(new ConfirmButton(x, y, w, ROW_HEIGHT, releaseLabel, this.releaseArmed, this::releaseCompanion));
         y += ROW_HEIGHT;
         return y;
     }
@@ -634,8 +662,18 @@ public class CompanionScreen extends Screen {
         ));
         y += SLIDER_HEIGHT + ROW_GAP;
 
+        this.addCardWidget(new RadiusSlider(
+                x, y, w, SLIDER_HEIGHT, "Work Radius",
+                CompanionEntity.MIN_WORK_RADIUS, CompanionEntity.MAX_WORK_RADIUS,
+                this.companion.getWorkRadius(), this::setWorkRadius
+        ));
+        y += SLIDER_HEIGHT + ROW_GAP;
+
         boolean showingRadius = HomeRadiusDebugState.isVisible(this.companion.getId());
         y = this.addToggleRow(x, y, w, "Show Home Radius", showingRadius, enabled -> this.toggleRadiusVisibility());
+
+        boolean showingWorkRadius = WorkRadiusDebugState.isVisible(this.companion.getId());
+        y = this.addToggleRow(x, y, w, "Show Work Radius", showingWorkRadius, enabled -> this.toggleWorkRadiusVisibility());
 
         y = this.addSectionLabel(x, y, w, "Duties");
         for (DutyOption option : DUTY_OPTIONS) {
@@ -653,61 +691,78 @@ public class CompanionScreen extends Screen {
         return y;
     }
 
-    private void ensureWorkInitialized() {
-        if (this.workJobs != null) {
-            return;
-        }
-        this.workJobs = new ArrayList<>();
-        for (WorkCategoryDef def : WORK_CATEGORIES) {
-            this.workJobs.add(new WorkCategoryState(def));
-        }
-        this.activeWorkCategoryId = WORK_CATEGORIES.get(0).id();
-    }
-
     private int workListRowsTop() {
-        return this.cardTop() + WORK_LIST_HEADER_HEIGHT;
+        return this.cardTop() + WORK_LIST_TOP_PADDING + TITLE_ROW_HEIGHT;
     }
 
     private void buildWorkJobList() {
-        int x = this.workListX();
-        int w = this.workListWidth();
+        int x = this.workListX() + WORK_LIST_PADDING_X;
+        int w = this.workListWidth() - 2 * WORK_LIST_PADDING_X;
 
-        this.addRenderableWidget(new SectionLabel(x, this.cardTop(), w, Component.literal("Job Priority Order")));
+        this.addRenderableWidget(new SectionLabel(x, this.cardTop() + WORK_LIST_TOP_PADDING, w, Component.literal("Job Priority Order")));
         int y = this.workListRowsTop();
 
-        for (int i = 0; i < this.workJobs.size(); i++) {
-            WorkCategoryState state = this.workJobs.get(i);
-            boolean active = state.def.id().equals(this.activeWorkCategoryId);
+        List<WorkJob> order = this.companion.getWorkJobOrder();
+        for (int i = 0; i < order.size(); i++) {
+            WorkJob job = order.get(i);
+            WorkCategoryDef def = defFor(job);
+            boolean enabled = this.companion.isJobEnabled(job);
+            boolean active = job == this.selectedWorkJob;
             boolean dragging = this.workDragFromIndex != null && this.workDragFromIndex == i;
             this.addRenderableWidget(new WorkJobRow(
-                    x, y, w, WORK_ROW_HEIGHT, Component.literal(state.def.label()), state.def.icon(), state.enabled, active, dragging,
-                    enabled -> this.toggleWorkJobEnabled(state, enabled),
-                    () -> this.selectWorkCategory(state.def.id())
+                    x, y, w, WORK_ROW_HEIGHT, Component.literal(def.label()), def.icon(), enabled, active, dragging,
+                    on -> this.toggleWorkJobEnabled(job, on),
+                    () -> this.selectWorkCategory(job)
             ));
             y += WORK_ROW_HEIGHT + WORK_ROW_GAP;
         }
+
+        int buttonWidth = (w - ROW_GAP) / 2;
+        Button enableAllButton = Button.builder(Component.literal("Enable All"), b -> this.setAllJobsEnabled(true))
+                .bounds(x, y, buttonWidth, ROW_HEIGHT)
+                .build();
+        this.addRenderableWidget(enableAllButton);
+        Button disableAllButton = Button.builder(Component.literal("Disable All"), b -> this.setAllJobsEnabled(false))
+                .bounds(x + buttonWidth + ROW_GAP, y, buttonWidth, ROW_HEIGHT)
+                .build();
+        this.addRenderableWidget(disableAllButton);
     }
 
     private boolean isOverWorkList(double mouseX, double mouseY) {
-        int x = this.workListX();
+        int x = this.workListX() + WORK_LIST_PADDING_X;
+        int w = this.workListWidth() - 2 * WORK_LIST_PADDING_X;
         int top = this.workListRowsTop();
-        int bottom = top + this.workJobs.size() * (WORK_ROW_HEIGHT + WORK_ROW_GAP);
-        return mouseX >= x && mouseX < x + this.workListWidth() && mouseY >= top && mouseY < bottom;
+        int bottom = top + WorkJob.values().length * (WORK_ROW_HEIGHT + WORK_ROW_GAP);
+        return mouseX >= x && mouseX < x + w && mouseY >= top && mouseY < bottom;
+    }
+
+    private boolean isOverWorkHandle(double mouseX, double mouseY) {
+        int x = this.workListX() + WORK_LIST_PADDING_X;
+        int top = this.workListRowsTop();
+        int bottom = top + WorkJob.values().length * (WORK_ROW_HEIGHT + WORK_ROW_GAP);
+        return mouseX >= x && mouseX < x + WorkJobRow.HANDLE_WIDTH && mouseY >= top && mouseY < bottom;
     }
 
     private int workRowIndexAt(double mouseY) {
         int top = this.workListRowsTop();
         int index = (int) ((mouseY - top) / (WORK_ROW_HEIGHT + WORK_ROW_GAP));
-        return Mth.clamp(index, 0, this.workJobs.size() - 1);
+        return Mth.clamp(index, 0, WorkJob.values().length - 1);
     }
 
-    private void toggleWorkJobEnabled(WorkCategoryState state, boolean enabled) {
-        state.enabled = enabled;
+    private void toggleWorkJobEnabled(WorkJob job, boolean enabled) {
+        this.companion.setJobEnabled(job, enabled);
+        PacketDistributor.sendToServer(new SetWorkJobEnabledPayload(this.companion.getId(), job, enabled));
         this.rebuild();
     }
 
-    private void selectWorkCategory(String id) {
-        this.activeWorkCategoryId = id;
+    private void setAllJobsEnabled(boolean enabled) {
+        this.companion.setAllJobsEnabled(enabled);
+        PacketDistributor.sendToServer(new SetAllWorkJobsEnabledPayload(this.companion.getId(), enabled));
+        this.rebuild();
+    }
+
+    private void selectWorkCategory(WorkJob job) {
+        this.selectedWorkJob = job;
         this.cardScrollOffset = 0;
         this.itemPicker = null;
         this.fieldPicker = null;
@@ -715,31 +770,35 @@ public class CompanionScreen extends Screen {
     }
 
     private void reorderWorkJob(int fromIndex, int toIndex) {
-        WorkCategoryState moved = this.workJobs.remove(fromIndex);
-        this.workJobs.add(toIndex, moved);
+        List<WorkJob> order = new ArrayList<>(this.companion.getWorkJobOrder());
+        WorkJob moved = order.remove(fromIndex);
+        order.add(toIndex, moved);
+        this.companion.setWorkJobOrder(order);
+        PacketDistributor.sendToServer(new SetWorkJobOrderPayload(this.companion.getId(), order));
         this.rebuild();
     }
 
-    private WorkCategoryState activeWorkState() {
-        for (WorkCategoryState state : this.workJobs) {
-            if (state.def.id().equals(this.activeWorkCategoryId)) {
-                return state;
-            }
-        }
-        return this.workJobs.get(0);
-    }
-
-    private void setWorkField(WorkCategoryState state, int optionIndex) {
-        state.fieldOptionIndex = optionIndex;
+    private void setWorkField(WorkCategoryDef def, WorkCategoryState state, int optionIndex) {
+        WorkJobSettings updated = new WorkJobSettings(optionIndex, state.sliderIndices, state.taskToggleStates);
+        this.companion.setWorkJobSettings(def.job(), updated);
+        PacketDistributor.sendToServer(new SetWorkJobFieldPayload(this.companion.getId(), def.job(), optionIndex));
         this.rebuild();
     }
 
-    private void setWorkSliderIndex(WorkCategoryState state, int sliderIndex, int stepIndex) {
-        state.sliderIndices[sliderIndex] = stepIndex;
+    private void setWorkSliderIndex(WorkCategoryDef def, WorkCategoryState state, int sliderIndex, int stepIndex) {
+        int[] sliderIndices = state.sliderIndices.clone();
+        sliderIndices[sliderIndex] = stepIndex;
+        WorkJobSettings updated = new WorkJobSettings(state.fieldOptionIndex, sliderIndices, state.taskToggleStates);
+        this.companion.setWorkJobSettings(def.job(), updated);
+        PacketDistributor.sendToServer(new SetWorkJobSliderPayload(this.companion.getId(), def.job(), sliderIndex, stepIndex));
     }
 
-    private void setWorkTaskToggle(WorkCategoryState state, int toggleIndex, boolean on) {
-        state.taskToggleStates[toggleIndex] = on;
+    private void setWorkTaskToggle(WorkCategoryDef def, WorkCategoryState state, int toggleIndex, boolean on) {
+        boolean[] taskToggles = state.taskToggleStates.clone();
+        taskToggles[toggleIndex] = on;
+        WorkJobSettings updated = new WorkJobSettings(state.fieldOptionIndex, state.sliderIndices, taskToggles);
+        this.companion.setWorkJobSettings(def.job(), updated);
+        PacketDistributor.sendToServer(new SetWorkJobTaskTogglePayload(this.companion.getId(), def.job(), toggleIndex, on));
         this.rebuild();
     }
 
@@ -781,8 +840,8 @@ public class CompanionScreen extends Screen {
         return y;
     }
 
-    private void openItemPicker(WorkCategoryState state, int groupIndex) {
-        this.itemPicker = new ItemPickerTarget(state, groupIndex);
+    private void openItemPicker(WorkCategoryDef def, int groupIndex) {
+        this.itemPicker = new ItemPickerTarget(def, groupIndex);
         this.fieldPicker = null;
         this.itemPickerFilter = "";
         this.cardScrollOffset = 0;
@@ -799,22 +858,45 @@ public class CompanionScreen extends Screen {
         if (this.itemPicker == null) {
             return;
         }
-        Set<ResourceLocation> selected = this.itemPicker.state().chipSelections.get(this.itemPicker.groupIndex());
-        selected.add(BuiltInRegistries.ITEM.getKey(item));
+        WorkChipGroupDef group = this.itemPicker.def().chipGroups().get(this.itemPicker.groupIndex());
+        WorkJob job = this.itemPicker.def().job();
+        Set<ResourceLocation> current = new LinkedHashSet<>(
+                group.blacklist() ? this.companion.getWorkJobBlacklist(job) : this.companion.getWorkJobWhitelist(job)
+        );
+        ResourceLocation id = BuiltInRegistries.ITEM.getKey(item);
+        current.add(id);
+        if (group.blacklist()) {
+            this.companion.setWorkJobBlacklist(job, current);
+        } else {
+            this.companion.setWorkJobWhitelist(job, current);
+        }
+        PacketDistributor.sendToServer(new SetWorkJobItemPayload(this.companion.getId(), job, group.blacklist(), id, true));
         this.closeItemPicker();
     }
 
-    private void removeWorkItem(WorkCategoryState state, int groupIndex, Item item) {
-        state.chipSelections.get(groupIndex).remove(BuiltInRegistries.ITEM.getKey(item));
+    private void removeWorkItem(WorkCategoryDef def, int groupIndex, Item item) {
+        WorkChipGroupDef group = def.chipGroups().get(groupIndex);
+        WorkJob job = def.job();
+        Set<ResourceLocation> current = new LinkedHashSet<>(
+                group.blacklist() ? this.companion.getWorkJobBlacklist(job) : this.companion.getWorkJobWhitelist(job)
+        );
+        ResourceLocation id = BuiltInRegistries.ITEM.getKey(item);
+        current.remove(id);
+        if (group.blacklist()) {
+            this.companion.setWorkJobBlacklist(job, current);
+        } else {
+            this.companion.setWorkJobWhitelist(job, current);
+        }
+        PacketDistributor.sendToServer(new SetWorkJobItemPayload(this.companion.getId(), job, group.blacklist(), id, false));
         this.rebuild();
     }
 
     private int buildWorkCard() {
-        WorkCategoryState state = this.activeWorkState();
-        if (this.itemPicker != null && this.itemPicker.state() == state) {
+        WorkCategoryDef def = defFor(this.selectedWorkJob);
+        if (this.itemPicker != null && this.itemPicker.def() == def) {
             return this.buildItemPickerCard(this.itemPicker);
         }
-        WorkCategoryDef def = state.def;
+        WorkCategoryState state = new WorkCategoryState(this.companion, def);
 
         int x = this.cardX() + CARD_PADDING;
         int w = this.cardWidth() - CARD_PADDING * 2;
@@ -826,7 +908,7 @@ public class CompanionScreen extends Screen {
         Component fieldValue = Component.literal(fieldLabels.get(state.fieldOptionIndex));
         List<Component> fieldOptionComponents = fieldLabels.stream().<Component>map(Component::literal).toList();
         y = this.addFieldRow(x, y, w, def.field().label(), fieldValue, () -> this.openFieldPicker(
-                def.field().label(), fieldOptionComponents, state.fieldOptionIndex, picked -> this.setWorkField(state, picked)
+                def.field().label(), fieldOptionComponents, state.fieldOptionIndex, picked -> this.setWorkField(def, state, picked)
         ));
 
         for (int sliderIndex = 0; sliderIndex < def.sliders().size(); sliderIndex++) {
@@ -840,7 +922,7 @@ public class CompanionScreen extends Screen {
             this.addCardWidget(new StepSlider<>(
                     x, y, w, SLIDER_HEIGHT, sliderDef.label(), steps, stepLabels,
                     steps.get(state.sliderIndices[sliderIndex]),
-                    picked -> this.setWorkSliderIndex(state, currentSliderIndex, steps.indexOf(picked))
+                    picked -> this.setWorkSliderIndex(def, state, currentSliderIndex, steps.indexOf(picked))
             ));
             y += SLIDER_HEIGHT + ROW_GAP;
         }
@@ -849,22 +931,21 @@ public class CompanionScreen extends Screen {
             String label = def.taskToggles().get(toggleIndex);
             boolean on = state.taskToggleStates[toggleIndex];
             int currentToggleIndex = toggleIndex;
-            y = this.addToggleRow(x, y, w, label, on, value -> this.setWorkTaskToggle(state, currentToggleIndex, value));
+            y = this.addToggleRow(x, y, w, label, on, value -> this.setWorkTaskToggle(def, state, currentToggleIndex, value));
         }
 
         for (int groupIndex = 0; groupIndex < def.chipGroups().size(); groupIndex++) {
             WorkChipGroupDef group = def.chipGroups().get(groupIndex);
-            y = this.addItemSelectionGroup(x, y, w, group, state, groupIndex);
+            y = this.addItemSelectionGroup(x, y, w, group, def, state, groupIndex);
         }
         return y;
     }
 
-    private int addItemSelectionGroup(int x, int y, int w, WorkChipGroupDef group, WorkCategoryState state, int groupIndex) {
+    private int addItemSelectionGroup(int x, int y, int w, WorkChipGroupDef group, WorkCategoryDef def, WorkCategoryState state, int groupIndex) {
         y = this.addSectionLabel(x, y, w, group.label());
 
         int cellSize = 40;
         int cellGap = 4;
-        int labelHeight = 12;
         int cols = Math.max(1, (w + cellGap) / (cellSize + cellGap));
 
         Set<ResourceLocation> selected = state.chipSelections.get(groupIndex);
@@ -881,23 +962,24 @@ public class CompanionScreen extends Screen {
         int col = 0;
         for (Item item : selectedItems) {
             this.addCardWidget(new ItemSlotCell(
-                    rowX, rowY, cellSize, item, () -> this.removeWorkItem(state, groupIndex, item)
+                    rowX, rowY, cellSize, item, () -> this.removeWorkItem(def, groupIndex, item)
             ));
             col++;
             rowX += cellSize + cellGap;
             if (col >= cols) {
                 col = 0;
                 rowX = x;
-                rowY += cellSize + labelHeight + cellGap;
+                rowY += cellSize + cellGap;
             }
         }
-        this.addCardWidget(new ItemSlotCell(rowX, rowY, cellSize, null, () -> this.openItemPicker(state, groupIndex)));
+        this.addCardWidget(new ItemSlotCell(rowX, rowY, cellSize, null, () -> this.openItemPicker(def, groupIndex)));
 
-        return rowY + cellSize + labelHeight + ROW_GAP;
+        return rowY + cellSize + ROW_GAP;
     }
 
     private int buildItemPickerCard(ItemPickerTarget target) {
-        WorkChipGroupDef group = target.state().def.chipGroups().get(target.groupIndex());
+        WorkChipGroupDef group = target.def().chipGroups().get(target.groupIndex());
+        WorkJob job = target.def().job();
 
         int x = this.cardX() + CARD_PADDING;
         int w = this.cardWidth() - CARD_PADDING * 2;
@@ -918,7 +1000,7 @@ public class CompanionScreen extends Screen {
         this.addCardWidget(search);
         y += SEARCH_HEIGHT + ROW_GAP;
 
-        Set<ResourceLocation> selected = target.state().chipSelections.get(target.groupIndex());
+        Set<ResourceLocation> selected = group.blacklist() ? this.companion.getWorkJobBlacklist(job) : this.companion.getWorkJobWhitelist(job);
         List<Item> available = new ArrayList<>();
         for (Item item : group.category().candidates()) {
             if (!selected.contains(BuiltInRegistries.ITEM.getKey(item))) {
@@ -1078,6 +1160,11 @@ public class CompanionScreen extends Screen {
         PacketDistributor.sendToServer(new SetHomeRadiusPayload(this.companion.getId(), radius));
     }
 
+    private void setWorkRadius(int radius) {
+        this.companion.setWorkRadius(radius);
+        PacketDistributor.sendToServer(new SetWorkRadiusPayload(this.companion.getId(), radius));
+    }
+
     private void toggleDuty(HomeDuty duty, boolean enabled) {
         this.companion.setDutyEnabled(duty, enabled);
         PacketDistributor.sendToServer(new SetHomeDutyPayload(this.companion.getId(), duty, enabled));
@@ -1089,6 +1176,11 @@ public class CompanionScreen extends Screen {
         this.rebuild();
     }
 
+    private void toggleWorkRadiusVisibility() {
+        WorkRadiusDebugState.toggle(this.companion.getId());
+        this.rebuild();
+    }
+
     private void returnHome() {
         PacketDistributor.sendToServer(new RequestDismissalPayload(this.companion.getId()));
         this.onClose();
@@ -1096,7 +1188,7 @@ public class CompanionScreen extends Screen {
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (this.activeTab == Tab.WORK && button == 0 && this.isOverWorkList(mouseX, mouseY)) {
+        if (this.activeTab == Tab.WORK && button == 0 && this.isOverWorkHandle(mouseX, mouseY)) {
             this.workDragFromIndex = this.workRowIndexAt(mouseY);
         }
         return super.mouseClicked(mouseX, mouseY, button);
@@ -1132,7 +1224,9 @@ public class CompanionScreen extends Screen {
 
     @Override
     public void render(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
+        this.renderWorkListBackground(guiGraphics);
         super.render(guiGraphics, mouseX, mouseY, partialTick);
+        this.renderWorkListBorder(guiGraphics);
         this.renderCardBackgrounds(guiGraphics);
         this.renderCardWidgets(guiGraphics, mouseX, mouseY, partialTick);
         this.renderWorkDragOverlay(guiGraphics, mouseX, mouseY);
@@ -1143,11 +1237,11 @@ public class CompanionScreen extends Screen {
         if (this.activeTab != Tab.WORK || this.workDragFromIndex == null) {
             return;
         }
-        WorkCategoryState dragged = this.workJobs.get(this.workDragFromIndex);
-        int x = this.workListX();
-        int w = this.workListWidth();
+        WorkCategoryDef draggedDef = defFor(this.companion.getWorkJobOrder().get(this.workDragFromIndex));
+        int x = this.workListX() + WORK_LIST_PADDING_X;
+        int w = this.workListWidth() - 2 * WORK_LIST_PADDING_X;
         int top = this.workListRowsTop();
-        int bottom = top + this.workJobs.size() * (WORK_ROW_HEIGHT + WORK_ROW_GAP) - WORK_ROW_GAP;
+        int bottom = top + WorkJob.values().length * (WORK_ROW_HEIGHT + WORK_ROW_GAP) - WORK_ROW_GAP;
 
         int targetIndex = this.workRowIndexAt(mouseY);
         int lineY = top + targetIndex * (WORK_ROW_HEIGHT + WORK_ROW_GAP) - WORK_ROW_GAP / 2;
@@ -1161,11 +1255,11 @@ public class CompanionScreen extends Screen {
         drawHamburgerHandle(g, x + 4, ghostY, WORK_ROW_HEIGHT, 0xFFFFFFFF);
         int iconX = x + WorkJobRow.HANDLE_WIDTH;
         int iconY = ghostY + (WORK_ROW_HEIGHT - 16) / 2;
-        g.renderItem(new ItemStack(dragged.def.icon()), iconX, iconY);
+        g.renderItem(new ItemStack(draggedDef.icon()), iconX, iconY);
 
         Font font = Minecraft.getInstance().font;
         int textY = centeredTextY(ghostY, WORK_ROW_HEIGHT, font.lineHeight);
-        g.drawString(font, Component.literal(dragged.def.label()), iconX + 18, textY, 0xFFFFFFFF, false);
+        g.drawString(font, Component.literal(draggedDef.label()), iconX + 18, textY, 0xFFFFFFFF, false);
     }
 
     private void renderCardWidgets(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
@@ -1195,6 +1289,20 @@ public class CompanionScreen extends Screen {
         }
     }
 
+    private void renderWorkListBackground(GuiGraphics guiGraphics) {
+        if (this.activeTab != Tab.WORK) {
+            return;
+        }
+        drawPanelFill(guiGraphics, this.workListX(), this.cardTop(), this.workListX() + this.workListWidth(), this.cardBottom());
+    }
+
+    private void renderWorkListBorder(GuiGraphics guiGraphics) {
+        if (this.activeTab != Tab.WORK) {
+            return;
+        }
+        drawPanelBorder(guiGraphics, this.workListX(), this.cardTop(), this.workListX() + this.workListWidth(), this.cardBottom());
+    }
+
     private void renderCardBackgrounds(GuiGraphics guiGraphics) {
         if (this.activeTab == Tab.CUSTOMIZE) {
             int leftX = this.customizeLeftX();
@@ -1202,14 +1310,22 @@ public class CompanionScreen extends Screen {
             drawPanel(guiGraphics, leftX - 4, top - 4, leftX + CUSTOMIZE_LEFT_WIDTH + 4, this.cardBottom() + 4);
             int rightX = this.customizeRightX();
             int previewSize = this.customizePreviewSize();
-            drawPanel(guiGraphics, rightX - 4, top - 4, rightX + CUSTOMIZE_RIGHT_WIDTH + 4, top + previewSize + CUSTOMIZE_NAME_SECTION_HEIGHT + 4);
+            drawPanel(guiGraphics, rightX - 4, top - 4, rightX + CUSTOMIZE_RIGHT_WIDTH + 4, top + previewSize + ROW_GAP + CUSTOMIZE_NAME_SECTION_HEIGHT + 4);
             return;
         }
         drawPanel(guiGraphics, this.cardX(), this.cardTop(), this.cardX() + this.cardWidth(), this.cardBottom());
     }
 
     private static void drawPanel(GuiGraphics guiGraphics, int x1, int y1, int x2, int y2) {
+        drawPanelFill(guiGraphics, x1, y1, x2, y2);
+        drawPanelBorder(guiGraphics, x1, y1, x2, y2);
+    }
+
+    private static void drawPanelFill(GuiGraphics guiGraphics, int x1, int y1, int x2, int y2) {
         guiGraphics.fill(x1, y1, x2, y2, CARD_BG);
+    }
+
+    private static void drawPanelBorder(GuiGraphics guiGraphics, int x1, int y1, int x2, int y2) {
         guiGraphics.fill(x1, y1, x2, y1 + 1, CARD_BORDER);
         guiGraphics.fill(x1, y2 - 1, x2, y2, CARD_BORDER);
         guiGraphics.fill(x1, y1, x1 + 1, y2, CARD_BORDER);
@@ -1342,6 +1458,41 @@ public class CompanionScreen extends Screen {
         }
     }
 
+    private static final class ConfirmButton extends AbstractWidget {
+        private final boolean armed;
+        private final Runnable onClick;
+
+        ConfirmButton(int x, int y, int w, int h, Component label, boolean armed, Runnable onClick) {
+            super(x, y, w, h, label);
+            this.armed = armed;
+            this.onClick = onClick;
+        }
+
+        @Override
+        protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+            int bg = this.armed
+                    ? (this.isHovered ? 0xFFEB6656 : DANGER_COLOR())
+                    : (this.isHovered ? 0xFFA0A0A0 : 0xFF8B8B8B);
+            g.fill(this.getX(), this.getY(), this.getX() + this.width, this.getY() + this.height, bg);
+            Font font = Minecraft.getInstance().font;
+            g.drawCenteredString(font, this.getMessage(), this.getX() + this.width / 2, centeredTextY(this.getY(), this.height, font.lineHeight), 0xFFFFFFFF);
+        }
+
+        @Override
+        public boolean mouseClicked(double mouseX, double mouseY, int button) {
+            if (button != 0 || !this.isMouseOver(mouseX, mouseY)) {
+                return false;
+            }
+            this.onClick.run();
+            return true;
+        }
+
+        @Override
+        protected void updateWidgetNarration(NarrationElementOutput narrationElementOutput) {
+            narrationElementOutput.add(NarratedElementType.TITLE, this.getMessage());
+        }
+    }
+
     private static final class DropdownOptionRow extends AbstractWidget {
         private final boolean current;
         private final Runnable onClick;
@@ -1445,9 +1596,10 @@ public class CompanionScreen extends Screen {
         private final Runnable onClick;
 
         ItemSlotCell(int x, int y, int size, Item item, Runnable onClick) {
-            super(x, y, size, size + 12, item != null ? item.getDefaultInstance().getHoverName() : Component.literal("Add item"));
+            super(x, y, size, size, item != null ? item.getDefaultInstance().getHoverName() : Component.literal("Add item"));
             this.item = item;
             this.onClick = onClick;
+            this.setTooltip(Tooltip.create(this.getMessage()));
         }
 
         @Override
@@ -1462,9 +1614,6 @@ public class CompanionScreen extends Screen {
                 int iconY = this.getY() + (boxSize - 16) / 2;
                 g.renderItem(new ItemStack(this.item), iconX, iconY);
                 g.fill(this.getX() + boxSize - 7, this.getY(), this.getX() + boxSize, this.getY() + 7, 0xCCE2574C);
-                String name = this.getMessage().getString();
-                String label = font.width(name) <= boxSize ? name : font.plainSubstrByWidth(name, boxSize - font.width("...")) + "...";
-                g.drawCenteredString(font, Component.literal(label), this.getX() + boxSize / 2, this.getY() + boxSize + 2, 0xFFCCCCCC);
             } else {
                 int color = this.isHovered ? ACCENT_COLOR() : 0x66FFFFFF;
                 drawDashedBorder(g, this.getX(), this.getY(), boxSize, color);

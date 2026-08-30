@@ -146,7 +146,7 @@ Use `runClient` for behavior work and report exactly what was exercised.
 - Test classic and slim presets, hidden armor, rename, changed pixels under the same filename, deterministic sanitized-name collisions, deleted files, and malformed local skin files.
 - Verify a missing selected PNG falls back to Steve without crashing.
 
-Use `/dropzone debugcombat` for target/combat logging. Both debug commands require permission level 2 and reset on restart. Path rendering is scoped to each invoking player; combat logging remains server-wide. The Home Base radius overlay is client-local.
+Use `/dropzone debugcombat` for target/combat logging. Both debug commands require permission level 2 and reset on restart. Path rendering is scoped to each invoking player; combat logging remains server-wide. The Home Base Home Radius and Work Radius overlays are both client-local.
 
 ## Documentation and Git hygiene
 
