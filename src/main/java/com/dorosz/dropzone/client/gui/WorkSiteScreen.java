@@ -1,13 +1,17 @@
 package com.dorosz.dropzone.client.gui;
 
 import java.util.List;
+import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 
+import com.dorosz.dropzone.client.debug.WorkSitePreviewState;
 import com.dorosz.dropzone.entity.WorkJob;
 import com.dorosz.dropzone.entity.WorkSiteJobType;
 import com.dorosz.dropzone.network.ReleaseWorkSiteClaimPayload;
 import com.dorosz.dropzone.network.SetWorkSiteCategoryPayload;
+import com.dorosz.dropzone.network.SetWorkSiteIntFieldPayload;
 import com.dorosz.dropzone.network.SetWorkSiteMiningTaskPayload;
+import com.dorosz.dropzone.worksite.WorkSiteIntField;
 import com.dorosz.dropzone.worksite.WorkSiteMarkerBlockEntity;
 
 import net.minecraft.client.Minecraft;
@@ -15,10 +19,12 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.narration.NarratedElementType;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.Mth;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 public class WorkSiteScreen extends Screen {
@@ -96,6 +102,10 @@ public class WorkSiteScreen extends Screen {
         h += ROW_HEIGHT + ROW_GAP;
         if (this.site.category() == WorkJob.MINING) {
             h += ROW_HEIGHT + ROW_GAP;
+            if (this.site.miningTask() == WorkSiteJobType.TUNNEL) {
+                h += (ROW_HEIGHT + ROW_GAP) * 6;
+                h += ROW_HEIGHT + ROW_GAP;
+            }
         }
         h += TITLE_ROW_HEIGHT;
         h += ROW_HEIGHT + ROW_GAP;
@@ -129,6 +139,28 @@ public class WorkSiteScreen extends Screen {
                     "Mining Task", MINING_TASK_OPTIONS.stream().map(MiningTaskOption::label).toList(), task.ordinal(),
                     picked -> this.setMiningTask(MINING_TASK_OPTIONS.get(picked).task())
             ));
+
+            if (task == WorkSiteJobType.TUNNEL) {
+                y = this.addIntStepper(x, y, w, "Width", WorkSiteMarkerBlockEntity.MIN_WIDTH, WorkSiteMarkerBlockEntity.MAX_WIDTH,
+                        this.site.width(), WorkSiteIntField.WIDTH);
+                y = this.addIntStepper(x, y, w, "Height", WorkSiteMarkerBlockEntity.MIN_HEIGHT, WorkSiteMarkerBlockEntity.MAX_HEIGHT,
+                        this.site.height(), WorkSiteIntField.HEIGHT);
+                y = this.addIntStepper(x, y, w, "Length", WorkSiteMarkerBlockEntity.MIN_LENGTH, WorkSiteMarkerBlockEntity.MAX_LENGTH,
+                        this.site.length(), WorkSiteIntField.LENGTH);
+                y = this.addIntStepper(x, y, w, "Forward Offset", WorkSiteMarkerBlockEntity.MIN_OFFSET_FORWARD, WorkSiteMarkerBlockEntity.MAX_OFFSET_FORWARD,
+                        this.site.offsetForward(), WorkSiteIntField.OFFSET_FORWARD);
+                y = this.addIntStepper(x, y, w, "Side Offset", WorkSiteMarkerBlockEntity.MIN_OFFSET_SIDE, WorkSiteMarkerBlockEntity.MAX_OFFSET_SIDE,
+                        this.site.offsetSide(), WorkSiteIntField.OFFSET_SIDE);
+                y = this.addIntStepper(x, y, w, "Vertical Offset", WorkSiteMarkerBlockEntity.MIN_OFFSET_VERTICAL, WorkSiteMarkerBlockEntity.MAX_OFFSET_VERTICAL,
+                        this.site.offsetVertical(), WorkSiteIntField.OFFSET_VERTICAL);
+
+                boolean previewVisible = WorkSitePreviewState.isVisible(this.site.getBlockPos());
+                this.addRenderableWidget(new ToggleRow(x, y, w, ROW_HEIGHT, Component.literal("Show Preview"), previewVisible, ignored -> {
+                    WorkSitePreviewState.toggle(this.site.getBlockPos());
+                    this.rebuild();
+                }));
+                y += ROW_HEIGHT + ROW_GAP;
+            }
         }
 
         y = this.addSectionLabel(x, y, w, "Status");
@@ -177,6 +209,35 @@ public class WorkSiteScreen extends Screen {
     private int addSectionLabel(int x, int y, int w, String text) {
         this.addRenderableWidget(new SectionLabel(x, y, w, Component.literal(text)));
         return y + TITLE_ROW_HEIGHT;
+    }
+
+    private int addIntStepper(int x, int y, int w, String label, int min, int max, int value, WorkSiteIntField field) {
+        this.addRenderableWidget(new IntStepperRow(x, y, w, ROW_HEIGHT, Component.literal(label), min, max, value, newValue -> {
+            this.setIntField(field, newValue);
+            this.rebuild();
+        }));
+
+        boolean allowNegative = min < 0;
+        EditBox box = new EditBox(this.font, IntStepperRow.valueBoxX(x, w), y, IntStepperRow.VALUE_BOX_WIDTH, ROW_HEIGHT, Component.literal(label));
+        box.setMaxLength(4);
+        box.setValue(Integer.toString(value));
+        box.setFilter(text -> text.isEmpty() || text.equals("-")
+                || text.matches(allowNegative ? "-?[0-9]{1,4}" : "[0-9]{1,4}"));
+        box.setResponder(text -> {
+            try {
+                this.setIntField(field, Mth.clamp(Integer.parseInt(text), min, max));
+            } catch (NumberFormatException ignored) {
+                // still mid-edit (empty, or a lone "-") - wait for a full number before applying
+            }
+        });
+        this.addRenderableWidget(box);
+
+        return y + ROW_HEIGHT + ROW_GAP;
+    }
+
+    private void setIntField(WorkSiteIntField field, int value) {
+        this.site.setIntField(field, value);
+        PacketDistributor.sendToServer(new SetWorkSiteIntFieldPayload(this.site.getBlockPos(), field, value));
     }
 
     private void openFieldPicker(String title, List<Component> optionLabels, int currentIndex, IntConsumer onPick) {
@@ -249,6 +310,128 @@ public class WorkSiteScreen extends Screen {
 
     private static int centeredTextY(int boxY, int boxHeight, int textHeight) {
         return boxY + Math.round((boxHeight - textHeight) / 2.0F);
+    }
+
+    private static final class IntStepperRow extends AbstractWidget {
+        private static final int VALUE_BOX_WIDTH = 40;
+        private static final int BUTTON_WIDTH = 20;
+        private static final int GAP = 4;
+
+        private final int min;
+        private final int max;
+        private final int value;
+        private final IntConsumer onChange;
+
+        IntStepperRow(int x, int y, int w, int h, Component label, int min, int max, int value, IntConsumer onChange) {
+            super(x, y, w, h, label);
+            this.min = min;
+            this.max = max;
+            this.value = value;
+            this.onChange = onChange;
+        }
+
+        static int valueBoxX(int rowX, int rowWidth) {
+            return rowX + rowWidth - BUTTON_WIDTH - GAP - VALUE_BOX_WIDTH;
+        }
+
+        private int buttonX() {
+            return valueBoxX(this.getX(), this.width) + VALUE_BOX_WIDTH + GAP;
+        }
+
+        @Override
+        protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+            Font font = Minecraft.getInstance().font;
+            int textY = centeredTextY(this.getY(), this.height, font.lineHeight);
+            g.drawString(font, this.getMessage(), this.getX(), textY, 0xB3FFFFFF, false);
+
+            int btnX = this.buttonX();
+            int halfHeight = this.height / 2;
+            int centerX = btnX + BUTTON_WIDTH / 2;
+            boolean overUp = this.isHovered && mouseX >= btnX && mouseX < btnX + BUTTON_WIDTH && mouseY < this.getY() + halfHeight;
+            boolean overDown = this.isHovered && mouseX >= btnX && mouseX < btnX + BUTTON_WIDTH && mouseY >= this.getY() + halfHeight;
+            g.fill(btnX, this.getY(), btnX + BUTTON_WIDTH, this.getY() + halfHeight - 1, overUp ? 0x33FFFFFF : 0x1AFFFFFF);
+            g.fill(btnX, this.getY() + halfHeight + 1, btnX + BUTTON_WIDTH, this.getY() + this.height, overDown ? 0x33FFFFFF : 0x1AFFFFFF);
+            drawTriangleUp(g, centerX, this.getY() + (halfHeight - 4) / 2, 0xFFFFFFFF);
+            drawTriangleDown(g, centerX, this.getY() + halfHeight + (halfHeight - 4) / 2, 0xFFFFFFFF);
+        }
+
+        @Override
+        public boolean mouseClicked(double mouseX, double mouseY, int button) {
+            if (button != 0 || !this.isMouseOver(mouseX, mouseY)) {
+                return false;
+            }
+            int btnX = this.buttonX();
+            if (mouseX < btnX || mouseX >= btnX + BUTTON_WIDTH) {
+                return false;
+            }
+            if (mouseY < this.getY() + this.height / 2) {
+                this.onChange.accept(Math.min(this.max, this.value + 1));
+            } else {
+                this.onChange.accept(Math.max(this.min, this.value - 1));
+            }
+            return true;
+        }
+
+        @Override
+        protected void updateWidgetNarration(NarrationElementOutput narrationElementOutput) {
+            narrationElementOutput.add(NarratedElementType.TITLE, this.getMessage());
+        }
+    }
+
+    private static void drawTriangleUp(GuiGraphics g, int centerX, int topY, int color) {
+        g.fill(centerX, topY, centerX + 1, topY + 1, color);
+        g.fill(centerX - 1, topY + 1, centerX + 2, topY + 2, color);
+        g.fill(centerX - 2, topY + 2, centerX + 3, topY + 3, color);
+        g.fill(centerX - 3, topY + 3, centerX + 4, topY + 4, color);
+    }
+
+    private static void drawTriangleDown(GuiGraphics g, int centerX, int topY, int color) {
+        g.fill(centerX - 3, topY, centerX + 4, topY + 1, color);
+        g.fill(centerX - 2, topY + 1, centerX + 3, topY + 2, color);
+        g.fill(centerX - 1, topY + 2, centerX + 2, topY + 3, color);
+        g.fill(centerX, topY + 3, centerX + 1, topY + 4, color);
+    }
+
+    private static final class ToggleRow extends AbstractWidget {
+        private final boolean on;
+        private final Consumer<Boolean> onToggle;
+
+        ToggleRow(int x, int y, int w, int h, Component label, boolean on, Consumer<Boolean> onToggle) {
+            super(x, y, w, h, label);
+            this.on = on;
+            this.onToggle = onToggle;
+        }
+
+        @Override
+        protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+            g.fill(this.getX(), this.getY(), this.getX() + this.width, this.getY() + this.height, this.isHovered ? 0x24FFFFFF : 0x14FFFFFF);
+            Font font = Minecraft.getInstance().font;
+            int textY = centeredTextY(this.getY(), this.height, font.lineHeight);
+            g.drawString(font, this.getMessage(), this.getX() + 6, textY, 0xD9FFFFFF, false);
+
+            int switchWidth = 26;
+            int switchHeight = 12;
+            int switchX = this.getX() + this.width - 6 - switchWidth;
+            int switchY = this.getY() + (this.height - switchHeight) / 2;
+            g.fill(switchX, switchY, switchX + switchWidth, switchY + switchHeight, this.on ? ACCENT_COLOR() : 0x4DFFFFFF);
+            int knobSize = switchHeight - 4;
+            int knobX = this.on ? switchX + switchWidth - knobSize - 2 : switchX + 2;
+            g.fill(knobX, switchY + 2, knobX + knobSize, switchY + 2 + knobSize, 0xFFFFFFFF);
+        }
+
+        @Override
+        public boolean mouseClicked(double mouseX, double mouseY, int button) {
+            if (button != 0 || !this.isMouseOver(mouseX, mouseY)) {
+                return false;
+            }
+            this.onToggle.accept(!this.on);
+            return true;
+        }
+
+        @Override
+        protected void updateWidgetNarration(NarrationElementOutput narrationElementOutput) {
+            narrationElementOutput.add(NarratedElementType.TITLE, this.getMessage());
+        }
     }
 
     private static final class SectionLabel extends AbstractWidget {

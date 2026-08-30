@@ -15,6 +15,7 @@ import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -24,8 +25,28 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
     public static final int CLAIM_TIMEOUT_TICKS = 6000;
     public static final WorkJob[] SITE_CATEGORIES = {WorkJob.MINING, WorkJob.WOOD_CUTTING, WorkJob.FARMING, WorkJob.HUSBANDRY};
 
+    public static final int MIN_WIDTH = 1;
+    public static final int MAX_WIDTH = 3;
+    public static final int MIN_HEIGHT = 2;
+    public static final int MAX_HEIGHT = 4;
+    public static final int MIN_LENGTH = 4;
+    public static final int MAX_LENGTH = 64;
+    public static final int MIN_OFFSET_FORWARD = 1;
+    public static final int MAX_OFFSET_FORWARD = 32;
+    public static final int MIN_OFFSET_SIDE = -16;
+    public static final int MAX_OFFSET_SIDE = 16;
+    public static final int MIN_OFFSET_VERTICAL = -16;
+    public static final int MAX_OFFSET_VERTICAL = 16;
+
     private WorkJob category = WorkJob.MINING;
     private WorkSiteJobType miningTask = WorkSiteJobType.TUNNEL;
+
+    private int width = MIN_WIDTH;
+    private int height = MIN_HEIGHT;
+    private int length = 16;
+    private int offsetForward = MIN_OFFSET_FORWARD;
+    private int offsetSide;
+    private int offsetVertical;
 
     @Nullable
     private UUID placedBy;
@@ -88,6 +109,82 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
     public void setMiningTask(WorkSiteJobType miningTask) {
         this.miningTask = miningTask;
         this.syncToClients();
+    }
+
+    public int width() {
+        return this.width;
+    }
+
+    public void setWidth(int width) {
+        this.width = Mth.clamp(width, MIN_WIDTH, MAX_WIDTH);
+        this.syncToClients();
+    }
+
+    public int height() {
+        return this.height;
+    }
+
+    public void setHeight(int height) {
+        this.height = Mth.clamp(height, MIN_HEIGHT, MAX_HEIGHT);
+        this.syncToClients();
+    }
+
+    public int length() {
+        return this.length;
+    }
+
+    public void setLength(int length) {
+        this.length = Mth.clamp(length, MIN_LENGTH, MAX_LENGTH);
+        this.syncToClients();
+    }
+
+    public int offsetForward() {
+        return this.offsetForward;
+    }
+
+    public void setOffsetForward(int offsetForward) {
+        this.offsetForward = Mth.clamp(offsetForward, MIN_OFFSET_FORWARD, MAX_OFFSET_FORWARD);
+        this.syncToClients();
+    }
+
+    public int offsetSide() {
+        return this.offsetSide;
+    }
+
+    public void setOffsetSide(int offsetSide) {
+        this.offsetSide = Mth.clamp(offsetSide, MIN_OFFSET_SIDE, MAX_OFFSET_SIDE);
+        this.syncToClients();
+    }
+
+    public int offsetVertical() {
+        return this.offsetVertical;
+    }
+
+    public void setOffsetVertical(int offsetVertical) {
+        this.offsetVertical = Mth.clamp(offsetVertical, MIN_OFFSET_VERTICAL, MAX_OFFSET_VERTICAL);
+        this.syncToClients();
+    }
+
+    public int getIntField(WorkSiteIntField field) {
+        return switch (field) {
+            case WIDTH -> this.width;
+            case HEIGHT -> this.height;
+            case LENGTH -> this.length;
+            case OFFSET_FORWARD -> this.offsetForward;
+            case OFFSET_SIDE -> this.offsetSide;
+            case OFFSET_VERTICAL -> this.offsetVertical;
+        };
+    }
+
+    public void setIntField(WorkSiteIntField field, int value) {
+        switch (field) {
+            case WIDTH -> this.setWidth(value);
+            case HEIGHT -> this.setHeight(value);
+            case LENGTH -> this.setLength(value);
+            case OFFSET_FORWARD -> this.setOffsetForward(value);
+            case OFFSET_SIDE -> this.setOffsetSide(value);
+            case OFFSET_VERTICAL -> this.setOffsetVertical(value);
+        }
     }
 
     @Nullable
@@ -219,6 +316,12 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
         super.saveAdditional(tag, registries);
         tag.putString("Category", this.category.name());
         tag.putString("MiningTask", this.miningTask.name());
+        tag.putInt("Width", this.width);
+        tag.putInt("Height", this.height);
+        tag.putInt("Length", this.length);
+        tag.putInt("OffsetForward", this.offsetForward);
+        tag.putInt("OffsetSide", this.offsetSide);
+        tag.putInt("OffsetVertical", this.offsetVertical);
         if (this.placedBy != null) {
             tag.putUUID("PlacedBy", this.placedBy);
         }
@@ -245,6 +348,12 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
         } catch (IllegalArgumentException ignored) {
             this.miningTask = WorkSiteJobType.TUNNEL;
         }
+        this.width = Mth.clamp(tag.contains("Width") ? tag.getInt("Width") : MIN_WIDTH, MIN_WIDTH, MAX_WIDTH);
+        this.height = Mth.clamp(tag.contains("Height") ? tag.getInt("Height") : MIN_HEIGHT, MIN_HEIGHT, MAX_HEIGHT);
+        this.length = Mth.clamp(tag.contains("Length") ? tag.getInt("Length") : 16, MIN_LENGTH, MAX_LENGTH);
+        this.offsetForward = Mth.clamp(tag.getInt("OffsetForward"), MIN_OFFSET_FORWARD, MAX_OFFSET_FORWARD);
+        this.offsetSide = Mth.clamp(tag.getInt("OffsetSide"), MIN_OFFSET_SIDE, MAX_OFFSET_SIDE);
+        this.offsetVertical = Mth.clamp(tag.getInt("OffsetVertical"), MIN_OFFSET_VERTICAL, MAX_OFFSET_VERTICAL);
         this.placedBy = tag.hasUUID("PlacedBy") ? tag.getUUID("PlacedBy") : null;
         this.claimedBy = tag.hasUUID("ClaimedBy") ? tag.getUUID("ClaimedBy") : null;
         this.claimedAtTick = tag.getLong("ClaimedAtTick");

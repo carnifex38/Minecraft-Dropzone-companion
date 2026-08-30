@@ -29,6 +29,7 @@ import com.dorosz.dropzone.network.OpenCompanionInventoryPayload;
 import com.dorosz.dropzone.network.ReleaseCompanionPayload;
 import com.dorosz.dropzone.network.ReleaseWorkSiteClaimPayload;
 import com.dorosz.dropzone.network.SetWorkSiteCategoryPayload;
+import com.dorosz.dropzone.network.SetWorkSiteIntFieldPayload;
 import com.dorosz.dropzone.network.SetWorkSiteMiningTaskPayload;
 import com.dorosz.dropzone.network.SetArmorVisibilityPayload;
 import com.dorosz.dropzone.network.RequestDismissalPayload;
@@ -516,6 +517,17 @@ public class Dropzone {
                             && serverPlayer.level().getBlockEntity(payload.pos()) instanceof WorkSiteMarkerBlockEntity site
                             && site.isPlacedBy(serverPlayer)) {
                         site.forceReleaseClaim();
+                    }
+                }
+        );
+        event.registrar("1").playToServer(
+                SetWorkSiteIntFieldPayload.TYPE,
+                SetWorkSiteIntFieldPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.level().getBlockEntity(payload.pos()) instanceof WorkSiteMarkerBlockEntity site
+                            && site.isPlacedBy(serverPlayer)) {
+                        site.setIntField(payload.field(), payload.value());
                     }
                 }
         );

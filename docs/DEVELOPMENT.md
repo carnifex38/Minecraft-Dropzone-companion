@@ -161,7 +161,10 @@ Use `runClient` for behavior work and report exactly what was exercised.
 - In the screen, changing Job to Mining reveals the nested Mining Task field; changing it away hides that field again. Verify both selections survive a world save/reload.
 - Claim status shows "Unclaimed" with no companion holding the site, and the claiming companion's name once one does; Release Claim only appears while claimed and clears the claim immediately (verify from a second client that the change is visible there too, confirming the block-entity sync path).
 - Breaking the marker drops itself as an item.
-- Confirm there is no per-task excavation behavior yet driving Tunnel/Branch/Quarry - as of #36 nothing consumes a claimed site, so this milestone is infrastructure and configuration only, not yet player-visible as a working job.
+- With Job set to Mining and Mining Task set to Tunnel, the screen shows six sliders (Width, Height, Length, Forward/Side/Vertical Offset) and a Show Preview toggle; switching Mining Task away from Tunnel (or Job away from Mining) hides all of it, and switching back shows the same values you left it at.
+- Toggle Show Preview on: a translucent box should appear in the world at the marker's position and facing, sized and positioned by the current slider values. Drag a slider and confirm the box updates live without closing the screen. Toggle it off and confirm the box disappears; reopening the screen later should remember whether it was left on.
+- Confirm the preview box tracks Forward/Side/Vertical Offset in the expected directions relative to the marker's facing (forward extends away from/through the block per its placement direction; side and vertical can go either way).
+- Confirm there is no excavation behavior yet - Tunnel's dig loop is a separate, not-yet-built step; this milestone only lets you configure and preview the shape.
 
 
 

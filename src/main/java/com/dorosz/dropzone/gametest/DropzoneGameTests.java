@@ -25,7 +25,9 @@ import com.dorosz.dropzone.homebase.PendingAssignmentState;
 import com.dorosz.dropzone.inventory.CompanionMenu;
 import com.dorosz.dropzone.network.CompanionPathDebugPayload;
 import com.dorosz.dropzone.worksite.ModWorkSiteBlocks;
+import com.dorosz.dropzone.worksite.TunnelGeometry;
 import com.dorosz.dropzone.worksite.WorkSiteFinder;
+import com.dorosz.dropzone.worksite.WorkSiteIntField;
 import com.dorosz.dropzone.worksite.WorkSiteMarkerBlock;
 import com.dorosz.dropzone.worksite.WorkSiteMarkerBlockEntity;
 
@@ -549,6 +551,79 @@ public final class DropzoneGameTests {
         site.setPlacedBy(placer.getUUID());
         helper.assertTrue(site.isPlacedBy(placer), "the recorded placer should be recognized");
         helper.assertFalse(site.isPlacedBy(stranger), "a different player should not be recognized as the placer");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void workSiteMarkerClampsIntFieldsAndPersistsThemAcrossSaveLoad(GameTestHelper helper) {
+        BlockPos pos = helper.absolutePos(new BlockPos(1, 2, 1));
+        var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState();
+        helper.getLevel().setBlockAndUpdate(pos, placed);
+        WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(pos);
+
+        helper.assertValueEqual(site.width(), WorkSiteMarkerBlockEntity.MIN_WIDTH, "default width should be the minimum");
+        helper.assertValueEqual(site.height(), WorkSiteMarkerBlockEntity.MIN_HEIGHT, "default height should be the minimum");
+        helper.assertValueEqual(site.length(), 16, "default length should be 16");
+        helper.assertValueEqual(site.offsetForward(), WorkSiteMarkerBlockEntity.MIN_OFFSET_FORWARD, "default forward offset should start clear of the marker, not inside it");
+        helper.assertValueEqual(site.offsetSide(), 0, "default side offset should be 0");
+        helper.assertValueEqual(site.offsetVertical(), 0, "default vertical offset should be 0");
+
+        site.setWidth(99);
+        helper.assertValueEqual(site.width(), WorkSiteMarkerBlockEntity.MAX_WIDTH, "width did not clamp to its maximum");
+        site.setHeight(-5);
+        helper.assertValueEqual(site.height(), WorkSiteMarkerBlockEntity.MIN_HEIGHT, "height did not clamp to its minimum");
+        site.setLength(1000);
+        helper.assertValueEqual(site.length(), WorkSiteMarkerBlockEntity.MAX_LENGTH, "length did not clamp to its maximum");
+        site.setOffsetForward(-5);
+        helper.assertValueEqual(site.offsetForward(), WorkSiteMarkerBlockEntity.MIN_OFFSET_FORWARD, "forward offset did not clamp to its minimum");
+        site.setOffsetSide(-99);
+        helper.assertValueEqual(site.offsetSide(), WorkSiteMarkerBlockEntity.MIN_OFFSET_SIDE, "side offset did not clamp to its minimum");
+        site.setOffsetVertical(99);
+        helper.assertValueEqual(site.offsetVertical(), WorkSiteMarkerBlockEntity.MAX_OFFSET_VERTICAL, "vertical offset did not clamp to its maximum");
+
+        site.setIntField(WorkSiteIntField.WIDTH, 3);
+        helper.assertValueEqual(site.getIntField(WorkSiteIntField.WIDTH), 3, "setIntField/getIntField dispatch did not round-trip for WIDTH");
+
+        site.setWidth(2);
+        site.setHeight(3);
+        site.setLength(20);
+        site.setOffsetForward(4);
+        site.setOffsetSide(-2);
+        site.setOffsetVertical(1);
+
+        CompoundTag saved = site.saveWithoutMetadata(helper.getLevel().registryAccess());
+        WorkSiteMarkerBlockEntity reloaded = new WorkSiteMarkerBlockEntity(pos, placed);
+        reloaded.loadCustomOnly(saved, helper.getLevel().registryAccess());
+        helper.assertValueEqual(reloaded.width(), 2, "width did not round-trip through save/load");
+        helper.assertValueEqual(reloaded.height(), 3, "height did not round-trip through save/load");
+        helper.assertValueEqual(reloaded.length(), 20, "length did not round-trip through save/load");
+        helper.assertValueEqual(reloaded.offsetForward(), 4, "forward offset did not round-trip through save/load");
+        helper.assertValueEqual(reloaded.offsetSide(), -2, "side offset did not round-trip through save/load");
+        helper.assertValueEqual(reloaded.offsetVertical(), 1, "vertical offset did not round-trip through save/load");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void tunnelGeometryComputesExpectedBounds(GameTestHelper helper) {
+        BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        // FACING follows furnace convention (points back at the placer), so a marker facing
+        // SOUTH digs toward NORTH - forward() flips it before any of the math below runs.
+        var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
+        helper.getLevel().setBlockAndUpdate(markerPos, placed);
+        WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+
+        site.setOffsetForward(2);
+        site.setOffsetSide(1);
+        site.setOffsetVertical(1);
+        site.setWidth(2);
+        site.setHeight(3);
+        site.setLength(4);
+
+        TunnelGeometry.Bounds bounds = TunnelGeometry.compute(site);
+        BlockPos expectedMin = helper.absolutePos(new BlockPos(1, 3, -4));
+        BlockPos expectedMax = helper.absolutePos(new BlockPos(2, 5, -1));
+        helper.assertValueEqual(bounds.min(), expectedMin, "tunnel bounds minimum corner did not match the expected geometry");
+        helper.assertValueEqual(bounds.max(), expectedMax, "tunnel bounds maximum corner did not match the expected geometry");
         helper.succeed();
     }
 
