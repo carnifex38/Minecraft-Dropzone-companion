@@ -30,6 +30,9 @@ import com.dorosz.dropzone.network.SetTetherDistancePayload;
 import com.dorosz.dropzone.network.SetWanderRadiusPayload;
 import com.dorosz.dropzone.network.SetHomeRadiusPayload;
 import com.dorosz.dropzone.network.SetWorkRadiusPayload;
+import com.dorosz.dropzone.network.SetBreaksEnabledPayload;
+import com.dorosz.dropzone.network.SetBreakDurationPayload;
+import com.dorosz.dropzone.network.SetJobTimerPayload;
 import com.dorosz.dropzone.network.SetAllWorkJobsEnabledPayload;
 import com.dorosz.dropzone.network.SetWorkJobEnabledPayload;
 import com.dorosz.dropzone.network.SetWorkJobFieldPayload;
@@ -179,6 +182,42 @@ public class Dropzone {
                             && companion.isOwnedBy(serverPlayer)) {
 
                         companion.setWorkRadius(payload.radius());
+                    }
+                }
+        );
+        event.registrar("1").playToServer(
+                SetBreaksEnabledPayload.TYPE,
+                SetBreaksEnabledPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
+                            && companion.isOwnedBy(serverPlayer)) {
+
+                        companion.setBreaksEnabled(payload.enabled());
+                    }
+                }
+        );
+        event.registrar("1").playToServer(
+                SetBreakDurationPayload.TYPE,
+                SetBreakDurationPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
+                            && companion.isOwnedBy(serverPlayer)) {
+
+                        companion.setBreakDurationTicks(payload.ticks());
+                    }
+                }
+        );
+        event.registrar("1").playToServer(
+                SetJobTimerPayload.TYPE,
+                SetJobTimerPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
+                            && companion.isOwnedBy(serverPlayer)) {
+
+                        companion.setJobTimerTicks(payload.ticks());
                     }
                 }
         );

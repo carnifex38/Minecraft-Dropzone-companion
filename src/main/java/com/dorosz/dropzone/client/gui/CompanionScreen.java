@@ -34,6 +34,9 @@ import com.dorosz.dropzone.network.SetCompanionSkinPayload;
 import com.dorosz.dropzone.network.SetHomeDutyPayload;
 import com.dorosz.dropzone.network.SetHomeRadiusPayload;
 import com.dorosz.dropzone.network.SetWorkRadiusPayload;
+import com.dorosz.dropzone.network.SetBreaksEnabledPayload;
+import com.dorosz.dropzone.network.SetBreakDurationPayload;
+import com.dorosz.dropzone.network.SetJobTimerPayload;
 import com.dorosz.dropzone.network.SetLanternEnabledPayload;
 import com.dorosz.dropzone.network.SetTetherDistancePayload;
 import com.dorosz.dropzone.network.SetWanderRadiusPayload;
@@ -169,13 +172,12 @@ public class CompanionScreen extends Screen {
     }
 
     private static final WorkFieldDef AUTO_MANUAL_FIELD = new WorkFieldDef("Mode", List.of("Auto", "Manual"));
-    private static final WorkSliderDef JOB_TIMER_SLIDER = new WorkSliderDef("Job Timer", new int[]{5, 10, 15, 30}, "min");
 
     private static final List<WorkCategoryDef> WORK_CATEGORIES = List.of(
             new WorkCategoryDef(
                     WorkJob.MINING, "Mining", Items.IRON_PICKAXE,
                     new WorkFieldDef("Mining Type", List.of("Strip", "Branch", "Quarry")),
-                    List.of(new WorkSliderDef("Start Depth", new int[]{-64, -32, -16, 0}, "Y"), JOB_TIMER_SLIDER),
+                    List.of(),
                     List.of(),
                     List.of(
                             new WorkChipGroupDef("White List Ores", ItemCategory.ORES, false, ACCENT_COLOR()),
@@ -185,14 +187,14 @@ public class CompanionScreen extends Screen {
             new WorkCategoryDef(
                     WorkJob.FISHING, "Fishing", Items.FISHING_ROD,
                     AUTO_MANUAL_FIELD,
-                    List.of(new WorkSliderDef("Idle Radius", new int[]{4, 8, 12, 16}, "blocks"), JOB_TIMER_SLIDER),
+                    List.of(new WorkSliderDef("Idle Radius", new int[]{4, 8, 12, 16}, "blocks")),
                     List.of(),
                     List.of()
             ),
             new WorkCategoryDef(
                     WorkJob.FARMING, "Farming", Items.WHEAT,
                     AUTO_MANUAL_FIELD,
-                    List.of(new WorkSliderDef("Field Radius", new int[]{8, 16, 24, 32}, "blocks"), JOB_TIMER_SLIDER),
+                    List.of(new WorkSliderDef("Field Radius", new int[]{8, 16, 24, 32}, "blocks")),
                     List.of(),
                     List.of(
                             new WorkChipGroupDef("White List Crops", ItemCategory.CROPS, false, ACCENT_COLOR()),
@@ -204,8 +206,7 @@ public class CompanionScreen extends Screen {
                     AUTO_MANUAL_FIELD,
                     List.of(
                             new WorkSliderDef("Pen Radius", new int[]{8, 16, 24, 32}, "blocks"),
-                            new WorkSliderDef("Slaughter Threshold", new int[]{4, 6, 8, 10, 12}, "adults"),
-                            JOB_TIMER_SLIDER
+                            new WorkSliderDef("Slaughter Threshold", new int[]{4, 6, 8, 10, 12}, "adults")
                     ),
                     List.of("Collect Milk", "Shear Wool", "Collect Eggs", "Auto-Slaughter Surplus"),
                     List.of()
@@ -213,7 +214,7 @@ public class CompanionScreen extends Screen {
             new WorkCategoryDef(
                     WorkJob.WOOD_CUTTING, "Wood Cutting", Items.IRON_AXE,
                     AUTO_MANUAL_FIELD,
-                    List.of(new WorkSliderDef("Search Radius", new int[]{16, 32, 48, 64}, "blocks"), JOB_TIMER_SLIDER),
+                    List.of(new WorkSliderDef("Search Radius", new int[]{16, 32, 48, 64}, "blocks")),
                     List.of(),
                     List.of(
                             new WorkChipGroupDef("White List Trees", ItemCategory.LOGS, false, ACCENT_COLOR()),
@@ -223,14 +224,14 @@ public class CompanionScreen extends Screen {
             new WorkCategoryDef(
                     WorkJob.COOKING, "Cooking", Items.FURNACE,
                     AUTO_MANUAL_FIELD,
-                    List.of(new WorkSliderDef("Stock Threshold", new int[]{4, 8, 16, 32}, "items"), JOB_TIMER_SLIDER),
+                    List.of(new WorkSliderDef("Stock Threshold", new int[]{4, 8, 16, 32}, "items")),
                     List.of(),
                     List.of(new WorkChipGroupDef("White List Recipes", ItemCategory.FOODS, false, ACCENT_COLOR()))
             ),
             new WorkCategoryDef(
                     WorkJob.CRAFTING, "Crafting", Items.ANVIL,
                     AUTO_MANUAL_FIELD,
-                    List.of(new WorkSliderDef("Restock Threshold", new int[]{4, 8, 16, 32}, "items"), JOB_TIMER_SLIDER),
+                    List.of(new WorkSliderDef("Restock Threshold", new int[]{4, 8, 16, 32}, "items")),
                     List.of(),
                     List.of(new WorkChipGroupDef("White List Items", ItemCategory.ALL_ITEMS, false, ACCENT_COLOR()))
             )
@@ -297,6 +298,7 @@ public class CompanionScreen extends Screen {
     private static final int CONTENT_TOP = 34;
     private static final int BOTTOM_MARGIN = 10;
     private static final int COLUMN_GAP = 10;
+    private static final int MAX_PANEL_HEIGHT = 360;
 
     private static final int NAV_RAIL_MAX = 132;
     private static final int NAV_RAIL_MIN = 98;
@@ -362,11 +364,18 @@ public class CompanionScreen extends Screen {
     private int layoutWorkListWidth = WORK_LIST_MAX;
     private int layoutCardWidth = CARD_TARGET_MIN_WIDTH;
     private int layoutClusterX = SIDE_MARGIN;
+    private int layoutPanelTop = CONTENT_TOP;
+    private int layoutPanelBottom = CONTENT_TOP + MAX_PANEL_HEIGHT;
 
     private final List<AbstractWidget> cardWidgets = new ArrayList<>();
     private double cardScrollOffset;
     private int cardContentHeight;
     private int cardMaxScroll;
+
+    private final List<AbstractWidget> workListWidgets = new ArrayList<>();
+    private double workListScrollOffset;
+    private int workListContentHeight;
+    private int workListMaxScroll;
 
     public CompanionScreen(CompanionEntity companion) {
         super(Component.literal("Companion"));
@@ -381,6 +390,7 @@ public class CompanionScreen extends Screen {
     private void rebuild() {
         this.clearWidgets();
         this.cardWidgets.clear();
+        this.workListWidgets.clear();
         this.skinPickerGrid = null;
         this.itemCandidateGrid = null;
         this.renameBox = null;
@@ -437,6 +447,11 @@ public class CompanionScreen extends Screen {
                 ? rail + COLUMN_GAP + CUSTOMIZE_LEFT_WIDTH + CUSTOMIZE_GAP + CUSTOMIZE_RIGHT_WIDTH
                 : rail + gapCount * COLUMN_GAP + workList + this.layoutCardWidth;
         this.layoutClusterX = Math.max(SIDE_MARGIN, (this.width - contentWidth) / 2);
+
+        int availableHeight = this.height - CONTENT_TOP - BOTTOM_MARGIN;
+        int panelHeight = Math.min(availableHeight, MAX_PANEL_HEIGHT);
+        this.layoutPanelTop = CONTENT_TOP + Math.max(0, (availableHeight - panelHeight) / 2);
+        this.layoutPanelBottom = this.layoutPanelTop + panelHeight;
     }
 
     private int railX() {
@@ -470,15 +485,20 @@ public class CompanionScreen extends Screen {
     }
 
     private int cardTop() {
-        return CONTENT_TOP;
+        return this.layoutPanelTop;
     }
 
     private int cardBottom() {
-        return this.height - BOTTOM_MARGIN;
+        return this.layoutPanelBottom;
     }
 
     private boolean isOverCard(double mouseX, double mouseY) {
         return mouseX >= this.cardX() && mouseX < this.cardX() + this.cardWidth()
+                && mouseY >= this.cardTop() && mouseY < this.cardBottom();
+    }
+
+    private boolean isOverWorkListColumn(double mouseX, double mouseY) {
+        return mouseX >= this.workListX() && mouseX < this.workListX() + this.workListWidth()
                 && mouseY >= this.cardTop() && mouseY < this.cardBottom();
     }
 
@@ -544,6 +564,12 @@ public class CompanionScreen extends Screen {
     private AbstractWidget addCardWidget(AbstractWidget widget) {
         this.addWidget(widget);
         this.cardWidgets.add(widget);
+        return widget;
+    }
+
+    private AbstractWidget addWorkListWidget(AbstractWidget widget) {
+        this.addWidget(widget);
+        this.workListWidgets.add(widget);
         return widget;
     }
 
@@ -692,14 +718,17 @@ public class CompanionScreen extends Screen {
     }
 
     private int workListRowsTop() {
-        return this.cardTop() + WORK_LIST_TOP_PADDING + TITLE_ROW_HEIGHT;
+        return this.cardTop() + WORK_LIST_TOP_PADDING + TITLE_ROW_HEIGHT - (int) Math.round(this.workListScrollOffset);
     }
 
     private void buildWorkJobList() {
         int x = this.workListX() + WORK_LIST_PADDING_X;
         int w = this.workListWidth() - 2 * WORK_LIST_PADDING_X;
+        int naturalStartY = this.cardTop() + WORK_LIST_TOP_PADDING;
 
-        this.addRenderableWidget(new SectionLabel(x, this.cardTop() + WORK_LIST_TOP_PADDING, w, Component.literal("Job Priority Order")));
+        this.addWorkListWidget(new SectionLabel(
+                x, naturalStartY - (int) Math.round(this.workListScrollOffset), w, Component.literal("Job Priority Order")
+        ));
         int y = this.workListRowsTop();
 
         List<WorkJob> order = this.companion.getWorkJobOrder();
@@ -709,7 +738,7 @@ public class CompanionScreen extends Screen {
             boolean enabled = this.companion.isJobEnabled(job);
             boolean active = job == this.selectedWorkJob;
             boolean dragging = this.workDragFromIndex != null && this.workDragFromIndex == i;
-            this.addRenderableWidget(new WorkJobRow(
+            this.addWorkListWidget(new WorkJobRow(
                     x, y, w, WORK_ROW_HEIGHT, Component.literal(def.label()), def.icon(), enabled, active, dragging,
                     on -> this.toggleWorkJobEnabled(job, on),
                     () -> this.selectWorkCategory(job)
@@ -721,11 +750,121 @@ public class CompanionScreen extends Screen {
         Button enableAllButton = Button.builder(Component.literal("Enable All"), b -> this.setAllJobsEnabled(true))
                 .bounds(x, y, buttonWidth, ROW_HEIGHT)
                 .build();
-        this.addRenderableWidget(enableAllButton);
+        this.addWorkListWidget(enableAllButton);
         Button disableAllButton = Button.builder(Component.literal("Disable All"), b -> this.setAllJobsEnabled(false))
                 .bounds(x + buttonWidth + ROW_GAP, y, buttonWidth, ROW_HEIGHT)
                 .build();
-        this.addRenderableWidget(disableAllButton);
+        this.addWorkListWidget(disableAllButton);
+        y += ROW_HEIGHT + ROW_GAP;
+
+        this.addWorkListWidget(new BreakStatusLabel(x, y, w, this.companion));
+        y += BREAK_STATUS_HEIGHT + ROW_GAP;
+
+        this.addWorkListWidget(new ToggleRow(
+                x, y, w, ROW_HEIGHT, Component.literal("Take Breaks"),
+                this.companion.isBreaksEnabled(), this::setBreaksEnabled
+        ));
+        y += ROW_HEIGHT + ROW_GAP;
+
+        List<Integer> breakSteps = new ArrayList<>();
+        for (int ticks = CompanionEntity.MIN_BREAK_DURATION_TICKS; ticks <= CompanionEntity.MAX_BREAK_DURATION_TICKS; ticks += CompanionEntity.BREAK_DURATION_STEP_TICKS) {
+            breakSteps.add(ticks);
+        }
+        List<Component> breakStepLabels = breakSteps.stream().<Component>map(t -> Component.literal(formatBreakDuration(t))).toList();
+        this.addWorkListWidget(new StepSlider<>(
+                x, y, w, SLIDER_HEIGHT, "Break Duration", breakSteps, breakStepLabels,
+                this.companion.getBreakDurationTicks(), this::setBreakDurationTicks
+        ));
+        y += SLIDER_HEIGHT + ROW_GAP;
+
+        List<Integer> jobTimerSteps = new ArrayList<>();
+        for (int ticks : CompanionEntity.JOB_TIMER_STEP_TICKS) {
+            jobTimerSteps.add(ticks);
+        }
+        List<Component> jobTimerLabels = jobTimerSteps.stream().<Component>map(t -> Component.literal(formatJobTimer(t))).toList();
+        this.addWorkListWidget(new StepSlider<>(
+                x, y, w, SLIDER_HEIGHT, "Job Timer", jobTimerSteps, jobTimerLabels,
+                this.companion.getJobTimerTicks(), this::setJobTimerTicks
+        ));
+        y += SLIDER_HEIGHT;
+
+        this.finalizeWorkListScrolling(naturalStartY, y);
+    }
+
+    private void finalizeWorkListScrolling(int naturalStartY, int finalYAtCurrentScroll) {
+        if (this.workListWidgets.isEmpty()) {
+            this.workListContentHeight = 0;
+            this.workListMaxScroll = 0;
+            return;
+        }
+        int naturalHeight = finalYAtCurrentScroll - naturalStartY + (int) Math.round(this.workListScrollOffset);
+        int visibleHeight = this.cardBottom() - WORK_LIST_TOP_PADDING - naturalStartY;
+        this.workListContentHeight = naturalHeight;
+        this.workListMaxScroll = Math.max(0, naturalHeight - visibleHeight);
+        this.workListScrollOffset = Mth.clamp(this.workListScrollOffset, 0, this.workListMaxScroll);
+    }
+
+    private static String formatJobTimer(int ticks) {
+        return (ticks / 1200) + " min";
+    }
+
+    private void setJobTimerTicks(int ticks) {
+        this.companion.setJobTimerTicks(ticks);
+        PacketDistributor.sendToServer(new SetJobTimerPayload(this.companion.getId(), ticks));
+    }
+
+    private static final int BREAK_STATUS_HEIGHT = 10;
+
+    private static String formatBreakDuration(int ticks) {
+        int totalSeconds = ticks / 20;
+        int minutes = totalSeconds / 60;
+        int seconds = totalSeconds % 60;
+        if (minutes == 0) {
+            return seconds + "s";
+        }
+        if (seconds == 0) {
+            return minutes + " min";
+        }
+        return minutes + " min " + seconds + "s";
+    }
+
+    private void setBreaksEnabled(boolean enabled) {
+        this.companion.setBreaksEnabled(enabled);
+        PacketDistributor.sendToServer(new SetBreaksEnabledPayload(this.companion.getId(), enabled));
+        this.rebuild();
+    }
+
+    private void setBreakDurationTicks(int ticks) {
+        this.companion.setBreakDurationTicks(ticks);
+        PacketDistributor.sendToServer(new SetBreakDurationPayload(this.companion.getId(), ticks));
+    }
+
+    private static final class BreakStatusLabel extends AbstractWidget {
+        private final CompanionEntity companion;
+
+        BreakStatusLabel(int x, int y, int w, CompanionEntity companion) {
+            super(x, y, w, BREAK_STATUS_HEIGHT, Component.empty());
+            this.companion = companion;
+        }
+
+        @Override
+        protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+            if (!this.companion.isOnBreak()) {
+                return;
+            }
+            long remainingTicks = this.companion.getBreakEndsAtTick() - this.companion.level().getGameTime();
+            int remainingSeconds = (int) Math.max(0, Math.ceil(remainingTicks / 20.0));
+            Component text = Component.literal("On break - " + formatBreakDuration(remainingSeconds * 20) + " remaining");
+            g.drawString(Minecraft.getInstance().font, text, this.getX(), this.getY(), ACCENT_COLOR(), false);
+        }
+
+        @Override
+        public boolean mouseClicked(double mouseX, double mouseY, int button) {
+            return false;
+        }
+
+        @Override
+        protected void updateWidgetNarration(NarrationElementOutput narrationElementOutput) {}
     }
 
     private boolean isOverWorkList(double mouseX, double mouseY) {
@@ -1219,6 +1358,12 @@ public class CompanionScreen extends Screen {
             this.rebuild();
             return true;
         }
+        if (this.activeTab == Tab.WORK && !this.workListWidgets.isEmpty() && this.workListMaxScroll > 0
+                && this.isOverWorkListColumn(mouseX, mouseY)) {
+            this.workListScrollOffset = Mth.clamp(this.workListScrollOffset - scrollY * SCROLL_STEP, 0, this.workListMaxScroll);
+            this.rebuild();
+            return true;
+        }
         return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
     }
 
@@ -1226,11 +1371,39 @@ public class CompanionScreen extends Screen {
     public void render(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
         this.renderWorkListBackground(guiGraphics);
         super.render(guiGraphics, mouseX, mouseY, partialTick);
+        this.renderWorkListWidgets(guiGraphics, mouseX, mouseY, partialTick);
         this.renderWorkListBorder(guiGraphics);
         this.renderCardBackgrounds(guiGraphics);
         this.renderCardWidgets(guiGraphics, mouseX, mouseY, partialTick);
         this.renderWorkDragOverlay(guiGraphics, mouseX, mouseY);
         guiGraphics.drawCenteredString(this.font, this.companion.getDisplayName(), this.width / 2, TITLE_Y, 0xFFFFFF);
+    }
+
+    private void renderWorkListWidgets(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
+        if (this.activeTab != Tab.WORK || this.workListWidgets.isEmpty()) {
+            return;
+        }
+        int x1 = this.workListX();
+        int y1 = this.cardTop();
+        int x2 = x1 + this.workListWidth();
+        int y2 = this.cardBottom();
+        guiGraphics.enableScissor(x1, y1, x2, y2);
+        for (AbstractWidget widget : this.workListWidgets) {
+            widget.render(guiGraphics, mouseX, mouseY, partialTick);
+        }
+        guiGraphics.disableScissor();
+
+        if (this.workListMaxScroll > 0) {
+            int trackX = x2 - SCROLLBAR_WIDTH - 2;
+            int trackY1 = y1 + 2;
+            int trackY2 = y2 - 2;
+            guiGraphics.fill(trackX, trackY1, trackX + SCROLLBAR_WIDTH, trackY2, 0x33FFFFFF);
+            int trackHeight = trackY2 - trackY1;
+            int visibleHeight = y2 - WORK_LIST_TOP_PADDING - (y1 + WORK_LIST_TOP_PADDING);
+            int handleHeight = Math.max(12, (int) ((double) visibleHeight / this.workListContentHeight * trackHeight));
+            int handleY = trackY1 + (int) ((trackHeight - handleHeight) * (this.workListScrollOffset / this.workListMaxScroll));
+            guiGraphics.fill(trackX, handleY, trackX + SCROLLBAR_WIDTH, handleY + handleHeight, ACCENT_COLOR());
+        }
     }
 
     private void renderWorkDragOverlay(GuiGraphics g, int mouseX, int mouseY) {

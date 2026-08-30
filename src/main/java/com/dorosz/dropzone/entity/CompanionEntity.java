@@ -154,6 +154,22 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     public static final int MAX_WORK_RADIUS = 128;
     private static final int DEFAULT_WORK_RADIUS = 48;
 
+    private static final EntityDataAccessor<Boolean> DATA_BREAKS_ENABLED =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Integer> DATA_BREAK_DURATION_TICKS =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Long> DATA_BREAK_ENDS_AT_TICK =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.LONG);
+    public static final int MIN_BREAK_DURATION_TICKS = 600;
+    public static final int MAX_BREAK_DURATION_TICKS = 3600;
+    public static final int BREAK_DURATION_STEP_TICKS = 600;
+    private static final int DEFAULT_BREAK_DURATION_TICKS = 1800;
+
+    private static final EntityDataAccessor<Integer> DATA_JOB_TIMER_TICKS =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.INT);
+    public static final int[] JOB_TIMER_STEP_TICKS = {6000, 12000, 18000, 36000};
+    private static final int DEFAULT_JOB_TIMER_TICKS = 18000;
+
     @Nullable
     private ResourceKey<Level> homeDimension;
 
@@ -259,6 +275,10 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         builder.define(DATA_HOME_CHEST_POS, Optional.empty());
         builder.define(DATA_HOME_RADIUS, DEFAULT_HOME_RADIUS);
         builder.define(DATA_WORK_RADIUS, DEFAULT_WORK_RADIUS);
+        builder.define(DATA_BREAKS_ENABLED, true);
+        builder.define(DATA_BREAK_DURATION_TICKS, DEFAULT_BREAK_DURATION_TICKS);
+        builder.define(DATA_BREAK_ENDS_AT_TICK, 0L);
+        builder.define(DATA_JOB_TIMER_TICKS, DEFAULT_JOB_TIMER_TICKS);
         builder.define(DATA_WANDER_RADIUS, DEFAULT_WANDER_RADIUS);
         builder.define(DATA_DEFEND_HOME, false);
         builder.define(DATA_CROP_FARMING, false);
@@ -473,6 +493,53 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
     public void setWorkRadius(int radius) {
         this.entityData.set(DATA_WORK_RADIUS, Mth.clamp(radius, MIN_WORK_RADIUS, MAX_WORK_RADIUS));
+    }
+
+    public boolean isBreaksEnabled() {
+        return this.entityData.get(DATA_BREAKS_ENABLED);
+    }
+
+    public void setBreaksEnabled(boolean enabled) {
+        this.entityData.set(DATA_BREAKS_ENABLED, enabled);
+    }
+
+    public int getBreakDurationTicks() {
+        return this.entityData.get(DATA_BREAK_DURATION_TICKS);
+    }
+
+    public void setBreakDurationTicks(int ticks) {
+        int clamped = Mth.clamp(ticks, MIN_BREAK_DURATION_TICKS, MAX_BREAK_DURATION_TICKS);
+        int snapped = Math.round((float) clamped / BREAK_DURATION_STEP_TICKS) * BREAK_DURATION_STEP_TICKS;
+        this.entityData.set(DATA_BREAK_DURATION_TICKS, Mth.clamp(snapped, MIN_BREAK_DURATION_TICKS, MAX_BREAK_DURATION_TICKS));
+    }
+
+    public long getBreakEndsAtTick() {
+        return this.entityData.get(DATA_BREAK_ENDS_AT_TICK);
+    }
+
+    public void setBreakEndsAtTick(long tick) {
+        this.entityData.set(DATA_BREAK_ENDS_AT_TICK, tick);
+    }
+
+    public boolean isOnBreak() {
+        return this.getBreakEndsAtTick() > this.level().getGameTime();
+    }
+
+    public int getJobTimerTicks() {
+        return this.entityData.get(DATA_JOB_TIMER_TICKS);
+    }
+
+    public void setJobTimerTicks(int ticks) {
+        int closest = JOB_TIMER_STEP_TICKS[0];
+        int closestDiff = Math.abs(ticks - closest);
+        for (int step : JOB_TIMER_STEP_TICKS) {
+            int diff = Math.abs(ticks - step);
+            if (diff < closestDiff) {
+                closest = step;
+                closestDiff = diff;
+            }
+        }
+        this.entityData.set(DATA_JOB_TIMER_TICKS, closest);
     }
 
     public int getWanderRadius() {
@@ -823,6 +890,10 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.entityData.set(DATA_HOME_CHEST_POS, Optional.empty());
         this.setHomeRadius(DEFAULT_HOME_RADIUS);
         this.setWorkRadius(DEFAULT_WORK_RADIUS);
+        this.setBreaksEnabled(true);
+        this.setBreakDurationTicks(DEFAULT_BREAK_DURATION_TICKS);
+        this.setBreakEndsAtTick(0L);
+        this.setJobTimerTicks(DEFAULT_JOB_TIMER_TICKS);
         for (HomeDuty duty : HomeDuty.values()) {
             this.setDutyEnabled(duty, false);
         }
@@ -1306,6 +1377,9 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.getHomeChestPos().ifPresent(pos -> tag.put("HomeChestPos", NbtUtils.writeBlockPos(pos)));
         tag.putInt("HomeRadius", this.getHomeRadius());
         tag.putInt("WorkRadius", this.getWorkRadius());
+        tag.putBoolean("BreaksEnabled", this.isBreaksEnabled());
+        tag.putInt("BreakDurationTicks", this.getBreakDurationTicks());
+        tag.putInt("JobTimerTicks", this.getJobTimerTicks());
         tag.putInt("WanderRadius", this.getWanderRadius());
         tag.putBoolean("DefendHome", this.isDutyEnabled(HomeDuty.DEFEND_HOME));
         tag.putBoolean("CropFarming", this.isDutyEnabled(HomeDuty.CROP_FARMING));
@@ -1402,6 +1476,15 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         }
         if (tag.contains("WorkRadius")) {
             this.setWorkRadius(tag.getInt("WorkRadius"));
+        }
+        if (tag.contains("BreaksEnabled")) {
+            this.setBreaksEnabled(tag.getBoolean("BreaksEnabled"));
+        }
+        if (tag.contains("BreakDurationTicks")) {
+            this.setBreakDurationTicks(tag.getInt("BreakDurationTicks"));
+        }
+        if (tag.contains("JobTimerTicks")) {
+            this.setJobTimerTicks(tag.getInt("JobTimerTicks"));
         }
         if (tag.contains("WanderRadius")) {
             this.setWanderRadius(tag.getInt("WanderRadius"));

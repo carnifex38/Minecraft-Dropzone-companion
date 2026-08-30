@@ -140,6 +140,8 @@ Use `runClient` for behavior work and report exactly what was exercised.
 - Test home recovery with a solid head block, no supporting floor, fluids, partial collision shapes, unloaded chunks, world-border overlap, and a completely blocked 16-block upward column; no failed validation may teleport to the unsafe fallback.
 - Test bed discovery at minimum and maximum radius, with no bed, multiple distances, an occupied bed, both bed halves, a compatible modded Home POI, and a modded bed without required vanilla properties. The nearest compatible free bed must win and incompatible beds must not throw.
 - Test ordinary owned-companion recovery, dismissal, release, reclaiming, and real death/drop paths as applicable.
+- Test the break routine once a `WorkJobBehavior` exists to trigger it: a finished job with cargo and a valid chest should walk over, deposit, then idle for the remainder of the break duration; with no chest assigned or empty cargo it should skip straight to idling; with Take Breaks disabled it should start the next job immediately. Verify the Work tab's break status/timer only appears while actually on break and counts down live, and that Break Duration and Job Timer changes take effect on the next break/job.
+- Test the Work tab's job-priority list scrollbar at a small window height: it should appear only when the list's content (seven rows plus Enable All/Disable All, break status, Take Breaks, Break Duration, and Job Timer) exceeds the available height, and drag-reordering a job must still work correctly while scrolled.
 
 ### Rendering and skins
 

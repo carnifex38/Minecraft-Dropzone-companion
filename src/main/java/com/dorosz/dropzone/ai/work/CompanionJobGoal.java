@@ -19,6 +19,8 @@ public class CompanionJobGoal extends Goal {
 
     @Nullable
     private WorkJob activeJob;
+    private boolean depositAttemptedThisBreak;
+    private int depositTicksElapsed;
 
     public CompanionJobGoal(CompanionEntity companion) {
         this.companion = companion;
@@ -30,6 +32,10 @@ public class CompanionJobGoal extends Goal {
     public boolean canUse() {
         if (this.companion.getMode() != CompanionMode.HOME) {
             return false;
+        }
+
+        if (this.companion.isOnBreak()) {
+            return !this.depositAttemptedThisBreak && CompanionBreakController.canAttemptDeposit(this.companion);
         }
 
         long time = this.companion.level().getGameTime();
@@ -51,8 +57,11 @@ public class CompanionJobGoal extends Goal {
 
     @Override
     public boolean canContinueToUse() {
-        if (this.companion.getMode() != CompanionMode.HOME || this.activeJob == null) {
+        if (this.companion.getMode() != CompanionMode.HOME) {
             return false;
+        }
+        if (this.activeJob == null) {
+            return !this.depositAttemptedThisBreak && CompanionBreakController.canAttemptDeposit(this.companion);
         }
         WorkJobBehavior behavior = WorkJobBehaviorRegistry.get(this.activeJob);
         return behavior != null && behavior.isActive(this.companion);
@@ -60,6 +69,11 @@ public class CompanionJobGoal extends Goal {
 
     @Override
     public void start() {
+        if (this.activeJob == null) {
+            this.depositTicksElapsed = 0;
+            CompanionBreakController.beginDepositTrip(this.companion);
+            return;
+        }
         this.companion.setWorkJobRunning(true);
         WorkJobBehavior behavior = WorkJobBehaviorRegistry.get(this.activeJob);
         if (behavior != null) {
@@ -69,6 +83,13 @@ public class CompanionJobGoal extends Goal {
 
     @Override
     public void tick() {
+        if (this.activeJob == null) {
+            this.depositTicksElapsed++;
+            if (CompanionBreakController.tickDepositTrip(this.companion, this.depositTicksElapsed)) {
+                this.depositAttemptedThisBreak = true;
+            }
+            return;
+        }
         WorkJobBehavior behavior = WorkJobBehaviorRegistry.get(this.activeJob);
         if (behavior != null) {
             behavior.tick(this.companion);
@@ -77,10 +98,18 @@ public class CompanionJobGoal extends Goal {
 
     @Override
     public void stop() {
+        if (this.activeJob == null) {
+            return;
+        }
         WorkJobBehavior behavior = WorkJobBehaviorRegistry.get(this.activeJob);
         if (behavior != null) {
             boolean stillWantsControl = this.companion.getMode() == CompanionMode.HOME && behavior.isActive(this.companion);
-            behavior.onLoseControl(this.companion, stillWantsControl ? ControlLossReason.INTERRUPTED : ControlLossReason.RELEASED);
+            ControlLossReason reason = stillWantsControl ? ControlLossReason.INTERRUPTED : ControlLossReason.RELEASED;
+            behavior.onLoseControl(this.companion, reason);
+            if (reason == ControlLossReason.RELEASED && this.companion.isBreaksEnabled()) {
+                this.depositAttemptedThisBreak = false;
+                CompanionBreakController.startBreak(this.companion);
+            }
         }
         this.activeJob = null;
         this.companion.setWorkJobRunning(false);

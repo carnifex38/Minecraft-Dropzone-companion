@@ -38,7 +38,7 @@ The repository history contains multiple milestone sequences, so an unqualified 
 | Home Base M6 - Foundation | Complete in code: entity-backed/synced/persisted Work tab settings, `CompanionJobGoal` job-priority dispatch, and Work Radius. No job (Mining, Farming, etc.) has runtime behavior yet |
 | Chat/conversation | Placeholder tab only |
 
-Other known product gaps are a missing survival acquisition/spawn flow, no standalone Guard mode, no behavior that uses the assigned base-storage container, same-dimension-only home return/recovery, no network distribution for custom skin files, hard-coded English UI/messages, and automated coverage that does not exercise rendering or full multiplayer gameplay.
+Other known product gaps are a missing survival acquisition/spawn flow, no standalone Guard mode, same-dimension-only home return/recovery, no network distribution for custom skin files, hard-coded English UI/messages, and automated coverage that does not exercise rendering or full multiplayer gameplay.
 
 ## Runtime context
 
@@ -73,7 +73,7 @@ flowchart LR
 ### Authority and side boundaries
 
 - The server is authoritative for settings, inventory, targets, movement, release/dismissal, home assignment, and death recovery.
-- `Dropzone.java` is common bootstrap code. It registers the entity, attributes, menu, 24 server-bound payload types, and two client-bound debug payload types.
+- `Dropzone.java` is common bootstrap code. It registers the entity, attributes, menu, 27 server-bound payload types, and two client-bound debug payload types.
 - Each mutating payload handler resolves the entity in the sending player's level and requires `companion.isOwnedBy(serverPlayer)`.
 - `DropzoneClientSetup.java` is `Dist.CLIENT`-restricted and handles renderer, menu-screen, and client debug-sink registration events. `DropzoneClient.java` handles client interaction and world-render events.
 - `CompanionScreen` is a plain client screen. `CompanionInventoryScreen` is backed by the server-authoritative `CompanionMenu`.
@@ -111,7 +111,7 @@ Metadata is generated from `src/main/templates/META-INF/neoforge.mods.toml` by `
 | `ai/` | Follow, bounded wander, dismissal, home wandering/sleeping, lantern reflex | `CompanionEntity`, vanilla goals |
 | `ai/combat/` | Target selection, attacks, healing, retreat, threat sensing, kiting, reachability | entity combat helpers, navigation |
 | `ai/pathfinding/` | Custom graph neighbors, jump execution, failure memory | vanilla ground navigation/pathfinder |
-| `homebase/` | Two-step block assignment, home-position resolution, death recovery | NeoForge world events, entity home state |
+| `homebase/` | Two-step block assignment, home-position resolution, death recovery, assigned-storage deposit | NeoForge world events, entity home state |
 | `inventory/` | Menu type, equipment-container adapters, slot rules, shift-click routing | entity equipment and 36-slot storage |
 | `network/` | 18 payload records and codecs | common/client registration sites |
 | `client/gui/` | Tabbed control screen and two-panel inventory screen | synced entity state and server payloads |
@@ -139,8 +139,9 @@ Metadata is generated from `src/main/templates/META-INF/neoforge.mods.toml` by `
 | Combat profile | Melee (default), Ranged, Adaptive, Melee-First | weapon selection and attack goal eligibility |
 | Tether distance | 12 (default), 32, or 64 blocks | vanilla follow teleport threshold override |
 | Wander radius | 8-64, default 24 | vanilla movement restriction while wandering |
-| Home | position, dimension, storage position, radius 8-64/default 16 | dismissal, recovery, home life, home defense; storage has no consumer yet |
+| Home | position, dimension, storage position, radius 8-64/default 16 | dismissal, recovery, home life, home defense; storage's first and only consumer is the between-job break routine below |
 | Work radius | 16-128, default 48 | movement restriction while `CompanionJobGoal` has an active job; independent of Home Radius so a job can range farther than the idle-life safe zone |
+| Breaks | enabled toggle (default on), duration 30s-3min in 30s steps | between-job routine: deposit cargo at the assigned chest if one resolves, then idle for the remaining duration; disabled means a finished job is immediately followed by the next one |
 | Home duties | Defend Home, Crop Farming, Animal Gathering | only Defend Home has runtime behavior |
 | Appearance | name, opaque skin ID, four armor-hide flags | renderer and UI |
 | Lantern | enabled toggle | flagless light-level reflex and off-hand equipment swap |
@@ -149,7 +150,7 @@ Home is intentionally not a selectable button. It represents the real “station
 
 ### State storage
 
-State visible to the client is generally stored as `SynchedEntityData` and also written to NBT. This includes mode, stance, profile, tether, skin ID, lantern preference, armor visibility, home positions/radius, work radius, wander radius, and duty toggles. Custom name and vanilla equipment use inherited Minecraft persistence.
+State visible to the client is generally stored as `SynchedEntityData` and also written to NBT. This includes mode, stance, profile, tether, skin ID, lantern preference, armor visibility, home positions/radius, work radius, wander radius, breaks-enabled and break duration, and duty toggles. Custom name and vanilla equipment use inherited Minecraft persistence.
 
 The 36-slot `SimpleContainer` is written beneath `CompanionInventory`. Indices `0..8` are the AI-visible hotbar; indices `9..35` are general cargo. The menu deliberately draws the cargo grid before the hotbar but maps them back to those semantic ranges.
 
@@ -157,7 +158,7 @@ Server-only or transient state is kept out of synced data when the client does n
 
 - `homeDimension` is server-only but NBT-persisted.
 - `wanderAnchor` is server-only and re-captured when Wander is selected or restored.
-- dismissal requests, well-fed regeneration timers, healing phases, goal-local timers, jump failure memory, and whether `CompanionJobGoal` currently has an active job are session/transient state.
+- dismissal requests, well-fed regeneration timers, healing phases, goal-local timers, jump failure memory, whether `CompanionJobGoal` currently has an active job, and the current break's end tick are session/transient state (the break end tick is synced for the UI countdown but not NBT-persisted).
 - pending block assignments are held in a static per-player map keyed by player UUID, store the companion UUID and starting dimension, expire after two minutes, and are not persisted.
 - path-debug viewers are a transient per-player UUID set; combat debug is a transient server-process-wide flag. Both reset on restart.
 
@@ -181,7 +182,7 @@ The project uses vanilla `GoalSelector`; lower numbers have higher priority. Fla
 | 7 | Wander | Bounded Wander-mode locomotion |
 | 8 | Bed Sleep | Home-mode idle life; preempts idle home wandering |
 | 9 | Home Wander | Lowest-priority Home-mode movement |
-| 10 | `CompanionJobGoal` | Home-mode-only work-job dispatch; delegates to whichever registered `WorkJobBehavior` the scheduler selects, and switches the movement restriction to Work Radius while it holds control. No behavior is registered yet, so this goal never activates in practice |
+| 10 | `CompanionJobGoal` | Home-mode-only work-job dispatch; delegates to whichever registered `WorkJobBehavior` the scheduler selects, switches the movement restriction to Work Radius while it holds control, and drives the between-job break/deposit routine. No behavior is registered yet, so no real job ever activates in practice; the break routine cannot run either until one does |
 
 ### Target goals
 
@@ -232,14 +233,18 @@ Combat tuning constants remain in the owning class; their cross-class meaning an
 
 ### Tabbed control screen
 
-`CompanionScreen` opens locally after an owned empty-hand interaction. It is a left icon nav rail plus one settings card on the right, all built from small `AbstractWidget` subclasses local to the screen (`NavRailButton`, `FieldRow`, `DropdownOptionRow`, `ToggleRow`, `StepSlider`, `RadiusSlider`, `ItemSlotCell`, `ItemCandidateGrid`, `WorkJobRow`, `SectionLabel`, `EntityPreviewPanel`) — no textures, panels are `GuiGraphics.fill` borders/backgrounds, consistent with the rest of the client package. Chat is not in the nav rail; there is no dialogue model or server protocol for it yet. Nav-rail and Work-job icons are real vanilla `Item` icons via `GuiGraphics.renderItem`, not drawn shapes.
+`CompanionScreen` opens locally after an owned empty-hand interaction. It is a left icon nav rail plus one settings card on the right, all built from small `AbstractWidget` subclasses local to the screen (`NavRailButton`, `FieldRow`, `DropdownOptionRow`, `ToggleRow`, `StepSlider`, `RadiusSlider`, `ItemSlotCell`, `ItemCandidateGrid`, `WorkJobRow`, `BreakStatusLabel`, `SectionLabel`, `EntityPreviewPanel`) — no textures, panels are `GuiGraphics.fill` borders/backgrounds, consistent with the rest of the client package. Chat is not in the nav rail; there is no dialogue model or server protocol for it yet. Nav-rail and Work-job icons are real vanilla `Item` icons via `GuiGraphics.renderItem`, not drawn shapes.
+
+The whole nav-rail/work-list/card cluster is capped at `MAX_PANEL_HEIGHT` (360, matching `CARD_MAX_WIDTH`'s existing 360 cap on the horizontal axis) and vertically centered in the window, the same way the cluster is already horizontally centered; `cardTop()`/`cardBottom()` are the single source of truth for its vertical bounds, so every tab's layout follows without individually knowing about the cap. Before this the cluster always spanned from just under the title to just above the window's bottom edge regardless of content, which read as oversized on tall windows.
+
+The Work tab's job-priority list now scrolls independently of the settings card, mirroring the card's own existing scroll mechanism rather than inventing a second one: `workListWidgets`/`workListScrollOffset`/`workListContentHeight`/`workListMaxScroll` parallel `cardWidgets`/`cardScrollOffset`/`cardContentHeight`/`cardMaxScroll` exactly, `addWorkListWidget` parallels `addCardWidget` (both call the vanilla `addWidget` for input routing but render manually so a scroll offset can be applied), and `renderWorkListWidgets` parallels `renderCardWidgets` (scissor the column, draw its own scrollbar). `workListRowsTop()` is the one place the current scroll offset is subtracted, so the drag-reorder math (`isOverWorkList`, `isOverWorkHandle`, `workRowIndexAt`, the drag ghost overlay) all stay correct while scrolled without each needing its own adjustment. This exists as a safety net for lower resolutions or a future longer job list; at the current fixed seven jobs it is not expected to need scrolling on a typically sized window.
 
 Every `FieldRow` (Mode, Stance, Profile, and each Work category's own field) opens a full-option dropdown list in place of the card content rather than cycling on click; picking an option or Cancel returns to the normal card. The Behavior/Home Base/Work cards scroll (mouse wheel, with a scrollbar) independently of the nav rail and Work job list, since their content can exceed the visible height.
 
 - Behavior: mode/stance/profile as dropdown field rows, wander radius, tether distance, lantern toggle, release, and the entry to Inventory.
 - Inventory: sends an open-menu request; the server opens `CompanionMenu` and the client transitions to `CompanionInventoryScreen`, which now has its own "< Back" button to return to `CompanionScreen`.
 - Home Base: home/storage assignment, home radius, work radius, a client-only overlay toggle for each radius (distinct colors, both centered on home, either or both can be shown at once), duty toggles (Defend Home only — Crop Farming and Animal Gathering moved to the Work tab's Farming/Husbandry categories), and Return to Home.
-- Work: real, entity-backed settings as of Milestone 6 Foundation — a draggable job-priority list (Mining, Fishing, Farming, Husbandry, Wood Cutting, Cooking, Crafting; press-drag-release with a live ghost row and drop-line indicator) plus Enable All/Disable All buttons underneath it, and a per-category settings card. Item-based categories (Mining/Farming/Wood Cutting/Cooking/Crafting) use a slot-grid + "+" picker backed by the real item registry filtered through `ItemCategory` (NeoForge `c:ores`/`c:crops`/`c:foods` tags, vanilla `#minecraft:logs`, or the full registry for Crafting), so modded items appear automatically; Fishing has no item filter (catches are random); Husbandry uses task toggles (Collect Milk/Shear Wool/Collect Eggs/Auto-Slaughter Surplus) plus a slaughter-threshold slider instead of an item list. Every control reads from and writes through `CompanionEntity` (`WorkJob`-keyed enabled flags, job order, per-job `WorkJobSettings`, whitelist/blacklist item sets) and sends one of the `SetWorkJob*`/`SetAllWorkJobsEnabled` payloads on change, so state now persists across screen close/reopen and world save/reload. `CompanionScreen`'s only screen-local Work-tab state is `selectedWorkJob` — which category's card is open, not a server-authoritative "running" flag; the two are visually and semantically distinct. No job behavior runs yet — see "AI scheduling" and `IMPLEMENTATION.md` for why the scheduler intentionally stays idle until #16 onward register `WorkJobBehavior`s.
+- Work: real, entity-backed settings as of Milestone 6 Foundation — a draggable, independently scrolling job-priority list (Mining, Fishing, Farming, Husbandry, Wood Cutting, Cooking, Crafting; press-drag-release with a live ghost row and drop-line indicator), Enable All/Disable All buttons, a break status line, a Take Breaks toggle, a Break Duration slider (30s-3min in 30s steps), a Job Timer slider (5/10/15/30min, one shared value for every job rather than per-category), and a per-category settings card. Item-based categories (Mining/Farming/Wood Cutting/Cooking/Crafting) use a slot-grid + "+" picker backed by the real item registry filtered through `ItemCategory` (NeoForge `c:ores`/`c:crops`/`c:foods` tags, vanilla `#minecraft:logs`, or the full registry for Crafting), so modded items appear automatically; Fishing has no item filter (catches are random); Husbandry uses task toggles (Collect Milk/Shear Wool/Collect Eggs/Auto-Slaughter Surplus) plus a slaughter-threshold slider instead of an item list; Mining currently has no sliders of its own (Start Depth was removed as dead UI ahead of the real Mining redesign - see the Work seam note below). Every control reads from and writes through `CompanionEntity` (`WorkJob`-keyed enabled flags, job order, per-job `WorkJobSettings`, whitelist/blacklist item sets, breaks-enabled flag, break duration, Job Timer) and sends one of the `SetWorkJob*`/`SetAllWorkJobsEnabled`/`SetBreaksEnabled`/`SetBreakDuration`/`SetJobTimer` payloads on change, so state now persists across screen close/reopen and world save/reload. `CompanionScreen`'s only screen-local Work-tab state is `selectedWorkJob` and the job list's own scroll offset — neither is a server-authoritative "running" flag. The break status line reads the entity's synced break-end tick directly every frame rather than being rebuilt on a timer, so its countdown stays live while the screen sits open. No job behavior runs yet — see "AI scheduling" and `IMPLEMENTATION.md` for why the scheduler intentionally stays idle until #16 onward register `WorkJobBehavior`s.
 - Customize: local skin scan/search/preview plus rename, unchanged in behavior, laid out inside a fixed-width card frame (preview, name field, and outer panel all share one column width so the preview centers correctly instead of overflowing it).
 
 The screen updates its client replica optimistically before sending settings payloads, so rebuilt controls reflect the click immediately. The server remains authoritative and independently validates the request.
@@ -257,7 +262,7 @@ The screen updates its client replica optimistically before sending settings pay
 
 ### Payloads
 
-The `network` package has 26 records: 24 server-bound control/action payloads plus client-bound path-debug snapshot and clear payloads. Payloads use registrar protocol version `"1"`. Records only encode values; authority checks and effects live in `Dropzone`, navigation, or the client bootstrap.
+The `network` package has 29 records: 27 server-bound control/action payloads plus client-bound path-debug snapshot and clear payloads. Payloads use registrar protocol version `"1"`. Records only encode values; authority checks and effects live in `Dropzone`, navigation, or the client bootstrap.
 
 The current pattern for a new owner-only setting is:
 
@@ -313,7 +318,7 @@ Useful manual checks include:
 - `CompanionEntity` is a large aggregate with many reasons to change. Extract only when a coherent behavior has a second consumer or a stable interface; partial duplication is worse than its current concentration.
 - Automated coverage protects representative save compatibility, owner gating, pending assignments, safe-home resolution, menu indices, jump-failure expiry, and debug scope/payload bounds. Goal scheduling, rendering, full network transport, and multiplayer gameplay remain manual risks.
 - Much UI text is hard-coded rather than translated through language keys.
-- The assigned base-storage position is synced/persisted and shown in the UI, but no goal reads it yet.
+- The assigned base-storage position has exactly one consumer today: the between-job break routine. No job itself deposits mid-task; a full cargo hold still just sits full until the current job ends and a break starts.
 - Dismissal and death recovery deliberately skip cross-dimension teleportation.
 - Skin selections are IDs without asset distribution.
 - Hand-maintained source and configuration intentionally contain no explanatory comments. Architectural rationale belongs in `IMPLEMENTATION.md` and validation requirements belong in `DEVELOPMENT.md`; generated Gradle wrappers and documentation are exempt.

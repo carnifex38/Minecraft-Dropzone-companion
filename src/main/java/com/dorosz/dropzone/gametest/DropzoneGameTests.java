@@ -17,6 +17,7 @@ import com.dorosz.dropzone.entity.CompanionMode;
 import com.dorosz.dropzone.entity.ModEntityTypes;
 import com.dorosz.dropzone.entity.WorkJob;
 import com.dorosz.dropzone.entity.WorkJobSettings;
+import com.dorosz.dropzone.homebase.AssignedStorage;
 import com.dorosz.dropzone.homebase.HomePositioning;
 import com.dorosz.dropzone.homebase.PendingAssignmentState;
 import com.dorosz.dropzone.inventory.CompanionMenu;
@@ -29,9 +30,12 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Container;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
@@ -176,6 +180,7 @@ public final class DropzoneGameTests {
                     reasons.get(0), ControlLossReason.INTERRUPTED,
                     "a still-active job stopped externally was not reported as interrupted"
             );
+            helper.assertFalse(companion.isOnBreak(), "an interrupted job incorrectly started a break");
 
             helper.runAfterDelay(45, () -> {
                 helper.assertTrue(goal.canUse(), "goal did not want to restart with an active enabled job");
@@ -187,10 +192,102 @@ public final class DropzoneGameTests {
                         reasons.get(1), ControlLossReason.RELEASED,
                         "a job that finished on its own was not reported as released"
                 );
+                helper.assertTrue(companion.isOnBreak(), "a released job with breaks enabled did not start a break");
                 WorkJobBehaviorRegistry.register(WorkJob.MINING, null);
                 helper.succeed();
             });
         });
+    }
+
+    @GameTest(template = "empty")
+    public static void breakSettingsClampAndRoundTrip(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        companion.setBreaksEnabled(false);
+        companion.setBreakDurationTicks(2500);
+        helper.assertValueEqual(companion.getBreakDurationTicks(), 2400, "break duration did not snap to the nearest step");
+
+        companion.setBreakDurationTicks(50);
+        helper.assertValueEqual(companion.getBreakDurationTicks(), CompanionEntity.MIN_BREAK_DURATION_TICKS, "break duration did not clamp to the minimum");
+
+        companion.setBreakDurationTicks(999999);
+        helper.assertValueEqual(companion.getBreakDurationTicks(), CompanionEntity.MAX_BREAK_DURATION_TICKS, "break duration did not clamp to the maximum");
+
+        companion.setBreakDurationTicks(1800);
+        CompanionEntity loaded = loadCopy(helper, companion);
+        helper.assertFalse(loaded.isBreaksEnabled(), "breaksEnabled did not round-trip");
+        helper.assertValueEqual(loaded.getBreakDurationTicks(), 1800, "break duration did not round-trip");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void jobTimerSnapsToNearestStepAndRoundTrips(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+
+        companion.setJobTimerTicks(7000);
+        helper.assertValueEqual(companion.getJobTimerTicks(), 6000, "job timer did not snap to the nearest step below");
+
+        companion.setJobTimerTicks(16000);
+        helper.assertValueEqual(companion.getJobTimerTicks(), 18000, "job timer did not snap to the nearest step above");
+
+        companion.setJobTimerTicks(0);
+        helper.assertValueEqual(companion.getJobTimerTicks(), 6000, "job timer did not clamp to the smallest step for an out-of-range value");
+
+        companion.setJobTimerTicks(999999);
+        helper.assertValueEqual(companion.getJobTimerTicks(), 36000, "job timer did not clamp to the largest step for an out-of-range value");
+
+        companion.setJobTimerTicks(12000);
+        CompanionEntity loaded = loadCopy(helper, companion);
+        helper.assertValueEqual(loaded.getJobTimerTicks(), 12000, "job timer did not round-trip");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void assignedStorageDepositsCargoNotHotbar(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos chestPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        helper.getLevel().setBlockAndUpdate(chestPos, Blocks.CHEST.defaultBlockState());
+        companion.setHomePos(helper.absolutePos(new BlockPos(0, 2, 0)), helper.getLevel().dimension());
+        companion.setHomeChestPos(chestPos);
+
+        companion.getInventory().setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
+        companion.getInventory().setItem(CompanionEntity.HOTBAR_SIZE, new ItemStack(Items.IRON_ORE, 40));
+
+        Container chest = AssignedStorage.resolveChest(companion).orElseThrow();
+        boolean depositedAny = AssignedStorage.depositCargo(companion, chest);
+
+        helper.assertTrue(depositedAny, "expected cargo to be deposited");
+        helper.assertTrue(companion.getInventory().getItem(0).is(Items.DIAMOND_PICKAXE), "hotbar item should not be touched");
+        helper.assertTrue(companion.getInventory().getItem(CompanionEntity.HOTBAR_SIZE).isEmpty(), "cargo slot should be emptied into the chest");
+
+        int totalIronOre = 0;
+        for (int slot = 0; slot < chest.getContainerSize(); slot++) {
+            if (chest.getItem(slot).is(Items.IRON_ORE)) {
+                totalIronOre += chest.getItem(slot).getCount();
+            }
+        }
+        helper.assertValueEqual(totalIronOre, 40, "iron ore was not fully deposited into the chest");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void assignedStorageLeavesRemainderWhenDestinationIsFull(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos chestPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        helper.getLevel().setBlockAndUpdate(chestPos, Blocks.CHEST.defaultBlockState());
+        companion.setHomePos(helper.absolutePos(new BlockPos(0, 2, 0)), helper.getLevel().dimension());
+        companion.setHomeChestPos(chestPos);
+
+        Container chest = AssignedStorage.resolveChest(companion).orElseThrow();
+        for (int slot = 0; slot < chest.getContainerSize(); slot++) {
+            chest.setItem(slot, new ItemStack(Items.COBBLESTONE, 64));
+        }
+        companion.getInventory().setItem(CompanionEntity.HOTBAR_SIZE, new ItemStack(Items.COBBLESTONE, 32));
+
+        boolean depositedAny = AssignedStorage.depositCargo(companion, chest);
+
+        helper.assertFalse(depositedAny, "nothing should have been deposited into a full chest");
+        helper.assertValueEqual(companion.getInventory().getItem(CompanionEntity.HOTBAR_SIZE).getCount(), 32, "cargo should be unchanged when storage is full");
+        helper.succeed();
     }
 
     @GameTest(template = "empty")
