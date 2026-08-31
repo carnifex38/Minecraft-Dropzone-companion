@@ -2,6 +2,8 @@ package com.dorosz.dropzone.ai.mining;
 
 import javax.annotation.Nullable;
 
+import com.dorosz.dropzone.entity.WorkSiteJobType;
+
 import net.minecraft.core.BlockPos;
 
 public final class CompanionMiningState {
@@ -13,18 +15,27 @@ public final class CompanionMiningState {
 
     @Nullable
     private BlockPos activeSitePos;
+    @Nullable
+    private WorkSiteJobType activeSiteTask;
 
     @Nullable
     public BlockPos activeSitePos() {
         return this.activeSitePos;
     }
 
-    public void setActiveSite(BlockPos pos) {
+    @Nullable
+    public WorkSiteJobType activeSiteTask() {
+        return this.activeSiteTask;
+    }
+
+    public void setActiveSite(BlockPos pos, WorkSiteJobType task) {
         this.activeSitePos = pos;
+        this.activeSiteTask = task;
     }
 
     public void clearActiveSite() {
         this.activeSitePos = null;
+        this.activeSiteTask = null;
         this.failedTargets.clear();
     }
 

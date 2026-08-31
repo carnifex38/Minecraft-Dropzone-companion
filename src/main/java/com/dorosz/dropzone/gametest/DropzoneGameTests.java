@@ -717,6 +717,13 @@ public final class DropzoneGameTests {
         WorkSiteMarkerBlockEntity reloaded = new WorkSiteMarkerBlockEntity(pos, placed);
         reloaded.loadCustomOnly(saved, helper.getLevel().registryAccess());
         helper.assertValueEqual(reloaded.miningTask(), WorkSiteJobType.TUNNEL, "mining task did not round-trip through save/load");
+
+        // The live site (not reloaded) is left at Job=Mining, Mining Task=Branch, with real terrain
+        // around it - now that Branch excavation dispatch exists, that makes it a genuinely claimable,
+        // minable site for the rest of this GameTest run. Switch it away from Mining so it doesn't
+        // become a leftover contamination source for other tests' broad-Work-Radius companions, the
+        // same class of issue already tracked for leftover default-Tunnel markers.
+        site.setCategory(WorkJob.WOOD_CUTTING);
         helper.succeed();
     }
 
@@ -839,6 +846,10 @@ public final class DropzoneGameTests {
         var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
         helper.getLevel().setBlockAndUpdate(markerPos, placed);
         WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+        // This test only exercises BranchGeometry's static methods directly, never real companion
+        // dispatch - switch category away from Mining so this marker (left claimable-by-default at
+        // Job=Mining, Mining Task=Tunnel) can't be found and mined into by another test's companion.
+        site.setCategory(WorkJob.WOOD_CUTTING);
 
         site.setOffsetForward(2);
         site.setOffsetSide(1);
@@ -913,6 +924,7 @@ public final class DropzoneGameTests {
         var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
         helper.getLevel().setBlockAndUpdate(markerPos, placed);
         WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+        site.setCategory(WorkJob.WOOD_CUTTING);
 
         site.setOffsetForward(2);
         site.setOffsetSide(1);
@@ -945,6 +957,7 @@ public final class DropzoneGameTests {
         var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
         helper.getLevel().setBlockAndUpdate(markerPos, placed);
         WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+        site.setCategory(WorkJob.WOOD_CUTTING);
 
         site.setOffsetForward(2);
         site.setOffsetSide(1);
@@ -973,6 +986,283 @@ public final class DropzoneGameTests {
         helper.assertValueEqual(shaft.min().getZ(), branch1.min().getZ(), "the shaft's far corner should land exactly on the last branch's own far corner, with no gap and no overhang");
 
         helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void branchGeometryContainsRecognizesShaftBranchAndConnectorButNotStaircase(GameTestHelper helper) {
+        BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
+        helper.getLevel().setBlockAndUpdate(markerPos, placed);
+        WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+        // This test only exercises BranchGeometry's static methods directly, never real companion
+        // dispatch - switch category away from Mining so this marker (left claimable-by-default at
+        // Job=Mining, Mining Task=Tunnel) can't be found and mined into by another test's companion
+        // for the rest of this GameTest run.
+        site.setCategory(WorkJob.WOOD_CUTTING);
+        site.setOffsetForward(2);
+        site.setOffsetSide(1);
+        site.setOffsetVertical(1);
+        site.setWidth(2);
+        site.setHeight(3);
+        site.setLength(4);
+        site.setFloorCount(2);
+
+        BlockPos inShaft = helper.absolutePos(new BlockPos(2, 4, -3));
+        BlockPos inBranch = helper.absolutePos(new BlockPos(5, 4, -4));
+        BlockPos inConnector = helper.absolutePos(new BlockPos(2, 1, -3));
+        BlockPos inStaircase = helper.absolutePos(new BlockPos(5, 4, -2));
+
+        helper.assertTrue(BranchGeometry.contains(site, inShaft), "a point inside the shaft chamber should be contained");
+        helper.assertTrue(BranchGeometry.contains(site, inBranch), "a point inside a branch should be contained");
+        helper.assertTrue(BranchGeometry.contains(site, inConnector), "a point inside the floor connector should be contained");
+        helper.assertFalse(BranchGeometry.contains(site, inStaircase), "the staircase's own footprint should not be part of the dig scope this pass");
+
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void branchGeometryScanClearsShaftBeforeBranchesWithinAFloor(GameTestHelper helper) {
+        BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
+        helper.getLevel().setBlockAndUpdate(markerPos, placed);
+        WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+        // Left claimable-by-default at Job=Mining, Mining Task=Tunnel otherwise - switch it away so
+        // this marker can't be found and mined into by another test's companion for the rest of the
+        // run, the exact cause of a real, reproducible failure caught in tunnelGeometryFindsNext-
+        // UnclearedPositionAndSkipsUnbreakableBlocks the first time these tests were added.
+        site.setCategory(WorkJob.WOOD_CUTTING);
+        site.setLength(4);
+
+        // Clear the whole shaft chamber and both branches first - leaving the rest to whatever real
+        // terrain happens to be there risks a stray ambient block competing with the two positions
+        // this test actually cares about, the same lesson Tunnel's own scan tests already apply.
+        fillWithAir(helper, BranchGeometry.shaftBounds(site, 0));
+        fillWithAir(helper, BranchGeometry.branchBounds(site, 0, 0, true));
+        fillWithAir(helper, BranchGeometry.branchBounds(site, 0, 0, false));
+
+        BlockPos shaftStone = BranchGeometry.floorOrigin(site, 0);
+        BlockPos branchStone = BranchGeometry.branchBounds(site, 0, 0, true).min();
+        helper.getLevel().setBlockAndUpdate(shaftStone, Blocks.STONE.defaultBlockState());
+        helper.getLevel().setBlockAndUpdate(branchStone, Blocks.STONE.defaultBlockState());
+
+        Predicate<BlockPos> neverFailed = pos -> false;
+        TunnelGeometry.ScanResult scan = BranchGeometry.findNextUnclearedPosition(site, helper.getLevel(), markerPos, neverFailed, neverFailed);
+        helper.assertValueEqual(scan.outcome(), TunnelGeometry.ScanOutcome.FOUND, "expected an uncleared shaft position to be found");
+        helper.assertValueEqual(scan.pos(), shaftStone, "the shaft chamber should be cleared before any branch, even when a branch also has an uncleared block");
+
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void branchGeometryScanDigsTheConnectorBeforeMovingToTheNextFloor(GameTestHelper helper) {
+        BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
+        helper.getLevel().setBlockAndUpdate(markerPos, placed);
+        WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+        site.setCategory(WorkJob.WOOD_CUTTING);
+        site.setLength(4);
+        site.setFloorCount(2);
+
+        fillWithAir(helper, BranchGeometry.shaftBounds(site, 0));
+        fillWithAir(helper, BranchGeometry.branchBounds(site, 0, 0, true));
+        fillWithAir(helper, BranchGeometry.branchBounds(site, 0, 0, false));
+
+        // Clear the whole connector volume before placing a single probe block in it - leaving the
+        // rest to ambient terrain risks a different, unintended connector cell being found instead
+        // (the real cause of this test's first failed run: the connector's far row, never explicitly
+        // touched, happened to be real stone).
+        Direction forward = TunnelGeometry.forward(site);
+        Direction side = TunnelGeometry.side(site);
+        BlockPos floor0Origin = BranchGeometry.floorOrigin(site, 0);
+        int forwardExtent = BranchGeometry.requiredShaftDepth(site) - 1;
+        BlockPos connectorCorner1 = floor0Origin.relative(side, -BranchGeometry.SHAFT_HALF_SPAN).below(1);
+        BlockPos connectorCorner2 = floor0Origin.relative(forward, forwardExtent).relative(side, BranchGeometry.SHAFT_HALF_SPAN).below(BranchGeometry.FLOOR_GAP);
+        fillWithAir(helper, connectorCorner1, connectorCorner2);
+
+        BlockPos connectorStone = floor0Origin.below(1);
+        helper.getLevel().setBlockAndUpdate(connectorStone, Blocks.STONE.defaultBlockState());
+
+        Predicate<BlockPos> neverFailed = pos -> false;
+        TunnelGeometry.ScanResult scan = BranchGeometry.findNextUnclearedPosition(site, helper.getLevel(), markerPos, neverFailed, neverFailed);
+        helper.assertValueEqual(scan.outcome(), TunnelGeometry.ScanOutcome.FOUND, "the connector should be found once floor 0's own shaft and branches are fully clear");
+        helper.assertValueEqual(scan.pos(), connectorStone, "the scan should target the connector cell, not skip ahead to floor 1");
+
+        helper.getLevel().setBlockAndUpdate(connectorStone, Blocks.AIR.defaultBlockState());
+        // Clear floor 1's own shaft chamber before placing a single probe in it, same reasoning as
+        // the connector above - its other row (the ceiling, one block above the floor row this test
+        // actually probes) is otherwise left to ambient terrain, which can end up closer to
+        // companionPos than the intended probe and win the "nearest in slice" comparison instead.
+        fillWithAir(helper, BranchGeometry.shaftBounds(site, 1));
+        BlockPos floor1Stone = BranchGeometry.floorOrigin(site, 1);
+        helper.getLevel().setBlockAndUpdate(floor1Stone, Blocks.STONE.defaultBlockState());
+        TunnelGeometry.ScanResult nextScan = BranchGeometry.findNextUnclearedPosition(site, helper.getLevel(), markerPos, neverFailed, neverFailed);
+        helper.assertValueEqual(nextScan.outcome(), TunnelGeometry.ScanOutcome.FOUND, "once the connector clears, the scan should move on to floor 1");
+        helper.assertValueEqual(nextScan.pos(), floor1Stone, "the scan should now target floor 1's own shaft chamber");
+
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void branchGeometryScanReportsCompleteOnceEveryFloorAndConnectorIsCleared(GameTestHelper helper) {
+        BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
+        helper.getLevel().setBlockAndUpdate(markerPos, placed);
+        WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+        site.setCategory(WorkJob.WOOD_CUTTING);
+        site.setLength(4);
+        site.setFloorCount(2);
+
+        fillWithAir(helper, BranchGeometry.shaftBounds(site, 0));
+        fillWithAir(helper, BranchGeometry.branchBounds(site, 0, 0, true));
+        fillWithAir(helper, BranchGeometry.branchBounds(site, 0, 0, false));
+        fillWithAir(helper, BranchGeometry.shaftBounds(site, 1));
+        fillWithAir(helper, BranchGeometry.branchBounds(site, 1, 0, true));
+        fillWithAir(helper, BranchGeometry.branchBounds(site, 1, 0, false));
+
+        Direction forward = TunnelGeometry.forward(site);
+        Direction side = TunnelGeometry.side(site);
+        BlockPos floor0Origin = BranchGeometry.floorOrigin(site, 0);
+        int forwardExtent = BranchGeometry.requiredShaftDepth(site) - 1;
+        BlockPos connectorCorner1 = floor0Origin.relative(side, -BranchGeometry.SHAFT_HALF_SPAN).below(1);
+        BlockPos connectorCorner2 = floor0Origin.relative(forward, forwardExtent).relative(side, BranchGeometry.SHAFT_HALF_SPAN).below(BranchGeometry.FLOOR_GAP);
+        fillWithAir(helper, connectorCorner1, connectorCorner2);
+
+        Predicate<BlockPos> neverFailed = pos -> false;
+        TunnelGeometry.ScanResult scan = BranchGeometry.findNextUnclearedPosition(site, helper.getLevel(), markerPos, neverFailed, neverFailed);
+        helper.assertValueEqual(
+                scan.outcome(), TunnelGeometry.ScanOutcome.COMPLETE,
+                "a Branch site with every floor's shaft, branches, and connector cleared should report itself complete"
+        );
+
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void branchGeometryScanSkipsPermanentlyAndRecentlyFailedPositionsLikeTunnelDoes(GameTestHelper helper) {
+        BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
+        helper.getLevel().setBlockAndUpdate(markerPos, placed);
+        WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+        site.setCategory(WorkJob.WOOD_CUTTING);
+        site.setLength(4);
+
+        // Clear the whole shaft chamber and both branches first, same reasoning as the shaft-before-
+        // branches test above - the final assertion expects COMPLETE, which a single stray ambient
+        // block anywhere in either volume would silently defeat.
+        fillWithAir(helper, BranchGeometry.shaftBounds(site, 0));
+        fillWithAir(helper, BranchGeometry.branchBounds(site, 0, 0, true));
+        fillWithAir(helper, BranchGeometry.branchBounds(site, 0, 0, false));
+
+        Direction forward = TunnelGeometry.forward(site);
+        BlockPos floorOrigin = BranchGeometry.floorOrigin(site, 0);
+        BlockPos stuck = floorOrigin;
+        BlockPos next = floorOrigin.relative(forward, 1);
+        helper.getLevel().setBlockAndUpdate(stuck, Blocks.STONE.defaultBlockState());
+        helper.getLevel().setBlockAndUpdate(next, Blocks.STONE.defaultBlockState());
+
+        Predicate<BlockPos> neverFailed = pos -> false;
+        Predicate<BlockPos> onlyStuckHasFailed = pos -> pos.equals(stuck);
+        TunnelGeometry.ScanResult scan = BranchGeometry.findNextUnclearedPosition(site, helper.getLevel(), markerPos, neverFailed, onlyStuckHasFailed);
+        helper.assertValueEqual(scan.outcome(), TunnelGeometry.ScanOutcome.FOUND, "a recently-failed position should not stop the scan from finding the next one");
+        helper.assertValueEqual(scan.pos(), next, "the scan should skip the recently-failed shaft position and return the next uncleared one");
+
+        FailedTargetTracker tracker = new FailedTargetTracker();
+        for (int attempt = 0; attempt < 3; attempt++) {
+            tracker.recordFailure(stuck);
+        }
+        helper.getLevel().setBlockAndUpdate(next, Blocks.AIR.defaultBlockState());
+        TunnelGeometry.ScanResult permanentScan = BranchGeometry.findNextUnclearedPosition(site, helper.getLevel(), markerPos, tracker::isPermanentlyFailed, tracker::isRecentlyFailed);
+        helper.assertValueEqual(
+                permanentScan.outcome(), TunnelGeometry.ScanOutcome.COMPLETE,
+                "a permanently-failed shaft position should be skipped exactly like bedrock, letting a Branch site with nothing else left report itself complete"
+        );
+
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void branchGeometryApproachWaypointProjectsOntoTheRightFloorForEachRegion(GameTestHelper helper) {
+        BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
+        helper.getLevel().setBlockAndUpdate(markerPos, placed);
+        WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+        site.setCategory(WorkJob.WOOD_CUTTING);
+        site.setLength(4);
+        site.setFloorCount(2);
+
+        BlockPos floorOrigin = BranchGeometry.floorOrigin(site, 0);
+        Direction forward = TunnelGeometry.forward(site);
+        Direction side = TunnelGeometry.side(site);
+
+        BlockPos shaftTarget = floorOrigin.relative(forward, 2).relative(side, 1).above(1);
+        BlockPos expectedShaftWaypoint = floorOrigin.relative(forward, 1).relative(side, 1);
+        helper.assertValueEqual(
+                BranchGeometry.approachWaypoint(site, shaftTarget), expectedShaftWaypoint,
+                "a shaft target's waypoint should project onto the shaft's own floor and step back one toward the entrance"
+        );
+
+        BlockPos branchTarget = floorOrigin.relative(side, 4).relative(forward, 3).above(1);
+        BlockPos expectedBranchWaypoint = floorOrigin.relative(side, 3).relative(forward, 3);
+        helper.assertValueEqual(
+                BranchGeometry.approachWaypoint(site, branchTarget), expectedBranchWaypoint,
+                "a branch target's waypoint should project onto the branch's own floor and step back one toward the shaft"
+        );
+
+        BlockPos connectorTarget = floorOrigin.below(2);
+        BlockPos expectedConnectorWaypoint = connectorTarget.above(1);
+        helper.assertValueEqual(
+                BranchGeometry.approachWaypoint(site, connectorTarget), expectedConnectorWaypoint,
+                "a connector target's waypoint should be one step back up, toward the already-cleared floor above"
+        );
+
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void branchGeometryApproachWaypointForABranchsFirstRowLandsInsideTheClearedShaft(GameTestHelper helper) {
+        BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
+        helper.getLevel().setBlockAndUpdate(markerPos, placed);
+        WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+        site.setCategory(WorkJob.WOOD_CUTTING);
+
+        BlockPos floorOrigin = BranchGeometry.floorOrigin(site, 0);
+        Direction forward = TunnelGeometry.forward(site);
+        Direction side = TunnelGeometry.side(site);
+
+        // A branch's very first row (the one touching the shaft) has nowhere further to step back
+        // within the branch itself - a live-testing bug found this landing the waypoint exactly on
+        // the (still solid) target, since an earlier version clamped the step-back at the branch's
+        // own edge instead of letting it continue one more step into the shaft chamber, which scan
+        // order guarantees is already fully cleared by the time any branch target is ever offered.
+        BlockPos firstRowTarget = floorOrigin.relative(side, BranchGeometry.SHAFT_HALF_SPAN + 1).relative(forward, 3);
+        BlockPos expectedWaypoint = floorOrigin.relative(side, BranchGeometry.SHAFT_HALF_SPAN).relative(forward, 3);
+        helper.assertValueEqual(
+                BranchGeometry.approachWaypoint(site, firstRowTarget), expectedWaypoint,
+                "a branch's first-row waypoint should land one step inside the already-cleared shaft chamber, not on the target itself"
+        );
+
+        helper.succeed();
+    }
+
+    private static void fillWithAir(GameTestHelper helper, TunnelGeometry.Bounds bounds) {
+        fillWithAir(helper, bounds.min(), bounds.max());
+    }
+
+    private static void fillWithAir(GameTestHelper helper, BlockPos corner1, BlockPos corner2) {
+        int minX = Math.min(corner1.getX(), corner2.getX());
+        int minY = Math.min(corner1.getY(), corner2.getY());
+        int minZ = Math.min(corner1.getZ(), corner2.getZ());
+        int maxX = Math.max(corner1.getX(), corner2.getX());
+        int maxY = Math.max(corner1.getY(), corner2.getY());
+        int maxZ = Math.max(corner1.getZ(), corner2.getZ());
+        for (int x = minX; x <= maxX; x++) {
+            for (int y = minY; y <= maxY; y++) {
+                for (int z = minZ; z <= maxZ; z++) {
+                    helper.getLevel().setBlockAndUpdate(new BlockPos(x, y, z), Blocks.AIR.defaultBlockState());
+                }
+            }
+        }
     }
 
     @GameTest(template = "empty")
@@ -1198,6 +1488,10 @@ public final class DropzoneGameTests {
         BlockPos pos = helper.absolutePos(new BlockPos(1, 2, 1));
         helper.getLevel().setBlockAndUpdate(pos, ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState());
         WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(pos);
+        // tryClaim/release don't check category or mining task at all - switch away from Mining
+        // immediately so this marker (left at Job=Mining/Mining Task=Tunnel by default) can't be
+        // found and mined into by another test's companion for the rest of the run.
+        site.setCategory(WorkJob.WOOD_CUTTING);
 
         helper.assertTrue(site.tryClaim(companionA, 0L), "first claim should succeed");
         helper.assertFalse(site.tryClaim(companionB, 10L), "a second companion should not be able to claim an actively-held site");
@@ -1219,6 +1513,11 @@ public final class DropzoneGameTests {
         BlockPos pos = helper.absolutePos(new BlockPos(1, 2, 1));
         helper.getLevel().setBlockAndUpdate(pos, ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState());
         WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(pos);
+        // tryClaim/isClaimStale don't check category or mining task at all - switch away from Mining
+        // immediately so this marker (left at Job=Mining/Mining Task=Tunnel by default, with a claim
+        // this test deliberately makes stale) can't be found and mined into by another test's
+        // companion once the timeout passes.
+        site.setCategory(WorkJob.WOOD_CUTTING);
 
         helper.assertTrue(site.tryClaim(companionA, 0L), "first claim should succeed");
         helper.assertFalse(
@@ -1240,7 +1539,16 @@ public final class DropzoneGameTests {
 
         BlockPos branchPos = helper.absolutePos(new BlockPos(2, 2, 3));
         helper.getLevel().setBlockAndUpdate(branchPos, ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState());
-        ((WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(branchPos)).cycleMiningTask();
+        WorkSiteMarkerBlockEntity branchSite = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(branchPos);
+        branchSite.cycleMiningTask();
+        // Switch category away from Mining immediately, not after the assertions below - onLoad()
+        // (and therefore WorkSiteRegistry registration) only happens on the next tick, so leaving this
+        // at Job=Mining/Mining Task=Branch for even one tick already makes it visible to any other
+        // test's companion ticking that same tick, a real, reproducible cause of cross-test
+        // contamination caught live. The exclusion assertion below still passes either way - it only
+        // checks that a Tunnel search skips this site, true whether that's because of the mismatched
+        // Mining Task or (as here) the mismatched category.
+        branchSite.setCategory(WorkJob.WOOD_CUTTING);
 
         BlockPos tunnelPos = helper.absolutePos(new BlockPos(3, 2, -2));
         helper.getLevel().setBlockAndUpdate(tunnelPos, ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState());
@@ -1277,6 +1585,10 @@ public final class DropzoneGameTests {
                     foundOutOfRange.isEmpty() || !foundOutOfRange.get().getBlockPos().equals(tunnelPos),
                     "a site beyond the search radius should not be found"
             );
+            // Unlike branchPos, tunnelSite genuinely needs to stay a real Job=Mining/Mining Task=Tunnel
+            // site for this test's own assertions above - switch it away now that they're done, so it
+            // doesn't linger as a leftover contamination source for the rest of the run.
+            tunnelSite.setCategory(WorkJob.WOOD_CUTTING);
             helper.succeed();
         });
     }

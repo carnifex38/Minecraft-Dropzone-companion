@@ -185,7 +185,7 @@ Use `runClient` for behavior work and report exactly what was exercised.
 - Let a companion fail the same Tunnel position 3 times (an awkward corner works), then either fix the approach (build a step, widen the offset) or let the site release and get reclaimed. Confirm that position becomes minable again rather than staying permanently skipped - it should not still be silently skipped once the site is complete except for that one spot.
 - Reconfigure a claimed Tunnel's Job away from Mining (or Mining Task away from Tunnel) while a companion is actively digging it. Confirm the companion stops working it *and* the site's Claimed By reverts to "Unclaimed" immediately, rather than staying claimed for the rest of the 5-minute timeout.
 
-### Branch geometry and preview (#33 - fields/geometry/preview only, no excavation yet)
+### Branch geometry, preview, and shaft/branch excavation (#33 - staircase construction still deferred)
 
 - With Mining Task set to Branch, confirm the screen shows all eight numeric fields ("Branch Width/Height/Length", "Tunnel Forward/Side/Vertical Offset", Floor Count, and Branches Per Floor) and a Show Preview toggle; switching Mining Task away from Branch (or Job away from Mining) hides all of it, and switching back shows the same values you left it at. There is no separate depth setting - the shaft's own length is computed automatically.
 - Raise Branches Per Floor above 1 and confirm each additional mirrored branch pair appears further down the shaft than the last, always exactly 2 blocks past the previous pair's own far edge - never overlapping, and never closer or farther apart regardless of Branch Width. Confirm the cyan shaft's far end automatically extends to reach exactly the last branch pair, with no gap and no overhang past it, every time you raise or lower Branches Per Floor. Confirm Branch Width does the same - widening it should push the shaft's far end out to match, without needing to touch any other setting.
@@ -195,7 +195,11 @@ Use `runClient` for behavior work and report exactly what was exercised.
 - Leave Tunnel Forward Offset at its minimum and confirm the staircase never overlaps the marker block - it should sit beside the shaft's entrance, not stacked between the entrance and the marker.
 - Change Branch Width/Height/Length while Branch is selected and confirm both branch tunnels on every floor resize together, matching Tunnel's own per-field behavior; the shaft's footprint should stay a fixed 3x3 regardless.
 - Confirm every box in the Branch preview (shaft, each branch, the staircase column) shows the same all-six-faces semi-transparent grid Tunnel's preview does, in its own color, correctly from outside, from inside any branch, and from inside the shaft looking up or down.
-- Claim a Branch Work Site with a companion and confirm nothing happens yet beyond the claim itself - no digging, no staircase construction. This is expected for this pass; excavation dispatch is a follow-up.
+- With a companion at Home, Mining enabled, and a claimable Branch Work Site within its Work Radius, verify the companion travels to and digs the shaft chamber and both branch tunnels on the first floor, matching the previewed boxes, before starting the next floor.
+- With Floor Count above 1, confirm the companion digs straight down through the floor gap once a floor's shaft and branches are fully cleared, then continues digging the next floor's shaft and branches - all without a staircase existing yet. Confirm the staircase's own previewed footprint is never touched throughout.
+- Once every floor's shaft and branches are fully cleared, confirm the site's Claimed By reverts to "Unclaimed" automatically, the same release-on-completion behavior Tunnel already has.
+- Reconfigure a claimed Branch site's Job away from Mining (or Mining Task away from Branch) while a companion is actively digging it. Confirm the companion stops working it *and* the site's Claimed By reverts to "Unclaimed" immediately, mirroring Tunnel's own mid-dig reconfiguration behavior.
+- Check `run/logs/latest.log` for `[dropzone-branch]`-prefixed claim/scan/approach lines while a Branch site is being worked, confirming they read the same way Tunnel's own `[dropzone-tunnel]` lines do.
 
 
 ### Rendering and skins
