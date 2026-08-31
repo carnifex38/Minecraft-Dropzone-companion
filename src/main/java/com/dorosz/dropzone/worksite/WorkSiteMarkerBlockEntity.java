@@ -42,6 +42,10 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
     public static final int MAX_OFFSET_SIDE = 16;
     public static final int MIN_OFFSET_VERTICAL = -16;
     public static final int MAX_OFFSET_VERTICAL = 16;
+    public static final int MIN_FLOOR_COUNT = 1;
+    public static final int MAX_FLOOR_COUNT = 8;
+    public static final int MIN_BRANCHES_PER_FLOOR = 1;
+    public static final int MAX_BRANCHES_PER_FLOOR = 4;
 
     private WorkJob category = WorkJob.MINING;
     private WorkSiteJobType miningTask = WorkSiteJobType.TUNNEL;
@@ -52,6 +56,8 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
     private int offsetForward = MIN_OFFSET_FORWARD;
     private int offsetSide;
     private int offsetVertical;
+    private int floorCount = MIN_FLOOR_COUNT;
+    private int branchesPerFloor = MIN_BRANCHES_PER_FLOOR;
 
     @Nullable
     private UUID placedBy;
@@ -170,6 +176,24 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
         this.syncToClients();
     }
 
+    public int floorCount() {
+        return this.floorCount;
+    }
+
+    public void setFloorCount(int floorCount) {
+        this.floorCount = Mth.clamp(floorCount, MIN_FLOOR_COUNT, MAX_FLOOR_COUNT);
+        this.syncToClients();
+    }
+
+    public int branchesPerFloor() {
+        return this.branchesPerFloor;
+    }
+
+    public void setBranchesPerFloor(int branchesPerFloor) {
+        this.branchesPerFloor = Mth.clamp(branchesPerFloor, MIN_BRANCHES_PER_FLOOR, MAX_BRANCHES_PER_FLOOR);
+        this.syncToClients();
+    }
+
     public int getIntField(WorkSiteIntField field) {
         return switch (field) {
             case WIDTH -> this.width;
@@ -178,6 +202,8 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
             case OFFSET_FORWARD -> this.offsetForward;
             case OFFSET_SIDE -> this.offsetSide;
             case OFFSET_VERTICAL -> this.offsetVertical;
+            case FLOOR_COUNT -> this.floorCount;
+            case BRANCHES_PER_FLOOR -> this.branchesPerFloor;
         };
     }
 
@@ -189,6 +215,8 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
             case OFFSET_FORWARD -> this.setOffsetForward(value);
             case OFFSET_SIDE -> this.setOffsetSide(value);
             case OFFSET_VERTICAL -> this.setOffsetVertical(value);
+            case FLOOR_COUNT -> this.setFloorCount(value);
+            case BRANCHES_PER_FLOOR -> this.setBranchesPerFloor(value);
         }
     }
 
@@ -327,6 +355,8 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
         tag.putInt("OffsetForward", this.offsetForward);
         tag.putInt("OffsetSide", this.offsetSide);
         tag.putInt("OffsetVertical", this.offsetVertical);
+        tag.putInt("FloorCount", this.floorCount);
+        tag.putInt("BranchesPerFloor", this.branchesPerFloor);
         if (this.placedBy != null) {
             tag.putUUID("PlacedBy", this.placedBy);
         }
@@ -359,6 +389,8 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
         this.offsetForward = Mth.clamp(tag.getInt("OffsetForward"), MIN_OFFSET_FORWARD, MAX_OFFSET_FORWARD);
         this.offsetSide = Mth.clamp(tag.getInt("OffsetSide"), MIN_OFFSET_SIDE, MAX_OFFSET_SIDE);
         this.offsetVertical = Mth.clamp(tag.getInt("OffsetVertical"), MIN_OFFSET_VERTICAL, MAX_OFFSET_VERTICAL);
+        this.floorCount = Mth.clamp(tag.contains("FloorCount") ? tag.getInt("FloorCount") : MIN_FLOOR_COUNT, MIN_FLOOR_COUNT, MAX_FLOOR_COUNT);
+        this.branchesPerFloor = Mth.clamp(tag.contains("BranchesPerFloor") ? tag.getInt("BranchesPerFloor") : MIN_BRANCHES_PER_FLOOR, MIN_BRANCHES_PER_FLOOR, MAX_BRANCHES_PER_FLOOR);
         this.placedBy = tag.hasUUID("PlacedBy") ? tag.getUUID("PlacedBy") : null;
         this.claimedBy = tag.hasUUID("ClaimedBy") ? tag.getUUID("ClaimedBy") : null;
         this.claimedAtTick = tag.getLong("ClaimedAtTick");

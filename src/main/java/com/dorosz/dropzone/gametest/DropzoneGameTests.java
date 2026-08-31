@@ -27,6 +27,7 @@ import com.dorosz.dropzone.homebase.HomePositioning;
 import com.dorosz.dropzone.homebase.PendingAssignmentState;
 import com.dorosz.dropzone.inventory.CompanionMenu;
 import com.dorosz.dropzone.network.CompanionPathDebugPayload;
+import com.dorosz.dropzone.worksite.BranchGeometry;
 import com.dorosz.dropzone.worksite.ModWorkSiteBlocks;
 import com.dorosz.dropzone.worksite.TunnelGeometry;
 import com.dorosz.dropzone.worksite.WorkSiteFinder;
@@ -758,6 +759,8 @@ public final class DropzoneGameTests {
         helper.assertValueEqual(site.offsetForward(), WorkSiteMarkerBlockEntity.MIN_OFFSET_FORWARD, "default forward offset should start clear of the marker, not inside it");
         helper.assertValueEqual(site.offsetSide(), 0, "default side offset should be 0");
         helper.assertValueEqual(site.offsetVertical(), 0, "default vertical offset should be 0");
+        helper.assertValueEqual(site.floorCount(), WorkSiteMarkerBlockEntity.MIN_FLOOR_COUNT, "default floor count should be the minimum");
+        helper.assertValueEqual(site.branchesPerFloor(), WorkSiteMarkerBlockEntity.MIN_BRANCHES_PER_FLOOR, "default branches per floor should be the minimum");
 
         site.setWidth(99);
         helper.assertValueEqual(site.width(), WorkSiteMarkerBlockEntity.MAX_WIDTH, "width did not clamp to its maximum");
@@ -771,6 +774,14 @@ public final class DropzoneGameTests {
         helper.assertValueEqual(site.offsetSide(), WorkSiteMarkerBlockEntity.MIN_OFFSET_SIDE, "side offset did not clamp to its minimum");
         site.setOffsetVertical(99);
         helper.assertValueEqual(site.offsetVertical(), WorkSiteMarkerBlockEntity.MAX_OFFSET_VERTICAL, "vertical offset did not clamp to its maximum");
+        site.setFloorCount(99);
+        helper.assertValueEqual(site.floorCount(), WorkSiteMarkerBlockEntity.MAX_FLOOR_COUNT, "floor count did not clamp to its maximum");
+        site.setFloorCount(-5);
+        helper.assertValueEqual(site.floorCount(), WorkSiteMarkerBlockEntity.MIN_FLOOR_COUNT, "floor count did not clamp to its minimum");
+        site.setBranchesPerFloor(99);
+        helper.assertValueEqual(site.branchesPerFloor(), WorkSiteMarkerBlockEntity.MAX_BRANCHES_PER_FLOOR, "branches per floor did not clamp to its maximum");
+        site.setBranchesPerFloor(-5);
+        helper.assertValueEqual(site.branchesPerFloor(), WorkSiteMarkerBlockEntity.MIN_BRANCHES_PER_FLOOR, "branches per floor did not clamp to its minimum");
 
         site.setIntField(WorkSiteIntField.WIDTH, 3);
         helper.assertValueEqual(site.getIntField(WorkSiteIntField.WIDTH), 3, "setIntField/getIntField dispatch did not round-trip for WIDTH");
@@ -781,6 +792,8 @@ public final class DropzoneGameTests {
         site.setOffsetForward(4);
         site.setOffsetSide(-2);
         site.setOffsetVertical(1);
+        site.setFloorCount(3);
+        site.setBranchesPerFloor(2);
 
         CompoundTag saved = site.saveWithoutMetadata(helper.getLevel().registryAccess());
         WorkSiteMarkerBlockEntity reloaded = new WorkSiteMarkerBlockEntity(pos, placed);
@@ -791,6 +804,8 @@ public final class DropzoneGameTests {
         helper.assertValueEqual(reloaded.offsetForward(), 4, "forward offset did not round-trip through save/load");
         helper.assertValueEqual(reloaded.offsetSide(), -2, "side offset did not round-trip through save/load");
         helper.assertValueEqual(reloaded.offsetVertical(), 1, "vertical offset did not round-trip through save/load");
+        helper.assertValueEqual(reloaded.floorCount(), 3, "floor count did not round-trip through save/load");
+        helper.assertValueEqual(reloaded.branchesPerFloor(), 2, "branches per floor did not round-trip through save/load");
         helper.succeed();
     }
 
@@ -815,6 +830,148 @@ public final class DropzoneGameTests {
         BlockPos expectedMax = helper.absolutePos(new BlockPos(2, 5, -1));
         helper.assertValueEqual(bounds.min(), expectedMin, "tunnel bounds minimum corner did not match the expected geometry");
         helper.assertValueEqual(bounds.max(), expectedMax, "tunnel bounds maximum corner did not match the expected geometry");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void branchGeometryComputesShaftBranchesAndStaircase(GameTestHelper helper) {
+        BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
+        helper.getLevel().setBlockAndUpdate(markerPos, placed);
+        WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+
+        site.setOffsetForward(2);
+        site.setOffsetSide(1);
+        site.setOffsetVertical(1);
+        site.setWidth(2);
+        site.setHeight(3);
+        site.setLength(4);
+        site.setFloorCount(2);
+
+        TunnelGeometry.Bounds shaftFloor0 = BranchGeometry.shaftBounds(site, 0);
+        helper.assertValueEqual(shaftFloor0.min(), helper.absolutePos(new BlockPos(1, 3, -5)), "floor 0 shaft chamber minimum corner did not match the expected geometry");
+        helper.assertValueEqual(shaftFloor0.max(), helper.absolutePos(new BlockPos(3, 5, -1)), "floor 0 shaft chamber maximum corner did not match the expected geometry");
+
+        TunnelGeometry.Bounds shaftFloor1 = BranchGeometry.shaftBounds(site, 1);
+        helper.assertValueEqual(shaftFloor1.min(), helper.absolutePos(new BlockPos(1, -2, -5)), "floor 1 shaft chamber minimum corner did not match the expected geometry");
+        helper.assertValueEqual(shaftFloor1.max(), helper.absolutePos(new BlockPos(3, 0, -1)), "floor 1 shaft chamber maximum corner did not match the expected geometry");
+        int shaftFloorGapBlocks = shaftFloor0.min().getY() - shaftFloor1.max().getY() - 1;
+        helper.assertValueEqual(shaftFloorGapBlocks, BranchGeometry.FLOOR_GAP, "consecutive floors' shaft chambers should always be exactly FLOOR_GAP blocks apart, same as their branches");
+
+        TunnelGeometry.Bounds branchPositiveFloor0 = BranchGeometry.branchBounds(site, 0, 0, true);
+        helper.assertValueEqual(branchPositiveFloor0.min(), helper.absolutePos(new BlockPos(4, 3, -5)), "floor 0 positive-side branch minimum corner did not match the expected geometry");
+        helper.assertValueEqual(branchPositiveFloor0.max(), helper.absolutePos(new BlockPos(7, 5, -4)), "floor 0 positive-side branch maximum corner did not match the expected geometry");
+
+        TunnelGeometry.Bounds branchNegativeFloor0 = BranchGeometry.branchBounds(site, 0, 0, false);
+        helper.assertValueEqual(branchNegativeFloor0.min(), helper.absolutePos(new BlockPos(-3, 3, -5)), "floor 0 negative-side branch minimum corner did not match the expected geometry");
+        helper.assertValueEqual(branchNegativeFloor0.max(), helper.absolutePos(new BlockPos(0, 5, -4)), "floor 0 negative-side branch maximum corner did not match the expected geometry");
+
+        TunnelGeometry.Bounds branchPositiveFloor1 = BranchGeometry.branchBounds(site, 1, 0, true);
+        helper.assertValueEqual(branchPositiveFloor1.min(), helper.absolutePos(new BlockPos(4, -2, -5)), "floor 1 positive-side branch minimum corner did not match the expected geometry");
+        helper.assertValueEqual(branchPositiveFloor1.max(), helper.absolutePos(new BlockPos(7, 0, -4)), "floor 1 positive-side branch maximum corner did not match the expected geometry");
+        helper.assertValueEqual(
+                branchPositiveFloor1.min().getY(), branchPositiveFloor0.min().getY() - (site.height() + BranchGeometry.FLOOR_GAP),
+                "floor 1 should sit exactly FLOOR_GAP blocks below the bottom of floor 0's own cross-section"
+        );
+        int floorGapBlocks = branchPositiveFloor0.min().getY() - branchPositiveFloor1.max().getY() - 1;
+        helper.assertValueEqual(floorGapBlocks, BranchGeometry.FLOOR_GAP, "consecutive floors should always be exactly FLOOR_GAP blocks apart");
+
+        TunnelGeometry.Bounds staircase = BranchGeometry.staircaseColumn(site);
+        helper.assertValueEqual(staircase.min(), helper.absolutePos(new BlockPos(4, -2, -3)), "staircase minimum corner did not match the expected geometry");
+        helper.assertValueEqual(staircase.max(), helper.absolutePos(new BlockPos(6, 5, -1)), "staircase maximum corner did not match the expected geometry");
+        helper.assertValueEqual(
+                staircase.min().getY(), shaftFloor1.min().getY(),
+                "unlike the per-floor shaft chambers, the staircase should stay continuous and span every floor with no gaps"
+        );
+        helper.assertValueEqual(
+                staircase.max().getY(), shaftFloor0.max().getY(),
+                "unlike the per-floor shaft chambers, the staircase should stay continuous and span every floor with no gaps"
+        );
+
+        List<BranchGeometry.Piece> pieces = BranchGeometry.compute(site);
+        helper.assertValueEqual(pieces.size(), 7, "compute() should return one shaft chamber per floor, 2 branches per floor across 2 floors, and the staircase");
+        int shaftCount = 0;
+        int branchCount = 0;
+        int staircaseCount = 0;
+        for (BranchGeometry.Piece piece : pieces) {
+            switch (piece.type()) {
+                case SHAFT -> shaftCount++;
+                case BRANCH -> branchCount++;
+                case STAIRCASE -> staircaseCount++;
+            }
+        }
+        helper.assertValueEqual(shaftCount, 2, "there should be one shaft chamber piece per floor");
+        helper.assertValueEqual(branchCount, 4, "there should be 2 branches per floor across 2 floors");
+        helper.assertValueEqual(staircaseCount, 1, "there should be exactly one staircase piece when floor count is above 1");
+
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void branchGeometryKeepsExactlyTwoBlocksBetweenMultipleBranchesOnTheSameFloor(GameTestHelper helper) {
+        BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
+        helper.getLevel().setBlockAndUpdate(markerPos, placed);
+        WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+
+        site.setOffsetForward(2);
+        site.setOffsetSide(1);
+        site.setOffsetVertical(1);
+        site.setWidth(2);
+        site.setHeight(3);
+        site.setLength(4);
+        site.setBranchesPerFloor(2);
+
+        TunnelGeometry.Bounds branch0 = BranchGeometry.branchBounds(site, 0, 0, true);
+        helper.assertValueEqual(branch0.min(), helper.absolutePos(new BlockPos(4, 3, -5)), "the first branch's bounds did not match the expected geometry");
+        helper.assertValueEqual(branch0.max(), helper.absolutePos(new BlockPos(7, 5, -4)), "the first branch's bounds did not match the expected geometry");
+
+        TunnelGeometry.Bounds branch1 = BranchGeometry.branchBounds(site, 0, 1, true);
+        helper.assertValueEqual(branch1.min(), helper.absolutePos(new BlockPos(4, 3, -9)), "the second branch's bounds did not match the expected geometry");
+        helper.assertValueEqual(branch1.max(), helper.absolutePos(new BlockPos(7, 5, -8)), "the second branch's bounds did not match the expected geometry");
+
+        int gapBlocks = branch0.min().getZ() - branch1.max().getZ() - 1;
+        helper.assertValueEqual(gapBlocks, BranchGeometry.BRANCH_GAP, "consecutive branches on the same floor should always be exactly BRANCH_GAP blocks apart");
+
+        List<BranchGeometry.Piece> pieces = BranchGeometry.compute(site);
+        helper.assertValueEqual(pieces.size(), 5, "compute() should return the shaft plus 2 branches per side across 2 branches-per-floor, with no staircase at floor count 1");
+
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void branchGeometryShaftDepthAutomaticallyExtendsToReachTheLastBranch(GameTestHelper helper) {
+        BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
+        helper.getLevel().setBlockAndUpdate(markerPos, placed);
+        WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+
+        site.setOffsetForward(2);
+        site.setOffsetSide(1);
+        site.setOffsetVertical(1);
+        site.setWidth(2);
+        site.setHeight(3);
+        site.setLength(4);
+        site.setFloorCount(2);
+        site.setBranchesPerFloor(2);
+
+        TunnelGeometry.Bounds shaft = BranchGeometry.shaftBounds(site, 0);
+        helper.assertValueEqual(shaft.min(), helper.absolutePos(new BlockPos(1, 3, -9)), "adding a second branch should automatically push the shaft's far corner out to meet it");
+        helper.assertValueEqual(shaft.max(), helper.absolutePos(new BlockPos(3, 5, -1)), "the shaft's near corner (the entrance, closest to the marker) should not move when branch count changes");
+
+        TunnelGeometry.Bounds staircase = BranchGeometry.staircaseColumn(site);
+        helper.assertValueEqual(staircase.min(), helper.absolutePos(new BlockPos(4, -2, -3)), "the staircase sits next to the entrance, so it should not move when branch count changes");
+        helper.assertValueEqual(staircase.max(), helper.absolutePos(new BlockPos(6, 5, -1)), "the staircase sits next to the entrance, so it should not move when branch count changes");
+
+        TunnelGeometry.Bounds branch0 = BranchGeometry.branchBounds(site, 0, 0, true);
+        helper.assertValueEqual(branch0.min(), helper.absolutePos(new BlockPos(4, 3, -5)), "the first branch's position should not depend on how many branches follow it");
+        helper.assertValueEqual(branch0.max(), helper.absolutePos(new BlockPos(7, 5, -4)), "the first branch's position should not depend on how many branches follow it");
+
+        TunnelGeometry.Bounds branch1 = BranchGeometry.branchBounds(site, 0, 1, true);
+        helper.assertValueEqual(branch1.min(), helper.absolutePos(new BlockPos(4, 3, -9)), "the second branch's bounds did not match the expected geometry");
+        helper.assertValueEqual(branch1.max(), helper.absolutePos(new BlockPos(7, 5, -8)), "the second branch's bounds did not match the expected geometry");
+        helper.assertValueEqual(shaft.min().getZ(), branch1.min().getZ(), "the shaft's far corner should land exactly on the last branch's own far corner, with no gap and no overhang");
+
         helper.succeed();
     }
 

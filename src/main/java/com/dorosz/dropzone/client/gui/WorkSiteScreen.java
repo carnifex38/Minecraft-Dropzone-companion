@@ -105,6 +105,9 @@ public class WorkSiteScreen extends Screen {
             if (this.site.miningTask() == WorkSiteJobType.TUNNEL) {
                 h += (ROW_HEIGHT + ROW_GAP) * 6;
                 h += ROW_HEIGHT + ROW_GAP;
+            } else if (this.site.miningTask() == WorkSiteJobType.BRANCH) {
+                h += (ROW_HEIGHT + ROW_GAP) * 8;
+                h += ROW_HEIGHT + ROW_GAP;
             }
         }
         h += TITLE_ROW_HEIGHT;
@@ -141,25 +144,15 @@ public class WorkSiteScreen extends Screen {
             ));
 
             if (task == WorkSiteJobType.TUNNEL) {
-                y = this.addIntStepper(x, y, w, "Width", WorkSiteMarkerBlockEntity.MIN_WIDTH, WorkSiteMarkerBlockEntity.MAX_WIDTH,
-                        this.site.width(), WorkSiteIntField.WIDTH);
-                y = this.addIntStepper(x, y, w, "Height", WorkSiteMarkerBlockEntity.MIN_HEIGHT, WorkSiteMarkerBlockEntity.MAX_HEIGHT,
-                        this.site.height(), WorkSiteIntField.HEIGHT);
-                y = this.addIntStepper(x, y, w, "Length", WorkSiteMarkerBlockEntity.MIN_LENGTH, WorkSiteMarkerBlockEntity.MAX_LENGTH,
-                        this.site.length(), WorkSiteIntField.LENGTH);
-                y = this.addIntStepper(x, y, w, "Forward Offset", WorkSiteMarkerBlockEntity.MIN_OFFSET_FORWARD, WorkSiteMarkerBlockEntity.MAX_OFFSET_FORWARD,
-                        this.site.offsetForward(), WorkSiteIntField.OFFSET_FORWARD);
-                y = this.addIntStepper(x, y, w, "Side Offset", WorkSiteMarkerBlockEntity.MIN_OFFSET_SIDE, WorkSiteMarkerBlockEntity.MAX_OFFSET_SIDE,
-                        this.site.offsetSide(), WorkSiteIntField.OFFSET_SIDE);
-                y = this.addIntStepper(x, y, w, "Vertical Offset", WorkSiteMarkerBlockEntity.MIN_OFFSET_VERTICAL, WorkSiteMarkerBlockEntity.MAX_OFFSET_VERTICAL,
-                        this.site.offsetVertical(), WorkSiteIntField.OFFSET_VERTICAL);
-
-                boolean previewVisible = WorkSitePreviewState.isVisible(this.site.getBlockPos());
-                this.addRenderableWidget(new ToggleRow(x, y, w, ROW_HEIGHT, Component.literal("Show Preview"), previewVisible, ignored -> {
-                    WorkSitePreviewState.toggle(this.site.getBlockPos());
-                    this.rebuild();
-                }));
-                y += ROW_HEIGHT + ROW_GAP;
+                y = this.addGeometryFields(x, y, w, false);
+                y = this.addPreviewToggle(x, y, w);
+            } else if (task == WorkSiteJobType.BRANCH) {
+                y = this.addIntStepper(x, y, w, "Floor Count", WorkSiteMarkerBlockEntity.MIN_FLOOR_COUNT, WorkSiteMarkerBlockEntity.MAX_FLOOR_COUNT,
+                        this.site.floorCount(), WorkSiteIntField.FLOOR_COUNT);
+                y = this.addIntStepper(x, y, w, "Branches Per Floor", WorkSiteMarkerBlockEntity.MIN_BRANCHES_PER_FLOOR, WorkSiteMarkerBlockEntity.MAX_BRANCHES_PER_FLOOR,
+                        this.site.branchesPerFloor(), WorkSiteIntField.BRANCHES_PER_FLOOR);
+                y = this.addGeometryFields(x, y, w, true);
+                y = this.addPreviewToggle(x, y, w);
             }
         }
 
@@ -199,6 +192,31 @@ public class WorkSiteScreen extends Screen {
         this.addRenderableWidget(Button.builder(Component.literal("Cancel"), b -> this.closeFieldPicker())
                 .bounds(x, y, w, ROW_HEIGHT)
                 .build());
+    }
+
+    private int addGeometryFields(int x, int y, int w, boolean isBranch) {
+        y = this.addIntStepper(x, y, w, isBranch ? "Branch Width" : "Width", WorkSiteMarkerBlockEntity.MIN_WIDTH, WorkSiteMarkerBlockEntity.MAX_WIDTH,
+                this.site.width(), WorkSiteIntField.WIDTH);
+        y = this.addIntStepper(x, y, w, isBranch ? "Branch Height" : "Height", WorkSiteMarkerBlockEntity.MIN_HEIGHT, WorkSiteMarkerBlockEntity.MAX_HEIGHT,
+                this.site.height(), WorkSiteIntField.HEIGHT);
+        y = this.addIntStepper(x, y, w, isBranch ? "Branch Length" : "Length", WorkSiteMarkerBlockEntity.MIN_LENGTH, WorkSiteMarkerBlockEntity.MAX_LENGTH,
+                this.site.length(), WorkSiteIntField.LENGTH);
+        y = this.addIntStepper(x, y, w, isBranch ? "Tunnel Forward Offset" : "Forward Offset", WorkSiteMarkerBlockEntity.MIN_OFFSET_FORWARD, WorkSiteMarkerBlockEntity.MAX_OFFSET_FORWARD,
+                this.site.offsetForward(), WorkSiteIntField.OFFSET_FORWARD);
+        y = this.addIntStepper(x, y, w, isBranch ? "Tunnel Side Offset" : "Side Offset", WorkSiteMarkerBlockEntity.MIN_OFFSET_SIDE, WorkSiteMarkerBlockEntity.MAX_OFFSET_SIDE,
+                this.site.offsetSide(), WorkSiteIntField.OFFSET_SIDE);
+        y = this.addIntStepper(x, y, w, isBranch ? "Tunnel Vertical Offset" : "Vertical Offset", WorkSiteMarkerBlockEntity.MIN_OFFSET_VERTICAL, WorkSiteMarkerBlockEntity.MAX_OFFSET_VERTICAL,
+                this.site.offsetVertical(), WorkSiteIntField.OFFSET_VERTICAL);
+        return y;
+    }
+
+    private int addPreviewToggle(int x, int y, int w) {
+        boolean previewVisible = WorkSitePreviewState.isVisible(this.site.getBlockPos());
+        this.addRenderableWidget(new ToggleRow(x, y, w, ROW_HEIGHT, Component.literal("Show Preview"), previewVisible, ignored -> {
+            WorkSitePreviewState.toggle(this.site.getBlockPos());
+            this.rebuild();
+        }));
+        return y + ROW_HEIGHT + ROW_GAP;
     }
 
     private int addFieldRow(int x, int y, int w, String label, Component value, Runnable onClick) {

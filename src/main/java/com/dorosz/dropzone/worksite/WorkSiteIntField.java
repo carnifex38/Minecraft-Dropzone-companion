@@ -6,5 +6,7 @@ public enum WorkSiteIntField {
     LENGTH,
     OFFSET_FORWARD,
     OFFSET_SIDE,
-    OFFSET_VERTICAL
+    OFFSET_VERTICAL,
+    FLOOR_COUNT,
+    BRANCHES_PER_FLOOR
 }

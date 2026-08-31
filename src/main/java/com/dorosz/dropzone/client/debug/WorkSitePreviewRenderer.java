@@ -2,6 +2,7 @@ package com.dorosz.dropzone.client.debug;
 
 import com.dorosz.dropzone.entity.WorkJob;
 import com.dorosz.dropzone.entity.WorkSiteJobType;
+import com.dorosz.dropzone.worksite.BranchGeometry;
 import com.dorosz.dropzone.worksite.TunnelGeometry;
 import com.dorosz.dropzone.worksite.WorkSiteMarkerBlockEntity;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
@@ -24,17 +25,17 @@ import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 public final class WorkSitePreviewRenderer {
     private WorkSitePreviewRenderer() {}
 
-    private static final float FILL_RED = 0.2F;
-    private static final float FILL_GREEN = 0.8F;
-    private static final float FILL_BLUE = 1.0F;
-    private static final float FILL_ALPHA = 0.6F;
+    private record ColorSet(float fillR, float fillG, float fillB, float fillA, float gridR, float gridG, float gridB, float gridA) {}
 
-    // Semi-transparent blue, distinct from the cyan fill so the grid reads as its own layer on top
-    // of it rather than blending in.
-    private static final float GRID_RED = 0.15F;
-    private static final float GRID_GREEN = 0.35F;
-    private static final float GRID_BLUE = 1.0F;
-    private static final float GRID_ALPHA = 0.75F;
+    // Cyan - Tunnel's own preview color, reused for Branch's shaft since both represent the mined
+    // access corridor.
+    private static final ColorSet CORE_COLORS = new ColorSet(0.2F, 0.8F, 1.0F, 0.6F, 0.15F, 0.35F, 1.0F, 0.75F);
+    // Green - Branch's mined side tunnels, distinct from the shaft so the two read apart at a glance.
+    private static final ColorSet BRANCH_COLORS = new ColorSet(0.3F, 1.0F, 0.3F, 0.6F, 0.2F, 0.85F, 0.2F, 0.75F);
+    // Amber - the staircase column is placed, not mined, so it gets its own color rather than reading
+    // as another dig target.
+    private static final ColorSet STAIRCASE_COLORS = new ColorSet(1.0F, 0.65F, 0.15F, 0.6F, 1.0F, 0.5F, 0.05F, 0.75F);
+
     private static final double GRID_LINE_HALF_THICKNESS = 0.02D;
     // Pushes each grid line just outside the fill's own surface, purely cosmetic breathing room -
     // GRID_RENDER_TYPE ignores depth entirely, so this isn't load-bearing for visibility the way it
@@ -87,26 +88,42 @@ public final class WorkSitePreviewRenderer {
         MultiBufferSource.BufferSource bufferSource = Minecraft.getInstance().renderBuffers().bufferSource();
 
         for (BlockPos pos : WorkSitePreviewState.visiblePositions()) {
-            if (!(level.getBlockEntity(pos) instanceof WorkSiteMarkerBlockEntity site)
-                    || site.category() != WorkJob.MINING
-                    || site.miningTask() != WorkSiteJobType.TUNNEL) {
+            if (!(level.getBlockEntity(pos) instanceof WorkSiteMarkerBlockEntity site) || site.category() != WorkJob.MINING) {
                 continue;
             }
-            TunnelGeometry.Bounds bounds = TunnelGeometry.compute(site);
-            // Do not offset bounds.max() here - AABB.encapsulatingFullBlocks (called internally by
-            // this BlockPos overload of renderFilledBox) already adds its own +1 to the max corner,
-            // to turn an inclusive block coordinate into an exclusive one. A prior version of this
-            // line added a second +1 on top of that (bounds.max().offset(1, 1, 1)), silently
-            // rendering the fill one full block larger than the real dig volume in every dimension -
-            // every single Tunnel preview ever shown, for as long as this feature has existed. This
-            // is exactly what renderGrid below must not do, since it builds its own AABB directly
-            // rather than going through this helper - it already gets this right with a single +1.
-            DebugRenderer.renderFilledBox(
-                    poseStack, bufferSource, bounds.min(), bounds.max(), FILL_RED, FILL_GREEN, FILL_BLUE, FILL_ALPHA
-            );
-            renderGrid(poseStack, bufferSource, camera, bounds);
+            switch (site.miningTask()) {
+                case TUNNEL -> renderPiece(poseStack, bufferSource, camera, TunnelGeometry.compute(site), CORE_COLORS);
+                case BRANCH -> {
+                    for (BranchGeometry.Piece piece : BranchGeometry.compute(site)) {
+                        ColorSet colors = switch (piece.type()) {
+                            case SHAFT -> CORE_COLORS;
+                            case BRANCH -> BRANCH_COLORS;
+                            case STAIRCASE -> STAIRCASE_COLORS;
+                        };
+                        renderPiece(poseStack, bufferSource, camera, piece.bounds(), colors);
+                    }
+                }
+                default -> {}
+            }
         }
         bufferSource.endBatch();
+    }
+
+    private static void renderPiece(
+            PoseStack poseStack, MultiBufferSource.BufferSource bufferSource, Camera camera, TunnelGeometry.Bounds bounds, ColorSet colors
+    ) {
+        // Do not offset bounds.max() here - AABB.encapsulatingFullBlocks (called internally by this
+        // BlockPos overload of renderFilledBox) already adds its own +1 to the max corner, to turn an
+        // inclusive block coordinate into an exclusive one. A prior version of this line added a
+        // second +1 on top of that (bounds.max().offset(1, 1, 1)), silently rendering the fill one
+        // full block larger than the real dig volume in every dimension - every single Tunnel preview
+        // ever shown, for as long as this feature has existed. This is exactly what renderGrid below
+        // must not do, since it builds its own AABB directly rather than going through this helper -
+        // it already gets this right with a single +1.
+        DebugRenderer.renderFilledBox(
+                poseStack, bufferSource, bounds.min(), bounds.max(), colors.fillR(), colors.fillG(), colors.fillB(), colors.fillA()
+        );
+        renderGrid(poseStack, bufferSource, camera, bounds, colors);
     }
 
     /**
@@ -118,7 +135,7 @@ public final class WorkSitePreviewRenderer {
      * every face gets gridded the same way regardless of which cardinal direction the marker faces,
      * so there's no "which axis is which" branching to get wrong here.
      */
-    private static void renderGrid(PoseStack poseStack, MultiBufferSource.BufferSource bufferSource, Camera camera, TunnelGeometry.Bounds bounds) {
+    private static void renderGrid(PoseStack poseStack, MultiBufferSource.BufferSource bufferSource, Camera camera, TunnelGeometry.Bounds bounds, ColorSet colors) {
         double minX = bounds.min().getX();
         double maxX = bounds.max().getX() + 1;
         double minY = bounds.min().getY();
@@ -129,23 +146,23 @@ public final class WorkSitePreviewRenderer {
         VertexConsumer consumer = bufferSource.getBuffer(GRID_RENDER_TYPE);
         Vec3 cameraOffset = camera.getPosition().reverse();
 
-        renderFace(poseStack, consumer, cameraOffset, Direction.Axis.X, minX - GRID_FACE_OFFSET, minY, maxY, minZ, maxZ);
-        renderFace(poseStack, consumer, cameraOffset, Direction.Axis.X, maxX + GRID_FACE_OFFSET, minY, maxY, minZ, maxZ);
-        renderFace(poseStack, consumer, cameraOffset, Direction.Axis.Y, minY - GRID_FACE_OFFSET, minX, maxX, minZ, maxZ);
-        renderFace(poseStack, consumer, cameraOffset, Direction.Axis.Y, maxY + GRID_FACE_OFFSET, minX, maxX, minZ, maxZ);
-        renderFace(poseStack, consumer, cameraOffset, Direction.Axis.Z, minZ - GRID_FACE_OFFSET, minX, maxX, minY, maxY);
-        renderFace(poseStack, consumer, cameraOffset, Direction.Axis.Z, maxZ + GRID_FACE_OFFSET, minX, maxX, minY, maxY);
+        renderFace(poseStack, consumer, cameraOffset, Direction.Axis.X, minX - GRID_FACE_OFFSET, minY, maxY, minZ, maxZ, colors);
+        renderFace(poseStack, consumer, cameraOffset, Direction.Axis.X, maxX + GRID_FACE_OFFSET, minY, maxY, minZ, maxZ, colors);
+        renderFace(poseStack, consumer, cameraOffset, Direction.Axis.Y, minY - GRID_FACE_OFFSET, minX, maxX, minZ, maxZ, colors);
+        renderFace(poseStack, consumer, cameraOffset, Direction.Axis.Y, maxY + GRID_FACE_OFFSET, minX, maxX, minZ, maxZ, colors);
+        renderFace(poseStack, consumer, cameraOffset, Direction.Axis.Z, minZ - GRID_FACE_OFFSET, minX, maxX, minY, maxY, colors);
+        renderFace(poseStack, consumer, cameraOffset, Direction.Axis.Z, maxZ + GRID_FACE_OFFSET, minX, maxX, minY, maxY, colors);
     }
 
     private static void renderFace(
             PoseStack poseStack, VertexConsumer consumer, Vec3 cameraOffset, Direction.Axis fixedAxis,
-            double fixedValue, double aMin, double aMax, double bMin, double bMax
+            double fixedValue, double aMin, double aMax, double bMin, double bMax, ColorSet colors
     ) {
         for (double aBoundary = aMin + 1; aBoundary < aMax; aBoundary += 1) {
-            renderGridQuad(poseStack, consumer, cameraOffset, fixedAxis, fixedValue, aBoundary - GRID_LINE_HALF_THICKNESS, aBoundary + GRID_LINE_HALF_THICKNESS, bMin, bMax);
+            renderGridQuad(poseStack, consumer, cameraOffset, fixedAxis, fixedValue, aBoundary - GRID_LINE_HALF_THICKNESS, aBoundary + GRID_LINE_HALF_THICKNESS, bMin, bMax, colors);
         }
         for (double bBoundary = bMin + 1; bBoundary < bMax; bBoundary += 1) {
-            renderGridQuad(poseStack, consumer, cameraOffset, fixedAxis, fixedValue, aMin, aMax, bBoundary - GRID_LINE_HALF_THICKNESS, bBoundary + GRID_LINE_HALF_THICKNESS);
+            renderGridQuad(poseStack, consumer, cameraOffset, fixedAxis, fixedValue, aMin, aMax, bBoundary - GRID_LINE_HALF_THICKNESS, bBoundary + GRID_LINE_HALF_THICKNESS, colors);
         }
     }
 
@@ -159,7 +176,7 @@ public final class WorkSitePreviewRenderer {
      */
     private static void renderGridQuad(
             PoseStack poseStack, VertexConsumer consumer, Vec3 cameraOffset, Direction.Axis fixedAxis,
-            double fixedValue, double aMin, double aMax, double bMin, double bMax
+            double fixedValue, double aMin, double aMax, double bMin, double bMax, ColorSet colors
     ) {
         PoseStack.Pose pose = poseStack.last();
         switch (fixedAxis) {
@@ -169,10 +186,10 @@ public final class WorkSitePreviewRenderer {
                 float y1 = (float) (aMax + cameraOffset.y);
                 float z0 = (float) (bMin + cameraOffset.z);
                 float z1 = (float) (bMax + cameraOffset.z);
-                consumer.addVertex(pose, x, y0, z0).setColor(GRID_RED, GRID_GREEN, GRID_BLUE, GRID_ALPHA);
-                consumer.addVertex(pose, x, y0, z1).setColor(GRID_RED, GRID_GREEN, GRID_BLUE, GRID_ALPHA);
-                consumer.addVertex(pose, x, y1, z1).setColor(GRID_RED, GRID_GREEN, GRID_BLUE, GRID_ALPHA);
-                consumer.addVertex(pose, x, y1, z0).setColor(GRID_RED, GRID_GREEN, GRID_BLUE, GRID_ALPHA);
+                consumer.addVertex(pose, x, y0, z0).setColor(colors.gridR(), colors.gridG(), colors.gridB(), colors.gridA());
+                consumer.addVertex(pose, x, y0, z1).setColor(colors.gridR(), colors.gridG(), colors.gridB(), colors.gridA());
+                consumer.addVertex(pose, x, y1, z1).setColor(colors.gridR(), colors.gridG(), colors.gridB(), colors.gridA());
+                consumer.addVertex(pose, x, y1, z0).setColor(colors.gridR(), colors.gridG(), colors.gridB(), colors.gridA());
             }
             case Y -> {
                 float y = (float) (fixedValue + cameraOffset.y);
@@ -180,10 +197,10 @@ public final class WorkSitePreviewRenderer {
                 float x1 = (float) (aMax + cameraOffset.x);
                 float z0 = (float) (bMin + cameraOffset.z);
                 float z1 = (float) (bMax + cameraOffset.z);
-                consumer.addVertex(pose, x0, y, z0).setColor(GRID_RED, GRID_GREEN, GRID_BLUE, GRID_ALPHA);
-                consumer.addVertex(pose, x0, y, z1).setColor(GRID_RED, GRID_GREEN, GRID_BLUE, GRID_ALPHA);
-                consumer.addVertex(pose, x1, y, z1).setColor(GRID_RED, GRID_GREEN, GRID_BLUE, GRID_ALPHA);
-                consumer.addVertex(pose, x1, y, z0).setColor(GRID_RED, GRID_GREEN, GRID_BLUE, GRID_ALPHA);
+                consumer.addVertex(pose, x0, y, z0).setColor(colors.gridR(), colors.gridG(), colors.gridB(), colors.gridA());
+                consumer.addVertex(pose, x0, y, z1).setColor(colors.gridR(), colors.gridG(), colors.gridB(), colors.gridA());
+                consumer.addVertex(pose, x1, y, z1).setColor(colors.gridR(), colors.gridG(), colors.gridB(), colors.gridA());
+                consumer.addVertex(pose, x1, y, z0).setColor(colors.gridR(), colors.gridG(), colors.gridB(), colors.gridA());
             }
             case Z -> {
                 float z = (float) (fixedValue + cameraOffset.z);
@@ -191,10 +208,10 @@ public final class WorkSitePreviewRenderer {
                 float x1 = (float) (aMax + cameraOffset.x);
                 float y0 = (float) (bMin + cameraOffset.y);
                 float y1 = (float) (bMax + cameraOffset.y);
-                consumer.addVertex(pose, x0, y0, z).setColor(GRID_RED, GRID_GREEN, GRID_BLUE, GRID_ALPHA);
-                consumer.addVertex(pose, x1, y0, z).setColor(GRID_RED, GRID_GREEN, GRID_BLUE, GRID_ALPHA);
-                consumer.addVertex(pose, x1, y1, z).setColor(GRID_RED, GRID_GREEN, GRID_BLUE, GRID_ALPHA);
-                consumer.addVertex(pose, x0, y1, z).setColor(GRID_RED, GRID_GREEN, GRID_BLUE, GRID_ALPHA);
+                consumer.addVertex(pose, x0, y0, z).setColor(colors.gridR(), colors.gridG(), colors.gridB(), colors.gridA());
+                consumer.addVertex(pose, x1, y0, z).setColor(colors.gridR(), colors.gridG(), colors.gridB(), colors.gridA());
+                consumer.addVertex(pose, x1, y1, z).setColor(colors.gridR(), colors.gridG(), colors.gridB(), colors.gridA());
+                consumer.addVertex(pose, x0, y1, z).setColor(colors.gridR(), colors.gridG(), colors.gridB(), colors.gridA());
             }
         }
     }
