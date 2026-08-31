@@ -6,9 +6,12 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Predicate;
 
 import com.dorosz.dropzone.Dropzone;
+import com.dorosz.dropzone.ai.CompanionHomeWanderGoal;
 import com.dorosz.dropzone.ai.mining.CompanionMiningController;
+import com.dorosz.dropzone.ai.mining.FailedTargetTracker;
 import com.dorosz.dropzone.ai.work.CompanionJobGoal;
 import com.dorosz.dropzone.ai.work.ControlLossReason;
 import com.dorosz.dropzone.ai.work.WorkJobBehavior;
@@ -51,6 +54,7 @@ import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.RenderShape;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.pathfinder.Node;
 import net.minecraft.world.level.pathfinder.Path;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -330,7 +334,34 @@ public final class DropzoneGameTests {
         companion.setHomePos(home, helper.getLevel().dimension());
         companion.setMode(CompanionMode.HOME);
         companion.setJobEnabled(WorkJob.MINING, true);
+        // Pin Scout's free-roam search to the smallest configured radius (searchRadiusBlocks would
+        // otherwise default to 48). GameTest's "empty" template only guarantees a clear footprint
+        // right at the structure origin - everything else, including the ground a block or two over,
+        // is real, normally-generated terrain shared with every other GameTest structure in the same
+        // batch (they're packed only ~5-6 blocks apart, see vanilla's StructureGridSpawner), and
+        // several other Mining GameTests in this file place their own real IRON_ORE/DIAMOND_ORE
+        // nearby too. A 48-block search reaches other structures' ore often enough to occasionally
+        // pick one of those instead of whatever this test placed on purpose; keeping the radius small
+        // keeps the search close to home without changing what any of these tests actually verify.
+        companion.setWorkJobSettings(WorkJob.MINING, new WorkJobSettings(0, new int[] {0}, new boolean[0]));
         return companion;
+    }
+
+    /**
+     * Places an ore block with every neighboring face forced to AIR (except any position passed in
+     * {@code keepIntact}) so the placement is deterministically exposed and reachable regardless of
+     * whatever real terrain happens to already be there - see the comment on {@link #setUpHomeMiner}
+     * for why that terrain can't be assumed to already be open.
+     */
+    private static void placeExposedOre(GameTestHelper helper, BlockPos pos, BlockState ore, BlockPos... keepIntact) {
+        Set<BlockPos> keep = Set.of(keepIntact);
+        for (Direction face : Direction.values()) {
+            BlockPos neighbor = pos.relative(face);
+            if (!keep.contains(neighbor)) {
+                helper.getLevel().setBlockAndUpdate(neighbor, Blocks.AIR.defaultBlockState());
+            }
+        }
+        helper.getLevel().setBlockAndUpdate(pos, ore);
     }
 
     @GameTest(template = "empty")
@@ -339,7 +370,7 @@ public final class DropzoneGameTests {
         companion.getInventory().setItem(0, new ItemStack(Items.IRON_PICKAXE));
 
         BlockPos orePos = helper.absolutePos(new BlockPos(1, 2, 0));
-        helper.getLevel().setBlockAndUpdate(orePos, Blocks.IRON_ORE.defaultBlockState());
+        placeExposedOre(helper, orePos, Blocks.IRON_ORE.defaultBlockState());
 
         helper.assertTrue(CompanionMiningController.isActive(companion), "expected mining to find the exposed ore");
         helper.assertValueEqual(companion.getMiningState().targetPos(), orePos, "wrong mining target chosen");
@@ -455,17 +486,80 @@ public final class DropzoneGameTests {
         companion.setWorkJobWhitelist(WorkJob.MINING, Set.of(BuiltInRegistries.ITEM.getKey(Items.DIAMOND_ORE)));
 
         BlockPos ironPos = helper.absolutePos(new BlockPos(1, 2, 0));
-        helper.getLevel().setBlockAndUpdate(ironPos, Blocks.IRON_ORE.defaultBlockState());
+        placeExposedOre(helper, ironPos, Blocks.IRON_ORE.defaultBlockState());
         CompanionMiningController.isActive(companion);
         helper.assertTrue(
                 !ironPos.equals(companion.getMiningState().targetPos()), "non-whitelisted ore should be skipped when a whitelist is set"
         );
+        // The whitelist (diamond only) means the scan above may have legitimately found and cached
+        // some real, naturally-generated diamond ore elsewhere within the search radius (confirmed by
+        // reproduction - it isn't ambient Overworld terrain that's the risk here, since isMinable's
+        // whitelist filter already excludes anything else, but real diamond veins do occasionally
+        // exist within range). isActive() only re-scans when there is no cached target or the cached
+        // one is no longer valid, so without clearing it here, the assertions below could keep
+        // matching that unrelated real ore instead of ever considering the ore this test places next.
+        CompanionMiningController.debugReset(companion);
 
         BlockPos diamondPos = helper.absolutePos(new BlockPos(2, 2, 0));
-        helper.getLevel().setBlockAndUpdate(diamondPos, Blocks.DIAMOND_ORE.defaultBlockState());
+        placeExposedOre(helper, diamondPos, Blocks.DIAMOND_ORE.defaultBlockState(), ironPos);
         helper.assertTrue(CompanionMiningController.isActive(companion), "whitelisted ore should be targeted");
         helper.assertValueEqual(companion.getMiningState().targetPos(), diamondPos, "whitelisted ore was not selected as the target");
         helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void miningFreeRoamToggleGatesOnlyNewTargetSelection(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeMiner(helper);
+
+        BlockPos orePos = helper.absolutePos(new BlockPos(1, 2, 0));
+        placeExposedOre(helper, orePos, Blocks.IRON_ORE.defaultBlockState());
+
+        WorkJobSettings defaultSettings = companion.getWorkJobSettings(WorkJob.MINING);
+        companion.setWorkJobSettings(
+                WorkJob.MINING, new WorkJobSettings(defaultSettings.fieldIndex(), defaultSettings.sliderIndices(), new boolean[] {false})
+        );
+        helper.assertFalse(CompanionMiningController.isActive(companion), "disabling free-roam mining should stop Scout from selecting loose ore");
+
+        companion.setWorkJobSettings(
+                WorkJob.MINING, new WorkJobSettings(defaultSettings.fieldIndex(), defaultSettings.sliderIndices(), new boolean[] {true})
+        );
+        helper.assertTrue(CompanionMiningController.isActive(companion), "re-enabling free-roam mining should let Scout target ore again");
+        helper.assertValueEqual(companion.getMiningState().targetPos(), orePos, "ore should be selected once free-roam mining is re-enabled");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void tunnelStillWorksWhenFreeRoamMiningIsDisabled(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeMiner(helper);
+        WorkJobSettings defaultSettings = companion.getWorkJobSettings(WorkJob.MINING);
+        companion.setWorkJobSettings(
+                WorkJob.MINING, new WorkJobSettings(defaultSettings.fieldIndex(), defaultSettings.sliderIndices(), new boolean[] {false})
+        );
+
+        BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
+        helper.getLevel().setBlockAndUpdate(markerPos, placed);
+
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            site.setWidth(1);
+            site.setHeight(1);
+            site.setLength(1);
+            // MIN_HEIGHT is 2, so height silently clamps up from 1 and the scan also checks the row
+            // above target - clear it explicitly rather than leaving it to whatever real terrain is
+            // there, or this test's outcome would depend on where GameTest places its structure.
+            BlockPos target = helper.absolutePos(new BlockPos(1, 2, 0));
+            helper.getLevel().setBlockAndUpdate(target, Blocks.STONE.defaultBlockState());
+            helper.getLevel().setBlockAndUpdate(target.above(), Blocks.AIR.defaultBlockState());
+
+            helper.assertTrue(
+                    CompanionMiningController.isActive(companion), "a claimable Tunnel Work Site should still be worked with free-roam mining disabled"
+            );
+            helper.assertValueEqual(
+                    companion.getMiningState().activeSitePos(), markerPos, "companion should target the Tunnel site, not free-roam ore"
+            );
+            helper.succeed();
+        });
     }
 
     @GameTest(template = "empty")
@@ -493,6 +587,103 @@ public final class DropzoneGameTests {
                 "an out-of-range slider index did not clamp to the largest step"
         );
         helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void tunnelDiscoversClaimsDigsAndReleasesWorkSite(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeMiner(helper);
+        companion.getInventory().setItem(0, new ItemStack(Items.IRON_PICKAXE));
+
+        BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
+        helper.getLevel().setBlockAndUpdate(markerPos, placed);
+
+        // WorkSiteMarkerBlockEntity.onLoad() (and therefore WorkSiteRegistry registration) is only invoked
+        // from Level.tickBlockEntities() on the next tick, not synchronously from setBlockAndUpdate.
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            site.setWidth(1);
+            site.setHeight(2);
+            site.setLength(2);
+
+            BlockPos[] targets = {
+                    helper.absolutePos(new BlockPos(1, 2, 0)),
+                    helper.absolutePos(new BlockPos(1, 3, 0)),
+                    helper.absolutePos(new BlockPos(1, 2, -1)),
+                    helper.absolutePos(new BlockPos(1, 3, -1))
+            };
+            for (BlockPos pos : targets) {
+                helper.getLevel().setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState());
+            }
+
+            for (int i = 0; i < targets.length; i++) {
+                helper.assertTrue(CompanionMiningController.isActive(companion), "expected the companion to claim and target the tunnel");
+                helper.assertValueEqual(
+                        companion.getMiningState().activeSitePos(), markerPos, "companion should be tracking the claimed work site while digging"
+                );
+                helper.assertTrue(site.isClaimedBy(companion), "site should remain claimed by this companion while it is being dug");
+                CompanionMiningController.tick(companion);
+            }
+
+            for (BlockPos pos : targets) {
+                helper.assertTrue(helper.getLevel().getBlockState(pos).isAir(), "tunnel position was not cleared: " + pos);
+            }
+            boolean gotCobblestone = false;
+            for (int slot = CompanionEntity.HOTBAR_SIZE; slot < companion.getInventory().getContainerSize(); slot++) {
+                if (companion.getInventory().getItem(slot).is(Items.COBBLESTONE)) {
+                    gotCobblestone = true;
+                }
+            }
+            helper.assertTrue(gotCobblestone, "mined stone spoil was not deposited into cargo");
+
+            helper.assertTrue(companion.getMiningState().activeSitePos() == null, "the finished site should no longer be tracked as active");
+            helper.assertFalse(site.isClaimed(), "a fully-dug site should release its claim rather than holding it indefinitely");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void tunnelSwitchesToolToMatchEachBlock(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeMiner(helper);
+        companion.getInventory().setItem(0, new ItemStack(Items.IRON_PICKAXE));
+        companion.getInventory().setItem(1, new ItemStack(Items.IRON_SHOVEL));
+
+        BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
+        helper.getLevel().setBlockAndUpdate(markerPos, placed);
+
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            site.setWidth(1);
+            site.setHeight(1);
+            site.setLength(2);
+
+            // MIN_HEIGHT is 2, so height silently clamps up from 1 and the scan also checks the row
+            // above each position - clear both explicitly rather than leaving them to whatever real
+            // terrain is there.
+            BlockPos dirtPos = helper.absolutePos(new BlockPos(1, 2, 0));
+            BlockPos stonePos = helper.absolutePos(new BlockPos(1, 2, -1));
+            helper.getLevel().setBlockAndUpdate(dirtPos, Blocks.DIRT.defaultBlockState());
+            helper.getLevel().setBlockAndUpdate(stonePos, Blocks.STONE.defaultBlockState());
+            helper.getLevel().setBlockAndUpdate(dirtPos.above(), Blocks.AIR.defaultBlockState());
+            helper.getLevel().setBlockAndUpdate(stonePos.above(), Blocks.AIR.defaultBlockState());
+
+            helper.assertTrue(CompanionMiningController.isActive(companion), "expected the companion to claim and target the tunnel");
+            CompanionMiningController.tick(companion);
+            helper.assertTrue(helper.getLevel().getBlockState(dirtPos).isAir(), "dirt block was not cleared");
+            helper.assertTrue(
+                    companion.getItemBySlot(EquipmentSlot.MAINHAND).is(Items.IRON_SHOVEL), "expected a shovel equipped for a dirt block"
+            );
+
+            helper.assertTrue(CompanionMiningController.isActive(companion), "expected the companion to keep targeting the tunnel");
+            CompanionMiningController.tick(companion);
+            helper.assertTrue(helper.getLevel().getBlockState(stonePos).isAir(), "stone block was not cleared");
+            helper.assertTrue(
+                    companion.getItemBySlot(EquipmentSlot.MAINHAND).is(Items.IRON_PICKAXE),
+                    "expected the companion to switch back to a pickaxe for stone"
+            );
+            helper.succeed();
+        });
     }
 
     @GameTest(template = "empty")
@@ -624,6 +815,222 @@ public final class DropzoneGameTests {
         BlockPos expectedMax = helper.absolutePos(new BlockPos(2, 5, -1));
         helper.assertValueEqual(bounds.min(), expectedMin, "tunnel bounds minimum corner did not match the expected geometry");
         helper.assertValueEqual(bounds.max(), expectedMax, "tunnel bounds maximum corner did not match the expected geometry");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void tunnelGeometryFindsNextUnclearedPositionAndSkipsUnbreakableBlocks(GameTestHelper helper) {
+        BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
+        helper.getLevel().setBlockAndUpdate(markerPos, placed);
+        WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+        site.setWidth(1);
+        site.setHeight(1);
+        site.setLength(3);
+        // WorkSiteMarkerBlockEntity.MIN_HEIGHT is 2, so the height above silently clamps up to 2 -
+        // the scan therefore checks both this row and the one above it. Explicitly clear the upper
+        // row to air rather than leaving it to whatever real terrain happens to be there, or this
+        // test's outcome depends on where GameTest happens to place its structure this run.
+        BlockPos first = helper.absolutePos(new BlockPos(1, 2, 0));
+        BlockPos second = helper.absolutePos(new BlockPos(1, 2, -1));
+        BlockPos third = helper.absolutePos(new BlockPos(1, 2, -2));
+        helper.getLevel().setBlockAndUpdate(first, Blocks.AIR.defaultBlockState());
+        helper.getLevel().setBlockAndUpdate(second, Blocks.BEDROCK.defaultBlockState());
+        helper.getLevel().setBlockAndUpdate(third, Blocks.STONE.defaultBlockState());
+        for (BlockPos pos : new BlockPos[] {first, second, third}) {
+            helper.getLevel().setBlockAndUpdate(pos.above(), Blocks.AIR.defaultBlockState());
+        }
+
+        Predicate<BlockPos> neverFailed = pos -> false;
+        TunnelGeometry.ScanResult scan = TunnelGeometry.findNextUnclearedPosition(site, helper.getLevel(), markerPos, neverFailed, neverFailed);
+        helper.assertValueEqual(scan.outcome(), TunnelGeometry.ScanOutcome.FOUND, "expected an uncleared, breakable position to be found");
+        helper.assertValueEqual(scan.pos(), third, "an already-air position and an unbreakable bedrock position should both be skipped");
+
+        helper.assertTrue(TunnelGeometry.contains(site, third), "third position should be inside the tunnel bounds");
+        helper.assertFalse(TunnelGeometry.contains(site, third.relative(Direction.WEST)), "a position outside the tunnel's width should not be contained");
+
+        helper.getLevel().setBlockAndUpdate(third, Blocks.AIR.defaultBlockState());
+        helper.assertValueEqual(
+                TunnelGeometry.findNextUnclearedPosition(site, helper.getLevel(), markerPos, neverFailed, neverFailed).outcome(), TunnelGeometry.ScanOutcome.COMPLETE,
+                "a tunnel with nothing left to clear but an unbreakable block should report itself complete"
+        );
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void tunnelSkipsRecentlyFailedPositionInsteadOfStallingOrCompleting(GameTestHelper helper) {
+        BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
+        helper.getLevel().setBlockAndUpdate(markerPos, placed);
+        WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+        site.setWidth(1);
+        site.setHeight(1);
+        site.setLength(2);
+
+        // MIN_HEIGHT is 2, so height silently clamps up from 1 and the scan also checks the row
+        // above each position - clear both explicitly rather than leaving them to whatever real
+        // terrain is there.
+        BlockPos stuck = helper.absolutePos(new BlockPos(1, 2, 0));
+        BlockPos next = helper.absolutePos(new BlockPos(1, 2, -1));
+        helper.getLevel().setBlockAndUpdate(stuck, Blocks.STONE.defaultBlockState());
+        helper.getLevel().setBlockAndUpdate(next, Blocks.STONE.defaultBlockState());
+        helper.getLevel().setBlockAndUpdate(stuck.above(), Blocks.AIR.defaultBlockState());
+        helper.getLevel().setBlockAndUpdate(next.above(), Blocks.AIR.defaultBlockState());
+
+        Predicate<BlockPos> neverFailed = pos -> false;
+        Predicate<BlockPos> onlyStuckHasFailed = pos -> pos.equals(stuck);
+        TunnelGeometry.ScanResult scan = TunnelGeometry.findNextUnclearedPosition(site, helper.getLevel(), markerPos, neverFailed, onlyStuckHasFailed);
+        helper.assertValueEqual(scan.outcome(), TunnelGeometry.ScanOutcome.FOUND, "a recently-failed position should not stop the scan from finding the next one");
+        helper.assertValueEqual(scan.pos(), next, "the scan should skip the recently-failed position and return the next uncleared one");
+
+        helper.getLevel().setBlockAndUpdate(next, Blocks.AIR.defaultBlockState());
+        TunnelGeometry.ScanResult allFailedOrClear = TunnelGeometry.findNextUnclearedPosition(site, helper.getLevel(), markerPos, neverFailed, onlyStuckHasFailed);
+        helper.assertValueEqual(
+                allFailedOrClear.outcome(), TunnelGeometry.ScanOutcome.BLOCKED_BY_RECENT_FAILURE,
+                "a tunnel where everything else is clear but one position is only temporarily failed should report itself blocked, not complete"
+        );
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void tunnelPermanentlySkipsRepeatedlyFailedPositionInsteadOfRetryingForever(GameTestHelper helper) {
+        BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
+        helper.getLevel().setBlockAndUpdate(markerPos, placed);
+        WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+        site.setWidth(1);
+        site.setHeight(1);
+        site.setLength(1);
+
+        // MIN_HEIGHT is 2, so height silently clamps up from 1 and the scan also checks the row
+        // above target - clear it explicitly rather than leaving it to whatever real terrain is there.
+        BlockPos unreachable = helper.absolutePos(new BlockPos(1, 2, 0));
+        helper.getLevel().setBlockAndUpdate(unreachable, Blocks.STONE.defaultBlockState());
+        helper.getLevel().setBlockAndUpdate(unreachable.above(), Blocks.AIR.defaultBlockState());
+
+        FailedTargetTracker tracker = new FailedTargetTracker();
+        for (int attempt = 0; attempt < 3; attempt++) {
+            tracker.recordFailure(unreachable);
+        }
+        helper.assertTrue(tracker.isPermanentlyFailed(unreachable), "three failures should be enough to mark a position permanently failed");
+
+        TunnelGeometry.ScanResult scan = TunnelGeometry.findNextUnclearedPosition(site, helper.getLevel(), markerPos, tracker::isPermanentlyFailed, tracker::isRecentlyFailed);
+        helper.assertValueEqual(
+                scan.outcome(), TunnelGeometry.ScanOutcome.COMPLETE,
+                "a permanently-failed position should be skipped exactly like bedrock, letting a tunnel with nothing else left report itself complete"
+        );
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void tunnelApproachWaypointStaysOnTheFloorEvenForAnOverheadTarget(GameTestHelper helper) {
+        BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        // FACING SOUTH -> forward() is NORTH (-Z), so "one step back toward the entrance" from any
+        // target is one step SOUTH (+Z) of it. origin() here is markerPos + NORTH*1 (default
+        // offsetForward=1), i.e. local (1, 2, 0).
+        var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
+        helper.getLevel().setBlockAndUpdate(markerPos, placed);
+        WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+
+        // A ground-level target: the waypoint is simply one step back, same height.
+        BlockPos groundTarget = helper.absolutePos(new BlockPos(1, 2, -2));
+        helper.assertValueEqual(
+                TunnelGeometry.approachWaypoint(site, groundTarget), groundTarget.relative(Direction.SOUTH),
+                "a ground-level target's waypoint should be one step back at the same height"
+        );
+
+        // A target two blocks up (near the ceiling of a tall tunnel): the waypoint must stay on the
+        // floor (the same height as origin/groundTarget above), not follow the target up into open
+        // air with no floor beneath it - a real reported bug ("ignoring the block above it") traced
+        // back to exactly this: a waypoint at ceiling height has nothing for ground-based navigation
+        // to stand on, so the companion could never reliably path to it.
+        BlockPos overheadTarget = helper.absolutePos(new BlockPos(1, 4, -2));
+        BlockPos overheadWaypoint = TunnelGeometry.approachWaypoint(site, overheadTarget);
+        helper.assertValueEqual(
+                overheadWaypoint, groundTarget.relative(Direction.SOUTH),
+                "an overhead target's waypoint should stay on the tunnel floor, one step back at the same forward/side column"
+        );
+
+        // The tunnel's very first mining position (f=0) is origin() itself, local (1, 2, 0) here.
+        // Stepping back one more block from it lands on offsetForward - 1 relative to the marker,
+        // which is the marker's own position (or worse) whenever offsetForward is at its
+        // default/minimum value of 1 - a real bug where the per-tick navigation target (not just
+        // the one-time claim-time reachability probe, fixed separately) could send the companion
+        // toward the solid marker block itself. The waypoint for f=0 must not step back past origin.
+        BlockPos entranceTarget = helper.absolutePos(new BlockPos(1, 2, 0));
+        helper.assertValueEqual(
+                TunnelGeometry.approachWaypoint(site, entranceTarget), entranceTarget,
+                "the first mining position's waypoint must not step back past the tunnel's own origin"
+        );
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void tunnelPicksNearestUnclearedPositionWithinTheSameDepthSliceInsteadOfFixedIterationOrder(GameTestHelper helper) {
+        BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
+        helper.getLevel().setBlockAndUpdate(markerPos, placed);
+        WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+        site.setWidth(3);
+        site.setHeight(1);
+        site.setLength(1);
+
+        // forward() is NORTH and side() is EAST here, so this single depth slice has three lateral
+        // cells: west, center (origin), and east of it. A fixed west-to-east iteration order would
+        // always return west first regardless of where the companion actually stands.
+        BlockPos west = helper.absolutePos(new BlockPos(0, 2, 0));
+        BlockPos center = helper.absolutePos(new BlockPos(1, 2, 0));
+        BlockPos east = helper.absolutePos(new BlockPos(2, 2, 0));
+        for (BlockPos pos : new BlockPos[] {west, center, east}) {
+            helper.getLevel().setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState());
+            // MIN_HEIGHT clamps height 1 up to 2 - clear the extra row explicitly (see other tunnel tests).
+            helper.getLevel().setBlockAndUpdate(pos.above(), Blocks.AIR.defaultBlockState());
+        }
+
+        Predicate<BlockPos> neverFailed = pos -> false;
+        // Far along the same column as the east cell, so it is unambiguously the nearest of the
+        // three even though iterating west-to-east would reach west first.
+        BlockPos companionNearEast = helper.absolutePos(new BlockPos(2, 2, 10));
+        TunnelGeometry.ScanResult scan = TunnelGeometry.findNextUnclearedPosition(site, helper.getLevel(), companionNearEast, neverFailed, neverFailed);
+        helper.assertValueEqual(scan.outcome(), TunnelGeometry.ScanOutcome.FOUND, "expected an uncleared position to be found");
+        helper.assertValueEqual(
+                scan.pos(), east,
+                "the scan should pick the position nearest the companion within the same depth slice, not always the first one in iteration order"
+        );
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void homeWanderGoalStaysWithinHomeRadiusEvenWhenFarFromHome(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeMiner(helper);
+        companion.setJobEnabled(WorkJob.MINING, false);
+        BlockPos home = companion.getHomePos().orElseThrow();
+        int radius = 10;
+        companion.setHomeRadius(radius);
+        BlockPos farFromHome = home.offset(50, 0, 0);
+        companion.setPos(farFromHome.getX() + 0.5, farFromHome.getY(), farFromHome.getZ() + 0.5);
+        // PathNavigation.canUpdatePath() requires onGround() (or in liquid, or a passenger) before it
+        // will compute a path at all - true for a real, ticked entity that has settled under gravity,
+        // but this companion is never spawned or ticked, so it defaults to false.
+        companion.setOnGround(true);
+
+        CompanionHomeWanderGoal goal = new CompanionHomeWanderGoal(companion, 1.0D);
+        boolean started = false;
+        for (int attempt = 0; attempt < 20 && !started; attempt++) {
+            goal.trigger();
+            if (goal.canUse()) {
+                goal.start();
+                started = true;
+            }
+        }
+        helper.assertTrue(started, "expected the wander goal to find a valid position within a bounded number of attempts");
+
+        BlockPos wanderTarget = companion.getNavigation().getTargetPos();
+        double horizontalDistSqr = home.distSqr(new BlockPos(wanderTarget.getX(), home.getY(), wanderTarget.getZ()));
+        helper.assertTrue(
+                horizontalDistSqr <= (double) radius * radius,
+                "wander target " + wanderTarget + " should stay within the configured Home Radius of " + home + ", not near wherever the companion currently stands"
+        );
         helper.succeed();
     }
 

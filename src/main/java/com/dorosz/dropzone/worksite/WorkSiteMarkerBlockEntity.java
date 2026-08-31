@@ -28,7 +28,12 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
     public static final int MIN_WIDTH = 1;
     public static final int MAX_WIDTH = 3;
     public static final int MIN_HEIGHT = 2;
-    public static final int MAX_HEIGHT = 4;
+    // 5 is the tallest height that still keeps every row within MINE_RANGE (5.0) of the floor
+    // waypoint approachWaypoint() produces: row 5 (h=4) works out to sqrt(1^2 + 4^2) =~ 4.12 blocks
+    // away, comfortably inside range, while row 6 (h=5) would be sqrt(1^2 + 5^2) =~ 5.10 - just
+    // outside it. Raising this further would also need approachWaypoint to step back more than one
+    // block, or MINE_RANGE itself to grow.
+    public static final int MAX_HEIGHT = 5;
     public static final int MIN_LENGTH = 4;
     public static final int MAX_LENGTH = 64;
     public static final int MIN_OFFSET_FORWARD = 1;

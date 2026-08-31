@@ -4,14 +4,21 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
+import javax.annotation.Nullable;
+
 import com.dorosz.dropzone.DebugSettings;
+import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.MiningTask;
 import com.dorosz.dropzone.entity.WorkJob;
+import com.dorosz.dropzone.entity.WorkSiteJobType;
 import com.dorosz.dropzone.homebase.AssignedStorage;
 import com.dorosz.dropzone.network.CompanionMiningDebugClearPayload;
 import com.dorosz.dropzone.network.CompanionMiningDebugPayload;
 import com.dorosz.dropzone.network.DebugPacketDistribution;
+import com.dorosz.dropzone.worksite.TunnelGeometry;
+import com.dorosz.dropzone.worksite.WorkSiteFinder;
+import com.dorosz.dropzone.worksite.WorkSiteMarkerBlockEntity;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -19,13 +26,17 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.item.AxeItem;
+import net.minecraft.world.item.HoeItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.PickaxeItem;
+import net.minecraft.world.item.ShovelItem;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -46,12 +57,13 @@ public final class CompanionMiningController {
     private static final long MAX_SCAN_NANOS = 3_000_000L;
     private static final int DEADLINE_CHECK_INTERVAL = 512;
     private static final double SPEED_MODIFIER = 1.0D;
-    private static final double MINE_RANGE = 3.0D;
+    private static final double MINE_RANGE = 5.0D;
     private static final double MINE_RANGE_SQR = MINE_RANGE * MINE_RANGE;
     private static final int APPROACH_TIMEOUT_TICKS = 100;
     private static final int STUCK_WARNING_TICKS = 40;
     private static final int MAX_REACHABILITY_CHECKS = 5;
     private static final int DEBUG_PACKET_INTERVAL_TICKS = 5;
+    private static final int RECURRING_LOG_SAMPLE_TICKS = 100;
 
     public static boolean isActive(CompanionEntity companion) {
         if (currentTask(companion) != MiningTask.SCOUT) {
@@ -71,9 +83,19 @@ public final class CompanionMiningController {
             }
             state.clearTarget();
         }
-        Optional<BlockPos> found = findTarget(companion);
-        found.ifPresent(state::setTarget);
-        return found.isPresent();
+        Optional<BlockPos> found = findTarget(companion, serverLevel);
+        if (found.isPresent()) {
+            state.setTarget(found.get());
+            return true;
+        }
+        // No target available right now, but a Tunnel site is still actively claimed - this means
+        // findTunnelTarget was merely blocked (e.g. by a not-yet-loaded chunk further down the dig),
+        // not that the tunnel is finished. Reporting "not active" here would make CompanionJobGoal
+        // release control and, if breaks are enabled, immediately start one - walking the companion
+        // away from the site and right back into the same situation on return. Holding control and
+        // simply doing nothing this tick (tick() already no-ops with no target set) lets it wait in
+        // place for the block instead.
+        return state.activeSitePos() != null;
     }
 
     public static void onGainControl(CompanionEntity companion) {
@@ -91,20 +113,33 @@ public final class CompanionMiningController {
             return;
         }
         if (!isStillValidTarget(companion, target)) {
+            if (state.activeSitePos() != null) {
+                Dropzone.LOGGER.info("[dropzone-tunnel] {} target {} became invalid mid-approach, dropping it", companion.getUUID(), target);
+            }
             state.clearTarget();
             publishMiningDebug(companion, serverLevel, null, false);
             return;
         }
 
-        double distanceSqr = companion.distanceToSqr(Vec3.atCenterOf(target));
+        double distanceSqr = companion.getEyePosition().distanceToSqr(Vec3.atCenterOf(target));
         if (distanceSqr > MINE_RANGE_SQR) {
             int ticks = state.incrementApproachTicks();
             if (companion.getNavigation().isDone()) {
-                companion.getNavigation().moveTo(target.getX() + 0.5D, target.getY() + 0.5D, target.getZ() + 0.5D, SPEED_MODIFIER);
+                BlockPos navTarget = approachDestination(companion, serverLevel, target);
+                if (state.activeSitePos() != null) {
+                    Dropzone.LOGGER.info(
+                            "[dropzone-tunnel] {} approaching target {} via waypoint {} (distance {})",
+                            companion.getUUID(), target, navTarget, Math.sqrt(distanceSqr)
+                    );
+                }
+                companion.getNavigation().moveTo(navTarget.getX() + 0.5D, navTarget.getY() + 0.5D, navTarget.getZ() + 0.5D, SPEED_MODIFIER);
             }
             companion.getLookControl().setLookAt(Vec3.atCenterOf(target));
             publishMiningDebug(companion, serverLevel, target, ticks >= STUCK_WARNING_TICKS);
             if (ticks >= APPROACH_TIMEOUT_TICKS) {
+                if (state.activeSitePos() != null) {
+                    Dropzone.LOGGER.info("[dropzone-tunnel] {} approach to {} timed out after {} ticks, marking failed", companion.getUUID(), target, ticks);
+                }
                 state.failedTargets().recordFailure(target);
                 state.clearTarget();
             }
@@ -115,14 +150,40 @@ public final class CompanionMiningController {
         boolean mined = tryMineBlock(companion, serverLevel, target);
         state.clearTarget();
         if (!mined) {
+            if (state.activeSitePos() != null) {
+                Dropzone.LOGGER.info("[dropzone-tunnel] {} failed to mine {} (tryMineTunnelBlock returned false)", companion.getUUID(), target);
+            }
             state.failedTargets().recordFailure(target);
             return;
         }
-        findTarget(companion).ifPresent(state::setTarget);
+        findTarget(companion, serverLevel).ifPresent(state::setTarget);
+    }
+
+    /**
+     * Scout's targets are always naturally exposed, so a straight-line approach toward one is
+     * always a real, walkable route. A Tunnel target has no such guarantee - it may be sealed in
+     * unbroken rock with no open face yet - so approaching it uses {@link TunnelGeometry#approachWaypoint}
+     * instead of the raw target, keeping the companion inside the tunnel it is actually digging
+     * rather than finding some technically-closer route around or over the terrain above it.
+     */
+    private static BlockPos approachDestination(CompanionEntity companion, ServerLevel level, BlockPos target) {
+        BlockPos sitePos = companion.getMiningState().activeSitePos();
+        if (sitePos == null) {
+            return target;
+        }
+        WorkSiteMarkerBlockEntity site = resolveActiveSite(companion, level);
+        return site == null ? target : TunnelGeometry.approachWaypoint(site, target);
     }
 
     public static void onLoseControl(CompanionEntity companion) {
-        companion.getMiningState().clearTarget();
+        CompanionMiningState state = companion.getMiningState();
+        if (state.activeSitePos() != null) {
+            Dropzone.LOGGER.info(
+                    "[dropzone-tunnel] {} onLoseControl while site {} still active (mode={}, breaksEnabled={}, onBreak={})",
+                    companion.getUUID(), state.activeSitePos(), companion.getMode(), companion.isBreaksEnabled(), companion.isOnBreak()
+            );
+        }
+        state.clearTarget();
     }
 
     private static void publishMiningDebug(CompanionEntity companion, ServerLevel serverLevel, BlockPos target, boolean stuck) {
@@ -163,7 +224,141 @@ public final class CompanionMiningController {
         return tasks[Mth.clamp(fieldIndex, 0, tasks.length - 1)];
     }
 
-    private static Optional<BlockPos> findTarget(CompanionEntity companion) {
+    private static final int FREE_ROAM_TOGGLE_INDEX = 0;
+
+    private static Optional<BlockPos> findTarget(CompanionEntity companion, ServerLevel serverLevel) {
+        Optional<BlockPos> tunnelTarget = findTunnelTarget(companion, serverLevel);
+        if (tunnelTarget.isPresent()) {
+            return tunnelTarget;
+        }
+        if (!isFreeRoamMiningEnabled(companion)) {
+            return Optional.empty();
+        }
+        return findScoutTarget(companion);
+    }
+
+    /**
+     * Defaults to enabled (matching every companion that predates this toggle, whose stored
+     * settings have no entry for it) so a companion can be told to only ever work claimed Work
+     * Sites and otherwise idle at home, rather than always wandering off after loose ore.
+     */
+    private static boolean isFreeRoamMiningEnabled(CompanionEntity companion) {
+        boolean[] toggles = companion.getWorkJobSettings(WorkJob.MINING).taskToggles();
+        return FREE_ROAM_TOGGLE_INDEX >= toggles.length || toggles[FREE_ROAM_TOGGLE_INDEX];
+    }
+
+    private static Optional<BlockPos> findTunnelTarget(CompanionEntity companion, ServerLevel level) {
+        CompanionMiningState state = companion.getMiningState();
+        WorkSiteMarkerBlockEntity site = resolveActiveSite(companion, level);
+
+        if (site == null) {
+            Optional<WorkSiteMarkerBlockEntity> found = WorkSiteFinder.findClaimableSite(
+                    companion, level, WorkSiteJobType.TUNNEL, companion.getWorkRadius()
+            );
+            if (found.isEmpty()) {
+                return Optional.empty();
+            }
+            if (!found.get().tryClaim(companion)) {
+                if (level.getGameTime() % RECURRING_LOG_SAMPLE_TICKS == 0) {
+                    Dropzone.LOGGER.info(
+                            "[dropzone-tunnel] {} found site at {} but failed to claim it (already claimed by someone else)",
+                            companion.getUUID(), found.get().getBlockPos()
+                    );
+                }
+                return Optional.empty();
+            }
+            site = found.get();
+            state.setActiveSite(site.getBlockPos());
+            Dropzone.LOGGER.info(
+                    "[dropzone-tunnel] {} claimed site at {} (width={}, height={}, length={}, offsetForward={}, offsetSide={}, offsetVertical={})",
+                    companion.getUUID(), site.getBlockPos(), site.width(), site.height(), site.length(),
+                    site.offsetForward(), site.offsetSide(), site.offsetVertical()
+            );
+            // A cheap one-time probe at claim time, not a gate on claiming: a site built into a
+            // cliff face or otherwise awkward to walk to is still a legitimate site (there may be
+            // no better spot for it), so this only warns rather than refusing the claim. It exists
+            // so a genuinely bad approach shows up in the log immediately, instead of only being
+            // visible later as a companion appearing to wander oddly on someone's screen with no
+            // obvious cause.
+            // Deliberately probes origin() itself, not approachWaypoint(origin()) - stepping back
+            // one block from the first mining position lands exactly on the marker's own block
+            // whenever offsetForward is at its default/minimum value of 1, and the marker block
+            // isn't something a companion can ever path onto, which made an earlier version of
+            // this check fire as a false "unreachable" on nearly every default-configured site.
+            // origin() itself carries no such risk: it's always at least one block clear of the
+            // marker, and probing a solid, not-yet-mined block this way is the same pattern Scout
+            // already uses successfully against ore targets in isReachable() below.
+            BlockPos firstMiningPosition = TunnelGeometry.origin(site);
+            if (!isReachableByPath(companion, firstMiningPosition)) {
+                Dropzone.LOGGER.warn(
+                        "[dropzone-tunnel] {} claimed site at {} but its first mining position {} looks unreachable "
+                                + "from here - the approach may need an easier path or the site may need relocating",
+                        companion.getUUID(), site.getBlockPos(), firstMiningPosition
+                );
+            }
+        } else {
+            site.renewClaim(companion);
+        }
+
+        TunnelGeometry.ScanResult scan = TunnelGeometry.findNextUnclearedPosition(
+                site, level, companion.blockPosition(), state.failedTargets()::isPermanentlyFailed, state.failedTargets()::isRecentlyFailed
+        );
+        boolean recurringOutcome = scan.outcome() == TunnelGeometry.ScanOutcome.BLOCKED_BY_UNLOADED_CHUNK
+                || scan.outcome() == TunnelGeometry.ScanOutcome.BLOCKED_BY_RECENT_FAILURE;
+        if (!recurringOutcome || level.getGameTime() % RECURRING_LOG_SAMPLE_TICKS == 0) {
+            // FOUND and COMPLETE are each logged every time - FOUND is one line per mined block
+            // (never spammy), and COMPLETE only ever fires once per claim (it immediately releases
+            // the claim right below, so the next call re-discovers from scratch rather than hitting
+            // COMPLETE again on repeat). Only a recurring BLOCKED_* result, which isActive() can
+            // re-run every tick while there is no current target, is sampled every 100 ticks (5s)
+            // instead of logged every time - a distinction an earlier version of this log line got
+            // wrong, sampling COMPLETE too and hiding a real claim/release/reclaim loop as a result.
+            Dropzone.LOGGER.info("[dropzone-tunnel] {} scan at site {} -> {} {}", companion.getUUID(), site.getBlockPos(), scan.outcome(), scan.pos());
+        }
+        if (scan.outcome() == TunnelGeometry.ScanOutcome.COMPLETE) {
+            site.release(companion);
+            state.clearActiveSite();
+        }
+        // BLOCKED_BY_UNLOADED_CHUNK and BLOCKED_BY_RECENT_FAILURE both deliberately fall through
+        // without releasing the claim or clearing activeSitePos - the tunnel isn't finished, the
+        // scan just couldn't return a target this time, and should simply be retried shortly
+        // (once that ground loads, or once the failed position's cooldown expires).
+        return scan.position();
+    }
+
+    @Nullable
+    private static WorkSiteMarkerBlockEntity resolveActiveSite(CompanionEntity companion, ServerLevel level) {
+        CompanionMiningState state = companion.getMiningState();
+        BlockPos sitePos = state.activeSitePos();
+        if (sitePos == null) {
+            return null;
+        }
+        if (!(level.getBlockEntity(sitePos) instanceof WorkSiteMarkerBlockEntity site)) {
+            Dropzone.LOGGER.info("[dropzone-tunnel] {} lost site at {}: no WorkSiteMarkerBlockEntity there anymore", companion.getUUID(), sitePos);
+            state.clearActiveSite();
+            return null;
+        }
+        if (site.category() != WorkJob.MINING || site.miningTask() != WorkSiteJobType.TUNNEL) {
+            Dropzone.LOGGER.info(
+                    "[dropzone-tunnel] {} lost site at {}: category/task changed to {}/{}",
+                    companion.getUUID(), sitePos, site.category(), site.miningTask()
+            );
+            site.release(companion);
+            state.clearActiveSite();
+            return null;
+        }
+        if (!site.isClaimedBy(companion)) {
+            Dropzone.LOGGER.info(
+                    "[dropzone-tunnel] {} lost site at {}: no longer claimed by this companion (claimedBy={}, claimedByName={})",
+                    companion.getUUID(), sitePos, site.claimedBy(), site.claimedByName()
+            );
+            state.clearActiveSite();
+            return null;
+        }
+        return site;
+    }
+
+    private static Optional<BlockPos> findScoutTarget(CompanionEntity companion) {
         Level level = companion.level();
         BlockPos origin = companion.blockPosition();
         CompanionMiningState state = companion.getMiningState();
@@ -200,7 +395,7 @@ public final class CompanionMiningController {
                         if (state.failedTargets().isRecentlyFailed(pos)) {
                             continue;
                         }
-                        if (!isStillValidTarget(companion, pos)) {
+                        if (!isStillValidScoutTarget(companion, pos)) {
                             continue;
                         }
                         if (System.nanoTime() >= deadline) {
@@ -222,14 +417,43 @@ public final class CompanionMiningController {
     }
 
     private static boolean isReachable(CompanionEntity companion, BlockPos pos) {
-        if (companion.distanceToSqr(Vec3.atCenterOf(pos)) <= MINE_RANGE_SQR) {
+        if (companion.getEyePosition().distanceToSqr(Vec3.atCenterOf(pos)) <= MINE_RANGE_SQR) {
             return true;
         }
+        return isReachableByPath(companion, pos);
+    }
+
+    private static boolean isReachableByPath(CompanionEntity companion, BlockPos pos) {
         Path path = companion.getNavigation().createPath(pos, 0);
         return path != null && path.canReach();
     }
 
     private static boolean isStillValidTarget(CompanionEntity companion, BlockPos pos) {
+        if (companion.getMiningState().activeSitePos() != null) {
+            return isStillValidTunnelTarget(companion, pos);
+        }
+        return isStillValidScoutTarget(companion, pos);
+    }
+
+    private static boolean isStillValidTunnelTarget(CompanionEntity companion, BlockPos pos) {
+        if (!(companion.level() instanceof ServerLevel serverLevel)) {
+            return false;
+        }
+        WorkSiteMarkerBlockEntity site = resolveActiveSite(companion, serverLevel);
+        if (site == null || !serverLevel.isAreaLoaded(pos, 0)) {
+            return false;
+        }
+        BlockState state = serverLevel.getBlockState(pos);
+        if (state.isAir() || !state.getFluidState().isEmpty()) {
+            return false;
+        }
+        if (state.getDestroySpeed(serverLevel, pos) < 0) {
+            return false;
+        }
+        return TunnelGeometry.contains(site, pos);
+    }
+
+    private static boolean isStillValidScoutTarget(CompanionEntity companion, BlockPos pos) {
         Level level = companion.level();
         if (!level.isAreaLoaded(pos, 0)) {
             return false;
@@ -285,6 +509,51 @@ public final class CompanionMiningController {
     }
 
     private static boolean tryMineBlock(CompanionEntity companion, ServerLevel level, BlockPos pos) {
+        if (companion.getMiningState().activeSitePos() != null) {
+            return tryMineTunnelBlock(companion, level, pos);
+        }
+        return tryMineScoutBlock(companion, level, pos);
+    }
+
+    /**
+     * Unlike Scout, a Tunnel has to physically clear whatever is in its path rather than only
+     * ever selecting ore it is guaranteed to have the right tool for - so this always breaks
+     * through (matching what the preview promised) even if the equipped tool yields no drops for
+     * the block, rather than leaving a permanent gap the dig can never get past.
+     */
+    private static boolean tryMineTunnelBlock(CompanionEntity companion, ServerLevel level, BlockPos pos) {
+        if (!level.getGameRules().getBoolean(GameRules.RULE_MOBGRIEFING)) {
+            return false;
+        }
+        BlockState state = level.getBlockState(pos);
+        if (state.isAir()) {
+            return true;
+        }
+        if (state.getDestroySpeed(level, pos) < 0) {
+            return false;
+        }
+        ensureToolEquippedFor(companion, state);
+        ItemStack tool = companion.getItemBySlot(EquipmentSlot.MAINHAND);
+        BlockEntity blockEntity = level.getBlockEntity(pos);
+        List<ItemStack> drops = tool.isCorrectToolForDrops(state)
+                ? Block.getDrops(state, level, pos, blockEntity, companion, tool)
+                : List.of();
+        if (!level.destroyBlock(pos, false, companion, 512)) {
+            return false;
+        }
+        for (ItemStack drop : drops) {
+            ItemStack remainder = AssignedStorage.insertIntoCargo(companion, drop);
+            if (!remainder.isEmpty()) {
+                Block.popResource(level, pos, remainder);
+            }
+        }
+        if (tool.isDamageableItem()) {
+            tool.hurtAndBreak(1, companion, EquipmentSlot.MAINHAND);
+        }
+        return true;
+    }
+
+    private static boolean tryMineScoutBlock(CompanionEntity companion, ServerLevel level, BlockPos pos) {
         if (!level.getGameRules().getBoolean(GameRules.RULE_MOBGRIEFING)) {
             return false;
         }
@@ -321,5 +590,32 @@ public final class CompanionMiningController {
             return;
         }
         companion.trySwapToWeaponOfCategory(stack -> stack.getItem() instanceof PickaxeItem);
+    }
+
+    /**
+     * Unlike Scout (which only ever targets ore, always pickaxe-category), a Tunnel has to clear
+     * whatever terrain it happens to pass through - so it matches its equipped tool to the actual
+     * block instead of always forcing a pickaxe, the same way a player would swap tools by hand.
+     * Anything not shovel/axe/hoe-preferred (stone, ore, and everything else) still falls back to
+     * a pickaxe, matching the previous unconditional behavior.
+     */
+    private static void ensureToolEquippedFor(CompanionEntity companion, BlockState state) {
+        if (state.is(BlockTags.MINEABLE_WITH_SHOVEL)) {
+            trySwapToToolType(companion, ShovelItem.class);
+        } else if (state.is(BlockTags.MINEABLE_WITH_AXE)) {
+            trySwapToToolType(companion, AxeItem.class);
+        } else if (state.is(BlockTags.MINEABLE_WITH_HOE)) {
+            trySwapToToolType(companion, HoeItem.class);
+        } else {
+            ensurePickaxeEquipped(companion);
+        }
+    }
+
+    private static void trySwapToToolType(CompanionEntity companion, Class<? extends Item> toolClass) {
+        ItemStack mainhand = companion.getItemBySlot(EquipmentSlot.MAINHAND);
+        if (toolClass.isInstance(mainhand.getItem())) {
+            return;
+        }
+        companion.trySwapToWeaponOfCategory(stack -> toolClass.isInstance(stack.getItem()));
     }
 }

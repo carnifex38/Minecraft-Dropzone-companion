@@ -12,6 +12,23 @@ public final class CompanionMiningState {
     private int approachTicks;
 
     @Nullable
+    private BlockPos activeSitePos;
+
+    @Nullable
+    public BlockPos activeSitePos() {
+        return this.activeSitePos;
+    }
+
+    public void setActiveSite(BlockPos pos) {
+        this.activeSitePos = pos;
+    }
+
+    public void clearActiveSite() {
+        this.activeSitePos = null;
+        this.failedTargets.clear();
+    }
+
+    @Nullable
     public BlockPos targetPos() {
         return this.targetPos;
     }
@@ -36,6 +53,6 @@ public final class CompanionMiningState {
 
     public void reset() {
         this.clearTarget();
-        this.failedTargets.clear();
+        this.clearActiveSite();
     }
 }

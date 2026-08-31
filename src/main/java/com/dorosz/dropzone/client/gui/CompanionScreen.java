@@ -179,7 +179,7 @@ public class CompanionScreen extends Screen {
                     WorkJob.MINING, "Mining", Items.IRON_PICKAXE,
                     new WorkFieldDef("Mining Type", List.of("Scout")),
                     List.of(new WorkSliderDef("Search Radius", CompanionMiningController.SEARCH_RADIUS_STEPS, "blocks")),
-                    List.of(),
+                    List.of("Free-Roam Mining"),
                     List.of(
                             new WorkChipGroupDef("White List Ores", ItemCategory.ORES, false, ACCENT_COLOR()),
                             new WorkChipGroupDef("Black List Ores", ItemCategory.ORES, true, DANGER_COLOR())
