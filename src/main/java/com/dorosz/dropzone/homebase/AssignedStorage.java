@@ -7,6 +7,7 @@ import com.dorosz.dropzone.entity.CompanionEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.Container;
 import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 
@@ -91,6 +92,33 @@ public final class AssignedStorage {
             }
         }
         return depositedAny;
+    }
+
+    /**
+     * The mirror image of {@link #insert} - pulls up to {@code maxCount} of {@code item} out of
+     * {@code source}, scanning every slot, and returns what was actually taken (which may be less
+     * than {@code maxCount}, or empty, if the source doesn't hold enough). Used by
+     * {@link com.dorosz.dropzone.ai.mining.StaircaseSupplyController} to withdraw staircase-building
+     * material from a companion's assigned home chest - the resulting stack is then handed to
+     * {@link #insertIntoCargo} like any other item a companion picks up.
+     */
+    public static ItemStack extract(Container source, Item item, int maxCount) {
+        ItemStack result = ItemStack.EMPTY;
+        for (int slot = 0; slot < source.getContainerSize() && result.getCount() < maxCount; slot++) {
+            ItemStack stack = source.getItem(slot);
+            if (stack.isEmpty() || !stack.is(item)) {
+                continue;
+            }
+            int take = Math.min(maxCount - result.getCount(), stack.getCount());
+            if (result.isEmpty()) {
+                result = stack.copyWithCount(take);
+            } else {
+                result.grow(take);
+            }
+            stack.shrink(take);
+        }
+        source.setChanged();
+        return result;
     }
 
     public static boolean hasCargoToDeposit(CompanionEntity companion) {

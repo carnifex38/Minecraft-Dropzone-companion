@@ -31,6 +31,13 @@ public final class WorkSiteFinder {
             if (site.category() != WorkJob.MINING || site.miningTask() != jobType) {
                 continue;
             }
+            // A complete site has already finished its entire job (digging, and for a Branch site
+            // with a staircase, the build/patch phases too) - reclaiming and redoing it isn't just
+            // wasted work, it's actively destructive once placement is involved (see
+            // WorkSiteMarkerBlockEntity.isComplete for the loop this prevents).
+            if (site.isComplete()) {
+                continue;
+            }
             if (site.isClaimed() && !site.isClaimedBy(companion)) {
                 continue;
             }

@@ -10,6 +10,7 @@ import java.util.function.Predicate;
 
 import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.ai.CompanionHomeWanderGoal;
+import com.dorosz.dropzone.ai.mining.BranchBuildState;
 import com.dorosz.dropzone.ai.mining.CompanionMiningController;
 import com.dorosz.dropzone.ai.mining.FailedTargetTracker;
 import com.dorosz.dropzone.ai.work.CompanionJobGoal;
@@ -29,6 +30,7 @@ import com.dorosz.dropzone.inventory.CompanionMenu;
 import com.dorosz.dropzone.network.CompanionPathDebugPayload;
 import com.dorosz.dropzone.worksite.BranchGeometry;
 import com.dorosz.dropzone.worksite.ModWorkSiteBlocks;
+import com.dorosz.dropzone.worksite.StaircaseMaterials;
 import com.dorosz.dropzone.worksite.TunnelGeometry;
 import com.dorosz.dropzone.worksite.WorkSiteFinder;
 import com.dorosz.dropzone.worksite.WorkSiteIntField;
@@ -45,6 +47,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
+import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -53,8 +56,10 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.RenderShape;
+import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.pathfinder.Node;
 import net.minecraft.world.level.pathfinder.Path;
@@ -989,7 +994,7 @@ public final class DropzoneGameTests {
     }
 
     @GameTest(template = "empty")
-    public static void branchGeometryContainsRecognizesShaftBranchAndConnectorButNotStaircase(GameTestHelper helper) {
+    public static void branchGeometryContainsRecognizesShaftAndBranchButNotStaircaseOrFloorGap(GameTestHelper helper) {
         BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
         var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
         helper.getLevel().setBlockAndUpdate(markerPos, placed);
@@ -1009,12 +1014,15 @@ public final class DropzoneGameTests {
 
         BlockPos inShaft = helper.absolutePos(new BlockPos(2, 4, -3));
         BlockPos inBranch = helper.absolutePos(new BlockPos(5, 4, -4));
-        BlockPos inConnector = helper.absolutePos(new BlockPos(2, 1, -3));
+        BlockPos inFloorGap = helper.absolutePos(new BlockPos(2, 1, -3));
         BlockPos inStaircase = helper.absolutePos(new BlockPos(5, 4, -2));
 
         helper.assertTrue(BranchGeometry.contains(site, inShaft), "a point inside the shaft chamber should be contained");
         helper.assertTrue(BranchGeometry.contains(site, inBranch), "a point inside a branch should be contained");
-        helper.assertTrue(BranchGeometry.contains(site, inConnector), "a point inside the floor connector should be contained");
+        // Neither the natural floor gap between floors nor the staircase's own footprint is ever
+        // part of the dig scope - the staircase's own 3x3 footprint is the only place a floor is
+        // ever dug through, and that happens via the separate staircase-build scan, not this one.
+        helper.assertFalse(BranchGeometry.contains(site, inFloorGap), "the natural floor gap between floors should not be part of the dig scope");
         helper.assertFalse(BranchGeometry.contains(site, inStaircase), "the staircase's own footprint should not be part of the dig scope this pass");
 
         helper.succeed();
@@ -1054,7 +1062,7 @@ public final class DropzoneGameTests {
     }
 
     @GameTest(template = "empty")
-    public static void branchGeometryScanDigsTheConnectorBeforeMovingToTheNextFloor(GameTestHelper helper) {
+    public static void branchGeometryScanForFloorOnlyScansThatFloorsOwnShaftAndBranches(GameTestHelper helper) {
         BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
         var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
         helper.getLevel().setBlockAndUpdate(markerPos, placed);
@@ -1063,47 +1071,28 @@ public final class DropzoneGameTests {
         site.setLength(4);
         site.setFloorCount(2);
 
+        // Floor 0 fully cleared; floor 1 deliberately left untouched, still solid native terrain -
+        // per the interleaved dig-then-build design, a floor's own scan must never "see" a
+        // different floor's uncleared cells, since the staircase's own 3x3 footprint is now the
+        // only place a floor is ever dug through and nothing else bridges one floor's scan into
+        // another's territory anymore.
         fillWithAir(helper, BranchGeometry.shaftBounds(site, 0));
         fillWithAir(helper, BranchGeometry.branchBounds(site, 0, 0, true));
         fillWithAir(helper, BranchGeometry.branchBounds(site, 0, 0, false));
 
-        // Clear the whole connector volume before placing a single probe block in it - leaving the
-        // rest to ambient terrain risks a different, unintended connector cell being found instead
-        // (the real cause of this test's first failed run: the connector's far row, never explicitly
-        // touched, happened to be real stone).
-        Direction forward = TunnelGeometry.forward(site);
-        Direction side = TunnelGeometry.side(site);
-        BlockPos floor0Origin = BranchGeometry.floorOrigin(site, 0);
-        int forwardExtent = BranchGeometry.requiredShaftDepth(site) - 1;
-        BlockPos connectorCorner1 = floor0Origin.relative(side, -BranchGeometry.SHAFT_HALF_SPAN).below(1);
-        BlockPos connectorCorner2 = floor0Origin.relative(forward, forwardExtent).relative(side, BranchGeometry.SHAFT_HALF_SPAN).below(BranchGeometry.FLOOR_GAP);
-        fillWithAir(helper, connectorCorner1, connectorCorner2);
-
-        BlockPos connectorStone = floor0Origin.below(1);
-        helper.getLevel().setBlockAndUpdate(connectorStone, Blocks.STONE.defaultBlockState());
-
         Predicate<BlockPos> neverFailed = pos -> false;
-        TunnelGeometry.ScanResult scan = BranchGeometry.findNextUnclearedPosition(site, helper.getLevel(), markerPos, neverFailed, neverFailed);
-        helper.assertValueEqual(scan.outcome(), TunnelGeometry.ScanOutcome.FOUND, "the connector should be found once floor 0's own shaft and branches are fully clear");
-        helper.assertValueEqual(scan.pos(), connectorStone, "the scan should target the connector cell, not skip ahead to floor 1");
+        TunnelGeometry.ScanResult floor0Scan = BranchGeometry.findNextUnclearedPositionForFloor(site, 0, helper.getLevel(), markerPos, neverFailed, neverFailed);
+        helper.assertValueEqual(floor0Scan.outcome(), TunnelGeometry.ScanOutcome.COMPLETE, "floor 0's own scan should report complete without ever considering floor 1");
 
-        helper.getLevel().setBlockAndUpdate(connectorStone, Blocks.AIR.defaultBlockState());
-        // Clear floor 1's own shaft chamber before placing a single probe in it, same reasoning as
-        // the connector above - its other row (the ceiling, one block above the floor row this test
-        // actually probes) is otherwise left to ambient terrain, which can end up closer to
-        // companionPos than the intended probe and win the "nearest in slice" comparison instead.
-        fillWithAir(helper, BranchGeometry.shaftBounds(site, 1));
-        BlockPos floor1Stone = BranchGeometry.floorOrigin(site, 1);
-        helper.getLevel().setBlockAndUpdate(floor1Stone, Blocks.STONE.defaultBlockState());
-        TunnelGeometry.ScanResult nextScan = BranchGeometry.findNextUnclearedPosition(site, helper.getLevel(), markerPos, neverFailed, neverFailed);
-        helper.assertValueEqual(nextScan.outcome(), TunnelGeometry.ScanOutcome.FOUND, "once the connector clears, the scan should move on to floor 1");
-        helper.assertValueEqual(nextScan.pos(), floor1Stone, "the scan should now target floor 1's own shaft chamber");
+        TunnelGeometry.ScanResult floor1Scan = BranchGeometry.findNextUnclearedPositionForFloor(site, 1, helper.getLevel(), markerPos, neverFailed, neverFailed);
+        helper.assertValueEqual(floor1Scan.outcome(), TunnelGeometry.ScanOutcome.FOUND, "floor 1's own scan should still find its own uncleared shaft chamber");
+        helper.assertValueEqual(floor1Scan.pos(), BranchGeometry.floorOrigin(site, 1), "floor 1's scan should target its own shaft, not anything left over from floor 0");
 
         helper.succeed();
     }
 
     @GameTest(template = "empty")
-    public static void branchGeometryScanReportsCompleteOnceEveryFloorAndConnectorIsCleared(GameTestHelper helper) {
+    public static void branchGeometryScanReportsCompleteOnceEveryFloorsShaftAndBranchesAreCleared(GameTestHelper helper) {
         BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
         var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
         helper.getLevel().setBlockAndUpdate(markerPos, placed);
@@ -1119,19 +1108,14 @@ public final class DropzoneGameTests {
         fillWithAir(helper, BranchGeometry.branchBounds(site, 1, 0, true));
         fillWithAir(helper, BranchGeometry.branchBounds(site, 1, 0, false));
 
-        Direction forward = TunnelGeometry.forward(site);
-        Direction side = TunnelGeometry.side(site);
-        BlockPos floor0Origin = BranchGeometry.floorOrigin(site, 0);
-        int forwardExtent = BranchGeometry.requiredShaftDepth(site) - 1;
-        BlockPos connectorCorner1 = floor0Origin.relative(side, -BranchGeometry.SHAFT_HALF_SPAN).below(1);
-        BlockPos connectorCorner2 = floor0Origin.relative(forward, forwardExtent).relative(side, BranchGeometry.SHAFT_HALF_SPAN).below(BranchGeometry.FLOOR_GAP);
-        fillWithAir(helper, connectorCorner1, connectorCorner2);
-
+        // The floor gap itself is deliberately left untouched, solid native terrain - it is never a
+        // dig target at all now (the staircase's own 3x3 footprint is the only place a floor is
+        // ever breached), so a whole-site scan reporting COMPLETE must not depend on it either.
         Predicate<BlockPos> neverFailed = pos -> false;
         TunnelGeometry.ScanResult scan = BranchGeometry.findNextUnclearedPosition(site, helper.getLevel(), markerPos, neverFailed, neverFailed);
         helper.assertValueEqual(
                 scan.outcome(), TunnelGeometry.ScanOutcome.COMPLETE,
-                "a Branch site with every floor's shaft, branches, and connector cleared should report itself complete"
+                "a Branch site with every floor's shaft and branches cleared should report itself complete"
         );
 
         helper.succeed();
@@ -1197,22 +1181,15 @@ public final class DropzoneGameTests {
         BlockPos shaftTarget = floorOrigin.relative(forward, 2).relative(side, 1).above(1);
         BlockPos expectedShaftWaypoint = floorOrigin.relative(forward, 1).relative(side, 1);
         helper.assertValueEqual(
-                BranchGeometry.approachWaypoint(site, shaftTarget), expectedShaftWaypoint,
+                BranchGeometry.approachWaypoint(site, helper.getLevel(), markerPos, shaftTarget), expectedShaftWaypoint,
                 "a shaft target's waypoint should project onto the shaft's own floor and step back one toward the entrance"
         );
 
         BlockPos branchTarget = floorOrigin.relative(side, 4).relative(forward, 3).above(1);
         BlockPos expectedBranchWaypoint = floorOrigin.relative(side, 3).relative(forward, 3);
         helper.assertValueEqual(
-                BranchGeometry.approachWaypoint(site, branchTarget), expectedBranchWaypoint,
+                BranchGeometry.approachWaypoint(site, helper.getLevel(), markerPos, branchTarget), expectedBranchWaypoint,
                 "a branch target's waypoint should project onto the branch's own floor and step back one toward the shaft"
-        );
-
-        BlockPos connectorTarget = floorOrigin.below(2);
-        BlockPos expectedConnectorWaypoint = connectorTarget.above(1);
-        helper.assertValueEqual(
-                BranchGeometry.approachWaypoint(site, connectorTarget), expectedConnectorWaypoint,
-                "a connector target's waypoint should be one step back up, toward the already-cleared floor above"
         );
 
         helper.succeed();
@@ -1238,11 +1215,476 @@ public final class DropzoneGameTests {
         BlockPos firstRowTarget = floorOrigin.relative(side, BranchGeometry.SHAFT_HALF_SPAN + 1).relative(forward, 3);
         BlockPos expectedWaypoint = floorOrigin.relative(side, BranchGeometry.SHAFT_HALF_SPAN).relative(forward, 3);
         helper.assertValueEqual(
-                BranchGeometry.approachWaypoint(site, firstRowTarget), expectedWaypoint,
+                BranchGeometry.approachWaypoint(site, helper.getLevel(), markerPos, firstRowTarget), expectedWaypoint,
                 "a branch's first-row waypoint should land one step inside the already-cleared shaft chamber, not on the target itself"
         );
 
         helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void branchGeometryApproachWaypointForADeeperFloorsShaftEntranceUsesThePreviousFloorsStaircase(GameTestHelper helper) {
+        BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
+        helper.getLevel().setBlockAndUpdate(markerPos, placed);
+        WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+        site.setCategory(WorkJob.WOOD_CUTTING);
+        site.setFloorCount(2);
+
+        // A live report caught this exactly: a shaft's own f=0 row (the one nearest wherever this
+        // floor's own dig starts) has no earlier slice of its own to retreat into. For floor 0 that
+        // clamps to TunnelGeometry.origin(site), the one position already verified reachable at
+        // claim time - correct. For any deeper floor, that same clamp lands the waypoint squarely on
+        // the target itself, which is still solid, undug native rock at this point (this floor's own
+        // digging hasn't even started) - a genuinely unreachable destination, not merely suboptimal,
+        // confirmed live by the companion standing frozen at a fixed, out-of-range distance for over
+        // a hundred ticks before timing out.
+        BlockPos floor1Entrance = BranchGeometry.floorOrigin(site, 1);
+
+        // The previous floor's own staircase segment is guaranteed already built by the time floor 1
+        // starts digging - filled with air here to stand in for "already fully built" without
+        // reproducing the real rotation pattern; any open cell in it is a valid fallback target.
+        TunnelGeometry.Bounds previousSegment = BranchGeometry.staircaseSegmentBounds(site, 0);
+        fillWithAir(helper, previousSegment);
+
+        BlockPos waypoint = BranchGeometry.approachWaypoint(site, helper.getLevel(), markerPos, floor1Entrance);
+        helper.assertFalse(waypoint.equals(floor1Entrance), "the waypoint should never be the (still solid, unreachable) target itself");
+        helper.assertTrue(
+                helper.getLevel().getBlockState(waypoint).isAir(),
+                "the fallback waypoint should be a real, currently-open position, not merely a different-looking unreachable one"
+        );
+
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void branchGeometryStaircaseRotatesOneStairAroundASolidPillarEachLevel(GameTestHelper helper) {
+        BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
+        helper.getLevel().setBlockAndUpdate(markerPos, placed);
+        WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+        site.setCategory(WorkJob.WOOD_CUTTING);
+        // Minimum height, 3 floors: 3*2 + 2*FLOOR_GAP(2) = 10 total levels - enough to exercise a
+        // full 8-level rotation plus 2 more, confirming the ring wraps back to its first slot
+        // correctly rather than only ever seeing a partial pass. GameTest markers in this suite tend
+        // to sit deep underground (observed as low as y=-58), and this mod's own world floor is
+        // y=-64 - a 10-level-deep column starting there runs straight off the bottom of the loaded
+        // world, confirmed live (BLOCKED_BY_UNLOADED_CHUNK at the exact y one past -64). Shifting the
+        // shaft origin up via offsetVertical, unrelated to the rotation logic under test, gives this
+        // column comfortable headroom regardless of where in the batch this test's marker lands.
+        site.setHeight(2);
+        site.setFloorCount(3);
+        site.setOffsetVertical(16);
+
+        TunnelGeometry.Bounds column = BranchGeometry.staircaseColumn(site);
+        fillWithStone(helper, column);
+
+        Direction forward = TunnelGeometry.forward(site);
+        Direction side = TunnelGeometry.side(site);
+        BlockPos xzRef = TunnelGeometry.origin(site).relative(side, BranchGeometry.SHAFT_HALF_SPAN + 1);
+        Predicate<BlockPos> neverFailed = pos -> false;
+        Block material = Blocks.COBBLESTONE;
+
+        // (localForward, localSide) expected at each successive level - all 8 non-pillar cells of
+        // the 3x3 footprint, in ring order around the pillar, repeating every 8 levels.
+        int[][] expectedSlots = {
+                {1, 0}, {2, 0}, {2, 1}, {2, 2}, {1, 2}, {0, 2}, {0, 1}, {0, 0},
+                {1, 0}, {2, 0},
+        };
+
+        int topY = column.max().getY();
+        int bottomY = column.min().getY();
+        int levelIndex = 0;
+        for (int y = topY; y >= bottomY; y--) {
+            BlockPos treadPos = null;
+            for (int i = 0; i < 9; i++) {
+                BranchGeometry.StaircaseScanResult scan = BranchGeometry.findNextIncompleteStaircaseCell(
+                        site, helper.getLevel(), markerPos, material, neverFailed, neverFailed
+                );
+                helper.assertValueEqual(scan.outcome(), TunnelGeometry.ScanOutcome.FOUND, "expected an incomplete staircase cell at y=" + y);
+                helper.assertValueEqual(scan.pos().getY(), y, "a lower level's cell should never be offered before this level finishes");
+                helper.assertFalse(scan.expectedState().getBlock() instanceof StairBlock, "no staircase cell should ever be a vanilla stairs blockstate");
+
+                int dx = scan.pos().getX() - xzRef.getX();
+                int dz = scan.pos().getZ() - xzRef.getZ();
+                int localForward = dx * forward.getStepX() + dz * forward.getStepZ();
+                int localSide = dx * side.getStepX() + dz * side.getStepZ();
+                boolean isPillar = localForward == 1 && localSide == 1;
+
+                if (isPillar) {
+                    helper.assertValueEqual(scan.expectedState(), material.defaultBlockState(), "the pillar should always be a plain block");
+                } else if (!scan.expectedState().isAir()) {
+                    helper.assertTrue(treadPos == null, "only one cell per level should become a solid tread");
+                    helper.assertValueEqual(scan.expectedState(), material.defaultBlockState(), "the active tread should always be a plain block");
+                    treadPos = scan.pos();
+                } else {
+                    // Everything else is open air, not a solid "landing" block - this is a spiral
+                    // wrapping the outside of a solid pillar, not a sealed shaft with a single notch
+                    // cut into it per level.
+                    helper.assertTrue(scan.expectedState().isAir(), "every cell other than the pillar and the active tread should be open air");
+                }
+                helper.getLevel().setBlockAndUpdate(scan.pos(), scan.expectedState());
+            }
+            helper.assertTrue(treadPos != null, "expected exactly one solid tread at y=" + y + ", found none");
+
+            int dx = treadPos.getX() - xzRef.getX();
+            int dz = treadPos.getZ() - xzRef.getZ();
+            int localForward = dx * forward.getStepX() + dz * forward.getStepZ();
+            int localSide = dx * side.getStepX() + dz * side.getStepZ();
+            helper.assertValueEqual(localForward, expectedSlots[levelIndex][0], "wrong tread forward-offset at level " + levelIndex);
+            helper.assertValueEqual(localSide, expectedSlots[levelIndex][1], "wrong tread side-offset at level " + levelIndex);
+
+            levelIndex++;
+        }
+
+        BranchGeometry.StaircaseScanResult finalScan = BranchGeometry.findNextIncompleteStaircaseCell(
+                site, helper.getLevel(), markerPos, material, neverFailed, neverFailed
+        );
+        helper.assertValueEqual(finalScan.outcome(), TunnelGeometry.ScanOutcome.COMPLETE, "a fully built staircase column should report itself complete");
+
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void staircaseMaterialsSelectMaterialPrefersCobblestoneAndExcludesUnsafeBlocks(GameTestHelper helper) {
+        SimpleContainer preferCobblestone = new SimpleContainer(9);
+        preferCobblestone.setItem(0, new ItemStack(Items.COBBLESTONE, 4));
+        preferCobblestone.setItem(1, new ItemStack(Items.STONE, 64));
+        helper.assertValueEqual(
+                StaircaseMaterials.selectMaterial(preferCobblestone, 0, preferCobblestone.getContainerSize()), Optional.of(Blocks.COBBLESTONE),
+                "cobblestone should be preferred even when another material is far more plentiful"
+        );
+
+        SimpleContainer noCobblestone = new SimpleContainer(9);
+        noCobblestone.setItem(0, new ItemStack(Items.GRAVEL, 64));
+        noCobblestone.setItem(1, new ItemStack(Items.STONE, 4));
+        noCobblestone.setItem(2, new ItemStack(Items.FURNACE, 8));
+        noCobblestone.setItem(3, new ItemStack(Items.RAW_IRON, 64));
+        helper.assertValueEqual(
+                StaircaseMaterials.selectMaterial(noCobblestone, 0, noCobblestone.getContainerSize()), Optional.of(Blocks.STONE),
+                "should fall back to the most plentiful placeable block, excluding falling blocks, container blocks, and non-block items even when they'd otherwise win by count"
+        );
+
+        SimpleContainer nothingUsable = new SimpleContainer(9);
+        nothingUsable.setItem(0, new ItemStack(Items.SAND, 64));
+        helper.assertTrue(
+                StaircaseMaterials.selectMaterial(nothingUsable, 0, nothingUsable.getContainerSize()).isEmpty(), "should report no usable material when everything present is excluded"
+        );
+
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void branchSiteEntersBuildingPhaseAndReleasesOnlyOnceStaircaseIsComplete(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeMiner(helper);
+        WorkJobSettings defaultSettings = companion.getWorkJobSettings(WorkJob.MINING);
+        companion.setWorkJobSettings(WorkJob.MINING, new WorkJobSettings(defaultSettings.fieldIndex(), defaultSettings.sliderIndices(), new boolean[] {false}));
+        // The default Work Radius (48) can reach into neighboring GameTest structures - shrinking it
+        // to the minimum reduces (matching setUpHomeMiner's own Scout-radius reasoning) the chance of
+        // this companion claiming or picking up incidental material from an unrelated test's site
+        // before ever reaching this test's own marker.
+        companion.setWorkRadius(CompanionEntity.MIN_WORK_RADIUS);
+        companion.getInventory().setItem(0, new ItemStack(Items.IRON_PICKAXE));
+        companion.getInventory().setItem(CompanionEntity.HOTBAR_SIZE, new ItemStack(Items.COBBLESTONE, 64));
+
+        BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
+        helper.getLevel().setBlockAndUpdate(markerPos, placed);
+
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            site.setMiningTask(WorkSiteJobType.BRANCH);
+            site.setWidth(1);
+            site.setHeight(2);
+            site.setLength(4);
+            site.setFloorCount(2);
+            site.setBranchesPerFloor(1);
+
+            Direction forward = TunnelGeometry.forward(site);
+            Direction side = TunnelGeometry.side(site);
+            // Pre-clear every dig volume on both floors so each floor's own shaft/branches scan
+            // reports COMPLETE immediately - this test is about the BUILDING phase, not re-proving
+            // digging. The natural floor gap between the two floors is deliberately left untouched,
+            // solid native terrain - it is never a dig target now (the staircase's own 3x3 footprint
+            // is the only place a floor is ever breached), matching real preconditions.
+            for (int floor = 0; floor < 2; floor++) {
+                fillWithAir(helper, BranchGeometry.shaftBounds(site, floor));
+                fillWithAir(helper, BranchGeometry.branchBounds(site, floor, 0, true));
+                fillWithAir(helper, BranchGeometry.branchBounds(site, floor, 0, false));
+            }
+            BlockPos floor0Origin = BranchGeometry.floorOrigin(site, 0);
+            // Explicitly solid (not just whatever the template's own default happens to be), so the
+            // "still untouched at the end" check below is deterministic - this position sits in the
+            // natural floor gap between the two floors, outside the staircase's own 3x3 footprint,
+            // the concrete regression check for "the staircase area is the only area a floor is ever
+            // dug through."
+            BlockPos floorGapSample = floor0Origin.below(1);
+            helper.getLevel().setBlockAndUpdate(floorGapSample, Blocks.STONE.defaultBlockState());
+
+            // The staircase column itself is deliberately left OUT of dig scope - it starts as
+            // solid, untouched terrain, matching the real preconditions this phase always runs under.
+            // Deepslate, not stone: mining stone drops cobblestone, which is also the build material
+            // here - that would replenish exactly what each cell's own placement just consumed and
+            // mask real consumption from the assertion below entirely.
+            TunnelGeometry.Bounds column = BranchGeometry.staircaseColumn(site);
+            fillWithDeepslate(helper, column);
+
+            // A full staircase column is always taller than MINE_RANGE (the minimum possible height,
+            // 2*MIN_HEIGHT+FLOOR_GAP, is already 6 blocks), and nothing in this synchronous test loop
+            // actually advances real server ticks, so the companion's own navigation never physically
+            // moves it between calls. Teleporting it onto whatever the current target is before each
+            // tick keeps this test focused on the dig-then-place/material/phase-transition logic
+            // under test, which is what it's for - real approach/waypoint correctness is already
+            // covered separately by BranchGeometry's own waypoint tests.
+            int maxIterations = 3000;
+            int iterations = 0;
+            while (CompanionMiningController.isActive(companion) && iterations < maxIterations) {
+                BlockPos target = companion.getMiningState().targetPos();
+                if (target != null) {
+                    companion.setPos(target.getX() + 0.5, target.getY(), target.getZ() + 0.5);
+                }
+                CompanionMiningController.tick(companion);
+                iterations++;
+            }
+            helper.assertTrue(iterations < maxIterations, "site did not finish digging and building within the expected number of ticks");
+            helper.assertFalse(site.isClaimed(), "a fully-built staircase should release its claim");
+
+            Predicate<BlockPos> neverFailed = pos -> false;
+            BranchGeometry.StaircaseScanResult finalScan = BranchGeometry.findNextIncompleteStaircaseCell(
+                    site, helper.getLevel(), markerPos, Blocks.COBBLESTONE, neverFailed, neverFailed
+            );
+            helper.assertValueEqual(finalScan.outcome(), TunnelGeometry.ScanOutcome.COMPLETE, "every staircase cell should match its expected block state once finished");
+
+            // Spot-check the topmost row directly: the shaft-adjacent cell (the level-0 rotation
+            // slot) and the pillar should both be plain cobblestone - never a vanilla stairs
+            // blockstate, per the explicit "stop using step blocks and just use normal blocks"
+            // correction.
+            BlockPos xzRef = TunnelGeometry.origin(site).relative(side, BranchGeometry.SHAFT_HALF_SPAN + 1);
+            int topY = column.max().getY();
+            BlockPos shaftAdjacentXz = xzRef.relative(forward, 1);
+            BlockPos pillarXz = shaftAdjacentXz.relative(side, 1);
+            BlockPos shaftAdjacentTopCell = new BlockPos(shaftAdjacentXz.getX(), topY, shaftAdjacentXz.getZ());
+            BlockPos pillarTopCell = new BlockPos(pillarXz.getX(), topY, pillarXz.getZ());
+            helper.assertValueEqual(
+                    helper.getLevel().getBlockState(shaftAdjacentTopCell), Blocks.COBBLESTONE.defaultBlockState(),
+                    "the topmost row's shaft-adjacent tread should be a plain block, never a vanilla stairs shape"
+            );
+            helper.assertValueEqual(
+                    helper.getLevel().getBlockState(pillarTopCell), Blocks.COBBLESTONE.defaultBlockState(), "the pillar should always be a plain block"
+            );
+
+            // The concrete regression check for "the staircase area is the only area a floor is ever
+            // dug through": the natural floor gap between the two floors, deliberately left solid at
+            // setup, should still be exactly what it was set to - never touched by digging or
+            // building, since there is no separate connector anymore.
+            helper.assertValueEqual(
+                    helper.getLevel().getBlockState(floorGapSample), Blocks.STONE.defaultBlockState(),
+                    "the natural floor gap outside the staircase's own footprint should never be dug through"
+            );
+
+            // Only the pillar and the active tread consume material at any given level - the other
+            // 7 cells are open air, not a solid landing block, so 2 blocks placed per level, not 9.
+            //
+            // Checking the original stack's own slot specifically, not summing every cargo slot: this
+            // companion's Work Radius can still reach neighboring GameTest structures even at its
+            // minimum, and a genuinely unrelated Tunnel site dug along the way can drop extra
+            // cobblestone into cargo. The original 64-count stack starts completely full, so an early
+            // drop has no room to merge back into this same slot - but this test's own run consumes
+            // from it throughout, so once even one placement has happened there is room again, and an
+            // incidental drop later in the run (confirmed live: an unrelated Tunnel claim mining a
+            // few blocks of real stone) can merge in and mask a few units of real consumption.
+            // Asserting a range rather than exact equality still catches a genuinely broken
+            // consumption rate while tolerating that known, harmless noise.
+            int levelCount = column.max().getY() - column.min().getY() + 1;
+            int placedCellCount = levelCount * 2;
+            int remaining = companion.getInventory().getItem(CompanionEntity.HOTBAR_SIZE).getCount();
+            int expectedRemaining = 64 - placedCellCount;
+            helper.assertTrue(
+                    remaining >= expectedRemaining && remaining <= expectedRemaining + 4,
+                    "expected roughly one cobblestone consumed per pillar/tread cell (remaining " + expectedRemaining
+                            + "-" + (expectedRemaining + 4) + "), but was " + remaining
+            );
+
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void branchSiteBuildsTheStaircaseCorrectlyWithMultipleBranchesPerFloor(GameTestHelper helper) {
+        // Reproduces a specific field configuration reported live (width=2, height=3, length=16,
+        // offsetForward=1, offsetSide=0, offsetVertical=0, floorCount=2, branchesPerFloor=2) - the
+        // only prior companion-driven staircase test used branchesPerFloor=1, leaving a real gap:
+        // whether the shaft's own auto-extended depth (which now has to reach two branch pairs, not
+        // one, on each side) interacts correctly with staircase completion.
+        CompanionEntity companion = setUpHomeMiner(helper);
+        WorkJobSettings defaultSettings = companion.getWorkJobSettings(WorkJob.MINING);
+        companion.setWorkJobSettings(WorkJob.MINING, new WorkJobSettings(defaultSettings.fieldIndex(), defaultSettings.sliderIndices(), new boolean[] {false}));
+        companion.setWorkRadius(CompanionEntity.MIN_WORK_RADIUS);
+        companion.getInventory().setItem(0, new ItemStack(Items.IRON_PICKAXE));
+        // The staircase alone needs 16 blocks (8 levels x 2 cells) - comfortably inside one stack;
+        // this test is about shaft/staircase geometry interacting correctly with completion, not the
+        // resupply mechanic, which the withdraw test below already covers on its own.
+        companion.getInventory().setItem(CompanionEntity.HOTBAR_SIZE, new ItemStack(Items.COBBLESTONE, 64));
+
+        BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
+        helper.getLevel().setBlockAndUpdate(markerPos, placed);
+
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            site.setMiningTask(WorkSiteJobType.BRANCH);
+            site.setWidth(2);
+            site.setHeight(3);
+            // Length doesn't affect the staircase geometry this test actually cares about, only how
+            // far the branch tunnels extend - kept small (matching the smaller companion-driven
+            // tests) rather than the reported 16, since GameTest structures are packed only ~5-6
+            // blocks apart and a long branch risks physically overlapping a neighboring test's own
+            // site in the shared world.
+            site.setLength(4);
+            site.setFloorCount(2);
+            site.setBranchesPerFloor(2);
+
+            for (int floor = 0; floor < 2; floor++) {
+                fillWithAir(helper, BranchGeometry.shaftBounds(site, floor));
+                for (int branch = 0; branch < 2; branch++) {
+                    fillWithAir(helper, BranchGeometry.branchBounds(site, floor, branch, true));
+                    fillWithAir(helper, BranchGeometry.branchBounds(site, floor, branch, false));
+                }
+            }
+            // The natural floor gap between the two floors is deliberately left solid (explicitly,
+            // not just the template default) - it is never a dig target now, and its own state at
+            // the end is this test's concrete regression check for "the staircase area is the only
+            // area a floor is ever dug through."
+            BlockPos floorGapSample = BranchGeometry.floorOrigin(site, 0).below(1);
+            helper.getLevel().setBlockAndUpdate(floorGapSample, Blocks.STONE.defaultBlockState());
+
+            fillWithDeepslate(helper, BranchGeometry.staircaseColumn(site));
+
+            // This site's larger footprint (branchesPerFloor=2, a longer auto-extended shaft) can
+            // drift the teleported companion far enough from home, across many iterations, that
+            // "nearest claimable site" starts favoring a *different* GameTest structure's own Branch
+            // marker within this companion's Work Radius instead of this test's own - re-anchoring to
+            // home before every search keeps "nearest" consistently resolving to this test's own site
+            // regardless of where the previous target happened to leave the companion standing.
+            BlockPos home = companion.getHomePos().orElseThrow();
+            int maxIterations = 4000;
+            int iterations = 0;
+            while (iterations < maxIterations) {
+                companion.setPos(home.getX() + 0.5, home.getY(), home.getZ() + 0.5);
+                if (!CompanionMiningController.isActive(companion)) {
+                    break;
+                }
+                BlockPos target = companion.getMiningState().targetPos();
+                if (target != null) {
+                    companion.setPos(target.getX() + 0.5, target.getY(), target.getZ() + 0.5);
+                }
+                CompanionMiningController.tick(companion);
+                iterations++;
+            }
+            helper.assertTrue(iterations < maxIterations, "site did not finish digging and building within the expected number of ticks");
+            helper.assertFalse(site.isClaimed(), "a fully-built staircase should release its claim");
+
+            // A live report described exactly this failing before the fix: a site reporting itself
+            // complete, releasing, and then immediately being re-claimable with fresh dig targets
+            // still remaining. isComplete()/findClaimableSite are what now permanently prevent that.
+            helper.assertTrue(site.isComplete(), "a site that finished digging and building should be marked permanently complete");
+            helper.assertTrue(
+                    WorkSiteFinder.findClaimableSite(companion, helper.getLevel(), WorkSiteJobType.BRANCH, companion.getWorkRadius()).isEmpty(),
+                    "a complete site must never be claimable again"
+            );
+            helper.assertValueEqual(
+                    helper.getLevel().getBlockState(floorGapSample), Blocks.STONE.defaultBlockState(),
+                    "the natural floor gap outside the staircase's own footprint should never be dug through"
+            );
+
+            Predicate<BlockPos> neverFailed = pos -> false;
+            BranchGeometry.StaircaseScanResult staircaseScan = BranchGeometry.findNextIncompleteStaircaseCell(
+                    site, helper.getLevel(), markerPos, Blocks.COBBLESTONE, neverFailed, neverFailed
+            );
+            helper.assertValueEqual(
+                    staircaseScan.outcome(), TunnelGeometry.ScanOutcome.COMPLETE,
+                    "the staircase should be genuinely fully built - first mismatch at " + staircaseScan.pos() + " expected " + staircaseScan.expectedState()
+            );
+
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void branchSiteWithdrawsFromHomeChestWhenCargoRunsOutMidBuild(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeMiner(helper);
+        WorkJobSettings defaultSettings = companion.getWorkJobSettings(WorkJob.MINING);
+        companion.setWorkJobSettings(WorkJob.MINING, new WorkJobSettings(defaultSettings.fieldIndex(), defaultSettings.sliderIndices(), new boolean[] {false}));
+        // See the sibling test's own comment on this same call.
+        companion.setWorkRadius(CompanionEntity.MIN_WORK_RADIUS);
+        companion.getInventory().setItem(0, new ItemStack(Items.IRON_PICKAXE));
+        // Deliberately no staircase-building material in cargo at all.
+
+        BlockPos chestPos = helper.absolutePos(new BlockPos(0, 2, 1));
+        helper.getLevel().setBlockAndUpdate(chestPos, Blocks.CHEST.defaultBlockState());
+        companion.setHomeChestPos(chestPos);
+        AssignedStorage.resolveChest(companion).orElseThrow().setItem(0, new ItemStack(Items.COBBLESTONE, 64));
+
+        BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
+        helper.getLevel().setBlockAndUpdate(markerPos, placed);
+
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            site.setMiningTask(WorkSiteJobType.BRANCH);
+            site.setWidth(1);
+            site.setHeight(2);
+            site.setLength(4);
+            site.setFloorCount(2);
+            site.setBranchesPerFloor(1);
+
+            for (int floor = 0; floor < 2; floor++) {
+                fillWithAir(helper, BranchGeometry.shaftBounds(site, floor));
+                fillWithAir(helper, BranchGeometry.branchBounds(site, floor, 0, true));
+                fillWithAir(helper, BranchGeometry.branchBounds(site, floor, 0, false));
+            }
+
+            // Deepslate, not stone - see the sibling test's own comment on fillWithDeepslate: stone
+            // would drop cobblestone when dug, masking the cargo-depletion this test needs to force.
+            fillWithDeepslate(helper, BranchGeometry.staircaseColumn(site));
+
+            // Drive it until the claim releases - with no material anywhere in cargo at the start,
+            // this exercises digging completing, discovering no material, a withdraw trip to the
+            // home chest, and building resuming afterward. No real multi-tick pathfinding needs
+            // simulating: the chest sits within the withdraw trip's own arrival radius of where the
+            // companion already stands, matching this file's existing practice of keeping companion-
+            // driven tests focused on the logic under test rather than on real movement/travel time.
+            int maxIterations = 3000;
+            int iterations = 0;
+            boolean sawWithdraw = false;
+            while (CompanionMiningController.isActive(companion) && iterations < maxIterations) {
+                BranchBuildState build = companion.getMiningState().branchBuildState();
+                if (build != null && build.isWithdrawing()) {
+                    sawWithdraw = true;
+                    // Same reasoning as the sibling test above - teleport onto whatever this tick
+                    // actually needs to be near, since nothing here advances real navigation.
+                    companion.setPos(chestPos.getX() + 0.5, chestPos.getY(), chestPos.getZ() + 0.5);
+                } else {
+                    BlockPos target = companion.getMiningState().targetPos();
+                    if (target != null) {
+                        companion.setPos(target.getX() + 0.5, target.getY(), target.getZ() + 0.5);
+                    }
+                }
+                CompanionMiningController.tick(companion);
+                iterations++;
+            }
+            helper.assertTrue(iterations < maxIterations, "site did not finish within the expected number of ticks");
+            helper.assertTrue(sawWithdraw, "expected the companion to actually enter a withdraw trip at some point");
+            helper.assertFalse(site.isClaimed(), "a fully-built staircase should release its claim even after a mid-build resupply trip");
+
+            Predicate<BlockPos> neverFailed = pos -> false;
+            BranchGeometry.StaircaseScanResult finalScan = BranchGeometry.findNextIncompleteStaircaseCell(
+                    site, helper.getLevel(), markerPos, Blocks.COBBLESTONE, neverFailed, neverFailed
+            );
+            helper.assertValueEqual(finalScan.outcome(), TunnelGeometry.ScanOutcome.COMPLETE, "the staircase should be fully built using material withdrawn from the chest");
+
+            helper.succeed();
+        });
     }
 
     private static void fillWithAir(GameTestHelper helper, TunnelGeometry.Bounds bounds) {
@@ -1250,6 +1692,31 @@ public final class DropzoneGameTests {
     }
 
     private static void fillWithAir(GameTestHelper helper, BlockPos corner1, BlockPos corner2) {
+        fillWith(helper, corner1, corner2, Blocks.AIR.defaultBlockState());
+    }
+
+    /**
+     * Deterministically solid, matching real preconditions for anything this session's Branch pass
+     * deliberately leaves out of dig scope (the staircase column) - see {@link #fillWithAir}'s own
+     * reasoning for why leaving this to ambient GameTest terrain risks a stray block competing with
+     * whatever position a test actually cares about.
+     */
+    private static void fillWithStone(GameTestHelper helper, TunnelGeometry.Bounds bounds) {
+        fillWith(helper, bounds.min(), bounds.max(), Blocks.STONE.defaultBlockState());
+    }
+
+    /**
+     * Unlike {@link #fillWithStone}, mining this never drops cobblestone - used for a staircase
+     * column in a companion-driven test where cobblestone is also the build material, so digging the
+     * native terrain can't quietly replenish exactly what placement just consumed (stone drops
+     * cobblestone 1-for-1 with what a cobblestone-built cell needs, which otherwise masks real
+     * consumption entirely - a live discovery from this exact class of test).
+     */
+    private static void fillWithDeepslate(GameTestHelper helper, TunnelGeometry.Bounds bounds) {
+        fillWith(helper, bounds.min(), bounds.max(), Blocks.DEEPSLATE.defaultBlockState());
+    }
+
+    private static void fillWith(GameTestHelper helper, BlockPos corner1, BlockPos corner2, BlockState state) {
         int minX = Math.min(corner1.getX(), corner2.getX());
         int minY = Math.min(corner1.getY(), corner2.getY());
         int minZ = Math.min(corner1.getZ(), corner2.getZ());
@@ -1259,7 +1726,7 @@ public final class DropzoneGameTests {
         for (int x = minX; x <= maxX; x++) {
             for (int y = minY; y <= maxY; y++) {
                 for (int z = minZ; z <= maxZ; z++) {
-                    helper.getLevel().setBlockAndUpdate(new BlockPos(x, y, z), Blocks.AIR.defaultBlockState());
+                    helper.getLevel().setBlockAndUpdate(new BlockPos(x, y, z), state);
                 }
             }
         }

@@ -68,6 +68,19 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
     private String claimedByName;
     private long claimedAtTick;
 
+    /**
+     * Set once a companion finishes this site's entire job (digging, and for a Branch site with a
+     * staircase, the build and connector-patch phases too) and never cleared by that completion
+     * itself - {@link WorkSiteFinder#findClaimableSite} permanently excludes a complete site so it
+     * is never reclaimed and redone. Without this, a released-but-still-configured site looked
+     * identical to a freshly-placed one, and a companion wandering back into range would reclaim
+     * it, restart from scratch at its digging phase, and its dig scan would treat the staircase's
+     * own connector patches as uncleared native rock - mining them back out and looping forever.
+     * Cleared whenever the player actually changes what the job asks for (its
+     * task or any dimension), since that genuinely means there may be new work to do.
+     */
+    private boolean complete;
+
     public WorkSiteMarkerBlockEntity(BlockPos pos, BlockState state) {
         super(ModWorkSiteBlockEntities.WORK_SITE_MARKER.get(), pos, state);
     }
@@ -79,12 +92,14 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
     public void cycleCategory() {
         int index = indexOfCategory(this.category);
         this.category = SITE_CATEGORIES[(index + 1) % SITE_CATEGORIES.length];
+        this.clearCompletion();
         this.syncToClients();
     }
 
     public void setCategory(WorkJob category) {
         if (isValidCategory(category)) {
             this.category = category;
+            this.clearCompletion();
             this.syncToClients();
         }
     }
@@ -114,11 +129,13 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
     public void cycleMiningTask() {
         WorkSiteJobType[] values = WorkSiteJobType.values();
         this.miningTask = values[(this.miningTask.ordinal() + 1) % values.length];
+        this.clearCompletion();
         this.syncToClients();
     }
 
     public void setMiningTask(WorkSiteJobType miningTask) {
         this.miningTask = miningTask;
+        this.clearCompletion();
         this.syncToClients();
     }
 
@@ -128,6 +145,7 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
 
     public void setWidth(int width) {
         this.width = Mth.clamp(width, MIN_WIDTH, MAX_WIDTH);
+        this.clearCompletion();
         this.syncToClients();
     }
 
@@ -137,6 +155,7 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
 
     public void setHeight(int height) {
         this.height = Mth.clamp(height, MIN_HEIGHT, MAX_HEIGHT);
+        this.clearCompletion();
         this.syncToClients();
     }
 
@@ -146,6 +165,7 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
 
     public void setLength(int length) {
         this.length = Mth.clamp(length, MIN_LENGTH, MAX_LENGTH);
+        this.clearCompletion();
         this.syncToClients();
     }
 
@@ -155,6 +175,7 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
 
     public void setOffsetForward(int offsetForward) {
         this.offsetForward = Mth.clamp(offsetForward, MIN_OFFSET_FORWARD, MAX_OFFSET_FORWARD);
+        this.clearCompletion();
         this.syncToClients();
     }
 
@@ -164,6 +185,7 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
 
     public void setOffsetSide(int offsetSide) {
         this.offsetSide = Mth.clamp(offsetSide, MIN_OFFSET_SIDE, MAX_OFFSET_SIDE);
+        this.clearCompletion();
         this.syncToClients();
     }
 
@@ -173,6 +195,7 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
 
     public void setOffsetVertical(int offsetVertical) {
         this.offsetVertical = Mth.clamp(offsetVertical, MIN_OFFSET_VERTICAL, MAX_OFFSET_VERTICAL);
+        this.clearCompletion();
         this.syncToClients();
     }
 
@@ -182,6 +205,7 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
 
     public void setFloorCount(int floorCount) {
         this.floorCount = Mth.clamp(floorCount, MIN_FLOOR_COUNT, MAX_FLOOR_COUNT);
+        this.clearCompletion();
         this.syncToClients();
     }
 
@@ -191,6 +215,7 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
 
     public void setBranchesPerFloor(int branchesPerFloor) {
         this.branchesPerFloor = Mth.clamp(branchesPerFloor, MIN_BRANCHES_PER_FLOOR, MAX_BRANCHES_PER_FLOOR);
+        this.clearCompletion();
         this.syncToClients();
     }
 
@@ -246,6 +271,23 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
 
     public boolean isClaimed() {
         return this.claimedBy != null && !this.isClaimStale(this.currentGameTime());
+    }
+
+    public boolean isComplete() {
+        return this.complete;
+    }
+
+    public void markComplete() {
+        this.complete = true;
+        this.syncToClients();
+    }
+
+    /**
+     * Called by every setter that changes what this site's job actually asks for - a prior
+     * completion no longer means anything once the task or a dimension is different.
+     */
+    private void clearCompletion() {
+        this.complete = false;
     }
 
     public boolean isClaimedBy(CompanionEntity companion) {
@@ -357,6 +399,7 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
         tag.putInt("OffsetVertical", this.offsetVertical);
         tag.putInt("FloorCount", this.floorCount);
         tag.putInt("BranchesPerFloor", this.branchesPerFloor);
+        tag.putBoolean("Complete", this.complete);
         if (this.placedBy != null) {
             tag.putUUID("PlacedBy", this.placedBy);
         }
@@ -391,6 +434,7 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
         this.offsetVertical = Mth.clamp(tag.getInt("OffsetVertical"), MIN_OFFSET_VERTICAL, MAX_OFFSET_VERTICAL);
         this.floorCount = Mth.clamp(tag.contains("FloorCount") ? tag.getInt("FloorCount") : MIN_FLOOR_COUNT, MIN_FLOOR_COUNT, MAX_FLOOR_COUNT);
         this.branchesPerFloor = Mth.clamp(tag.contains("BranchesPerFloor") ? tag.getInt("BranchesPerFloor") : MIN_BRANCHES_PER_FLOOR, MIN_BRANCHES_PER_FLOOR, MAX_BRANCHES_PER_FLOOR);
+        this.complete = tag.getBoolean("Complete");
         this.placedBy = tag.hasUUID("PlacedBy") ? tag.getUUID("PlacedBy") : null;
         this.claimedBy = tag.hasUUID("ClaimedBy") ? tag.getUUID("ClaimedBy") : null;
         this.claimedAtTick = tag.getLong("ClaimedAtTick");
