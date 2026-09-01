@@ -1,18 +1,39 @@
 package com.dorosz.dropzone;
 
+import java.util.LinkedHashSet;
+import java.util.Set;
+
 import org.slf4j.Logger;
 
 import com.mojang.logging.LogUtils;
+import com.dorosz.dropzone.ai.mining.MiningJobBehavior;
+import com.dorosz.dropzone.ai.work.WorkJobBehaviorRegistry;
 import com.dorosz.dropzone.entity.CompanionEntity;
+import com.dorosz.dropzone.entity.CompanionMode;
 import com.dorosz.dropzone.entity.ModEntityAttributes;
 import com.dorosz.dropzone.entity.ModEntityTypes;
+import com.dorosz.dropzone.entity.WorkJob;
+import com.dorosz.dropzone.entity.WorkJobSettings;
 import com.dorosz.dropzone.homebase.PendingAssignmentState;
 import com.dorosz.dropzone.inventory.ModMenuTypes;
+import com.dorosz.dropzone.network.CompanionMiningDebugClearPayload;
+import com.dorosz.dropzone.network.CompanionMiningDebugPayload;
+import com.dorosz.dropzone.network.CompanionMiningDebugSink;
 import com.dorosz.dropzone.network.CompanionPathDebugPayload;
 import com.dorosz.dropzone.network.CompanionPathDebugClearPayload;
 import com.dorosz.dropzone.network.CompanionPathDebugSink;
+import com.dorosz.dropzone.worksite.ModWorkSiteBlockEntities;
+import com.dorosz.dropzone.worksite.ModWorkSiteBlocks;
+import com.dorosz.dropzone.worksite.ModWorkSiteItems;
+import com.dorosz.dropzone.worksite.WorkSiteMarkerBlockEntity;
+import com.dorosz.dropzone.network.ForceAssignCompanionPayload;
 import com.dorosz.dropzone.network.OpenCompanionInventoryPayload;
 import com.dorosz.dropzone.network.ReleaseCompanionPayload;
+import com.dorosz.dropzone.network.ReleaseWorkSiteClaimPayload;
+import com.dorosz.dropzone.network.RequestWorkSiteCompanionCandidatesPayload;
+import com.dorosz.dropzone.network.SetWorkSiteCategoryPayload;
+import com.dorosz.dropzone.network.SetWorkSiteIntFieldPayload;
+import com.dorosz.dropzone.network.SetWorkSiteMiningTaskPayload;
 import com.dorosz.dropzone.network.SetArmorVisibilityPayload;
 import com.dorosz.dropzone.network.RequestDismissalPayload;
 import com.dorosz.dropzone.network.SetCombatProfilePayload;
@@ -25,14 +46,37 @@ import com.dorosz.dropzone.network.SetLanternEnabledPayload;
 import com.dorosz.dropzone.network.SetTetherDistancePayload;
 import com.dorosz.dropzone.network.SetWanderRadiusPayload;
 import com.dorosz.dropzone.network.SetHomeRadiusPayload;
+import com.dorosz.dropzone.network.SetWorkRadiusPayload;
+import com.dorosz.dropzone.network.SetBreaksEnabledPayload;
+import com.dorosz.dropzone.network.SetBreakDurationPayload;
+import com.dorosz.dropzone.network.SetJobTimerPayload;
+import com.dorosz.dropzone.network.SetAllWorkJobsEnabledPayload;
+import com.dorosz.dropzone.network.SetWorkJobEnabledPayload;
+import com.dorosz.dropzone.network.SetWorkJobFieldPayload;
+import com.dorosz.dropzone.network.SetWorkJobItemPayload;
+import com.dorosz.dropzone.network.SetWorkJobOrderPayload;
+import com.dorosz.dropzone.network.SetWorkJobSliderPayload;
+import com.dorosz.dropzone.network.SetWorkJobTaskTogglePayload;
 import com.dorosz.dropzone.network.StartChestAssignmentPayload;
 import com.dorosz.dropzone.network.StartHomeAssignmentPayload;
+import com.dorosz.dropzone.network.WorkSiteCompanionCandidatesPayload;
+import com.dorosz.dropzone.network.WorkSiteCompanionCandidatesSink;
+
+import java.util.ArrayList;
+import java.util.List;
 
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
+import net.minecraft.world.item.CreativeModeTabs;
+import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
+import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 
 @Mod(Dropzone.MODID)
@@ -50,7 +94,20 @@ public class Dropzone {
 
         ModMenuTypes.MENU_TYPES.register(modEventBus);
 
+        ModWorkSiteBlocks.BLOCKS.register(modEventBus);
+        ModWorkSiteBlockEntities.BLOCK_ENTITY_TYPES.register(modEventBus);
+        ModWorkSiteItems.ITEMS.register(modEventBus);
+
+        WorkJobBehaviorRegistry.register(WorkJob.MINING, new MiningJobBehavior());
+
         modEventBus.addListener(this::registerPayloads);
+        modEventBus.addListener(this::addCreativeTabItems);
+    }
+
+    private void addCreativeTabItems(BuildCreativeModeTabContentsEvent event) {
+        if (event.getTabKey() == CreativeModeTabs.FUNCTIONAL_BLOCKS) {
+            event.accept(ModWorkSiteItems.WORK_SITE_MARKER);
+        }
     }
 
     private void registerPayloads(RegisterPayloadHandlersEvent event) {
@@ -63,6 +120,21 @@ public class Dropzone {
                 CompanionPathDebugClearPayload.TYPE,
                 CompanionPathDebugClearPayload.STREAM_CODEC,
                 (payload, context) -> CompanionPathDebugSink.clear(payload)
+        );
+        event.registrar("1").playToClient(
+                CompanionMiningDebugPayload.TYPE,
+                CompanionMiningDebugPayload.STREAM_CODEC,
+                (payload, context) -> CompanionMiningDebugSink.handle(payload)
+        );
+        event.registrar("1").playToClient(
+                CompanionMiningDebugClearPayload.TYPE,
+                CompanionMiningDebugClearPayload.STREAM_CODEC,
+                (payload, context) -> CompanionMiningDebugSink.clear(payload)
+        );
+        event.registrar("1").playToClient(
+                WorkSiteCompanionCandidatesPayload.TYPE,
+                WorkSiteCompanionCandidatesPayload.STREAM_CODEC,
+                (payload, context) -> WorkSiteCompanionCandidatesSink.handle(payload)
         );
         event.registrar("1").playToServer(
                 SetCompanionModePayload.TYPE,
@@ -154,6 +226,54 @@ public class Dropzone {
                             && companion.isOwnedBy(serverPlayer)) {
 
                         companion.setHomeRadius(payload.radius());
+                    }
+                }
+        );
+        event.registrar("1").playToServer(
+                SetWorkRadiusPayload.TYPE,
+                SetWorkRadiusPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
+                            && companion.isOwnedBy(serverPlayer)) {
+
+                        companion.setWorkRadius(payload.radius());
+                    }
+                }
+        );
+        event.registrar("1").playToServer(
+                SetBreaksEnabledPayload.TYPE,
+                SetBreaksEnabledPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
+                            && companion.isOwnedBy(serverPlayer)) {
+
+                        companion.setBreaksEnabled(payload.enabled());
+                    }
+                }
+        );
+        event.registrar("1").playToServer(
+                SetBreakDurationPayload.TYPE,
+                SetBreakDurationPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
+                            && companion.isOwnedBy(serverPlayer)) {
+
+                        companion.setBreakDurationTicks(payload.ticks());
+                    }
+                }
+        );
+        event.registrar("1").playToServer(
+                SetJobTimerPayload.TYPE,
+                SetJobTimerPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
+                            && companion.isOwnedBy(serverPlayer)) {
+
+                        companion.setJobTimerTicks(payload.ticks());
                     }
                 }
         );
@@ -272,6 +392,206 @@ public class Dropzone {
 
                         companion.setWanderRadius(payload.radius());
                     }
+                }
+        );
+
+        event.registrar("1").playToServer(
+                SetWorkJobEnabledPayload.TYPE,
+                SetWorkJobEnabledPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
+                            && companion.isOwnedBy(serverPlayer)) {
+                        companion.setJobEnabled(payload.job(), payload.enabled());
+                    }
+                }
+        );
+        event.registrar("1").playToServer(
+                SetAllWorkJobsEnabledPayload.TYPE,
+                SetAllWorkJobsEnabledPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
+                            && companion.isOwnedBy(serverPlayer)) {
+                        companion.setAllJobsEnabled(payload.enabled());
+                    }
+                }
+        );
+        event.registrar("1").playToServer(
+                SetWorkJobOrderPayload.TYPE,
+                SetWorkJobOrderPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
+                            && companion.isOwnedBy(serverPlayer)) {
+                        companion.setWorkJobOrder(payload.order());
+                    }
+                }
+        );
+        event.registrar("1").playToServer(
+                SetWorkJobFieldPayload.TYPE,
+                SetWorkJobFieldPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
+                            && companion.isOwnedBy(serverPlayer)) {
+                        WorkJobSettings current = companion.getWorkJobSettings(payload.job());
+                        companion.setWorkJobSettings(
+                                payload.job(),
+                                new WorkJobSettings(payload.fieldIndex(), current.sliderIndices(), current.taskToggles())
+                        );
+                    }
+                }
+        );
+        event.registrar("1").playToServer(
+                SetWorkJobSliderPayload.TYPE,
+                SetWorkJobSliderPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
+                            && companion.isOwnedBy(serverPlayer)) {
+                        WorkJobSettings current = companion.getWorkJobSettings(payload.job());
+                        if (payload.sliderIndex() >= 0 && payload.sliderIndex() < current.sliderIndices().length) {
+                            int[] sliderIndices = current.sliderIndices().clone();
+                            sliderIndices[payload.sliderIndex()] = payload.stepIndex();
+                            companion.setWorkJobSettings(
+                                    payload.job(),
+                                    new WorkJobSettings(current.fieldIndex(), sliderIndices, current.taskToggles())
+                            );
+                        }
+                    }
+                }
+        );
+        event.registrar("1").playToServer(
+                SetWorkJobTaskTogglePayload.TYPE,
+                SetWorkJobTaskTogglePayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
+                            && companion.isOwnedBy(serverPlayer)) {
+                        WorkJobSettings current = companion.getWorkJobSettings(payload.job());
+                        if (payload.toggleIndex() >= 0 && payload.toggleIndex() < current.taskToggles().length) {
+                            boolean[] taskToggles = current.taskToggles().clone();
+                            taskToggles[payload.toggleIndex()] = payload.on();
+                            companion.setWorkJobSettings(
+                                    payload.job(),
+                                    new WorkJobSettings(current.fieldIndex(), current.sliderIndices(), taskToggles)
+                            );
+                        }
+                    }
+                }
+        );
+        event.registrar("1").playToServer(
+                SetWorkJobItemPayload.TYPE,
+                SetWorkJobItemPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
+                            && companion.isOwnedBy(serverPlayer)) {
+                        Set<ResourceLocation> items = new LinkedHashSet<>(
+                                payload.blacklist() ? companion.getWorkJobBlacklist(payload.job()) : companion.getWorkJobWhitelist(payload.job())
+                        );
+                        if (payload.added()) {
+                            items.add(payload.item());
+                        } else {
+                            items.remove(payload.item());
+                        }
+                        if (payload.blacklist()) {
+                            companion.setWorkJobBlacklist(payload.job(), items);
+                        } else {
+                            companion.setWorkJobWhitelist(payload.job(), items);
+                        }
+                    }
+                }
+        );
+        event.registrar("1").playToServer(
+                SetWorkSiteCategoryPayload.TYPE,
+                SetWorkSiteCategoryPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.level().getBlockEntity(payload.pos()) instanceof WorkSiteMarkerBlockEntity site
+                            && site.isPlacedBy(serverPlayer)) {
+                        site.setCategory(payload.category());
+                    }
+                }
+        );
+        event.registrar("1").playToServer(
+                SetWorkSiteMiningTaskPayload.TYPE,
+                SetWorkSiteMiningTaskPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.level().getBlockEntity(payload.pos()) instanceof WorkSiteMarkerBlockEntity site
+                            && site.isPlacedBy(serverPlayer)) {
+                        site.setMiningTask(payload.miningTask());
+                    }
+                }
+        );
+        event.registrar("1").playToServer(
+                ReleaseWorkSiteClaimPayload.TYPE,
+                ReleaseWorkSiteClaimPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.level().getBlockEntity(payload.pos()) instanceof WorkSiteMarkerBlockEntity site
+                            && site.isPlacedBy(serverPlayer)) {
+                        site.forceReleaseClaim();
+                    }
+                }
+        );
+        event.registrar("1").playToServer(
+                SetWorkSiteIntFieldPayload.TYPE,
+                SetWorkSiteIntFieldPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.level().getBlockEntity(payload.pos()) instanceof WorkSiteMarkerBlockEntity site
+                            && site.isPlacedBy(serverPlayer)) {
+                        site.setIntField(payload.field(), payload.value());
+                    }
+                }
+        );
+        event.registrar("1").playToServer(
+                RequestWorkSiteCompanionCandidatesPayload.TYPE,
+                RequestWorkSiteCompanionCandidatesPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (!(context.player() instanceof ServerPlayer serverPlayer)
+                            || !(serverPlayer.level().getBlockEntity(payload.pos()) instanceof WorkSiteMarkerBlockEntity site)
+                            || !site.isPlacedBy(serverPlayer)) {
+                        return;
+                    }
+                    double searchSize = CompanionEntity.MAX_WORK_RADIUS * 2.0;
+                    AABB searchBounds = AABB.ofSize(Vec3.atCenterOf(payload.pos()), searchSize, searchSize, searchSize);
+                    List<WorkSiteCompanionCandidatesPayload.Option> options = new ArrayList<>();
+                    for (CompanionEntity companion : serverPlayer.level().getEntitiesOfClass(CompanionEntity.class, searchBounds, c -> c.isOwnedBy(serverPlayer))) {
+                        double radius = companion.getWorkRadius();
+                        if (companion.blockPosition().distSqr(payload.pos()) <= radius * radius) {
+                            options.add(new WorkSiteCompanionCandidatesPayload.Option(companion.getUUID(), companion.getName().getString()));
+                        }
+                    }
+                    PacketDistributor.sendToPlayer(serverPlayer, new WorkSiteCompanionCandidatesPayload(payload.pos(), options));
+                }
+        );
+        event.registrar("1").playToServer(
+                ForceAssignCompanionPayload.TYPE,
+                ForceAssignCompanionPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (!(context.player() instanceof ServerPlayer serverPlayer)
+                            || !(serverPlayer.level() instanceof ServerLevel serverLevel)
+                            || !(serverLevel.getBlockEntity(payload.pos()) instanceof WorkSiteMarkerBlockEntity site)
+                            || !site.isPlacedBy(serverPlayer)
+                            || !(serverLevel.getEntity(payload.companionId()) instanceof CompanionEntity companion)
+                            || !companion.isOwnedBy(serverPlayer)) {
+                        return;
+                    }
+                    double radius = companion.getWorkRadius();
+                    if (companion.blockPosition().distSqr(payload.pos()) > radius * radius) {
+                        return;
+                    }
+                    site.forceClaim(companion);
+                    if (site.category() == WorkJob.MINING) {
+                        companion.getMiningState().setActiveSite(site.getBlockPos(), site.miningTask());
+                    }
+                    companion.setMode(CompanionMode.HOME);
+                    companion.setBreakEndsAtTick(0L);
+                    companion.requestForcedJobCheck();
                 }
         );
     }

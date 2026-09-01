@@ -24,7 +24,7 @@ import net.minecraft.world.level.pathfinder.PathFinder;
 import net.minecraft.world.level.pathfinder.Target;
 
 public class CompanionPathFinder extends PathFinder {
-    private static final float HEURISTIC_MULTIPLIER = 1.5F;
+    private static final float HEURISTIC_MULTIPLIER = 1.0F;
     private static final float JUMP_DISTANCE_COST_MULTIPLIER = 4.0F;
 
     private final Node[] neighbors = new Node[32];

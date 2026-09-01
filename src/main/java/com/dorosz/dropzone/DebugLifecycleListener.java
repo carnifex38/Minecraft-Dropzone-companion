@@ -2,6 +2,7 @@ package com.dorosz.dropzone;
 
 import java.util.UUID;
 
+import com.dorosz.dropzone.network.CompanionMiningDebugClearPayload;
 import com.dorosz.dropzone.network.CompanionPathDebugClearPayload;
 
 import net.minecraft.server.level.ServerPlayer;
@@ -19,6 +20,7 @@ public final class DebugLifecycleListener {
     @SubscribeEvent
     static void onPlayerLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
         DebugSettings.disablePathDebug(event.getEntity().getUUID());
+        DebugSettings.disableMiningDebug(event.getEntity().getUUID());
     }
 
     @SubscribeEvent
@@ -38,10 +40,23 @@ public final class DebugLifecycleListener {
                 );
             }
         }
+        for (UUID playerId : DebugSettings.miningDebugViewers()) {
+            ServerPlayer player = event.getServer().getPlayerList().getPlayer(playerId);
+            if (player == null) {
+                DebugSettings.disableMiningDebug(playerId);
+            } else if (!player.createCommandSourceStack().hasPermission(2)) {
+                DebugSettings.disableMiningDebug(playerId);
+                PacketDistributor.sendToPlayer(
+                        player,
+                        new CompanionMiningDebugClearPayload(CompanionMiningDebugClearPayload.ALL_ENTITIES)
+                );
+            }
+        }
     }
 
     @SubscribeEvent
     static void onServerStopped(ServerStoppedEvent event) {
         DebugSettings.clearPathDebugViewers();
+        DebugSettings.clearMiningDebugViewers();
     }
 }

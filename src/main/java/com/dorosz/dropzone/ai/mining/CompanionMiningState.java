@@ -1,0 +1,133 @@
+package com.dorosz.dropzone.ai.mining;
+
+import javax.annotation.Nullable;
+
+import com.dorosz.dropzone.entity.WorkSiteJobType;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.block.state.BlockState;
+
+public final class CompanionMiningState {
+    private final FailedTargetTracker failedTargets = new FailedTargetTracker();
+
+    @Nullable
+    private BlockPos targetPos;
+    @Nullable
+    private BlockState buildExpectedState;
+    private int approachTicks;
+    private boolean stuckRecoveryDugThisApproach;
+    private boolean everUnreachableThisApproach;
+
+    @Nullable
+    private BlockPos activeSitePos;
+    @Nullable
+    private WorkSiteJobType activeSiteTask;
+    @Nullable
+    private BranchBuildState branchBuildState;
+    @Nullable
+    private QuarryDigState quarryDigState;
+
+    @Nullable
+    public BlockPos activeSitePos() {
+        return this.activeSitePos;
+    }
+
+    @Nullable
+    public WorkSiteJobType activeSiteTask() {
+        return this.activeSiteTask;
+    }
+
+    public void setActiveSite(BlockPos pos, WorkSiteJobType task) {
+        this.activeSitePos = pos;
+        this.activeSiteTask = task;
+    }
+
+    public void clearActiveSite() {
+        this.activeSitePos = null;
+        this.activeSiteTask = null;
+        this.branchBuildState = null;
+        this.quarryDigState = null;
+        this.failedTargets.clear();
+    }
+
+    @Nullable
+    public BranchBuildState branchBuildState() {
+        return this.branchBuildState;
+    }
+
+    public void setBranchBuildState(BranchBuildState branchBuildState) {
+        this.branchBuildState = branchBuildState;
+    }
+
+    @Nullable
+    public QuarryDigState quarryDigState() {
+        return this.quarryDigState;
+    }
+
+    public void setQuarryDigState(QuarryDigState quarryDigState) {
+        this.quarryDigState = quarryDigState;
+    }
+
+    @Nullable
+    public BlockPos targetPos() {
+        return this.targetPos;
+    }
+
+    @Nullable
+    public BlockState buildExpectedState() {
+        return this.buildExpectedState;
+    }
+
+    public void setTarget(BlockPos pos) {
+        this.targetPos = pos;
+        this.buildExpectedState = null;
+        this.approachTicks = 0;
+        this.stuckRecoveryDugThisApproach = false;
+        this.everUnreachableThisApproach = false;
+    }
+
+    public void setBuildTarget(BlockPos pos, BlockState expected) {
+        this.targetPos = pos;
+        this.buildExpectedState = expected;
+        this.approachTicks = 0;
+        this.stuckRecoveryDugThisApproach = false;
+        this.everUnreachableThisApproach = false;
+    }
+
+    public void clearTarget() {
+        this.targetPos = null;
+        this.buildExpectedState = null;
+        this.approachTicks = 0;
+        this.stuckRecoveryDugThisApproach = false;
+        this.everUnreachableThisApproach = false;
+    }
+
+    public int incrementApproachTicks() {
+        return ++this.approachTicks;
+    }
+
+    public boolean stuckRecoveryDugThisApproach() {
+        return this.stuckRecoveryDugThisApproach;
+    }
+
+    public void markStuckRecoveryDug() {
+        this.stuckRecoveryDugThisApproach = true;
+    }
+
+    public boolean everUnreachableThisApproach() {
+        return this.everUnreachableThisApproach;
+    }
+
+    public void markUnreachableThisApproach() {
+        this.everUnreachableThisApproach = true;
+    }
+
+    public FailedTargetTracker failedTargets() {
+        return this.failedTargets;
+    }
+
+    public void reset() {
+        this.clearTarget();
+        this.clearActiveSite();
+    }
+}

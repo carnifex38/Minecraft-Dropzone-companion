@@ -51,6 +51,14 @@ neoForge {
         gameTestServer {
             type = "gameTestServer"
             systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+            // Isolated from the client/server runs' own "run/" game directory (which otherwise
+            // defaults to the same shared folder for every run type) and wiped before every
+            // invocation below - without this, the gameTestServer's own world silently accumulated
+            // real, unreset changes across every single test run since it was first created,
+            // confirmed via file mtimes spanning multiple days. GameTests are meant to be
+            // deterministic and repeatable; a world that quietly carries over blocks broken/placed
+            // by a previous run's companions is neither.
+            gameDirectory = layout.buildDirectory.dir("gameTestServer")
         }
 
         data {
@@ -69,6 +77,17 @@ neoForge {
             sourceSet(sourceSets.main)
         }
     }
+}
+
+// Guarantees every `runGameTestServer` invocation starts from a fresh world, not the previous run's
+// leftover one - see the comment on the gameTestServer run's own gameDirectory above. A real Delete
+// task (rather than a doFirst closure calling `delete(...)` directly) is what the configuration
+// cache actually supports - a task action can't hold a live reference to the Project object.
+def cleanGameTestServerWorld = tasks.register('cleanGameTestServerWorld', Delete) {
+    delete layout.buildDirectory.dir("gameTestServer/world")
+}
+tasks.named('runGameTestServer').configure {
+    dependsOn cleanGameTestServerWorld
 }
 
 configurations {
@@ -115,7 +134,7 @@ publishing {
     }
     repositories {
         maven {
-            url "file://${project.projectDir}/repo"
+            url = "file://${project.projectDir}/repo"
         }
     }
 }

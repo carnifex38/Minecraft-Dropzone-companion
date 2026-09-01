@@ -1,13 +1,25 @@
 package com.dorosz.dropzone.client;
 
 import com.dorosz.dropzone.Dropzone;
+import com.dorosz.dropzone.client.debug.ClientMiningDebugCache;
 import com.dorosz.dropzone.client.debug.ClientPathDebugCache;
 import com.dorosz.dropzone.client.debug.HomeRadiusDebugRenderer;
 import com.dorosz.dropzone.client.debug.HomeRadiusDebugState;
+import com.dorosz.dropzone.client.debug.MiningDebugRenderer;
 import com.dorosz.dropzone.client.debug.PathDebugRenderer;
+import com.dorosz.dropzone.client.debug.WorkRadiusDebugRenderer;
+import com.dorosz.dropzone.client.debug.WorkRadiusDebugState;
+import com.dorosz.dropzone.client.debug.WorkSitePreviewRenderer;
+import com.dorosz.dropzone.client.debug.WorkSitePreviewState;
 import com.dorosz.dropzone.client.gui.CompanionScreen;
+import com.dorosz.dropzone.client.gui.WorkSiteScreen;
 import com.dorosz.dropzone.entity.CompanionEntity;
+import com.dorosz.dropzone.network.WorkSiteCompanionCandidatesSink;
+import com.dorosz.dropzone.worksite.WorkSiteMarkerBlock;
+import com.dorosz.dropzone.worksite.WorkSiteMarkerBlockEntity;
 
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.Level;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -23,7 +35,10 @@ public class DropzoneClient {
     @SubscribeEvent
     static void onRenderLevelStage(RenderLevelStageEvent event) {
         PathDebugRenderer.onRenderLevelStage(event);
+        MiningDebugRenderer.onRenderLevelStage(event);
         HomeRadiusDebugRenderer.onRenderLevelStage(event);
+        WorkRadiusDebugRenderer.onRenderLevelStage(event);
+        WorkSitePreviewRenderer.onRenderLevelStage(event);
     }
 
     @SubscribeEvent
@@ -39,10 +54,26 @@ public class DropzoneClient {
     }
 
     @SubscribeEvent
+    static void onRightClickBlock(PlayerInteractEvent.RightClickBlock event) {
+        Level level = event.getLevel();
+        BlockPos pos = event.getPos();
+        if (!level.isClientSide()
+                || !event.getItemStack().isEmpty()
+                || !(level.getBlockState(pos).getBlock() instanceof WorkSiteMarkerBlock)
+                || !(level.getBlockEntity(pos) instanceof WorkSiteMarkerBlockEntity site)
+                || !site.isPlacedBy(event.getEntity())) {
+            return;
+        }
+        WorkSiteScreen.open(site);
+    }
+
+    @SubscribeEvent
     static void onEntityLeaveLevel(EntityLeaveLevelEvent event) {
         if (event.getLevel().isClientSide() && event.getEntity() instanceof CompanionEntity companion) {
             ClientPathDebugCache.clear(companion.getId());
+            ClientMiningDebugCache.clear(companion.getId());
             HomeRadiusDebugState.remove(companion.getId());
+            WorkRadiusDebugState.remove(companion.getId());
         }
     }
 
@@ -70,6 +101,10 @@ public class DropzoneClient {
 
     private static void clearDebugState() {
         ClientPathDebugCache.clearAll();
+        ClientMiningDebugCache.clearAll();
         HomeRadiusDebugState.clear();
+        WorkRadiusDebugState.clear();
+        WorkSitePreviewState.clear();
+        WorkSiteCompanionCandidatesSink.clear();
     }
 }

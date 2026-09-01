@@ -1,0 +1,487 @@
+package com.dorosz.dropzone.worksite;
+
+import java.util.UUID;
+
+import javax.annotation.Nullable;
+
+import com.dorosz.dropzone.entity.CompanionEntity;
+import com.dorosz.dropzone.entity.WorkSiteJobType;
+import com.dorosz.dropzone.entity.WorkJob;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ClientGamePacketListener;
+import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+
+public class WorkSiteMarkerBlockEntity extends BlockEntity {
+    public static final int CLAIM_TIMEOUT_TICKS = 6000;
+    public static final WorkJob[] SITE_CATEGORIES = {WorkJob.MINING, WorkJob.WOOD_CUTTING, WorkJob.FARMING, WorkJob.HUSBANDRY};
+
+    public static final int MIN_WIDTH = 1;
+    public static final int MAX_WIDTH = 3;
+    public static final int MIN_HEIGHT = 2;
+    public static final int MAX_HEIGHT = 5;
+    public static final int MIN_LENGTH = 4;
+    public static final int MAX_LENGTH = 64;
+    public static final int MIN_OFFSET_FORWARD = 1;
+    public static final int MAX_OFFSET_FORWARD = 32;
+    public static final int MIN_OFFSET_SIDE = -16;
+    public static final int MAX_OFFSET_SIDE = 16;
+    public static final int MIN_OFFSET_VERTICAL = -16;
+    public static final int MAX_OFFSET_VERTICAL = 16;
+    public static final int MIN_FLOOR_COUNT = 1;
+    public static final int MAX_FLOOR_COUNT = 8;
+    public static final int MIN_BRANCHES_PER_FLOOR = 1;
+    public static final int MAX_BRANCHES_PER_FLOOR = 4;
+    public static final int MIN_QUARRY_WIDTH = 3;
+    public static final int MAX_QUARRY_WIDTH = 16;
+    public static final int MIN_QUARRY_LENGTH = 3;
+    public static final int MAX_QUARRY_LENGTH = 16;
+    public static final int MIN_QUARRY_DEPTH = 3;
+    public static final int MAX_QUARRY_DEPTH = 64;
+
+    private WorkJob category = WorkJob.MINING;
+    private WorkSiteJobType miningTask = WorkSiteJobType.TUNNEL;
+
+    private int width = MIN_WIDTH;
+    private int height = MIN_HEIGHT;
+    private int length = 16;
+    private int offsetForward = MIN_OFFSET_FORWARD;
+    private int offsetSide;
+    private int offsetVertical;
+    private int floorCount = MIN_FLOOR_COUNT;
+    private int branchesPerFloor = MIN_BRANCHES_PER_FLOOR;
+    private int quarryWidth = MIN_QUARRY_WIDTH;
+    private int quarryLength = MIN_QUARRY_LENGTH;
+    private int quarryDepth = 8;
+
+    @Nullable
+    private UUID placedBy;
+
+    @Nullable
+    private UUID claimedBy;
+    @Nullable
+    private String claimedByName;
+    private long claimedAtTick;
+
+    private boolean complete;
+    private int settingsVersion;
+
+    public WorkSiteMarkerBlockEntity(BlockPos pos, BlockState state) {
+        super(ModWorkSiteBlockEntities.WORK_SITE_MARKER.get(), pos, state);
+    }
+
+    public WorkJob category() {
+        return this.category;
+    }
+
+    public void cycleCategory() {
+        int index = indexOfCategory(this.category);
+        this.category = SITE_CATEGORIES[(index + 1) % SITE_CATEGORIES.length];
+        this.clearCompletion();
+        this.syncToClients();
+    }
+
+    public void setCategory(WorkJob category) {
+        if (isValidCategory(category)) {
+            this.category = category;
+            this.clearCompletion();
+            this.syncToClients();
+        }
+    }
+
+    private static int indexOfCategory(WorkJob category) {
+        for (int i = 0; i < SITE_CATEGORIES.length; i++) {
+            if (SITE_CATEGORIES[i] == category) {
+                return i;
+            }
+        }
+        return 0;
+    }
+
+    private static boolean isValidCategory(WorkJob category) {
+        for (WorkJob candidate : SITE_CATEGORIES) {
+            if (candidate == category) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public WorkSiteJobType miningTask() {
+        return this.miningTask;
+    }
+
+    public void cycleMiningTask() {
+        WorkSiteJobType[] values = WorkSiteJobType.values();
+        this.miningTask = values[(this.miningTask.ordinal() + 1) % values.length];
+        this.clearCompletion();
+        this.syncToClients();
+    }
+
+    public void setMiningTask(WorkSiteJobType miningTask) {
+        this.miningTask = miningTask;
+        this.clearCompletion();
+        this.syncToClients();
+    }
+
+    public int width() {
+        return this.width;
+    }
+
+    public void setWidth(int width) {
+        this.width = Mth.clamp(width, MIN_WIDTH, MAX_WIDTH);
+        this.clearCompletion();
+        this.syncToClients();
+    }
+
+    public int height() {
+        return this.height;
+    }
+
+    public void setHeight(int height) {
+        this.height = Mth.clamp(height, MIN_HEIGHT, MAX_HEIGHT);
+        this.clearCompletion();
+        this.syncToClients();
+    }
+
+    public int length() {
+        return this.length;
+    }
+
+    public void setLength(int length) {
+        this.length = Mth.clamp(length, MIN_LENGTH, MAX_LENGTH);
+        this.clearCompletion();
+        this.syncToClients();
+    }
+
+    public int offsetForward() {
+        return this.offsetForward;
+    }
+
+    public void setOffsetForward(int offsetForward) {
+        this.offsetForward = Mth.clamp(offsetForward, MIN_OFFSET_FORWARD, MAX_OFFSET_FORWARD);
+        this.clearCompletion();
+        this.syncToClients();
+    }
+
+    public int offsetSide() {
+        return this.offsetSide;
+    }
+
+    public void setOffsetSide(int offsetSide) {
+        this.offsetSide = Mth.clamp(offsetSide, MIN_OFFSET_SIDE, MAX_OFFSET_SIDE);
+        this.clearCompletion();
+        this.syncToClients();
+    }
+
+    public int offsetVertical() {
+        return this.offsetVertical;
+    }
+
+    public void setOffsetVertical(int offsetVertical) {
+        this.offsetVertical = Mth.clamp(offsetVertical, MIN_OFFSET_VERTICAL, MAX_OFFSET_VERTICAL);
+        this.clearCompletion();
+        this.syncToClients();
+    }
+
+    public int floorCount() {
+        return this.floorCount;
+    }
+
+    public void setFloorCount(int floorCount) {
+        this.floorCount = Mth.clamp(floorCount, MIN_FLOOR_COUNT, MAX_FLOOR_COUNT);
+        this.clearCompletion();
+        this.syncToClients();
+    }
+
+    public int branchesPerFloor() {
+        return this.branchesPerFloor;
+    }
+
+    public void setBranchesPerFloor(int branchesPerFloor) {
+        this.branchesPerFloor = Mth.clamp(branchesPerFloor, MIN_BRANCHES_PER_FLOOR, MAX_BRANCHES_PER_FLOOR);
+        this.clearCompletion();
+        this.syncToClients();
+    }
+
+    public int quarryWidth() {
+        return this.quarryWidth;
+    }
+
+    public void setQuarryWidth(int quarryWidth) {
+        this.quarryWidth = Mth.clamp(quarryWidth, MIN_QUARRY_WIDTH, MAX_QUARRY_WIDTH);
+        this.clearCompletion();
+        this.syncToClients();
+    }
+
+    public int quarryLength() {
+        return this.quarryLength;
+    }
+
+    public void setQuarryLength(int quarryLength) {
+        this.quarryLength = Mth.clamp(quarryLength, MIN_QUARRY_LENGTH, MAX_QUARRY_LENGTH);
+        this.clearCompletion();
+        this.syncToClients();
+    }
+
+    public int quarryDepth() {
+        return this.quarryDepth;
+    }
+
+    public void setQuarryDepth(int quarryDepth) {
+        this.quarryDepth = Mth.clamp(quarryDepth, MIN_QUARRY_DEPTH, MAX_QUARRY_DEPTH);
+        this.clearCompletion();
+        this.syncToClients();
+    }
+
+    public int getIntField(WorkSiteIntField field) {
+        return switch (field) {
+            case WIDTH -> this.width;
+            case HEIGHT -> this.height;
+            case LENGTH -> this.length;
+            case OFFSET_FORWARD -> this.offsetForward;
+            case OFFSET_SIDE -> this.offsetSide;
+            case OFFSET_VERTICAL -> this.offsetVertical;
+            case FLOOR_COUNT -> this.floorCount;
+            case BRANCHES_PER_FLOOR -> this.branchesPerFloor;
+            case QUARRY_WIDTH -> this.quarryWidth;
+            case QUARRY_LENGTH -> this.quarryLength;
+            case QUARRY_DEPTH -> this.quarryDepth;
+        };
+    }
+
+    public void setIntField(WorkSiteIntField field, int value) {
+        switch (field) {
+            case WIDTH -> this.setWidth(value);
+            case HEIGHT -> this.setHeight(value);
+            case LENGTH -> this.setLength(value);
+            case OFFSET_FORWARD -> this.setOffsetForward(value);
+            case OFFSET_SIDE -> this.setOffsetSide(value);
+            case OFFSET_VERTICAL -> this.setOffsetVertical(value);
+            case FLOOR_COUNT -> this.setFloorCount(value);
+            case BRANCHES_PER_FLOOR -> this.setBranchesPerFloor(value);
+            case QUARRY_WIDTH -> this.setQuarryWidth(value);
+            case QUARRY_LENGTH -> this.setQuarryLength(value);
+            case QUARRY_DEPTH -> this.setQuarryDepth(value);
+        }
+    }
+
+    @Nullable
+    public UUID placedBy() {
+        return this.placedBy;
+    }
+
+    public void setPlacedBy(@Nullable UUID placedBy) {
+        this.placedBy = placedBy;
+        this.setChanged();
+    }
+
+    public boolean isPlacedBy(Player player) {
+        return this.placedBy == null || this.placedBy.equals(player.getUUID());
+    }
+
+    @Nullable
+    public UUID claimedBy() {
+        return this.claimedBy;
+    }
+
+    @Nullable
+    public String claimedByName() {
+        return this.claimedByName;
+    }
+
+    public boolean isClaimed() {
+        return this.claimedBy != null && !this.isClaimStale(this.currentGameTime());
+    }
+
+    public boolean isComplete() {
+        return this.complete;
+    }
+
+    public void markComplete() {
+        this.complete = true;
+        this.syncToClients();
+    }
+
+    public int settingsVersion() {
+        return this.settingsVersion;
+    }
+
+    private void clearCompletion() {
+        this.complete = false;
+        this.settingsVersion++;
+    }
+
+    public boolean isClaimedBy(CompanionEntity companion) {
+        return this.claimedBy != null && this.claimedBy.equals(companion.getUUID());
+    }
+
+    public boolean tryClaim(CompanionEntity companion) {
+        return this.tryClaim(companion, this.currentGameTime());
+    }
+
+    public boolean tryClaim(CompanionEntity companion, long currentTick) {
+        if (this.claimedBy != null && !this.claimedBy.equals(companion.getUUID()) && !this.isClaimStale(currentTick)) {
+            return false;
+        }
+        this.claimedBy = companion.getUUID();
+        this.claimedByName = companion.getName().getString();
+        this.claimedAtTick = currentTick;
+        this.syncToClients();
+        return true;
+    }
+
+    public void forceClaim(CompanionEntity companion) {
+        this.claimedBy = companion.getUUID();
+        this.claimedByName = companion.getName().getString();
+        this.claimedAtTick = this.currentGameTime();
+        this.syncToClients();
+    }
+
+    public void renewClaim(CompanionEntity companion) {
+        this.renewClaim(companion, this.currentGameTime());
+    }
+
+    public void renewClaim(CompanionEntity companion, long currentTick) {
+        if (companion.getUUID().equals(this.claimedBy)) {
+            this.claimedAtTick = currentTick;
+            this.setChanged();
+        }
+    }
+
+    public void release(CompanionEntity companion) {
+        if (companion.getUUID().equals(this.claimedBy)) {
+            this.clearClaim();
+        }
+    }
+
+    public void forceReleaseClaim() {
+        this.clearClaim();
+    }
+
+    private void clearClaim() {
+        this.claimedBy = null;
+        this.claimedByName = null;
+        this.syncToClients();
+    }
+
+    boolean isClaimStale(long currentTick) {
+        return this.claimedBy != null && currentTick - this.claimedAtTick > CLAIM_TIMEOUT_TICKS;
+    }
+
+    private long currentGameTime() {
+        return this.level != null ? this.level.getGameTime() : 0L;
+    }
+
+    private void syncToClients() {
+        this.setChanged();
+        if (this.level != null && !this.level.isClientSide) {
+            BlockState state = this.getBlockState();
+            this.level.sendBlockUpdated(this.worldPosition, state, state, Block.UPDATE_CLIENTS);
+        }
+    }
+
+    @Override
+    public void onLoad() {
+        super.onLoad();
+        if (this.level instanceof ServerLevel serverLevel) {
+            WorkSiteRegistry.register(serverLevel.dimension(), this.worldPosition);
+        }
+    }
+
+    @Override
+    public void onChunkUnloaded() {
+        super.onChunkUnloaded();
+        if (this.level instanceof ServerLevel serverLevel) {
+            WorkSiteRegistry.unregister(serverLevel.dimension(), this.worldPosition);
+        }
+    }
+
+    @Override
+    public void setRemoved() {
+        super.setRemoved();
+        if (this.level instanceof ServerLevel serverLevel) {
+            WorkSiteRegistry.unregister(serverLevel.dimension(), this.worldPosition);
+        }
+    }
+
+    @Override
+    public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
+        return this.saveWithoutMetadata(registries);
+    }
+
+    @Override
+    public Packet<ClientGamePacketListener> getUpdatePacket() {
+        return ClientboundBlockEntityDataPacket.create(this);
+    }
+
+    @Override
+    protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+        super.saveAdditional(tag, registries);
+        tag.putString("Category", this.category.name());
+        tag.putString("MiningTask", this.miningTask.name());
+        tag.putInt("Width", this.width);
+        tag.putInt("Height", this.height);
+        tag.putInt("Length", this.length);
+        tag.putInt("OffsetForward", this.offsetForward);
+        tag.putInt("OffsetSide", this.offsetSide);
+        tag.putInt("OffsetVertical", this.offsetVertical);
+        tag.putInt("FloorCount", this.floorCount);
+        tag.putInt("BranchesPerFloor", this.branchesPerFloor);
+        tag.putInt("QuarryWidth", this.quarryWidth);
+        tag.putInt("QuarryLength", this.quarryLength);
+        tag.putInt("QuarryDepth", this.quarryDepth);
+        tag.putBoolean("Complete", this.complete);
+        if (this.placedBy != null) {
+            tag.putUUID("PlacedBy", this.placedBy);
+        }
+        if (this.claimedBy != null) {
+            tag.putUUID("ClaimedBy", this.claimedBy);
+            tag.putLong("ClaimedAtTick", this.claimedAtTick);
+            if (this.claimedByName != null) {
+                tag.putString("ClaimedByName", this.claimedByName);
+            }
+        }
+    }
+
+    @Override
+    protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+        super.loadAdditional(tag, registries);
+        try {
+            WorkJob loaded = WorkJob.valueOf(tag.getString("Category"));
+            this.category = isValidCategory(loaded) ? loaded : WorkJob.MINING;
+        } catch (IllegalArgumentException ignored) {
+            this.category = WorkJob.MINING;
+        }
+        try {
+            this.miningTask = WorkSiteJobType.valueOf(tag.getString("MiningTask"));
+        } catch (IllegalArgumentException ignored) {
+            this.miningTask = WorkSiteJobType.TUNNEL;
+        }
+        this.width = Mth.clamp(tag.contains("Width") ? tag.getInt("Width") : MIN_WIDTH, MIN_WIDTH, MAX_WIDTH);
+        this.height = Mth.clamp(tag.contains("Height") ? tag.getInt("Height") : MIN_HEIGHT, MIN_HEIGHT, MAX_HEIGHT);
+        this.length = Mth.clamp(tag.contains("Length") ? tag.getInt("Length") : 16, MIN_LENGTH, MAX_LENGTH);
+        this.offsetForward = Mth.clamp(tag.getInt("OffsetForward"), MIN_OFFSET_FORWARD, MAX_OFFSET_FORWARD);
+        this.offsetSide = Mth.clamp(tag.getInt("OffsetSide"), MIN_OFFSET_SIDE, MAX_OFFSET_SIDE);
+        this.offsetVertical = Mth.clamp(tag.getInt("OffsetVertical"), MIN_OFFSET_VERTICAL, MAX_OFFSET_VERTICAL);
+        this.floorCount = Mth.clamp(tag.contains("FloorCount") ? tag.getInt("FloorCount") : MIN_FLOOR_COUNT, MIN_FLOOR_COUNT, MAX_FLOOR_COUNT);
+        this.branchesPerFloor = Mth.clamp(tag.contains("BranchesPerFloor") ? tag.getInt("BranchesPerFloor") : MIN_BRANCHES_PER_FLOOR, MIN_BRANCHES_PER_FLOOR, MAX_BRANCHES_PER_FLOOR);
+        this.quarryWidth = Mth.clamp(tag.contains("QuarryWidth") ? tag.getInt("QuarryWidth") : MIN_QUARRY_WIDTH, MIN_QUARRY_WIDTH, MAX_QUARRY_WIDTH);
+        this.quarryLength = Mth.clamp(tag.contains("QuarryLength") ? tag.getInt("QuarryLength") : MIN_QUARRY_LENGTH, MIN_QUARRY_LENGTH, MAX_QUARRY_LENGTH);
+        this.quarryDepth = Mth.clamp(tag.contains("QuarryDepth") ? tag.getInt("QuarryDepth") : 8, MIN_QUARRY_DEPTH, MAX_QUARRY_DEPTH);
+        this.complete = tag.getBoolean("Complete");
+        this.placedBy = tag.hasUUID("PlacedBy") ? tag.getUUID("PlacedBy") : null;
+        this.claimedBy = tag.hasUUID("ClaimedBy") ? tag.getUUID("ClaimedBy") : null;
+        this.claimedAtTick = tag.getLong("ClaimedAtTick");
+        this.claimedByName = tag.contains("ClaimedByName") ? tag.getString("ClaimedByName") : null;
+    }
+}
