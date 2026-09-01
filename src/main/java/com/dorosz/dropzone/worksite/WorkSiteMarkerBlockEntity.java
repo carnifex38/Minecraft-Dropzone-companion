@@ -28,11 +28,6 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
     public static final int MIN_WIDTH = 1;
     public static final int MAX_WIDTH = 3;
     public static final int MIN_HEIGHT = 2;
-    // 5 is the tallest height that still keeps every row within MINE_RANGE (5.0) of the floor
-    // waypoint approachWaypoint() produces: row 5 (h=4) works out to sqrt(1^2 + 4^2) =~ 4.12 blocks
-    // away, comfortably inside range, while row 6 (h=5) would be sqrt(1^2 + 5^2) =~ 5.10 - just
-    // outside it. Raising this further would also need approachWaypoint to step back more than one
-    // block, or MINE_RANGE itself to grow.
     public static final int MAX_HEIGHT = 5;
     public static final int MIN_LENGTH = 4;
     public static final int MAX_LENGTH = 64;
@@ -77,18 +72,8 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
     private String claimedByName;
     private long claimedAtTick;
 
-    /**
-     * Set once a companion finishes this site's entire job (digging, and for a Branch site with a
-     * staircase, the build and connector-patch phases too) and never cleared by that completion
-     * itself - {@link WorkSiteFinder#findClaimableSite} permanently excludes a complete site so it
-     * is never reclaimed and redone. Without this, a released-but-still-configured site looked
-     * identical to a freshly-placed one, and a companion wandering back into range would reclaim
-     * it, restart from scratch at its digging phase, and its dig scan would treat the staircase's
-     * own connector patches as uncleared native rock - mining them back out and looping forever.
-     * Cleared whenever the player actually changes what the job asks for (its
-     * task or any dimension), since that genuinely means there may be new work to do.
-     */
     private boolean complete;
+    private int settingsVersion;
 
     public WorkSiteMarkerBlockEntity(BlockPos pos, BlockState state) {
         super(ModWorkSiteBlockEntities.WORK_SITE_MARKER.get(), pos, state);
@@ -327,12 +312,13 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
         this.syncToClients();
     }
 
-    /**
-     * Called by every setter that changes what this site's job actually asks for - a prior
-     * completion no longer means anything once the task or a dimension is different.
-     */
+    public int settingsVersion() {
+        return this.settingsVersion;
+    }
+
     private void clearCompletion() {
         this.complete = false;
+        this.settingsVersion++;
     }
 
     public boolean isClaimedBy(CompanionEntity companion) {

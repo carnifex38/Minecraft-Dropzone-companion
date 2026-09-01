@@ -191,11 +191,11 @@ public class CompanionInventoryScreen extends AbstractContainerScreen<CompanionM
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.render(graphics, mouseX, mouseY, partialTick);
-        this.renderTooltip(graphics, mouseX, mouseY);
-
         this.xMouse = (float) mouseX;
         this.yMouse = (float) mouseY;
+
+        super.render(graphics, mouseX, mouseY, partialTick);
+        this.renderTooltip(graphics, mouseX, mouseY);
     }
 
     private static final class ArmorVisibilityDot extends AbstractWidget {

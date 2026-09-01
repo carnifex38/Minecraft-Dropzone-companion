@@ -24,6 +24,22 @@ public final class QuarryDigState {
     private int tripTicksElapsed;
     private long lastWithdrawAttemptTick = Long.MIN_VALUE;
     private long lastDepositAttemptTick = Long.MIN_VALUE;
+    private int settingsVersion = -1;
+
+    public int settingsVersion() {
+        return this.settingsVersion;
+    }
+
+    public void resetForSettingsChange(int newVersion) {
+        this.phase = Phase.DIGGING;
+        this.layerIndex = 0;
+        this.material = null;
+        this.trip = Trip.NONE;
+        this.tripTicksElapsed = 0;
+        this.lastWithdrawAttemptTick = Long.MIN_VALUE;
+        this.lastDepositAttemptTick = Long.MIN_VALUE;
+        this.settingsVersion = newVersion;
+    }
 
     public Phase phase() {
         return this.phase;

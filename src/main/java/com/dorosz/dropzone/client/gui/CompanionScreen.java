@@ -2012,6 +2012,9 @@ public class CompanionScreen extends Screen {
             if (button != 0 || !this.isMouseOver(mouseX, mouseY)) {
                 return false;
             }
+            if (mouseX < this.getX() + HANDLE_WIDTH) {
+                return false;
+            }
             int dotX = this.dotX();
             int dotY = this.getY() + (this.height - this.dotSize()) / 2;
             if (mouseX >= dotX && mouseX < dotX + this.dotSize() && mouseY >= dotY && mouseY < dotY + this.dotSize()) {

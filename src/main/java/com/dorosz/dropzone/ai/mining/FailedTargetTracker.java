@@ -11,13 +11,6 @@ import net.minecraft.core.BlockPos;
 public final class FailedTargetTracker {
     private static final long EXPIRY_MS = 15_000L;
 
-    /**
-     * A position that fails this many times (roughly 5s approach timeout + 15s cooldown apart,
-     * so ~60s of real attempts) is treated as permanently unreachable rather than retried forever -
-     * most likely a genuine terrain limitation (no floor to stand on at that lateral offset, for
-     * instance) rather than a transient hiccup. Without this, a single such position retries in an
-     * endless loop and a Tunnel with one can never honestly report itself complete.
-     */
     private static final int PERMANENT_FAILURE_THRESHOLD = 3;
 
     private final Map<Long, Long> expirations = new HashMap<>();

@@ -4,19 +4,6 @@ import javax.annotation.Nullable;
 
 import net.minecraft.world.level.block.Block;
 
-/**
- * Tracks a claimed multi-floor Branch site's progress digging and building one floor at a time.
- * Per an explicit design decision, the staircase's own 3x3 footprint is the *only* place a floor is
- * ever dug through - there is no separate connector - so a floor's shaft/branches are dug, then
- * that floor's own staircase segment is built immediately (the companion walks down through what
- * it just built to reach the next floor), before the next floor's shaft is ever touched. {@code
- * floorIndex} tracks which floor's dig-or-build step is currently active; {@code phase} tracks
- * which of the two it is. Lives on {@link CompanionMiningState}, created the moment a multi-floor
- * site is claimed and cleared (like everything else tied to a claim) by
- * {@link CompanionMiningState#clearActiveSite()} - never persisted, since a restart mid-build
- * simply re-derives everything from world state on the next tick, exactly like a mid-dig restart
- * already does.
- */
 public final class BranchBuildState {
     public enum Phase {
         DIGGING,
@@ -30,6 +17,21 @@ public final class BranchBuildState {
     private boolean withdrawing;
     private int withdrawTicksElapsed;
     private long lastWithdrawAttemptTick = Long.MIN_VALUE;
+    private int settingsVersion = -1;
+
+    public int settingsVersion() {
+        return this.settingsVersion;
+    }
+
+    public void resetForSettingsChange(int newVersion) {
+        this.phase = Phase.DIGGING;
+        this.floorIndex = 0;
+        this.material = null;
+        this.withdrawing = false;
+        this.withdrawTicksElapsed = 0;
+        this.lastWithdrawAttemptTick = Long.MIN_VALUE;
+        this.settingsVersion = newVersion;
+    }
 
     public Phase phase() {
         return this.phase;

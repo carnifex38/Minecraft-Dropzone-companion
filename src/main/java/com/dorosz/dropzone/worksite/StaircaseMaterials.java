@@ -17,20 +17,9 @@ import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.FallingBlock;
 import net.minecraft.world.level.block.state.BlockState;
 
-/**
- * Picks and classifies the block a companion builds a Branch site's spiral staircase out of.
- * Deliberately its own file rather than folded into {@link com.dorosz.dropzone.homebase.AssignedStorage},
- * which stays a generic container utility with no staircase-specific knowledge.
- */
 public final class StaircaseMaterials {
     private StaircaseMaterials() {}
 
-    /**
-     * Cobblestone first (the settled default); otherwise whichever other placeable solid block the
-     * range holds the most of. Fixed for an entire build run once chosen - only re-selected when
-     * cargo runs out entirely - so a single staircase never ends up a patchwork of whatever was
-     * picked up along the way.
-     */
     public static Optional<Block> selectMaterial(Container container, int fromSlot, int toSlotExclusive) {
         if (countOf(container, fromSlot, toSlotExclusive, Items.COBBLESTONE) > 0) {
             return Optional.of(Blocks.COBBLESTONE);
@@ -67,14 +56,6 @@ public final class StaircaseMaterials {
         return total;
     }
 
-    /**
-     * {@code FallingBlock} is excluded for a structural reason, not a cosmetic one: the staircase
-     * builds strictly top-to-bottom, one full level at a time (see
-     * {@link BranchGeometry#findNextIncompleteStaircaseCell}), so the row directly beneath any
-     * placed block stays solid, untouched rock until its own turn - except a sand or gravel block
-     * would lose that support the moment the row below it is dug out, falling into the hole before
-     * it is filled and corrupting the structure. Every other candidate is safe by the same fact.
-     */
     private static boolean isPlaceableSolidMaterial(Block block) {
         BlockState state = block.defaultBlockState();
         if (state.isAir() || !state.getFluidState().isEmpty() || !state.canOcclude()) {

@@ -14,6 +14,7 @@ import com.dorosz.dropzone.client.debug.WorkSitePreviewState;
 import com.dorosz.dropzone.client.gui.CompanionScreen;
 import com.dorosz.dropzone.client.gui.WorkSiteScreen;
 import com.dorosz.dropzone.entity.CompanionEntity;
+import com.dorosz.dropzone.network.WorkSiteCompanionCandidatesSink;
 import com.dorosz.dropzone.worksite.WorkSiteMarkerBlock;
 import com.dorosz.dropzone.worksite.WorkSiteMarkerBlockEntity;
 
@@ -104,5 +105,6 @@ public class DropzoneClient {
         HomeRadiusDebugState.clear();
         WorkRadiusDebugState.clear();
         WorkSitePreviewState.clear();
+        WorkSiteCompanionCandidatesSink.clear();
     }
 }

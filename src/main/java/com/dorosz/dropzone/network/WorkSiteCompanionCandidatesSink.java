@@ -25,4 +25,8 @@ public final class WorkSiteCompanionCandidatesSink {
     public static long revision() {
         return REVISION.get();
     }
+
+    public static void clear() {
+        BY_SITE.clear();
+    }
 }

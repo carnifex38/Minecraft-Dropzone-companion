@@ -24,14 +24,6 @@ import net.minecraft.world.level.pathfinder.PathFinder;
 import net.minecraft.world.level.pathfinder.Target;
 
 public class CompanionPathFinder extends PathFinder {
-    // A weight of 1.0 keeps the search a true A* (guaranteed shortest path, given the admissible
-    // straight-line heuristic below and the real edge costs applied in edgeCost). This was
-    // previously 1.5, a "weighted A*" inflation that makes the search greedier and cheaper at the
-    // cost of no longer guaranteeing the shortest route - confirmed as a real cause of reported bad
-    // routing (climbing a hill or staircase-like terrain formation instead of a short, flat, direct
-    // walk to an obviously closer target): an inflated heuristic rewards any move that reduces raw
-    // straight-line distance to the goal, even a vertical one, well before the search has explored
-    // enough to know the true (longer) walking cost of committing to that direction.
     private static final float HEURISTIC_MULTIPLIER = 1.0F;
     private static final float JUMP_DISTANCE_COST_MULTIPLIER = 4.0F;
 

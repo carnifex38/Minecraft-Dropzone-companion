@@ -267,10 +267,11 @@ public class WorkSiteScreen extends Screen {
     }
 
     private int addIntStepper(int x, int y, int w, String label, int min, int max, int value, WorkSiteIntField field) {
-        this.addRenderableWidget(new IntStepperRow(x, y, w, ROW_HEIGHT, Component.literal(label), min, max, value, newValue -> {
+        IntStepperRow stepper = new IntStepperRow(x, y, w, ROW_HEIGHT, Component.literal(label), min, max, value, newValue -> {
             this.setIntField(field, newValue);
             this.rebuild();
-        }));
+        });
+        this.addRenderableWidget(stepper);
 
         boolean allowNegative = min < 0;
         EditBox box = new EditBox(this.font, IntStepperRow.valueBoxX(x, w), y, IntStepperRow.VALUE_BOX_WIDTH, ROW_HEIGHT, Component.literal(label));
@@ -280,9 +281,10 @@ public class WorkSiteScreen extends Screen {
                 || text.matches(allowNegative ? "-?[0-9]{1,4}" : "[0-9]{1,4}"));
         box.setResponder(text -> {
             try {
-                this.setIntField(field, Mth.clamp(Integer.parseInt(text), min, max));
+                int parsed = Mth.clamp(Integer.parseInt(text), min, max);
+                stepper.setCurrentValue(parsed);
+                this.setIntField(field, parsed);
             } catch (NumberFormatException ignored) {
-                // still mid-edit (empty, or a lone "-") - wait for a full number before applying
             }
         });
         this.addRenderableWidget(box);
@@ -396,7 +398,7 @@ public class WorkSiteScreen extends Screen {
 
         private final int min;
         private final int max;
-        private final int value;
+        private int value;
         private final IntConsumer onChange;
 
         IntStepperRow(int x, int y, int w, int h, Component label, int min, int max, int value, IntConsumer onChange) {
@@ -405,6 +407,10 @@ public class WorkSiteScreen extends Screen {
             this.max = max;
             this.value = value;
             this.onChange = onChange;
+        }
+
+        void setCurrentValue(int value) {
+            this.value = value;
         }
 
         static int valueBoxX(int rowX, int rowWidth) {
