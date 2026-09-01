@@ -205,6 +205,24 @@ Use `runClient` for behavior work and report exactly what was exercised.
 - Reconfigure a claimed Branch site's Job away from Mining (or Mining Task away from Branch) while a companion is actively digging *or* building any floor. Confirm the companion stops working it *and* the site's Claimed By reverts to "Unclaimed" immediately, mirroring Tunnel's own mid-dig reconfiguration behavior.
 - Check `run/logs/latest.log` for `[dropzone-branch]`-prefixed claim/scan/approach lines while a Branch site is being worked, confirming they read the same way Tunnel's own `[dropzone-tunnel]` lines do - including a `floor <N> scan` line while digging that floor, a `selected <block> to build the staircase` line the moment a material is chosen, and a `floor <N> staircase scan` line while building that floor's own segment.
 
+### Quarry excavation and perimeter staircase (#35)
+
+- With Mining Task set to Quarry, confirm the screen shows Width, Length, Depth, and the three offset fields, plus a Show Preview toggle; Width and Length should accept up to 16, unlike Tunnel/Branch's own much narrower width cap.
+- With Show Preview on, confirm the preview shows one cyan box (the core, inset one cell from every wall) and a thin amber frame tracing all four walls, not just one - the concrete visual check for "spirals around all four inner walls," not a single-wall ramp.
+- With a companion at Home, Mining enabled, and a claimable Quarry Work Site within its Work Radius, verify it clears every block in the volume - dirt and stone included, not just ore - one full depth layer at a time before moving to the next.
+- Confirm the companion places a plain block (never a vanilla stairs shape) to form one step per layer, and that the step's position visibly walks around all four walls as depth increases rather than staying on one side.
+- Fill the companion's cargo completely (junk items are fine) before it starts a Quarry site, or mid-dig if easier, and confirm it heads to its assigned home chest and deposits before continuing, rather than immediately dropping mined blocks on the ground. Then fill the chest too and confirm blocks only start dropping on the ground once neither cargo nor the chest has room.
+- Once the last layer's own step is placed, confirm the site's Claimed By reverts to "Unclaimed" automatically, and that a companion sent back within Work Radius does not reclaim and redo a finished Quarry site.
+- Check `run/logs/latest.log` for `[dropzone-quarry]`-prefixed lines mirroring Branch's own shape - a `layer <N> scan` line while digging that layer and a `layer <N> staircase scan` line while placing that layer's own step.
+- Let a Quarry dig several layers deep, then watch it continue - confirm it never freezes with a repeating identical `"approaching target"` log line, and never falls into a repeating `"became invalid mid-approach"` loop.
+
+### Manual companion assignment
+
+- With a companion currently doing something else (following, wandering, a different job) and within that companion's own Work Radius of an unclaimed Work Site, open that site's screen, use "Assign Companion," and pick it. Confirm it drops what it was doing and starts working that exact site within a second or two, not after the usual ~2s job-check delay stacking with anything else.
+- Confirm a companion *outside* the site's Work Radius does not appear in the "Assign Companion" list at all.
+- Assign a Mining site with a specific Mining Task (Tunnel/Branch/Quarry) and confirm the companion actually works that task, not just claims the site and idles.
+- With no eligible companions in range, confirm the picker shows "No companions in range" rather than an empty or broken list.
+- Confirm a companion already mid-combat or retreating does not get yanked into a forced assignment until that's resolved.
 
 ### Rendering and skins
 

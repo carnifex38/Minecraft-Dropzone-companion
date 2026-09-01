@@ -2,6 +2,7 @@ package com.dorosz.dropzone.gametest;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -13,6 +14,7 @@ import com.dorosz.dropzone.ai.CompanionHomeWanderGoal;
 import com.dorosz.dropzone.ai.mining.BranchBuildState;
 import com.dorosz.dropzone.ai.mining.CompanionMiningController;
 import com.dorosz.dropzone.ai.mining.FailedTargetTracker;
+import com.dorosz.dropzone.ai.mining.QuarryDigState;
 import com.dorosz.dropzone.ai.work.CompanionJobGoal;
 import com.dorosz.dropzone.ai.work.ControlLossReason;
 import com.dorosz.dropzone.ai.work.WorkJobBehavior;
@@ -30,6 +32,7 @@ import com.dorosz.dropzone.inventory.CompanionMenu;
 import com.dorosz.dropzone.network.CompanionPathDebugPayload;
 import com.dorosz.dropzone.worksite.BranchGeometry;
 import com.dorosz.dropzone.worksite.ModWorkSiteBlocks;
+import com.dorosz.dropzone.worksite.QuarryGeometry;
 import com.dorosz.dropzone.worksite.StaircaseMaterials;
 import com.dorosz.dropzone.worksite.TunnelGeometry;
 import com.dorosz.dropzone.worksite.WorkSiteFinder;
@@ -1682,6 +1685,201 @@ public final class DropzoneGameTests {
                     site, helper.getLevel(), markerPos, Blocks.COBBLESTONE, neverFailed, neverFailed
             );
             helper.assertValueEqual(finalScan.outcome(), TunnelGeometry.ScanOutcome.COMPLETE, "the staircase should be fully built using material withdrawn from the chest");
+
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void assignedStorageIsCargoFullReflectsWhetherEveryCargoSlotIsAFullStack(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        SimpleContainer cargo = companion.getInventory();
+        for (int slot = CompanionEntity.HOTBAR_SIZE; slot < cargo.getContainerSize(); slot++) {
+            cargo.setItem(slot, new ItemStack(Items.COBBLESTONE, 64));
+        }
+        helper.assertTrue(AssignedStorage.isCargoFull(companion), "every cargo slot holding a full stack should count as full");
+
+        cargo.setItem(CompanionEntity.HOTBAR_SIZE, new ItemStack(Items.COBBLESTONE, 63));
+        helper.assertFalse(AssignedStorage.isCargoFull(companion), "a partial stack should not count as full");
+
+        cargo.setItem(CompanionEntity.HOTBAR_SIZE, ItemStack.EMPTY);
+        helper.assertFalse(AssignedStorage.isCargoFull(companion), "an empty slot should not count as full");
+
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void quarryGeometryClassifiesRingAndCoreCellsAndOrdersTheRingContinuously(GameTestHelper helper) {
+        BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
+        helper.getLevel().setBlockAndUpdate(markerPos, placed);
+        WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+        site.setCategory(WorkJob.WOOD_CUTTING);
+        site.setMiningTask(WorkSiteJobType.QUARRY);
+        site.setQuarryWidth(4);
+        site.setQuarryLength(5);
+
+        List<QuarryGeometry.RingCell> ring = QuarryGeometry.ringCells(site);
+        int expectedRingSize = 2 * (4 + 5) - 4;
+        helper.assertValueEqual(ring.size(), expectedRingSize, "wrong ring cell count for a 4x5 footprint");
+
+        Set<QuarryGeometry.RingCell> seen = new HashSet<>();
+        for (QuarryGeometry.RingCell cell : ring) {
+            helper.assertTrue(seen.add(cell), "ring cell " + cell + " was visited more than once");
+            helper.assertTrue(
+                    QuarryGeometry.isRingCell(site, cell.forwardOffset(), cell.sideOffset()),
+                    "ringCells() produced a cell isRingCell() disagrees with: " + cell
+            );
+        }
+
+        int ringCellCountByClassification = 0;
+        for (int f = 0; f < 5; f++) {
+            for (int s = 0; s < 4; s++) {
+                if (QuarryGeometry.isRingCell(site, f, s)) {
+                    ringCellCountByClassification++;
+                }
+            }
+        }
+        helper.assertValueEqual(ringCellCountByClassification, expectedRingSize, "isRingCell()'s own count should match ringCells()'s own list size");
+        helper.assertFalse(QuarryGeometry.isRingCell(site, 1, 1), "an interior cell of a 4x5 footprint should be core, not ring");
+
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void quarryGeometryActiveRingCellRotatesThroughEveryCellAndWrapsAround(GameTestHelper helper) {
+        BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
+        helper.getLevel().setBlockAndUpdate(markerPos, placed);
+        WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+        site.setCategory(WorkJob.WOOD_CUTTING);
+        site.setMiningTask(WorkSiteJobType.QUARRY);
+        site.setQuarryWidth(3);
+        site.setQuarryLength(3);
+
+        List<QuarryGeometry.RingCell> ring = QuarryGeometry.ringCells(site);
+        for (int layer = 0; layer < ring.size(); layer++) {
+            helper.assertValueEqual(QuarryGeometry.activeRingCell(site, layer), ring.get(layer), "wrong active ring cell at layer " + layer);
+        }
+        helper.assertValueEqual(
+                QuarryGeometry.activeRingCell(site, ring.size()), ring.get(0), "the rotation should wrap back to the first ring cell after one full pass"
+        );
+
+        Block material = Blocks.COBBLESTONE;
+        for (int f = 0; f < 3; f++) {
+            for (int s = 0; s < 3; s++) {
+                BlockState state = QuarryGeometry.layerCellState(site, 0, f, s, material);
+                helper.assertFalse(state.getBlock() instanceof StairBlock, "a quarry staircase cell should never be a vanilla stairs blockstate");
+                if (f == ring.get(0).forwardOffset() && s == ring.get(0).sideOffset()) {
+                    helper.assertValueEqual(state, material.defaultBlockState(), "the active ring cell should be a plain block of the chosen material");
+                } else {
+                    helper.assertTrue(state.isAir(), "every non-active cell at this layer should be open air");
+                }
+            }
+        }
+
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void quarrySiteFullyDigsAndBuildsThePerimeterStaircase(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeMiner(helper);
+        WorkJobSettings defaultSettings = companion.getWorkJobSettings(WorkJob.MINING);
+        companion.setWorkJobSettings(WorkJob.MINING, new WorkJobSettings(defaultSettings.fieldIndex(), defaultSettings.sliderIndices(), new boolean[] {false}));
+        companion.setWorkRadius(CompanionEntity.MIN_WORK_RADIUS);
+        companion.getInventory().setItem(0, new ItemStack(Items.IRON_PICKAXE));
+        companion.getInventory().setItem(CompanionEntity.HOTBAR_SIZE, new ItemStack(Items.COBBLESTONE, 64));
+
+        BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
+        helper.getLevel().setBlockAndUpdate(markerPos, placed);
+
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            site.setMiningTask(WorkSiteJobType.QUARRY);
+            site.setQuarryWidth(3);
+            site.setQuarryLength(3);
+            site.setQuarryDepth(3);
+
+            // Deepslate, not stone - mining stone drops cobblestone, which is also this test's build
+            // material, and would replenish exactly what each placement just consumed.
+            fillWithDeepslate(helper, QuarryGeometry.bounds(site));
+
+            int maxIterations = 3000;
+            int iterations = 0;
+            while (CompanionMiningController.isActive(companion) && iterations < maxIterations) {
+                BlockPos target = companion.getMiningState().targetPos();
+                if (target != null) {
+                    companion.setPos(target.getX() + 0.5, target.getY(), target.getZ() + 0.5);
+                }
+                CompanionMiningController.tick(companion);
+                iterations++;
+            }
+            helper.assertTrue(iterations < maxIterations, "the quarry did not finish digging and building within the expected number of ticks");
+            helper.assertFalse(site.isClaimed(), "a fully-dug and built quarry should release its claim");
+
+            Predicate<BlockPos> neverFailed = pos -> false;
+            for (int layer = 0; layer < site.quarryDepth(); layer++) {
+                QuarryGeometry.StaircaseScanResult scan = QuarryGeometry.findNextIncompleteStaircaseCellForLayer(
+                        site, layer, helper.getLevel(), Blocks.COBBLESTONE, neverFailed, neverFailed
+                );
+                helper.assertValueEqual(scan.outcome(), TunnelGeometry.ScanOutcome.COMPLETE, "layer " + layer + "'s staircase cell should be finished");
+            }
+
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void quarrySiteDepositsCargoAtHomeChestBeforeContinuingWhenFull(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeMiner(helper);
+        WorkJobSettings defaultSettings = companion.getWorkJobSettings(WorkJob.MINING);
+        companion.setWorkJobSettings(WorkJob.MINING, new WorkJobSettings(defaultSettings.fieldIndex(), defaultSettings.sliderIndices(), new boolean[] {false}));
+        companion.setWorkRadius(CompanionEntity.MIN_WORK_RADIUS);
+        companion.getInventory().setItem(0, new ItemStack(Items.IRON_PICKAXE));
+        SimpleContainer cargo = companion.getInventory();
+        for (int slot = CompanionEntity.HOTBAR_SIZE; slot < cargo.getContainerSize(); slot++) {
+            cargo.setItem(slot, new ItemStack(Items.DIRT, 64));
+        }
+
+        BlockPos chestPos = helper.absolutePos(new BlockPos(0, 2, 1));
+        helper.getLevel().setBlockAndUpdate(chestPos, Blocks.CHEST.defaultBlockState());
+        companion.setHomeChestPos(chestPos);
+
+        BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
+        helper.getLevel().setBlockAndUpdate(markerPos, placed);
+
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            site.setMiningTask(WorkSiteJobType.QUARRY);
+            site.setQuarryWidth(3);
+            site.setQuarryLength(3);
+            site.setQuarryDepth(3);
+            fillWithDeepslate(helper, QuarryGeometry.bounds(site));
+
+            helper.assertTrue(CompanionMiningController.isActive(companion), "expected the companion to claim the full-cargo quarry site");
+            QuarryDigState quarry = companion.getMiningState().quarryDigState();
+            helper.assertTrue(quarry != null && quarry.trip() == QuarryDigState.Trip.DEPOSITING, "cargo starting full should trigger a deposit trip before any digging");
+
+            int maxIterations = 200;
+            int iterations = 0;
+            while (quarry.trip() == QuarryDigState.Trip.DEPOSITING && iterations < maxIterations) {
+                companion.setPos(chestPos.getX() + 0.5, chestPos.getY(), chestPos.getZ() + 0.5);
+                CompanionMiningController.tick(companion);
+                iterations++;
+            }
+            helper.assertTrue(iterations < maxIterations, "the deposit trip never concluded");
+            helper.assertFalse(AssignedStorage.isCargoFull(companion), "cargo should have room again after depositing at the chest");
+
+            boolean chestGotDirt = false;
+            Container chest = AssignedStorage.resolveChest(companion).orElseThrow();
+            for (int slot = 0; slot < chest.getContainerSize(); slot++) {
+                if (chest.getItem(slot).is(Items.DIRT)) {
+                    chestGotDirt = true;
+                }
+            }
+            helper.assertTrue(chestGotDirt, "the deposited cargo should have actually reached the assigned chest");
 
             helper.succeed();
         });

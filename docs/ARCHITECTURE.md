@@ -39,7 +39,8 @@ The repository history contains multiple milestone sequences, so an unqualified 
 | Mining M6 - Scout (#31) | Complete in code: `MiningJobBehavior`/`CompanionMiningController` scan the area around the companion for exposed, allowed, fluid-safe ore and mine it into cargo |
 | Mining M6 - Tunnel (#32) | Complete in code: Work Site discovery/claim/dig/release, a hardened approach/reachability/reach-height pipeline, and an in-world gridded preview |
 | Mining M6 - Branch (#33) | Complete in code: fields, geometry, preview, and an interleaved dig-then-build loop that digs one floor's shaft/branches, then immediately carves and builds that same floor's own segment of an 8-step plain-block spiral staircase (cobblestone-preferred material selection, a mid-build resupply trip to the home chest) before ever touching the next floor - the staircase's own 3x3 footprint is the only place a floor is ever dug through, so there is no separate connector at all |
-| Mining M6 - Spelunk, Quarry (#34-#35) | Remain unimplemented |
+| Mining M6 - Quarry (#35) | Complete in code: player-controlled width/length/depth (up to 16x16 footprint), a full clear-cut of every block in the volume (not ore-selective), and an interleaved dig-then-build loop that digs one depth layer, then immediately places that layer's own single active cell of a perimeter staircase spiraling around all four inner walls - cargo overflow triggers a deposit trip to the assigned home chest before anything drops on the ground |
+| Mining M6 - Spelunk (#34) | Remains unimplemented |
 | Mining Type field | Permanently Scout-only by design - Tunnel and Branch dispatch through claimed Work Sites, not through that field |
 | Chat/conversation | Placeholder tab only |
 

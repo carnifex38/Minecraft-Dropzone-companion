@@ -13,7 +13,17 @@ import net.minecraft.world.level.block.state.BlockState;
 public final class TunnelGeometry {
     private TunnelGeometry() {}
 
-    public record Bounds(BlockPos min, BlockPos max) {}
+    public record Bounds(BlockPos min, BlockPos max) {
+        public static Bounds of(BlockPos corner1, BlockPos corner2) {
+            int minX = Math.min(corner1.getX(), corner2.getX());
+            int minY = Math.min(corner1.getY(), corner2.getY());
+            int minZ = Math.min(corner1.getZ(), corner2.getZ());
+            int maxX = Math.max(corner1.getX(), corner2.getX());
+            int maxY = Math.max(corner1.getY(), corner2.getY());
+            int maxZ = Math.max(corner1.getZ(), corner2.getZ());
+            return new Bounds(new BlockPos(minX, minY, minZ), new BlockPos(maxX, maxY, maxZ));
+        }
+    }
 
     public static Direction forward(WorkSiteMarkerBlockEntity site) {
         // FACING follows furnace convention and points back at the placer, not into the

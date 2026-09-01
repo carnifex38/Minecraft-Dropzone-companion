@@ -11,6 +11,7 @@ import javax.annotation.Nullable;
 
 import com.dorosz.dropzone.DebugSettings;
 import com.dorosz.dropzone.Dropzone;
+import com.dorosz.dropzone.ai.work.CompanionBreakController;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.MiningTask;
 import com.dorosz.dropzone.entity.WorkJob;
@@ -20,6 +21,7 @@ import com.dorosz.dropzone.network.CompanionMiningDebugClearPayload;
 import com.dorosz.dropzone.network.CompanionMiningDebugPayload;
 import com.dorosz.dropzone.network.DebugPacketDistribution;
 import com.dorosz.dropzone.worksite.BranchGeometry;
+import com.dorosz.dropzone.worksite.QuarryGeometry;
 import com.dorosz.dropzone.worksite.StaircaseMaterials;
 import com.dorosz.dropzone.worksite.TunnelGeometry;
 import com.dorosz.dropzone.worksite.WorkSiteFinder;
@@ -126,9 +128,27 @@ public final class CompanionMiningController {
         BranchBuildState build = state.branchBuildState();
         if (build != null && build.isWithdrawing()) {
             int ticks = build.incrementWithdrawTicks();
-            if (StaircaseSupplyController.tick(companion, build, ticks)) {
+            if (StaircaseSupplyController.tick(companion, ticks, build::setMaterial)) {
                 build.setWithdrawing(false);
                 build.setLastWithdrawAttemptTick(serverLevel.getGameTime());
+            }
+            publishMiningDebug(companion, serverLevel, null, false);
+            return;
+        }
+        QuarryDigState quarry = state.quarryDigState();
+        if (quarry != null && quarry.trip() != QuarryDigState.Trip.NONE) {
+            QuarryDigState.Trip trip = quarry.trip();
+            int ticks = quarry.incrementTripTicks();
+            boolean tripOver = trip == QuarryDigState.Trip.WITHDRAWING
+                    ? StaircaseSupplyController.tick(companion, ticks, quarry::setMaterial)
+                    : CompanionBreakController.tickDepositTrip(companion, ticks);
+            if (tripOver) {
+                if (trip == QuarryDigState.Trip.WITHDRAWING) {
+                    quarry.setLastWithdrawAttemptTick(serverLevel.getGameTime());
+                } else {
+                    quarry.setLastDepositAttemptTick(serverLevel.getGameTime());
+                }
+                quarry.setTrip(QuarryDigState.Trip.NONE);
             }
             publishMiningDebug(companion, serverLevel, null, false);
             return;
@@ -293,6 +313,15 @@ public final class CompanionMiningController {
             WorkSiteMarkerBlockEntity site = resolveActiveSite(companion, level, WorkSiteJobType.BRANCH);
             return site == null ? target : BranchGeometry.approachWaypoint(site, level, companion.blockPosition(), target);
         }
+        QuarryDigState quarry = state.quarryDigState();
+        if (task == WorkSiteJobType.QUARRY && quarry != null && quarry.phase() == QuarryDigState.Phase.BUILDING) {
+            WorkSiteMarkerBlockEntity site = resolveActiveSite(companion, level, WorkSiteJobType.QUARRY);
+            return site == null ? target : QuarryGeometry.staircaseApproachWaypoint(site, target);
+        }
+        if (task == WorkSiteJobType.QUARRY) {
+            WorkSiteMarkerBlockEntity site = resolveActiveSite(companion, level, WorkSiteJobType.QUARRY);
+            return site == null ? target : QuarryGeometry.approachWaypoint(site, level, target);
+        }
         return target;
     }
 
@@ -355,6 +384,10 @@ public final class CompanionMiningController {
         Optional<BlockPos> branchTarget = findBranchTarget(companion, serverLevel);
         if (branchTarget.isPresent()) {
             return branchTarget;
+        }
+        Optional<BlockPos> quarryTarget = findQuarryTarget(companion, serverLevel);
+        if (quarryTarget.isPresent()) {
+            return quarryTarget;
         }
         if (!isFreeRoamMiningEnabled(companion)) {
             return Optional.empty();
@@ -593,7 +626,7 @@ public final class CompanionMiningController {
         if (build.material() == null) {
             Optional<Block> selected = StaircaseMaterials.selectMaterial(companion);
             if (selected.isEmpty()) {
-                if (isWithdrawOnCooldown(level, build)) {
+                if (isWithdrawOnCooldown(level, build.lastWithdrawAttemptTick())) {
                     return Optional.empty();
                 }
                 Dropzone.LOGGER.info(
@@ -635,10 +668,156 @@ public final class CompanionMiningController {
         // The cell might still need digging out (native terrain) before it can be placed into - only
         // a cell that's already air is actually blocked on material right now.
         if (level.getBlockState(scan.pos()).isAir() && !hasMaterial(companion, build.material())) {
-            if (isWithdrawOnCooldown(level, build)) {
+            if (isWithdrawOnCooldown(level, build.lastWithdrawAttemptTick())) {
                 return Optional.empty();
             }
             build.setWithdrawing(true);
+            return Optional.empty();
+        }
+        state.setBuildTarget(scan.pos(), scan.expectedState());
+        return Optional.of(scan.pos());
+    }
+
+    private static Optional<BlockPos> findQuarryTarget(CompanionEntity companion, ServerLevel level) {
+        CompanionMiningState state = companion.getMiningState();
+        if (state.activeSiteTask() != null && state.activeSiteTask() != WorkSiteJobType.QUARRY) {
+            return Optional.empty();
+        }
+        WorkSiteMarkerBlockEntity site = resolveActiveSite(companion, level, WorkSiteJobType.QUARRY);
+
+        if (site == null) {
+            Optional<WorkSiteMarkerBlockEntity> found = WorkSiteFinder.findClaimableSite(
+                    companion, level, WorkSiteJobType.QUARRY, companion.getWorkRadius()
+            );
+            if (found.isEmpty()) {
+                return Optional.empty();
+            }
+            if (!found.get().tryClaim(companion)) {
+                if (level.getGameTime() % RECURRING_LOG_SAMPLE_TICKS == 0) {
+                    Dropzone.LOGGER.info(
+                            "[dropzone-quarry] {} found site at {} but failed to claim it (already claimed by someone else)",
+                            companion.getUUID(), found.get().getBlockPos()
+                    );
+                }
+                return Optional.empty();
+            }
+            site = found.get();
+            state.setActiveSite(site.getBlockPos(), WorkSiteJobType.QUARRY);
+            Dropzone.LOGGER.info(
+                    "[dropzone-quarry] {} claimed site at {} (width={}, length={}, depth={}, offsetForward={}, offsetSide={}, offsetVertical={})",
+                    companion.getUUID(), site.getBlockPos(), site.quarryWidth(), site.quarryLength(), site.quarryDepth(),
+                    site.offsetForward(), site.offsetSide(), site.offsetVertical()
+            );
+            BlockPos firstMiningPosition = TunnelGeometry.origin(site);
+            if (!isReachableByPath(companion, firstMiningPosition)) {
+                Dropzone.LOGGER.warn(
+                        "[dropzone-quarry] {} claimed site at {} but its first mining position {} looks unreachable "
+                                + "from here - the approach may need an easier path or the site may need relocating",
+                        companion.getUUID(), site.getBlockPos(), firstMiningPosition
+                );
+            }
+        } else {
+            site.renewClaim(companion);
+        }
+
+        QuarryDigState quarry = state.quarryDigState();
+        if (quarry == null) {
+            quarry = new QuarryDigState();
+            state.setQuarryDigState(quarry);
+        }
+        if (quarry.phase() == QuarryDigState.Phase.BUILDING) {
+            return findQuarryStaircaseTarget(companion, level, site, state, quarry);
+        }
+        return findQuarryLayerDigTarget(companion, level, site, state, quarry);
+    }
+
+    private static Optional<BlockPos> findQuarryLayerDigTarget(
+            CompanionEntity companion, ServerLevel level, WorkSiteMarkerBlockEntity site, CompanionMiningState state, QuarryDigState quarry
+    ) {
+        if (quarry.trip() != QuarryDigState.Trip.NONE) {
+            return Optional.empty();
+        }
+        if (AssignedStorage.isCargoFull(companion) && AssignedStorage.resolveChest(companion).isPresent()
+                && !isDepositOnCooldown(level, quarry.lastDepositAttemptTick())) {
+            Dropzone.LOGGER.info(
+                    "[dropzone-quarry] {} cargo is full at site {}, heading to its home chest before continuing",
+                    companion.getUUID(), site.getBlockPos()
+            );
+            quarry.setTrip(QuarryDigState.Trip.DEPOSITING);
+            return Optional.empty();
+        }
+
+        TunnelGeometry.ScanResult scan = QuarryGeometry.findNextUnclearedLayerPosition(
+                site, quarry.layerIndex(), level, companion.blockPosition(), state.failedTargets()::isPermanentlyFailed, state.failedTargets()::isRecentlyFailed
+        );
+        boolean recurringOutcome = scan.outcome() == TunnelGeometry.ScanOutcome.BLOCKED_BY_UNLOADED_CHUNK
+                || scan.outcome() == TunnelGeometry.ScanOutcome.BLOCKED_BY_RECENT_FAILURE;
+        if (!recurringOutcome || level.getGameTime() % RECURRING_LOG_SAMPLE_TICKS == 0) {
+            Dropzone.LOGGER.info(
+                    "[dropzone-quarry] {} layer {} scan at site {} -> {} {}",
+                    companion.getUUID(), quarry.layerIndex(), site.getBlockPos(), scan.outcome(), scan.pos()
+            );
+        }
+        if (scan.outcome() == TunnelGeometry.ScanOutcome.COMPLETE) {
+            quarry.setPhase(QuarryDigState.Phase.BUILDING);
+            return findQuarryStaircaseTarget(companion, level, site, state, quarry);
+        }
+        return scan.position();
+    }
+
+    private static Optional<BlockPos> findQuarryStaircaseTarget(
+            CompanionEntity companion, ServerLevel level, WorkSiteMarkerBlockEntity site, CompanionMiningState state, QuarryDigState quarry
+    ) {
+        if (quarry.trip() != QuarryDigState.Trip.NONE) {
+            return Optional.empty();
+        }
+        if (quarry.material() == null) {
+            Optional<Block> selected = StaircaseMaterials.selectMaterial(companion);
+            if (selected.isEmpty()) {
+                if (isWithdrawOnCooldown(level, quarry.lastWithdrawAttemptTick())) {
+                    return Optional.empty();
+                }
+                Dropzone.LOGGER.info(
+                        "[dropzone-quarry] {} has no staircase-building material at site {}, heading to its home chest",
+                        companion.getUUID(), site.getBlockPos()
+                );
+                quarry.setTrip(QuarryDigState.Trip.WITHDRAWING);
+                return Optional.empty();
+            }
+            quarry.setMaterial(selected.get());
+            Dropzone.LOGGER.info("[dropzone-quarry] {} selected {} to build the staircase at site {}", companion.getUUID(), selected.get(), site.getBlockPos());
+        }
+
+        QuarryGeometry.StaircaseScanResult scan = QuarryGeometry.findNextIncompleteStaircaseCellForLayer(
+                site, quarry.layerIndex(), level, quarry.material(), state.failedTargets()::isPermanentlyFailed, state.failedTargets()::isRecentlyFailed
+        );
+        boolean recurringOutcome = scan.outcome() == TunnelGeometry.ScanOutcome.BLOCKED_BY_UNLOADED_CHUNK
+                || scan.outcome() == TunnelGeometry.ScanOutcome.BLOCKED_BY_RECENT_FAILURE;
+        if (!recurringOutcome || level.getGameTime() % RECURRING_LOG_SAMPLE_TICKS == 0) {
+            Dropzone.LOGGER.info(
+                    "[dropzone-quarry] {} layer {} staircase scan at site {} -> {} {}",
+                    companion.getUUID(), quarry.layerIndex(), site.getBlockPos(), scan.outcome(), scan.pos()
+            );
+        }
+        if (scan.outcome() == TunnelGeometry.ScanOutcome.COMPLETE) {
+            if (quarry.layerIndex() >= site.quarryDepth() - 1) {
+                site.markComplete();
+                site.release(companion);
+                state.clearActiveSite();
+                return Optional.empty();
+            }
+            quarry.setLayerIndex(quarry.layerIndex() + 1);
+            quarry.setPhase(QuarryDigState.Phase.DIGGING);
+            return findQuarryLayerDigTarget(companion, level, site, state, quarry);
+        }
+        if (scan.outcome() != TunnelGeometry.ScanOutcome.FOUND) {
+            return Optional.empty();
+        }
+        if (level.getBlockState(scan.pos()).isAir() && !hasMaterial(companion, quarry.material())) {
+            if (isWithdrawOnCooldown(level, quarry.lastWithdrawAttemptTick())) {
+                return Optional.empty();
+            }
+            quarry.setTrip(QuarryDigState.Trip.WITHDRAWING);
             return Optional.empty();
         }
         state.setBuildTarget(scan.pos(), scan.expectedState());
@@ -652,9 +831,14 @@ public final class CompanionMiningController {
      * any build look like it was already on cooldown and silently do nothing, forever. Comparing
      * against the sentinel explicitly avoids the overflow entirely.
      */
-    private static boolean isWithdrawOnCooldown(ServerLevel level, BranchBuildState build) {
-        long lastAttempt = build.lastWithdrawAttemptTick();
-        return lastAttempt != Long.MIN_VALUE && level.getGameTime() - lastAttempt < StaircaseSupplyController.WITHDRAW_RETRY_COOLDOWN_TICKS;
+    private static boolean isWithdrawOnCooldown(ServerLevel level, long lastWithdrawAttemptTick) {
+        return lastWithdrawAttemptTick != Long.MIN_VALUE
+                && level.getGameTime() - lastWithdrawAttemptTick < StaircaseSupplyController.WITHDRAW_RETRY_COOLDOWN_TICKS;
+    }
+
+    private static boolean isDepositOnCooldown(ServerLevel level, long lastDepositAttemptTick) {
+        return lastDepositAttemptTick != Long.MIN_VALUE
+                && level.getGameTime() - lastDepositAttemptTick < StaircaseSupplyController.WITHDRAW_RETRY_COOLDOWN_TICKS;
     }
 
     private static boolean hasMaterial(CompanionEntity companion, Block material) {
@@ -787,6 +971,13 @@ public final class CompanionMiningController {
         if (task == WorkSiteJobType.BRANCH) {
             return isStillValidBranchTarget(companion, pos);
         }
+        QuarryDigState quarry = state.quarryDigState();
+        if (task == WorkSiteJobType.QUARRY && quarry != null && quarry.phase() == QuarryDigState.Phase.BUILDING) {
+            return isStillValidQuarryBuildTarget(companion, pos);
+        }
+        if (task == WorkSiteJobType.QUARRY) {
+            return isStillValidQuarryTarget(companion, pos);
+        }
         return isStillValidScoutTarget(companion, pos);
     }
 
@@ -842,6 +1033,36 @@ public final class CompanionMiningController {
             return false;
         }
         return BranchGeometry.contains(site, pos);
+    }
+
+    private static boolean isStillValidQuarryTarget(CompanionEntity companion, BlockPos pos) {
+        if (!(companion.level() instanceof ServerLevel serverLevel)) {
+            return false;
+        }
+        WorkSiteMarkerBlockEntity site = resolveActiveSite(companion, serverLevel, WorkSiteJobType.QUARRY);
+        if (site == null || !serverLevel.isAreaLoaded(pos, 0)) {
+            return false;
+        }
+        BlockState state = serverLevel.getBlockState(pos);
+        if (state.isAir() || !state.getFluidState().isEmpty()) {
+            return false;
+        }
+        if (state.getDestroySpeed(serverLevel, pos) < 0) {
+            return false;
+        }
+        return QuarryGeometry.contains(site, pos);
+    }
+
+    private static boolean isStillValidQuarryBuildTarget(CompanionEntity companion, BlockPos pos) {
+        if (!(companion.level() instanceof ServerLevel serverLevel)) {
+            return false;
+        }
+        CompanionMiningState state = companion.getMiningState();
+        BlockState expected = state.buildExpectedState();
+        if (expected == null || resolveActiveSite(companion, serverLevel, WorkSiteJobType.QUARRY) == null || !serverLevel.isAreaLoaded(pos, 0)) {
+            return false;
+        }
+        return !serverLevel.getBlockState(pos).equals(expected);
     }
 
     private static boolean isStillValidScoutTarget(CompanionEntity companion, BlockPos pos) {
@@ -909,7 +1130,14 @@ public final class CompanionMiningController {
             }
             return tryPlaceStaircaseBlock(companion, level, pos, state.buildExpectedState(), build.material());
         }
-        if (task == WorkSiteJobType.TUNNEL || task == WorkSiteJobType.BRANCH) {
+        QuarryDigState quarry = state.quarryDigState();
+        if (task == WorkSiteJobType.QUARRY && quarry != null && quarry.phase() == QuarryDigState.Phase.BUILDING) {
+            if (!level.getBlockState(pos).isAir()) {
+                return tryMineTunnelBlock(companion, level, pos);
+            }
+            return tryPlaceStaircaseBlock(companion, level, pos, state.buildExpectedState(), quarry.material());
+        }
+        if (task == WorkSiteJobType.TUNNEL || task == WorkSiteJobType.BRANCH || task == WorkSiteJobType.QUARRY) {
             return tryMineTunnelBlock(companion, level, pos);
         }
         return tryMineScoutBlock(companion, level, pos);
@@ -1038,7 +1266,7 @@ public final class CompanionMiningController {
     private static boolean tryDigTowardStuckTarget(CompanionEntity companion, ServerLevel level, BlockPos target) {
         CompanionMiningState state = companion.getMiningState();
         WorkSiteJobType task = state.activeSiteTask();
-        if (task != WorkSiteJobType.TUNNEL && task != WorkSiteJobType.BRANCH) {
+        if (task != WorkSiteJobType.TUNNEL && task != WorkSiteJobType.BRANCH && task != WorkSiteJobType.QUARRY) {
             return false;
         }
         WorkSiteMarkerBlockEntity site = resolveActiveSite(companion, level, task);
@@ -1120,6 +1348,9 @@ public final class CompanionMiningController {
         }
         if (task == WorkSiteJobType.TUNNEL) {
             return TunnelGeometry.contains(site, pos);
+        }
+        if (task == WorkSiteJobType.QUARRY) {
+            return QuarryGeometry.contains(site, pos);
         }
         // Shaft/branch bounds, never an already-built staircase segment, even the pillar-excluded
         // cells of it. A live report confirmed the obvious problem with allowing the latter: the

@@ -9,6 +9,7 @@ import com.mojang.logging.LogUtils;
 import com.dorosz.dropzone.ai.mining.MiningJobBehavior;
 import com.dorosz.dropzone.ai.work.WorkJobBehaviorRegistry;
 import com.dorosz.dropzone.entity.CompanionEntity;
+import com.dorosz.dropzone.entity.CompanionMode;
 import com.dorosz.dropzone.entity.ModEntityAttributes;
 import com.dorosz.dropzone.entity.ModEntityTypes;
 import com.dorosz.dropzone.entity.WorkJob;
@@ -25,9 +26,11 @@ import com.dorosz.dropzone.worksite.ModWorkSiteBlockEntities;
 import com.dorosz.dropzone.worksite.ModWorkSiteBlocks;
 import com.dorosz.dropzone.worksite.ModWorkSiteItems;
 import com.dorosz.dropzone.worksite.WorkSiteMarkerBlockEntity;
+import com.dorosz.dropzone.network.ForceAssignCompanionPayload;
 import com.dorosz.dropzone.network.OpenCompanionInventoryPayload;
 import com.dorosz.dropzone.network.ReleaseCompanionPayload;
 import com.dorosz.dropzone.network.ReleaseWorkSiteClaimPayload;
+import com.dorosz.dropzone.network.RequestWorkSiteCompanionCandidatesPayload;
 import com.dorosz.dropzone.network.SetWorkSiteCategoryPayload;
 import com.dorosz.dropzone.network.SetWorkSiteIntFieldPayload;
 import com.dorosz.dropzone.network.SetWorkSiteMiningTaskPayload;
@@ -56,15 +59,24 @@ import com.dorosz.dropzone.network.SetWorkJobSliderPayload;
 import com.dorosz.dropzone.network.SetWorkJobTaskTogglePayload;
 import com.dorosz.dropzone.network.StartChestAssignmentPayload;
 import com.dorosz.dropzone.network.StartHomeAssignmentPayload;
+import com.dorosz.dropzone.network.WorkSiteCompanionCandidatesPayload;
+import com.dorosz.dropzone.network.WorkSiteCompanionCandidatesSink;
+
+import java.util.ArrayList;
+import java.util.List;
 
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
+import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 
 @Mod(Dropzone.MODID)
@@ -118,6 +130,11 @@ public class Dropzone {
                 CompanionMiningDebugClearPayload.TYPE,
                 CompanionMiningDebugClearPayload.STREAM_CODEC,
                 (payload, context) -> CompanionMiningDebugSink.clear(payload)
+        );
+        event.registrar("1").playToClient(
+                WorkSiteCompanionCandidatesPayload.TYPE,
+                WorkSiteCompanionCandidatesPayload.STREAM_CODEC,
+                (payload, context) -> WorkSiteCompanionCandidatesSink.handle(payload)
         );
         event.registrar("1").playToServer(
                 SetCompanionModePayload.TYPE,
@@ -529,6 +546,52 @@ public class Dropzone {
                             && site.isPlacedBy(serverPlayer)) {
                         site.setIntField(payload.field(), payload.value());
                     }
+                }
+        );
+        event.registrar("1").playToServer(
+                RequestWorkSiteCompanionCandidatesPayload.TYPE,
+                RequestWorkSiteCompanionCandidatesPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (!(context.player() instanceof ServerPlayer serverPlayer)
+                            || !(serverPlayer.level().getBlockEntity(payload.pos()) instanceof WorkSiteMarkerBlockEntity site)
+                            || !site.isPlacedBy(serverPlayer)) {
+                        return;
+                    }
+                    double searchSize = CompanionEntity.MAX_WORK_RADIUS * 2.0;
+                    AABB searchBounds = AABB.ofSize(Vec3.atCenterOf(payload.pos()), searchSize, searchSize, searchSize);
+                    List<WorkSiteCompanionCandidatesPayload.Option> options = new ArrayList<>();
+                    for (CompanionEntity companion : serverPlayer.level().getEntitiesOfClass(CompanionEntity.class, searchBounds, c -> c.isOwnedBy(serverPlayer))) {
+                        double radius = companion.getWorkRadius();
+                        if (companion.blockPosition().distSqr(payload.pos()) <= radius * radius) {
+                            options.add(new WorkSiteCompanionCandidatesPayload.Option(companion.getUUID(), companion.getName().getString()));
+                        }
+                    }
+                    PacketDistributor.sendToPlayer(serverPlayer, new WorkSiteCompanionCandidatesPayload(payload.pos(), options));
+                }
+        );
+        event.registrar("1").playToServer(
+                ForceAssignCompanionPayload.TYPE,
+                ForceAssignCompanionPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (!(context.player() instanceof ServerPlayer serverPlayer)
+                            || !(serverPlayer.level() instanceof ServerLevel serverLevel)
+                            || !(serverLevel.getBlockEntity(payload.pos()) instanceof WorkSiteMarkerBlockEntity site)
+                            || !site.isPlacedBy(serverPlayer)
+                            || !(serverLevel.getEntity(payload.companionId()) instanceof CompanionEntity companion)
+                            || !companion.isOwnedBy(serverPlayer)) {
+                        return;
+                    }
+                    double radius = companion.getWorkRadius();
+                    if (companion.blockPosition().distSqr(payload.pos()) > radius * radius) {
+                        return;
+                    }
+                    site.forceClaim(companion);
+                    if (site.category() == WorkJob.MINING) {
+                        companion.getMiningState().setActiveSite(site.getBlockPos(), site.miningTask());
+                    }
+                    companion.setMode(CompanionMode.HOME);
+                    companion.setBreakEndsAtTick(0L);
+                    companion.requestForcedJobCheck();
                 }
         );
     }

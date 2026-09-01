@@ -130,4 +130,15 @@ public final class AssignedStorage {
         }
         return false;
     }
+
+    public static boolean isCargoFull(CompanionEntity companion) {
+        SimpleContainer cargo = companion.getInventory();
+        for (int slot = CompanionEntity.HOTBAR_SIZE; slot < cargo.getContainerSize(); slot++) {
+            ItemStack stack = cargo.getItem(slot);
+            if (stack.isEmpty() || stack.getCount() < cargo.getMaxStackSize(stack)) {
+                return false;
+            }
+        }
+        return true;
+    }
 }

@@ -38,8 +38,9 @@ public class CompanionJobGoal extends Goal {
             return !this.depositAttemptedThisBreak && CompanionBreakController.canAttemptDeposit(this.companion);
         }
 
+        boolean forced = this.companion.consumeForcedJobCheck();
         long time = this.companion.level().getGameTime();
-        if (!this.throttle.ready(time, EVALUATION_INTERVAL_TICKS)) {
+        if (!forced && !this.throttle.ready(time, EVALUATION_INTERVAL_TICKS)) {
             return false;
         }
 

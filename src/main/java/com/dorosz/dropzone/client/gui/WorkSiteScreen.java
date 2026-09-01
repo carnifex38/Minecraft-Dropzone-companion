@@ -7,10 +7,14 @@ import java.util.function.IntConsumer;
 import com.dorosz.dropzone.client.debug.WorkSitePreviewState;
 import com.dorosz.dropzone.entity.WorkJob;
 import com.dorosz.dropzone.entity.WorkSiteJobType;
+import com.dorosz.dropzone.network.ForceAssignCompanionPayload;
 import com.dorosz.dropzone.network.ReleaseWorkSiteClaimPayload;
+import com.dorosz.dropzone.network.RequestWorkSiteCompanionCandidatesPayload;
 import com.dorosz.dropzone.network.SetWorkSiteCategoryPayload;
 import com.dorosz.dropzone.network.SetWorkSiteIntFieldPayload;
 import com.dorosz.dropzone.network.SetWorkSiteMiningTaskPayload;
+import com.dorosz.dropzone.network.WorkSiteCompanionCandidatesPayload;
+import com.dorosz.dropzone.network.WorkSiteCompanionCandidatesSink;
 import com.dorosz.dropzone.worksite.WorkSiteIntField;
 import com.dorosz.dropzone.worksite.WorkSiteMarkerBlockEntity;
 
@@ -59,9 +63,13 @@ public class WorkSiteScreen extends Screen {
     private static final int ROW_GAP = 6;
     private static final int TITLE_ROW_HEIGHT = 16;
 
+    private static final String COMPANION_PICKER_TITLE = "Assign Companion";
+
     private final WorkSiteMarkerBlockEntity site;
 
     private FieldPickerContext fieldPicker;
+    private List<WorkSiteCompanionCandidatesPayload.Option> companionOptions = List.of();
+    private long lastSeenCompanionRevision = -1L;
 
     private int cardTop;
     private int cardHeight;
@@ -74,6 +82,15 @@ public class WorkSiteScreen extends Screen {
     @Override
     protected void init() {
         this.rebuild();
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        if (this.fieldPicker != null && COMPANION_PICKER_TITLE.equals(this.fieldPicker.title())
+                && WorkSiteCompanionCandidatesSink.revision() != this.lastSeenCompanionRevision) {
+            this.refreshCompanionPicker();
+        }
     }
 
     private void rebuild() {
@@ -108,9 +125,13 @@ public class WorkSiteScreen extends Screen {
             } else if (this.site.miningTask() == WorkSiteJobType.BRANCH) {
                 h += (ROW_HEIGHT + ROW_GAP) * 8;
                 h += ROW_HEIGHT + ROW_GAP;
+            } else if (this.site.miningTask() == WorkSiteJobType.QUARRY) {
+                h += (ROW_HEIGHT + ROW_GAP) * 6;
+                h += ROW_HEIGHT + ROW_GAP;
             }
         }
         h += TITLE_ROW_HEIGHT;
+        h += ROW_HEIGHT + ROW_GAP;
         h += ROW_HEIGHT + ROW_GAP;
         if (this.site.isClaimed()) {
             h += ROW_HEIGHT + ROW_GAP;
@@ -153,6 +174,20 @@ public class WorkSiteScreen extends Screen {
                         this.site.branchesPerFloor(), WorkSiteIntField.BRANCHES_PER_FLOOR);
                 y = this.addGeometryFields(x, y, w, true);
                 y = this.addPreviewToggle(x, y, w);
+            } else if (task == WorkSiteJobType.QUARRY) {
+                y = this.addIntStepper(x, y, w, "Quarry Width", WorkSiteMarkerBlockEntity.MIN_QUARRY_WIDTH, WorkSiteMarkerBlockEntity.MAX_QUARRY_WIDTH,
+                        this.site.quarryWidth(), WorkSiteIntField.QUARRY_WIDTH);
+                y = this.addIntStepper(x, y, w, "Quarry Length", WorkSiteMarkerBlockEntity.MIN_QUARRY_LENGTH, WorkSiteMarkerBlockEntity.MAX_QUARRY_LENGTH,
+                        this.site.quarryLength(), WorkSiteIntField.QUARRY_LENGTH);
+                y = this.addIntStepper(x, y, w, "Quarry Depth", WorkSiteMarkerBlockEntity.MIN_QUARRY_DEPTH, WorkSiteMarkerBlockEntity.MAX_QUARRY_DEPTH,
+                        this.site.quarryDepth(), WorkSiteIntField.QUARRY_DEPTH);
+                y = this.addIntStepper(x, y, w, "Forward Offset", WorkSiteMarkerBlockEntity.MIN_OFFSET_FORWARD, WorkSiteMarkerBlockEntity.MAX_OFFSET_FORWARD,
+                        this.site.offsetForward(), WorkSiteIntField.OFFSET_FORWARD);
+                y = this.addIntStepper(x, y, w, "Side Offset", WorkSiteMarkerBlockEntity.MIN_OFFSET_SIDE, WorkSiteMarkerBlockEntity.MAX_OFFSET_SIDE,
+                        this.site.offsetSide(), WorkSiteIntField.OFFSET_SIDE);
+                y = this.addIntStepper(x, y, w, "Vertical Offset", WorkSiteMarkerBlockEntity.MIN_OFFSET_VERTICAL, WorkSiteMarkerBlockEntity.MAX_OFFSET_VERTICAL,
+                        this.site.offsetVertical(), WorkSiteIntField.OFFSET_VERTICAL);
+                y = this.addPreviewToggle(x, y, w);
             }
         }
 
@@ -165,6 +200,8 @@ public class WorkSiteScreen extends Screen {
         int statusColor = claimed ? ACCENT_COLOR() : 0x80FFFFFF;
         this.addRenderableWidget(new StatusRow(x, y, w, ROW_HEIGHT, Component.literal("Claimed By"), statusValue, statusColor));
         y += ROW_HEIGHT + ROW_GAP;
+
+        y = this.addFieldRow(x, y, w, "Assign Companion", Component.empty(), this::openCompanionPicker);
 
         if (claimed) {
             this.addRenderableWidget(new ConfirmButton(x, y, w, ROW_HEIGHT, Component.literal("Release Claim"), this::releaseClaim));
@@ -278,6 +315,28 @@ public class WorkSiteScreen extends Screen {
         this.site.setMiningTask(task);
         PacketDistributor.sendToServer(new SetWorkSiteMiningTaskPayload(this.site.getBlockPos(), task));
         this.rebuild();
+    }
+
+    private void openCompanionPicker() {
+        PacketDistributor.sendToServer(new RequestWorkSiteCompanionCandidatesPayload(this.site.getBlockPos()));
+        this.refreshCompanionPicker();
+    }
+
+    private void refreshCompanionPicker() {
+        this.lastSeenCompanionRevision = WorkSiteCompanionCandidatesSink.revision();
+        List<WorkSiteCompanionCandidatesPayload.Option> options = WorkSiteCompanionCandidatesSink.get(this.site.getBlockPos());
+        this.companionOptions = options != null ? options : List.of();
+        List<Component> labels = this.companionOptions.isEmpty()
+                ? List.of(Component.literal("No companions in range"))
+                : this.companionOptions.stream().<Component>map(option -> Component.literal(option.name())).toList();
+        this.openFieldPicker(COMPANION_PICKER_TITLE, labels, -1, this::assignCompanion);
+    }
+
+    private void assignCompanion(int picked) {
+        if (picked < 0 || picked >= this.companionOptions.size()) {
+            return;
+        }
+        PacketDistributor.sendToServer(new ForceAssignCompanionPayload(this.companionOptions.get(picked).companionId(), this.site.getBlockPos()));
     }
 
     private void releaseClaim() {

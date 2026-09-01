@@ -3,6 +3,7 @@ package com.dorosz.dropzone.client.debug;
 import com.dorosz.dropzone.entity.WorkJob;
 import com.dorosz.dropzone.entity.WorkSiteJobType;
 import com.dorosz.dropzone.worksite.BranchGeometry;
+import com.dorosz.dropzone.worksite.QuarryGeometry;
 import com.dorosz.dropzone.worksite.TunnelGeometry;
 import com.dorosz.dropzone.worksite.WorkSiteMarkerBlockEntity;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
@@ -98,6 +99,15 @@ public final class WorkSitePreviewRenderer {
                         ColorSet colors = switch (piece.type()) {
                             case SHAFT -> CORE_COLORS;
                             case BRANCH -> BRANCH_COLORS;
+                            case STAIRCASE -> STAIRCASE_COLORS;
+                        };
+                        renderPiece(poseStack, bufferSource, camera, piece.bounds(), colors);
+                    }
+                }
+                case QUARRY -> {
+                    for (QuarryGeometry.Piece piece : QuarryGeometry.compute(site)) {
+                        ColorSet colors = switch (piece.type()) {
+                            case CORE -> CORE_COLORS;
                             case STAIRCASE -> STAIRCASE_COLORS;
                         };
                         renderPiece(poseStack, bufferSource, camera, piece.bounds(), colors);

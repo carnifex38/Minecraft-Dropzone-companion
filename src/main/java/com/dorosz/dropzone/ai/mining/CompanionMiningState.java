@@ -24,6 +24,8 @@ public final class CompanionMiningState {
     private WorkSiteJobType activeSiteTask;
     @Nullable
     private BranchBuildState branchBuildState;
+    @Nullable
+    private QuarryDigState quarryDigState;
 
     @Nullable
     public BlockPos activeSitePos() {
@@ -44,6 +46,7 @@ public final class CompanionMiningState {
         this.activeSitePos = null;
         this.activeSiteTask = null;
         this.branchBuildState = null;
+        this.quarryDigState = null;
         this.failedTargets.clear();
     }
 
@@ -54,6 +57,15 @@ public final class CompanionMiningState {
 
     public void setBranchBuildState(BranchBuildState branchBuildState) {
         this.branchBuildState = branchBuildState;
+    }
+
+    @Nullable
+    public QuarryDigState quarryDigState() {
+        return this.quarryDigState;
+    }
+
+    public void setQuarryDigState(QuarryDigState quarryDigState) {
+        this.quarryDigState = quarryDigState;
     }
 
     @Nullable

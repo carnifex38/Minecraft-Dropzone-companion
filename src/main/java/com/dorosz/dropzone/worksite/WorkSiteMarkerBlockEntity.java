@@ -46,6 +46,12 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
     public static final int MAX_FLOOR_COUNT = 8;
     public static final int MIN_BRANCHES_PER_FLOOR = 1;
     public static final int MAX_BRANCHES_PER_FLOOR = 4;
+    public static final int MIN_QUARRY_WIDTH = 3;
+    public static final int MAX_QUARRY_WIDTH = 16;
+    public static final int MIN_QUARRY_LENGTH = 3;
+    public static final int MAX_QUARRY_LENGTH = 16;
+    public static final int MIN_QUARRY_DEPTH = 3;
+    public static final int MAX_QUARRY_DEPTH = 64;
 
     private WorkJob category = WorkJob.MINING;
     private WorkSiteJobType miningTask = WorkSiteJobType.TUNNEL;
@@ -58,6 +64,9 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
     private int offsetVertical;
     private int floorCount = MIN_FLOOR_COUNT;
     private int branchesPerFloor = MIN_BRANCHES_PER_FLOOR;
+    private int quarryWidth = MIN_QUARRY_WIDTH;
+    private int quarryLength = MIN_QUARRY_LENGTH;
+    private int quarryDepth = 8;
 
     @Nullable
     private UUID placedBy;
@@ -219,6 +228,36 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
         this.syncToClients();
     }
 
+    public int quarryWidth() {
+        return this.quarryWidth;
+    }
+
+    public void setQuarryWidth(int quarryWidth) {
+        this.quarryWidth = Mth.clamp(quarryWidth, MIN_QUARRY_WIDTH, MAX_QUARRY_WIDTH);
+        this.clearCompletion();
+        this.syncToClients();
+    }
+
+    public int quarryLength() {
+        return this.quarryLength;
+    }
+
+    public void setQuarryLength(int quarryLength) {
+        this.quarryLength = Mth.clamp(quarryLength, MIN_QUARRY_LENGTH, MAX_QUARRY_LENGTH);
+        this.clearCompletion();
+        this.syncToClients();
+    }
+
+    public int quarryDepth() {
+        return this.quarryDepth;
+    }
+
+    public void setQuarryDepth(int quarryDepth) {
+        this.quarryDepth = Mth.clamp(quarryDepth, MIN_QUARRY_DEPTH, MAX_QUARRY_DEPTH);
+        this.clearCompletion();
+        this.syncToClients();
+    }
+
     public int getIntField(WorkSiteIntField field) {
         return switch (field) {
             case WIDTH -> this.width;
@@ -229,6 +268,9 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
             case OFFSET_VERTICAL -> this.offsetVertical;
             case FLOOR_COUNT -> this.floorCount;
             case BRANCHES_PER_FLOOR -> this.branchesPerFloor;
+            case QUARRY_WIDTH -> this.quarryWidth;
+            case QUARRY_LENGTH -> this.quarryLength;
+            case QUARRY_DEPTH -> this.quarryDepth;
         };
     }
 
@@ -242,6 +284,9 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
             case OFFSET_VERTICAL -> this.setOffsetVertical(value);
             case FLOOR_COUNT -> this.setFloorCount(value);
             case BRANCHES_PER_FLOOR -> this.setBranchesPerFloor(value);
+            case QUARRY_WIDTH -> this.setQuarryWidth(value);
+            case QUARRY_LENGTH -> this.setQuarryLength(value);
+            case QUARRY_DEPTH -> this.setQuarryDepth(value);
         }
     }
 
@@ -307,6 +352,13 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
         this.claimedAtTick = currentTick;
         this.syncToClients();
         return true;
+    }
+
+    public void forceClaim(CompanionEntity companion) {
+        this.claimedBy = companion.getUUID();
+        this.claimedByName = companion.getName().getString();
+        this.claimedAtTick = this.currentGameTime();
+        this.syncToClients();
     }
 
     public void renewClaim(CompanionEntity companion) {
@@ -399,6 +451,9 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
         tag.putInt("OffsetVertical", this.offsetVertical);
         tag.putInt("FloorCount", this.floorCount);
         tag.putInt("BranchesPerFloor", this.branchesPerFloor);
+        tag.putInt("QuarryWidth", this.quarryWidth);
+        tag.putInt("QuarryLength", this.quarryLength);
+        tag.putInt("QuarryDepth", this.quarryDepth);
         tag.putBoolean("Complete", this.complete);
         if (this.placedBy != null) {
             tag.putUUID("PlacedBy", this.placedBy);
@@ -434,6 +489,9 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
         this.offsetVertical = Mth.clamp(tag.getInt("OffsetVertical"), MIN_OFFSET_VERTICAL, MAX_OFFSET_VERTICAL);
         this.floorCount = Mth.clamp(tag.contains("FloorCount") ? tag.getInt("FloorCount") : MIN_FLOOR_COUNT, MIN_FLOOR_COUNT, MAX_FLOOR_COUNT);
         this.branchesPerFloor = Mth.clamp(tag.contains("BranchesPerFloor") ? tag.getInt("BranchesPerFloor") : MIN_BRANCHES_PER_FLOOR, MIN_BRANCHES_PER_FLOOR, MAX_BRANCHES_PER_FLOOR);
+        this.quarryWidth = Mth.clamp(tag.contains("QuarryWidth") ? tag.getInt("QuarryWidth") : MIN_QUARRY_WIDTH, MIN_QUARRY_WIDTH, MAX_QUARRY_WIDTH);
+        this.quarryLength = Mth.clamp(tag.contains("QuarryLength") ? tag.getInt("QuarryLength") : MIN_QUARRY_LENGTH, MIN_QUARRY_LENGTH, MAX_QUARRY_LENGTH);
+        this.quarryDepth = Mth.clamp(tag.contains("QuarryDepth") ? tag.getInt("QuarryDepth") : 8, MIN_QUARRY_DEPTH, MAX_QUARRY_DEPTH);
         this.complete = tag.getBoolean("Complete");
         this.placedBy = tag.hasUUID("PlacedBy") ? tag.getUUID("PlacedBy") : null;
         this.claimedBy = tag.hasUUID("ClaimedBy") ? tag.getUUID("ClaimedBy") : null;

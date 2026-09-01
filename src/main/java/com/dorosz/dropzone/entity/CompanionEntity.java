@@ -737,6 +737,18 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.dismissalRequested = false;
     }
 
+    private boolean forcedJobCheckRequested;
+
+    public void requestForcedJobCheck() {
+        this.forcedJobCheckRequested = true;
+    }
+
+    public boolean consumeForcedJobCheck() {
+        boolean requested = this.forcedJobCheckRequested;
+        this.forcedJobCheckRequested = false;
+        return requested;
+    }
+
     @Override
     public void setItemSlot(EquipmentSlot slot, ItemStack stack) {
         super.setItemSlot(slot, stack);
