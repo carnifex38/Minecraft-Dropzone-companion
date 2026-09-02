@@ -29,6 +29,7 @@ import com.dorosz.dropzone.entity.WorkJob;
 import com.dorosz.dropzone.entity.WorkJobSettings;
 import com.dorosz.dropzone.entity.WorkSiteJobType;
 import com.dorosz.dropzone.homebase.AssignedStorage;
+import com.dorosz.dropzone.homebase.ChestVisit;
 import com.dorosz.dropzone.homebase.HomePositioning;
 import com.dorosz.dropzone.homebase.PendingAssignmentState;
 import com.dorosz.dropzone.inventory.CompanionMenu;
@@ -789,10 +790,10 @@ public final class DropzoneGameTests {
         companion.getInventory().setItem(CompanionEntity.HOTBAR_SIZE, new ItemStack(Items.OAK_SAPLING, 3));
         companion.getInventory().setItem(CompanionEntity.HOTBAR_SIZE + 1, new ItemStack(Items.OAK_LOG, 10));
 
-        int[] chestOpenedAtTick = {-1};
+        ChestVisit chestVisit = new ChestVisit();
         boolean finished = false;
         for (int tick = 0; tick < 20 && !finished; tick++) {
-            finished = CompanionBreakController.tickDepositTrip(companion, tick, () -> chestOpenedAtTick[0], v -> chestOpenedAtTick[0] = v);
+            finished = CompanionBreakController.tickDepositTrip(companion, tick, chestVisit);
         }
 
         helper.assertTrue(finished, "the deposit trip should finish once the companion has arrived, deposited, and held the lid open briefly");
@@ -825,9 +826,9 @@ public final class DropzoneGameTests {
 
         companion.getInventory().setItem(CompanionEntity.HOTBAR_SIZE, new ItemStack(Items.OAK_SAPLING, 3));
 
-        int[] chestOpenedAtTick = {-1};
+        ChestVisit chestVisit = new ChestVisit();
         for (int tick = 0; tick < 20; tick++) {
-            if (CompanionBreakController.tickDepositTrip(companion, tick, () -> chestOpenedAtTick[0], v -> chestOpenedAtTick[0] = v)) {
+            if (CompanionBreakController.tickDepositTrip(companion, tick, chestVisit)) {
                 break;
             }
         }
@@ -925,9 +926,6 @@ public final class DropzoneGameTests {
         companion.setMode(CompanionMode.HOME);
         companion.setJobEnabled(WorkJob.FARMING, true);
         companion.setWorkJobSettings(WorkJob.FARMING, new WorkJobSettings(0, new int[] {0}, new boolean[0]));
-        // Fences this test's Work Site discovery to its own tiny structure, mirroring
-        // branchSiteWithdrawsFromHomeChestWhenCargoRunsOutMidBuild's own fix for the same
-        // cross-test claiming race documented in DEVELOPMENT.md's baseline validation notes.
         companion.setWorkRadius(CompanionEntity.MIN_WORK_RADIUS);
         return companion;
     }
@@ -961,9 +959,6 @@ public final class DropzoneGameTests {
 
             CompanionFarmingController.tick(companion);
 
-            // Carrots always drop at least one carrot regardless of the Fortune-affected bonus roll, so replanting
-            // from the harvest's own guaranteed drop is deterministic here - unlike wheat, whose guaranteed drop is
-            // the "wheat" item while replanting needs "wheat_seeds", which only ever comes from the RNG bonus pool.
             helper.assertTrue(
                     helper.getLevel().getBlockState(ground.above()).is(Blocks.CARROTS), "a fresh carrot crop should have been replanted immediately"
             );
@@ -988,7 +983,6 @@ public final class DropzoneGameTests {
             site.setCategory(WorkJob.FARMING);
             site.setFieldWidth(1);
             site.setFieldLength(1);
-            // Default crop is wheat.
 
             BlockPos ground = helper.absolutePos(new BlockPos(1, 1, 0));
             helper.getLevel().setBlockAndUpdate(ground, Blocks.FARMLAND.defaultBlockState());
@@ -997,8 +991,6 @@ public final class DropzoneGameTests {
             helper.assertTrue(CompanionFarmingController.isActive(companion), "expected the companion to claim and target the mature wheat");
             CompanionFarmingController.tick(companion);
 
-            // Mature wheat always drops exactly one guaranteed "wheat" item (a separate item from the "wheat_seeds"
-            // that replanting consumes), so this assertion is deterministic regardless of the seed-count RNG.
             boolean gotWheat = false;
             for (int slot = CompanionEntity.HOTBAR_SIZE; slot < companion.getInventory().getContainerSize(); slot++) {
                 if (companion.getInventory().getItem(slot).is(Items.WHEAT)) {
@@ -1153,7 +1145,6 @@ public final class DropzoneGameTests {
             site.setCategory(WorkJob.FARMING);
             site.setFieldWidth(1);
             site.setFieldLength(1);
-            // Default crop is wheat; the footprint below grows carrots instead.
 
             BlockPos ground = helper.absolutePos(new BlockPos(1, 1, 0));
             helper.getLevel().setBlockAndUpdate(ground, Blocks.FARMLAND.defaultBlockState());
@@ -1181,7 +1172,6 @@ public final class DropzoneGameTests {
             site.setCategory(WorkJob.FARMING);
             site.setFieldWidth(1);
             site.setFieldLength(1);
-            // Default crop is wheat, deliberately blacklisted (and not whitelisted) on the companion's own Farming job.
 
             BlockPos ground = helper.absolutePos(new BlockPos(1, 1, 0));
             helper.getLevel().setBlockAndUpdate(ground, Blocks.FARMLAND.defaultBlockState());
@@ -1275,7 +1265,6 @@ public final class DropzoneGameTests {
             site.setCategory(WorkJob.FARMING);
             site.setFieldWidth(1);
             site.setFieldLength(1);
-            // Default crop is wheat; cargo deliberately holds no wheat seeds at all.
 
             BlockPos ground = helper.absolutePos(new BlockPos(1, 1, 0));
             helper.getLevel().setBlockAndUpdate(ground, Blocks.FARMLAND.defaultBlockState());

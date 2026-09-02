@@ -10,6 +10,7 @@ import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.WorkJob;
 import com.dorosz.dropzone.homebase.AssignedStorage;
+import com.dorosz.dropzone.homebase.ChestTripController;
 import com.dorosz.dropzone.worksite.FieldGeometry;
 import com.dorosz.dropzone.worksite.WorkSiteFinder;
 import com.dorosz.dropzone.worksite.WorkSiteMarkerBlockEntity;
@@ -47,6 +48,14 @@ public final class CompanionFarmingController {
 
     private record TargetAndAction(BlockPos pos, CompanionFarmingState.Action action) {}
 
+    private sealed interface FieldTargetResult {
+        record Found(BlockPos pos, CompanionFarmingState.Action action) implements FieldTargetResult {}
+
+        record WaitingOnSupply() implements FieldTargetResult {}
+
+        record Idle() implements FieldTargetResult {}
+    }
+
     public static boolean isActive(CompanionEntity companion) {
         if (!(companion.level() instanceof ServerLevel serverLevel)) {
             return false;
@@ -70,8 +79,6 @@ public final class CompanionFarmingController {
             state.setTarget(found.get().pos(), found.get().action());
             return true;
         }
-        // findFieldTarget may have set isWithdrawing() as a side effect (a plant target existed but cargo
-        // had no seed for it) without itself returning a target - that still counts as active this tick.
         return state.isWithdrawing();
     }
 
@@ -86,7 +93,13 @@ public final class CompanionFarmingController {
         if (state.isWithdrawing()) {
             int ticks = state.incrementWithdrawTicks();
             Item neededItem = resolveNeededSeedItem(companion, serverLevel);
-            boolean tripOver = neededItem == null || FieldSupplyController.tick(companion, ticks, neededItem, state);
+            boolean tripOver;
+            if (neededItem == null) {
+                ChestTripController.abandon(companion, state.chestVisit());
+                tripOver = true;
+            } else {
+                tripOver = FieldSupplyController.tick(companion, ticks, neededItem, state.chestVisit());
+            }
             if (tripOver) {
                 state.setWithdrawing(false);
                 state.setLastWithdrawAttemptTick(serverLevel.getGameTime());
@@ -109,7 +122,7 @@ public final class CompanionFarmingController {
             int ticks = state.incrementApproachTicks();
             if (companion.getNavigation().isDone()) {
                 Path path = companion.getNavigation().createPath(target, 1);
-                if (isPathUsable(path, target)) {
+                if (CompanionEntity.isPathUsable(path, target, WORK_RANGE_SQR)) {
                     companion.getNavigation().moveTo(path, SPEED_MODIFIER);
                 } else {
                     companion.getNavigation().moveTo(target.getX() + 0.5D, target.getY() + 0.5D, target.getZ() + 0.5D, SPEED_MODIFIER);
@@ -135,11 +148,15 @@ public final class CompanionFarmingController {
     }
 
     public static void onLoseControl(CompanionEntity companion) {
-        companion.getFarmingState().clearTarget();
+        CompanionFarmingState state = companion.getFarmingState();
+        ChestTripController.abandon(companion, state.chestVisit());
+        state.clearTarget();
     }
 
     public static void debugReset(CompanionEntity companion) {
-        companion.getFarmingState().reset();
+        CompanionFarmingState state = companion.getFarmingState();
+        ChestTripController.abandon(companion, state.chestVisit());
+        state.reset();
     }
 
     public static boolean isReplantableSeed(CompanionEntity companion, ItemStack stack) {
@@ -178,13 +195,12 @@ public final class CompanionFarmingController {
                 return Optional.empty();
             }
             WorkSiteMarkerBlockEntity candidate = found.get();
-            Optional<TargetAndAction> target = findFieldWorkTarget(companion, level, candidate);
-            if (target.isEmpty() && !state.isWithdrawing()) {
+            FieldTargetResult result = findFieldWorkTarget(companion, level, candidate);
+            if (result instanceof FieldTargetResult.Idle) {
                 logFieldIdle(companion, level, "[dropzone-field] {} found site at {} but nothing to do in its footprint yet", candidate.getBlockPos());
                 return Optional.empty();
             }
             if (!candidate.tryClaim(companion)) {
-                // Someone else already holds it - don't wander off to fetch supplies for a site we don't control.
                 state.setWithdrawing(false);
                 return Optional.empty();
             }
@@ -193,18 +209,24 @@ public final class CompanionFarmingController {
                     "[dropzone-field] {} claimed site at {} (width={}, length={}, crop={})",
                     companion.getUUID(), candidate.getBlockPos(), candidate.fieldWidth(), candidate.fieldLength(), candidate.cropBlockId()
             );
-            return target;
+            return asTarget(result);
         }
 
         site.renewClaim(companion);
-        Optional<TargetAndAction> target = findFieldWorkTarget(companion, level, site);
-        if (target.isPresent() || state.isWithdrawing()) {
-            return target;
+        FieldTargetResult result = findFieldWorkTarget(companion, level, site);
+        if (result instanceof FieldTargetResult.Idle) {
+            logFieldIdle(companion, level, "[dropzone-field] {} site at {} has nothing to do right now, releasing until something changes", site.getBlockPos());
+            site.release(companion);
+            state.clearActiveSite();
+            return Optional.empty();
         }
-        logFieldIdle(companion, level, "[dropzone-field] {} site at {} has nothing to do right now, releasing until something changes", site.getBlockPos());
-        site.release(companion);
-        state.clearActiveSite();
-        return Optional.empty();
+        return asTarget(result);
+    }
+
+    private static Optional<TargetAndAction> asTarget(FieldTargetResult result) {
+        return result instanceof FieldTargetResult.Found(BlockPos pos, CompanionFarmingState.Action action)
+                ? Optional.of(new TargetAndAction(pos, action))
+                : Optional.empty();
     }
 
     private static void logFieldIdle(CompanionEntity companion, ServerLevel level, String message, BlockPos sitePos) {
@@ -237,11 +259,11 @@ public final class CompanionFarmingController {
         return site;
     }
 
-    private static Optional<TargetAndAction> findFieldWorkTarget(CompanionEntity companion, ServerLevel level, WorkSiteMarkerBlockEntity site) {
+    private static FieldTargetResult findFieldWorkTarget(CompanionEntity companion, ServerLevel level, WorkSiteMarkerBlockEntity site) {
         CompanionFarmingState state = companion.getFarmingState();
         Block cropBlock = site.cropBlock();
         if (cropBlock == null) {
-            return Optional.empty();
+            return new FieldTargetResult.Idle();
         }
         BlockPos companionPos = companion.blockPosition();
 
@@ -285,10 +307,7 @@ public final class CompanionFarmingController {
             }
         }
 
-        // Till outranks harvest/plant: finish expanding the field's own footprint before working
-        // whatever's already growing in it, so a player who decorates an untilled tile mid-build
-        // only ever costs that one tile rather than stalling the rest of the field behind it.
-        if (bestTill != null) {
+        if (bestTill != null && companion.trySwapToToolType(HoeItem.class)) {
             return acceptIfReachable(companion, state, bestTill, CompanionFarmingState.Action.TILL);
         }
         if (bestHarvest != null) {
@@ -297,36 +316,31 @@ public final class CompanionFarmingController {
         if (bestPlant != null) {
             Item seedItem = resolveSeedItem(level, site);
             if (seedItem != null && !AssignedStorage.hasInCargo(companion, seedItem)) {
-                if (!isWithdrawOnCooldown(level, state.lastWithdrawAttemptTick())) {
+                if (!ChestTripController.isOnCooldown(level, state.lastWithdrawAttemptTick())) {
                     Dropzone.LOGGER.info(
                             "[dropzone-field] {} has no {} in cargo for site {}, heading to its home chest", companion.getUUID(), seedItem, site.getBlockPos()
                     );
                     state.setWithdrawing(true);
                 }
-                return Optional.empty();
+                return new FieldTargetResult.WaitingOnSupply();
             }
             return acceptIfReachable(companion, state, bestPlant, CompanionFarmingState.Action.PLANT);
         }
-        return Optional.empty();
-    }
-
-    private static boolean isWithdrawOnCooldown(ServerLevel level, long lastWithdrawAttemptTick) {
-        return lastWithdrawAttemptTick != Long.MIN_VALUE
-                && level.getGameTime() - lastWithdrawAttemptTick < FieldSupplyController.WITHDRAW_RETRY_COOLDOWN_TICKS;
+        return new FieldTargetResult.Idle();
     }
 
     private static boolean isClearOrReplaceable(BlockState state) {
         return state.isAir() || state.is(BlockTags.REPLACEABLE);
     }
 
-    private static Optional<TargetAndAction> acceptIfReachable(
+    private static FieldTargetResult acceptIfReachable(
             CompanionEntity companion, CompanionFarmingState state, BlockPos pos, CompanionFarmingState.Action action
     ) {
         if (isReachable(companion, pos)) {
-            return Optional.of(new TargetAndAction(pos, action));
+            return new FieldTargetResult.Found(pos, action);
         }
         state.failedTargets().recordFailure(pos);
-        return Optional.empty();
+        return new FieldTargetResult.Idle();
     }
 
     private static boolean isReachable(CompanionEntity companion, BlockPos pos) {
@@ -334,18 +348,7 @@ public final class CompanionFarmingController {
             return true;
         }
         Path path = companion.getNavigation().createPath(pos, 1);
-        return isPathUsable(path, pos);
-    }
-
-    private static boolean isPathUsable(@Nullable Path path, BlockPos target) {
-        if (path == null || path.getNodeCount() == 0) {
-            return false;
-        }
-        if (path.canReach()) {
-            return true;
-        }
-        BlockPos end = path.getNode(path.getNodeCount() - 1).asBlockPos();
-        return end.distSqr(target) <= WORK_RANGE_SQR;
+        return CompanionEntity.isPathUsable(path, pos, WORK_RANGE_SQR);
     }
 
     private static boolean isStillValidTarget(CompanionEntity companion, ServerLevel level, BlockPos pos, @Nullable CompanionFarmingState.Action action) {
@@ -474,14 +477,10 @@ public final class CompanionFarmingController {
         }
         BlockState tilled = TILLABLE.get(level.getBlockState(pos).getBlock());
         BlockState aboveState = level.getBlockState(pos.above());
-        if (tilled == null || !isClearOrReplaceable(aboveState)) {
+        if (tilled == null || !isClearOrReplaceable(aboveState) || !companion.trySwapToToolType(HoeItem.class)) {
             return false;
         }
-        ensureHoeEquipped(companion);
         ItemStack tool = companion.getItemBySlot(EquipmentSlot.MAINHAND);
-        if (!(tool.getItem() instanceof HoeItem)) {
-            return false;
-        }
         if (!aboveState.isAir()) {
             clearObstruction(companion, level, pos.above());
         }
@@ -504,13 +503,5 @@ public final class CompanionFarmingController {
                 Block.popResource(level, pos, remainder);
             }
         }
-    }
-
-    private static void ensureHoeEquipped(CompanionEntity companion) {
-        ItemStack mainhand = companion.getItemBySlot(EquipmentSlot.MAINHAND);
-        if (mainhand.getItem() instanceof HoeItem) {
-            return;
-        }
-        companion.trySwapToWeaponOfCategory(stack -> stack.getItem() instanceof HoeItem);
     }
 }

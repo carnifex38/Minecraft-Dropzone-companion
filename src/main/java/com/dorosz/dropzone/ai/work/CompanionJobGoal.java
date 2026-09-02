@@ -8,6 +8,8 @@ import javax.annotation.Nullable;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.CompanionMode;
 import com.dorosz.dropzone.entity.WorkJob;
+import com.dorosz.dropzone.homebase.ChestTripController;
+import com.dorosz.dropzone.homebase.ChestVisit;
 
 import net.minecraft.world.entity.ai.goal.Goal;
 
@@ -21,7 +23,7 @@ public class CompanionJobGoal extends Goal {
     private WorkJob activeJob;
     private boolean depositAttemptedThisBreak;
     private int depositTicksElapsed;
-    private int depositChestOpenedAtTick = -1;
+    private final ChestVisit depositVisit = new ChestVisit();
 
     public CompanionJobGoal(CompanionEntity companion) {
         this.companion = companion;
@@ -73,7 +75,7 @@ public class CompanionJobGoal extends Goal {
     public void start() {
         if (this.activeJob == null) {
             this.depositTicksElapsed = 0;
-            this.depositChestOpenedAtTick = -1;
+            this.depositVisit.clear();
             CompanionBreakController.beginDepositTrip(this.companion);
             return;
         }
@@ -88,9 +90,7 @@ public class CompanionJobGoal extends Goal {
     public void tick() {
         if (this.activeJob == null) {
             this.depositTicksElapsed++;
-            if (CompanionBreakController.tickDepositTrip(
-                    this.companion, this.depositTicksElapsed, () -> this.depositChestOpenedAtTick, tick -> this.depositChestOpenedAtTick = tick
-            )) {
+            if (CompanionBreakController.tickDepositTrip(this.companion, this.depositTicksElapsed, this.depositVisit)) {
                 this.depositAttemptedThisBreak = true;
             }
             return;
@@ -104,6 +104,7 @@ public class CompanionJobGoal extends Goal {
     @Override
     public void stop() {
         if (this.activeJob == null) {
+            ChestTripController.abandon(this.companion, this.depositVisit);
             return;
         }
         WorkJobBehavior behavior = WorkJobBehaviorRegistry.get(this.activeJob);

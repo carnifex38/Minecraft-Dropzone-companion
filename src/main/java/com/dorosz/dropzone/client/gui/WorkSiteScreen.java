@@ -7,6 +7,8 @@ import java.util.Locale;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 
+import javax.annotation.Nullable;
+
 import com.dorosz.dropzone.client.debug.WorkSitePreviewState;
 import com.dorosz.dropzone.entity.WorkJob;
 import com.dorosz.dropzone.entity.WorkSiteJobType;
@@ -431,7 +433,13 @@ public class WorkSiteScreen extends Screen {
                 .build());
     }
 
+    @Nullable
+    private static List<CropOption> cropOptionsCache;
+
     private static List<CropOption> cropOptions() {
+        if (cropOptionsCache != null) {
+            return cropOptionsCache;
+        }
         List<CropOption> options = new ArrayList<>();
         for (Block block : BuiltInRegistries.BLOCK) {
             if (!(block instanceof CropBlock crop)) {
@@ -442,7 +450,8 @@ public class WorkSiteScreen extends Screen {
             options.add(new CropOption(id, seed.getItem()));
         }
         options.sort(Comparator.comparing(option -> option.seedItem().getDefaultInstance().getHoverName().getString()));
-        return options;
+        cropOptionsCache = List.copyOf(options);
+        return cropOptionsCache;
     }
 
     private static int indexOfCrop(List<CropOption> options, ResourceLocation id) {

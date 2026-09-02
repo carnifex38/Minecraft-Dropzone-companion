@@ -2,6 +2,8 @@ package com.dorosz.dropzone.ai.mining;
 
 import javax.annotation.Nullable;
 
+import com.dorosz.dropzone.homebase.ChestVisit;
+
 import net.minecraft.world.level.block.Block;
 
 public final class QuarryDigState {
@@ -19,7 +21,7 @@ public final class QuarryDigState {
     private int tripTicksElapsed;
     private long lastWithdrawAttemptTick;
     private long lastDepositAttemptTick;
-    private int chestOpenedAtTick = -1;
+    private final ChestVisit chestVisit = new ChestVisit();
     private int settingsVersion = -1;
 
     public QuarryDigState() {
@@ -43,7 +45,7 @@ public final class QuarryDigState {
         this.tripTicksElapsed = 0;
         this.lastWithdrawAttemptTick = Long.MIN_VALUE;
         this.lastDepositAttemptTick = Long.MIN_VALUE;
-        this.chestOpenedAtTick = -1;
+        this.chestVisit.clear();
     }
 
     public DigBuildPhase phase() {
@@ -78,7 +80,7 @@ public final class QuarryDigState {
     public void setTrip(Trip trip) {
         this.trip = trip;
         this.tripTicksElapsed = 0;
-        this.chestOpenedAtTick = -1;
+        this.chestVisit.clear();
     }
 
     public int incrementTripTicks() {
@@ -101,11 +103,7 @@ public final class QuarryDigState {
         this.lastDepositAttemptTick = tick;
     }
 
-    public int chestOpenedAtTick() {
-        return this.chestOpenedAtTick;
-    }
-
-    public void setChestOpenedAtTick(int tick) {
-        this.chestOpenedAtTick = tick;
+    public ChestVisit chestVisit() {
+        return this.chestVisit;
     }
 }

@@ -2,6 +2,8 @@ package com.dorosz.dropzone.ai.farming;
 
 import javax.annotation.Nullable;
 
+import com.dorosz.dropzone.homebase.ChestVisit;
+
 import net.minecraft.core.BlockPos;
 
 public final class CompanionFarmingState {
@@ -25,7 +27,7 @@ public final class CompanionFarmingState {
     private boolean withdrawing;
     private int withdrawTicksElapsed;
     private long lastWithdrawAttemptTick = Long.MIN_VALUE;
-    private int chestOpenedAtTick = -1;
+    private final ChestVisit chestVisit = new ChestVisit();
 
     @Nullable
     public BlockPos targetPos() {
@@ -77,7 +79,7 @@ public final class CompanionFarmingState {
     public void setWithdrawing(boolean withdrawing) {
         this.withdrawing = withdrawing;
         this.withdrawTicksElapsed = 0;
-        this.chestOpenedAtTick = -1;
+        this.chestVisit.clear();
     }
 
     public int incrementWithdrawTicks() {
@@ -92,12 +94,8 @@ public final class CompanionFarmingState {
         this.lastWithdrawAttemptTick = tick;
     }
 
-    public int chestOpenedAtTick() {
-        return this.chestOpenedAtTick;
-    }
-
-    public void setChestOpenedAtTick(int tick) {
-        this.chestOpenedAtTick = tick;
+    public ChestVisit chestVisit() {
+        return this.chestVisit;
     }
 
     public void reset() {
@@ -107,6 +105,6 @@ public final class CompanionFarmingState {
         this.withdrawing = false;
         this.withdrawTicksElapsed = 0;
         this.lastWithdrawAttemptTick = Long.MIN_VALUE;
-        this.chestOpenedAtTick = -1;
+        this.chestVisit.clear();
     }
 }
