@@ -77,7 +77,7 @@ The first build needs network access and may spend several minutes preparing Min
 - `src/generated/resources` participates in the main resource set. Blockbench `.bbmodel` files and data-generator cache files are excluded from packaged output.
 - Mod metadata is expanded from `src/main/templates/META-INF/neoforge.mods.toml` by `generateModMetadata`; IDE synchronization runs that task automatically.
 - Configured development launches are client, server, GameTest server, and data generation. Client/server logging enables the `REGISTRIES` marker at debug level.
-- JUnit 5 covers pure Java state machines. NeoForge GameTests live in `DropzoneGameTests`; the text fixture at `src/gametest/empty.nbt.base64` is decoded into the generated main resource set so binary NBT remains reproducible and reviewable.
+- JUnit 5 covers pure Java state machines - this is enforced by the build, not just convention: the test source set has no Minecraft/NeoForge classes on its compile classpath at all (confirmed directly: referencing `net.minecraft.core.BlockPos` from a JUnit test fails with "package net.minecraft.core does not exist"), so anything needing even a simple Minecraft value type belongs in a GameTest instead. NeoForge GameTests live in `DropzoneGameTests`; the text fixture at `src/gametest/empty.nbt.base64` is decoded into the generated main resource set so binary NBT remains reproducible and reviewable.
 - `localRuntime` extends the runtime classpath for development-only optional mods without publishing them as transitive dependencies. It is currently empty.
 - Java compilation uses UTF-8. IDEA import requests sources and Javadocs for dependencies.
 - The publishing block creates a Maven publication targeting the repository-local `repo/` directory; no remote publication target is configured.
@@ -94,6 +94,8 @@ For every change:
 5. Review the complete diff for stale documentation, unintended side changes, and secrets or machine-specific paths.
 
 `build` compiles, packages, and runs discovered JUnit tests. It does not start Minecraft. The GameTest wrappers start a headless NeoForge server, propagate test failures, and fail when the completion count is zero. CI runs both layers. Neither layer replaces focused client, dedicated-server, rendering, or multiplayer validation outside its assertions.
+
+A Mining GameTest failure is not automatically your change's fault: `CompanionMiningController.findTarget` unconditionally probes for a claimable Tunnel/Branch/Quarry Work Site before ever falling through to free-roam Scout, and the suite runs dozens of Mining structures within mutual claiming range of each other with no per-test Work Radius fencing - a Scout-only test's companion can occasionally claim a different, concurrently-running test's own site first. This is a real, pre-existing, scheduling-order-dependent race, not specific to any one test (see `docs/IMPLEMENTATION.md`'s Wood Cutting Grove section for how it was confirmed). Before treating a Mining GameTest failure as a regression, rerun `run-gametests` once or twice; if the failing test name changes between runs with no source change in between, it's this race, not your change.
 
 ## Focused manual validation
 
@@ -133,6 +135,12 @@ Use `runClient` for behavior work and report exactly what was exercised.
 - Keep the menu open while food and potion consumption starts, completes, and is canceled; move or replace the source hotbar stack and verify the pending use cancels without loss, overwrite, duplication, or a free effect.
 - Fill storage before consuming a container-returning item and verify the result is inserted or dropped rather than discarded.
 
+### Ground item pickup
+
+- Drop an item near a companion (any item, not just a job-related one) and verify it walks over and auto-collects it into cargo within a second or two, the same way a player picking it up would - no job needs to be enabled and no goal targets the item directly, so this only fires once ordinary movement happens to bring the companion within reach.
+- Fill cargo completely, then drop a stack near the companion and confirm the entity is not deleted - it should sit on the ground unchanged (or reduced only by however many items fit into any remaining partial stack) rather than vanishing into a full inventory.
+- Confirm a picked-up item never lands in an equipment slot or the hotbar (drop a weapon/armor piece the companion has nothing equipped in that slot for, and confirm it goes to cargo, not auto-equipped).
+
 ### Home and lifecycle
 
 - Test valid home, missing home, invalid/replaced base storage, and cross-dimension behavior.
@@ -153,8 +161,37 @@ Use `runClient` for behavior work and report exactly what was exercised.
 - Verify the Mining whitelist/blacklist chip pickers actually gate Scout's target selection, not just persistence: a blacklisted ore is skipped even when reachable, and once a whitelist is set only its items are considered.
 - Verify the Search Radius slider changes how far Scout will look from the companion's current position, and that raising Work Radius lets it range farther from home without changing Search Radius.
 - Verify an unreachable target (walled off, or across a gap the companion cannot cross) is skipped up front rather than ever being selected; `/dropzone debugmining` should never show a box sitting on ground the companion cannot open a path into.
+- Send a companion at ore more than `MINE_RANGE` (5 blocks) away over open, unobstructed ground and confirm it actually walks over and mines it, not just ore it happens to already be standing next to - this specifically exercises the pathfinding-based branch of reachability that every current GameTest only ever exercises via the short-range eye-distance shortcut, mirroring Wood Cutting's own equivalent check below.
 - Verify `/dropzone debugmining` toggles on/off, tracks the highlighted target as the companion selects a new one, turns red after a couple of seconds of failing to close the distance, and clears the moment the target is mined, abandoned, or the job stops.
 - In a real generated world (not a GameTest structure), verify moving through an ore-sparse area with Mining enabled does not produce a visible stutter when the companion exhausts its Search Radius and finds nothing.
+
+### Wood Cutting: Scout
+
+- Enable Wood Cutting with an allowed log within Search Radius and an axe in the hotbar; verify the companion walks to it, equips the axe (without disturbing an already-equipped better one), chops it, and the log lands in cargo rather than the hotbar.
+- Place a multi-block-tall trunk and verify the companion chops every connected log one at a time going straight up, not just the one it first targeted, and that this continues even once the higher logs are well outside the range that gated the very first chop.
+- Verify leaves are never broken, before, during, or after a trunk is fully felled.
+- Verify the Wood Cutting whitelist/blacklist chip pickers actually gate target selection: a blacklisted log type is skipped even when reachable, and once a whitelist is set only its log types are considered - including for every log up a trunk, not just the first.
+- Verify wood cutting with `mobGriefing` disabled never chops anything; re-enabling it resumes chopping without any other change.
+- Verify the Search Radius slider changes how far the companion will look from its current position for a new tree to start on, the same way Mining's own Search Radius slider does.
+- In a real generated world (not a GameTest structure), verify moving through a tree-sparse area with Wood Cutting enabled does not produce a visible stutter when the companion exhausts its Search Radius and finds nothing.
+- There is no debug overlay for Wood Cutting yet. Selecting the Wood Cutting category on a Work Site marker now enables the Grove task automatically - see the next section.
+- With Free-Roam Wood Cutting disabled, verify the companion still works a claimable Grove Work Site normally, mirroring Mining's own Free-Roam toggle test.
+
+### Wood Cutting: Grove Work Site
+
+- With the marker's Job set to Wood Cutting, confirm the screen shows Grove Width, Grove Length, and the three offset fields, plus a Show Preview toggle - there is no nested task selector, unlike Mining. Toggling Show Preview draws a single flat, translucent plate at the footprint's own position and height rather than a tall box; changing any field updates it live.
+- Plant a small cluster of trees inside a configured footprint (varying heights and at least one multi-log trunk) and, with a companion at Home, Wood Cutting enabled, and cargo holding an axe, verify it claims the site, walks to and fells every tree rooted inside the footprint - including climbing each one's full height - and ignores any tree whose base sits outside the footprint even if its canopy overhangs the boundary.
+- Stock cargo (not the hotbar - a sapling left in a hotbar slot is invisible to the replant check, matching how Branch/Quarry material withdrawal already only ever looks at cargo) with a matching sapling (e.g. Oak Sapling for an Oak trunk) before felling and confirm one is planted back at each trunk's own base immediately after that trunk finishes falling; empty cargo of sapling material and confirm felling still proceeds normally with nothing replanted.
+- Set the companion's own Wood Cutting blacklist to exclude the exact species planted in the grove (or a whitelist that excludes it) and confirm the Grove site fells it anyway - Work Site felling is deliberately unconditional, unlike free-roam Scout chopping.
+- Fell every tree in a grove, confirm Claimed By reverts to "Unclaimed," then confirm a companion sent back within Work Radius does not get stuck repeatedly claiming and releasing the same empty plot - it should simply stay unclaimed until something regrows. Plant a fresh tree afterward and confirm the same site becomes claimable and gets worked again, since a Grove is never marked permanently complete the way Quarry is.
+- Place a marker, leave its footprint empty of any grown tree, and confirm with `/dropzone debugpath` or plain observation that the site's Claimed By never flickers between a companion's name and "Unclaimed" - it should simply never show as claimed at all while nothing is fellable.
+- Confirm Mangrove trees and Nether stems (Crimson/Warped) still get felled normally by a Grove site but are never replanted - this is a known, deliberate gap (Mangrove Propagules and fungus don't plant like an ordinary sapling).
+- Strip the bark off a trunk's base log (right-click with an axe) before the companion reaches it, then confirm felling that trunk still replants the correct sapling species from cargo - the stripped variant must resolve to the same sapling as its unstripped form.
+- Fell a tree so a sapling lands in cargo, then let a between-job break run its normal chest-deposit trip before the companion returns to fell another tree. Confirm the sapling is still in cargo afterward (and still gets planted at the next trunk's base) while any logs from the same haul are deposited into the chest as usual. Then disable Wood Cutting entirely and confirm a sapling already sitting in cargo *does* deposit on the next break - the reservation must not turn into permanent hoarding once the job that wants the sapling is off.
+- With a companion mid-fell on a claimed Grove, wait through several `CompanionHomeWanderGoal` re-evaluation windows and confirm it keeps working the tree instead of wandering off - it must recognize a Wood Cutting claim the same way it already recognizes a Mining one.
+- Before assuming a companion won't work a Grove is a bug, verify the two prerequisites that have nothing to do with the marker at all: Behavior tab Mode must actually be Home (a freshly claimed companion defaults to Wander), and Wood Cutting must be checked on in the Work tab (it defaults off). The Behavior tab's own Mode row now displays "Home" correctly when that's the real state; if it ever shows a different value while the label still reads "Mode (Home)", that mismatch is itself the bug to fix, not the Grove logic.
+- With a companion actually in Home mode, click its Mode row to open the picker and confirm none of Follow/Stay/Wander shows as pre-selected - Home isn't one of the picker's options, so none of them should highlight as if it were the current mode.
+- Send a companion at a tree more than `CHOP_RANGE` (5 blocks) away over open, unobstructed ground and confirm it actually walks over and fells it, not just trees it happens to already be standing next to - this specifically exercises the pathfinding-based branch of reachability that every current GameTest only ever exercises via the short-range eye-distance shortcut.
 
 ### Work Site markers
 

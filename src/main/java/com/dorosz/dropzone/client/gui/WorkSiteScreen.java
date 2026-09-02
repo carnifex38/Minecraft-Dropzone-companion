@@ -129,6 +129,9 @@ public class WorkSiteScreen extends Screen {
                 h += (ROW_HEIGHT + ROW_GAP) * 6;
                 h += ROW_HEIGHT + ROW_GAP;
             }
+        } else if (this.site.category() == WorkJob.WOOD_CUTTING) {
+            h += (ROW_HEIGHT + ROW_GAP) * 5;
+            h += ROW_HEIGHT + ROW_GAP;
         }
         h += TITLE_ROW_HEIGHT;
         h += ROW_HEIGHT + ROW_GAP;
@@ -189,6 +192,18 @@ public class WorkSiteScreen extends Screen {
                         this.site.offsetVertical(), WorkSiteIntField.OFFSET_VERTICAL);
                 y = this.addPreviewToggle(x, y, w);
             }
+        } else if (category == WorkJob.WOOD_CUTTING) {
+            y = this.addIntStepper(x, y, w, "Grove Width", WorkSiteMarkerBlockEntity.MIN_GROVE_WIDTH, WorkSiteMarkerBlockEntity.MAX_GROVE_WIDTH,
+                    this.site.groveWidth(), WorkSiteIntField.GROVE_WIDTH);
+            y = this.addIntStepper(x, y, w, "Grove Length", WorkSiteMarkerBlockEntity.MIN_GROVE_LENGTH, WorkSiteMarkerBlockEntity.MAX_GROVE_LENGTH,
+                    this.site.groveLength(), WorkSiteIntField.GROVE_LENGTH);
+            y = this.addIntStepper(x, y, w, "Forward Offset", WorkSiteMarkerBlockEntity.MIN_OFFSET_FORWARD, WorkSiteMarkerBlockEntity.MAX_OFFSET_FORWARD,
+                    this.site.offsetForward(), WorkSiteIntField.OFFSET_FORWARD);
+            y = this.addIntStepper(x, y, w, "Side Offset", WorkSiteMarkerBlockEntity.MIN_OFFSET_SIDE, WorkSiteMarkerBlockEntity.MAX_OFFSET_SIDE,
+                    this.site.offsetSide(), WorkSiteIntField.OFFSET_SIDE);
+            y = this.addIntStepper(x, y, w, "Vertical Offset", WorkSiteMarkerBlockEntity.MIN_OFFSET_VERTICAL, WorkSiteMarkerBlockEntity.MAX_OFFSET_VERTICAL,
+                    this.site.offsetVertical(), WorkSiteIntField.OFFSET_VERTICAL);
+            y = this.addPreviewToggle(x, y, w);
         }
 
         y = this.addSectionLabel(x, y, w, "Status");

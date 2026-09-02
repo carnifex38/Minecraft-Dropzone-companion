@@ -2,6 +2,8 @@ package com.dorosz.dropzone.ai.work;
 
 import com.dorosz.dropzone.entity.CompanionEntity;
 
+import net.minecraft.world.item.ItemStack;
+
 public interface WorkJobBehavior {
     boolean isActive(CompanionEntity companion);
 
@@ -12,4 +14,8 @@ public interface WorkJobBehavior {
     void onLoseControl(CompanionEntity companion, ControlLossReason reason);
 
     default void debugReset(CompanionEntity companion) {}
+
+    default boolean isReservedCargo(CompanionEntity companion, ItemStack stack) {
+        return false;
+    }
 }

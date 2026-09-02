@@ -110,6 +110,7 @@ public final class TunnelGeometry {
         int rightSpan = rightSpan(site);
 
         boolean sawRecentFailure = false;
+        boolean sawPermanentFailure = false;
         for (int f = 0; f < site.length(); f++) {
             BlockPos nearestInSlice = null;
             double nearestDistanceSqr = Double.MAX_VALUE;
@@ -127,6 +128,7 @@ public final class TunnelGeometry {
                         continue;
                     }
                     if (isPermanentlyFailed.test(pos)) {
+                        sawPermanentFailure = true;
                         continue;
                     }
                     if (isRecentlyFailed.test(pos)) {
@@ -144,7 +146,9 @@ public final class TunnelGeometry {
                 return new ScanResult(ScanOutcome.FOUND, nearestInSlice);
             }
         }
-        return new ScanResult(sawRecentFailure ? ScanOutcome.BLOCKED_BY_RECENT_FAILURE : ScanOutcome.COMPLETE, null);
+        return new ScanResult(
+                sawRecentFailure || sawPermanentFailure ? ScanOutcome.BLOCKED_BY_RECENT_FAILURE : ScanOutcome.COMPLETE, null
+        );
     }
 
     private static int leftSpan(WorkSiteMarkerBlockEntity site) {

@@ -42,21 +42,23 @@ public final class StaircaseSupplyController {
     }
 
     private static void withdrawFrom(CompanionEntity companion, @Nullable Block currentMaterial, Consumer<Block> onMaterialFound, Container chest) {
-        Optional<Block> material = currentMaterial != null
-                ? Optional.of(currentMaterial)
-                : StaircaseMaterials.selectMaterial(chest, 0, chest.getContainerSize());
-        material.ifPresent(block -> {
-            ItemStack extracted = AssignedStorage.extract(chest, block.asItem(), WITHDRAW_STACK_CAP);
-            if (extracted.isEmpty()) {
-                return;
-            }
-            ItemStack remainder = AssignedStorage.insertIntoCargo(companion, extracted);
-            if (!remainder.isEmpty()) {
-                AssignedStorage.insert(chest, remainder);
-            }
-            if (currentMaterial == null) {
-                onMaterialFound.accept(block);
-            }
-        });
+        if (currentMaterial != null && tryWithdraw(companion, currentMaterial, chest)) {
+            return;
+        }
+        StaircaseMaterials.selectMaterial(chest, 0, chest.getContainerSize())
+                .filter(block -> tryWithdraw(companion, block, chest))
+                .ifPresent(onMaterialFound);
+    }
+
+    private static boolean tryWithdraw(CompanionEntity companion, Block material, Container chest) {
+        ItemStack extracted = AssignedStorage.extract(chest, material.asItem(), WITHDRAW_STACK_CAP);
+        if (extracted.isEmpty()) {
+            return false;
+        }
+        ItemStack remainder = AssignedStorage.insertIntoCargo(companion, extracted);
+        if (!remainder.isEmpty()) {
+            AssignedStorage.insert(chest, remainder);
+        }
+        return true;
     }
 }

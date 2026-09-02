@@ -15,6 +15,7 @@ public final class CompanionMiningState {
     @Nullable
     private BlockState buildExpectedState;
     private int approachTicks;
+    private int approachTimeoutTicks;
     private boolean stuckRecoveryDugThisApproach;
     private boolean everUnreachableThisApproach;
 
@@ -82,6 +83,7 @@ public final class CompanionMiningState {
         this.targetPos = pos;
         this.buildExpectedState = null;
         this.approachTicks = 0;
+        this.approachTimeoutTicks = 0;
         this.stuckRecoveryDugThisApproach = false;
         this.everUnreachableThisApproach = false;
     }
@@ -90,6 +92,7 @@ public final class CompanionMiningState {
         this.targetPos = pos;
         this.buildExpectedState = expected;
         this.approachTicks = 0;
+        this.approachTimeoutTicks = 0;
         this.stuckRecoveryDugThisApproach = false;
         this.everUnreachableThisApproach = false;
     }
@@ -98,12 +101,21 @@ public final class CompanionMiningState {
         this.targetPos = null;
         this.buildExpectedState = null;
         this.approachTicks = 0;
+        this.approachTimeoutTicks = 0;
         this.stuckRecoveryDugThisApproach = false;
         this.everUnreachableThisApproach = false;
     }
 
     public int incrementApproachTicks() {
         return ++this.approachTicks;
+    }
+
+    public int approachTimeoutTicks() {
+        return this.approachTimeoutTicks;
+    }
+
+    public void setApproachTimeoutTicks(int ticks) {
+        this.approachTimeoutTicks = ticks;
     }
 
     public boolean stuckRecoveryDugThisApproach() {

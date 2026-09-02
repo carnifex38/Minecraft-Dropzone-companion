@@ -1,6 +1,7 @@
 package com.dorosz.dropzone.homebase;
 
 import java.util.Optional;
+import java.util.function.Predicate;
 
 import com.dorosz.dropzone.entity.CompanionEntity;
 
@@ -77,11 +78,15 @@ public final class AssignedStorage {
     }
 
     public static boolean depositCargo(CompanionEntity companion, Container destination) {
+        return depositCargo(companion, destination, stack -> false);
+    }
+
+    public static boolean depositCargo(CompanionEntity companion, Container destination, Predicate<ItemStack> keepInCargo) {
         SimpleContainer cargo = companion.getInventory();
         boolean depositedAny = false;
         for (int slot = CompanionEntity.HOTBAR_SIZE; slot < cargo.getContainerSize(); slot++) {
             ItemStack stack = cargo.getItem(slot);
-            if (stack.isEmpty()) {
+            if (stack.isEmpty() || keepInCargo.test(stack)) {
                 continue;
             }
             int before = stack.getCount();
@@ -95,8 +100,12 @@ public final class AssignedStorage {
     }
 
     public static ItemStack extract(Container source, Item item, int maxCount) {
+        return extract(source, item, maxCount, 0, source.getContainerSize());
+    }
+
+    public static ItemStack extract(Container source, Item item, int maxCount, int fromSlot, int toSlotExclusive) {
         ItemStack result = ItemStack.EMPTY;
-        for (int slot = 0; slot < source.getContainerSize() && result.getCount() < maxCount; slot++) {
+        for (int slot = fromSlot; slot < toSlotExclusive && result.getCount() < maxCount; slot++) {
             ItemStack stack = source.getItem(slot);
             if (stack.isEmpty() || !stack.is(item)) {
                 continue;
@@ -111,6 +120,22 @@ public final class AssignedStorage {
         }
         source.setChanged();
         return result;
+    }
+
+    public static ItemStack extractFromCargo(CompanionEntity companion, Item item, int maxCount) {
+        SimpleContainer cargo = companion.getInventory();
+        return extract(cargo, item, maxCount, CompanionEntity.HOTBAR_SIZE, cargo.getContainerSize());
+    }
+
+    public static boolean hasInCargo(CompanionEntity companion, Item item) {
+        SimpleContainer cargo = companion.getInventory();
+        for (int slot = CompanionEntity.HOTBAR_SIZE; slot < cargo.getContainerSize(); slot++) {
+            ItemStack stack = cargo.getItem(slot);
+            if (!stack.isEmpty() && stack.is(item)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public static boolean hasCargoToDeposit(CompanionEntity companion) {

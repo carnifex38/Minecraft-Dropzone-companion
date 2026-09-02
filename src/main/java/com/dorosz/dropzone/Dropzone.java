@@ -7,6 +7,7 @@ import org.slf4j.Logger;
 
 import com.mojang.logging.LogUtils;
 import com.dorosz.dropzone.ai.mining.MiningJobBehavior;
+import com.dorosz.dropzone.ai.woodcutting.WoodCuttingJobBehavior;
 import com.dorosz.dropzone.ai.work.WorkJobBehaviorRegistry;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.CompanionMode;
@@ -99,6 +100,7 @@ public class Dropzone {
         ModWorkSiteItems.ITEMS.register(modEventBus);
 
         WorkJobBehaviorRegistry.register(WorkJob.MINING, new MiningJobBehavior());
+        WorkJobBehaviorRegistry.register(WorkJob.WOOD_CUTTING, new WoodCuttingJobBehavior());
 
         modEventBus.addListener(this::registerPayloads);
         modEventBus.addListener(this::addCreativeTabItems);
@@ -588,6 +590,8 @@ public class Dropzone {
                     site.forceClaim(companion);
                     if (site.category() == WorkJob.MINING) {
                         companion.getMiningState().setActiveSite(site.getBlockPos(), site.miningTask());
+                    } else if (site.category() == WorkJob.WOOD_CUTTING) {
+                        companion.getWoodCuttingState().setActiveSite(site.getBlockPos());
                     }
                     companion.setMode(CompanionMode.HOME);
                     companion.setBreakEndsAtTick(0L);

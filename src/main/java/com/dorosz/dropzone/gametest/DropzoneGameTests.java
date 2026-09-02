@@ -15,6 +15,8 @@ import com.dorosz.dropzone.ai.mining.BranchBuildState;
 import com.dorosz.dropzone.ai.mining.CompanionMiningController;
 import com.dorosz.dropzone.ai.mining.FailedTargetTracker;
 import com.dorosz.dropzone.ai.mining.QuarryDigState;
+import com.dorosz.dropzone.ai.woodcutting.CompanionWoodCuttingController;
+import com.dorosz.dropzone.ai.work.CompanionBreakController;
 import com.dorosz.dropzone.ai.work.CompanionJobGoal;
 import com.dorosz.dropzone.ai.work.ControlLossReason;
 import com.dorosz.dropzone.ai.work.WorkJobBehavior;
@@ -52,6 +54,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -336,6 +339,44 @@ public final class DropzoneGameTests {
         helper.succeed();
     }
 
+    @GameTest(template = "empty")
+    public static void companionPicksUpGroundItemsDirectlyIntoCargo(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        helper.assertTrue(companion.canPickUpLoot(), "companion should always be willing to pick up ground items, like a player walking over them");
+
+        ItemEntity itemEntity = new ItemEntity(helper.getLevel(), 0, 0, 0, new ItemStack(Items.OAK_SAPLING, 2));
+        companion.pickUpItem(itemEntity);
+
+        helper.assertTrue(itemEntity.isRemoved(), "a fully picked-up item entity should be discarded from the world");
+        boolean foundInCargo = false;
+        for (int slot = CompanionEntity.HOTBAR_SIZE; slot < companion.getInventory().getContainerSize(); slot++) {
+            ItemStack stack = companion.getInventory().getItem(slot);
+            if (stack.is(Items.OAK_SAPLING) && stack.getCount() == 2) {
+                foundInCargo = true;
+            }
+        }
+        helper.assertTrue(foundInCargo, "picked-up items should land in cargo rather than being auto-equipped or discarded");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void companionPartiallyPicksUpGroundItemWhenCargoIsAlmostFull(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        SimpleContainer cargo = companion.getInventory();
+        for (int slot = CompanionEntity.HOTBAR_SIZE; slot < cargo.getContainerSize(); slot++) {
+            cargo.setItem(slot, new ItemStack(Items.COBBLESTONE, 64));
+        }
+        cargo.setItem(CompanionEntity.HOTBAR_SIZE, new ItemStack(Items.COBBLESTONE, 60));
+
+        ItemEntity itemEntity = new ItemEntity(helper.getLevel(), 0, 0, 0, new ItemStack(Items.COBBLESTONE, 10));
+        companion.pickUpItem(itemEntity);
+
+        helper.assertFalse(itemEntity.isRemoved(), "an item entity should survive when only part of its stack fits in cargo");
+        helper.assertValueEqual(itemEntity.getItem().getCount(), 6, "the leftover count on the ground should reflect only what did not fit");
+        helper.assertValueEqual(cargo.getItem(CompanionEntity.HOTBAR_SIZE).getCount(), 64, "cargo should have absorbed only as much as it had room for");
+        helper.succeed();
+    }
+
     private static CompanionEntity setUpHomeMiner(GameTestHelper helper) {
         CompanionEntity companion = createCompanion(helper);
         BlockPos home = helper.absolutePos(new BlockPos(0, 2, 0));
@@ -513,6 +554,356 @@ public final class DropzoneGameTests {
         helper.assertTrue(CompanionMiningController.isActive(companion), "re-enabling free-roam mining should let Scout target ore again");
         helper.assertValueEqual(companion.getMiningState().targetPos(), orePos, "ore should be selected once free-roam mining is re-enabled");
         helper.succeed();
+    }
+
+    private static CompanionEntity setUpHomeWoodcutter(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos home = helper.absolutePos(new BlockPos(0, 2, 0));
+        companion.setPos(home.getX() + 0.5, home.getY(), home.getZ() + 0.5);
+        companion.setHomePos(home, helper.getLevel().dimension());
+        companion.setMode(CompanionMode.HOME);
+        companion.setJobEnabled(WorkJob.WOOD_CUTTING, true);
+        companion.setWorkJobSettings(WorkJob.WOOD_CUTTING, new WorkJobSettings(0, new int[] {0}, new boolean[0]));
+        return companion;
+    }
+
+    @GameTest(template = "empty")
+    public static void woodCuttingFindsAndChopsExposedLogIntoCargo(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeWoodcutter(helper);
+        companion.getInventory().setItem(0, new ItemStack(Items.IRON_AXE));
+
+        BlockPos logPos = helper.absolutePos(new BlockPos(1, 2, 0));
+        helper.getLevel().setBlockAndUpdate(logPos, Blocks.OAK_LOG.defaultBlockState());
+
+        helper.assertTrue(CompanionWoodCuttingController.isActive(companion), "expected wood cutting to find the exposed log");
+        helper.assertValueEqual(companion.getWoodCuttingState().targetPos(), logPos, "wrong wood cutting target chosen");
+
+        CompanionWoodCuttingController.tick(companion);
+
+        helper.assertTrue(helper.getLevel().getBlockState(logPos).isAir(), "log block was not chopped");
+        helper.assertTrue(companion.getItemBySlot(EquipmentSlot.MAINHAND).is(Items.IRON_AXE), "axe was not equipped from hotbar");
+        boolean gotLog = false;
+        for (int slot = CompanionEntity.HOTBAR_SIZE; slot < companion.getInventory().getContainerSize(); slot++) {
+            if (companion.getInventory().getItem(slot).is(Items.OAK_LOG)) {
+                gotLog = true;
+            }
+        }
+        helper.assertTrue(gotLog, "chopped log was not deposited into cargo");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void woodCuttingClimbsWholeTrunkOneLogAtATime(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeWoodcutter(helper);
+        companion.getInventory().setItem(0, new ItemStack(Items.IRON_AXE));
+
+        BlockPos base = helper.absolutePos(new BlockPos(1, 2, 0));
+        int trunkHeight = 6;
+        for (int i = 0; i < trunkHeight; i++) {
+            helper.getLevel().setBlockAndUpdate(base.above(i), Blocks.OAK_LOG.defaultBlockState());
+        }
+
+        helper.assertTrue(CompanionWoodCuttingController.isActive(companion), "expected wood cutting to find the trunk");
+        helper.assertValueEqual(companion.getWoodCuttingState().targetPos(), base, "should start at the lowest exposed log");
+
+        CompanionWoodCuttingController.tick(companion);
+        helper.assertTrue(companion.getWoodCuttingState().isContinuingTrunk(), "should continue climbing the trunk after the first chop");
+
+        for (int i = 1; i < trunkHeight; i++) {
+            BlockPos expected = base.above(i);
+            helper.assertValueEqual(companion.getWoodCuttingState().targetPos(), expected, "wrong trunk log targeted at height " + i);
+            CompanionWoodCuttingController.tick(companion);
+        }
+
+        for (int i = 0; i < trunkHeight; i++) {
+            helper.assertTrue(helper.getLevel().getBlockState(base.above(i)).isAir(), "log at height " + i + " was not chopped");
+        }
+        int logCount = 0;
+        for (int slot = CompanionEntity.HOTBAR_SIZE; slot < companion.getInventory().getContainerSize(); slot++) {
+            ItemStack stack = companion.getInventory().getItem(slot);
+            if (stack.is(Items.OAK_LOG)) {
+                logCount += stack.getCount();
+            }
+        }
+        helper.assertValueEqual(logCount, trunkHeight, "expected every trunk log in cargo");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void woodCuttingNeverTouchesLeaves(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeWoodcutter(helper);
+        companion.getInventory().setItem(0, new ItemStack(Items.IRON_AXE));
+
+        BlockPos logPos = helper.absolutePos(new BlockPos(1, 2, 0));
+        helper.getLevel().setBlockAndUpdate(logPos, Blocks.OAK_LOG.defaultBlockState());
+        BlockPos leafBesidePos = logPos.relative(Direction.NORTH);
+        helper.getLevel().setBlockAndUpdate(leafBesidePos, Blocks.OAK_LEAVES.defaultBlockState());
+        BlockPos leafAbovePos = logPos.above().relative(Direction.NORTH);
+        helper.getLevel().setBlockAndUpdate(leafAbovePos, Blocks.OAK_LEAVES.defaultBlockState());
+
+        helper.assertTrue(CompanionWoodCuttingController.isActive(companion), "expected wood cutting to find the log next to leaves");
+        CompanionWoodCuttingController.tick(companion);
+
+        helper.assertTrue(helper.getLevel().getBlockState(logPos).isAir(), "log was not chopped");
+        helper.assertTrue(helper.getLevel().getBlockState(leafBesidePos).is(Blocks.OAK_LEAVES), "leaves beside the log should be left alone");
+        helper.assertTrue(helper.getLevel().getBlockState(leafAbovePos).is(Blocks.OAK_LEAVES), "leaves above the trunk should be left alone");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void woodCuttingBlacklistExcludesConfiguredLog(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeWoodcutter(helper);
+        companion.setWorkJobBlacklist(WorkJob.WOOD_CUTTING, Set.of(BuiltInRegistries.ITEM.getKey(Items.OAK_LOG)));
+
+        BlockPos logPos = helper.absolutePos(new BlockPos(1, 2, 0));
+        helper.getLevel().setBlockAndUpdate(logPos, Blocks.OAK_LOG.defaultBlockState());
+
+        CompanionWoodCuttingController.isActive(companion);
+        helper.assertTrue(!logPos.equals(companion.getWoodCuttingState().targetPos()), "blacklisted log should never be targeted");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void woodCuttingWhitelistRestrictsToConfiguredLogs(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeWoodcutter(helper);
+        companion.setWorkJobWhitelist(WorkJob.WOOD_CUTTING, Set.of(BuiltInRegistries.ITEM.getKey(Items.SPRUCE_LOG)));
+
+        BlockPos oakPos = helper.absolutePos(new BlockPos(1, 2, 0));
+        helper.getLevel().setBlockAndUpdate(oakPos, Blocks.OAK_LOG.defaultBlockState());
+        CompanionWoodCuttingController.isActive(companion);
+        helper.assertTrue(
+                !oakPos.equals(companion.getWoodCuttingState().targetPos()), "non-whitelisted log should be skipped when a whitelist is set"
+        );
+        CompanionWoodCuttingController.debugReset(companion);
+
+        BlockPos sprucePos = helper.absolutePos(new BlockPos(2, 2, 0));
+        helper.getLevel().setBlockAndUpdate(sprucePos, Blocks.SPRUCE_LOG.defaultBlockState());
+        helper.assertTrue(CompanionWoodCuttingController.isActive(companion), "whitelisted log should be targeted");
+        helper.assertValueEqual(companion.getWoodCuttingState().targetPos(), sprucePos, "whitelisted log was not selected as the target");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void woodCuttingIdleWhenMobGriefingDisabled(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeWoodcutter(helper);
+        BlockPos logPos = helper.absolutePos(new BlockPos(1, 2, 0));
+        helper.getLevel().setBlockAndUpdate(logPos, Blocks.OAK_LOG.defaultBlockState());
+
+        GameRules.BooleanValue mobGriefing = helper.getLevel().getGameRules().getRule(GameRules.RULE_MOBGRIEFING);
+        mobGriefing.set(false, helper.getLevel().getServer());
+        try {
+            helper.assertFalse(CompanionWoodCuttingController.isActive(companion), "wood cutting should respect mobGriefing being disabled");
+        } finally {
+            mobGriefing.set(true, helper.getLevel().getServer());
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void groveClaimsFellsWholeTrunkAndReplantsSapling(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeWoodcutter(helper);
+        companion.getInventory().setItem(0, new ItemStack(Items.IRON_AXE));
+        companion.getInventory().setItem(CompanionEntity.HOTBAR_SIZE, new ItemStack(Items.OAK_SAPLING, 1));
+
+        BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
+        helper.getLevel().setBlockAndUpdate(markerPos, placed);
+
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            site.setCategory(WorkJob.WOOD_CUTTING);
+            site.setGroveWidth(3);
+            site.setGroveLength(3);
+
+            BlockPos base = helper.absolutePos(new BlockPos(1, 2, 0));
+            helper.getLevel().setBlockAndUpdate(base.below(), Blocks.DIRT.defaultBlockState());
+            int trunkHeight = 3;
+            for (int i = 0; i < trunkHeight; i++) {
+                helper.getLevel().setBlockAndUpdate(base.above(i), Blocks.OAK_LOG.defaultBlockState());
+            }
+
+            for (int i = 0; i < trunkHeight; i++) {
+                helper.assertTrue(CompanionWoodCuttingController.isActive(companion), "expected the companion to claim and target the grove");
+                helper.assertValueEqual(
+                        companion.getWoodCuttingState().activeSitePos(), markerPos, "companion should be tracking the claimed grove site while felling"
+                );
+                helper.assertTrue(site.isClaimedBy(companion), "site should remain claimed by this companion while it is being worked");
+                CompanionWoodCuttingController.tick(companion);
+            }
+
+            for (int i = 1; i < trunkHeight; i++) {
+                helper.assertTrue(helper.getLevel().getBlockState(base.above(i)).isAir(), "trunk log at height " + i + " was not chopped");
+            }
+            helper.assertTrue(helper.getLevel().getBlockState(base).is(Blocks.OAK_SAPLING), "a sapling should have been replanted at the felled trunk's base");
+
+            boolean gotLog = false;
+            for (int slot = CompanionEntity.HOTBAR_SIZE; slot < companion.getInventory().getContainerSize(); slot++) {
+                if (companion.getInventory().getItem(slot).is(Items.OAK_LOG)) {
+                    gotLog = true;
+                }
+            }
+            helper.assertTrue(gotLog, "felled logs were not deposited into cargo");
+
+            helper.assertTrue(companion.getWoodCuttingState().activeSitePos() == null, "the site should no longer be tracked as active once nothing is left to fell");
+            helper.assertFalse(site.isClaimed(), "a grove with nothing left to fell should release its claim");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void groveDoesNotReplantWithoutAMatchingSaplingInCargo(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeWoodcutter(helper);
+        companion.getInventory().setItem(0, new ItemStack(Items.IRON_AXE));
+
+        BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
+        helper.getLevel().setBlockAndUpdate(markerPos, placed);
+
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            site.setCategory(WorkJob.WOOD_CUTTING);
+            site.setGroveWidth(3);
+            site.setGroveLength(3);
+
+            BlockPos base = helper.absolutePos(new BlockPos(1, 2, 0));
+            helper.getLevel().setBlockAndUpdate(base, Blocks.OAK_LOG.defaultBlockState());
+
+            helper.assertTrue(CompanionWoodCuttingController.isActive(companion), "expected the companion to claim and target the grove");
+            CompanionWoodCuttingController.tick(companion);
+
+            helper.assertTrue(helper.getLevel().getBlockState(base).isAir(), "the trunk should still be felled even without a sapling to replant");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void breakDepositTripKeepsReplantableSaplingsInCargo(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeWoodcutter(helper);
+        BlockPos chestPos = helper.absolutePos(new BlockPos(1, 2, 0));
+        helper.getLevel().setBlockAndUpdate(chestPos, Blocks.CHEST.defaultBlockState());
+        companion.setHomeChestPos(chestPos);
+        companion.setPos(chestPos.getX() + 0.5, chestPos.getY(), chestPos.getZ() + 0.5);
+
+        companion.getInventory().setItem(CompanionEntity.HOTBAR_SIZE, new ItemStack(Items.OAK_SAPLING, 3));
+        companion.getInventory().setItem(CompanionEntity.HOTBAR_SIZE + 1, new ItemStack(Items.OAK_LOG, 10));
+
+        boolean finished = CompanionBreakController.tickDepositTrip(companion, 0);
+
+        helper.assertTrue(finished, "the deposit trip should finish once the companion has arrived and deposited");
+        helper.assertValueEqual(
+                companion.getInventory().getItem(CompanionEntity.HOTBAR_SIZE).getCount(), 3, "the sapling should stay in cargo so it remains available to replant"
+        );
+        helper.assertTrue(companion.getInventory().getItem(CompanionEntity.HOTBAR_SIZE + 1).isEmpty(), "non-reserved cargo should still be deposited normally");
+
+        Container chest = AssignedStorage.resolveChest(companion).orElseThrow();
+        int chestLogs = 0;
+        for (int slot = 0; slot < chest.getContainerSize(); slot++) {
+            ItemStack stack = chest.getItem(slot);
+            helper.assertFalse(stack.is(Items.OAK_SAPLING), "the reserved sapling should never reach the chest");
+            if (stack.is(Items.OAK_LOG)) {
+                chestLogs += stack.getCount();
+            }
+        }
+        helper.assertValueEqual(chestLogs, 10, "logs should still have been deposited into the chest");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void breakDepositTripDepositsSaplingsWhenWoodCuttingIsDisabled(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeWoodcutter(helper);
+        companion.setJobEnabled(WorkJob.WOOD_CUTTING, false);
+        BlockPos chestPos = helper.absolutePos(new BlockPos(1, 2, 0));
+        helper.getLevel().setBlockAndUpdate(chestPos, Blocks.CHEST.defaultBlockState());
+        companion.setHomeChestPos(chestPos);
+        companion.setPos(chestPos.getX() + 0.5, chestPos.getY(), chestPos.getZ() + 0.5);
+
+        companion.getInventory().setItem(CompanionEntity.HOTBAR_SIZE, new ItemStack(Items.OAK_SAPLING, 3));
+
+        CompanionBreakController.tickDepositTrip(companion, 0);
+
+        helper.assertTrue(companion.getInventory().getItem(CompanionEntity.HOTBAR_SIZE).isEmpty(), "saplings should not be hoarded once Wood Cutting is disabled");
+        Container chest = AssignedStorage.resolveChest(companion).orElseThrow();
+        boolean chestHasSapling = false;
+        for (int slot = 0; slot < chest.getContainerSize(); slot++) {
+            if (chest.getItem(slot).is(Items.OAK_SAPLING)) {
+                chestHasSapling = true;
+            }
+        }
+        helper.assertTrue(chestHasSapling, "a sapling should deposit normally once the job that reserves it is disabled");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void groveFellsRegardlessOfWhitelistAndBlacklist(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeWoodcutter(helper);
+        companion.getInventory().setItem(0, new ItemStack(Items.IRON_AXE));
+        companion.setWorkJobBlacklist(WorkJob.WOOD_CUTTING, Set.of(BuiltInRegistries.ITEM.getKey(Items.OAK_LOG)));
+        companion.setWorkJobWhitelist(WorkJob.WOOD_CUTTING, Set.of(BuiltInRegistries.ITEM.getKey(Items.SPRUCE_LOG)));
+
+        BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
+        helper.getLevel().setBlockAndUpdate(markerPos, placed);
+
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            site.setCategory(WorkJob.WOOD_CUTTING);
+            site.setGroveWidth(3);
+            site.setGroveLength(3);
+
+            BlockPos base = helper.absolutePos(new BlockPos(1, 2, 0));
+            helper.getLevel().setBlockAndUpdate(base, Blocks.OAK_LOG.defaultBlockState());
+
+            helper.assertTrue(CompanionWoodCuttingController.isActive(companion), "grove should fell a species that is blacklisted/not-whitelisted for free-roam anyway");
+            helper.assertValueEqual(companion.getWoodCuttingState().targetPos(), base, "expected the oak log to be targeted despite the blacklist/whitelist");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void groveNeverClaimsAFootprintWithNothingToFell(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeWoodcutter(helper);
+
+        BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
+        helper.getLevel().setBlockAndUpdate(markerPos, placed);
+
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            site.setCategory(WorkJob.WOOD_CUTTING);
+            site.setGroveWidth(3);
+            site.setGroveLength(3);
+
+            helper.assertFalse(CompanionWoodCuttingController.isActive(companion), "an empty grove footprint should never be claimed");
+            helper.assertFalse(site.isClaimed(), "a grove with nothing to fell should never show as claimed");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void groveIgnoresTreesRootedOutsideItsFootprint(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeWoodcutter(helper);
+        companion.setWorkJobSettings(WorkJob.WOOD_CUTTING, new WorkJobSettings(0, new int[] {0}, new boolean[] {false}));
+        companion.getInventory().setItem(0, new ItemStack(Items.IRON_AXE));
+
+        BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
+        helper.getLevel().setBlockAndUpdate(markerPos, placed);
+
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            site.setCategory(WorkJob.WOOD_CUTTING);
+            site.setGroveWidth(1);
+            site.setGroveLength(1);
+
+            BlockPos outsidePos = helper.absolutePos(new BlockPos(6, 2, 6));
+            helper.getLevel().setBlockAndUpdate(outsidePos, Blocks.OAK_LOG.defaultBlockState());
+
+            helper.assertFalse(
+                    CompanionWoodCuttingController.isActive(companion), "a tree rooted outside the grove's own footprint should never be claimed or free-roam targeted"
+            );
+            helper.assertFalse(site.isClaimed(), "the grove should not claim itself over a tree it cannot actually target");
+            helper.succeed();
+        });
     }
 
     @GameTest(template = "empty")
@@ -1063,7 +1454,7 @@ public final class DropzoneGameTests {
     }
 
     @GameTest(template = "empty")
-    public static void branchGeometryScanSkipsPermanentlyAndRecentlyFailedPositionsLikeTunnelDoes(GameTestHelper helper) {
+    public static void branchGeometryHandlesRecentlyAndPermanentlyFailedPositionsLikeTunnelDoes(GameTestHelper helper) {
         BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
         var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
         helper.getLevel().setBlockAndUpdate(markerPos, placed);
@@ -1095,8 +1486,8 @@ public final class DropzoneGameTests {
         helper.getLevel().setBlockAndUpdate(next, Blocks.AIR.defaultBlockState());
         TunnelGeometry.ScanResult permanentScan = BranchGeometry.findNextUnclearedPosition(site, helper.getLevel(), markerPos, tracker::isPermanentlyFailed, tracker::isRecentlyFailed);
         helper.assertValueEqual(
-                permanentScan.outcome(), TunnelGeometry.ScanOutcome.COMPLETE,
-                "a permanently-failed shaft position should be skipped exactly like bedrock, letting a Branch site with nothing else left report itself complete"
+                permanentScan.outcome(), TunnelGeometry.ScanOutcome.BLOCKED_BY_RECENT_FAILURE,
+                "a permanently-failed shaft position is a reachability problem, not proof the block is indestructible - the Branch site must keep reporting itself blocked rather than silently completing with real material left unmined"
         );
 
         helper.succeed();
@@ -1425,7 +1816,7 @@ public final class DropzoneGameTests {
 
             helper.assertTrue(site.isComplete(), "a site that finished digging and building should be marked permanently complete");
             helper.assertTrue(
-                    WorkSiteFinder.findClaimableSite(companion, helper.getLevel(), WorkSiteJobType.BRANCH, companion.getWorkRadius()).isEmpty(),
+                    WorkSiteFinder.findClaimableSite(companion, helper.getLevel(), WorkJob.MINING, WorkSiteJobType.BRANCH, companion.getWorkRadius()).isEmpty(),
                     "a complete site must never be claimable again"
             );
             helper.assertValueEqual(
@@ -1804,7 +2195,7 @@ public final class DropzoneGameTests {
     }
 
     @GameTest(template = "empty")
-    public static void tunnelPermanentlySkipsRepeatedlyFailedPositionInsteadOfRetryingForever(GameTestHelper helper) {
+    public static void tunnelReportsBlockedInsteadOfCompleteWhenAPositionIsPermanentlyFailed(GameTestHelper helper) {
         BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
         var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
         helper.getLevel().setBlockAndUpdate(markerPos, placed);
@@ -1825,8 +2216,8 @@ public final class DropzoneGameTests {
 
         TunnelGeometry.ScanResult scan = TunnelGeometry.findNextUnclearedPosition(site, helper.getLevel(), markerPos, tracker::isPermanentlyFailed, tracker::isRecentlyFailed);
         helper.assertValueEqual(
-                scan.outcome(), TunnelGeometry.ScanOutcome.COMPLETE,
-                "a permanently-failed position should be skipped exactly like bedrock, letting a tunnel with nothing else left report itself complete"
+                scan.outcome(), TunnelGeometry.ScanOutcome.BLOCKED_BY_RECENT_FAILURE,
+                "a permanently-failed position is a reachability problem, not proof the block is indestructible - the tunnel must keep reporting itself blocked rather than silently completing with real material left unmined"
         );
         helper.succeed();
     }
@@ -1979,14 +2370,14 @@ public final class DropzoneGameTests {
 
         helper.runAfterDelay(1, () -> {
             Optional<WorkSiteMarkerBlockEntity> wrongType =
-                    WorkSiteFinder.findClaimableSite(companion, helper.getLevel(), WorkSiteJobType.TUNNEL, 6);
+                    WorkSiteFinder.findClaimableSite(companion, helper.getLevel(), WorkJob.MINING, WorkSiteJobType.TUNNEL, 6);
             helper.assertTrue(
                     wrongType.isEmpty() || !wrongType.get().getBlockPos().equals(branchPos),
                     "a Branch site should never satisfy a Tunnel search"
             );
 
             Optional<WorkSiteMarkerBlockEntity> found =
-                    WorkSiteFinder.findClaimableSite(companion, helper.getLevel(), WorkSiteJobType.TUNNEL, 6);
+                    WorkSiteFinder.findClaimableSite(companion, helper.getLevel(), WorkJob.MINING, WorkSiteJobType.TUNNEL, 6);
             helper.assertTrue(
                     found.isPresent() && found.get().getBlockPos().equals(tunnelPos),
                     "expected the matching unclaimed Tunnel site to be found"
@@ -1995,14 +2386,14 @@ public final class DropzoneGameTests {
             WorkSiteMarkerBlockEntity tunnelSite = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(tunnelPos);
             tunnelSite.tryClaim(createCompanion(helper), 0L);
             Optional<WorkSiteMarkerBlockEntity> foundAfterClaim =
-                    WorkSiteFinder.findClaimableSite(companion, helper.getLevel(), WorkSiteJobType.TUNNEL, 6);
+                    WorkSiteFinder.findClaimableSite(companion, helper.getLevel(), WorkJob.MINING, WorkSiteJobType.TUNNEL, 6);
             helper.assertTrue(
                     foundAfterClaim.isEmpty() || !foundAfterClaim.get().getBlockPos().equals(tunnelPos),
                     "a site claimed by another companion should not be found as claimable"
             );
 
             Optional<WorkSiteMarkerBlockEntity> foundOutOfRange =
-                    WorkSiteFinder.findClaimableSite(companion, helper.getLevel(), WorkSiteJobType.TUNNEL, 1);
+                    WorkSiteFinder.findClaimableSite(companion, helper.getLevel(), WorkJob.MINING, WorkSiteJobType.TUNNEL, 1);
             helper.assertTrue(
                     foundOutOfRange.isEmpty() || !foundOutOfRange.get().getBlockPos().equals(tunnelPos),
                     "a site beyond the search radius should not be found"

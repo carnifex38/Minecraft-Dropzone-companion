@@ -47,6 +47,10 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
     public static final int MAX_QUARRY_LENGTH = 16;
     public static final int MIN_QUARRY_DEPTH = 3;
     public static final int MAX_QUARRY_DEPTH = 64;
+    public static final int MIN_GROVE_WIDTH = 3;
+    public static final int MAX_GROVE_WIDTH = 16;
+    public static final int MIN_GROVE_LENGTH = 3;
+    public static final int MAX_GROVE_LENGTH = 16;
 
     private WorkJob category = WorkJob.MINING;
     private WorkSiteJobType miningTask = WorkSiteJobType.TUNNEL;
@@ -62,6 +66,8 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
     private int quarryWidth = MIN_QUARRY_WIDTH;
     private int quarryLength = MIN_QUARRY_LENGTH;
     private int quarryDepth = 8;
+    private int groveWidth = 5;
+    private int groveLength = 5;
 
     @Nullable
     private UUID placedBy;
@@ -243,6 +249,26 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
         this.syncToClients();
     }
 
+    public int groveWidth() {
+        return this.groveWidth;
+    }
+
+    public void setGroveWidth(int groveWidth) {
+        this.groveWidth = Mth.clamp(groveWidth, MIN_GROVE_WIDTH, MAX_GROVE_WIDTH);
+        this.clearCompletion();
+        this.syncToClients();
+    }
+
+    public int groveLength() {
+        return this.groveLength;
+    }
+
+    public void setGroveLength(int groveLength) {
+        this.groveLength = Mth.clamp(groveLength, MIN_GROVE_LENGTH, MAX_GROVE_LENGTH);
+        this.clearCompletion();
+        this.syncToClients();
+    }
+
     public int getIntField(WorkSiteIntField field) {
         return switch (field) {
             case WIDTH -> this.width;
@@ -256,6 +282,8 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
             case QUARRY_WIDTH -> this.quarryWidth;
             case QUARRY_LENGTH -> this.quarryLength;
             case QUARRY_DEPTH -> this.quarryDepth;
+            case GROVE_WIDTH -> this.groveWidth;
+            case GROVE_LENGTH -> this.groveLength;
         };
     }
 
@@ -272,6 +300,8 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
             case QUARRY_WIDTH -> this.setQuarryWidth(value);
             case QUARRY_LENGTH -> this.setQuarryLength(value);
             case QUARRY_DEPTH -> this.setQuarryDepth(value);
+            case GROVE_WIDTH -> this.setGroveWidth(value);
+            case GROVE_LENGTH -> this.setGroveLength(value);
         }
     }
 
@@ -440,6 +470,8 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
         tag.putInt("QuarryWidth", this.quarryWidth);
         tag.putInt("QuarryLength", this.quarryLength);
         tag.putInt("QuarryDepth", this.quarryDepth);
+        tag.putInt("GroveWidth", this.groveWidth);
+        tag.putInt("GroveLength", this.groveLength);
         tag.putBoolean("Complete", this.complete);
         if (this.placedBy != null) {
             tag.putUUID("PlacedBy", this.placedBy);
@@ -478,6 +510,8 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
         this.quarryWidth = Mth.clamp(tag.contains("QuarryWidth") ? tag.getInt("QuarryWidth") : MIN_QUARRY_WIDTH, MIN_QUARRY_WIDTH, MAX_QUARRY_WIDTH);
         this.quarryLength = Mth.clamp(tag.contains("QuarryLength") ? tag.getInt("QuarryLength") : MIN_QUARRY_LENGTH, MIN_QUARRY_LENGTH, MAX_QUARRY_LENGTH);
         this.quarryDepth = Mth.clamp(tag.contains("QuarryDepth") ? tag.getInt("QuarryDepth") : 8, MIN_QUARRY_DEPTH, MAX_QUARRY_DEPTH);
+        this.groveWidth = Mth.clamp(tag.contains("GroveWidth") ? tag.getInt("GroveWidth") : 5, MIN_GROVE_WIDTH, MAX_GROVE_WIDTH);
+        this.groveLength = Mth.clamp(tag.contains("GroveLength") ? tag.getInt("GroveLength") : 5, MIN_GROVE_LENGTH, MAX_GROVE_LENGTH);
         this.complete = tag.getBoolean("Complete");
         this.placedBy = tag.hasUUID("PlacedBy") ? tag.getUUID("PlacedBy") : null;
         this.claimedBy = tag.hasUUID("ClaimedBy") ? tag.getUUID("ClaimedBy") : null;

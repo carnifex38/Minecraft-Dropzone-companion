@@ -3,6 +3,7 @@ package com.dorosz.dropzone.client.debug;
 import com.dorosz.dropzone.entity.WorkJob;
 import com.dorosz.dropzone.entity.WorkSiteJobType;
 import com.dorosz.dropzone.worksite.BranchGeometry;
+import com.dorosz.dropzone.worksite.GroveGeometry;
 import com.dorosz.dropzone.worksite.QuarryGeometry;
 import com.dorosz.dropzone.worksite.TunnelGeometry;
 import com.dorosz.dropzone.worksite.WorkSiteMarkerBlockEntity;
@@ -66,7 +67,14 @@ public final class WorkSitePreviewRenderer {
         MultiBufferSource.BufferSource bufferSource = Minecraft.getInstance().renderBuffers().bufferSource();
 
         for (BlockPos pos : WorkSitePreviewState.visiblePositions()) {
-            if (!(level.getBlockEntity(pos) instanceof WorkSiteMarkerBlockEntity site) || site.category() != WorkJob.MINING) {
+            if (!(level.getBlockEntity(pos) instanceof WorkSiteMarkerBlockEntity site)) {
+                continue;
+            }
+            if (site.category() == WorkJob.WOOD_CUTTING) {
+                renderPiece(poseStack, bufferSource, camera, GroveGeometry.previewBounds(site), CORE_COLORS);
+                continue;
+            }
+            if (site.category() != WorkJob.MINING) {
                 continue;
             }
             switch (site.miningTask()) {
