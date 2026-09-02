@@ -5,39 +5,42 @@ import javax.annotation.Nullable;
 import net.minecraft.world.level.block.Block;
 
 public final class BranchBuildState {
-    public enum Phase {
-        DIGGING,
-        BUILDING
-    }
-
-    private Phase phase = Phase.DIGGING;
+    private DigBuildPhase phase;
     private int floorIndex;
     @Nullable
     private Block material;
     private boolean withdrawing;
     private int withdrawTicksElapsed;
-    private long lastWithdrawAttemptTick = Long.MIN_VALUE;
+    private long lastWithdrawAttemptTick;
     private int settingsVersion = -1;
+
+    public BranchBuildState() {
+        this.resetFields();
+    }
 
     public int settingsVersion() {
         return this.settingsVersion;
     }
 
     public void resetForSettingsChange(int newVersion) {
-        this.phase = Phase.DIGGING;
+        this.resetFields();
+        this.settingsVersion = newVersion;
+    }
+
+    private void resetFields() {
+        this.phase = DigBuildPhase.DIGGING;
         this.floorIndex = 0;
         this.material = null;
         this.withdrawing = false;
         this.withdrawTicksElapsed = 0;
         this.lastWithdrawAttemptTick = Long.MIN_VALUE;
-        this.settingsVersion = newVersion;
     }
 
-    public Phase phase() {
+    public DigBuildPhase phase() {
         return this.phase;
     }
 
-    public void setPhase(Phase phase) {
+    public void setPhase(DigBuildPhase phase) {
         this.phase = phase;
     }
 

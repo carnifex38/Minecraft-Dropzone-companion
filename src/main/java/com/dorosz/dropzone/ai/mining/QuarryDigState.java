@@ -5,47 +5,50 @@ import javax.annotation.Nullable;
 import net.minecraft.world.level.block.Block;
 
 public final class QuarryDigState {
-    public enum Phase {
-        DIGGING,
-        BUILDING
-    }
-
     public enum Trip {
         NONE,
         WITHDRAWING,
         DEPOSITING
     }
 
-    private Phase phase = Phase.DIGGING;
+    private DigBuildPhase phase;
     private int layerIndex;
     @Nullable
     private Block material;
-    private Trip trip = Trip.NONE;
+    private Trip trip;
     private int tripTicksElapsed;
-    private long lastWithdrawAttemptTick = Long.MIN_VALUE;
-    private long lastDepositAttemptTick = Long.MIN_VALUE;
+    private long lastWithdrawAttemptTick;
+    private long lastDepositAttemptTick;
     private int settingsVersion = -1;
+
+    public QuarryDigState() {
+        this.resetFields();
+    }
 
     public int settingsVersion() {
         return this.settingsVersion;
     }
 
     public void resetForSettingsChange(int newVersion) {
-        this.phase = Phase.DIGGING;
+        this.resetFields();
+        this.settingsVersion = newVersion;
+    }
+
+    private void resetFields() {
+        this.phase = DigBuildPhase.DIGGING;
         this.layerIndex = 0;
         this.material = null;
         this.trip = Trip.NONE;
         this.tripTicksElapsed = 0;
         this.lastWithdrawAttemptTick = Long.MIN_VALUE;
         this.lastDepositAttemptTick = Long.MIN_VALUE;
-        this.settingsVersion = newVersion;
     }
 
-    public Phase phase() {
+    public DigBuildPhase phase() {
         return this.phase;
     }
 
-    public void setPhase(Phase phase) {
+    public void setPhase(DigBuildPhase phase) {
         this.phase = phase;
     }
 

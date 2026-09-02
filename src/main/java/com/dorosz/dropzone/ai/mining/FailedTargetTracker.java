@@ -1,29 +1,40 @@
 package com.dorosz.dropzone.ai.mining;
 
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.Map;
-import java.util.Set;
+import java.util.function.LongSupplier;
 
 import net.minecraft.Util;
 import net.minecraft.core.BlockPos;
 
 public final class FailedTargetTracker {
     private static final long EXPIRY_MS = 15_000L;
-
+    private static final long FAILURE_MEMORY_MS = 5 * 60_000L;
     private static final int PERMANENT_FAILURE_THRESHOLD = 3;
 
+    private record FailureRecord(int count, long expiresAt) {}
+
+    private final LongSupplier clock;
     private final Map<Long, Long> expirations = new HashMap<>();
-    private final Map<Long, Integer> failureCounts = new HashMap<>();
-    private final Set<Long> permanentlyFailed = new HashSet<>();
+    private final Map<Long, FailureRecord> failureRecords = new HashMap<>();
+
+    public FailedTargetTracker() {
+        this(Util::getMillis);
+    }
+
+    FailedTargetTracker(LongSupplier clock) {
+        this.clock = clock;
+    }
 
     public void recordFailure(BlockPos pos) {
-        long now = Util.getMillis();
+        long now = this.clock.getAsLong();
         this.expirations.entrySet().removeIf(entry -> entry.getValue() <= now);
         this.expirations.put(pos.asLong(), now + EXPIRY_MS);
-        if (this.failureCounts.merge(pos.asLong(), 1, Integer::sum) >= PERMANENT_FAILURE_THRESHOLD) {
-            this.permanentlyFailed.add(pos.asLong());
-        }
+
+        this.failureRecords.entrySet().removeIf(entry -> entry.getValue().expiresAt() <= now);
+        FailureRecord existing = this.failureRecords.get(pos.asLong());
+        int count = (existing == null ? 0 : existing.count()) + 1;
+        this.failureRecords.put(pos.asLong(), new FailureRecord(count, now + FAILURE_MEMORY_MS));
     }
 
     public boolean isRecentlyFailed(BlockPos pos) {
@@ -31,7 +42,7 @@ public final class FailedTargetTracker {
         if (expiration == null) {
             return false;
         }
-        if (expiration <= Util.getMillis()) {
+        if (expiration <= this.clock.getAsLong()) {
             this.expirations.remove(pos.asLong());
             return false;
         }
@@ -39,12 +50,19 @@ public final class FailedTargetTracker {
     }
 
     public boolean isPermanentlyFailed(BlockPos pos) {
-        return this.permanentlyFailed.contains(pos.asLong());
+        FailureRecord record = this.failureRecords.get(pos.asLong());
+        if (record == null) {
+            return false;
+        }
+        if (record.expiresAt() <= this.clock.getAsLong()) {
+            this.failureRecords.remove(pos.asLong());
+            return false;
+        }
+        return record.count() >= PERMANENT_FAILURE_THRESHOLD;
     }
 
     public void clear() {
         this.expirations.clear();
-        this.failureCounts.clear();
-        this.permanentlyFailed.clear();
+        this.failureRecords.clear();
     }
 }

@@ -6,6 +6,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BiPredicate;
 
 import javax.annotation.Nullable;
 
@@ -66,6 +67,7 @@ public final class CompanionMiningController {
     private static final double MINE_RANGE = 5.0D;
     private static final double MINE_RANGE_SQR = MINE_RANGE * MINE_RANGE;
     private static final int APPROACH_TIMEOUT_TICKS = 100;
+    private static final int TICKS_PER_APPROACH_BLOCK = 5;
     private static final int STUCK_WARNING_TICKS = 40;
     private static final int MAX_REACHABILITY_CHECKS = 5;
     private static final int DEBUG_PACKET_INTERVAL_TICKS = 5;
@@ -150,6 +152,9 @@ public final class CompanionMiningController {
         double distanceSqr = companion.getEyePosition().distanceToSqr(Vec3.atCenterOf(target));
         if (distanceSqr > MINE_RANGE_SQR) {
             int ticks = state.incrementApproachTicks();
+            if (ticks == 1) {
+                state.setApproachTimeoutTicks(approachTimeoutTicksFor(Math.sqrt(distanceSqr)));
+            }
             if (companion.getNavigation().isDone()) {
                 BlockPos navTarget = approachDestination(companion, serverLevel, target);
                 boolean alreadyThere = navTarget.equals(companion.blockPosition());
@@ -174,7 +179,7 @@ public final class CompanionMiningController {
             }
             companion.getLookControl().setLookAt(Vec3.atCenterOf(target));
             publishMiningDebug(companion, serverLevel, target, ticks >= STUCK_WARNING_TICKS);
-            if (ticks >= APPROACH_TIMEOUT_TICKS) {
+            if (ticks >= state.approachTimeoutTicks()) {
                 if (state.activeSitePos() != null) {
                     Dropzone.LOGGER.info("{} {} approach to {} timed out after {} ticks, marking failed", logPrefix(state), companion.getUUID(), target, ticks);
                 }
@@ -207,6 +212,10 @@ public final class CompanionMiningController {
         return task == null ? "[dropzone-worksite]" : "[dropzone-" + task.name().toLowerCase() + "]";
     }
 
+    private static int approachTimeoutTicksFor(double distance) {
+        return Math.max(APPROACH_TIMEOUT_TICKS, (int) Math.ceil(distance * TICKS_PER_APPROACH_BLOCK));
+    }
+
     private static void tryRecoverFromBeingLost(CompanionEntity companion, CompanionMiningState state, boolean genuinelyStuck) {
         if (!genuinelyStuck) {
             return;
@@ -227,7 +236,7 @@ public final class CompanionMiningController {
         CompanionMiningState state = companion.getMiningState();
         WorkSiteJobType task = state.activeSiteTask();
         BranchBuildState build = state.branchBuildState();
-        if (task == WorkSiteJobType.BRANCH && build != null && build.phase() == BranchBuildState.Phase.BUILDING) {
+        if (task == WorkSiteJobType.BRANCH && build != null && build.phase() == DigBuildPhase.BUILDING) {
             WorkSiteMarkerBlockEntity site = resolveActiveSite(companion, level, WorkSiteJobType.BRANCH);
             return site == null ? target : BranchGeometry.staircaseApproachWaypoint(site, level, target);
         }
@@ -240,7 +249,7 @@ public final class CompanionMiningController {
             return site == null ? target : BranchGeometry.approachWaypoint(site, level, companion.blockPosition(), target);
         }
         QuarryDigState quarry = state.quarryDigState();
-        if (task == WorkSiteJobType.QUARRY && quarry != null && quarry.phase() == QuarryDigState.Phase.BUILDING) {
+        if (task == WorkSiteJobType.QUARRY && quarry != null && quarry.phase() == DigBuildPhase.BUILDING) {
             WorkSiteMarkerBlockEntity site = resolveActiveSite(companion, level, WorkSiteJobType.QUARRY);
             return site == null ? target : QuarryGeometry.staircaseApproachWaypoint(site, target);
         }
@@ -320,47 +329,61 @@ public final class CompanionMiningController {
         return FREE_ROAM_TOGGLE_INDEX >= toggles.length || toggles[FREE_ROAM_TOGGLE_INDEX];
     }
 
-    private static Optional<BlockPos> findTunnelTarget(CompanionEntity companion, ServerLevel level) {
+    private record SiteClaim(WorkSiteMarkerBlockEntity site, boolean freshlyClaimed) {}
+
+    private static Optional<SiteClaim> resolveOrClaimSite(CompanionEntity companion, ServerLevel level, WorkSiteJobType task, String logPrefix) {
         CompanionMiningState state = companion.getMiningState();
-        if (state.activeSiteTask() != null && state.activeSiteTask() != WorkSiteJobType.TUNNEL) {
+        if (state.activeSiteTask() != null && state.activeSiteTask() != task) {
             return Optional.empty();
         }
-        WorkSiteMarkerBlockEntity site = resolveActiveSite(companion, level, WorkSiteJobType.TUNNEL);
+        WorkSiteMarkerBlockEntity site = resolveActiveSite(companion, level, task);
+        if (site != null) {
+            site.renewClaim(companion);
+            return Optional.of(new SiteClaim(site, false));
+        }
 
-        if (site == null) {
-            Optional<WorkSiteMarkerBlockEntity> found = WorkSiteFinder.findClaimableSite(
-                    companion, level, WorkJob.MINING, WorkSiteJobType.TUNNEL, companion.getWorkRadius()
+        Optional<WorkSiteMarkerBlockEntity> found = WorkSiteFinder.findClaimableSite(
+                companion, level, WorkJob.MINING, task, companion.getWorkRadius()
+        );
+        if (found.isEmpty()) {
+            return Optional.empty();
+        }
+        WorkSiteMarkerBlockEntity candidate = found.get();
+        if (!candidate.tryClaim(companion)) {
+            if (level.getGameTime() % RECURRING_LOG_SAMPLE_TICKS == 0) {
+                Dropzone.LOGGER.info(
+                        "{} {} found site at {} but failed to claim it (already claimed by someone else)",
+                        logPrefix, companion.getUUID(), candidate.getBlockPos()
+                );
+            }
+            return Optional.empty();
+        }
+        state.setActiveSite(candidate.getBlockPos(), task);
+        BlockPos firstMiningPosition = TunnelGeometry.origin(candidate);
+        if (!isReachableByPath(companion, firstMiningPosition)) {
+            Dropzone.LOGGER.warn(
+                    "{} {} claimed site at {} but its first mining position {} looks unreachable "
+                            + "from here - the approach may need an easier path or the site may need relocating",
+                    logPrefix, companion.getUUID(), candidate.getBlockPos(), firstMiningPosition
             );
-            if (found.isEmpty()) {
-                return Optional.empty();
-            }
-            if (!found.get().tryClaim(companion)) {
-                if (level.getGameTime() % RECURRING_LOG_SAMPLE_TICKS == 0) {
-                    Dropzone.LOGGER.info(
-                            "[dropzone-tunnel] {} found site at {} but failed to claim it (already claimed by someone else)",
-                            companion.getUUID(), found.get().getBlockPos()
-                    );
-                }
-                return Optional.empty();
-            }
-            site = found.get();
-            state.setActiveSite(site.getBlockPos(), WorkSiteJobType.TUNNEL);
+        }
+        return Optional.of(new SiteClaim(candidate, true));
+    }
+
+    private static Optional<BlockPos> findTunnelTarget(CompanionEntity companion, ServerLevel level) {
+        Optional<SiteClaim> claim = resolveOrClaimSite(companion, level, WorkSiteJobType.TUNNEL, "[dropzone-tunnel]");
+        if (claim.isEmpty()) {
+            return Optional.empty();
+        }
+        WorkSiteMarkerBlockEntity site = claim.get().site();
+        if (claim.get().freshlyClaimed()) {
             Dropzone.LOGGER.info(
                     "[dropzone-tunnel] {} claimed site at {} (width={}, height={}, length={}, offsetForward={}, offsetSide={}, offsetVertical={})",
                     companion.getUUID(), site.getBlockPos(), site.width(), site.height(), site.length(),
                     site.offsetForward(), site.offsetSide(), site.offsetVertical()
             );
-            BlockPos firstMiningPosition = TunnelGeometry.origin(site);
-            if (!isReachableByPath(companion, firstMiningPosition)) {
-                Dropzone.LOGGER.warn(
-                        "[dropzone-tunnel] {} claimed site at {} but its first mining position {} looks unreachable "
-                                + "from here - the approach may need an easier path or the site may need relocating",
-                        companion.getUUID(), site.getBlockPos(), firstMiningPosition
-                );
-            }
-        } else {
-            site.renewClaim(companion);
         }
+        CompanionMiningState state = companion.getMiningState();
 
         TunnelGeometry.ScanResult scan = TunnelGeometry.findNextUnclearedPosition(
                 site, level, companion.blockPosition(), state.failedTargets()::isPermanentlyFailed, state.failedTargets()::isRecentlyFailed
@@ -379,46 +402,19 @@ public final class CompanionMiningController {
     }
 
     private static Optional<BlockPos> findBranchTarget(CompanionEntity companion, ServerLevel level) {
-        CompanionMiningState state = companion.getMiningState();
-        if (state.activeSiteTask() != null && state.activeSiteTask() != WorkSiteJobType.BRANCH) {
+        Optional<SiteClaim> claim = resolveOrClaimSite(companion, level, WorkSiteJobType.BRANCH, "[dropzone-branch]");
+        if (claim.isEmpty()) {
             return Optional.empty();
         }
-        WorkSiteMarkerBlockEntity site = resolveActiveSite(companion, level, WorkSiteJobType.BRANCH);
-
-        if (site == null) {
-            Optional<WorkSiteMarkerBlockEntity> found = WorkSiteFinder.findClaimableSite(
-                    companion, level, WorkJob.MINING, WorkSiteJobType.BRANCH, companion.getWorkRadius()
-            );
-            if (found.isEmpty()) {
-                return Optional.empty();
-            }
-            if (!found.get().tryClaim(companion)) {
-                if (level.getGameTime() % RECURRING_LOG_SAMPLE_TICKS == 0) {
-                    Dropzone.LOGGER.info(
-                            "[dropzone-branch] {} found site at {} but failed to claim it (already claimed by someone else)",
-                            companion.getUUID(), found.get().getBlockPos()
-                    );
-                }
-                return Optional.empty();
-            }
-            site = found.get();
-            state.setActiveSite(site.getBlockPos(), WorkSiteJobType.BRANCH);
+        WorkSiteMarkerBlockEntity site = claim.get().site();
+        if (claim.get().freshlyClaimed()) {
             Dropzone.LOGGER.info(
                     "[dropzone-branch] {} claimed site at {} (width={}, height={}, length={}, offsetForward={}, offsetSide={}, offsetVertical={}, floorCount={}, branchesPerFloor={})",
                     companion.getUUID(), site.getBlockPos(), site.width(), site.height(), site.length(),
                     site.offsetForward(), site.offsetSide(), site.offsetVertical(), site.floorCount(), site.branchesPerFloor()
             );
-            BlockPos firstMiningPosition = TunnelGeometry.origin(site);
-            if (!isReachableByPath(companion, firstMiningPosition)) {
-                Dropzone.LOGGER.warn(
-                        "[dropzone-branch] {} claimed site at {} but its first mining position {} looks unreachable "
-                                + "from here - the approach may need an easier path or the site may need relocating",
-                        companion.getUUID(), site.getBlockPos(), firstMiningPosition
-                );
-            }
-        } else {
-            site.renewClaim(companion);
         }
+        CompanionMiningState state = companion.getMiningState();
 
         if (site.floorCount() <= 1) {
             TunnelGeometry.ScanResult scan = BranchGeometry.findNextUnclearedPosition(
@@ -446,7 +442,7 @@ public final class CompanionMiningController {
         if (build.settingsVersion() != site.settingsVersion()) {
             build.resetForSettingsChange(site.settingsVersion());
         }
-        if (build.phase() == BranchBuildState.Phase.BUILDING) {
+        if (build.phase() == DigBuildPhase.BUILDING) {
             return findStaircaseBuildTarget(companion, level, site, state, build);
         }
         return findFloorDigTarget(companion, level, site, state, build);
@@ -467,7 +463,7 @@ public final class CompanionMiningController {
             );
         }
         if (scan.outcome() == TunnelGeometry.ScanOutcome.COMPLETE) {
-            build.setPhase(BranchBuildState.Phase.BUILDING);
+            build.setPhase(DigBuildPhase.BUILDING);
             return findStaircaseBuildTarget(companion, level, site, state, build);
         }
         return scan.position();
@@ -515,7 +511,7 @@ public final class CompanionMiningController {
                 return Optional.empty();
             }
             build.setFloorIndex(build.floorIndex() + 1);
-            build.setPhase(BranchBuildState.Phase.DIGGING);
+            build.setPhase(DigBuildPhase.DIGGING);
             return findFloorDigTarget(companion, level, site, state, build);
         }
         if (scan.outcome() != TunnelGeometry.ScanOutcome.FOUND) {
@@ -533,46 +529,19 @@ public final class CompanionMiningController {
     }
 
     private static Optional<BlockPos> findQuarryTarget(CompanionEntity companion, ServerLevel level) {
-        CompanionMiningState state = companion.getMiningState();
-        if (state.activeSiteTask() != null && state.activeSiteTask() != WorkSiteJobType.QUARRY) {
+        Optional<SiteClaim> claim = resolveOrClaimSite(companion, level, WorkSiteJobType.QUARRY, "[dropzone-quarry]");
+        if (claim.isEmpty()) {
             return Optional.empty();
         }
-        WorkSiteMarkerBlockEntity site = resolveActiveSite(companion, level, WorkSiteJobType.QUARRY);
-
-        if (site == null) {
-            Optional<WorkSiteMarkerBlockEntity> found = WorkSiteFinder.findClaimableSite(
-                    companion, level, WorkJob.MINING, WorkSiteJobType.QUARRY, companion.getWorkRadius()
-            );
-            if (found.isEmpty()) {
-                return Optional.empty();
-            }
-            if (!found.get().tryClaim(companion)) {
-                if (level.getGameTime() % RECURRING_LOG_SAMPLE_TICKS == 0) {
-                    Dropzone.LOGGER.info(
-                            "[dropzone-quarry] {} found site at {} but failed to claim it (already claimed by someone else)",
-                            companion.getUUID(), found.get().getBlockPos()
-                    );
-                }
-                return Optional.empty();
-            }
-            site = found.get();
-            state.setActiveSite(site.getBlockPos(), WorkSiteJobType.QUARRY);
+        WorkSiteMarkerBlockEntity site = claim.get().site();
+        if (claim.get().freshlyClaimed()) {
             Dropzone.LOGGER.info(
                     "[dropzone-quarry] {} claimed site at {} (width={}, length={}, depth={}, offsetForward={}, offsetSide={}, offsetVertical={})",
                     companion.getUUID(), site.getBlockPos(), site.quarryWidth(), site.quarryLength(), site.quarryDepth(),
                     site.offsetForward(), site.offsetSide(), site.offsetVertical()
             );
-            BlockPos firstMiningPosition = TunnelGeometry.origin(site);
-            if (!isReachableByPath(companion, firstMiningPosition)) {
-                Dropzone.LOGGER.warn(
-                        "[dropzone-quarry] {} claimed site at {} but its first mining position {} looks unreachable "
-                                + "from here - the approach may need an easier path or the site may need relocating",
-                        companion.getUUID(), site.getBlockPos(), firstMiningPosition
-                );
-            }
-        } else {
-            site.renewClaim(companion);
         }
+        CompanionMiningState state = companion.getMiningState();
 
         QuarryDigState quarry = state.quarryDigState();
         if (quarry == null) {
@@ -582,7 +551,7 @@ public final class CompanionMiningController {
         if (quarry.settingsVersion() != site.settingsVersion()) {
             quarry.resetForSettingsChange(site.settingsVersion());
         }
-        if (quarry.phase() == QuarryDigState.Phase.BUILDING) {
+        if (quarry.phase() == DigBuildPhase.BUILDING) {
             return findQuarryStaircaseTarget(companion, level, site, state, quarry);
         }
         return findQuarryLayerDigTarget(companion, level, site, state, quarry);
@@ -616,7 +585,7 @@ public final class CompanionMiningController {
             );
         }
         if (scan.outcome() == TunnelGeometry.ScanOutcome.COMPLETE) {
-            quarry.setPhase(QuarryDigState.Phase.BUILDING);
+            quarry.setPhase(DigBuildPhase.BUILDING);
             return findQuarryStaircaseTarget(companion, level, site, state, quarry);
         }
         return scan.position();
@@ -664,7 +633,7 @@ public final class CompanionMiningController {
                 return Optional.empty();
             }
             quarry.setLayerIndex(quarry.layerIndex() + 1);
-            quarry.setPhase(QuarryDigState.Phase.DIGGING);
+            quarry.setPhase(DigBuildPhase.DIGGING);
             return findQuarryLayerDigTarget(companion, level, site, state, quarry);
         }
         if (scan.outcome() != TunnelGeometry.ScanOutcome.FOUND) {
@@ -805,42 +774,52 @@ public final class CompanionMiningController {
         CompanionMiningState state = companion.getMiningState();
         WorkSiteJobType task = state.activeSiteTask();
         BranchBuildState build = state.branchBuildState();
-        if (task == WorkSiteJobType.BRANCH && build != null && build.phase() == BranchBuildState.Phase.BUILDING) {
-            return isStillValidBranchBuildTarget(companion, pos);
+        if (task == WorkSiteJobType.BRANCH && build != null && build.phase() == DigBuildPhase.BUILDING) {
+            return isStillValidBuildTarget(companion, pos, WorkSiteJobType.BRANCH, build.settingsVersion());
         }
         if (task == WorkSiteJobType.TUNNEL) {
-            return isStillValidTunnelTarget(companion, pos);
+            return isStillValidDigTarget(companion, pos, WorkSiteJobType.TUNNEL, TunnelGeometry::contains);
         }
         if (task == WorkSiteJobType.BRANCH) {
-            return isStillValidBranchTarget(companion, pos);
+            return isStillValidDigTarget(companion, pos, WorkSiteJobType.BRANCH, BranchGeometry::contains);
         }
         QuarryDigState quarry = state.quarryDigState();
-        if (task == WorkSiteJobType.QUARRY && quarry != null && quarry.phase() == QuarryDigState.Phase.BUILDING) {
-            return isStillValidQuarryBuildTarget(companion, pos);
+        if (task == WorkSiteJobType.QUARRY && quarry != null && quarry.phase() == DigBuildPhase.BUILDING) {
+            return isStillValidBuildTarget(companion, pos, WorkSiteJobType.QUARRY, quarry.settingsVersion());
         }
         if (task == WorkSiteJobType.QUARRY) {
-            return isStillValidQuarryTarget(companion, pos);
+            return isStillValidDigTarget(companion, pos, WorkSiteJobType.QUARRY, QuarryGeometry::contains);
         }
         return isStillValidScoutTarget(companion, pos);
     }
 
-    private static boolean isStillValidBranchBuildTarget(CompanionEntity companion, BlockPos pos) {
+    private static boolean isStillValidBuildTarget(CompanionEntity companion, BlockPos pos, WorkSiteJobType task, int stateSettingsVersion) {
         if (!(companion.level() instanceof ServerLevel serverLevel)) {
             return false;
         }
         CompanionMiningState state = companion.getMiningState();
         BlockState expected = state.buildExpectedState();
-        if (expected == null || resolveActiveSite(companion, serverLevel, WorkSiteJobType.BRANCH) == null || !serverLevel.isAreaLoaded(pos, 0)) {
+        WorkSiteMarkerBlockEntity site = resolveActiveSite(companion, serverLevel, task);
+        if (expected == null || site == null || !serverLevel.isAreaLoaded(pos, 0)) {
             return false;
         }
-        return !serverLevel.getBlockState(pos).equals(expected);
+        if (stateSettingsVersion != site.settingsVersion()) {
+            return false;
+        }
+        BlockState current = serverLevel.getBlockState(pos);
+        if (!current.isAir() && current.getDestroySpeed(serverLevel, pos) < 0) {
+            return false;
+        }
+        return !current.equals(expected);
     }
 
-    private static boolean isStillValidTunnelTarget(CompanionEntity companion, BlockPos pos) {
+    private static boolean isStillValidDigTarget(
+            CompanionEntity companion, BlockPos pos, WorkSiteJobType task, BiPredicate<WorkSiteMarkerBlockEntity, BlockPos> contains
+    ) {
         if (!(companion.level() instanceof ServerLevel serverLevel)) {
             return false;
         }
-        WorkSiteMarkerBlockEntity site = resolveActiveSite(companion, serverLevel, WorkSiteJobType.TUNNEL);
+        WorkSiteMarkerBlockEntity site = resolveActiveSite(companion, serverLevel, task);
         if (site == null || !serverLevel.isAreaLoaded(pos, 0)) {
             return false;
         }
@@ -851,55 +830,7 @@ public final class CompanionMiningController {
         if (state.getDestroySpeed(serverLevel, pos) < 0) {
             return false;
         }
-        return TunnelGeometry.contains(site, pos);
-    }
-
-    private static boolean isStillValidBranchTarget(CompanionEntity companion, BlockPos pos) {
-        if (!(companion.level() instanceof ServerLevel serverLevel)) {
-            return false;
-        }
-        WorkSiteMarkerBlockEntity site = resolveActiveSite(companion, serverLevel, WorkSiteJobType.BRANCH);
-        if (site == null || !serverLevel.isAreaLoaded(pos, 0)) {
-            return false;
-        }
-        BlockState state = serverLevel.getBlockState(pos);
-        if (state.isAir() || !state.getFluidState().isEmpty()) {
-            return false;
-        }
-        if (state.getDestroySpeed(serverLevel, pos) < 0) {
-            return false;
-        }
-        return BranchGeometry.contains(site, pos);
-    }
-
-    private static boolean isStillValidQuarryTarget(CompanionEntity companion, BlockPos pos) {
-        if (!(companion.level() instanceof ServerLevel serverLevel)) {
-            return false;
-        }
-        WorkSiteMarkerBlockEntity site = resolveActiveSite(companion, serverLevel, WorkSiteJobType.QUARRY);
-        if (site == null || !serverLevel.isAreaLoaded(pos, 0)) {
-            return false;
-        }
-        BlockState state = serverLevel.getBlockState(pos);
-        if (state.isAir() || !state.getFluidState().isEmpty()) {
-            return false;
-        }
-        if (state.getDestroySpeed(serverLevel, pos) < 0) {
-            return false;
-        }
-        return QuarryGeometry.contains(site, pos);
-    }
-
-    private static boolean isStillValidQuarryBuildTarget(CompanionEntity companion, BlockPos pos) {
-        if (!(companion.level() instanceof ServerLevel serverLevel)) {
-            return false;
-        }
-        CompanionMiningState state = companion.getMiningState();
-        BlockState expected = state.buildExpectedState();
-        if (expected == null || resolveActiveSite(companion, serverLevel, WorkSiteJobType.QUARRY) == null || !serverLevel.isAreaLoaded(pos, 0)) {
-            return false;
-        }
-        return !serverLevel.getBlockState(pos).equals(expected);
+        return contains.test(site, pos);
     }
 
     private static boolean isStillValidScoutTarget(CompanionEntity companion, BlockPos pos) {
@@ -908,10 +839,7 @@ public final class CompanionMiningController {
             return false;
         }
         BlockState state = level.getBlockState(pos);
-        boolean minable = isMinable(companion, state);
-        boolean exposed = isExposed(level, pos);
-        boolean safe = isSafeToMine(level, pos);
-        return minable && exposed && safe;
+        return isMinable(companion, state) && isSafeToMine(level, pos);
     }
 
     static boolean isMinable(CompanionEntity companion, BlockState state) {
@@ -934,15 +862,6 @@ public final class CompanionMiningController {
         return whitelist.isEmpty() || whitelist.contains(id);
     }
 
-    static boolean isExposed(Level level, BlockPos pos) {
-        for (Direction face : FACES) {
-            if (isOpenFace(level.getBlockState(pos.relative(face)))) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     static boolean isSafeToMine(Level level, BlockPos pos) {
         for (Direction face : FACES) {
             BlockState neighbor = level.getBlockState(pos.relative(face));
@@ -961,14 +880,14 @@ public final class CompanionMiningController {
         CompanionMiningState state = companion.getMiningState();
         WorkSiteJobType task = state.activeSiteTask();
         BranchBuildState build = state.branchBuildState();
-        if (task == WorkSiteJobType.BRANCH && build != null && build.phase() == BranchBuildState.Phase.BUILDING) {
+        if (task == WorkSiteJobType.BRANCH && build != null && build.phase() == DigBuildPhase.BUILDING) {
             if (!level.getBlockState(pos).isAir()) {
                 return tryMineTunnelBlock(companion, level, pos);
             }
             return tryPlaceStaircaseBlock(companion, level, pos, state.buildExpectedState(), build.material());
         }
         QuarryDigState quarry = state.quarryDigState();
-        if (task == WorkSiteJobType.QUARRY && quarry != null && quarry.phase() == QuarryDigState.Phase.BUILDING) {
+        if (task == WorkSiteJobType.QUARRY && quarry != null && quarry.phase() == DigBuildPhase.BUILDING) {
             if (!level.getBlockState(pos).isAir()) {
                 return tryMineTunnelBlock(companion, level, pos);
             }
@@ -1123,7 +1042,7 @@ public final class CompanionMiningController {
         if (!BranchGeometry.isWithinStaircaseSegment(site, build.floorIndex(), pos)) {
             return false;
         }
-        if (build.phase() == BranchBuildState.Phase.DIGGING) {
+        if (build.phase() == DigBuildPhase.DIGGING) {
             return true;
         }
         Block material = build.material();

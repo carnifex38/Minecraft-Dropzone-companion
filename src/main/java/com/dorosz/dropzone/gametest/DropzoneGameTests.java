@@ -1357,7 +1357,7 @@ public final class DropzoneGameTests {
     }
 
     @GameTest(template = "empty")
-    public static void branchGeometryScanSkipsPermanentlyAndRecentlyFailedPositionsLikeTunnelDoes(GameTestHelper helper) {
+    public static void branchGeometryHandlesRecentlyAndPermanentlyFailedPositionsLikeTunnelDoes(GameTestHelper helper) {
         BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
         var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
         helper.getLevel().setBlockAndUpdate(markerPos, placed);
@@ -1389,8 +1389,8 @@ public final class DropzoneGameTests {
         helper.getLevel().setBlockAndUpdate(next, Blocks.AIR.defaultBlockState());
         TunnelGeometry.ScanResult permanentScan = BranchGeometry.findNextUnclearedPosition(site, helper.getLevel(), markerPos, tracker::isPermanentlyFailed, tracker::isRecentlyFailed);
         helper.assertValueEqual(
-                permanentScan.outcome(), TunnelGeometry.ScanOutcome.COMPLETE,
-                "a permanently-failed shaft position should be skipped exactly like bedrock, letting a Branch site with nothing else left report itself complete"
+                permanentScan.outcome(), TunnelGeometry.ScanOutcome.BLOCKED_BY_RECENT_FAILURE,
+                "a permanently-failed shaft position is a reachability problem, not proof the block is indestructible - the Branch site must keep reporting itself blocked rather than silently completing with real material left unmined"
         );
 
         helper.succeed();
@@ -2098,7 +2098,7 @@ public final class DropzoneGameTests {
     }
 
     @GameTest(template = "empty")
-    public static void tunnelPermanentlySkipsRepeatedlyFailedPositionInsteadOfRetryingForever(GameTestHelper helper) {
+    public static void tunnelReportsBlockedInsteadOfCompleteWhenAPositionIsPermanentlyFailed(GameTestHelper helper) {
         BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
         var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
         helper.getLevel().setBlockAndUpdate(markerPos, placed);
@@ -2119,8 +2119,8 @@ public final class DropzoneGameTests {
 
         TunnelGeometry.ScanResult scan = TunnelGeometry.findNextUnclearedPosition(site, helper.getLevel(), markerPos, tracker::isPermanentlyFailed, tracker::isRecentlyFailed);
         helper.assertValueEqual(
-                scan.outcome(), TunnelGeometry.ScanOutcome.COMPLETE,
-                "a permanently-failed position should be skipped exactly like bedrock, letting a tunnel with nothing else left report itself complete"
+                scan.outcome(), TunnelGeometry.ScanOutcome.BLOCKED_BY_RECENT_FAILURE,
+                "a permanently-failed position is a reachability problem, not proof the block is indestructible - the tunnel must keep reporting itself blocked rather than silently completing with real material left unmined"
         );
         helper.succeed();
     }

@@ -253,6 +253,7 @@ public final class BranchGeometry {
     private enum PositionCheck {
         UNLOADED,
         SKIP,
+        PERMANENTLY_FAILED,
         RECENTLY_FAILED,
         CANDIDATE
     }
@@ -269,7 +270,7 @@ public final class BranchGeometry {
             return PositionCheck.SKIP;
         }
         if (isPermanentlyFailed.test(pos)) {
-            return PositionCheck.SKIP;
+            return PositionCheck.PERMANENTLY_FAILED;
         }
         if (isRecentlyFailed.test(pos)) {
             return PositionCheck.RECENTLY_FAILED;
@@ -288,6 +289,7 @@ public final class BranchGeometry {
         int minZ = bounds.min().getZ();
         int maxZ = bounds.max().getZ();
         boolean sawRecentFailure = false;
+        boolean sawPermanentFailure = false;
 
         switch (sweepDirection.getAxis()) {
             case X -> {
@@ -303,6 +305,10 @@ public final class BranchGeometry {
                                 return new TunnelGeometry.ScanResult(TunnelGeometry.ScanOutcome.BLOCKED_BY_UNLOADED_CHUNK, null);
                             }
                             if (check == PositionCheck.SKIP) {
+                                continue;
+                            }
+                            if (check == PositionCheck.PERMANENTLY_FAILED) {
+                                sawPermanentFailure = true;
                                 continue;
                             }
                             if (check == PositionCheck.RECENTLY_FAILED) {
@@ -336,6 +342,10 @@ public final class BranchGeometry {
                             if (check == PositionCheck.SKIP) {
                                 continue;
                             }
+                            if (check == PositionCheck.PERMANENTLY_FAILED) {
+                                sawPermanentFailure = true;
+                                continue;
+                            }
                             if (check == PositionCheck.RECENTLY_FAILED) {
                                 sawRecentFailure = true;
                                 continue;
@@ -367,6 +377,10 @@ public final class BranchGeometry {
                             if (check == PositionCheck.SKIP) {
                                 continue;
                             }
+                            if (check == PositionCheck.PERMANENTLY_FAILED) {
+                                sawPermanentFailure = true;
+                                continue;
+                            }
                             if (check == PositionCheck.RECENTLY_FAILED) {
                                 sawRecentFailure = true;
                                 continue;
@@ -386,7 +400,7 @@ public final class BranchGeometry {
         }
 
         return new TunnelGeometry.ScanResult(
-                sawRecentFailure ? TunnelGeometry.ScanOutcome.BLOCKED_BY_RECENT_FAILURE : TunnelGeometry.ScanOutcome.COMPLETE, null
+                sawRecentFailure || sawPermanentFailure ? TunnelGeometry.ScanOutcome.BLOCKED_BY_RECENT_FAILURE : TunnelGeometry.ScanOutcome.COMPLETE, null
         );
     }
 
@@ -510,8 +524,13 @@ public final class BranchGeometry {
                     if (!level.isAreaLoaded(pos, 0)) {
                         return new StaircaseScanResult(TunnelGeometry.ScanOutcome.BLOCKED_BY_UNLOADED_CHUNK, null, null);
                     }
+                    BlockState current = level.getBlockState(pos);
                     BlockState expected = staircaseCellState(site, localForward, localSide, y, material);
-                    if (level.getBlockState(pos).equals(expected)) {
+                    if (current.equals(expected)) {
+                        continue;
+                    }
+                    if (!current.isAir() && current.getDestroySpeed(level, pos) < 0) {
+                        sawPermanentFailure = true;
                         continue;
                     }
                     if (isPermanentlyFailed.test(pos)) {

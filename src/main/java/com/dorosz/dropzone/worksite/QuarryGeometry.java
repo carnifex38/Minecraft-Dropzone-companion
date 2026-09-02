@@ -138,6 +138,7 @@ public final class QuarryGeometry {
         BlockPos origin = TunnelGeometry.origin(site);
         int y = layerY(site, layerIndex);
         boolean sawRecentFailure = false;
+        boolean sawPermanentFailure = false;
 
         BlockPos nearest = null;
         double nearestDistSqr = Double.MAX_VALUE;
@@ -155,6 +156,7 @@ public final class QuarryGeometry {
                     continue;
                 }
                 if (isPermanentlyFailed.test(pos)) {
+                    sawPermanentFailure = true;
                     continue;
                 }
                 if (isRecentlyFailed.test(pos)) {
@@ -172,7 +174,7 @@ public final class QuarryGeometry {
             return new TunnelGeometry.ScanResult(TunnelGeometry.ScanOutcome.FOUND, nearest);
         }
         return new TunnelGeometry.ScanResult(
-                sawRecentFailure ? TunnelGeometry.ScanOutcome.BLOCKED_BY_RECENT_FAILURE : TunnelGeometry.ScanOutcome.COMPLETE, null
+                sawRecentFailure || sawPermanentFailure ? TunnelGeometry.ScanOutcome.BLOCKED_BY_RECENT_FAILURE : TunnelGeometry.ScanOutcome.COMPLETE, null
         );
     }
 
@@ -193,8 +195,12 @@ public final class QuarryGeometry {
             return new StaircaseScanResult(TunnelGeometry.ScanOutcome.BLOCKED_BY_UNLOADED_CHUNK, null, null);
         }
         BlockState expected = material.defaultBlockState();
-        if (level.getBlockState(pos).equals(expected)) {
+        BlockState current = level.getBlockState(pos);
+        if (current.equals(expected)) {
             return new StaircaseScanResult(TunnelGeometry.ScanOutcome.COMPLETE, null, null);
+        }
+        if (!current.isAir() && current.getDestroySpeed(level, pos) < 0) {
+            return new StaircaseScanResult(TunnelGeometry.ScanOutcome.BLOCKED_BY_RECENT_FAILURE, null, null);
         }
         if (isPermanentlyFailed.test(pos) || isRecentlyFailed.test(pos)) {
             return new StaircaseScanResult(TunnelGeometry.ScanOutcome.BLOCKED_BY_RECENT_FAILURE, null, null);
