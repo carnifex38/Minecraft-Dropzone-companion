@@ -15,6 +15,7 @@ import com.dorosz.dropzone.ai.mining.BranchBuildState;
 import com.dorosz.dropzone.ai.mining.CompanionMiningController;
 import com.dorosz.dropzone.ai.mining.FailedTargetTracker;
 import com.dorosz.dropzone.ai.mining.QuarryDigState;
+import com.dorosz.dropzone.ai.farming.CompanionFarmingController;
 import com.dorosz.dropzone.ai.woodcutting.CompanionWoodCuttingController;
 import com.dorosz.dropzone.ai.work.CompanionBreakController;
 import com.dorosz.dropzone.ai.work.CompanionJobGoal;
@@ -64,6 +65,7 @@ import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.CropBlock;
 import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -787,9 +789,13 @@ public final class DropzoneGameTests {
         companion.getInventory().setItem(CompanionEntity.HOTBAR_SIZE, new ItemStack(Items.OAK_SAPLING, 3));
         companion.getInventory().setItem(CompanionEntity.HOTBAR_SIZE + 1, new ItemStack(Items.OAK_LOG, 10));
 
-        boolean finished = CompanionBreakController.tickDepositTrip(companion, 0);
+        int[] chestOpenedAtTick = {-1};
+        boolean finished = false;
+        for (int tick = 0; tick < 20 && !finished; tick++) {
+            finished = CompanionBreakController.tickDepositTrip(companion, tick, () -> chestOpenedAtTick[0], v -> chestOpenedAtTick[0] = v);
+        }
 
-        helper.assertTrue(finished, "the deposit trip should finish once the companion has arrived and deposited");
+        helper.assertTrue(finished, "the deposit trip should finish once the companion has arrived, deposited, and held the lid open briefly");
         helper.assertValueEqual(
                 companion.getInventory().getItem(CompanionEntity.HOTBAR_SIZE).getCount(), 3, "the sapling should stay in cargo so it remains available to replant"
         );
@@ -819,7 +825,12 @@ public final class DropzoneGameTests {
 
         companion.getInventory().setItem(CompanionEntity.HOTBAR_SIZE, new ItemStack(Items.OAK_SAPLING, 3));
 
-        CompanionBreakController.tickDepositTrip(companion, 0);
+        int[] chestOpenedAtTick = {-1};
+        for (int tick = 0; tick < 20; tick++) {
+            if (CompanionBreakController.tickDepositTrip(companion, tick, () -> chestOpenedAtTick[0], v -> chestOpenedAtTick[0] = v)) {
+                break;
+            }
+        }
 
         helper.assertTrue(companion.getInventory().getItem(CompanionEntity.HOTBAR_SIZE).isEmpty(), "saplings should not be hoarded once Wood Cutting is disabled");
         Container chest = AssignedStorage.resolveChest(companion).orElseThrow();
@@ -902,6 +913,398 @@ public final class DropzoneGameTests {
                     CompanionWoodCuttingController.isActive(companion), "a tree rooted outside the grove's own footprint should never be claimed or free-roam targeted"
             );
             helper.assertFalse(site.isClaimed(), "the grove should not claim itself over a tree it cannot actually target");
+            helper.succeed();
+        });
+    }
+
+    private static CompanionEntity setUpHomeFarmer(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos home = helper.absolutePos(new BlockPos(0, 2, 0));
+        companion.setPos(home.getX() + 0.5, home.getY(), home.getZ() + 0.5);
+        companion.setHomePos(home, helper.getLevel().dimension());
+        companion.setMode(CompanionMode.HOME);
+        companion.setJobEnabled(WorkJob.FARMING, true);
+        companion.setWorkJobSettings(WorkJob.FARMING, new WorkJobSettings(0, new int[] {0}, new boolean[0]));
+        // Fences this test's Work Site discovery to its own tiny structure, mirroring
+        // branchSiteWithdrawsFromHomeChestWhenCargoRunsOutMidBuild's own fix for the same
+        // cross-test claiming race documented in DEVELOPMENT.md's baseline validation notes.
+        companion.setWorkRadius(CompanionEntity.MIN_WORK_RADIUS);
+        return companion;
+    }
+
+    private static void placeFieldMarker(GameTestHelper helper, BlockPos markerPos) {
+        var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
+        helper.getLevel().setBlockAndUpdate(markerPos, placed);
+    }
+
+    @GameTest(template = "empty")
+    public static void farmingHarvestsMatureCropAndReplantsFromItsOwnDrop(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeFarmer(helper);
+
+        BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        placeFieldMarker(helper, markerPos);
+
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            site.setCategory(WorkJob.FARMING);
+            site.setFieldWidth(1);
+            site.setFieldLength(1);
+            site.setCrop(BuiltInRegistries.BLOCK.getKey(Blocks.CARROTS));
+
+            BlockPos ground = helper.absolutePos(new BlockPos(1, 1, 0));
+            helper.getLevel().setBlockAndUpdate(ground, Blocks.FARMLAND.defaultBlockState());
+            helper.getLevel().setBlockAndUpdate(ground.above(), Blocks.CARROTS.defaultBlockState().setValue(CropBlock.AGE, 7));
+
+            helper.assertTrue(CompanionFarmingController.isActive(companion), "expected the companion to claim and target the mature carrot");
+            helper.assertValueEqual(companion.getFarmingState().activeSitePos(), markerPos, "companion should be tracking the claimed field site");
+            helper.assertValueEqual(companion.getFarmingState().targetPos(), ground.above(), "wrong harvest target chosen");
+
+            CompanionFarmingController.tick(companion);
+
+            // Carrots always drop at least one carrot regardless of the Fortune-affected bonus roll, so replanting
+            // from the harvest's own guaranteed drop is deterministic here - unlike wheat, whose guaranteed drop is
+            // the "wheat" item while replanting needs "wheat_seeds", which only ever comes from the RNG bonus pool.
+            helper.assertTrue(
+                    helper.getLevel().getBlockState(ground.above()).is(Blocks.CARROTS), "a fresh carrot crop should have been replanted immediately"
+            );
+            helper.assertValueEqual(
+                    helper.getLevel().getBlockState(ground.above()).getValue(CropBlock.AGE), Integer.valueOf(0),
+                    "the replanted crop should start at age 0"
+            );
+            helper.assertTrue(companion.getFarmingState().targetPos() == null, "target should be cleared once the action completes");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void farmingHarvestedCropDepositsIntoCargo(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeFarmer(helper);
+
+        BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        placeFieldMarker(helper, markerPos);
+
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            site.setCategory(WorkJob.FARMING);
+            site.setFieldWidth(1);
+            site.setFieldLength(1);
+            // Default crop is wheat.
+
+            BlockPos ground = helper.absolutePos(new BlockPos(1, 1, 0));
+            helper.getLevel().setBlockAndUpdate(ground, Blocks.FARMLAND.defaultBlockState());
+            helper.getLevel().setBlockAndUpdate(ground.above(), Blocks.WHEAT.defaultBlockState().setValue(CropBlock.AGE, 7));
+
+            helper.assertTrue(CompanionFarmingController.isActive(companion), "expected the companion to claim and target the mature wheat");
+            CompanionFarmingController.tick(companion);
+
+            // Mature wheat always drops exactly one guaranteed "wheat" item (a separate item from the "wheat_seeds"
+            // that replanting consumes), so this assertion is deterministic regardless of the seed-count RNG.
+            boolean gotWheat = false;
+            for (int slot = CompanionEntity.HOTBAR_SIZE; slot < companion.getInventory().getContainerSize(); slot++) {
+                if (companion.getInventory().getItem(slot).is(Items.WHEAT)) {
+                    gotWheat = true;
+                }
+            }
+            helper.assertTrue(gotWheat, "harvested wheat was not deposited into cargo");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void farmingPlantsSeedFromCargoOnBareFarmland(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeFarmer(helper);
+        companion.getInventory().setItem(CompanionEntity.HOTBAR_SIZE, new ItemStack(Items.WHEAT_SEEDS, 1));
+
+        BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        placeFieldMarker(helper, markerPos);
+
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            site.setCategory(WorkJob.FARMING);
+            site.setFieldWidth(1);
+            site.setFieldLength(1);
+
+            BlockPos ground = helper.absolutePos(new BlockPos(1, 1, 0));
+            helper.getLevel().setBlockAndUpdate(ground, Blocks.FARMLAND.defaultBlockState());
+            helper.getLevel().setBlockAndUpdate(ground.above(), Blocks.AIR.defaultBlockState());
+
+            helper.assertTrue(CompanionFarmingController.isActive(companion), "expected the companion to target the bare farmland for planting");
+            helper.assertValueEqual(companion.getFarmingState().targetPos(), ground.above(), "wrong plant target chosen");
+
+            CompanionFarmingController.tick(companion);
+
+            helper.assertTrue(helper.getLevel().getBlockState(ground.above()).is(Blocks.WHEAT), "a wheat crop should have been planted");
+            helper.assertTrue(
+                    companion.getInventory().getItem(CompanionEntity.HOTBAR_SIZE).isEmpty(), "the planted seed should have been consumed from cargo"
+            );
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void farmingDoesNotPlantWithoutSeedInCargo(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeFarmer(helper);
+
+        BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        placeFieldMarker(helper, markerPos);
+
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            site.setCategory(WorkJob.FARMING);
+            site.setFieldWidth(1);
+            site.setFieldLength(1);
+
+            BlockPos ground = helper.absolutePos(new BlockPos(1, 1, 0));
+            helper.getLevel().setBlockAndUpdate(ground, Blocks.FARMLAND.defaultBlockState());
+            helper.getLevel().setBlockAndUpdate(ground.above(), Blocks.AIR.defaultBlockState());
+
+            CompanionFarmingController.isActive(companion);
+            CompanionFarmingController.tick(companion);
+
+            helper.assertTrue(helper.getLevel().getBlockState(ground.above()).isAir(), "nothing should be planted without a seed in cargo");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void farmingTillsBareDirtWithHoeInHotbar(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeFarmer(helper);
+        companion.getInventory().setItem(0, new ItemStack(Items.IRON_HOE));
+
+        BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        placeFieldMarker(helper, markerPos);
+
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            site.setCategory(WorkJob.FARMING);
+            site.setFieldWidth(1);
+            site.setFieldLength(1);
+
+            BlockPos ground = helper.absolutePos(new BlockPos(1, 1, 0));
+            helper.getLevel().setBlockAndUpdate(ground, Blocks.DIRT.defaultBlockState());
+            helper.getLevel().setBlockAndUpdate(ground.above(), Blocks.AIR.defaultBlockState());
+
+            helper.assertTrue(CompanionFarmingController.isActive(companion), "expected the companion to target the bare dirt for tilling");
+            CompanionFarmingController.tick(companion);
+
+            helper.assertTrue(helper.getLevel().getBlockState(ground).is(Blocks.FARMLAND), "dirt should have been tilled into farmland");
+            helper.assertTrue(companion.getItemBySlot(EquipmentSlot.MAINHAND).is(Items.IRON_HOE), "hoe was not equipped from hotbar");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void farmingDoesNotTillWithoutAHoeInHotbar(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeFarmer(helper);
+
+        BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        placeFieldMarker(helper, markerPos);
+
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            site.setCategory(WorkJob.FARMING);
+            site.setFieldWidth(1);
+            site.setFieldLength(1);
+
+            BlockPos ground = helper.absolutePos(new BlockPos(1, 1, 0));
+            helper.getLevel().setBlockAndUpdate(ground, Blocks.DIRT.defaultBlockState());
+            helper.getLevel().setBlockAndUpdate(ground.above(), Blocks.AIR.defaultBlockState());
+
+            CompanionFarmingController.isActive(companion);
+            CompanionFarmingController.tick(companion);
+
+            helper.assertTrue(helper.getLevel().getBlockState(ground).is(Blocks.DIRT), "dirt should stay untilled without a hoe available");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void farmingNeverClaimsAFootprintWithNothingToDo(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeFarmer(helper);
+
+        BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        placeFieldMarker(helper, markerPos);
+
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            site.setCategory(WorkJob.FARMING);
+            site.setFieldWidth(1);
+            site.setFieldLength(1);
+
+            BlockPos ground = helper.absolutePos(new BlockPos(1, 1, 0));
+            helper.getLevel().setBlockAndUpdate(ground, Blocks.STONE.defaultBlockState());
+            helper.getLevel().setBlockAndUpdate(ground.above(), Blocks.AIR.defaultBlockState());
+
+            helper.assertFalse(CompanionFarmingController.isActive(companion), "a footprint with nothing tillable or growable should never be claimed");
+            helper.assertFalse(site.isClaimed(), "a field with nothing to do should never show as claimed");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void farmingIgnoresACropOfADifferentSpeciesInItsFootprint(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeFarmer(helper);
+
+        BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        placeFieldMarker(helper, markerPos);
+
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            site.setCategory(WorkJob.FARMING);
+            site.setFieldWidth(1);
+            site.setFieldLength(1);
+            // Default crop is wheat; the footprint below grows carrots instead.
+
+            BlockPos ground = helper.absolutePos(new BlockPos(1, 1, 0));
+            helper.getLevel().setBlockAndUpdate(ground, Blocks.FARMLAND.defaultBlockState());
+            helper.getLevel().setBlockAndUpdate(ground.above(), Blocks.CARROTS.defaultBlockState().setValue(CropBlock.AGE, 7));
+
+            helper.assertFalse(
+                    CompanionFarmingController.isActive(companion), "a field configured for wheat should ignore a different species growing in its footprint"
+            );
+            helper.assertTrue(helper.getLevel().getBlockState(ground.above()).is(Blocks.CARROTS), "the unrelated carrot crop should be left untouched");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void farmingWorksRegardlessOfCompanionCropWhitelistAndBlacklist(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeFarmer(helper);
+        companion.setWorkJobBlacklist(WorkJob.FARMING, Set.of(BuiltInRegistries.ITEM.getKey(Items.WHEAT_SEEDS)));
+        companion.setWorkJobWhitelist(WorkJob.FARMING, Set.of(BuiltInRegistries.ITEM.getKey(Items.CARROT)));
+
+        BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        placeFieldMarker(helper, markerPos);
+
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            site.setCategory(WorkJob.FARMING);
+            site.setFieldWidth(1);
+            site.setFieldLength(1);
+            // Default crop is wheat, deliberately blacklisted (and not whitelisted) on the companion's own Farming job.
+
+            BlockPos ground = helper.absolutePos(new BlockPos(1, 1, 0));
+            helper.getLevel().setBlockAndUpdate(ground, Blocks.FARMLAND.defaultBlockState());
+            helper.getLevel().setBlockAndUpdate(ground.above(), Blocks.WHEAT.defaultBlockState().setValue(CropBlock.AGE, 7));
+
+            helper.assertTrue(
+                    CompanionFarmingController.isActive(companion), "a field's own configured crop should be worked regardless of the companion's whitelist/blacklist"
+            );
+            helper.assertValueEqual(companion.getFarmingState().targetPos(), ground.above(), "expected the wheat to be targeted despite the blacklist/whitelist");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void farmingClearsReplaceableVegetationBeforeTilling(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeFarmer(helper);
+        companion.getInventory().setItem(0, new ItemStack(Items.IRON_HOE));
+
+        BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        placeFieldMarker(helper, markerPos);
+
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            site.setCategory(WorkJob.FARMING);
+            site.setFieldWidth(1);
+            site.setFieldLength(1);
+
+            BlockPos ground = helper.absolutePos(new BlockPos(1, 1, 0));
+            helper.getLevel().setBlockAndUpdate(ground, Blocks.DIRT.defaultBlockState());
+            helper.getLevel().setBlockAndUpdate(ground.above(), Blocks.SHORT_GRASS.defaultBlockState());
+
+            helper.assertTrue(
+                    CompanionFarmingController.isActive(companion), "expected the companion to target dirt with replaceable grass on top for tilling"
+            );
+            helper.assertValueEqual(companion.getFarmingState().targetPos(), ground, "wrong till target chosen");
+
+            CompanionFarmingController.tick(companion);
+
+            helper.assertTrue(helper.getLevel().getBlockState(ground).is(Blocks.FARMLAND), "dirt should have been tilled despite the grass sitting on top");
+            helper.assertTrue(
+                    helper.getLevel().getBlockState(ground.above()).isAir(), "the grass should have been cleared, not left floating over the new farmland"
+            );
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void farmingPrioritizesTillingOverAnAlreadyMatureHarvest(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeFarmer(helper);
+        companion.getInventory().setItem(0, new ItemStack(Items.IRON_HOE));
+
+        BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        placeFieldMarker(helper, markerPos);
+
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            site.setCategory(WorkJob.FARMING);
+            site.setFieldWidth(3);
+            site.setFieldLength(3);
+            site.setCrop(BuiltInRegistries.BLOCK.getKey(Blocks.CARROTS));
+
+            BlockPos matureCarrot = helper.absolutePos(new BlockPos(0, 1, 0));
+            helper.getLevel().setBlockAndUpdate(matureCarrot, Blocks.FARMLAND.defaultBlockState());
+            helper.getLevel().setBlockAndUpdate(matureCarrot.above(), Blocks.CARROTS.defaultBlockState().setValue(CropBlock.AGE, 7));
+
+            BlockPos untilled = helper.absolutePos(new BlockPos(2, 1, 0));
+            helper.getLevel().setBlockAndUpdate(untilled, Blocks.DIRT.defaultBlockState());
+            helper.getLevel().setBlockAndUpdate(untilled.above(), Blocks.AIR.defaultBlockState());
+
+            helper.assertTrue(CompanionFarmingController.isActive(companion), "expected the companion to find something to do in the field");
+            helper.assertValueEqual(companion.getFarmingState().targetPos(), untilled, "tilling should be picked over harvesting an already-mature crop");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void farmingWithdrawsSeedsFromHomeChestWhenCargoIsEmpty(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeFarmer(helper);
+        companion.getInventory().setItem(0, new ItemStack(Items.IRON_HOE));
+
+        BlockPos chestPos = helper.absolutePos(new BlockPos(0, 2, 1));
+        helper.getLevel().setBlockAndUpdate(chestPos, Blocks.CHEST.defaultBlockState());
+        companion.setHomeChestPos(chestPos);
+        AssignedStorage.resolveChest(companion).orElseThrow().setItem(0, new ItemStack(Items.WHEAT_SEEDS, 5));
+
+        BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        placeFieldMarker(helper, markerPos);
+
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            site.setCategory(WorkJob.FARMING);
+            site.setFieldWidth(1);
+            site.setFieldLength(1);
+            // Default crop is wheat; cargo deliberately holds no wheat seeds at all.
+
+            BlockPos ground = helper.absolutePos(new BlockPos(1, 1, 0));
+            helper.getLevel().setBlockAndUpdate(ground, Blocks.FARMLAND.defaultBlockState());
+            helper.getLevel().setBlockAndUpdate(ground.above(), Blocks.AIR.defaultBlockState());
+
+            helper.assertTrue(CompanionFarmingController.isActive(companion), "expected the companion to notice the bare farmland needs planting");
+            helper.assertTrue(
+                    companion.getFarmingState().isWithdrawing(), "with no seed in cargo the companion should head to its home chest instead of stalling"
+            );
+
+            companion.setPos(chestPos.getX() + 0.5, chestPos.getY(), chestPos.getZ() + 0.5);
+            for (int tick = 0; tick < 20 && companion.getFarmingState().isWithdrawing(); tick++) {
+                CompanionFarmingController.tick(companion);
+            }
+
+            helper.assertFalse(
+                    companion.getFarmingState().isWithdrawing(), "the withdraw trip should finish once the companion has arrived, withdrawn, and held the lid open briefly"
+            );
+            boolean gotSeeds = false;
+            for (int slot = CompanionEntity.HOTBAR_SIZE; slot < companion.getInventory().getContainerSize(); slot++) {
+                if (companion.getInventory().getItem(slot).is(Items.WHEAT_SEEDS)) {
+                    gotSeeds = true;
+                }
+            }
+            helper.assertTrue(gotSeeds, "wheat seeds should have been withdrawn from the chest into cargo");
+
+            helper.assertTrue(CompanionFarmingController.isActive(companion), "expected the companion to now target the bare farmland for planting");
+            CompanionFarmingController.tick(companion);
+            helper.assertTrue(helper.getLevel().getBlockState(ground.above()).is(Blocks.WHEAT), "a wheat crop should have been planted with the withdrawn seed");
             helper.succeed();
         });
     }

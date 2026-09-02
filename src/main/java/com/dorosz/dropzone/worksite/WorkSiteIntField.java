@@ -13,5 +13,7 @@ public enum WorkSiteIntField {
     QUARRY_LENGTH,
     QUARRY_DEPTH,
     GROVE_WIDTH,
-    GROVE_LENGTH
+    GROVE_LENGTH,
+    FIELD_WIDTH,
+    FIELD_LENGTH
 }

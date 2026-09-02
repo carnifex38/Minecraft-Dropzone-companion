@@ -12,6 +12,7 @@ public final class BranchBuildState {
     private boolean withdrawing;
     private int withdrawTicksElapsed;
     private long lastWithdrawAttemptTick;
+    private int chestOpenedAtTick = -1;
     private int settingsVersion = -1;
 
     public BranchBuildState() {
@@ -34,6 +35,7 @@ public final class BranchBuildState {
         this.withdrawing = false;
         this.withdrawTicksElapsed = 0;
         this.lastWithdrawAttemptTick = Long.MIN_VALUE;
+        this.chestOpenedAtTick = -1;
     }
 
     public DigBuildPhase phase() {
@@ -68,6 +70,7 @@ public final class BranchBuildState {
     public void setWithdrawing(boolean withdrawing) {
         this.withdrawing = withdrawing;
         this.withdrawTicksElapsed = 0;
+        this.chestOpenedAtTick = -1;
     }
 
     public int incrementWithdrawTicks() {
@@ -80,5 +83,13 @@ public final class BranchBuildState {
 
     public void setLastWithdrawAttemptTick(long tick) {
         this.lastWithdrawAttemptTick = tick;
+    }
+
+    public int chestOpenedAtTick() {
+        return this.chestOpenedAtTick;
+    }
+
+    public void setChestOpenedAtTick(int tick) {
+        this.chestOpenedAtTick = tick;
     }
 }

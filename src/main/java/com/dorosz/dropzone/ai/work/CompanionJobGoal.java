@@ -21,6 +21,7 @@ public class CompanionJobGoal extends Goal {
     private WorkJob activeJob;
     private boolean depositAttemptedThisBreak;
     private int depositTicksElapsed;
+    private int depositChestOpenedAtTick = -1;
 
     public CompanionJobGoal(CompanionEntity companion) {
         this.companion = companion;
@@ -72,6 +73,7 @@ public class CompanionJobGoal extends Goal {
     public void start() {
         if (this.activeJob == null) {
             this.depositTicksElapsed = 0;
+            this.depositChestOpenedAtTick = -1;
             CompanionBreakController.beginDepositTrip(this.companion);
             return;
         }
@@ -86,7 +88,9 @@ public class CompanionJobGoal extends Goal {
     public void tick() {
         if (this.activeJob == null) {
             this.depositTicksElapsed++;
-            if (CompanionBreakController.tickDepositTrip(this.companion, this.depositTicksElapsed)) {
+            if (CompanionBreakController.tickDepositTrip(
+                    this.companion, this.depositTicksElapsed, () -> this.depositChestOpenedAtTick, tick -> this.depositChestOpenedAtTick = tick
+            )) {
                 this.depositAttemptedThisBreak = true;
             }
             return;

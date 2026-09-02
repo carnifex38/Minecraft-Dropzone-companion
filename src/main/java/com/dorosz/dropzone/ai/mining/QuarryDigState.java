@@ -19,6 +19,7 @@ public final class QuarryDigState {
     private int tripTicksElapsed;
     private long lastWithdrawAttemptTick;
     private long lastDepositAttemptTick;
+    private int chestOpenedAtTick = -1;
     private int settingsVersion = -1;
 
     public QuarryDigState() {
@@ -42,6 +43,7 @@ public final class QuarryDigState {
         this.tripTicksElapsed = 0;
         this.lastWithdrawAttemptTick = Long.MIN_VALUE;
         this.lastDepositAttemptTick = Long.MIN_VALUE;
+        this.chestOpenedAtTick = -1;
     }
 
     public DigBuildPhase phase() {
@@ -76,6 +78,7 @@ public final class QuarryDigState {
     public void setTrip(Trip trip) {
         this.trip = trip;
         this.tripTicksElapsed = 0;
+        this.chestOpenedAtTick = -1;
     }
 
     public int incrementTripTicks() {
@@ -96,5 +99,13 @@ public final class QuarryDigState {
 
     public void setLastDepositAttemptTick(long tick) {
         this.lastDepositAttemptTick = tick;
+    }
+
+    public int chestOpenedAtTick() {
+        return this.chestOpenedAtTick;
+    }
+
+    public void setChestOpenedAtTick(int tick) {
+        this.chestOpenedAtTick = tick;
     }
 }

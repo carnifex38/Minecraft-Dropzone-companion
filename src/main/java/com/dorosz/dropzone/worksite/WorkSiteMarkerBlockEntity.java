@@ -10,14 +10,18 @@ import com.dorosz.dropzone.entity.WorkJob;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.CropBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -51,6 +55,11 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
     public static final int MAX_GROVE_WIDTH = 16;
     public static final int MIN_GROVE_LENGTH = 3;
     public static final int MAX_GROVE_LENGTH = 16;
+    public static final int MIN_FIELD_WIDTH = 3;
+    public static final int MAX_FIELD_WIDTH = 16;
+    public static final int MIN_FIELD_LENGTH = 3;
+    public static final int MAX_FIELD_LENGTH = 16;
+    public static final ResourceLocation DEFAULT_CROP = BuiltInRegistries.BLOCK.getKey(Blocks.WHEAT);
 
     private WorkJob category = WorkJob.MINING;
     private WorkSiteJobType miningTask = WorkSiteJobType.TUNNEL;
@@ -68,6 +77,9 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
     private int quarryDepth = 8;
     private int groveWidth = 5;
     private int groveLength = 5;
+    private int fieldWidth = 5;
+    private int fieldLength = 5;
+    private ResourceLocation cropBlockId = DEFAULT_CROP;
 
     @Nullable
     private UUID placedBy;
@@ -269,6 +281,44 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
         this.syncToClients();
     }
 
+    public int fieldWidth() {
+        return this.fieldWidth;
+    }
+
+    public void setFieldWidth(int fieldWidth) {
+        this.fieldWidth = Mth.clamp(fieldWidth, MIN_FIELD_WIDTH, MAX_FIELD_WIDTH);
+        this.clearCompletion();
+        this.syncToClients();
+    }
+
+    public int fieldLength() {
+        return this.fieldLength;
+    }
+
+    public void setFieldLength(int fieldLength) {
+        this.fieldLength = Mth.clamp(fieldLength, MIN_FIELD_LENGTH, MAX_FIELD_LENGTH);
+        this.clearCompletion();
+        this.syncToClients();
+    }
+
+    public ResourceLocation cropBlockId() {
+        return this.cropBlockId;
+    }
+
+    @Nullable
+    public Block cropBlock() {
+        Block block = BuiltInRegistries.BLOCK.get(this.cropBlockId);
+        return block instanceof CropBlock ? block : null;
+    }
+
+    public void setCrop(ResourceLocation cropBlockId) {
+        if (BuiltInRegistries.BLOCK.get(cropBlockId) instanceof CropBlock) {
+            this.cropBlockId = cropBlockId;
+            this.clearCompletion();
+            this.syncToClients();
+        }
+    }
+
     public int getIntField(WorkSiteIntField field) {
         return switch (field) {
             case WIDTH -> this.width;
@@ -284,6 +334,8 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
             case QUARRY_DEPTH -> this.quarryDepth;
             case GROVE_WIDTH -> this.groveWidth;
             case GROVE_LENGTH -> this.groveLength;
+            case FIELD_WIDTH -> this.fieldWidth;
+            case FIELD_LENGTH -> this.fieldLength;
         };
     }
 
@@ -302,6 +354,8 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
             case QUARRY_DEPTH -> this.setQuarryDepth(value);
             case GROVE_WIDTH -> this.setGroveWidth(value);
             case GROVE_LENGTH -> this.setGroveLength(value);
+            case FIELD_WIDTH -> this.setFieldWidth(value);
+            case FIELD_LENGTH -> this.setFieldLength(value);
         }
     }
 
@@ -472,6 +526,9 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
         tag.putInt("QuarryDepth", this.quarryDepth);
         tag.putInt("GroveWidth", this.groveWidth);
         tag.putInt("GroveLength", this.groveLength);
+        tag.putInt("FieldWidth", this.fieldWidth);
+        tag.putInt("FieldLength", this.fieldLength);
+        tag.putString("CropBlockId", this.cropBlockId.toString());
         tag.putBoolean("Complete", this.complete);
         if (this.placedBy != null) {
             tag.putUUID("PlacedBy", this.placedBy);
@@ -512,6 +569,10 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
         this.quarryDepth = Mth.clamp(tag.contains("QuarryDepth") ? tag.getInt("QuarryDepth") : 8, MIN_QUARRY_DEPTH, MAX_QUARRY_DEPTH);
         this.groveWidth = Mth.clamp(tag.contains("GroveWidth") ? tag.getInt("GroveWidth") : 5, MIN_GROVE_WIDTH, MAX_GROVE_WIDTH);
         this.groveLength = Mth.clamp(tag.contains("GroveLength") ? tag.getInt("GroveLength") : 5, MIN_GROVE_LENGTH, MAX_GROVE_LENGTH);
+        this.fieldWidth = Mth.clamp(tag.contains("FieldWidth") ? tag.getInt("FieldWidth") : 5, MIN_FIELD_WIDTH, MAX_FIELD_WIDTH);
+        this.fieldLength = Mth.clamp(tag.contains("FieldLength") ? tag.getInt("FieldLength") : 5, MIN_FIELD_LENGTH, MAX_FIELD_LENGTH);
+        ResourceLocation loadedCrop = tag.contains("CropBlockId") ? ResourceLocation.tryParse(tag.getString("CropBlockId")) : null;
+        this.cropBlockId = loadedCrop != null && BuiltInRegistries.BLOCK.get(loadedCrop) instanceof CropBlock ? loadedCrop : DEFAULT_CROP;
         this.complete = tag.getBoolean("Complete");
         this.placedBy = tag.hasUUID("PlacedBy") ? tag.getUUID("PlacedBy") : null;
         this.claimedBy = tag.hasUUID("ClaimedBy") ? tag.getUUID("ClaimedBy") : null;

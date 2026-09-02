@@ -1,10 +1,13 @@
 package com.dorosz.dropzone.ai.work;
 
 import java.util.Optional;
+import java.util.function.IntConsumer;
+import java.util.function.IntSupplier;
 
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.WorkJob;
 import com.dorosz.dropzone.homebase.AssignedStorage;
+import com.dorosz.dropzone.homebase.ContainerAnimation;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.Container;
@@ -35,16 +38,26 @@ public final class CompanionBreakController {
         companion.getNavigation().moveTo(pos.getX() + 0.5D, pos.getY(), pos.getZ() + 0.5D, SPEED_MODIFIER);
     }
 
-    public static boolean tickDepositTrip(CompanionEntity companion, int ticksElapsed) {
+    public static boolean tickDepositTrip(CompanionEntity companion, int ticksElapsed, IntSupplier chestOpenedAtTick, IntConsumer setChestOpenedAtTick) {
         Optional<BlockPos> chestPos = companion.getHomeChestPos();
         if (chestPos.isEmpty()) {
             return true;
         }
         BlockPos pos = chestPos.get();
+        if (chestOpenedAtTick.getAsInt() >= 0) {
+            if (ticksElapsed - chestOpenedAtTick.getAsInt() >= ContainerAnimation.LID_HOLD_TICKS) {
+                ContainerAnimation.close(companion.level(), pos);
+                setChestOpenedAtTick.accept(-1);
+                return true;
+            }
+            return false;
+        }
         if (companion.distanceToSqr(Vec3.atBottomCenterOf(pos)) <= ARRIVAL_DISTANCE_SQR) {
+            ContainerAnimation.open(companion.level(), pos);
             Optional<Container> chest = AssignedStorage.resolveChest(companion);
             chest.ifPresent(container -> AssignedStorage.depositCargo(companion, container, stack -> isReservedCargo(companion, stack)));
-            return true;
+            setChestOpenedAtTick.accept(ticksElapsed);
+            return false;
         }
         if (companion.getNavigation().isDone()) {
             companion.getNavigation().moveTo(pos.getX() + 0.5D, pos.getY(), pos.getZ() + 0.5D, SPEED_MODIFIER);

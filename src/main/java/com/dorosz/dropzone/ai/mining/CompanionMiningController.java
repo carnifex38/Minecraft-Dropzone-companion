@@ -110,7 +110,7 @@ public final class CompanionMiningController {
         BranchBuildState build = state.branchBuildState();
         if (build != null && build.isWithdrawing()) {
             int ticks = build.incrementWithdrawTicks();
-            if (StaircaseSupplyController.tick(companion, ticks, build.material(), build::setMaterial)) {
+            if (StaircaseSupplyController.tick(companion, ticks, build.material(), build::setMaterial, build::chestOpenedAtTick, build::setChestOpenedAtTick)) {
                 build.setWithdrawing(false);
                 build.setLastWithdrawAttemptTick(serverLevel.getGameTime());
             }
@@ -122,8 +122,8 @@ public final class CompanionMiningController {
             QuarryDigState.Trip trip = quarry.trip();
             int ticks = quarry.incrementTripTicks();
             boolean tripOver = trip == QuarryDigState.Trip.WITHDRAWING
-                    ? StaircaseSupplyController.tick(companion, ticks, quarry.material(), quarry::setMaterial)
-                    : CompanionBreakController.tickDepositTrip(companion, ticks);
+                    ? StaircaseSupplyController.tick(companion, ticks, quarry.material(), quarry::setMaterial, quarry::chestOpenedAtTick, quarry::setChestOpenedAtTick)
+                    : CompanionBreakController.tickDepositTrip(companion, ticks, quarry::chestOpenedAtTick, quarry::setChestOpenedAtTick);
             if (tripOver) {
                 if (trip == QuarryDigState.Trip.WITHDRAWING) {
                     quarry.setLastWithdrawAttemptTick(serverLevel.getGameTime());
