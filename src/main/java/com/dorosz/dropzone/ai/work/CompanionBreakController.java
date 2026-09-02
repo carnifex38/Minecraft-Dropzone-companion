@@ -3,10 +3,12 @@ package com.dorosz.dropzone.ai.work;
 import java.util.Optional;
 
 import com.dorosz.dropzone.entity.CompanionEntity;
+import com.dorosz.dropzone.entity.WorkJob;
 import com.dorosz.dropzone.homebase.AssignedStorage;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.Container;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 
 public final class CompanionBreakController {
@@ -41,12 +43,22 @@ public final class CompanionBreakController {
         BlockPos pos = chestPos.get();
         if (companion.distanceToSqr(Vec3.atBottomCenterOf(pos)) <= ARRIVAL_DISTANCE_SQR) {
             Optional<Container> chest = AssignedStorage.resolveChest(companion);
-            chest.ifPresent(container -> AssignedStorage.depositCargo(companion, container));
+            chest.ifPresent(container -> AssignedStorage.depositCargo(companion, container, stack -> isReservedCargo(companion, stack)));
             return true;
         }
         if (companion.getNavigation().isDone()) {
             companion.getNavigation().moveTo(pos.getX() + 0.5D, pos.getY(), pos.getZ() + 0.5D, SPEED_MODIFIER);
         }
         return ticksElapsed >= DEPOSIT_TIMEOUT_TICKS;
+    }
+
+    private static boolean isReservedCargo(CompanionEntity companion, ItemStack stack) {
+        for (WorkJob job : WorkJob.values()) {
+            WorkJobBehavior behavior = WorkJobBehaviorRegistry.get(job);
+            if (behavior != null && behavior.isReservedCargo(companion, stack)) {
+                return true;
+            }
+        }
+        return false;
     }
 }

@@ -38,6 +38,7 @@ import com.dorosz.dropzone.ai.combat.CompanionSelfDefenseGoal;
 import com.dorosz.dropzone.ai.combat.CompanionTargetReachabilityGoal;
 import com.dorosz.dropzone.ai.combat.CompanionWeaponSelectionGoal;
 import com.dorosz.dropzone.ai.pathfinding.CompanionPathNavigation;
+import com.dorosz.dropzone.homebase.AssignedStorage;
 import com.dorosz.dropzone.homebase.PendingAssignmentLifecycle;
 import com.dorosz.dropzone.inventory.CompanionMenu;
 
@@ -74,6 +75,7 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.TamableAnimal;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
@@ -779,6 +781,27 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             this.syncMovementRestriction();
         }
         super.aiStep();
+    }
+
+    @Override
+    public boolean canPickUpLoot() {
+        return true;
+    }
+
+    @Override
+    public void pickUpItem(ItemEntity itemEntity) {
+        ItemStack stack = itemEntity.getItem();
+        ItemStack remainder = AssignedStorage.insertIntoCargo(this, stack.copy());
+        int inserted = stack.getCount() - remainder.getCount();
+        if (inserted <= 0) {
+            return;
+        }
+        this.onItemPickup(itemEntity);
+        this.take(itemEntity, inserted);
+        stack.shrink(inserted);
+        if (stack.isEmpty()) {
+            itemEntity.discard();
+        }
     }
 
     private boolean workJobRunning;

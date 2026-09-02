@@ -68,6 +68,16 @@ public final class CompanionWoodCuttingController {
             Map.entry(Blocks.STRIPPED_CHERRY_LOG, Blocks.CHERRY_SAPLING)
     );
 
+    private static final Set<Item> REPLANTABLE_SAPLING_ITEMS = Set.of(
+            Blocks.OAK_SAPLING.asItem(), Blocks.SPRUCE_SAPLING.asItem(), Blocks.BIRCH_SAPLING.asItem(),
+            Blocks.JUNGLE_SAPLING.asItem(), Blocks.ACACIA_SAPLING.asItem(), Blocks.DARK_OAK_SAPLING.asItem(),
+            Blocks.CHERRY_SAPLING.asItem()
+    );
+
+    public static boolean isReplantableSapling(ItemStack stack) {
+        return REPLANTABLE_SAPLING_ITEMS.contains(stack.getItem());
+    }
+
     public static boolean isActive(CompanionEntity companion) {
         if (!(companion.level() instanceof ServerLevel serverLevel)) {
             return false;

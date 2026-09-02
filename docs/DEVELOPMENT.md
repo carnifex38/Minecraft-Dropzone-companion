@@ -135,6 +135,12 @@ Use `runClient` for behavior work and report exactly what was exercised.
 - Keep the menu open while food and potion consumption starts, completes, and is canceled; move or replace the source hotbar stack and verify the pending use cancels without loss, overwrite, duplication, or a free effect.
 - Fill storage before consuming a container-returning item and verify the result is inserted or dropped rather than discarded.
 
+### Ground item pickup
+
+- Drop an item near a companion (any item, not just a job-related one) and verify it walks over and auto-collects it into cargo within a second or two, the same way a player picking it up would - no job needs to be enabled and no goal targets the item directly, so this only fires once ordinary movement happens to bring the companion within reach.
+- Fill cargo completely, then drop a stack near the companion and confirm the entity is not deleted - it should sit on the ground unchanged (or reduced only by however many items fit into any remaining partial stack) rather than vanishing into a full inventory.
+- Confirm a picked-up item never lands in an equipment slot or the hotbar (drop a weapon/armor piece the companion has nothing equipped in that slot for, and confirm it goes to cargo, not auto-equipped).
+
 ### Home and lifecycle
 
 - Test valid home, missing home, invalid/replaced base storage, and cross-dimension behavior.
@@ -181,6 +187,7 @@ Use `runClient` for behavior work and report exactly what was exercised.
 - Place a marker, leave its footprint empty of any grown tree, and confirm with `/dropzone debugpath` or plain observation that the site's Claimed By never flickers between a companion's name and "Unclaimed" - it should simply never show as claimed at all while nothing is fellable.
 - Confirm Mangrove trees and Nether stems (Crimson/Warped) still get felled normally by a Grove site but are never replanted - this is a known, deliberate gap (Mangrove Propagules and fungus don't plant like an ordinary sapling).
 - Strip the bark off a trunk's base log (right-click with an axe) before the companion reaches it, then confirm felling that trunk still replants the correct sapling species from cargo - the stripped variant must resolve to the same sapling as its unstripped form.
+- Fell a tree so a sapling lands in cargo, then let a between-job break run its normal chest-deposit trip before the companion returns to fell another tree. Confirm the sapling is still in cargo afterward (and still gets planted at the next trunk's base) while any logs from the same haul are deposited into the chest as usual. Then disable Wood Cutting entirely and confirm a sapling already sitting in cargo *does* deposit on the next break - the reservation must not turn into permanent hoarding once the job that wants the sapling is off.
 - With a companion mid-fell on a claimed Grove, wait through several `CompanionHomeWanderGoal` re-evaluation windows and confirm it keeps working the tree instead of wandering off - it must recognize a Wood Cutting claim the same way it already recognizes a Mining one.
 - Before assuming a companion won't work a Grove is a bug, verify the two prerequisites that have nothing to do with the marker at all: Behavior tab Mode must actually be Home (a freshly claimed companion defaults to Wander), and Wood Cutting must be checked on in the Work tab (it defaults off). The Behavior tab's own Mode row now displays "Home" correctly when that's the real state; if it ever shows a different value while the label still reads "Mode (Home)", that mismatch is itself the bug to fix, not the Grove logic.
 - With a companion actually in Home mode, click its Mode row to open the picker and confirm none of Follow/Stay/Wander shows as pre-selected - Home isn't one of the picker's options, so none of them should highlight as if it were the current mode.

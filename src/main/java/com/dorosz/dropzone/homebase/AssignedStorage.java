@@ -1,6 +1,7 @@
 package com.dorosz.dropzone.homebase;
 
 import java.util.Optional;
+import java.util.function.Predicate;
 
 import com.dorosz.dropzone.entity.CompanionEntity;
 
@@ -77,11 +78,15 @@ public final class AssignedStorage {
     }
 
     public static boolean depositCargo(CompanionEntity companion, Container destination) {
+        return depositCargo(companion, destination, stack -> false);
+    }
+
+    public static boolean depositCargo(CompanionEntity companion, Container destination, Predicate<ItemStack> keepInCargo) {
         SimpleContainer cargo = companion.getInventory();
         boolean depositedAny = false;
         for (int slot = CompanionEntity.HOTBAR_SIZE; slot < cargo.getContainerSize(); slot++) {
             ItemStack stack = cargo.getItem(slot);
-            if (stack.isEmpty()) {
+            if (stack.isEmpty() || keepInCargo.test(stack)) {
                 continue;
             }
             int before = stack.getCount();

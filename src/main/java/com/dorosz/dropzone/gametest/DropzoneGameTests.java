@@ -16,6 +16,7 @@ import com.dorosz.dropzone.ai.mining.CompanionMiningController;
 import com.dorosz.dropzone.ai.mining.FailedTargetTracker;
 import com.dorosz.dropzone.ai.mining.QuarryDigState;
 import com.dorosz.dropzone.ai.woodcutting.CompanionWoodCuttingController;
+import com.dorosz.dropzone.ai.work.CompanionBreakController;
 import com.dorosz.dropzone.ai.work.CompanionJobGoal;
 import com.dorosz.dropzone.ai.work.ControlLossReason;
 import com.dorosz.dropzone.ai.work.WorkJobBehavior;
@@ -53,6 +54,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -334,6 +336,44 @@ public final class DropzoneGameTests {
             }
         }
         helper.assertTrue(foundInCargo, "raw iron was not inserted into a cargo slot");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void companionPicksUpGroundItemsDirectlyIntoCargo(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        helper.assertTrue(companion.canPickUpLoot(), "companion should always be willing to pick up ground items, like a player walking over them");
+
+        ItemEntity itemEntity = new ItemEntity(helper.getLevel(), 0, 0, 0, new ItemStack(Items.OAK_SAPLING, 2));
+        companion.pickUpItem(itemEntity);
+
+        helper.assertTrue(itemEntity.isRemoved(), "a fully picked-up item entity should be discarded from the world");
+        boolean foundInCargo = false;
+        for (int slot = CompanionEntity.HOTBAR_SIZE; slot < companion.getInventory().getContainerSize(); slot++) {
+            ItemStack stack = companion.getInventory().getItem(slot);
+            if (stack.is(Items.OAK_SAPLING) && stack.getCount() == 2) {
+                foundInCargo = true;
+            }
+        }
+        helper.assertTrue(foundInCargo, "picked-up items should land in cargo rather than being auto-equipped or discarded");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void companionPartiallyPicksUpGroundItemWhenCargoIsAlmostFull(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        SimpleContainer cargo = companion.getInventory();
+        for (int slot = CompanionEntity.HOTBAR_SIZE; slot < cargo.getContainerSize(); slot++) {
+            cargo.setItem(slot, new ItemStack(Items.COBBLESTONE, 64));
+        }
+        cargo.setItem(CompanionEntity.HOTBAR_SIZE, new ItemStack(Items.COBBLESTONE, 60));
+
+        ItemEntity itemEntity = new ItemEntity(helper.getLevel(), 0, 0, 0, new ItemStack(Items.COBBLESTONE, 10));
+        companion.pickUpItem(itemEntity);
+
+        helper.assertFalse(itemEntity.isRemoved(), "an item entity should survive when only part of its stack fits in cargo");
+        helper.assertValueEqual(itemEntity.getItem().getCount(), 6, "the leftover count on the ground should reflect only what did not fit");
+        helper.assertValueEqual(cargo.getItem(CompanionEntity.HOTBAR_SIZE).getCount(), 64, "cargo should have absorbed only as much as it had room for");
         helper.succeed();
     }
 
@@ -734,6 +774,63 @@ public final class DropzoneGameTests {
             helper.assertTrue(helper.getLevel().getBlockState(base).isAir(), "the trunk should still be felled even without a sapling to replant");
             helper.succeed();
         });
+    }
+
+    @GameTest(template = "empty")
+    public static void breakDepositTripKeepsReplantableSaplingsInCargo(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeWoodcutter(helper);
+        BlockPos chestPos = helper.absolutePos(new BlockPos(1, 2, 0));
+        helper.getLevel().setBlockAndUpdate(chestPos, Blocks.CHEST.defaultBlockState());
+        companion.setHomeChestPos(chestPos);
+        companion.setPos(chestPos.getX() + 0.5, chestPos.getY(), chestPos.getZ() + 0.5);
+
+        companion.getInventory().setItem(CompanionEntity.HOTBAR_SIZE, new ItemStack(Items.OAK_SAPLING, 3));
+        companion.getInventory().setItem(CompanionEntity.HOTBAR_SIZE + 1, new ItemStack(Items.OAK_LOG, 10));
+
+        boolean finished = CompanionBreakController.tickDepositTrip(companion, 0);
+
+        helper.assertTrue(finished, "the deposit trip should finish once the companion has arrived and deposited");
+        helper.assertValueEqual(
+                companion.getInventory().getItem(CompanionEntity.HOTBAR_SIZE).getCount(), 3, "the sapling should stay in cargo so it remains available to replant"
+        );
+        helper.assertTrue(companion.getInventory().getItem(CompanionEntity.HOTBAR_SIZE + 1).isEmpty(), "non-reserved cargo should still be deposited normally");
+
+        Container chest = AssignedStorage.resolveChest(companion).orElseThrow();
+        int chestLogs = 0;
+        for (int slot = 0; slot < chest.getContainerSize(); slot++) {
+            ItemStack stack = chest.getItem(slot);
+            helper.assertFalse(stack.is(Items.OAK_SAPLING), "the reserved sapling should never reach the chest");
+            if (stack.is(Items.OAK_LOG)) {
+                chestLogs += stack.getCount();
+            }
+        }
+        helper.assertValueEqual(chestLogs, 10, "logs should still have been deposited into the chest");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void breakDepositTripDepositsSaplingsWhenWoodCuttingIsDisabled(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeWoodcutter(helper);
+        companion.setJobEnabled(WorkJob.WOOD_CUTTING, false);
+        BlockPos chestPos = helper.absolutePos(new BlockPos(1, 2, 0));
+        helper.getLevel().setBlockAndUpdate(chestPos, Blocks.CHEST.defaultBlockState());
+        companion.setHomeChestPos(chestPos);
+        companion.setPos(chestPos.getX() + 0.5, chestPos.getY(), chestPos.getZ() + 0.5);
+
+        companion.getInventory().setItem(CompanionEntity.HOTBAR_SIZE, new ItemStack(Items.OAK_SAPLING, 3));
+
+        CompanionBreakController.tickDepositTrip(companion, 0);
+
+        helper.assertTrue(companion.getInventory().getItem(CompanionEntity.HOTBAR_SIZE).isEmpty(), "saplings should not be hoarded once Wood Cutting is disabled");
+        Container chest = AssignedStorage.resolveChest(companion).orElseThrow();
+        boolean chestHasSapling = false;
+        for (int slot = 0; slot < chest.getContainerSize(); slot++) {
+            if (chest.getItem(slot).is(Items.OAK_SAPLING)) {
+                chestHasSapling = true;
+            }
+        }
+        helper.assertTrue(chestHasSapling, "a sapling should deposit normally once the job that reserves it is disabled");
+        helper.succeed();
     }
 
     @GameTest(template = "empty")
