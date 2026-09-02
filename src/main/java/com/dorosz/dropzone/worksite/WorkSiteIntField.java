@@ -11,5 +11,7 @@ public enum WorkSiteIntField {
     BRANCHES_PER_FLOOR,
     QUARRY_WIDTH,
     QUARRY_LENGTH,
-    QUARRY_DEPTH
+    QUARRY_DEPTH,
+    GROVE_WIDTH,
+    GROVE_LENGTH
 }

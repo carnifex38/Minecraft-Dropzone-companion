@@ -12,6 +12,7 @@ import java.util.function.IntConsumer;
 import java.util.function.Predicate;
 
 import com.dorosz.dropzone.ai.mining.CompanionMiningController;
+import com.dorosz.dropzone.ai.woodcutting.CompanionWoodCuttingController;
 import com.dorosz.dropzone.client.debug.HomeRadiusDebugState;
 import com.dorosz.dropzone.client.debug.WorkRadiusDebugState;
 import com.dorosz.dropzone.client.skin.SkinLibrary;
@@ -215,8 +216,8 @@ public class CompanionScreen extends Screen {
             new WorkCategoryDef(
                     WorkJob.WOOD_CUTTING, "Wood Cutting", Items.IRON_AXE,
                     AUTO_MANUAL_FIELD,
-                    List.of(new WorkSliderDef("Search Radius", new int[]{16, 32, 48, 64}, "blocks")),
-                    List.of(),
+                    List.of(new WorkSliderDef("Search Radius", CompanionWoodCuttingController.SEARCH_RADIUS_STEPS, "blocks")),
+                    List.of("Free-Roam Wood Cutting"),
                     List.of(
                             new WorkChipGroupDef("White List Trees", ItemCategory.LOGS, false, ACCENT_COLOR()),
                             new WorkChipGroupDef("Black List Trees", ItemCategory.LOGS, true, DANGER_COLOR())

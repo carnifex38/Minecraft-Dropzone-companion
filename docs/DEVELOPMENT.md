@@ -156,6 +156,28 @@ Use `runClient` for behavior work and report exactly what was exercised.
 - Verify `/dropzone debugmining` toggles on/off, tracks the highlighted target as the companion selects a new one, turns red after a couple of seconds of failing to close the distance, and clears the moment the target is mined, abandoned, or the job stops.
 - In a real generated world (not a GameTest structure), verify moving through an ore-sparse area with Mining enabled does not produce a visible stutter when the companion exhausts its Search Radius and finds nothing.
 
+### Wood Cutting: Scout
+
+- Enable Wood Cutting with an allowed log within Search Radius and an axe in the hotbar; verify the companion walks to it, equips the axe (without disturbing an already-equipped better one), chops it, and the log lands in cargo rather than the hotbar.
+- Place a multi-block-tall trunk and verify the companion chops every connected log one at a time going straight up, not just the one it first targeted, and that this continues even once the higher logs are well outside the range that gated the very first chop.
+- Verify leaves are never broken, before, during, or after a trunk is fully felled.
+- Verify the Wood Cutting whitelist/blacklist chip pickers actually gate target selection: a blacklisted log type is skipped even when reachable, and once a whitelist is set only its log types are considered - including for every log up a trunk, not just the first.
+- Verify wood cutting with `mobGriefing` disabled never chops anything; re-enabling it resumes chopping without any other change.
+- Verify the Search Radius slider changes how far the companion will look from its current position for a new tree to start on, the same way Mining's own Search Radius slider does.
+- In a real generated world (not a GameTest structure), verify moving through a tree-sparse area with Wood Cutting enabled does not produce a visible stutter when the companion exhausts its Search Radius and finds nothing.
+- There is no debug overlay for Wood Cutting yet. Selecting the Wood Cutting category on a Work Site marker now enables the Grove task automatically - see the next section.
+- With Free-Roam Wood Cutting disabled, verify the companion still works a claimable Grove Work Site normally, mirroring Mining's own Free-Roam toggle test.
+
+### Wood Cutting: Grove Work Site
+
+- With the marker's Job set to Wood Cutting, confirm the screen shows Grove Width, Grove Length, and the three offset fields, plus a Show Preview toggle - there is no nested task selector, unlike Mining. Toggling Show Preview draws a single flat, translucent plate at the footprint's own position and height rather than a tall box; changing any field updates it live.
+- Plant a small cluster of trees inside a configured footprint (varying heights and at least one multi-log trunk) and, with a companion at Home, Wood Cutting enabled, and cargo holding an axe, verify it claims the site, walks to and fells every tree rooted inside the footprint - including climbing each one's full height - and ignores any tree whose base sits outside the footprint even if its canopy overhangs the boundary.
+- Stock cargo with a matching sapling (e.g. Oak Sapling for an Oak trunk) before felling and confirm one is planted back at each trunk's own base immediately after that trunk finishes falling; empty cargo of sapling material and confirm felling still proceeds normally with nothing replanted.
+- Set the companion's own Wood Cutting blacklist to exclude the exact species planted in the grove (or a whitelist that excludes it) and confirm the Grove site fells it anyway - Work Site felling is deliberately unconditional, unlike free-roam Scout chopping.
+- Fell every tree in a grove, confirm Claimed By reverts to "Unclaimed," then confirm a companion sent back within Work Radius does not get stuck repeatedly claiming and releasing the same empty plot - it should simply stay unclaimed until something regrows. Plant a fresh tree afterward and confirm the same site becomes claimable and gets worked again, since a Grove is never marked permanently complete the way Quarry is.
+- Place a marker, leave its footprint empty of any grown tree, and confirm with `/dropzone debugpath` or plain observation that the site's Claimed By never flickers between a companion's name and "Unclaimed" - it should simply never show as claimed at all while nothing is fellable.
+- Confirm Mangrove trees and Nether stems (Crimson/Warped) still get felled normally by a Grove site but are never replanted - this is a known, deliberate gap (Mangrove Propagules and fungus don't plant like an ordinary sapling).
+
 ### Work Site markers
 
 - Place a Work Site Marker and verify its facing matches furnace/chest placement convention (the block's front points back toward the player who placed it).

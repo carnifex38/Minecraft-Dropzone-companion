@@ -329,7 +329,7 @@ public final class CompanionMiningController {
 
         if (site == null) {
             Optional<WorkSiteMarkerBlockEntity> found = WorkSiteFinder.findClaimableSite(
-                    companion, level, WorkSiteJobType.TUNNEL, companion.getWorkRadius()
+                    companion, level, WorkJob.MINING, WorkSiteJobType.TUNNEL, companion.getWorkRadius()
             );
             if (found.isEmpty()) {
                 return Optional.empty();
@@ -387,7 +387,7 @@ public final class CompanionMiningController {
 
         if (site == null) {
             Optional<WorkSiteMarkerBlockEntity> found = WorkSiteFinder.findClaimableSite(
-                    companion, level, WorkSiteJobType.BRANCH, companion.getWorkRadius()
+                    companion, level, WorkJob.MINING, WorkSiteJobType.BRANCH, companion.getWorkRadius()
             );
             if (found.isEmpty()) {
                 return Optional.empty();
@@ -541,7 +541,7 @@ public final class CompanionMiningController {
 
         if (site == null) {
             Optional<WorkSiteMarkerBlockEntity> found = WorkSiteFinder.findClaimableSite(
-                    companion, level, WorkSiteJobType.QUARRY, companion.getWorkRadius()
+                    companion, level, WorkJob.MINING, WorkSiteJobType.QUARRY, companion.getWorkRadius()
             );
             if (found.isEmpty()) {
                 return Optional.empty();

@@ -2,6 +2,8 @@ package com.dorosz.dropzone.worksite;
 
 import java.util.Optional;
 
+import javax.annotation.Nullable;
+
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.WorkJob;
 import com.dorosz.dropzone.entity.WorkSiteJobType;
@@ -13,7 +15,7 @@ public final class WorkSiteFinder {
     private WorkSiteFinder() {}
 
     public static Optional<WorkSiteMarkerBlockEntity> findClaimableSite(
-            CompanionEntity companion, ServerLevel level, WorkSiteJobType jobType, int radius
+            CompanionEntity companion, ServerLevel level, WorkJob category, @Nullable WorkSiteJobType jobType, int radius
     ) {
         BlockPos origin = companion.blockPosition();
         double radiusSqr = (double) radius * radius;
@@ -28,7 +30,7 @@ public final class WorkSiteFinder {
             if (!(level.getBlockEntity(pos) instanceof WorkSiteMarkerBlockEntity site)) {
                 continue;
             }
-            if (site.category() != WorkJob.MINING || site.miningTask() != jobType) {
+            if (site.category() != category || (jobType != null && site.miningTask() != jobType)) {
                 continue;
             }
             if (site.isComplete()) {

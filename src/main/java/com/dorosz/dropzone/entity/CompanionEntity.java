@@ -19,6 +19,7 @@ import com.dorosz.dropzone.ai.CompanionHomeWanderGoal;
 import com.dorosz.dropzone.ai.CompanionLanternGoal;
 import com.dorosz.dropzone.ai.CompanionWanderGoal;
 import com.dorosz.dropzone.ai.mining.CompanionMiningState;
+import com.dorosz.dropzone.ai.woodcutting.CompanionWoodCuttingState;
 import com.dorosz.dropzone.ai.work.CompanionJobGoal;
 import com.dorosz.dropzone.ai.work.WorkJobBehavior;
 import com.dorosz.dropzone.ai.work.WorkJobBehaviorRegistry;
@@ -790,6 +791,12 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
     public CompanionMiningState getMiningState() {
         return this.miningState;
+    }
+
+    private final CompanionWoodCuttingState woodCuttingState = new CompanionWoodCuttingState();
+
+    public CompanionWoodCuttingState getWoodCuttingState() {
+        return this.woodCuttingState;
     }
 
     private void syncMovementRestriction() {
