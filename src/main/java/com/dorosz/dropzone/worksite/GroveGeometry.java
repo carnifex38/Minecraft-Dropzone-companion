@@ -12,27 +12,10 @@ import net.minecraft.world.level.block.state.BlockState;
 public final class GroveGeometry {
     private GroveGeometry() {}
 
-    public static Direction forward(WorkSiteMarkerBlockEntity site) {
-        return site.getBlockState().getValue(WorkSiteMarkerBlock.FACING).getOpposite();
-    }
-
-    public static Direction side(WorkSiteMarkerBlockEntity site) {
-        return forward(site).getClockWise();
-    }
-
-    public static BlockPos origin(WorkSiteMarkerBlockEntity site) {
-        Direction forward = forward(site);
-        Direction side = forward.getClockWise();
-        return site.getBlockPos()
-                .relative(forward, site.offsetForward())
-                .relative(side, site.offsetSide())
-                .above(site.offsetVertical());
-    }
-
     public static List<BlockPos> footprintColumns(WorkSiteMarkerBlockEntity site) {
-        Direction forward = forward(site);
-        Direction side = side(site);
-        BlockPos origin = origin(site);
+        Direction forward = TunnelGeometry.forward(site);
+        Direction side = TunnelGeometry.side(site);
+        BlockPos origin = TunnelGeometry.origin(site);
         int leftSpan = leftSpan(site);
         int rightSpan = rightSpan(site);
 
@@ -46,9 +29,9 @@ public final class GroveGeometry {
     }
 
     public static TunnelGeometry.Bounds previewBounds(WorkSiteMarkerBlockEntity site) {
-        Direction forward = forward(site);
-        Direction side = side(site);
-        BlockPos origin = origin(site);
+        Direction forward = TunnelGeometry.forward(site);
+        Direction side = TunnelGeometry.side(site);
+        BlockPos origin = TunnelGeometry.origin(site);
 
         BlockPos corner1 = origin.relative(side, -leftSpan(site));
         BlockPos corner2 = origin.relative(side, rightSpan(site)).relative(forward, site.groveLength() - 1);

@@ -33,7 +33,8 @@ public class CompanionHomeWanderGoal extends WaterAvoidingRandomStrollGoal {
     }
 
     private boolean hasActiveWorkSiteClaim() {
-        return this.companion.getMiningState().activeSitePos() != null;
+        return this.companion.getMiningState().activeSitePos() != null
+                || this.companion.getWoodCuttingState().activeSitePos() != null;
     }
 
     @Nullable

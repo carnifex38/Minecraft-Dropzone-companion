@@ -35,7 +35,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.util.Mth;
-import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.AxeItem;
 import net.minecraft.world.item.HoeItem;
@@ -154,8 +153,9 @@ public final class CompanionMiningController {
             if (companion.getNavigation().isDone()) {
                 BlockPos navTarget = approachDestination(companion, serverLevel, target);
                 boolean alreadyThere = navTarget.equals(companion.blockPosition());
-                Path path = alreadyThere ? null : companion.getNavigation().createPath(navTarget, 0);
-                boolean reachable = !alreadyThere && path != null && path.canReach();
+                Path path = alreadyThere ? null : companion.getNavigation().createPath(navTarget, 1);
+                boolean reachable = !alreadyThere && path != null && path.getNodeCount() > 0
+                        && (path.canReach() || path.getNode(path.getNodeCount() - 1).asBlockPos().distSqr(target) <= MINE_RANGE_SQR);
                 if (state.activeSitePos() != null) {
                     Dropzone.LOGGER.info(
                             "{} {} approaching target {} via waypoint {} (distance {}) from {} reachable={} alreadyThere={}",
@@ -521,7 +521,7 @@ public final class CompanionMiningController {
         if (scan.outcome() != TunnelGeometry.ScanOutcome.FOUND) {
             return Optional.empty();
         }
-        if (level.getBlockState(scan.pos()).isAir() && !hasMaterial(companion, build.material())) {
+        if (level.getBlockState(scan.pos()).isAir() && !AssignedStorage.hasInCargo(companion, build.material().asItem())) {
             if (isWithdrawOnCooldown(level, build.lastWithdrawAttemptTick())) {
                 return Optional.empty();
             }
@@ -670,7 +670,7 @@ public final class CompanionMiningController {
         if (scan.outcome() != TunnelGeometry.ScanOutcome.FOUND) {
             return Optional.empty();
         }
-        if (level.getBlockState(scan.pos()).isAir() && !hasMaterial(companion, quarry.material())) {
+        if (level.getBlockState(scan.pos()).isAir() && !AssignedStorage.hasInCargo(companion, quarry.material().asItem())) {
             if (isWithdrawOnCooldown(level, quarry.lastWithdrawAttemptTick())) {
                 return Optional.empty();
             }
@@ -689,17 +689,6 @@ public final class CompanionMiningController {
     private static boolean isDepositOnCooldown(ServerLevel level, long lastDepositAttemptTick) {
         return lastDepositAttemptTick != Long.MIN_VALUE
                 && level.getGameTime() - lastDepositAttemptTick < StaircaseSupplyController.WITHDRAW_RETRY_COOLDOWN_TICKS;
-    }
-
-    private static boolean hasMaterial(CompanionEntity companion, Block material) {
-        SimpleContainer cargo = companion.getInventory();
-        for (int slot = CompanionEntity.HOTBAR_SIZE; slot < cargo.getContainerSize(); slot++) {
-            ItemStack stack = cargo.getItem(slot);
-            if (!stack.isEmpty() && stack.is(material.asItem())) {
-                return true;
-            }
-        }
-        return false;
     }
 
     @Nullable
@@ -801,8 +790,15 @@ public final class CompanionMiningController {
     }
 
     private static boolean isReachableByPath(CompanionEntity companion, BlockPos pos) {
-        Path path = companion.getNavigation().createPath(pos, 0);
-        return path != null && path.canReach();
+        Path path = companion.getNavigation().createPath(pos, 1);
+        if (path == null || path.getNodeCount() == 0) {
+            return false;
+        }
+        if (path.canReach()) {
+            return true;
+        }
+        BlockPos end = path.getNode(path.getNodeCount() - 1).asBlockPos();
+        return end.distSqr(pos) <= MINE_RANGE_SQR;
     }
 
     private static boolean isStillValidTarget(CompanionEntity companion, BlockPos pos) {
@@ -991,17 +987,11 @@ public final class CompanionMiningController {
         if (!level.getGameRules().getBoolean(GameRules.RULE_MOBGRIEFING)) {
             return false;
         }
-        SimpleContainer cargo = companion.getInventory();
-        for (int slot = CompanionEntity.HOTBAR_SIZE; slot < cargo.getContainerSize(); slot++) {
-            ItemStack stack = cargo.getItem(slot);
-            if (stack.isEmpty() || !stack.is(material.asItem())) {
-                continue;
-            }
-            stack.shrink(1);
-            level.setBlockAndUpdate(pos, expected);
-            return true;
+        if (AssignedStorage.extractFromCargo(companion, material.asItem(), 1).isEmpty()) {
+            return false;
         }
-        return false;
+        level.setBlockAndUpdate(pos, expected);
+        return true;
     }
 
     private static boolean tryMineTunnelBlock(CompanionEntity companion, ServerLevel level, BlockPos pos) {

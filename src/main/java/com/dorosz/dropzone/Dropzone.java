@@ -590,6 +590,8 @@ public class Dropzone {
                     site.forceClaim(companion);
                     if (site.category() == WorkJob.MINING) {
                         companion.getMiningState().setActiveSite(site.getBlockPos(), site.miningTask());
+                    } else if (site.category() == WorkJob.WOOD_CUTTING) {
+                        companion.getWoodCuttingState().setActiveSite(site.getBlockPos());
                     }
                     companion.setMode(CompanionMode.HOME);
                     companion.setBreakEndsAtTick(0L);

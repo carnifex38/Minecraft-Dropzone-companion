@@ -598,9 +598,10 @@ public class CompanionScreen extends Screen {
         y = this.addSectionLabel(x, y, w, "Behavior");
 
         CompanionMode mode = this.companion.getMode();
-        int modeIndex = indexOfCurrent(MODE_OPTIONS, o -> o.mode() == mode);
+        int modeIndex = mode == CompanionMode.HOME ? -1 : indexOfCurrent(MODE_OPTIONS, o -> o.mode() == mode);
         String modeLabel = mode == CompanionMode.HOME ? "Mode (Home)" : "Mode";
-        y = this.addFieldRow(x, y, w, modeLabel, MODE_OPTIONS.get(modeIndex).label(), () -> this.openFieldPicker(
+        Component modeValue = mode == CompanionMode.HOME ? Component.literal("Home") : MODE_OPTIONS.get(modeIndex).label();
+        y = this.addFieldRow(x, y, w, modeLabel, modeValue, () -> this.openFieldPicker(
                 modeLabel, MODE_OPTIONS.stream().map(ModeOption::label).toList(), modeIndex,
                 picked -> this.selectMode(MODE_OPTIONS.get(picked).mode())
         ));
