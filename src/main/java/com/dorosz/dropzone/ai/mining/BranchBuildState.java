@@ -2,6 +2,8 @@ package com.dorosz.dropzone.ai.mining;
 
 import javax.annotation.Nullable;
 
+import com.dorosz.dropzone.homebase.ChestVisit;
+
 import net.minecraft.world.level.block.Block;
 
 public final class BranchBuildState {
@@ -12,6 +14,7 @@ public final class BranchBuildState {
     private boolean withdrawing;
     private int withdrawTicksElapsed;
     private long lastWithdrawAttemptTick;
+    private final ChestVisit chestVisit = new ChestVisit();
     private int settingsVersion = -1;
 
     public BranchBuildState() {
@@ -34,6 +37,7 @@ public final class BranchBuildState {
         this.withdrawing = false;
         this.withdrawTicksElapsed = 0;
         this.lastWithdrawAttemptTick = Long.MIN_VALUE;
+        this.chestVisit.clear();
     }
 
     public DigBuildPhase phase() {
@@ -68,6 +72,7 @@ public final class BranchBuildState {
     public void setWithdrawing(boolean withdrawing) {
         this.withdrawing = withdrawing;
         this.withdrawTicksElapsed = 0;
+        this.chestVisit.clear();
     }
 
     public int incrementWithdrawTicks() {
@@ -80,5 +85,9 @@ public final class BranchBuildState {
 
     public void setLastWithdrawAttemptTick(long tick) {
         this.lastWithdrawAttemptTick = tick;
+    }
+
+    public ChestVisit chestVisit() {
+        return this.chestVisit;
     }
 }

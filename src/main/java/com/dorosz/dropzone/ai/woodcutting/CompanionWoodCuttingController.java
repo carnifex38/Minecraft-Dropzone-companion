@@ -135,7 +135,7 @@ public final class CompanionWoodCuttingController {
             int ticks = state.incrementApproachTicks();
             if (companion.getNavigation().isDone()) {
                 Path path = companion.getNavigation().createPath(target, 1);
-                if (isPathUsable(path, target)) {
+                if (CompanionEntity.isPathUsable(path, target, CHOP_RANGE_SQR)) {
                     companion.getNavigation().moveTo(path, SPEED_MODIFIER);
                 } else {
                     companion.getNavigation().moveTo(target.getX() + 0.5D, target.getY() + 0.5D, target.getZ() + 0.5D, SPEED_MODIFIER);
@@ -362,18 +362,7 @@ public final class CompanionWoodCuttingController {
             return true;
         }
         Path path = companion.getNavigation().createPath(pos, 1);
-        return isPathUsable(path, pos);
-    }
-
-    private static boolean isPathUsable(@Nullable Path path, BlockPos target) {
-        if (path == null || path.getNodeCount() == 0) {
-            return false;
-        }
-        if (path.canReach()) {
-            return true;
-        }
-        BlockPos end = path.getNode(path.getNodeCount() - 1).asBlockPos();
-        return end.distSqr(target) <= CHOP_RANGE_SQR;
+        return CompanionEntity.isPathUsable(path, pos, CHOP_RANGE_SQR);
     }
 
     private static boolean isStillValidTarget(CompanionEntity companion, BlockPos pos) {

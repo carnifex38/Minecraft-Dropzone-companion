@@ -18,6 +18,7 @@ import com.dorosz.dropzone.ai.CompanionFollowGoal;
 import com.dorosz.dropzone.ai.CompanionHomeWanderGoal;
 import com.dorosz.dropzone.ai.CompanionLanternGoal;
 import com.dorosz.dropzone.ai.CompanionWanderGoal;
+import com.dorosz.dropzone.ai.farming.CompanionFarmingState;
 import com.dorosz.dropzone.ai.mining.CompanionMiningState;
 import com.dorosz.dropzone.ai.woodcutting.CompanionWoodCuttingState;
 import com.dorosz.dropzone.ai.work.CompanionJobGoal;
@@ -91,6 +92,7 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ArrowItem;
 import net.minecraft.world.item.BowItem;
 import net.minecraft.world.item.DiggerItem;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.PotionItem;
@@ -100,6 +102,7 @@ import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.food.FoodProperties;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.pathfinder.Path;
 import net.neoforged.neoforge.common.ItemAbilities;
 
 public class CompanionEntity extends TamableAnimal implements MenuProvider, RangedAttackMob {
@@ -822,6 +825,12 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         return this.woodCuttingState;
     }
 
+    private final CompanionFarmingState farmingState = new CompanionFarmingState();
+
+    public CompanionFarmingState getFarmingState() {
+        return this.farmingState;
+    }
+
     private void syncMovementRestriction() {
         if (this.getMode() == CompanionMode.HOME && this.getHomePos().isPresent()) {
             int radius = this.workJobRunning ? this.getWorkRadius() : this.getHomeRadius();
@@ -1271,6 +1280,25 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             );
         }
         return true;
+    }
+
+    public boolean trySwapToToolType(Class<? extends Item> toolClass) {
+        ItemStack mainhand = this.getItemBySlot(EquipmentSlot.MAINHAND);
+        if (toolClass.isInstance(mainhand.getItem())) {
+            return true;
+        }
+        return this.trySwapToWeaponOfCategory(stack -> toolClass.isInstance(stack.getItem()));
+    }
+
+    public static boolean isPathUsable(@Nullable Path path, BlockPos target, double rangeSqr) {
+        if (path == null || path.getNodeCount() == 0) {
+            return false;
+        }
+        if (path.canReach()) {
+            return true;
+        }
+        BlockPos end = path.getNode(path.getNodeCount() - 1).asBlockPos();
+        return end.distSqr(target) <= rangeSqr;
     }
 
     private void syncOffhandShieldToWeaponCategory() {

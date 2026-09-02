@@ -5,17 +5,16 @@ import java.util.Optional;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.WorkJob;
 import com.dorosz.dropzone.homebase.AssignedStorage;
+import com.dorosz.dropzone.homebase.ChestTripController;
+import com.dorosz.dropzone.homebase.ChestVisit;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.world.Container;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.phys.Vec3;
 
 public final class CompanionBreakController {
     private CompanionBreakController() {}
 
     private static final double SPEED_MODIFIER = 1.0D;
-    private static final double ARRIVAL_DISTANCE_SQR = 4.0D;
     private static final int DEPOSIT_TIMEOUT_TICKS = 600;
 
     public static void startBreak(CompanionEntity companion) {
@@ -35,21 +34,9 @@ public final class CompanionBreakController {
         companion.getNavigation().moveTo(pos.getX() + 0.5D, pos.getY(), pos.getZ() + 0.5D, SPEED_MODIFIER);
     }
 
-    public static boolean tickDepositTrip(CompanionEntity companion, int ticksElapsed) {
-        Optional<BlockPos> chestPos = companion.getHomeChestPos();
-        if (chestPos.isEmpty()) {
-            return true;
-        }
-        BlockPos pos = chestPos.get();
-        if (companion.distanceToSqr(Vec3.atBottomCenterOf(pos)) <= ARRIVAL_DISTANCE_SQR) {
-            Optional<Container> chest = AssignedStorage.resolveChest(companion);
-            chest.ifPresent(container -> AssignedStorage.depositCargo(companion, container, stack -> isReservedCargo(companion, stack)));
-            return true;
-        }
-        if (companion.getNavigation().isDone()) {
-            companion.getNavigation().moveTo(pos.getX() + 0.5D, pos.getY(), pos.getZ() + 0.5D, SPEED_MODIFIER);
-        }
-        return ticksElapsed >= DEPOSIT_TIMEOUT_TICKS;
+    public static boolean tickDepositTrip(CompanionEntity companion, int ticksElapsed, ChestVisit visit) {
+        return ChestTripController.tick(companion, ticksElapsed, DEPOSIT_TIMEOUT_TICKS, visit,
+                chest -> AssignedStorage.depositCargo(companion, chest, stack -> isReservedCargo(companion, stack)));
     }
 
     private static boolean isReservedCargo(CompanionEntity companion, ItemStack stack) {

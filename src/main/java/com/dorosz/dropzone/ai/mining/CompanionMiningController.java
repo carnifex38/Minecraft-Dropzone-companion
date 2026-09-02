@@ -17,6 +17,7 @@ import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.WorkJob;
 import com.dorosz.dropzone.entity.WorkSiteJobType;
 import com.dorosz.dropzone.homebase.AssignedStorage;
+import com.dorosz.dropzone.homebase.ChestTripController;
 import com.dorosz.dropzone.network.CompanionMiningDebugClearPayload;
 import com.dorosz.dropzone.network.CompanionMiningDebugPayload;
 import com.dorosz.dropzone.network.DebugPacketDistribution;
@@ -110,7 +111,7 @@ public final class CompanionMiningController {
         BranchBuildState build = state.branchBuildState();
         if (build != null && build.isWithdrawing()) {
             int ticks = build.incrementWithdrawTicks();
-            if (StaircaseSupplyController.tick(companion, ticks, build.material(), build::setMaterial)) {
+            if (StaircaseSupplyController.tick(companion, ticks, build.material(), build::setMaterial, build.chestVisit())) {
                 build.setWithdrawing(false);
                 build.setLastWithdrawAttemptTick(serverLevel.getGameTime());
             }
@@ -122,8 +123,8 @@ public final class CompanionMiningController {
             QuarryDigState.Trip trip = quarry.trip();
             int ticks = quarry.incrementTripTicks();
             boolean tripOver = trip == QuarryDigState.Trip.WITHDRAWING
-                    ? StaircaseSupplyController.tick(companion, ticks, quarry.material(), quarry::setMaterial)
-                    : CompanionBreakController.tickDepositTrip(companion, ticks);
+                    ? StaircaseSupplyController.tick(companion, ticks, quarry.material(), quarry::setMaterial, quarry.chestVisit())
+                    : CompanionBreakController.tickDepositTrip(companion, ticks, quarry.chestVisit());
             if (tripOver) {
                 if (trip == QuarryDigState.Trip.WITHDRAWING) {
                     quarry.setLastWithdrawAttemptTick(serverLevel.getGameTime());
@@ -159,8 +160,7 @@ public final class CompanionMiningController {
                 BlockPos navTarget = approachDestination(companion, serverLevel, target);
                 boolean alreadyThere = navTarget.equals(companion.blockPosition());
                 Path path = alreadyThere ? null : companion.getNavigation().createPath(navTarget, 1);
-                boolean reachable = !alreadyThere && path != null && path.getNodeCount() > 0
-                        && (path.canReach() || path.getNode(path.getNodeCount() - 1).asBlockPos().distSqr(target) <= MINE_RANGE_SQR);
+                boolean reachable = !alreadyThere && CompanionEntity.isPathUsable(path, target, MINE_RANGE_SQR);
                 if (state.activeSitePos() != null) {
                     Dropzone.LOGGER.info(
                             "{} {} approaching target {} via waypoint {} (distance {}) from {} reachable={} alreadyThere={}",
@@ -268,6 +268,7 @@ public final class CompanionMiningController {
                     logPrefix(state), companion.getUUID(), state.activeSitePos(), companion.getMode(), companion.isBreaksEnabled(), companion.isOnBreak()
             );
         }
+        abandonChestVisits(companion, state);
         state.clearTarget();
     }
 
@@ -292,7 +293,20 @@ public final class CompanionMiningController {
     }
 
     public static void debugReset(CompanionEntity companion) {
-        companion.getMiningState().reset();
+        CompanionMiningState state = companion.getMiningState();
+        abandonChestVisits(companion, state);
+        state.reset();
+    }
+
+    private static void abandonChestVisits(CompanionEntity companion, CompanionMiningState state) {
+        BranchBuildState build = state.branchBuildState();
+        if (build != null) {
+            ChestTripController.abandon(companion, build.chestVisit());
+        }
+        QuarryDigState quarry = state.quarryDigState();
+        if (quarry != null) {
+            ChestTripController.abandon(companion, quarry.chestVisit());
+        }
     }
 
     public static int searchRadiusBlocks(CompanionEntity companion) {
@@ -478,7 +492,7 @@ public final class CompanionMiningController {
         if (build.material() == null) {
             Optional<Block> selected = StaircaseMaterials.selectMaterial(companion);
             if (selected.isEmpty()) {
-                if (isWithdrawOnCooldown(level, build.lastWithdrawAttemptTick())) {
+                if (ChestTripController.isOnCooldown(level, build.lastWithdrawAttemptTick())) {
                     return Optional.empty();
                 }
                 Dropzone.LOGGER.info(
@@ -518,7 +532,7 @@ public final class CompanionMiningController {
             return Optional.empty();
         }
         if (level.getBlockState(scan.pos()).isAir() && !AssignedStorage.hasInCargo(companion, build.material().asItem())) {
-            if (isWithdrawOnCooldown(level, build.lastWithdrawAttemptTick())) {
+            if (ChestTripController.isOnCooldown(level, build.lastWithdrawAttemptTick())) {
                 return Optional.empty();
             }
             build.setWithdrawing(true);
@@ -564,7 +578,7 @@ public final class CompanionMiningController {
             return Optional.empty();
         }
         if (AssignedStorage.isCargoFull(companion) && AssignedStorage.resolveChest(companion).isPresent()
-                && !isDepositOnCooldown(level, quarry.lastDepositAttemptTick())) {
+                && !ChestTripController.isOnCooldown(level, quarry.lastDepositAttemptTick())) {
             Dropzone.LOGGER.info(
                     "[dropzone-quarry] {} cargo is full at site {}, heading to its home chest before continuing",
                     companion.getUUID(), site.getBlockPos()
@@ -600,7 +614,7 @@ public final class CompanionMiningController {
         if (quarry.material() == null) {
             Optional<Block> selected = StaircaseMaterials.selectMaterial(companion);
             if (selected.isEmpty()) {
-                if (isWithdrawOnCooldown(level, quarry.lastWithdrawAttemptTick())) {
+                if (ChestTripController.isOnCooldown(level, quarry.lastWithdrawAttemptTick())) {
                     return Optional.empty();
                 }
                 Dropzone.LOGGER.info(
@@ -640,7 +654,7 @@ public final class CompanionMiningController {
             return Optional.empty();
         }
         if (level.getBlockState(scan.pos()).isAir() && !AssignedStorage.hasInCargo(companion, quarry.material().asItem())) {
-            if (isWithdrawOnCooldown(level, quarry.lastWithdrawAttemptTick())) {
+            if (ChestTripController.isOnCooldown(level, quarry.lastWithdrawAttemptTick())) {
                 return Optional.empty();
             }
             quarry.setTrip(QuarryDigState.Trip.WITHDRAWING);
@@ -648,16 +662,6 @@ public final class CompanionMiningController {
         }
         state.setBuildTarget(scan.pos(), scan.expectedState());
         return Optional.of(scan.pos());
-    }
-
-    private static boolean isWithdrawOnCooldown(ServerLevel level, long lastWithdrawAttemptTick) {
-        return lastWithdrawAttemptTick != Long.MIN_VALUE
-                && level.getGameTime() - lastWithdrawAttemptTick < StaircaseSupplyController.WITHDRAW_RETRY_COOLDOWN_TICKS;
-    }
-
-    private static boolean isDepositOnCooldown(ServerLevel level, long lastDepositAttemptTick) {
-        return lastDepositAttemptTick != Long.MIN_VALUE
-                && level.getGameTime() - lastDepositAttemptTick < StaircaseSupplyController.WITHDRAW_RETRY_COOLDOWN_TICKS;
     }
 
     @Nullable
@@ -1081,30 +1085,18 @@ public final class CompanionMiningController {
     }
 
     private static void ensurePickaxeEquipped(CompanionEntity companion) {
-        ItemStack mainhand = companion.getItemBySlot(EquipmentSlot.MAINHAND);
-        if (mainhand.getItem() instanceof PickaxeItem) {
-            return;
-        }
-        companion.trySwapToWeaponOfCategory(stack -> stack.getItem() instanceof PickaxeItem);
+        companion.trySwapToToolType(PickaxeItem.class);
     }
 
     private static void ensureToolEquippedFor(CompanionEntity companion, BlockState state) {
         if (state.is(BlockTags.MINEABLE_WITH_SHOVEL)) {
-            trySwapToToolType(companion, ShovelItem.class);
+            companion.trySwapToToolType(ShovelItem.class);
         } else if (state.is(BlockTags.MINEABLE_WITH_AXE)) {
-            trySwapToToolType(companion, AxeItem.class);
+            companion.trySwapToToolType(AxeItem.class);
         } else if (state.is(BlockTags.MINEABLE_WITH_HOE)) {
-            trySwapToToolType(companion, HoeItem.class);
+            companion.trySwapToToolType(HoeItem.class);
         } else {
             ensurePickaxeEquipped(companion);
         }
-    }
-
-    private static void trySwapToToolType(CompanionEntity companion, Class<? extends Item> toolClass) {
-        ItemStack mainhand = companion.getItemBySlot(EquipmentSlot.MAINHAND);
-        if (toolClass.isInstance(mainhand.getItem())) {
-            return;
-        }
-        companion.trySwapToWeaponOfCategory(stack -> toolClass.isInstance(stack.getItem()));
     }
 }

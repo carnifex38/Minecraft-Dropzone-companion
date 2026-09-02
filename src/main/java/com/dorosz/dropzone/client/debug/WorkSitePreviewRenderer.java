@@ -3,6 +3,7 @@ package com.dorosz.dropzone.client.debug;
 import com.dorosz.dropzone.entity.WorkJob;
 import com.dorosz.dropzone.entity.WorkSiteJobType;
 import com.dorosz.dropzone.worksite.BranchGeometry;
+import com.dorosz.dropzone.worksite.FieldGeometry;
 import com.dorosz.dropzone.worksite.GroveGeometry;
 import com.dorosz.dropzone.worksite.QuarryGeometry;
 import com.dorosz.dropzone.worksite.TunnelGeometry;
@@ -72,6 +73,10 @@ public final class WorkSitePreviewRenderer {
             }
             if (site.category() == WorkJob.WOOD_CUTTING) {
                 renderPiece(poseStack, bufferSource, camera, GroveGeometry.previewBounds(site), CORE_COLORS);
+                continue;
+            }
+            if (site.category() == WorkJob.FARMING) {
+                renderPiece(poseStack, bufferSource, camera, FieldGeometry.previewBounds(site), CORE_COLORS);
                 continue;
             }
             if (site.category() != WorkJob.MINING) {

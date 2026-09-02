@@ -6,6 +6,7 @@ import java.util.Set;
 import org.slf4j.Logger;
 
 import com.mojang.logging.LogUtils;
+import com.dorosz.dropzone.ai.farming.FarmingJobBehavior;
 import com.dorosz.dropzone.ai.mining.MiningJobBehavior;
 import com.dorosz.dropzone.ai.woodcutting.WoodCuttingJobBehavior;
 import com.dorosz.dropzone.ai.work.WorkJobBehaviorRegistry;
@@ -33,6 +34,7 @@ import com.dorosz.dropzone.network.ReleaseCompanionPayload;
 import com.dorosz.dropzone.network.ReleaseWorkSiteClaimPayload;
 import com.dorosz.dropzone.network.RequestWorkSiteCompanionCandidatesPayload;
 import com.dorosz.dropzone.network.SetWorkSiteCategoryPayload;
+import com.dorosz.dropzone.network.SetWorkSiteCropPayload;
 import com.dorosz.dropzone.network.SetWorkSiteIntFieldPayload;
 import com.dorosz.dropzone.network.SetWorkSiteMiningTaskPayload;
 import com.dorosz.dropzone.network.SetArmorVisibilityPayload;
@@ -101,6 +103,7 @@ public class Dropzone {
 
         WorkJobBehaviorRegistry.register(WorkJob.MINING, new MiningJobBehavior());
         WorkJobBehaviorRegistry.register(WorkJob.WOOD_CUTTING, new WoodCuttingJobBehavior());
+        WorkJobBehaviorRegistry.register(WorkJob.FARMING, new FarmingJobBehavior());
 
         modEventBus.addListener(this::registerPayloads);
         modEventBus.addListener(this::addCreativeTabItems);
@@ -529,6 +532,17 @@ public class Dropzone {
                 }
         );
         event.registrar("1").playToServer(
+                SetWorkSiteCropPayload.TYPE,
+                SetWorkSiteCropPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.level().getBlockEntity(payload.pos()) instanceof WorkSiteMarkerBlockEntity site
+                            && site.isPlacedBy(serverPlayer)) {
+                        site.setCrop(payload.cropId());
+                    }
+                }
+        );
+        event.registrar("1").playToServer(
                 ReleaseWorkSiteClaimPayload.TYPE,
                 ReleaseWorkSiteClaimPayload.STREAM_CODEC,
                 (payload, context) -> {
@@ -592,6 +606,8 @@ public class Dropzone {
                         companion.getMiningState().setActiveSite(site.getBlockPos(), site.miningTask());
                     } else if (site.category() == WorkJob.WOOD_CUTTING) {
                         companion.getWoodCuttingState().setActiveSite(site.getBlockPos());
+                    } else if (site.category() == WorkJob.FARMING) {
+                        companion.getFarmingState().setActiveSite(site.getBlockPos());
                     }
                     companion.setMode(CompanionMode.HOME);
                     companion.setBreakEndsAtTick(0L);
