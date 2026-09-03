@@ -1,0 +1,234 @@
+package com.dorosz.dropzone.ai.fishing;
+
+import java.util.List;
+import java.util.Optional;
+
+import javax.annotation.Nullable;
+
+import com.dorosz.dropzone.Dropzone;
+import com.dorosz.dropzone.entity.CompanionEntity;
+import com.dorosz.dropzone.entity.WorkJob;
+import com.dorosz.dropzone.homebase.AssignedStorage;
+import com.dorosz.dropzone.homebase.ChestTripController;
+import com.dorosz.dropzone.worksite.WorkSiteFinder;
+import com.dorosz.dropzone.worksite.WorkSiteMarkerBlockEntity;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.pathfinder.Path;
+import net.minecraft.world.phys.Vec3;
+
+public final class CompanionFishingController {
+    private CompanionFishingController() {}
+
+    private static final int RECURRING_LOG_SAMPLE_TICKS = 100;
+    private static final double SPEED_MODIFIER = 1.0D;
+    private static final double CAST_RANGE = 5.0D;
+    private static final double CAST_RANGE_SQR = CAST_RANGE * CAST_RANGE;
+    private static final double STAND_ARRIVAL_DISTANCE_SQR = 4.0D;
+    private static final int SHORE_SEARCH_RADIUS = 4;
+    private static final int APPROACH_TIMEOUT_TICKS = 100;
+    private static final int SITE_SEARCH_RADIUS = 12;
+
+    private record FishingTarget(BlockPos spot, BlockPos standPos) {}
+
+    public static boolean isActive(CompanionEntity companion) {
+        if (!(companion.level() instanceof ServerLevel level)) {
+            return false;
+        }
+        CompanionFishingState state = companion.getFishingState();
+        if (state.isWithdrawing()) {
+            return true;
+        }
+        if (companion.isJobTimerSliceExpired()) {
+            return false;
+        }
+        BlockPos spot = state.targetSpot();
+        BlockPos standPos = state.standPos();
+        if (spot != null && standPos != null) {
+            if (isStillValidTarget(level, spot, standPos)) {
+                return true;
+            }
+            state.clearTargetSpot();
+        }
+        Optional<FishingTarget> found = findFishingSpotTarget(companion, level);
+        if (found.isPresent()) {
+            state.setTarget(found.get().spot(), found.get().standPos());
+            return true;
+        }
+        return state.isWithdrawing();
+    }
+
+    public static void onGainControl(CompanionEntity companion) {
+    }
+
+    public static void tick(CompanionEntity companion) {
+        if (!(companion.level() instanceof ServerLevel level)) {
+            return;
+        }
+        CompanionFishingState state = companion.getFishingState();
+        if (state.isWithdrawing()) {
+            int ticks = state.incrementWithdrawTicks();
+            boolean tripOver = RodSupplyController.tick(companion, ticks, state.chestVisit());
+            if (tripOver) {
+                state.setWithdrawing(false);
+                state.setLastWithdrawAttemptTick(level.getGameTime());
+            }
+            return;
+        }
+
+        BlockPos spot = state.targetSpot();
+        BlockPos standPos = state.standPos();
+        if (spot == null || standPos == null) {
+            return;
+        }
+        if (!isStillValidTarget(level, spot, standPos)) {
+            state.clearTargetSpot();
+            return;
+        }
+
+        double spotDistanceSqr = companion.getEyePosition().distanceToSqr(Vec3.atCenterOf(spot));
+        double standDistanceSqr = companion.position().distanceToSqr(Vec3.atCenterOf(standPos));
+        if (spotDistanceSqr > CAST_RANGE_SQR || standDistanceSqr > STAND_ARRIVAL_DISTANCE_SQR) {
+            int ticks = state.incrementApproachTicks();
+            if (companion.getNavigation().isDone()) {
+                Path path = companion.getNavigation().createPath(standPos, 0);
+                if (CompanionEntity.isPathUsable(path, standPos, STAND_ARRIVAL_DISTANCE_SQR)) {
+                    companion.getNavigation().moveTo(path, SPEED_MODIFIER);
+                } else {
+                    companion.getNavigation().moveTo(standPos.getX() + 0.5D, standPos.getY(), standPos.getZ() + 0.5D, SPEED_MODIFIER);
+                }
+            }
+            companion.getLookControl().setLookAt(Vec3.atCenterOf(spot));
+            if (ticks >= APPROACH_TIMEOUT_TICKS) {
+                state.clearTargetSpot();
+            }
+            return;
+        }
+
+        companion.getLookControl().setLookAt(Vec3.atCenterOf(spot));
+        CompanionAnglerRig.CastState castState = CompanionAnglerRig.tick(companion, spot, drops -> deliverCatch(companion, drops));
+        if (castState == CompanionAnglerRig.CastState.NO_ROD) {
+            CompanionAnglerRig.stop(companion);
+            if (!ChestTripController.isOnCooldown(level, state.lastWithdrawAttemptTick())) {
+                Dropzone.LOGGER.info("[dropzone-fishing] {} has no fishing rod, heading to its home chest", companion.getUUID());
+                state.setWithdrawing(true);
+            }
+        }
+    }
+
+    public static void onLoseControl(CompanionEntity companion) {
+        CompanionFishingState state = companion.getFishingState();
+        ChestTripController.abandon(companion, state.chestVisit());
+        CompanionAnglerRig.stop(companion);
+        state.clearTargetSpot();
+    }
+
+    public static void debugReset(CompanionEntity companion) {
+        CompanionFishingState state = companion.getFishingState();
+        ChestTripController.abandon(companion, state.chestVisit());
+        CompanionAnglerRig.stop(companion);
+        state.reset();
+    }
+
+    private static void deliverCatch(CompanionEntity companion, List<ItemStack> drops) {
+        for (ItemStack drop : drops) {
+            ItemStack remainder = AssignedStorage.insertIntoCargo(companion, drop);
+            if (!remainder.isEmpty()) {
+                Block.popResource(companion.level(), companion.blockPosition(), remainder);
+            }
+        }
+    }
+
+    private static Optional<FishingTarget> findFishingSpotTarget(CompanionEntity companion, ServerLevel level) {
+        CompanionFishingState state = companion.getFishingState();
+        WorkSiteMarkerBlockEntity site = resolveActiveFishingSite(companion, level);
+
+        if (site == null) {
+            Optional<WorkSiteMarkerBlockEntity> found = WorkSiteFinder.findClaimableSite(
+                    companion, level, WorkJob.FISHING, null, companion.getWorkRadius()
+            );
+            if (found.isEmpty()) {
+                return Optional.empty();
+            }
+            WorkSiteMarkerBlockEntity candidate = found.get();
+            Optional<FishingTarget> target = resolveTarget(level, candidate.getBlockPos());
+            if (target.isEmpty()) {
+                logFishingIdle(companion, level, "[dropzone-fishing] {} found site at {} but no qualifying water nearby yet", candidate.getBlockPos());
+                return Optional.empty();
+            }
+            if (!candidate.tryClaim(companion)) {
+                return Optional.empty();
+            }
+            state.setActiveSite(candidate.getBlockPos());
+            Dropzone.LOGGER.info(
+                    "[dropzone-fishing] {} claimed site at {}, fishing spot at {}, standing at {}",
+                    companion.getUUID(), candidate.getBlockPos(), target.get().spot(), target.get().standPos()
+            );
+            return target;
+        }
+
+        site.renewClaim(companion);
+        Optional<FishingTarget> target = resolveTarget(level, site.getBlockPos());
+        if (target.isEmpty()) {
+            logFishingIdle(
+                    companion, level, "[dropzone-fishing] {} site at {} has no qualifying water right now, releasing until something changes",
+                    site.getBlockPos()
+            );
+            site.release(companion);
+            state.clearActiveSite();
+            return Optional.empty();
+        }
+        return target;
+    }
+
+    private static Optional<FishingTarget> resolveTarget(ServerLevel level, BlockPos siteOrigin) {
+        BlockPos spot = FishingSpotFinder.findSpot(level, siteOrigin, SITE_SEARCH_RADIUS);
+        if (spot == null) {
+            return Optional.empty();
+        }
+        BlockPos standPos = FishingSpotFinder.findShorePosition(level, spot, SHORE_SEARCH_RADIUS);
+        if (standPos == null) {
+            return Optional.empty();
+        }
+        return Optional.of(new FishingTarget(spot, standPos));
+    }
+
+    private static void logFishingIdle(CompanionEntity companion, ServerLevel level, String message, BlockPos sitePos) {
+        if (level.getGameTime() % RECURRING_LOG_SAMPLE_TICKS != 0) {
+            return;
+        }
+        Dropzone.LOGGER.info(message, companion.getUUID(), sitePos);
+    }
+
+    @Nullable
+    private static WorkSiteMarkerBlockEntity resolveActiveFishingSite(CompanionEntity companion, Level level) {
+        CompanionFishingState state = companion.getFishingState();
+        BlockPos sitePos = state.activeSitePos();
+        if (sitePos == null) {
+            return null;
+        }
+        if (!(level.getBlockEntity(sitePos) instanceof WorkSiteMarkerBlockEntity site)) {
+            state.clearActiveSite();
+            return null;
+        }
+        if (site.category() != WorkJob.FISHING) {
+            site.release(companion);
+            state.clearActiveSite();
+            return null;
+        }
+        if (!site.isClaimedBy(companion)) {
+            state.clearActiveSite();
+            return null;
+        }
+        return site;
+    }
+
+    private static boolean isStillValidTarget(Level level, BlockPos spot, BlockPos standPos) {
+        return level.isLoaded(spot) && FishingSpotFinder.isValidSpotCenter(level, spot)
+                && level.isLoaded(standPos) && FishingSpotFinder.isShorePosition(level, standPos);
+    }
+}

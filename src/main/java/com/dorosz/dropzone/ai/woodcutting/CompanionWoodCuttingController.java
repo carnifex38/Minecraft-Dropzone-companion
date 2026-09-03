@@ -85,6 +85,9 @@ public final class CompanionWoodCuttingController {
         if (!serverLevel.getGameRules().getBoolean(GameRules.RULE_MOBGRIEFING)) {
             return false;
         }
+        if (companion.isJobTimerSliceExpired()) {
+            return false;
+        }
         CompanionWoodCuttingState state = companion.getWoodCuttingState();
         BlockPos target = state.targetPos();
         if (target != null) {

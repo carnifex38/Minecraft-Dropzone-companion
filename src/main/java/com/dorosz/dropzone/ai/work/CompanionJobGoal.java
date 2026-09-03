@@ -80,6 +80,7 @@ public class CompanionJobGoal extends Goal {
             return;
         }
         this.companion.setWorkJobRunning(true);
+        this.companion.beginJobTimerSlice();
         WorkJobBehavior behavior = WorkJobBehaviorRegistry.get(this.activeJob);
         if (behavior != null) {
             behavior.onGainControl(this.companion);
@@ -119,6 +120,7 @@ public class CompanionJobGoal extends Goal {
         }
         this.activeJob = null;
         this.companion.setWorkJobRunning(false);
+        this.companion.clearJobTimerSlice();
     }
 
     @Nullable

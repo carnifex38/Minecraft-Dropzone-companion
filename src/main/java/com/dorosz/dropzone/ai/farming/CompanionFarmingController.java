@@ -67,6 +67,9 @@ public final class CompanionFarmingController {
         if (state.isWithdrawing()) {
             return true;
         }
+        if (companion.isJobTimerSliceExpired()) {
+            return false;
+        }
         BlockPos target = state.targetPos();
         if (target != null) {
             if (isStillValidTarget(companion, serverLevel, target, state.action())) {

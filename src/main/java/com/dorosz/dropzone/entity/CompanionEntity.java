@@ -19,6 +19,7 @@ import com.dorosz.dropzone.ai.CompanionHomeWanderGoal;
 import com.dorosz.dropzone.ai.CompanionLanternGoal;
 import com.dorosz.dropzone.ai.CompanionWanderGoal;
 import com.dorosz.dropzone.ai.farming.CompanionFarmingState;
+import com.dorosz.dropzone.ai.fishing.CompanionFishingState;
 import com.dorosz.dropzone.ai.mining.CompanionMiningState;
 import com.dorosz.dropzone.ai.woodcutting.CompanionWoodCuttingState;
 import com.dorosz.dropzone.ai.work.CompanionJobGoal;
@@ -809,8 +810,27 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
     private boolean workJobRunning;
 
+    public boolean isWorkJobRunning() {
+        return this.workJobRunning;
+    }
+
     public void setWorkJobRunning(boolean running) {
         this.workJobRunning = running;
+    }
+
+    private long activeJobSliceStartTick = Long.MIN_VALUE;
+
+    public void beginJobTimerSlice() {
+        this.activeJobSliceStartTick = this.level().getGameTime();
+    }
+
+    public void clearJobTimerSlice() {
+        this.activeJobSliceStartTick = Long.MIN_VALUE;
+    }
+
+    public boolean isJobTimerSliceExpired() {
+        return this.activeJobSliceStartTick != Long.MIN_VALUE
+                && this.level().getGameTime() - this.activeJobSliceStartTick >= this.getJobTimerTicks();
     }
 
     private final CompanionMiningState miningState = new CompanionMiningState();
@@ -823,6 +843,12 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
     public CompanionWoodCuttingState getWoodCuttingState() {
         return this.woodCuttingState;
+    }
+
+    private final CompanionFishingState fishingState = new CompanionFishingState();
+
+    public CompanionFishingState getFishingState() {
+        return this.fishingState;
     }
 
     private final CompanionFarmingState farmingState = new CompanionFarmingState();

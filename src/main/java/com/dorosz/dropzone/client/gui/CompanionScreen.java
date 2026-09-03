@@ -11,6 +11,8 @@ import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 import java.util.function.Predicate;
 
+import javax.annotation.Nullable;
+
 import com.dorosz.dropzone.ai.mining.CompanionMiningController;
 import com.dorosz.dropzone.ai.woodcutting.CompanionWoodCuttingController;
 import com.dorosz.dropzone.client.debug.HomeRadiusDebugState;
@@ -140,7 +142,8 @@ public class CompanionScreen extends Screen {
 
     private record WorkCategoryDef(
             WorkJob job, String label, Item icon,
-            WorkFieldDef field, List<WorkSliderDef> sliders, List<String> taskToggles, List<WorkChipGroupDef> chipGroups
+            WorkFieldDef field, List<WorkSliderDef> sliders, List<String> taskToggles, List<WorkChipGroupDef> chipGroups,
+            @Nullable String hint
     ) {}
 
     private enum ItemCategory {
@@ -184,14 +187,16 @@ public class CompanionScreen extends Screen {
                     List.of(
                             new WorkChipGroupDef("White List Ores", ItemCategory.ORES, false, ACCENT_COLOR()),
                             new WorkChipGroupDef("Black List Ores", ItemCategory.ORES, true, DANGER_COLOR())
-                    )
+                    ),
+                    null
             ),
             new WorkCategoryDef(
                     WorkJob.FISHING, "Fishing", Items.FISHING_ROD,
                     AUTO_MANUAL_FIELD,
                     List.of(new WorkSliderDef("Idle Radius", new int[]{4, 8, 12, 16}, "blocks")),
                     List.of(),
-                    List.of()
+                    List.of(),
+                    "Requires 3x3 open water, minimum"
             ),
             new WorkCategoryDef(
                     WorkJob.FARMING, "Farming", Items.WHEAT,
@@ -201,7 +206,8 @@ public class CompanionScreen extends Screen {
                     List.of(
                             new WorkChipGroupDef("White List Crops", ItemCategory.CROPS, false, ACCENT_COLOR()),
                             new WorkChipGroupDef("Black List Crops", ItemCategory.CROPS, true, DANGER_COLOR())
-                    )
+                    ),
+                    null
             ),
             new WorkCategoryDef(
                     WorkJob.HUSBANDRY, "Husbandry", Items.EGG,
@@ -211,7 +217,8 @@ public class CompanionScreen extends Screen {
                             new WorkSliderDef("Slaughter Threshold", new int[]{4, 6, 8, 10, 12}, "adults")
                     ),
                     List.of("Collect Milk", "Shear Wool", "Collect Eggs", "Auto-Slaughter Surplus"),
-                    List.of()
+                    List.of(),
+                    null
             ),
             new WorkCategoryDef(
                     WorkJob.WOOD_CUTTING, "Wood Cutting", Items.IRON_AXE,
@@ -221,21 +228,24 @@ public class CompanionScreen extends Screen {
                     List.of(
                             new WorkChipGroupDef("White List Trees", ItemCategory.LOGS, false, ACCENT_COLOR()),
                             new WorkChipGroupDef("Black List Trees", ItemCategory.LOGS, true, DANGER_COLOR())
-                    )
+                    ),
+                    null
             ),
             new WorkCategoryDef(
                     WorkJob.COOKING, "Cooking", Items.FURNACE,
                     AUTO_MANUAL_FIELD,
                     List.of(new WorkSliderDef("Stock Threshold", new int[]{4, 8, 16, 32}, "items")),
                     List.of(),
-                    List.of(new WorkChipGroupDef("White List Recipes", ItemCategory.FOODS, false, ACCENT_COLOR()))
+                    List.of(new WorkChipGroupDef("White List Recipes", ItemCategory.FOODS, false, ACCENT_COLOR())),
+                    null
             ),
             new WorkCategoryDef(
                     WorkJob.CRAFTING, "Crafting", Items.ANVIL,
                     AUTO_MANUAL_FIELD,
                     List.of(new WorkSliderDef("Restock Threshold", new int[]{4, 8, 16, 32}, "items")),
                     List.of(),
-                    List.of(new WorkChipGroupDef("White List Items", ItemCategory.ALL_ITEMS, false, ACCENT_COLOR()))
+                    List.of(new WorkChipGroupDef("White List Items", ItemCategory.ALL_ITEMS, false, ACCENT_COLOR())),
+                    null
             )
     );
 
@@ -1052,6 +1062,10 @@ public class CompanionScreen extends Screen {
         y = this.addFieldRow(x, y, w, def.field().label(), fieldValue, () -> this.openFieldPicker(
                 def.field().label(), fieldOptionComponents, state.fieldOptionIndex, picked -> this.setWorkField(def, state, picked)
         ));
+
+        if (def.hint() != null) {
+            y = this.addSectionLabel(x, y, w, def.hint());
+        }
 
         for (int sliderIndex = 0; sliderIndex < def.sliders().size(); sliderIndex++) {
             WorkSliderDef sliderDef = def.sliders().get(sliderIndex);
