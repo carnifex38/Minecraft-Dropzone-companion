@@ -24,18 +24,12 @@ public class CompanionHomeWanderGoal extends WaterAvoidingRandomStrollGoal {
 
     @Override
     public boolean canUse() {
-        return this.companion.getMode() == CompanionMode.HOME && !hasActiveWorkSiteClaim() && super.canUse();
+        return this.companion.getMode() == CompanionMode.HOME && !this.companion.isWorkJobRunning() && super.canUse();
     }
 
     @Override
     public boolean canContinueToUse() {
-        return this.companion.getMode() == CompanionMode.HOME && !hasActiveWorkSiteClaim() && super.canContinueToUse();
-    }
-
-    private boolean hasActiveWorkSiteClaim() {
-        return this.companion.getMiningState().activeSitePos() != null
-                || this.companion.getWoodCuttingState().activeSitePos() != null
-                || this.companion.getFarmingState().activeSitePos() != null;
+        return this.companion.getMode() == CompanionMode.HOME && !this.companion.isWorkJobRunning() && super.canContinueToUse();
     }
 
     @Nullable

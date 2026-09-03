@@ -58,7 +58,8 @@ public class WorkSiteScreen extends Screen {
             new CategoryOption(WorkJob.MINING, Component.literal("Mining")),
             new CategoryOption(WorkJob.WOOD_CUTTING, Component.literal("Wood Cutting")),
             new CategoryOption(WorkJob.FARMING, Component.literal("Farming")),
-            new CategoryOption(WorkJob.HUSBANDRY, Component.literal("Husbandry"))
+            new CategoryOption(WorkJob.HUSBANDRY, Component.literal("Husbandry")),
+            new CategoryOption(WorkJob.FISHING, Component.literal("Fishing"))
     );
 
     private static final List<MiningTaskOption> MINING_TASK_OPTIONS = List.of(
@@ -165,6 +166,8 @@ public class WorkSiteScreen extends Screen {
         } else if (this.site.category() == WorkJob.FARMING) {
             h += (ROW_HEIGHT + ROW_GAP) * 3;
             h += ROW_HEIGHT + ROW_GAP;
+        } else if (this.site.category() == WorkJob.FISHING) {
+            h += ROW_HEIGHT + ROW_GAP;
         }
         h += TITLE_ROW_HEIGHT;
         h += ROW_HEIGHT + ROW_GAP;
@@ -256,6 +259,11 @@ public class WorkSiteScreen extends Screen {
             y = this.addIntStepper(x, y, w, "Field Length", WorkSiteMarkerBlockEntity.MIN_FIELD_LENGTH, WorkSiteMarkerBlockEntity.MAX_FIELD_LENGTH,
                     this.site.fieldLength(), WorkSiteIntField.FIELD_LENGTH);
             y = this.addPreviewToggle(x, y, w);
+        } else if (category == WorkJob.FISHING) {
+            this.addRenderableWidget(new StatusRow(
+                    x, y, w, ROW_HEIGHT, Component.literal("Water Needed"), Component.literal("3x3 open water, minimum"), 0x80FFFFFF
+            ));
+            y += ROW_HEIGHT + ROW_GAP;
         }
 
         y = this.addSectionLabel(x, y, w, "Status");

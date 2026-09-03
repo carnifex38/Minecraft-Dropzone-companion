@@ -4,10 +4,12 @@ import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.client.debug.ClientMiningDebugCache;
 import com.dorosz.dropzone.client.debug.ClientPathDebugCache;
 import com.dorosz.dropzone.client.gui.CompanionInventoryScreen;
+import com.dorosz.dropzone.client.render.ClientFishingHookCache;
 import com.dorosz.dropzone.client.render.CompanionRenderer;
 import com.dorosz.dropzone.client.skin.SkinLibrary;
 import com.dorosz.dropzone.entity.ModEntityTypes;
 import com.dorosz.dropzone.inventory.ModMenuTypes;
+import com.dorosz.dropzone.network.CompanionFishingHookSink;
 import com.dorosz.dropzone.network.CompanionMiningDebugSink;
 import com.dorosz.dropzone.network.CompanionPathDebugSink;
 
@@ -23,6 +25,7 @@ public class DropzoneClientSetup {
     static void registerRenderers(EntityRenderersEvent.RegisterRenderers event) {
         CompanionPathDebugSink.install(ClientPathDebugCache::handle, ClientPathDebugCache::clear);
         CompanionMiningDebugSink.install(ClientMiningDebugCache::handle, ClientMiningDebugCache::clear);
+        CompanionFishingHookSink.install(ClientFishingHookCache::handle, ClientFishingHookCache::clear);
         SkinLibrary.scan();
         event.registerEntityRenderer(ModEntityTypes.COMPANION.get(), CompanionRenderer::new);
     }

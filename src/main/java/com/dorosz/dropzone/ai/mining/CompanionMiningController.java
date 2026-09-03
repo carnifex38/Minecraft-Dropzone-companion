@@ -81,6 +81,9 @@ public final class CompanionMiningController {
         if (!serverLevel.getGameRules().getBoolean(GameRules.RULE_MOBGRIEFING)) {
             return false;
         }
+        if (companion.isJobTimerSliceExpired()) {
+            return false;
+        }
         CompanionMiningState state = companion.getMiningState();
         BlockPos target = state.targetPos();
         if (target != null) {
