@@ -26,7 +26,9 @@ public class CompanionNodeEvaluator extends WalkNodeEvaluator {
     @Override
     public int getNeighbors(Node[] neighbors, Node node) {
         int count = super.getNeighbors(neighbors, node);
-        count = appendGapJumpNeighbors(neighbors, count, node);
+        if (!isClimbable(node.x, node.y, node.z)) {
+            count = appendGapJumpNeighbors(neighbors, count, node);
+        }
         return appendClimbNeighbors(neighbors, count, node);
     }
 
