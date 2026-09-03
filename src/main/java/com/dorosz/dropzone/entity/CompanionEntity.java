@@ -40,6 +40,7 @@ import com.dorosz.dropzone.ai.combat.CompanionRangedAttackGoal;
 import com.dorosz.dropzone.ai.combat.CompanionSelfDefenseGoal;
 import com.dorosz.dropzone.ai.combat.CompanionTargetReachabilityGoal;
 import com.dorosz.dropzone.ai.combat.CompanionWeaponSelectionGoal;
+import com.dorosz.dropzone.ai.pathfinding.CompanionMoveControl;
 import com.dorosz.dropzone.ai.pathfinding.CompanionPathNavigation;
 import com.dorosz.dropzone.homebase.AssignedStorage;
 import com.dorosz.dropzone.homebase.PendingAssignmentLifecycle;
@@ -249,6 +250,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
     public CompanionEntity(EntityType<? extends TamableAnimal> type, Level level) {
         super(type, level);
+        this.moveControl = new CompanionMoveControl(this);
     }
 
     public SimpleContainer getInventory() {
