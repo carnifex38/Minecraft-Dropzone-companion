@@ -11,6 +11,10 @@ import java.util.function.Predicate;
 
 import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.ai.CompanionHomeWanderGoal;
+import com.dorosz.dropzone.ai.fishing.CompanionAnglerRig;
+import com.dorosz.dropzone.ai.fishing.CompanionFishingController;
+import com.dorosz.dropzone.ai.fishing.CompanionOpportunisticFishingGoal;
+import com.dorosz.dropzone.ai.fishing.FishingSpotFinder;
 import com.dorosz.dropzone.ai.mining.BranchBuildState;
 import com.dorosz.dropzone.ai.mining.CompanionMiningController;
 import com.dorosz.dropzone.ai.mining.FailedTargetTracker;
@@ -72,6 +76,7 @@ import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.pathfinder.Node;
 import net.minecraft.world.level.pathfinder.Path;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -271,6 +276,74 @@ public final class DropzoneGameTests {
         CompanionEntity loaded = loadCopy(helper, companion);
         helper.assertValueEqual(loaded.getJobTimerTicks(), 12000, "job timer did not round-trip");
         helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 6100)
+    public static void jobTimerSliceTracksElapsedTimeAndExpiry(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        companion.setJobTimerTicks(0);
+        helper.assertValueEqual(companion.getJobTimerTicks(), 6000, "expected the job timer to clamp to its smallest step for this test");
+        helper.assertFalse(companion.isJobTimerSliceExpired(), "a companion that never began a job-timer slice must never report it expired");
+
+        helper.runAfterDelay(1, () -> {
+            companion.beginJobTimerSlice();
+            helper.assertFalse(companion.isJobTimerSliceExpired(), "a freshly begun slice must not be expired immediately");
+
+            helper.runAfterDelay(companion.getJobTimerTicks() - 1, () -> {
+                helper.assertFalse(companion.isJobTimerSliceExpired(), "the slice expired before its configured duration elapsed");
+
+                helper.runAfterDelay(1, () -> {
+                    helper.assertTrue(companion.isJobTimerSliceExpired(), "the slice did not expire once its configured duration elapsed");
+                    companion.clearJobTimerSlice();
+                    helper.assertFalse(companion.isJobTimerSliceExpired(), "clearing the slice did not reset its expired state");
+                    helper.succeed();
+                });
+            });
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 6100)
+    public static void jobGoalTreatsAnExpiredJobTimerSliceAsReleasedAndStartsABreak(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        companion.setMode(CompanionMode.HOME);
+        companion.setJobEnabled(WorkJob.MINING, true);
+        companion.setJobTimerTicks(0);
+        helper.assertValueEqual(companion.getJobTimerTicks(), 6000, "expected the job timer to clamp to its smallest step for this test");
+
+        var probe = new WorkJobBehavior() {
+            @Override
+            public boolean isActive(CompanionEntity c) {
+                return !c.isJobTimerSliceExpired();
+            }
+
+            @Override
+            public void onGainControl(CompanionEntity c) {}
+
+            @Override
+            public void tick(CompanionEntity c) {}
+
+            @Override
+            public void onLoseControl(CompanionEntity c, ControlLossReason reason) {}
+        };
+        WorkJobBehavior previousMiningBehavior = WorkJobBehaviorRegistry.get(WorkJob.MINING);
+        WorkJobBehaviorRegistry.register(WorkJob.MINING, probe);
+        CompanionJobGoal goal = new CompanionJobGoal(companion);
+
+        helper.runAfterDelay(45, () -> {
+            helper.assertTrue(goal.canUse(), "goal did not want to start with an active enabled job");
+            goal.start();
+            helper.assertTrue(goal.canContinueToUse(), "a freshly started job-timer slice should not already be expired");
+
+            helper.runAfterDelay(companion.getJobTimerTicks(), () -> {
+                helper.assertFalse(
+                        goal.canContinueToUse(), "an expired job-timer slice should make the scheduler reevaluate instead of continuing to run"
+                );
+                goal.stop();
+                helper.assertTrue(companion.isOnBreak(), "an expired job-timer slice was not treated as a released job that starts a break");
+                WorkJobBehaviorRegistry.register(WorkJob.MINING, previousMiningBehavior);
+                helper.succeed();
+            });
+        });
     }
 
     @GameTest(template = "empty")
@@ -1497,6 +1570,8 @@ public final class DropzoneGameTests {
         site.cycleCategory();
         helper.assertValueEqual(site.category(), WorkJob.HUSBANDRY, "category did not cycle to Husbandry");
         site.cycleCategory();
+        helper.assertValueEqual(site.category(), WorkJob.FISHING, "category did not cycle to Fishing");
+        site.cycleCategory();
         helper.assertValueEqual(site.category(), WorkJob.MINING, "category did not wrap back to Mining");
 
         Player placer = helper.makeMockPlayer(GameType.CREATIVE);
@@ -2703,6 +2778,32 @@ public final class DropzoneGameTests {
     }
 
     @GameTest(template = "empty")
+    public static void homeWanderGoalYieldsToAnActivelyRunningJobButNotToABreak(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeAngler(helper);
+        companion.setOnGround(true);
+        CompanionHomeWanderGoal goal = new CompanionHomeWanderGoal(companion, 1.0D);
+
+        companion.setWorkJobRunning(true);
+        for (int attempt = 0; attempt < 20; attempt++) {
+            goal.trigger();
+            helper.assertFalse(goal.canUse(), "the wander goal should not preempt an actively running work job, such as a companion mid-cast at a claimed Fishing Hole");
+        }
+
+        companion.setWorkJobRunning(false);
+        boolean started = false;
+        for (int attempt = 0; attempt < 20 && !started; attempt++) {
+            goal.trigger();
+            if (goal.canUse()) {
+                started = true;
+            }
+        }
+        helper.assertTrue(
+                started, "the wander goal should be free to run once the work job is not actively running - this is what lets a companion wander during a break"
+        );
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void workSiteClaimIsExclusiveAndReleasable(GameTestHelper helper) {
         CompanionEntity companionA = createCompanion(helper);
         CompanionEntity companionB = createCompanion(helper);
@@ -2926,6 +3027,546 @@ public final class DropzoneGameTests {
         assertSlot(helper, menu, 74, 0);
         assertSlot(helper, menu, 82, 8);
         helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void fishingSpotFinderRequiresAFull3x3PatchOfSourceWater(GameTestHelper helper) {
+        BlockPos origin = helper.absolutePos(new BlockPos(0, 2, 0));
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                helper.getLevel().setBlockAndUpdate(origin.offset(dx, -1, dz), Blocks.STONE.defaultBlockState());
+                helper.getLevel().setBlockAndUpdate(origin.offset(dx, 0, dz), Blocks.WATER.defaultBlockState());
+                helper.getLevel().setBlockAndUpdate(origin.offset(dx, 1, dz), Blocks.AIR.defaultBlockState());
+            }
+        }
+        helper.assertTrue(
+                FishingSpotFinder.findSpot(helper.getLevel(), origin, 4) != null, "a full 3x3 water patch should be a valid spot"
+        );
+
+        helper.getLevel().setBlockAndUpdate(origin.offset(1, 0, 1), Blocks.AIR.defaultBlockState());
+        helper.assertTrue(
+                FishingSpotFinder.findSpot(helper.getLevel(), origin, 4) == null, "a patch missing one corner should not be a valid spot"
+        );
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void fishingSpotFinderFindsADryShorePositionNextToThePool(GameTestHelper helper) {
+        BlockPos poolCenter = helper.absolutePos(new BlockPos(0, 2, 0));
+        placeWaterPool(helper, poolCenter, 1);
+
+        BlockPos standPos = FishingSpotFinder.findShorePosition(helper.getLevel(), poolCenter, 4);
+        helper.assertTrue(standPos != null, "expected a dry shore position to be found next to the pool");
+        helper.assertFalse(
+                helper.getLevel().getFluidState(standPos).is(net.minecraft.tags.FluidTags.WATER),
+                "the companion must never be told to stand in the water it's fishing"
+        );
+        helper.assertTrue(
+                FishingSpotFinder.isShorePosition(helper.getLevel(), standPos), "the found position should satisfy its own shore-position check"
+        );
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void anglerRigReportsNoRodThenCastsOnceOneIsEquipped(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos spot = helper.absolutePos(new BlockPos(3, 2, 0));
+        companion.setPos(spot.getX(), spot.getY(), spot.getZ() - 2);
+
+        helper.assertValueEqual(
+                CompanionAnglerRig.tick(companion, spot, drops -> {}), CompanionAnglerRig.CastState.NO_ROD,
+                "expected NO_ROD without a fishing rod anywhere in the hotbar"
+        );
+
+        companion.getInventory().setItem(0, new ItemStack(Items.FISHING_ROD));
+        helper.assertValueEqual(
+                CompanionAnglerRig.tick(companion, spot, drops -> {}), CompanionAnglerRig.CastState.CASTING,
+                "expected the companion to cast once a rod is available"
+        );
+        helper.assertTrue(companion.getItemBySlot(EquipmentSlot.MAINHAND).is(Items.FISHING_ROD), "rod was not equipped from hotbar");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void anglerRigReusesTheSameHookAcrossRepeatedTicks(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos poolCenter = helper.absolutePos(new BlockPos(0, 2, 0));
+        for (int dx = -2; dx <= 2; dx++) {
+            for (int dz = -2; dz <= 2; dz++) {
+                helper.getLevel().setBlockAndUpdate(poolCenter.offset(dx, -1, dz), Blocks.STONE.defaultBlockState());
+                helper.getLevel().setBlockAndUpdate(poolCenter.offset(dx, 0, dz), Blocks.WATER.defaultBlockState());
+                helper.getLevel().setBlockAndUpdate(poolCenter.offset(dx, 1, dz), Blocks.AIR.defaultBlockState());
+            }
+        }
+        companion.setPos(poolCenter.getX() + 0.5, poolCenter.getY(), poolCenter.getZ() - 4.0);
+        companion.getInventory().setItem(0, new ItemStack(Items.FISHING_ROD));
+
+        for (int i = 0; i < 20; i++) {
+            CompanionAnglerRig.tick(companion, poolCenter, drops -> {});
+        }
+
+        int hookCount = 0;
+        for (net.minecraft.world.entity.Entity entity : helper.getLevel().getEntities(
+                (net.minecraft.world.entity.Entity) null, new net.minecraft.world.phys.AABB(poolCenter).inflate(6)
+        )) {
+            if (entity instanceof net.minecraft.world.entity.projectile.FishingHook) {
+                hookCount++;
+            }
+        }
+        helper.assertValueEqual(hookCount, 1, "repeated ticks should keep reusing the same cast hook, not spawn a new one every time");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 900)
+    public static void anglerRigCastsFromASafeApproachDistanceReliablyLandInWater(GameTestHelper helper) {
+        BlockPos poolCenter = helper.absolutePos(new BlockPos(0, 2, 0));
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                helper.getLevel().setBlockAndUpdate(poolCenter.offset(dx, -1, dz), Blocks.STONE.defaultBlockState());
+                helper.getLevel().setBlockAndUpdate(poolCenter.offset(dx, 0, dz), Blocks.WATER.defaultBlockState());
+                helper.getLevel().setBlockAndUpdate(poolCenter.offset(dx, 1, dz), Blocks.AIR.defaultBlockState());
+            }
+        }
+        for (double standoff : new double[] {2.5, 4.0, 6.0}) {
+            int hits = 0;
+            int trials = 8;
+            for (int trial = 0; trial < trials; trial++) {
+                CompanionEntity companion = createCompanion(helper);
+                companion.setPos(poolCenter.getX() + 0.5, poolCenter.getY(), poolCenter.getZ() - standoff);
+                companion.getInventory().setItem(0, new ItemStack(Items.FISHING_ROD));
+                CompanionAnglerRig.tick(companion, poolCenter, drops -> {});
+                for (int i = 0; i < 30; i++) {
+                    for (net.minecraft.world.entity.Entity entity : helper.getLevel().getEntities(
+                            (net.minecraft.world.entity.Entity) null, new net.minecraft.world.phys.AABB(poolCenter).inflate(6)
+                    )) {
+                        if (entity instanceof net.minecraft.world.entity.projectile.FishingHook hook) {
+                            hook.tick();
+                        }
+                    }
+                }
+                boolean landedInWater = false;
+                for (net.minecraft.world.entity.Entity entity : helper.getLevel().getEntities(
+                        (net.minecraft.world.entity.Entity) null, new net.minecraft.world.phys.AABB(poolCenter).inflate(6)
+                )) {
+                    if (entity instanceof net.minecraft.world.entity.projectile.FishingHook hook) {
+                        landedInWater = helper.getLevel().getFluidState(hook.blockPosition()).is(net.minecraft.tags.FluidTags.WATER);
+                        hook.discard();
+                    }
+                }
+                if (landedInWater) {
+                    hits++;
+                }
+            }
+            helper.assertTrue(
+                    hits >= trials - 1, "expected casts from " + standoff + " blocks to almost always land in a bare 3x3 pool, got " + hits + "/" + trials
+            );
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 1000)
+    public static void anglerRigCatchesFishFromOpenWater(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos poolCenter = helper.absolutePos(new BlockPos(0, 2, 0));
+        for (int dx = -2; dx <= 2; dx++) {
+            for (int dz = -2; dz <= 2; dz++) {
+                helper.getLevel().setBlockAndUpdate(poolCenter.offset(dx, -1, dz), Blocks.STONE.defaultBlockState());
+                helper.getLevel().setBlockAndUpdate(poolCenter.offset(dx, 0, dz), Blocks.WATER.defaultBlockState());
+                helper.getLevel().setBlockAndUpdate(poolCenter.offset(dx, 1, dz), Blocks.AIR.defaultBlockState());
+            }
+        }
+        companion.setPos(poolCenter.getX() + 0.5, poolCenter.getY(), poolCenter.getZ() - 4.0);
+        companion.getInventory().setItem(0, new ItemStack(Items.FISHING_ROD));
+
+        List<ItemStack> caught = new ArrayList<>();
+        helper.succeedWhen(() -> {
+            CompanionAnglerRig.CastState state = CompanionAnglerRig.tick(companion, poolCenter, caught::addAll);
+            helper.assertTrue(state == CompanionAnglerRig.CastState.CAUGHT, "no catch yet");
+            helper.assertFalse(caught.isEmpty(), "reeling in produced no items");
+        });
+    }
+
+    private static final int WATER_POOL_SHORE_MARGIN = 4;
+
+    // Builds a raised-bank pond, not a flush one: the shore's walkable surface (Y+1) sits one block above
+    // the water (Y0), with solid stone at Y0 everywhere outside the water's own footprint containing it.
+    // A flush shore (open air at the water's own level, no containment) lets vanilla's own fluid spread
+    // physics flood it within a few ticks - a real defect this exact test setup used to hit.
+    private static void placeWaterPool(GameTestHelper helper, BlockPos center, int halfSize) {
+        int outer = halfSize + WATER_POOL_SHORE_MARGIN;
+        for (int dx = -outer; dx <= outer; dx++) {
+            for (int dz = -outer; dz <= outer; dz++) {
+                boolean isWater = Math.abs(dx) <= halfSize && Math.abs(dz) <= halfSize;
+                helper.getLevel().setBlockAndUpdate(center.offset(dx, -1, dz), Blocks.STONE.defaultBlockState());
+                helper.getLevel().setBlockAndUpdate(
+                        center.offset(dx, 0, dz), isWater ? Blocks.WATER.defaultBlockState() : Blocks.STONE.defaultBlockState()
+                );
+                helper.getLevel().setBlockAndUpdate(center.offset(dx, 1, dz), Blocks.AIR.defaultBlockState());
+                helper.getLevel().setBlockAndUpdate(center.offset(dx, 2, dz), Blocks.AIR.defaultBlockState());
+            }
+        }
+    }
+
+    private static CompanionEntity setUpHomeAngler(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos home = helper.absolutePos(new BlockPos(0, 2, 0));
+        companion.setPos(home.getX() + 0.5, home.getY(), home.getZ() + 0.5);
+        companion.setHomePos(home, helper.getLevel().dimension());
+        companion.setMode(CompanionMode.HOME);
+        companion.setJobEnabled(WorkJob.FISHING, true);
+        companion.setWorkRadius(CompanionEntity.MIN_WORK_RADIUS);
+        return companion;
+    }
+
+    private static void placeFishingMarker(GameTestHelper helper, BlockPos markerPos) {
+        var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
+        helper.getLevel().setBlockAndUpdate(markerPos, placed);
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 350)
+    public static void anglerRigKeepsTheHookFromDriftingOutOfATightPool(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos poolCenter = helper.absolutePos(new BlockPos(0, 2, 0));
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                helper.getLevel().setBlockAndUpdate(poolCenter.offset(dx, -1, dz), Blocks.STONE.defaultBlockState());
+                helper.getLevel().setBlockAndUpdate(poolCenter.offset(dx, 0, dz), Blocks.WATER.defaultBlockState());
+                helper.getLevel().setBlockAndUpdate(poolCenter.offset(dx, 1, dz), Blocks.AIR.defaultBlockState());
+            }
+        }
+        companion.setPos(poolCenter.getX() + 0.5, poolCenter.getY(), poolCenter.getZ() - 4.0);
+        companion.getInventory().setItem(0, new ItemStack(Items.FISHING_ROD));
+
+        long startTick = helper.getLevel().getGameTime();
+        helper.succeedWhen(() -> {
+            CompanionAnglerRig.tick(companion, poolCenter, drops -> {});
+            for (net.minecraft.world.entity.Entity entity : helper.getLevel().getEntities(
+                    (net.minecraft.world.entity.Entity) null, new net.minecraft.world.phys.AABB(poolCenter).inflate(4)
+            )) {
+                if (entity instanceof net.minecraft.world.entity.projectile.FishingHook hook) {
+                    helper.assertTrue(
+                            hook.position().distanceToSqr(Vec3.atCenterOf(poolCenter)) <= 2.25,
+                            "the hook should never be allowed to drift out of a minimal 3x3 pool while waiting"
+                    );
+                }
+            }
+            helper.assertTrue(helper.getLevel().getGameTime() - startTick >= 300, "still observing the hook for drift");
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 1000)
+    public static void fishingHoleClaimsSiteAndDepositsItsCatchIntoCargo(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeAngler(helper);
+        companion.getInventory().setItem(0, new ItemStack(Items.FISHING_ROD));
+
+        BlockPos markerPos = helper.absolutePos(new BlockPos(0, 2, 3));
+        placeFishingMarker(helper, markerPos);
+        BlockPos poolCenter = helper.absolutePos(new BlockPos(8, 2, 3));
+        placeWaterPool(helper, poolCenter, 1);
+
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            site.setCategory(WorkJob.FISHING);
+
+            BlockPos standPos = FishingSpotFinder.findShorePosition(helper.getLevel(), poolCenter, 4);
+            helper.assertTrue(standPos != null, "expected a dry shore position to exist next to the pool");
+            companion.setPos(standPos.getX() + 0.5, standPos.getY(), standPos.getZ() + 0.5);
+
+            helper.succeedWhen(() -> {
+                helper.assertTrue(CompanionFishingController.isActive(companion), "expected the companion to find and claim the fishing hole");
+                CompanionFishingController.tick(companion);
+                boolean gotCatch = false;
+                for (int slot = CompanionEntity.HOTBAR_SIZE; slot < companion.getInventory().getContainerSize(); slot++) {
+                    if (!companion.getInventory().getItem(slot).isEmpty()) {
+                        gotCatch = true;
+                    }
+                }
+                helper.assertTrue(gotCatch, "no catch deposited into cargo yet");
+            });
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void fishingHoleNeverClaimsASiteWithNoQualifyingWater(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeAngler(helper);
+        companion.getInventory().setItem(0, new ItemStack(Items.FISHING_ROD));
+
+        BlockPos markerPos = helper.absolutePos(new BlockPos(0, 2, 3));
+        placeFishingMarker(helper, markerPos);
+        BlockPos puddleCenter = helper.absolutePos(new BlockPos(2, 2, 3));
+        helper.getLevel().setBlockAndUpdate(puddleCenter, Blocks.STONE.defaultBlockState());
+        helper.getLevel().setBlockAndUpdate(puddleCenter.offset(1, 0, 0), Blocks.WATER.defaultBlockState());
+        helper.getLevel().setBlockAndUpdate(puddleCenter.offset(0, 0, 1), Blocks.WATER.defaultBlockState());
+
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            site.setCategory(WorkJob.FISHING);
+
+            helper.assertFalse(
+                    CompanionFishingController.isActive(companion), "a puddle smaller than 3x3 should never be claimed as a fishing spot"
+            );
+            helper.assertFalse(site.isClaimed(), "the site should remain unclaimed with no qualifying water nearby");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void fishingHoleReleasesClaimWhenItsWaterIsDrained(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeAngler(helper);
+        companion.getInventory().setItem(0, new ItemStack(Items.FISHING_ROD));
+
+        BlockPos markerPos = helper.absolutePos(new BlockPos(0, 2, 3));
+        placeFishingMarker(helper, markerPos);
+        BlockPos poolCenter = helper.absolutePos(new BlockPos(8, 2, 3));
+        placeWaterPool(helper, poolCenter, 1);
+
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            site.setCategory(WorkJob.FISHING);
+
+            helper.assertTrue(CompanionFishingController.isActive(companion), "expected the companion to claim the fishing hole");
+            helper.assertTrue(site.isClaimed(), "claiming the site should mark it claimed");
+
+            for (int dx = -1; dx <= 1; dx++) {
+                for (int dz = -1; dz <= 1; dz++) {
+                    if (dx == 0 && dz == 0) {
+                        continue;
+                    }
+                    helper.getLevel().setBlockAndUpdate(poolCenter.offset(dx, 0, dz), Blocks.STONE.defaultBlockState());
+                }
+            }
+
+            helper.assertFalse(
+                    CompanionFishingController.isActive(companion), "draining the pond to below 3x3 should stop the companion from continuing to fish it"
+            );
+            helper.assertFalse(site.isClaimed(), "the site should release its claim once its water no longer qualifies");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void fishingHoleWithdrawsRodFromHomeChestWhenNoneEquipped(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeAngler(helper);
+
+        BlockPos chestPos = helper.absolutePos(new BlockPos(0, 2, 1));
+        helper.getLevel().setBlockAndUpdate(chestPos, Blocks.CHEST.defaultBlockState());
+        companion.setHomeChestPos(chestPos);
+        AssignedStorage.resolveChest(companion).orElseThrow().setItem(0, new ItemStack(Items.FISHING_ROD));
+
+        BlockPos markerPos = helper.absolutePos(new BlockPos(0, 2, 3));
+        placeFishingMarker(helper, markerPos);
+        BlockPos poolCenter = helper.absolutePos(new BlockPos(8, 2, 3));
+        placeWaterPool(helper, poolCenter, 1);
+
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            site.setCategory(WorkJob.FISHING);
+
+            helper.assertTrue(CompanionFishingController.isActive(companion), "expected the companion to claim the fishing hole even without a rod yet");
+            BlockPos standPos = FishingSpotFinder.findShorePosition(helper.getLevel(), poolCenter, 4);
+            helper.assertTrue(standPos != null, "expected a dry shore position to exist next to the pool");
+            companion.setPos(standPos.getX() + 0.5, standPos.getY(), standPos.getZ() + 0.5);
+            CompanionFishingController.tick(companion);
+            helper.assertTrue(
+                    companion.getFishingState().isWithdrawing(), "with no rod equipped the companion should head to its home chest instead of stalling"
+            );
+
+            companion.setPos(chestPos.getX() + 0.5, chestPos.getY(), chestPos.getZ() + 0.5);
+            for (int tick = 0; tick < 20 && companion.getFishingState().isWithdrawing(); tick++) {
+                CompanionFishingController.tick(companion);
+            }
+            helper.assertFalse(
+                    companion.getFishingState().isWithdrawing(), "the withdraw trip should finish once the companion has arrived, withdrawn, and held the lid open briefly"
+            );
+            helper.assertTrue(
+                    companion.getItemBySlot(EquipmentSlot.MAINHAND).is(Items.FISHING_ROD), "a fishing rod should have been withdrawn and equipped from the chest"
+            );
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void opportunisticFishingActivatesInFollowModeWithAutoAndQualifyingWater(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos origin = helper.absolutePos(new BlockPos(0, 2, 0));
+        companion.setPos(origin.getX() + 0.5, origin.getY(), origin.getZ() + 0.5);
+        companion.setMode(CompanionMode.FOLLOW);
+        companion.setJobEnabled(WorkJob.FISHING, true);
+        companion.setWorkJobSettings(WorkJob.FISHING, new WorkJobSettings(0, new int[] {0}, new boolean[0]));
+        companion.getInventory().setItem(0, new ItemStack(Items.FISHING_ROD));
+        placeWaterPool(helper, origin.offset(3, 0, 0), 1);
+
+        CompanionOpportunisticFishingGoal goal = new CompanionOpportunisticFishingGoal(companion);
+        helper.assertFalse(goal.canUse(), "expected the goal to wait out its commit delay rather than activate the instant it becomes eligible");
+
+        helper.runAfterDelay(CompanionOpportunisticFishingGoal.COMMIT_DELAY_TICKS, () -> {
+            helper.assertTrue(
+                    goal.canUse(),
+                    "expected the goal to activate once its commit delay has elapsed, with Auto set, a rod equipped, and qualifying water in range"
+            );
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 500)
+    public static void opportunisticFishingCommitDelayResetsIfEligibilityBreaksMidWait(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos origin = helper.absolutePos(new BlockPos(0, 2, 0));
+        companion.setPos(origin.getX() + 0.5, origin.getY(), origin.getZ() + 0.5);
+        companion.setMode(CompanionMode.FOLLOW);
+        companion.setJobEnabled(WorkJob.FISHING, true);
+        companion.setWorkJobSettings(WorkJob.FISHING, new WorkJobSettings(0, new int[] {0}, new boolean[0]));
+        companion.getInventory().setItem(0, new ItemStack(Items.FISHING_ROD));
+        placeWaterPool(helper, origin.offset(3, 0, 0), 1);
+
+        CompanionOpportunisticFishingGoal goal = new CompanionOpportunisticFishingGoal(companion);
+        helper.assertFalse(goal.canUse(), "expected the goal to start waiting out its commit delay");
+
+        int halfway = CompanionOpportunisticFishingGoal.COMMIT_DELAY_TICKS / 2;
+        helper.runAfterDelay(halfway, () -> {
+            companion.setMode(CompanionMode.HOME);
+            helper.assertFalse(goal.canUse(), "expected the goal to stay inactive once mode leaves Follow/Wander mid-delay");
+            companion.setMode(CompanionMode.FOLLOW);
+
+            helper.runAfterDelay(halfway + 10, () -> {
+                helper.assertFalse(
+                        goal.canUse(),
+                        "expected the interruption to have reset the commit delay - it should still be waiting, not counting time from before the interruption"
+                );
+                helper.succeed();
+            });
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 500)
+    public static void opportunisticFishingCommitDelayOnlyStartsOnceTheCompanionStopsMoving(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos origin = helper.absolutePos(new BlockPos(0, 2, 0));
+        companion.setPos(origin.getX() + 0.5, origin.getY(), origin.getZ() + 0.5);
+        companion.setMode(CompanionMode.FOLLOW);
+        companion.setJobEnabled(WorkJob.FISHING, true);
+        companion.setWorkJobSettings(WorkJob.FISHING, new WorkJobSettings(0, new int[] {0}, new boolean[0]));
+        companion.getInventory().setItem(0, new ItemStack(Items.FISHING_ROD));
+        placeWaterPool(helper, origin.offset(3, 0, 0), 1);
+        companion.setDeltaMovement(0.3, 0.0, 0.0);
+
+        CompanionOpportunisticFishingGoal goal = new CompanionOpportunisticFishingGoal(companion);
+        helper.assertFalse(goal.canUse(), "expected the goal to refuse to even start its commit delay while the companion is still moving");
+
+        helper.runAfterDelay(50, () -> {
+            helper.assertFalse(goal.canUse(), "the companion never stopped moving, so no commit delay should have started counting yet");
+
+            companion.setDeltaMovement(0.0, 0.0, 0.0);
+            helper.assertFalse(goal.canUse(), "expected the very first still tick to start the commit delay, not satisfy it immediately");
+
+            helper.runAfterDelay(CompanionOpportunisticFishingGoal.COMMIT_DELAY_TICKS - 1, () -> {
+                helper.assertFalse(goal.canUse(), "expected the goal to still be waiting one tick before its commit delay elapses");
+
+                helper.runAfterDelay(1, () -> {
+                    helper.assertTrue(
+                            goal.canUse(), "expected the goal to activate once it had genuinely been standing still for the full commit delay"
+                    );
+                    helper.succeed();
+                });
+            });
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void opportunisticFishingStaysInactiveInManualMode(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos origin = helper.absolutePos(new BlockPos(0, 2, 0));
+        companion.setPos(origin.getX() + 0.5, origin.getY(), origin.getZ() + 0.5);
+        companion.setMode(CompanionMode.FOLLOW);
+        companion.setJobEnabled(WorkJob.FISHING, true);
+        companion.setWorkJobSettings(WorkJob.FISHING, new WorkJobSettings(1, new int[] {2}, new boolean[0]));
+        companion.getInventory().setItem(0, new ItemStack(Items.FISHING_ROD));
+        placeWaterPool(helper, origin.offset(6, 0, 0), 1);
+
+        CompanionOpportunisticFishingGoal goal = new CompanionOpportunisticFishingGoal(companion);
+        helper.assertFalse(goal.canUse(), "Manual mode should mean Work Site only - the opportunistic goal must never activate");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void opportunisticFishingStaysInactiveOutsideFollowOrWanderMode(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos origin = helper.absolutePos(new BlockPos(0, 2, 0));
+        companion.setPos(origin.getX() + 0.5, origin.getY(), origin.getZ() + 0.5);
+        companion.setMode(CompanionMode.HOME);
+        companion.setJobEnabled(WorkJob.FISHING, true);
+        companion.getInventory().setItem(0, new ItemStack(Items.FISHING_ROD));
+        placeWaterPool(helper, origin.offset(6, 0, 0), 1);
+
+        CompanionOpportunisticFishingGoal goal = new CompanionOpportunisticFishingGoal(companion);
+        helper.assertFalse(goal.canUse(), "the opportunistic goal must never activate in Home mode - that is the Work Site's job to do");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void opportunisticFishingStaysInactiveWithNoQualifyingWaterInRange(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos origin = helper.absolutePos(new BlockPos(0, 2, 0));
+        companion.setPos(origin.getX() + 0.5, origin.getY(), origin.getZ() + 0.5);
+        companion.setMode(CompanionMode.WANDER);
+        companion.setJobEnabled(WorkJob.FISHING, true);
+        companion.setWorkJobSettings(WorkJob.FISHING, new WorkJobSettings(0, new int[] {0}, new boolean[0]));
+        companion.getInventory().setItem(0, new ItemStack(Items.FISHING_ROD));
+
+        CompanionOpportunisticFishingGoal goal = new CompanionOpportunisticFishingGoal(companion);
+        helper.assertFalse(goal.canUse(), "expected the goal to be waiting out its commit delay, not yet even searching for water");
+
+        helper.runAfterDelay(CompanionOpportunisticFishingGoal.COMMIT_DELAY_TICKS, () -> {
+            helper.assertFalse(
+                    goal.canUse(), "with no qualifying water anywhere nearby the goal should still not activate once its commit delay elapses"
+            );
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 1400)
+    public static void opportunisticFishingDeliversACatchToTheAssignedChestWithoutABreak(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos origin = helper.absolutePos(new BlockPos(0, 2, 0));
+        companion.setPos(origin.getX() + 0.5, origin.getY(), origin.getZ() + 0.5);
+        companion.setMode(CompanionMode.WANDER);
+        companion.setJobEnabled(WorkJob.FISHING, true);
+        companion.setWorkJobSettings(WorkJob.FISHING, new WorkJobSettings(0, new int[] {0}, new boolean[0]));
+        companion.getInventory().setItem(0, new ItemStack(Items.FISHING_ROD));
+
+        BlockPos chestPos = helper.absolutePos(new BlockPos(-8, 2, 0));
+        helper.getLevel().setBlockAndUpdate(chestPos, Blocks.CHEST.defaultBlockState());
+        companion.setHomePos(chestPos, helper.getLevel().dimension());
+        companion.setHomeChestPos(chestPos);
+
+        BlockPos poolCenter = helper.absolutePos(new BlockPos(3, 2, 0));
+        placeWaterPool(helper, poolCenter, 1);
+
+        CompanionOpportunisticFishingGoal goal = new CompanionOpportunisticFishingGoal(companion);
+        helper.assertFalse(goal.canUse(), "expected the goal to wait out its commit delay before searching for water at all");
+
+        helper.runAfterDelay(CompanionOpportunisticFishingGoal.COMMIT_DELAY_TICKS, () -> {
+            helper.assertTrue(goal.canUse(), "expected the goal to find the qualifying water once its commit delay elapsed");
+            goal.start();
+
+            BlockPos standPos = FishingSpotFinder.findShorePosition(helper.getLevel(), poolCenter, 4);
+            helper.assertTrue(standPos != null, "expected a dry shore position to exist next to the pool");
+            companion.setPos(standPos.getX() + 0.5, standPos.getY(), standPos.getZ() + 0.5);
+
+            helper.succeedWhen(() -> {
+                helper.assertTrue(goal.canContinueToUse(), "expected the goal to keep running");
+                goal.tick();
+                Container chest = (Container) helper.getLevel().getBlockEntity(chestPos);
+                boolean gotCatch = false;
+                for (int slot = 0; slot < chest.getContainerSize(); slot++) {
+                    if (!chest.getItem(slot).isEmpty()) {
+                        gotCatch = true;
+                    }
+                }
+                helper.assertTrue(gotCatch, "no catch deposited into the assigned chest yet");
+                helper.assertFalse(companion.isOnBreak(), "opportunistic fishing must never trigger a between-job break");
+            });
+        });
     }
 
     private static CompanionEntity createCompanion(GameTestHelper helper) {

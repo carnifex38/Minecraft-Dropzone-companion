@@ -27,7 +27,7 @@ import net.minecraft.world.level.block.state.BlockState;
 
 public class WorkSiteMarkerBlockEntity extends BlockEntity {
     public static final int CLAIM_TIMEOUT_TICKS = 6000;
-    public static final WorkJob[] SITE_CATEGORIES = {WorkJob.MINING, WorkJob.WOOD_CUTTING, WorkJob.FARMING, WorkJob.HUSBANDRY};
+    public static final WorkJob[] SITE_CATEGORIES = {WorkJob.MINING, WorkJob.WOOD_CUTTING, WorkJob.FARMING, WorkJob.HUSBANDRY, WorkJob.FISHING};
 
     public static final int MIN_WIDTH = 1;
     public static final int MAX_WIDTH = 3;

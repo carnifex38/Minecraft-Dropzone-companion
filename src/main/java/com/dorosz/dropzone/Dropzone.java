@@ -7,6 +7,7 @@ import org.slf4j.Logger;
 
 import com.mojang.logging.LogUtils;
 import com.dorosz.dropzone.ai.farming.FarmingJobBehavior;
+import com.dorosz.dropzone.ai.fishing.FishingJobBehavior;
 import com.dorosz.dropzone.ai.mining.MiningJobBehavior;
 import com.dorosz.dropzone.ai.woodcutting.WoodCuttingJobBehavior;
 import com.dorosz.dropzone.ai.work.WorkJobBehaviorRegistry;
@@ -18,6 +19,9 @@ import com.dorosz.dropzone.entity.WorkJob;
 import com.dorosz.dropzone.entity.WorkJobSettings;
 import com.dorosz.dropzone.homebase.PendingAssignmentState;
 import com.dorosz.dropzone.inventory.ModMenuTypes;
+import com.dorosz.dropzone.network.CompanionFishingHookClearPayload;
+import com.dorosz.dropzone.network.CompanionFishingHookPayload;
+import com.dorosz.dropzone.network.CompanionFishingHookSink;
 import com.dorosz.dropzone.network.CompanionMiningDebugClearPayload;
 import com.dorosz.dropzone.network.CompanionMiningDebugPayload;
 import com.dorosz.dropzone.network.CompanionMiningDebugSink;
@@ -104,6 +108,7 @@ public class Dropzone {
         WorkJobBehaviorRegistry.register(WorkJob.MINING, new MiningJobBehavior());
         WorkJobBehaviorRegistry.register(WorkJob.WOOD_CUTTING, new WoodCuttingJobBehavior());
         WorkJobBehaviorRegistry.register(WorkJob.FARMING, new FarmingJobBehavior());
+        WorkJobBehaviorRegistry.register(WorkJob.FISHING, new FishingJobBehavior());
 
         modEventBus.addListener(this::registerPayloads);
         modEventBus.addListener(this::addCreativeTabItems);
@@ -135,6 +140,16 @@ public class Dropzone {
                 CompanionMiningDebugClearPayload.TYPE,
                 CompanionMiningDebugClearPayload.STREAM_CODEC,
                 (payload, context) -> CompanionMiningDebugSink.clear(payload)
+        );
+        event.registrar("1").playToClient(
+                CompanionFishingHookPayload.TYPE,
+                CompanionFishingHookPayload.STREAM_CODEC,
+                (payload, context) -> CompanionFishingHookSink.handle(payload)
+        );
+        event.registrar("1").playToClient(
+                CompanionFishingHookClearPayload.TYPE,
+                CompanionFishingHookClearPayload.STREAM_CODEC,
+                (payload, context) -> CompanionFishingHookSink.clear(payload)
         );
         event.registrar("1").playToClient(
                 WorkSiteCompanionCandidatesPayload.TYPE,
@@ -608,6 +623,8 @@ public class Dropzone {
                         companion.getWoodCuttingState().setActiveSite(site.getBlockPos());
                     } else if (site.category() == WorkJob.FARMING) {
                         companion.getFarmingState().setActiveSite(site.getBlockPos());
+                    } else if (site.category() == WorkJob.FISHING) {
+                        companion.getFishingState().setActiveSite(site.getBlockPos());
                     }
                     companion.setMode(CompanionMode.HOME);
                     companion.setBreakEndsAtTick(0L);
