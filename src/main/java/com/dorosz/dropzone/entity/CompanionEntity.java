@@ -40,6 +40,7 @@ import com.dorosz.dropzone.ai.combat.CompanionRangedAttackGoal;
 import com.dorosz.dropzone.ai.combat.CompanionSelfDefenseGoal;
 import com.dorosz.dropzone.ai.combat.CompanionTargetReachabilityGoal;
 import com.dorosz.dropzone.ai.combat.CompanionWeaponSelectionGoal;
+import com.dorosz.dropzone.ai.pathfinding.CompanionMoveControl;
 import com.dorosz.dropzone.ai.pathfinding.CompanionPathNavigation;
 import com.dorosz.dropzone.homebase.AssignedStorage;
 import com.dorosz.dropzone.homebase.PendingAssignmentLifecycle;
@@ -82,6 +83,7 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
+import net.minecraft.world.entity.ai.goal.OpenDoorGoal;
 import net.minecraft.world.entity.ai.goal.SitWhenOrderedToGoal;
 import net.minecraft.world.entity.ai.navigation.PathNavigation;
 import net.minecraft.world.entity.decoration.ArmorStand;
@@ -248,6 +250,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
     public CompanionEntity(EntityType<? extends TamableAnimal> type, Level level) {
         super(type, level);
+        this.moveControl = new CompanionMoveControl(this);
     }
 
     public SimpleContainer getInventory() {
@@ -911,6 +914,8 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.goalSelector.addGoal(2, new CompanionActiveDefenseGoal(this));
 
         this.goalSelector.addGoal(2, new CompanionLanternGoal(this));
+
+        this.goalSelector.addGoal(2, new OpenDoorGoal(this, true));
 
         this.goalSelector.addGoal(3, new CompanionKitingGoal(this));
 

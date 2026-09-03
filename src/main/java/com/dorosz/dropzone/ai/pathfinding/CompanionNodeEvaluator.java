@@ -3,6 +3,8 @@ package com.dorosz.dropzone.ai.pathfinding;
 import javax.annotation.Nullable;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.pathfinder.Node;
 import net.minecraft.world.level.pathfinder.PathType;
 import net.minecraft.world.level.pathfinder.WalkNodeEvaluator;
@@ -24,7 +26,10 @@ public class CompanionNodeEvaluator extends WalkNodeEvaluator {
     @Override
     public int getNeighbors(Node[] neighbors, Node node) {
         int count = super.getNeighbors(neighbors, node);
-        return appendGapJumpNeighbors(neighbors, count, node);
+        if (!isClimbable(node.x, node.y, node.z)) {
+            count = appendGapJumpNeighbors(neighbors, count, node);
+        }
+        return appendClimbNeighbors(neighbors, count, node);
     }
 
     private int appendGapJumpNeighbors(Node[] neighbors, int count, Node node) {
@@ -113,6 +118,66 @@ public class CompanionNodeEvaluator extends WalkNodeEvaluator {
                 if (!this.currentContext.getBlockState(p).getCollisionShape(this.currentContext.level(), p).isEmpty()) {
                     return false;
                 }
+            }
+        }
+        return true;
+    }
+
+    private int appendClimbNeighbors(Node[] neighbors, int count, Node node) {
+        if (count < neighbors.length) {
+            Node up = tryClimbCandidate(node, node.x, node.y + 1, node.z);
+            if (up != null) {
+                neighbors[count++] = up;
+            }
+        }
+        if (count < neighbors.length) {
+            Node down = tryClimbCandidate(node, node.x, node.y - 1, node.z);
+            if (down != null) {
+                neighbors[count++] = down;
+            }
+        }
+        return count;
+    }
+
+    @Nullable
+    private Node tryClimbCandidate(Node from, int x, int y, int z) {
+        if (!isClimbable(x, y, z) || !hasClimbHeadroom(x, y, z)) {
+            return null;
+        }
+
+        BlockPos fromPos = new BlockPos(from.x, from.y, from.z);
+        BlockPos to = new BlockPos(x, y, z);
+        if (this.failureTracker.isRecentlyFailed(fromPos, to)) {
+            return null;
+        }
+
+        float malus = this.mob.getPathfindingMalus(PathType.WALKABLE);
+        if (malus < 0.0F) {
+            return null;
+        }
+
+        Node candidate = this.getNode(x, y, z);
+        if (candidate.closed) {
+            return null;
+        }
+        candidate.type = PathType.WALKABLE;
+        candidate.costMalus = Math.max(candidate.costMalus, malus);
+        return candidate;
+    }
+
+    private boolean isClimbable(int x, int y, int z) {
+        return this.currentContext.getBlockState(new BlockPos(x, y, z)).is(BlockTags.CLIMBABLE);
+    }
+
+    private boolean hasClimbHeadroom(int x, int y, int z) {
+        for (int dy = 0; dy < this.entityHeight; dy++) {
+            BlockPos pos = new BlockPos(x, y + dy, z);
+            BlockState state = this.currentContext.getBlockState(pos);
+            if (state.is(BlockTags.CLIMBABLE)) {
+                continue;
+            }
+            if (!state.getCollisionShape(this.currentContext.level(), pos).isEmpty()) {
+                return false;
             }
         }
         return true;

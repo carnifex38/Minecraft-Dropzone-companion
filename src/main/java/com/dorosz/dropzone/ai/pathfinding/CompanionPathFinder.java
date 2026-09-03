@@ -162,7 +162,7 @@ public class CompanionPathFinder extends PathFinder {
             current = current.cameFrom;
             nodes.add(0, current);
         }
-        return new Path(nodes, targetPosition, reachesTarget);
+        return new CompanionPath(nodes, targetPosition, reachesTarget);
     }
 
     private static boolean isGapJump(Node first, Node second) {

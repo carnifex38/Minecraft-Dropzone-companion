@@ -60,6 +60,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.ai.goal.OpenDoorGoal;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -71,9 +72,12 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CropBlock;
+import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.LadderBlock;
 import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.pathfinder.Node;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
@@ -2774,6 +2778,138 @@ public final class DropzoneGameTests {
                 horizontalDistSqr <= (double) radius * radius,
                 "wander target " + wanderTarget + " should stay within the configured Home Radius of " + home + ", not near wherever the companion currently stands"
         );
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void companionOpensAndClosesAWoodenDoorBlockingItsPath(GameTestHelper helper) {
+        for (int x = 0; x <= 4; x++) {
+            for (int z = 0; z <= 2; z++) {
+                helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(x, 1, z)), Blocks.STONE.defaultBlockState());
+            }
+        }
+        for (int z = 0; z <= 2; z++) {
+            if (z == 1) {
+                continue;
+            }
+            helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(2, 2, z)), Blocks.STONE.defaultBlockState());
+            helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(2, 3, z)), Blocks.STONE.defaultBlockState());
+        }
+        BlockPos doorLower = helper.absolutePos(new BlockPos(2, 2, 1));
+        BlockPos doorUpper = helper.absolutePos(new BlockPos(2, 3, 1));
+        helper.getLevel().setBlockAndUpdate(doorLower, Blocks.OAK_DOOR.defaultBlockState().setValue(DoorBlock.HALF, DoubleBlockHalf.LOWER));
+        helper.getLevel().setBlockAndUpdate(doorUpper, Blocks.OAK_DOOR.defaultBlockState().setValue(DoorBlock.HALF, DoubleBlockHalf.UPPER));
+
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos startPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        companion.setPos(startPos.getX() + 0.5, startPos.getY(), startPos.getZ() + 0.5);
+        companion.setOnGround(true);
+
+        BlockPos targetPos = helper.absolutePos(new BlockPos(3, 2, 1));
+        companion.getNavigation().moveTo(targetPos.getX() + 0.5, targetPos.getY(), targetPos.getZ() + 0.5, 1.0D);
+        Path path = companion.getNavigation().getPath();
+        helper.assertTrue(path != null && !path.isDone(), "expected a real computed path toward the far room");
+
+        boolean routesThroughDoorway = false;
+        for (int i = 0; i < path.getNodeCount(); i++) {
+            Node node = path.getNode(i);
+            if (node.x == doorLower.getX() && node.z == doorLower.getZ()) {
+                routesThroughDoorway = true;
+                break;
+            }
+        }
+        helper.assertTrue(routesThroughDoorway, "expected the already-walkable-door graph node to route the path straight through the doorway, not around it");
+
+        companion.horizontalCollision = true;
+        OpenDoorGoal goal = new OpenDoorGoal(companion, true);
+        helper.assertTrue(goal.canUse(), "expected the goal to recognize the closed wooden door ahead in the path");
+
+        goal.start();
+        helper.assertTrue(
+                helper.getLevel().getBlockState(doorLower).getValue(DoorBlock.OPEN),
+                "expected the door to open once the goal starts"
+        );
+
+        companion.setPos(targetPos.getX() + 0.5, targetPos.getY(), targetPos.getZ() + 0.5);
+        for (int tick = 0; tick < 19; tick++) {
+            goal.tick();
+            helper.assertTrue(goal.canContinueToUse(), "expected the goal to keep the door open through its 20-tick forget window, tick " + tick);
+        }
+        goal.tick();
+        helper.assertFalse(goal.canContinueToUse(), "expected the goal to give up holding the door open once its 20-tick forget window elapses");
+
+        goal.stop();
+        helper.assertFalse(
+                helper.getLevel().getBlockState(doorLower).getValue(DoorBlock.OPEN),
+                "expected the door to close again once the goal stops"
+        );
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void companionPathClimbsALadderToReachAnElevatedTarget(GameTestHelper helper) {
+        for (int x = 0; x <= 3; x++) {
+            for (int z = 0; z <= 1; z++) {
+                helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(x, 1, z)), Blocks.STONE.defaultBlockState());
+            }
+        }
+        for (int y = 2; y <= 8; y++) {
+            helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(2, y, 0)), Blocks.STONE.defaultBlockState());
+            helper.getLevel().setBlockAndUpdate(
+                    helper.absolutePos(new BlockPos(2, y, 1)),
+                    Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING, Direction.SOUTH)
+            );
+        }
+
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos startPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        companion.setPos(startPos.getX() + 0.5, startPos.getY(), startPos.getZ() + 0.5);
+        companion.setOnGround(true);
+
+        BlockPos targetPos = helper.absolutePos(new BlockPos(2, 8, 1));
+        companion.getNavigation().moveTo(targetPos.getX() + 0.5, targetPos.getY(), targetPos.getZ() + 0.5, 1.0D);
+        Path path = companion.getNavigation().getPath();
+        helper.assertTrue(path != null, "expected a path to be found up through the ladder");
+        helper.assertTrue(path.canReach(), "expected the path to actually reach the top of the ladder");
+
+        List<Integer> columnHeights = new ArrayList<>();
+        for (int i = 0; i < path.getNodeCount(); i++) {
+            Node node = path.getNode(i);
+            if (node.x == targetPos.getX() && node.z == targetPos.getZ()) {
+                columnHeights.add(node.y);
+            }
+        }
+        helper.assertTrue(
+                columnHeights.size() >= 5,
+                "expected the path to include most of the ladder's own rungs as separate nodes, got heights " + columnHeights
+        );
+        for (int i = 1; i < columnHeights.size(); i++) {
+            helper.assertValueEqual(
+                    columnHeights.get(i), columnHeights.get(i - 1) + 1,
+                    "expected consecutive rungs with no height skipped, got heights " + columnHeights
+            );
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void companionPathDoesNotClimbWithoutARealLadder(GameTestHelper helper) {
+        for (int x = 0; x <= 3; x++) {
+            for (int z = 0; z <= 1; z++) {
+                helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(x, 1, z)), Blocks.STONE.defaultBlockState());
+            }
+        }
+        helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(3, 5, 1)), Blocks.STONE.defaultBlockState());
+
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos startPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        companion.setPos(startPos.getX() + 0.5, startPos.getY(), startPos.getZ() + 0.5);
+        companion.setOnGround(true);
+
+        BlockPos targetPos = helper.absolutePos(new BlockPos(3, 6, 1));
+        companion.getNavigation().moveTo(targetPos.getX() + 0.5, targetPos.getY(), targetPos.getZ() + 0.5, 1.0D);
+        Path path = companion.getNavigation().getPath();
+        helper.assertTrue(path == null || !path.canReach(), "expected no route to the elevated target without a real climbable column to reach it through");
         helper.succeed();
     }
 
