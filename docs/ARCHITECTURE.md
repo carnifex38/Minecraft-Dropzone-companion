@@ -192,7 +192,7 @@ The project uses vanilla `GoalSelector`; lower numbers have higher priority. Fla
 | --- | --- | --- |
 | 0 | `FloatGoal` | Water survival |
 | 1 | `SitWhenOrderedToGoal` | Stay-mode immobilization |
-| 2 | Emergency Retreat; Weapon Selection; Target Reachability; Active Defense; Lantern | Critical retreat plus mostly flagless pre-combat/reflex work |
+| 2 | Emergency Retreat; Weapon Selection; Target Reachability; Active Defense; Lantern; Open Door | Critical retreat plus mostly flagless pre-combat/reflex work |
 | 3 | Kiting | Swarm response; must lose to retreat and beat normal attacks |
 | 4 | Melee Attack; Ranged Attack; Health Eating; Dismissal | Mutually gated active work; dismissal waits rather than interrupting an active peer |
 | 5 | Follow | Follow-mode locomotion |
@@ -219,6 +219,10 @@ Changing flags, priorities, `canUse()`, or `canContinueToUse()` requires reviewi
 ## Pathfinding
 
 `CompanionPathNavigation` replaces `GroundPathNavigation`'s `WalkNodeEvaluator` with `CompanionNodeEvaluator` and raises the visited-node multiplier to account for extra branching.
+
+Both `setCanPassDoors` and `setCanOpenDoors` are enabled on the node evaluator, so a closed wooden door already resolves to a normal walkable graph node; vanilla `OpenDoorGoal` (registered flagless at priority 2, alongside the other reflex goals) is what actually swings it open as the companion approaches and closes it again once it has passed through. Iron doors are never opened, matching both the node evaluator's and `OpenDoorGoal`'s own shared exclusion.
+
+`CompanionNodeEvaluator` separately appends up-to-one-block climb neighbors directly above and below the current node whenever that adjacent position is `BlockTags.CLIMBABLE` (a ladder or any vine variant) and the companion's full height fits within the climbable column. Unlike a gap jump, a climb edge is an ordinary adjacent (not multi-block) A* edge, so it needs no traversal-cost multiplier, no execution-controller involvement, and no `SAFE_FALL_HEIGHT`-style cap - vanilla `LivingEntity` movement already grants automatic climb velocity to any entity walking into a climbable it collides with, so plain node-to-node walking carries the companion up or down once the path routes through the column. The base of a ladder is already ordinarily walkable (solid ground beneath it), and exiting the top is an ordinary sideways step onto solid ground next to the column, so this pass only had to fill the middle: continuing straight through consecutive climbable tiles that vanilla's own evaluator would otherwise treat as an ungrounded, unwalkable gap. Failed climb attempts share the same `JumpFailureTracker` instance jumps use.
 
 The pipeline is:
 
@@ -340,6 +344,7 @@ Useful manual checks include:
 - Dismissal and death recovery deliberately skip cross-dimension teleportation.
 - Skin selections are IDs without asset distribution.
 - Hand-maintained source and configuration intentionally contain no explanatory comments. Architectural rationale belongs in `IMPLEMENTATION.md` and validation requirements belong in `DEVELOPMENT.md`; generated Gradle wrappers and documentation are exempt.
+- Climb-neighbor generation is deliberately one node per block, not a jump-style multi-block edge, so it needed no changes to `CompanionPathFinder` or `PathExecutionController` - see "Pathfinding". A companion can only enter a climbable column from its base (already ordinarily walkable) or while already standing in one; approaching a descending shaft from the side at its very top, with nothing but the shaft's own top rung to step onto, is not yet a proposed edge. Not yet observed as a real limitation in practice, but worth knowing before assuming every ladder orientation is covered.
 
 ### Intended extension seams
 
