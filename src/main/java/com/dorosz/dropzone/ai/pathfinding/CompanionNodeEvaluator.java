@@ -124,15 +124,14 @@ public class CompanionNodeEvaluator extends WalkNodeEvaluator {
     }
 
     private int appendClimbNeighbors(Node[] neighbors, int count, Node node) {
-        boolean continuingClimb = isClimbable(node.x, node.y, node.z);
         if (count < neighbors.length) {
-            Node up = tryClimbCandidate(node, node.x, node.y + 1, node.z, continuingClimb);
+            Node up = tryClimbCandidate(node, node.x, node.y + 1, node.z);
             if (up != null) {
                 neighbors[count++] = up;
             }
         }
         if (count < neighbors.length) {
-            Node down = tryClimbCandidate(node, node.x, node.y - 1, node.z, false);
+            Node down = tryClimbCandidate(node, node.x, node.y - 1, node.z);
             if (down != null) {
                 neighbors[count++] = down;
             }
@@ -141,13 +140,8 @@ public class CompanionNodeEvaluator extends WalkNodeEvaluator {
     }
 
     @Nullable
-    private Node tryClimbCandidate(Node from, int x, int y, int z, boolean allowOpenAirLanding) {
-        boolean climbable = isClimbable(x, y, z);
-        boolean openAirLanding = !climbable && allowOpenAirLanding && isOpenAirLanding(x, y, z);
-        if (!climbable && !openAirLanding) {
-            return null;
-        }
-        if (!hasClimbHeadroom(x, y, z)) {
+    private Node tryClimbCandidate(Node from, int x, int y, int z) {
+        if (!isClimbable(x, y, z) || !hasClimbHeadroom(x, y, z)) {
             return null;
         }
 
@@ -157,8 +151,7 @@ public class CompanionNodeEvaluator extends WalkNodeEvaluator {
             return null;
         }
 
-        PathType type = climbable ? PathType.WALKABLE : PathType.OPEN;
-        float malus = this.mob.getPathfindingMalus(type);
+        float malus = this.mob.getPathfindingMalus(PathType.WALKABLE);
         if (malus < 0.0F) {
             return null;
         }
@@ -167,18 +160,13 @@ public class CompanionNodeEvaluator extends WalkNodeEvaluator {
         if (candidate.closed) {
             return null;
         }
-        candidate.type = type;
+        candidate.type = PathType.WALKABLE;
         candidate.costMalus = Math.max(candidate.costMalus, malus);
         return candidate;
     }
 
     private boolean isClimbable(int x, int y, int z) {
         return this.currentContext.getBlockState(new BlockPos(x, y, z)).is(BlockTags.CLIMBABLE);
-    }
-
-    private boolean isOpenAirLanding(int x, int y, int z) {
-        BlockPos pos = new BlockPos(x, y, z);
-        return this.currentContext.getBlockState(pos).getCollisionShape(this.currentContext.level(), pos).isEmpty();
     }
 
     private boolean hasClimbHeadroom(int x, int y, int z) {

@@ -2893,50 +2893,6 @@ public final class DropzoneGameTests {
     }
 
     @GameTest(template = "empty")
-    public static void companionPathExitsTheTopOfALadderStraightIntoOpenAir(GameTestHelper helper) {
-        for (int x = 0; x <= 3; x++) {
-            for (int z = 0; z <= 1; z++) {
-                helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(x, 1, z)), Blocks.STONE.defaultBlockState());
-            }
-        }
-        for (int y = 2; y <= 6; y++) {
-            helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(2, y, 0)), Blocks.STONE.defaultBlockState());
-            helper.getLevel().setBlockAndUpdate(
-                    helper.absolutePos(new BlockPos(2, y, 1)),
-                    Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING, Direction.SOUTH)
-            );
-        }
-
-        CompanionEntity companion = createCompanion(helper);
-        BlockPos startPos = helper.absolutePos(new BlockPos(1, 2, 1));
-        companion.setPos(startPos.getX() + 0.5, startPos.getY(), startPos.getZ() + 0.5);
-        companion.setOnGround(true);
-
-        BlockPos targetPos = helper.absolutePos(new BlockPos(2, 7, 1));
-        // accuracy 0 (exact reach) deliberately, not the moveTo(x,y,z,speed) convenience overload's default accuracy:
-        // the last rung already sits within that default accuracy of this target, so the search would stop one
-        // node early and never even generate the open-air landing this test exists to exercise.
-        Path path = companion.getNavigation().createPath(targetPos, 0);
-        helper.assertTrue(path != null, "expected a path to be found up through the ladder and out its open top");
-        companion.getNavigation().moveTo(path, 1.0D);
-        helper.assertTrue(
-                path.canReach(),
-                "expected the path to reach straight above the ladder's last rung, not just onto the rung itself"
-        );
-
-        boolean reachesOpenAirLanding = false;
-        for (int i = 0; i < path.getNodeCount(); i++) {
-            Node node = path.getNode(i);
-            if (node.x == targetPos.getX() && node.y == targetPos.getY() && node.z == targetPos.getZ()) {
-                reachesOpenAirLanding = true;
-                break;
-            }
-        }
-        helper.assertTrue(reachesOpenAirLanding, "expected the path to include the open-air node directly above the ladder's top rung");
-        helper.succeed();
-    }
-
-    @GameTest(template = "empty")
     public static void companionPathDoesNotClimbWithoutARealLadder(GameTestHelper helper) {
         for (int x = 0; x <= 3; x++) {
             for (int z = 0; z <= 1; z++) {
