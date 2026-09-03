@@ -13,6 +13,7 @@ import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.ai.CompanionHomeWanderGoal;
 import com.dorosz.dropzone.ai.fishing.CompanionAnglerRig;
 import com.dorosz.dropzone.ai.fishing.CompanionFishingController;
+import com.dorosz.dropzone.ai.fishing.CompanionOpportunisticFishingGoal;
 import com.dorosz.dropzone.ai.fishing.FishingSpotFinder;
 import com.dorosz.dropzone.ai.mining.BranchBuildState;
 import com.dorosz.dropzone.ai.mining.CompanionMiningController;
@@ -3381,6 +3382,190 @@ public final class DropzoneGameTests {
                     companion.getItemBySlot(EquipmentSlot.MAINHAND).is(Items.FISHING_ROD), "a fishing rod should have been withdrawn and equipped from the chest"
             );
             helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void opportunisticFishingActivatesInFollowModeWithAutoAndQualifyingWater(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos origin = helper.absolutePos(new BlockPos(0, 2, 0));
+        companion.setPos(origin.getX() + 0.5, origin.getY(), origin.getZ() + 0.5);
+        companion.setMode(CompanionMode.FOLLOW);
+        companion.setJobEnabled(WorkJob.FISHING, true);
+        companion.setWorkJobSettings(WorkJob.FISHING, new WorkJobSettings(0, new int[] {0}, new boolean[0]));
+        companion.getInventory().setItem(0, new ItemStack(Items.FISHING_ROD));
+        placeWaterPool(helper, origin.offset(3, 0, 0), 1);
+
+        CompanionOpportunisticFishingGoal goal = new CompanionOpportunisticFishingGoal(companion);
+        helper.assertFalse(goal.canUse(), "expected the goal to wait out its commit delay rather than activate the instant it becomes eligible");
+
+        helper.runAfterDelay(CompanionOpportunisticFishingGoal.COMMIT_DELAY_TICKS, () -> {
+            helper.assertTrue(
+                    goal.canUse(),
+                    "expected the goal to activate once its commit delay has elapsed, with Auto set, a rod equipped, and qualifying water in range"
+            );
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 500)
+    public static void opportunisticFishingCommitDelayResetsIfEligibilityBreaksMidWait(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos origin = helper.absolutePos(new BlockPos(0, 2, 0));
+        companion.setPos(origin.getX() + 0.5, origin.getY(), origin.getZ() + 0.5);
+        companion.setMode(CompanionMode.FOLLOW);
+        companion.setJobEnabled(WorkJob.FISHING, true);
+        companion.setWorkJobSettings(WorkJob.FISHING, new WorkJobSettings(0, new int[] {0}, new boolean[0]));
+        companion.getInventory().setItem(0, new ItemStack(Items.FISHING_ROD));
+        placeWaterPool(helper, origin.offset(3, 0, 0), 1);
+
+        CompanionOpportunisticFishingGoal goal = new CompanionOpportunisticFishingGoal(companion);
+        helper.assertFalse(goal.canUse(), "expected the goal to start waiting out its commit delay");
+
+        int halfway = CompanionOpportunisticFishingGoal.COMMIT_DELAY_TICKS / 2;
+        helper.runAfterDelay(halfway, () -> {
+            companion.setMode(CompanionMode.HOME);
+            helper.assertFalse(goal.canUse(), "expected the goal to stay inactive once mode leaves Follow/Wander mid-delay");
+            companion.setMode(CompanionMode.FOLLOW);
+
+            helper.runAfterDelay(halfway + 10, () -> {
+                helper.assertFalse(
+                        goal.canUse(),
+                        "expected the interruption to have reset the commit delay - it should still be waiting, not counting time from before the interruption"
+                );
+                helper.succeed();
+            });
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 500)
+    public static void opportunisticFishingCommitDelayOnlyStartsOnceTheCompanionStopsMoving(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos origin = helper.absolutePos(new BlockPos(0, 2, 0));
+        companion.setPos(origin.getX() + 0.5, origin.getY(), origin.getZ() + 0.5);
+        companion.setMode(CompanionMode.FOLLOW);
+        companion.setJobEnabled(WorkJob.FISHING, true);
+        companion.setWorkJobSettings(WorkJob.FISHING, new WorkJobSettings(0, new int[] {0}, new boolean[0]));
+        companion.getInventory().setItem(0, new ItemStack(Items.FISHING_ROD));
+        placeWaterPool(helper, origin.offset(3, 0, 0), 1);
+        companion.setDeltaMovement(0.3, 0.0, 0.0);
+
+        CompanionOpportunisticFishingGoal goal = new CompanionOpportunisticFishingGoal(companion);
+        helper.assertFalse(goal.canUse(), "expected the goal to refuse to even start its commit delay while the companion is still moving");
+
+        helper.runAfterDelay(50, () -> {
+            helper.assertFalse(goal.canUse(), "the companion never stopped moving, so no commit delay should have started counting yet");
+
+            companion.setDeltaMovement(0.0, 0.0, 0.0);
+            helper.assertFalse(goal.canUse(), "expected the very first still tick to start the commit delay, not satisfy it immediately");
+
+            helper.runAfterDelay(CompanionOpportunisticFishingGoal.COMMIT_DELAY_TICKS - 1, () -> {
+                helper.assertFalse(goal.canUse(), "expected the goal to still be waiting one tick before its commit delay elapses");
+
+                helper.runAfterDelay(1, () -> {
+                    helper.assertTrue(
+                            goal.canUse(), "expected the goal to activate once it had genuinely been standing still for the full commit delay"
+                    );
+                    helper.succeed();
+                });
+            });
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void opportunisticFishingStaysInactiveInManualMode(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos origin = helper.absolutePos(new BlockPos(0, 2, 0));
+        companion.setPos(origin.getX() + 0.5, origin.getY(), origin.getZ() + 0.5);
+        companion.setMode(CompanionMode.FOLLOW);
+        companion.setJobEnabled(WorkJob.FISHING, true);
+        companion.setWorkJobSettings(WorkJob.FISHING, new WorkJobSettings(1, new int[] {2}, new boolean[0]));
+        companion.getInventory().setItem(0, new ItemStack(Items.FISHING_ROD));
+        placeWaterPool(helper, origin.offset(6, 0, 0), 1);
+
+        CompanionOpportunisticFishingGoal goal = new CompanionOpportunisticFishingGoal(companion);
+        helper.assertFalse(goal.canUse(), "Manual mode should mean Work Site only - the opportunistic goal must never activate");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void opportunisticFishingStaysInactiveOutsideFollowOrWanderMode(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos origin = helper.absolutePos(new BlockPos(0, 2, 0));
+        companion.setPos(origin.getX() + 0.5, origin.getY(), origin.getZ() + 0.5);
+        companion.setMode(CompanionMode.HOME);
+        companion.setJobEnabled(WorkJob.FISHING, true);
+        companion.getInventory().setItem(0, new ItemStack(Items.FISHING_ROD));
+        placeWaterPool(helper, origin.offset(6, 0, 0), 1);
+
+        CompanionOpportunisticFishingGoal goal = new CompanionOpportunisticFishingGoal(companion);
+        helper.assertFalse(goal.canUse(), "the opportunistic goal must never activate in Home mode - that is the Work Site's job to do");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void opportunisticFishingStaysInactiveWithNoQualifyingWaterInRange(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos origin = helper.absolutePos(new BlockPos(0, 2, 0));
+        companion.setPos(origin.getX() + 0.5, origin.getY(), origin.getZ() + 0.5);
+        companion.setMode(CompanionMode.WANDER);
+        companion.setJobEnabled(WorkJob.FISHING, true);
+        companion.setWorkJobSettings(WorkJob.FISHING, new WorkJobSettings(0, new int[] {0}, new boolean[0]));
+        companion.getInventory().setItem(0, new ItemStack(Items.FISHING_ROD));
+
+        CompanionOpportunisticFishingGoal goal = new CompanionOpportunisticFishingGoal(companion);
+        helper.assertFalse(goal.canUse(), "expected the goal to be waiting out its commit delay, not yet even searching for water");
+
+        helper.runAfterDelay(CompanionOpportunisticFishingGoal.COMMIT_DELAY_TICKS, () -> {
+            helper.assertFalse(
+                    goal.canUse(), "with no qualifying water anywhere nearby the goal should still not activate once its commit delay elapses"
+            );
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 1400)
+    public static void opportunisticFishingDeliversACatchToTheAssignedChestWithoutABreak(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos origin = helper.absolutePos(new BlockPos(0, 2, 0));
+        companion.setPos(origin.getX() + 0.5, origin.getY(), origin.getZ() + 0.5);
+        companion.setMode(CompanionMode.WANDER);
+        companion.setJobEnabled(WorkJob.FISHING, true);
+        companion.setWorkJobSettings(WorkJob.FISHING, new WorkJobSettings(0, new int[] {0}, new boolean[0]));
+        companion.getInventory().setItem(0, new ItemStack(Items.FISHING_ROD));
+
+        BlockPos chestPos = helper.absolutePos(new BlockPos(-8, 2, 0));
+        helper.getLevel().setBlockAndUpdate(chestPos, Blocks.CHEST.defaultBlockState());
+        companion.setHomePos(chestPos, helper.getLevel().dimension());
+        companion.setHomeChestPos(chestPos);
+
+        BlockPos poolCenter = helper.absolutePos(new BlockPos(3, 2, 0));
+        placeWaterPool(helper, poolCenter, 1);
+
+        CompanionOpportunisticFishingGoal goal = new CompanionOpportunisticFishingGoal(companion);
+        helper.assertFalse(goal.canUse(), "expected the goal to wait out its commit delay before searching for water at all");
+
+        helper.runAfterDelay(CompanionOpportunisticFishingGoal.COMMIT_DELAY_TICKS, () -> {
+            helper.assertTrue(goal.canUse(), "expected the goal to find the qualifying water once its commit delay elapsed");
+            goal.start();
+
+            BlockPos standPos = FishingSpotFinder.findShorePosition(helper.getLevel(), poolCenter, 4);
+            helper.assertTrue(standPos != null, "expected a dry shore position to exist next to the pool");
+            companion.setPos(standPos.getX() + 0.5, standPos.getY(), standPos.getZ() + 0.5);
+
+            helper.succeedWhen(() -> {
+                helper.assertTrue(goal.canContinueToUse(), "expected the goal to keep running");
+                goal.tick();
+                Container chest = (Container) helper.getLevel().getBlockEntity(chestPos);
+                boolean gotCatch = false;
+                for (int slot = 0; slot < chest.getContainerSize(); slot++) {
+                    if (!chest.getItem(slot).isEmpty()) {
+                        gotCatch = true;
+                    }
+                }
+                helper.assertTrue(gotCatch, "no catch deposited into the assigned chest yet");
+                helper.assertFalse(companion.isOnBreak(), "opportunistic fishing must never trigger a between-job break");
+            });
         });
     }
 

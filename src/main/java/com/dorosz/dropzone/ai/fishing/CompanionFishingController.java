@@ -131,6 +131,7 @@ public final class CompanionFishingController {
         CompanionFishingState state = companion.getFishingState();
         ChestTripController.abandon(companion, state.chestVisit());
         CompanionAnglerRig.stop(companion);
+        CompanionAnglerRig.forget(companion);
         state.reset();
     }
 

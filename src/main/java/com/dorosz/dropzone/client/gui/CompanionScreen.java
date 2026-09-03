@@ -13,6 +13,7 @@ import java.util.function.Predicate;
 
 import javax.annotation.Nullable;
 
+import com.dorosz.dropzone.ai.fishing.CompanionOpportunisticFishingGoal;
 import com.dorosz.dropzone.ai.mining.CompanionMiningController;
 import com.dorosz.dropzone.ai.woodcutting.CompanionWoodCuttingController;
 import com.dorosz.dropzone.client.debug.HomeRadiusDebugState;
@@ -193,7 +194,7 @@ public class CompanionScreen extends Screen {
             new WorkCategoryDef(
                     WorkJob.FISHING, "Fishing", Items.FISHING_ROD,
                     AUTO_MANUAL_FIELD,
-                    List.of(new WorkSliderDef("Idle Radius", new int[]{4, 8, 12, 16}, "blocks")),
+                    List.of(new WorkSliderDef("Idle Radius", CompanionOpportunisticFishingGoal.IDLE_RADIUS_STEPS, "blocks")),
                     List.of(),
                     List.of(),
                     "Requires 3x3 open water, minimum"
