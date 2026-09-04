@@ -13,6 +13,7 @@ import javax.annotation.Nullable;
 import com.dorosz.dropzone.DebugSettings;
 import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.ai.work.CompanionBreakController;
+import com.dorosz.dropzone.ai.work.ControlLossReason;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.WorkJob;
 import com.dorosz.dropzone.entity.WorkSiteJobType;
@@ -81,9 +82,6 @@ public final class CompanionMiningController {
         if (!serverLevel.getGameRules().getBoolean(GameRules.RULE_MOBGRIEFING)) {
             return false;
         }
-        if (companion.isJobTimerSliceExpired()) {
-            return false;
-        }
         CompanionMiningState state = companion.getMiningState();
         BlockPos target = state.targetPos();
         if (target != null) {
@@ -117,6 +115,7 @@ public final class CompanionMiningController {
             if (StaircaseSupplyController.tick(companion, ticks, build.material(), build::setMaterial, build.chestVisit())) {
                 build.setWithdrawing(false);
                 build.setLastWithdrawAttemptTick(serverLevel.getGameTime());
+                companion.markWorkCheckpoint();
             }
             publishMiningDebug(companion, serverLevel, null, false);
             return;
@@ -135,6 +134,7 @@ public final class CompanionMiningController {
                     quarry.setLastDepositAttemptTick(serverLevel.getGameTime());
                 }
                 quarry.setTrip(QuarryDigState.Trip.NONE);
+                companion.markWorkCheckpoint();
             }
             publishMiningDebug(companion, serverLevel, null, false);
             return;
@@ -189,6 +189,7 @@ public final class CompanionMiningController {
                 boolean genuinelyStuck = state.everUnreachableThisApproach() && !state.stuckRecoveryDugThisApproach();
                 state.failedTargets().recordFailure(target);
                 state.clearTarget();
+                companion.markWorkCheckpoint();
                 tryRecoverFromBeingLost(companion, state, genuinelyStuck);
             }
             return;
@@ -197,6 +198,7 @@ public final class CompanionMiningController {
         publishMiningDebug(companion, serverLevel, target, false);
         boolean mined = tryMineBlock(companion, serverLevel, target);
         state.clearTarget();
+        companion.markWorkCheckpoint();
         if (!mined) {
             if (state.activeSitePos() != null) {
                 Dropzone.LOGGER.info("{} {} failed to mine {} (tryMineTunnelBlock returned false)", logPrefix(state), companion.getUUID(), target);
@@ -263,16 +265,27 @@ public final class CompanionMiningController {
         return target;
     }
 
-    public static void onLoseControl(CompanionEntity companion) {
+    public static void onLoseControl(CompanionEntity companion, ControlLossReason reason) {
         CompanionMiningState state = companion.getMiningState();
         if (state.activeSitePos() != null) {
             Dropzone.LOGGER.info(
-                    "{} {} onLoseControl while site {} still active (mode={}, breaksEnabled={}, onBreak={})",
-                    logPrefix(state), companion.getUUID(), state.activeSitePos(), companion.getMode(), companion.isBreaksEnabled(), companion.isOnBreak()
+                    "{} {} onLoseControl ({}) while site {} still active (mode={}, breaksEnabled={}, onBreak={})",
+                    logPrefix(state), companion.getUUID(), reason, state.activeSitePos(), companion.getMode(), companion.isBreaksEnabled(), companion.isOnBreak()
             );
         }
         abandonChestVisits(companion, state);
         state.clearTarget();
+        if (reason == ControlLossReason.YIELDED) {
+            releaseActiveSite(companion, state);
+        }
+    }
+
+    private static void releaseActiveSite(CompanionEntity companion, CompanionMiningState state) {
+        BlockPos sitePos = state.activeSitePos();
+        if (sitePos != null && companion.level().getBlockEntity(sitePos) instanceof WorkSiteMarkerBlockEntity site) {
+            site.release(companion);
+        }
+        state.clearActiveSite();
     }
 
     private static void publishMiningDebug(CompanionEntity companion, ServerLevel serverLevel, BlockPos target, boolean stuck) {

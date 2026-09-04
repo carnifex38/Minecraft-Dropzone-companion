@@ -242,7 +242,10 @@ public final class DropzoneGameTests {
                         reasons.get(1), ControlLossReason.RELEASED,
                         "a job that finished on its own was not reported as released"
                 );
-                helper.assertTrue(companion.isOnBreak(), "a released job with breaks enabled did not start a break");
+                helper.assertFalse(
+                        companion.isOnBreak(),
+                        "running out of work must not start a break - breaks are earned by a full work stretch, so the next job can start at once"
+                );
                 helper.succeed();
             });
         });
@@ -329,8 +332,214 @@ public final class DropzoneGameTests {
 
         helper.assertTrue(goal.canUse(), "the forced job should be selectable immediately, bypassing the evaluation throttle");
         helper.assertValueEqual(goal.activeJob(), WorkJob.MINING, "the forced job should be selected ahead of the priority order");
-        helper.assertFalse(companion.hasForcedJobRequest(), "selecting the forced job should consume the request");
+        helper.assertFalse(companion.isForcedJobSwitchPending(), "selecting the forced job should consume the switch request");
+        helper.assertValueEqual(companion.forcedJob(), WorkJob.MINING, "the forced job stays forced until it runs out of work");
         helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void forcedJobStaysAheadOfHigherTiersUntilItRunsOutOfWork(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        companion.setMode(CompanionMode.HOME);
+        companion.setJobEnabled(WorkJob.MINING, true);
+        companion.setJobEnabled(WorkJob.FARMING, true);
+        companion.setJobTier(WorkJob.FARMING, 1);
+        companion.setJobTier(WorkJob.MINING, 4);
+
+        boolean[] miningHasWork = {true};
+        WorkJobBehavior mining = probe(c -> miningHasWork[0]);
+        WorkJobBehavior farming = probe(c -> true);
+        CompanionJobGoal goal = new CompanionJobGoal(companion, job -> job == WorkJob.MINING ? mining : job == WorkJob.FARMING ? farming : null);
+
+        companion.requestForcedJob(WorkJob.MINING);
+        helper.assertTrue(goal.canUse(), "the forced job should be selectable");
+        helper.assertValueEqual(goal.activeJob(), WorkJob.MINING, "the forced tier 4 job must beat an unforced tier 1 job with work");
+        goal.start();
+
+        companion.markWorkCheckpoint();
+        helper.assertTrue(goal.canContinueToUse(), "a forced job must not yield to a higher tier at a checkpoint");
+        goal.stop();
+
+        helper.assertTrue(goal.canUse(), "the forced job should be reselected after an external stop");
+        helper.assertValueEqual(goal.activeJob(), WorkJob.MINING, "the forced job stays forced across stops");
+        goal.start();
+
+        miningHasWork[0] = false;
+        helper.assertFalse(goal.canContinueToUse(), "a forced job with no work left must release");
+        goal.stop();
+        helper.assertTrue(goal.canUse(), "normal selection should resume once the forced job is out of work");
+        helper.assertValueEqual(goal.activeJob(), WorkJob.FARMING, "with the forced job exhausted, the tier 1 job should win");
+        helper.assertTrue(companion.forcedJob() == null, "an exhausted forced job should be cleared");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void jobGoalYieldsToAHigherTierJobOnlyAtACheckpoint(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        companion.setMode(CompanionMode.HOME);
+        companion.setJobEnabled(WorkJob.MINING, true);
+        companion.setJobEnabled(WorkJob.FARMING, true);
+        companion.setJobTier(WorkJob.MINING, 2);
+        companion.setJobTier(WorkJob.FARMING, 1);
+
+        boolean[] farmingHasWork = {false};
+        List<ControlLossReason> reasons = new ArrayList<>();
+        WorkJobBehavior mining = probe(c -> true, reasons::add);
+        WorkJobBehavior farming = probe(c -> farmingHasWork[0]);
+        CompanionJobGoal goal = new CompanionJobGoal(companion, job -> job == WorkJob.MINING ? mining : job == WorkJob.FARMING ? farming : null);
+
+        helper.assertTrue(goal.canUse(), "goal should start the only job with work");
+        helper.assertValueEqual(goal.activeJob(), WorkJob.MINING, "mining should run while farming has nothing to do");
+        goal.start();
+
+        farmingHasWork[0] = true;
+        helper.assertTrue(goal.canContinueToUse(), "a higher tier gaining work must not interrupt mid-unit, only at a checkpoint");
+
+        companion.markWorkCheckpoint();
+        helper.assertFalse(goal.canContinueToUse(), "at a checkpoint the running tier 2 job must yield to the tier 1 job with work");
+        goal.stop();
+        helper.assertValueEqual(reasons.get(0), ControlLossReason.YIELDED, "a checkpoint yield is reported as YIELDED, not interrupted or released");
+        helper.assertFalse(companion.isOnBreak(), "yielding to a higher tier must not start a break");
+
+        helper.assertTrue(goal.canUse(), "the yield should be followed by an immediate reselection");
+        helper.assertValueEqual(goal.activeJob(), WorkJob.FARMING, "the tier 1 job should take over");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void jobGoalDoesNotYieldToAnEqualOrLowerTierJobBeforeTheStretchEnds(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        companion.setMode(CompanionMode.HOME);
+        companion.setJobEnabled(WorkJob.MINING, true);
+        companion.setJobEnabled(WorkJob.FISHING, true);
+        companion.setJobEnabled(WorkJob.FARMING, true);
+        companion.setJobTier(WorkJob.FARMING, 4);
+
+        CompanionJobGoal goal = new CompanionJobGoal(companion, job -> probe(c -> true));
+
+        helper.assertTrue(goal.canUse(), "goal should start");
+        helper.assertValueEqual(goal.activeJob(), WorkJob.MINING, "the first job in the order wins among equal, never-served tier 3 jobs");
+        goal.start();
+
+        for (int i = 0; i < 200; i++) {
+            goal.tick();
+        }
+        companion.markWorkCheckpoint();
+        helper.assertTrue(goal.canContinueToUse(), "same-tier and lower-tier peers must wait for the stretch to end, not preempt at every checkpoint");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void jobGoalEndsTheStretchAtACheckpointAndStartsABreak(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        companion.setMode(CompanionMode.HOME);
+        companion.setJobEnabled(WorkJob.MINING, true);
+        companion.setJobTimerTicks(0);
+        helper.assertValueEqual(companion.getJobTimerTicks(), 6000, "expected the job timer to clamp to its smallest step for this test");
+
+        List<ControlLossReason> reasons = new ArrayList<>();
+        CompanionJobGoal goal = new CompanionJobGoal(companion, job -> job == WorkJob.MINING ? probe(c -> true, reasons::add) : null);
+
+        helper.assertTrue(goal.canUse(), "goal should start");
+        goal.start();
+        for (int i = 0; i < companion.getJobTimerTicks() - 1; i++) {
+            goal.tick();
+        }
+        companion.markWorkCheckpoint();
+        helper.assertTrue(goal.canContinueToUse(), "one tick short of the work stretch, a checkpoint must not end it");
+
+        goal.tick();
+        helper.assertTrue(goal.canContinueToUse(), "reaching the stretch limit mid-unit must not stop the job until the next checkpoint");
+
+        helper.runAfterDelay(CompanionJobGoal.CHECKPOINT_INTERVAL_TICKS + 1, () -> {
+            companion.markWorkCheckpoint();
+            helper.assertFalse(goal.canContinueToUse(), "an exhausted work stretch must end at the next checkpoint");
+            goal.stop();
+            helper.assertValueEqual(reasons.get(0), ControlLossReason.YIELDED, "a stretch ending is a yield, so the behavior releases its claim for peers");
+            helper.assertTrue(companion.isOnBreak(), "an exhausted stretch with breaks enabled must start a break");
+            helper.assertValueEqual(companion.workedTicksSinceBreak(), 0, "starting a break resets the work stretch");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void jobGoalRotatesToTheLeastRecentlyServedPeerWhenTheStretchEndsWithBreaksDisabled(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        companion.setMode(CompanionMode.HOME);
+        companion.setBreaksEnabled(false);
+        companion.setJobEnabled(WorkJob.MINING, true);
+        companion.setJobEnabled(WorkJob.FISHING, true);
+        companion.setJobTimerTicks(0);
+
+        CompanionJobGoal goal = new CompanionJobGoal(companion, job -> probe(c -> true));
+
+        helper.assertTrue(goal.canUse(), "goal should start");
+        helper.assertValueEqual(goal.activeJob(), WorkJob.MINING, "mining is first in the order");
+        goal.start();
+        for (int i = 0; i < companion.getJobTimerTicks(); i++) {
+            goal.tick();
+        }
+        companion.markWorkCheckpoint();
+        helper.assertFalse(goal.canContinueToUse(), "an exhausted stretch must end at a checkpoint even with breaks disabled");
+        goal.stop();
+        helper.assertFalse(companion.isOnBreak(), "breaks are disabled, so no break should start");
+
+        helper.assertTrue(goal.canUse(), "the next job should be selected immediately");
+        helper.assertValueEqual(goal.activeJob(), WorkJob.FISHING, "the never-served same-tier peer must be served before the job that just ran");
+        goal.start();
+        for (int i = 0; i < companion.getJobTimerTicks(); i++) {
+            goal.tick();
+        }
+        helper.runAfterDelay(CompanionJobGoal.CHECKPOINT_INTERVAL_TICKS + 1, () -> {
+            companion.markWorkCheckpoint();
+            helper.assertFalse(goal.canContinueToUse(), "the second stretch should end too");
+            goal.stop();
+            helper.assertTrue(goal.canUse(), "selection should continue");
+            helper.assertValueEqual(goal.activeJob(), WorkJob.MINING, "rotation should come back around to the job served longest ago");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void jobTiersClampAndRoundTrip(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        helper.assertValueEqual(companion.getJobTier(WorkJob.MINING), CompanionEntity.DEFAULT_JOB_TIER, "every job should default to tier 3");
+
+        companion.setJobTier(WorkJob.FARMING, 1);
+        companion.setJobTier(WorkJob.MINING, 9);
+        companion.setJobTier(WorkJob.FISHING, -2);
+        helper.assertValueEqual(companion.getJobTier(WorkJob.MINING), CompanionEntity.MAX_JOB_TIER, "tier did not clamp to the maximum");
+        helper.assertValueEqual(companion.getJobTier(WorkJob.FISHING), CompanionEntity.MIN_JOB_TIER, "tier did not clamp to the minimum");
+        helper.assertValueEqual(companion.getJobTier(WorkJob.HUSBANDRY), CompanionEntity.DEFAULT_JOB_TIER, "untouched jobs should keep the default tier");
+
+        CompanionEntity loaded = loadCopy(helper, companion);
+        helper.assertValueEqual(loaded.getJobTier(WorkJob.FARMING), 1, "tier did not round-trip");
+        helper.assertValueEqual(loaded.getJobTier(WorkJob.MINING), CompanionEntity.MAX_JOB_TIER, "clamped tier did not round-trip");
+        helper.succeed();
+    }
+
+    private static WorkJobBehavior probe(Predicate<CompanionEntity> hasWork) {
+        return probe(hasWork, reason -> {});
+    }
+
+    private static WorkJobBehavior probe(Predicate<CompanionEntity> hasWork, java.util.function.Consumer<ControlLossReason> onLoseControl) {
+        return new WorkJobBehavior() {
+            @Override
+            public boolean isActive(CompanionEntity c) {
+                return hasWork.test(c);
+            }
+
+            @Override
+            public void onGainControl(CompanionEntity c) {}
+
+            @Override
+            public void tick(CompanionEntity c) {}
+
+            @Override
+            public void onLoseControl(CompanionEntity c, ControlLossReason reason) {
+                onLoseControl.accept(reason);
+            }
+        };
     }
 
     @GameTest(template = "empty")
@@ -373,71 +582,6 @@ public final class DropzoneGameTests {
         CompanionEntity loaded = loadCopy(helper, companion);
         helper.assertValueEqual(loaded.getJobTimerTicks(), 12000, "job timer did not round-trip");
         helper.succeed();
-    }
-
-    @GameTest(template = "empty", timeoutTicks = 6100)
-    public static void jobTimerSliceTracksElapsedTimeAndExpiry(GameTestHelper helper) {
-        CompanionEntity companion = createCompanion(helper);
-        companion.setJobTimerTicks(0);
-        helper.assertValueEqual(companion.getJobTimerTicks(), 6000, "expected the job timer to clamp to its smallest step for this test");
-        helper.assertFalse(companion.isJobTimerSliceExpired(), "a companion that never began a job-timer slice must never report it expired");
-
-        helper.runAfterDelay(1, () -> {
-            companion.beginJobTimerSlice();
-            helper.assertFalse(companion.isJobTimerSliceExpired(), "a freshly begun slice must not be expired immediately");
-
-            helper.runAfterDelay(companion.getJobTimerTicks() - 1, () -> {
-                helper.assertFalse(companion.isJobTimerSliceExpired(), "the slice expired before its configured duration elapsed");
-
-                helper.runAfterDelay(1, () -> {
-                    helper.assertTrue(companion.isJobTimerSliceExpired(), "the slice did not expire once its configured duration elapsed");
-                    companion.clearJobTimerSlice();
-                    helper.assertFalse(companion.isJobTimerSliceExpired(), "clearing the slice did not reset its expired state");
-                    helper.succeed();
-                });
-            });
-        });
-    }
-
-    @GameTest(template = "empty", timeoutTicks = 6100)
-    public static void jobGoalTreatsAnExpiredJobTimerSliceAsReleasedAndStartsABreak(GameTestHelper helper) {
-        CompanionEntity companion = createCompanion(helper);
-        companion.setMode(CompanionMode.HOME);
-        companion.setJobEnabled(WorkJob.MINING, true);
-        companion.setJobTimerTicks(0);
-        helper.assertValueEqual(companion.getJobTimerTicks(), 6000, "expected the job timer to clamp to its smallest step for this test");
-
-        var probe = new WorkJobBehavior() {
-            @Override
-            public boolean isActive(CompanionEntity c) {
-                return !c.isJobTimerSliceExpired();
-            }
-
-            @Override
-            public void onGainControl(CompanionEntity c) {}
-
-            @Override
-            public void tick(CompanionEntity c) {}
-
-            @Override
-            public void onLoseControl(CompanionEntity c, ControlLossReason reason) {}
-        };
-        CompanionJobGoal goal = new CompanionJobGoal(companion, job -> job == WorkJob.MINING ? probe : null);
-
-        helper.runAfterDelay(45, () -> {
-            helper.assertTrue(goal.canUse(), "goal did not want to start with an active enabled job");
-            goal.start();
-            helper.assertTrue(goal.canContinueToUse(), "a freshly started job-timer slice should not already be expired");
-
-            helper.runAfterDelay(companion.getJobTimerTicks(), () -> {
-                helper.assertFalse(
-                        goal.canContinueToUse(), "an expired job-timer slice should make the scheduler reevaluate instead of continuing to run"
-                );
-                goal.stop();
-                helper.assertTrue(companion.isOnBreak(), "an expired job-timer slice was not treated as a released job that starts a break");
-                helper.succeed();
-            });
-        });
     }
 
     @GameTest(template = "empty")
@@ -1183,6 +1327,39 @@ public final class DropzoneGameTests {
                     "the replanted crop should start at age 0"
             );
             helper.assertTrue(companion.getFarmingState().targetPos() == null, "target should be cleared once the action completes");
+            helper.assertTrue(companion.consumeWorkCheckpoint(), "finishing one harvest must mark a work checkpoint for the job goal");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void yieldedFarmerReleasesItsFieldSoAnotherCompanionCanClaimIt(GameTestHelper helper) {
+        CompanionEntity first = setUpHomeFarmer(helper);
+        CompanionEntity second = setUpHomeFarmer(helper);
+
+        BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        placeFieldMarker(helper, markerPos);
+
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            site.setCategory(WorkJob.FARMING);
+            site.setFieldWidth(1);
+            site.setFieldLength(1);
+            site.setCrop(BuiltInRegistries.BLOCK.getKey(Blocks.CARROTS));
+
+            BlockPos ground = helper.absolutePos(new BlockPos(1, 1, 0));
+            helper.getLevel().setBlockAndUpdate(ground, Blocks.FARMLAND.defaultBlockState());
+            helper.getLevel().setBlockAndUpdate(ground.above(), Blocks.CARROTS.defaultBlockState().setValue(CropBlock.AGE, 7));
+
+            helper.assertTrue(CompanionFarmingController.isActive(first), "expected the first companion to claim the field");
+            helper.assertTrue(site.isClaimedBy(first), "the field should be claimed by the first companion");
+            helper.assertFalse(CompanionFarmingController.isActive(second), "a second companion must not take a field another companion holds");
+
+            CompanionFarmingController.onLoseControl(first, ControlLossReason.YIELDED);
+            helper.assertFalse(site.isClaimed(), "yielding must release the field claim");
+            helper.assertTrue(CompanionFarmingController.isActive(second), "the second companion should be able to claim the released field");
+            helper.assertTrue(site.isClaimedBy(second), "the field should now belong to the second companion");
+            helper.assertFalse(CompanionFarmingController.isActive(first), "the first companion must not steal the field back while the second holds it");
             helper.succeed();
         });
     }
@@ -4667,11 +4844,17 @@ public final class DropzoneGameTests {
             helper.assertTrue(CompanionHusbandryController.isActive(companion), "expected the companion to claim the pen");
             helper.assertTrue(site.isClaimedBy(companion), "expected the pen to be claimed");
 
-            CompanionHusbandryController.onLoseControl(companion);
+            CompanionHusbandryController.onLoseControl(companion, ControlLossReason.INTERRUPTED);
             helper.assertTrue(
                     site.isClaimedBy(companion), "an interrupted companion should keep its claim on the pen, not release it, so it can resume the same pen"
             );
-            helper.assertTrue(companion.getHusbandryState().activeSitePos() != null, "activeSitePos should survive an onLoseControl call");
+            helper.assertTrue(companion.getHusbandryState().activeSitePos() != null, "activeSitePos should survive an interruption");
+
+            CompanionHusbandryController.onLoseControl(companion, ControlLossReason.YIELDED);
+            helper.assertFalse(
+                    site.isClaimed(), "a companion that yields the pen at a checkpoint must release it so another companion can take the same work"
+            );
+            helper.assertTrue(companion.getHusbandryState().activeSitePos() == null, "activeSitePos should be cleared on a yield");
             helper.succeed();
         });
     }

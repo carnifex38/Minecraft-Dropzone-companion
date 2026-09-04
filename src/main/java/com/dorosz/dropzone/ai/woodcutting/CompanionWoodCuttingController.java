@@ -8,6 +8,7 @@ import java.util.Set;
 import javax.annotation.Nullable;
 
 import com.dorosz.dropzone.Dropzone;
+import com.dorosz.dropzone.ai.work.ControlLossReason;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.WorkJob;
 import com.dorosz.dropzone.homebase.AssignedStorage;
@@ -85,9 +86,6 @@ public final class CompanionWoodCuttingController {
         if (!serverLevel.getGameRules().getBoolean(GameRules.RULE_MOBGRIEFING)) {
             return false;
         }
-        if (companion.isJobTimerSliceExpired()) {
-            return false;
-        }
         if (!companion.hasToolType(AxeItem.class)) {
             return false;
         }
@@ -151,6 +149,7 @@ public final class CompanionWoodCuttingController {
             if (ticks >= APPROACH_TIMEOUT_TICKS) {
                 state.failedTargets().recordFailure(target);
                 state.clearTarget();
+                companion.markWorkCheckpoint();
             }
             return;
         }
@@ -160,14 +159,24 @@ public final class CompanionWoodCuttingController {
         state.clearTarget();
         if (!chopped) {
             state.failedTargets().recordFailure(target);
+            companion.markWorkCheckpoint();
             return;
         }
         state.beginTrunk(target, species);
         advanceToNextTarget(companion, serverLevel, target);
     }
 
-    public static void onLoseControl(CompanionEntity companion) {
-        companion.getWoodCuttingState().clearTarget();
+    public static void onLoseControl(CompanionEntity companion, ControlLossReason reason) {
+        CompanionWoodCuttingState state = companion.getWoodCuttingState();
+        state.clearTarget();
+        if (reason == ControlLossReason.YIELDED && companion.level() instanceof ServerLevel serverLevel) {
+            WorkSiteMarkerBlockEntity site = resolveActiveGroveSite(companion, serverLevel);
+            if (site != null) {
+                site.release(companion);
+            }
+            state.clearActiveSite();
+            state.clearTrunk();
+        }
     }
 
     public static void debugReset(CompanionEntity companion) {
@@ -414,6 +423,7 @@ public final class CompanionWoodCuttingController {
             tryReplantSapling(companion, level, state.trunkBasePos(), state.trunkSpecies());
         }
         state.clearTrunk();
+        companion.markWorkCheckpoint();
         findTarget(companion, level).ifPresent(state::setTarget);
     }
 

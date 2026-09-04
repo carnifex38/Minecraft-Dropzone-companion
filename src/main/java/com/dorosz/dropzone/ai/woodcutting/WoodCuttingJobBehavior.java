@@ -25,7 +25,7 @@ public final class WoodCuttingJobBehavior implements WorkJobBehavior {
 
     @Override
     public void onLoseControl(CompanionEntity companion, ControlLossReason reason) {
-        CompanionWoodCuttingController.onLoseControl(companion);
+        CompanionWoodCuttingController.onLoseControl(companion, reason);
     }
 
     @Override

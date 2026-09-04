@@ -29,7 +29,7 @@ public final class HusbandryJobBehavior implements WorkJobBehavior {
 
     @Override
     public void onLoseControl(CompanionEntity companion, ControlLossReason reason) {
-        CompanionHusbandryController.onLoseControl(companion);
+        CompanionHusbandryController.onLoseControl(companion, reason);
     }
 
     @Override

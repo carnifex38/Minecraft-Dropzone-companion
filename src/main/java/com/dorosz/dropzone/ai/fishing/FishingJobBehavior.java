@@ -22,7 +22,7 @@ public final class FishingJobBehavior implements WorkJobBehavior {
 
     @Override
     public void onLoseControl(CompanionEntity companion, ControlLossReason reason) {
-        CompanionFishingController.onLoseControl(companion);
+        CompanionFishingController.onLoseControl(companion, reason);
     }
 
     @Override

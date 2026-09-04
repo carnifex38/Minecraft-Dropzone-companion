@@ -12,6 +12,7 @@ import javax.annotation.Nullable;
 import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.ai.CompanionFakePlayer;
 import com.dorosz.dropzone.ai.work.CompanionBreakController;
+import com.dorosz.dropzone.ai.work.ControlLossReason;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.WorkJob;
 import com.dorosz.dropzone.homebase.AssignedStorage;
@@ -83,9 +84,6 @@ public final class CompanionHusbandryController {
         if (state.isWithdrawing() || state.pendingDropsPos() != null) {
             return true;
         }
-        if (companion.isJobTimerSliceExpired()) {
-            return false;
-        }
         UUID targetUuid = state.targetEntityUuid();
         CompanionHusbandryState.Action action = state.action();
         if (targetUuid != null && action != null) {
@@ -124,6 +122,7 @@ public final class CompanionHusbandryController {
             if (tripOver) {
                 state.setWithdrawing(false);
                 state.setLastWithdrawAttemptTick(level.getGameTime());
+                companion.markWorkCheckpoint();
             }
             return;
         }
@@ -155,6 +154,7 @@ public final class CompanionHusbandryController {
             if (ticks >= APPROACH_TIMEOUT_TICKS) {
                 state.failedTargets().recordFailure(targetUuid);
                 state.clearTarget();
+                companion.markWorkCheckpoint();
             }
             return;
         }
@@ -171,6 +171,9 @@ public final class CompanionHusbandryController {
         if (!succeeded) {
             state.failedTargets().recordFailure(targetUuid);
         }
+        if (state.pendingDropsPos() == null) {
+            companion.markWorkCheckpoint();
+        }
     }
 
     private static void tickDropsLoiter(CompanionEntity companion, CompanionHusbandryState state, BlockPos dropsPos) {
@@ -180,18 +183,29 @@ public final class CompanionHusbandryController {
             }
             if (state.incrementDropsTravelTicks() >= DROPS_TRAVEL_TIMEOUT_TICKS) {
                 state.clearPendingDrops();
+                companion.markWorkCheckpoint();
             }
             return;
         }
         if (state.incrementDropsSettleTicks() >= DROPS_SETTLE_TICKS) {
             state.clearPendingDrops();
+            companion.markWorkCheckpoint();
         }
     }
 
-    public static void onLoseControl(CompanionEntity companion) {
+    public static void onLoseControl(CompanionEntity companion, ControlLossReason reason) {
         CompanionHusbandryState state = companion.getHusbandryState();
         ChestTripController.abandon(companion, state.chestVisit());
         state.clearTarget();
+        if (reason == ControlLossReason.YIELDED) {
+            WorkSiteMarkerBlockEntity site = resolveActiveHusbandrySite(companion, companion.level());
+            if (site != null) {
+                site.release(companion);
+            }
+            state.clearActiveSite();
+            state.clearPendingDrops();
+            state.setWithdrawing(false);
+        }
     }
 
     public static void debugReset(CompanionEntity companion) {

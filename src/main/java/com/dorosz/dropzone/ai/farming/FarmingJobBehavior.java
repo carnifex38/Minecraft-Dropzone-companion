@@ -25,7 +25,7 @@ public final class FarmingJobBehavior implements WorkJobBehavior {
 
     @Override
     public void onLoseControl(CompanionEntity companion, ControlLossReason reason) {
-        CompanionFarmingController.onLoseControl(companion);
+        CompanionFarmingController.onLoseControl(companion, reason);
     }
 
     @Override
