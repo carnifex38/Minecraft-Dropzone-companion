@@ -214,10 +214,9 @@ public class CompanionScreen extends Screen {
                     WorkJob.HUSBANDRY, "Husbandry", Items.EGG,
                     AUTO_MANUAL_FIELD,
                     List.of(
-                            new WorkSliderDef("Pen Radius", new int[]{8, 16, 24, 32}, "blocks"),
                             new WorkSliderDef("Slaughter Threshold", new int[]{4, 6, 8, 10, 12}, "adults")
                     ),
-                    List.of("Collect Milk", "Shear Wool", "Collect Eggs", "Auto-Slaughter Surplus"),
+                    List.of("Collect Milk", "Shear Wool", "Collect Eggs", "Auto-Slaughter Surplus", "Breed Animals"),
                     List.of(),
                     null
             ),

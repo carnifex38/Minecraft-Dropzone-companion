@@ -16,6 +16,7 @@ import com.dorosz.dropzone.worksite.WorkSiteMarkerBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.pathfinder.Path;
@@ -124,6 +125,18 @@ public final class CompanionFishingController {
 
     private static void tryBeginWithdraw(CompanionEntity companion, CompanionFishingState state, ServerLevel level) {
         if (ChestTripController.isOnCooldown(level, state.lastWithdrawAttemptTick())) {
+            return;
+        }
+        state.setLastWithdrawAttemptTick(level.getGameTime());
+        boolean chestHasRod = AssignedStorage.resolveChest(companion)
+                .map(chest -> AssignedStorage.hasItem(chest, Items.FISHING_ROD))
+                .orElse(false);
+        if (!chestHasRod) {
+            if (level.getGameTime() % RECURRING_LOG_SAMPLE_TICKS == 0) {
+                Dropzone.LOGGER.info(
+                        "[dropzone-fishing] {} still has no fishing rod anywhere; waiting for one to appear in its chest", companion.getUUID()
+                );
+            }
             return;
         }
         Dropzone.LOGGER.info("[dropzone-fishing] {} has no fishing rod, heading to its home chest", companion.getUUID());

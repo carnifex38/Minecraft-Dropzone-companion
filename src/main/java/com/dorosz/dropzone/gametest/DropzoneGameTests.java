@@ -15,10 +15,12 @@ import com.dorosz.dropzone.ai.fishing.CompanionAnglerRig;
 import com.dorosz.dropzone.ai.fishing.CompanionFishingController;
 import com.dorosz.dropzone.ai.fishing.CompanionOpportunisticFishingGoal;
 import com.dorosz.dropzone.ai.fishing.FishingSpotFinder;
+import com.dorosz.dropzone.ai.husbandry.CompanionHusbandryController;
 import com.dorosz.dropzone.ai.mining.BranchBuildState;
 import com.dorosz.dropzone.ai.mining.CompanionMiningController;
 import com.dorosz.dropzone.ai.mining.FailedTargetTracker;
 import com.dorosz.dropzone.ai.mining.QuarryDigState;
+import com.dorosz.dropzone.ai.pathfinding.CompanionFenceGateGoal;
 import com.dorosz.dropzone.ai.farming.CompanionFarmingController;
 import com.dorosz.dropzone.ai.woodcutting.CompanionWoodCuttingController;
 import com.dorosz.dropzone.ai.work.CompanionBreakController;
@@ -59,8 +61,16 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
 import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.goal.OpenDoorGoal;
+import net.minecraft.world.entity.ai.goal.WrappedGoal;
+import net.minecraft.world.entity.animal.Chicken;
+import net.minecraft.world.entity.animal.Cow;
+import net.minecraft.world.entity.animal.MushroomCow;
+import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.entity.animal.Sheep;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -73,6 +83,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CropBlock;
 import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.block.LadderBlock;
 import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.StairBlock;
@@ -2847,6 +2858,146 @@ public final class DropzoneGameTests {
     }
 
     @GameTest(template = "empty")
+    public static void companionOpensAndClosesAFenceGateBlockingItsPath(GameTestHelper helper) {
+        for (int x = 0; x <= 4; x++) {
+            for (int z = 0; z <= 2; z++) {
+                helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(x, 1, z)), Blocks.STONE.defaultBlockState());
+            }
+        }
+        for (int z = 0; z <= 2; z++) {
+            if (z == 1) {
+                continue;
+            }
+            helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(2, 2, z)), Blocks.OAK_FENCE.defaultBlockState());
+        }
+        BlockPos gatePos = helper.absolutePos(new BlockPos(2, 2, 1));
+        helper.getLevel().setBlockAndUpdate(
+                gatePos,
+                Blocks.OAK_FENCE_GATE.defaultBlockState().setValue(FenceGateBlock.FACING, Direction.EAST)
+        );
+
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos startPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        companion.setPos(startPos.getX() + 0.5, startPos.getY(), startPos.getZ() + 0.5);
+        companion.setOnGround(true);
+
+        BlockPos targetPos = helper.absolutePos(new BlockPos(3, 2, 1));
+        companion.getNavigation().moveTo(targetPos.getX() + 0.5, targetPos.getY(), targetPos.getZ() + 0.5, 1.0D);
+        Path path = companion.getNavigation().getPath();
+        helper.assertTrue(path != null && !path.isDone(), "expected a real computed path toward the far side of the fence");
+
+        boolean routesThroughGate = false;
+        for (int i = 0; i < path.getNodeCount(); i++) {
+            Node node = path.getNode(i);
+            if (node.x == gatePos.getX() && node.z == gatePos.getZ()) {
+                routesThroughGate = true;
+                break;
+            }
+        }
+        helper.assertTrue(
+                routesThroughGate,
+                "expected the closed fence gate to be reclassified as a walkable-door node, routing the path straight through it"
+        );
+
+        helper.assertFalse(
+                helper.getLevel().getBlockState(gatePos).getValue(FenceGateBlock.OPEN),
+                "expected the gate to still be physically closed before the goal opens it"
+        );
+
+        companion.horizontalCollision = true;
+        CompanionFenceGateGoal goal = new CompanionFenceGateGoal(companion);
+        helper.assertTrue(goal.canUse(), "expected the goal to recognize the closed fence gate ahead in the path");
+
+        goal.start();
+        helper.assertTrue(
+                helper.getLevel().getBlockState(gatePos).getValue(FenceGateBlock.OPEN),
+                "expected the gate to open once the goal starts"
+        );
+
+        for (int tick = 0; tick < 19; tick++) {
+            goal.tick();
+            helper.assertTrue(goal.canContinueToUse(), "expected the goal to keep the gate open through its 20-tick forget window, tick " + tick);
+        }
+        goal.tick();
+        helper.assertFalse(goal.canContinueToUse(), "expected the goal to give up holding the gate open once its 20-tick forget window elapses");
+
+        goal.stop();
+        helper.assertFalse(
+                helper.getLevel().getBlockState(gatePos).getValue(FenceGateBlock.OPEN),
+                "expected the gate to close again once its forget window elapses"
+        );
+
+        helper.assertTrue(goal.canUse(), "expected the goal to recognize the still-closed gate again for a second approach");
+        goal.start();
+        helper.assertTrue(
+                helper.getLevel().getBlockState(gatePos).getValue(FenceGateBlock.OPEN),
+                "expected the gate to reopen for the second approach"
+        );
+
+        companion.setPos(targetPos.getX() + 0.5, targetPos.getY(), targetPos.getZ() + 0.5);
+        goal.tick();
+        helper.assertFalse(
+                goal.canContinueToUse(),
+                "expected the goal to notice the companion already walked past the gate and stop holding it open"
+        );
+
+        goal.stop();
+        helper.assertFalse(
+                helper.getLevel().getBlockState(gatePos).getValue(FenceGateBlock.OPEN),
+                "expected the gate to close again once the companion has passed through and the goal stops"
+        );
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void companionNeverJumpsOverAPlainFenceItCannotOpen(GameTestHelper helper) {
+        for (int x = -4; x <= 10; x++) {
+            for (int y = 0; y <= 4; y++) {
+                for (int z = -7; z <= 9; z++) {
+                    helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(x, y, z)), Blocks.AIR.defaultBlockState());
+                }
+            }
+        }
+        for (int x = 0; x <= 6; x++) {
+            for (int z = -3; z <= 5; z++) {
+                helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(x, 1, z)), Blocks.STONE.defaultBlockState());
+            }
+        }
+        for (int z = -3; z <= 5; z++) {
+            helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(2, 2, z)), Blocks.OAK_FENCE.defaultBlockState());
+        }
+
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos startPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        companion.setPos(startPos.getX() + 0.5, startPos.getY(), startPos.getZ() + 0.5);
+        companion.setOnGround(true);
+
+        BlockPos targetPos = helper.absolutePos(new BlockPos(6, 2, 1));
+        companion.getNavigation().moveTo(targetPos.getX() + 0.5, targetPos.getY(), targetPos.getZ() + 0.5, 1.0D);
+        Path path = companion.getNavigation().getPath();
+
+        helper.assertTrue(
+                path == null || !path.canReach(),
+                "a plain fence with no gate and nothing to stand on should never be a route the companion can complete"
+        );
+
+        if (path != null) {
+            for (int i = 1; i < path.getNodeCount(); i++) {
+                Node prev = path.getNode(i - 1);
+                Node curr = path.getNode(i);
+                int chebyshev = Math.max(Math.abs(curr.x - prev.x), Math.abs(curr.z - prev.z));
+                helper.assertTrue(
+                        chebyshev < 2,
+                        "expected only ordinary single-step edges around a plain fence, found a " + chebyshev + "-block hop from ("
+                                + prev.x + "," + prev.z + ") to (" + curr.x + "," + curr.z
+                                + ") - the companion should never gap-jump over a fence it cannot open"
+                );
+            }
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void companionPathClimbsALadderToReachAnElevatedTarget(GameTestHelper helper) {
         for (int x = 0; x <= 3; x++) {
             for (int z = 0; z <= 1; z++) {
@@ -2935,6 +3086,32 @@ public final class DropzoneGameTests {
         }
         helper.assertTrue(
                 started, "the wander goal should be free to run once the work job is not actively running - this is what lets a companion wander during a break"
+        );
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void jobGoalOutranksHomeWanderSoAnAvailableJobCanInterruptIdleWandering(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+
+        Integer jobGoalPriority = null;
+        Integer homeWanderPriority = null;
+        for (WrappedGoal wrapped : companion.goalSelector.getAvailableGoals()) {
+            if (wrapped.getGoal() instanceof CompanionJobGoal) {
+                jobGoalPriority = wrapped.getPriority();
+            } else if (wrapped.getGoal() instanceof CompanionHomeWanderGoal) {
+                homeWanderPriority = wrapped.getPriority();
+            }
+        }
+
+        helper.assertTrue(jobGoalPriority != null, "expected CompanionJobGoal to be registered on the goal selector");
+        helper.assertTrue(homeWanderPriority != null, "expected CompanionHomeWanderGoal to be registered on the goal selector");
+        helper.assertTrue(
+                jobGoalPriority < homeWanderPriority,
+                "CompanionJobGoal must be registered at a lower (higher-precedence) priority number than CompanionHomeWanderGoal - "
+                        + "WrappedGoal.canBeReplacedBy only lets a lower-numbered goal preempt an already-running one, so with the "
+                        + "numbers reversed an already-wandering companion could never be interrupted by a newly available job: the job "
+                        + "never gets to start() and set isWorkJobRunning in the first place, which Home Wander's own yield check depends on"
         );
         helper.succeed();
     }
@@ -3542,37 +3719,20 @@ public final class DropzoneGameTests {
                     CompanionFishingController.isActive(companion), "expected the companion to claim the fishing hole even without a rod yet"
             );
 
-            CompanionFishingController.tick(companion);
-            helper.assertTrue(
-                    companion.getFishingState().isWithdrawing(), "with no rod equipped the companion should head to its chest before ever approaching the pond"
-            );
-            helper.assertTrue(
-                    companion.getNavigation().isDone(),
-                    "the companion must check for a rod before committing to the long walk out to the distant fishing spot"
-            );
-
-            companion.setPos(chestPos.getX() + 0.5, chestPos.getY(), chestPos.getZ() + 0.5);
-            for (int tick = 0; tick < 20 && companion.getFishingState().isWithdrawing(); tick++) {
-                CompanionFishingController.tick(companion);
-            }
-            helper.assertFalse(
-                    companion.getFishingState().isWithdrawing(), "the withdraw trip should finish once the companion has visited its empty chest"
-            );
-            helper.assertFalse(
-                    companion.getItemBySlot(EquipmentSlot.MAINHAND).is(Items.FISHING_ROD), "the chest had no spare rod, so nothing should have been equipped"
-            );
-
             for (int tick = 0; tick < 5; tick++) {
                 CompanionFishingController.tick(companion);
                 helper.assertFalse(
                         companion.getFishingState().isWithdrawing(),
-                        "a companion that just found its chest empty should wait out the retry cooldown, not immediately head back"
+                        "with the chest confirmed empty on the very first peek, the companion should never commit to a visible trip"
                 );
                 helper.assertTrue(
                         companion.getNavigation().isDone(),
-                        "with no rod available anywhere the companion should idle in place, not commute back and forth to the fishing spot"
+                        "with no rod available anywhere the companion should idle in place, never walking to the chest or the fishing spot"
                 );
             }
+            helper.assertFalse(
+                    companion.getItemBySlot(EquipmentSlot.MAINHAND).is(Items.FISHING_ROD), "the chest had no spare rod, so nothing should have been equipped"
+            );
             helper.succeed();
         });
     }
@@ -3758,6 +3918,776 @@ public final class DropzoneGameTests {
                 helper.assertTrue(gotCatch, "no catch deposited into the assigned chest yet");
                 helper.assertFalse(companion.isOnBreak(), "opportunistic fishing must never trigger a between-job break");
             });
+        });
+    }
+
+    private static CompanionEntity setUpHomeHusbandryCompanion(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos home = helper.absolutePos(new BlockPos(0, 2, 0));
+        companion.setPos(home.getX() + 0.5, home.getY(), home.getZ() + 0.5);
+        companion.setHomePos(home, helper.getLevel().dimension());
+        companion.setMode(CompanionMode.HOME);
+        companion.setJobEnabled(WorkJob.HUSBANDRY, true);
+        companion.setWorkRadius(CompanionEntity.MIN_WORK_RADIUS);
+        return companion;
+    }
+
+    private static void placeHusbandryMarker(GameTestHelper helper, BlockPos markerPos) {
+        var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
+        helper.getLevel().setBlockAndUpdate(markerPos, placed);
+    }
+
+    @GameTest(template = "empty")
+    public static void husbandryClaimsMarkerAndReleasesWhenNothingToDo(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeHusbandryCompanion(helper);
+        companion.setWorkJobSettings(WorkJob.HUSBANDRY, new WorkJobSettings(0, new int[] {0}, new boolean[] {false, true, false, false}));
+        companion.getInventory().setItem(0, new ItemStack(Items.SHEARS));
+
+        BlockPos markerPos = helper.absolutePos(new BlockPos(0, 2, 3));
+        placeHusbandryMarker(helper, markerPos);
+
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            site.setCategory(WorkJob.HUSBANDRY);
+            site.setHusbandryWidth(16);
+            site.setHusbandryLength(16);
+
+            helper.assertFalse(CompanionHusbandryController.isActive(companion), "no sheep nearby yet, should not claim");
+            helper.assertFalse(site.isClaimed(), "the site should remain unclaimed with nothing to shear");
+
+            Sheep sheep = EntityType.SHEEP.create(helper.getLevel());
+            helper.assertTrue(sheep != null, "sheep entity creation failed");
+            BlockPos sheepPos = helper.absolutePos(new BlockPos(2, 2, 1));
+            sheep.setPos(sheepPos.getX() + 0.5, sheepPos.getY(), sheepPos.getZ() + 0.5);
+            helper.getLevel().addFreshEntity(sheep);
+
+            helper.assertTrue(CompanionHusbandryController.isActive(companion), "expected the companion to claim the pen once a shearable sheep exists");
+            helper.assertTrue(site.isClaimedBy(companion), "claiming the site should mark it claimed by this companion");
+
+            sheep.discard();
+
+            helper.assertFalse(
+                    CompanionHusbandryController.isActive(companion), "removing the only sheep should stop the companion from continuing to work this pen"
+            );
+            helper.assertFalse(site.isClaimed(), "the site should release its claim once there is nothing left to do");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void husbandryMilksNearbyAdultCowIntoCargoUsingBucketFromCargo(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeHusbandryCompanion(helper);
+        companion.setWorkJobSettings(WorkJob.HUSBANDRY, new WorkJobSettings(0, new int[] {0}, new boolean[] {true, false, false, false}));
+        companion.getInventory().setItem(CompanionEntity.HOTBAR_SIZE, new ItemStack(Items.BUCKET, 1));
+
+        BlockPos markerPos = helper.absolutePos(new BlockPos(0, 2, 3));
+        placeHusbandryMarker(helper, markerPos);
+        BlockPos cowPos = helper.absolutePos(new BlockPos(2, 2, 1));
+
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            site.setCategory(WorkJob.HUSBANDRY);
+            site.setHusbandryWidth(16);
+            site.setHusbandryLength(16);
+
+            Cow cow = EntityType.COW.create(helper.getLevel());
+            helper.assertTrue(cow != null, "cow entity creation failed");
+            cow.setPos(cowPos.getX() + 0.5, cowPos.getY(), cowPos.getZ() + 0.5);
+            helper.getLevel().addFreshEntity(cow);
+            companion.setPos(cowPos.getX() + 0.5, cowPos.getY(), cowPos.getZ() + 1.5);
+
+            helper.succeedWhen(() -> {
+                helper.assertTrue(CompanionHusbandryController.isActive(companion), "expected the companion to claim the pen and target the cow");
+                CompanionHusbandryController.tick(companion);
+                boolean gotMilk = false;
+                for (int slot = CompanionEntity.HOTBAR_SIZE; slot < companion.getInventory().getContainerSize(); slot++) {
+                    if (companion.getInventory().getItem(slot).is(Items.MILK_BUCKET)) {
+                        gotMilk = true;
+                    }
+                }
+                helper.assertTrue(gotMilk, "no milk bucket deposited into cargo yet");
+            });
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void husbandryNeverMilksBabyCow(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeHusbandryCompanion(helper);
+        companion.setWorkJobSettings(WorkJob.HUSBANDRY, new WorkJobSettings(0, new int[] {0}, new boolean[] {true, false, false, false}));
+        companion.getInventory().setItem(CompanionEntity.HOTBAR_SIZE, new ItemStack(Items.BUCKET, 1));
+
+        BlockPos markerPos = helper.absolutePos(new BlockPos(0, 2, 3));
+        placeHusbandryMarker(helper, markerPos);
+        BlockPos cowPos = helper.absolutePos(new BlockPos(2, 2, 1));
+
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            site.setCategory(WorkJob.HUSBANDRY);
+            site.setHusbandryWidth(16);
+            site.setHusbandryLength(16);
+
+            Cow cow = EntityType.COW.create(helper.getLevel());
+            helper.assertTrue(cow != null, "cow entity creation failed");
+            cow.setPos(cowPos.getX() + 0.5, cowPos.getY(), cowPos.getZ() + 0.5);
+            cow.setAge(-24000);
+            helper.getLevel().addFreshEntity(cow);
+            companion.setPos(cowPos.getX() + 0.5, cowPos.getY(), cowPos.getZ() + 1.5);
+
+            helper.assertFalse(
+                    CompanionHusbandryController.isActive(companion), "a baby cow should never be considered a valid milk target"
+            );
+            helper.assertFalse(site.isClaimed(), "the site should not be claimed when the only cow present is a baby");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void husbandryShearsAdultSheepIntoCargoAndSkipsAlreadySheared(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeHusbandryCompanion(helper);
+        companion.setWorkJobSettings(WorkJob.HUSBANDRY, new WorkJobSettings(0, new int[] {0}, new boolean[] {false, true, false, false}));
+        companion.getInventory().setItem(0, new ItemStack(Items.SHEARS));
+
+        BlockPos markerPos = helper.absolutePos(new BlockPos(0, 2, 3));
+        placeHusbandryMarker(helper, markerPos);
+        BlockPos sheepPos = helper.absolutePos(new BlockPos(2, 2, 1));
+
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            site.setCategory(WorkJob.HUSBANDRY);
+            site.setHusbandryWidth(16);
+            site.setHusbandryLength(16);
+
+            Sheep sheep = EntityType.SHEEP.create(helper.getLevel());
+            helper.assertTrue(sheep != null, "sheep entity creation failed");
+            sheep.setPos(sheepPos.getX() + 0.5, sheepPos.getY(), sheepPos.getZ() + 0.5);
+            helper.getLevel().addFreshEntity(sheep);
+            companion.setPos(sheepPos.getX() + 0.5, sheepPos.getY(), sheepPos.getZ() + 1.5);
+
+            helper.assertTrue(CompanionHusbandryController.isActive(companion), "expected the companion to target the shearable sheep");
+            for (int tick = 0; tick < 5 && !sheep.isSheared(); tick++) {
+                CompanionHusbandryController.tick(companion);
+            }
+            helper.assertTrue(sheep.isSheared(), "the sheep should be sheared now");
+            boolean gotDrop = false;
+            for (int slot = CompanionEntity.HOTBAR_SIZE; slot < companion.getInventory().getContainerSize(); slot++) {
+                if (!companion.getInventory().getItem(slot).isEmpty()) {
+                    gotDrop = true;
+                }
+            }
+            helper.assertTrue(gotDrop, "expected wool to land in cargo");
+            helper.assertFalse(
+                    CompanionHusbandryController.isActive(companion), "an already-sheared sheep should no longer be a valid target"
+            );
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void husbandryCollectsDroppedEggWithinThePen(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeHusbandryCompanion(helper);
+        companion.setWorkJobSettings(WorkJob.HUSBANDRY, new WorkJobSettings(0, new int[] {0}, new boolean[] {false, false, true, false}));
+
+        BlockPos markerPos = helper.absolutePos(new BlockPos(0, 2, 3));
+        placeHusbandryMarker(helper, markerPos);
+        BlockPos eggPos = helper.absolutePos(new BlockPos(2, 2, 1));
+
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            site.setCategory(WorkJob.HUSBANDRY);
+            site.setHusbandryWidth(16);
+            site.setHusbandryLength(16);
+
+            ItemEntity egg = new ItemEntity(helper.getLevel(), eggPos.getX() + 0.5, eggPos.getY(), eggPos.getZ() + 0.5, new ItemStack(Items.EGG));
+            helper.getLevel().addFreshEntity(egg);
+            companion.setPos(eggPos.getX() + 0.5, eggPos.getY(), eggPos.getZ() + 0.5);
+
+            helper.assertTrue(CompanionHusbandryController.isActive(companion), "expected the companion to target the dropped egg");
+            CompanionHusbandryController.tick(companion);
+            helper.assertTrue(
+                    companion.getHusbandryState().targetEntityUuid() == null,
+                    "arriving at the egg should clear the target immediately, handing off to the companion's own passive pickup"
+            );
+
+            companion.pickUpItem(egg);
+            boolean gotEgg = false;
+            for (int slot = CompanionEntity.HOTBAR_SIZE; slot < companion.getInventory().getContainerSize(); slot++) {
+                if (companion.getInventory().getItem(slot).is(Items.EGG)) {
+                    gotEgg = true;
+                }
+            }
+            helper.assertTrue(gotEgg, "expected the companion's already-tested passive pickup to place the egg into cargo");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void husbandryForceLaysWhenNoEggIsAlreadyOnTheGround(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeHusbandryCompanion(helper);
+        companion.setWorkJobSettings(WorkJob.HUSBANDRY, new WorkJobSettings(0, new int[] {0}, new boolean[] {false, false, true, false}));
+
+        BlockPos markerPos = helper.absolutePos(new BlockPos(0, 2, 3));
+        placeHusbandryMarker(helper, markerPos);
+        BlockPos chickenPos = helper.absolutePos(new BlockPos(2, 2, 1));
+
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            site.setCategory(WorkJob.HUSBANDRY);
+            site.setHusbandryWidth(16);
+            site.setHusbandryLength(16);
+
+            Chicken chicken = EntityType.CHICKEN.create(helper.getLevel());
+            helper.assertTrue(chicken != null, "chicken entity creation failed");
+            chicken.setPos(chickenPos.getX() + 0.5, chickenPos.getY(), chickenPos.getZ() + 0.5);
+            chicken.eggTime = 6000;
+            helper.getLevel().addFreshEntity(chicken);
+            companion.setPos(chickenPos.getX() + 0.5, chickenPos.getY(), chickenPos.getZ() + 1.5);
+
+            helper.assertTrue(
+                    CompanionHusbandryController.isActive(companion), "expected the companion to target the chicken to nudge its lay timer"
+            );
+            CompanionHusbandryController.tick(companion);
+            helper.assertTrue(chicken.eggTime <= 1, "expected the chicken's lay timer to be nudged down to fire on its own next tick");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void husbandryBreedsTwoEligibleCowsWithWheatFromCargo(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeHusbandryCompanion(helper);
+        companion.setWorkJobSettings(WorkJob.HUSBANDRY, new WorkJobSettings(0, new int[] {0}, new boolean[] {false, false, false, false, true}));
+        companion.getInventory().setItem(CompanionEntity.HOTBAR_SIZE, new ItemStack(Items.WHEAT, 2));
+
+        BlockPos markerPos = helper.absolutePos(new BlockPos(0, 2, 3));
+        placeHusbandryMarker(helper, markerPos);
+        BlockPos cowPos = helper.absolutePos(new BlockPos(2, 2, 1));
+
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            site.setCategory(WorkJob.HUSBANDRY);
+            site.setHusbandryWidth(16);
+            site.setHusbandryLength(16);
+
+            Cow cowA = EntityType.COW.create(helper.getLevel());
+            Cow cowB = EntityType.COW.create(helper.getLevel());
+            helper.assertTrue(cowA != null && cowB != null, "cow entity creation failed");
+            cowA.setPos(cowPos.getX() + 0.5, cowPos.getY(), cowPos.getZ() + 0.5);
+            cowB.setPos(cowPos.getX() + 1.5, cowPos.getY(), cowPos.getZ() + 0.5);
+            helper.getLevel().addFreshEntity(cowA);
+            helper.getLevel().addFreshEntity(cowB);
+            companion.setPos(cowPos.getX() + 0.5, cowPos.getY(), cowPos.getZ() + 1.5);
+
+            helper.succeedWhen(() -> {
+                CompanionHusbandryController.isActive(companion);
+                CompanionHusbandryController.tick(companion);
+                helper.assertTrue(cowA.isInLove() && cowB.isInLove(), "expected both cows to have been fed wheat into love mode");
+            });
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void husbandryNeverBreedsWithOnlyOneEligibleAnimal(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeHusbandryCompanion(helper);
+        companion.setWorkJobSettings(WorkJob.HUSBANDRY, new WorkJobSettings(0, new int[] {0}, new boolean[] {false, false, false, false, true}));
+        companion.getInventory().setItem(CompanionEntity.HOTBAR_SIZE, new ItemStack(Items.WHEAT, 2));
+
+        BlockPos markerPos = helper.absolutePos(new BlockPos(0, 2, 3));
+        placeHusbandryMarker(helper, markerPos);
+        BlockPos cowPos = helper.absolutePos(new BlockPos(2, 2, 1));
+
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            site.setCategory(WorkJob.HUSBANDRY);
+            site.setHusbandryWidth(16);
+            site.setHusbandryLength(16);
+
+            Cow cow = EntityType.COW.create(helper.getLevel());
+            helper.assertTrue(cow != null, "cow entity creation failed");
+            cow.setPos(cowPos.getX() + 0.5, cowPos.getY(), cowPos.getZ() + 0.5);
+            helper.getLevel().addFreshEntity(cow);
+            companion.setPos(cowPos.getX() + 0.5, cowPos.getY(), cowPos.getZ() + 1.5);
+
+            helper.assertFalse(
+                    CompanionHusbandryController.isActive(companion), "a single cow with no mate should never be a valid breeding target"
+            );
+            helper.assertFalse(site.isClaimed(), "the site should remain unclaimed with only one breedable cow and nothing else to do");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void husbandryBreedingWithdrawsFeedFromHomeChestWhenCargoIsEmpty(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeHusbandryCompanion(helper);
+        companion.setWorkJobSettings(WorkJob.HUSBANDRY, new WorkJobSettings(0, new int[] {0}, new boolean[] {false, false, false, false, true}));
+
+        BlockPos chestPos = helper.absolutePos(new BlockPos(0, 2, 1));
+        helper.getLevel().setBlockAndUpdate(chestPos, Blocks.CHEST.defaultBlockState());
+        companion.setHomeChestPos(chestPos);
+        AssignedStorage.resolveChest(companion).orElseThrow().setItem(0, new ItemStack(Items.WHEAT, 4));
+
+        BlockPos markerPos = helper.absolutePos(new BlockPos(0, 2, 3));
+        placeHusbandryMarker(helper, markerPos);
+        BlockPos cowPos = helper.absolutePos(new BlockPos(3, 2, 1));
+
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            site.setCategory(WorkJob.HUSBANDRY);
+            site.setHusbandryWidth(16);
+            site.setHusbandryLength(16);
+
+            Cow cowA = EntityType.COW.create(helper.getLevel());
+            Cow cowB = EntityType.COW.create(helper.getLevel());
+            helper.assertTrue(cowA != null && cowB != null, "cow entity creation failed");
+            cowA.setPos(cowPos.getX() + 0.5, cowPos.getY(), cowPos.getZ() + 0.5);
+            cowB.setPos(cowPos.getX() + 1.5, cowPos.getY(), cowPos.getZ() + 0.5);
+            helper.getLevel().addFreshEntity(cowA);
+            helper.getLevel().addFreshEntity(cowB);
+
+            CompanionHusbandryController.isActive(companion);
+            CompanionHusbandryController.tick(companion);
+            helper.assertTrue(
+                    companion.getHusbandryState().isWithdrawing(), "with no wheat anywhere the companion should head to its home chest"
+            );
+
+            companion.setPos(chestPos.getX() + 0.5, chestPos.getY(), chestPos.getZ() + 0.5);
+            for (int tick = 0; tick < 20 && companion.getHusbandryState().isWithdrawing(); tick++) {
+                CompanionHusbandryController.tick(companion);
+            }
+            helper.assertFalse(
+                    companion.getHusbandryState().isWithdrawing(), "the withdraw trip should finish once the companion has arrived and withdrawn"
+            );
+            boolean gotWheat = false;
+            for (int slot = CompanionEntity.HOTBAR_SIZE; slot < companion.getInventory().getContainerSize(); slot++) {
+                if (companion.getInventory().getItem(slot).is(Items.WHEAT)) {
+                    gotWheat = true;
+                }
+            }
+            helper.assertTrue(gotWheat, "wheat should have been withdrawn from the chest into cargo");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void husbandrySlaughtersSurplusButNeverBelowThreshold(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeHusbandryCompanion(helper);
+        companion.setWorkJobSettings(WorkJob.HUSBANDRY, new WorkJobSettings(0, new int[] {1}, new boolean[] {false, false, false, true}));
+
+        BlockPos markerPos = helper.absolutePos(new BlockPos(0, 2, 3));
+        placeHusbandryMarker(helper, markerPos);
+
+        List<Chicken> chickens = new ArrayList<>();
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            site.setCategory(WorkJob.HUSBANDRY);
+            site.setHusbandryWidth(16);
+            site.setHusbandryLength(16);
+
+            for (int i = 0; i < 9; i++) {
+                Chicken chicken = EntityType.CHICKEN.create(helper.getLevel());
+                helper.assertTrue(chicken != null, "chicken entity creation failed");
+                BlockPos pos = helper.absolutePos(new BlockPos(1 + (i % 3), 2, 2 - (i / 3)));
+                chicken.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+                helper.getLevel().addFreshEntity(chicken);
+                chickens.add(chicken);
+            }
+            BlockPos standPos = helper.absolutePos(new BlockPos(2, 2, 1));
+            companion.setPos(standPos.getX() + 0.5, standPos.getY(), standPos.getZ() + 0.5);
+
+            helper.succeedWhen(() -> {
+                CompanionHusbandryController.isActive(companion);
+                CompanionHusbandryController.tick(companion);
+                long alive = chickens.stream().filter(Entity::isAlive).count();
+                helper.assertTrue(alive >= 6, "population should never drop below the threshold of 6");
+                helper.assertTrue(alive == 6, "population has not yet converged to the threshold");
+            });
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void husbandrySlaughtersAcrossMultipleSpeciesIndependentlyAndNeverTouchesAMooshroom(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeHusbandryCompanion(helper);
+        companion.setWorkJobSettings(WorkJob.HUSBANDRY, new WorkJobSettings(0, new int[] {0}, new boolean[] {false, false, false, true}));
+
+        BlockPos markerPos = helper.absolutePos(new BlockPos(0, 2, 3));
+        placeHusbandryMarker(helper, markerPos);
+
+        List<Cow> cows = new ArrayList<>();
+        List<Pig> pigs = new ArrayList<>();
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            site.setCategory(WorkJob.HUSBANDRY);
+            site.setHusbandryWidth(16);
+            site.setHusbandryLength(16);
+
+            for (int i = 0; i < 5; i++) {
+                Cow cow = EntityType.COW.create(helper.getLevel());
+                helper.assertTrue(cow != null, "cow entity creation failed");
+                BlockPos pos = helper.absolutePos(new BlockPos(1 + i, 2, 2));
+                cow.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+                helper.getLevel().addFreshEntity(cow);
+                cows.add(cow);
+            }
+            MushroomCow mooshroom = EntityType.MOOSHROOM.create(helper.getLevel());
+            helper.assertTrue(mooshroom != null, "mooshroom entity creation failed");
+            BlockPos mooshroomPos = helper.absolutePos(new BlockPos(3, 2, 1));
+            mooshroom.setPos(mooshroomPos.getX() + 0.5, mooshroomPos.getY(), mooshroomPos.getZ() + 0.5);
+            helper.getLevel().addFreshEntity(mooshroom);
+            for (int i = 0; i < 5; i++) {
+                Pig pig = EntityType.PIG.create(helper.getLevel());
+                helper.assertTrue(pig != null, "pig entity creation failed");
+                BlockPos pos = helper.absolutePos(new BlockPos(1 + i, 2, 0));
+                pig.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+                helper.getLevel().addFreshEntity(pig);
+                pigs.add(pig);
+            }
+            BlockPos standPos = helper.absolutePos(new BlockPos(2, 2, 1));
+            companion.setPos(standPos.getX() + 0.5, standPos.getY(), standPos.getZ() + 0.5);
+
+            helper.succeedWhen(() -> {
+                CompanionHusbandryController.isActive(companion);
+                CompanionHusbandryController.tick(companion);
+                long aliveCows = cows.stream().filter(Entity::isAlive).count();
+                long alivePigs = pigs.stream().filter(Entity::isAlive).count();
+                helper.assertTrue(aliveCows >= 4, "cow population should never drop below the threshold of 4");
+                helper.assertTrue(alivePigs >= 4, "pig population should never drop below the threshold of 4");
+                helper.assertTrue(mooshroom.isAlive(), "a mooshroom must never be touched by a cow surplus cull");
+                helper.assertTrue(aliveCows == 4 && alivePigs == 4, "both species should have converged to the threshold of 4");
+            });
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void husbandryNeverSlaughtersNamedLeashedOrJuvenileAnimals(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeHusbandryCompanion(helper);
+        companion.setWorkJobSettings(WorkJob.HUSBANDRY, new WorkJobSettings(0, new int[] {0}, new boolean[] {false, false, false, true}));
+
+        BlockPos markerPos = helper.absolutePos(new BlockPos(0, 2, 3));
+        placeHusbandryMarker(helper, markerPos);
+
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            site.setCategory(WorkJob.HUSBANDRY);
+            site.setHusbandryWidth(16);
+            site.setHusbandryLength(16);
+
+            Chicken named = EntityType.CHICKEN.create(helper.getLevel());
+            Chicken leashed = EntityType.CHICKEN.create(helper.getLevel());
+            Chicken baby = EntityType.CHICKEN.create(helper.getLevel());
+            Chicken plainA = EntityType.CHICKEN.create(helper.getLevel());
+            Chicken plainB = EntityType.CHICKEN.create(helper.getLevel());
+            Chicken plainC = EntityType.CHICKEN.create(helper.getLevel());
+            helper.assertTrue(
+                    named != null && leashed != null && baby != null && plainA != null && plainB != null && plainC != null,
+                    "chicken entity creation failed"
+            );
+            named.setCustomName(Component.literal("Henrietta"));
+            leashed.setLeashedTo(companion, false);
+            baby.setAge(-24000);
+
+            Chicken[] chickens = {named, leashed, baby, plainA, plainB, plainC};
+            for (int i = 0; i < chickens.length; i++) {
+                BlockPos pos = helper.absolutePos(new BlockPos(1 + i, 2, 1));
+                chickens[i].setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+                helper.getLevel().addFreshEntity(chickens[i]);
+            }
+            BlockPos standPos = helper.absolutePos(new BlockPos(3, 2, 1));
+            companion.setPos(standPos.getX() + 0.5, standPos.getY(), standPos.getZ() + 0.5);
+
+            helper.succeedWhen(() -> {
+                CompanionHusbandryController.isActive(companion);
+                CompanionHusbandryController.tick(companion);
+                long alivePlain = List.of(plainA, plainB, plainC).stream().filter(Entity::isAlive).count();
+                helper.assertTrue(named.isAlive(), "a named chicken must never be slaughtered");
+                helper.assertTrue(leashed.isAlive(), "a leashed chicken must never be slaughtered");
+                helper.assertTrue(baby.isAlive(), "a baby chicken must never be slaughtered");
+                helper.assertTrue(alivePlain >= 2, "only the plain, unprotected chickens should ever be culled");
+                helper.assertTrue(alivePlain == 2, "expected exactly one plain chicken culled to bring adults down to the threshold of 4");
+            });
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void husbandryMilkingWithdrawsBucketsFromHomeChestWhenCargoIsEmpty(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeHusbandryCompanion(helper);
+        companion.setWorkJobSettings(WorkJob.HUSBANDRY, new WorkJobSettings(0, new int[] {0}, new boolean[] {true, false, false, false}));
+
+        BlockPos chestPos = helper.absolutePos(new BlockPos(0, 2, 1));
+        helper.getLevel().setBlockAndUpdate(chestPos, Blocks.CHEST.defaultBlockState());
+        companion.setHomeChestPos(chestPos);
+        AssignedStorage.resolveChest(companion).orElseThrow().setItem(0, new ItemStack(Items.BUCKET, 4));
+
+        BlockPos markerPos = helper.absolutePos(new BlockPos(0, 2, 3));
+        placeHusbandryMarker(helper, markerPos);
+        BlockPos cowPos = helper.absolutePos(new BlockPos(3, 2, 1));
+
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            site.setCategory(WorkJob.HUSBANDRY);
+            site.setHusbandryWidth(16);
+            site.setHusbandryLength(16);
+
+            Cow cow = EntityType.COW.create(helper.getLevel());
+            helper.assertTrue(cow != null, "cow entity creation failed");
+            cow.setPos(cowPos.getX() + 0.5, cowPos.getY(), cowPos.getZ() + 0.5);
+            helper.getLevel().addFreshEntity(cow);
+
+            CompanionHusbandryController.isActive(companion);
+            CompanionHusbandryController.tick(companion);
+            helper.assertTrue(
+                    companion.getHusbandryState().isWithdrawing(), "with no bucket anywhere on the companion it should head to its home chest"
+            );
+
+            companion.setPos(chestPos.getX() + 0.5, chestPos.getY(), chestPos.getZ() + 0.5);
+            for (int tick = 0; tick < 20 && companion.getHusbandryState().isWithdrawing(); tick++) {
+                CompanionHusbandryController.tick(companion);
+            }
+            helper.assertFalse(
+                    companion.getHusbandryState().isWithdrawing(), "the withdraw trip should finish once the companion has arrived and withdrawn"
+            );
+            boolean gotBucket = false;
+            for (int slot = CompanionEntity.HOTBAR_SIZE; slot < companion.getInventory().getContainerSize(); slot++) {
+                if (companion.getInventory().getItem(slot).is(Items.BUCKET)) {
+                    gotBucket = true;
+                }
+            }
+            helper.assertTrue(gotBucket, "a bucket should have been withdrawn from the chest into cargo");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void husbandryShearWithoutShearsSkipsWithoutAChestTrip(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeHusbandryCompanion(helper);
+        companion.setWorkJobSettings(WorkJob.HUSBANDRY, new WorkJobSettings(0, new int[] {0}, new boolean[] {false, true, false, false}));
+
+        BlockPos markerPos = helper.absolutePos(new BlockPos(0, 2, 3));
+        placeHusbandryMarker(helper, markerPos);
+        BlockPos sheepPos = helper.absolutePos(new BlockPos(2, 2, 1));
+
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            site.setCategory(WorkJob.HUSBANDRY);
+            site.setHusbandryWidth(16);
+            site.setHusbandryLength(16);
+
+            Sheep sheep = EntityType.SHEEP.create(helper.getLevel());
+            helper.assertTrue(sheep != null, "sheep entity creation failed");
+            sheep.setPos(sheepPos.getX() + 0.5, sheepPos.getY(), sheepPos.getZ() + 0.5);
+            helper.getLevel().addFreshEntity(sheep);
+
+            helper.assertFalse(
+                    CompanionHusbandryController.isActive(companion), "with no shears anywhere the companion should never claim the pen for shearing"
+            );
+            helper.assertFalse(companion.getHusbandryState().isWithdrawing(), "shears are never fetched from the chest, unlike a bucket");
+            helper.assertFalse(site.isClaimed(), "the site should remain unclaimed with nothing actionable");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void husbandryAnimalLeavingPenAreaMidApproachFailsSafely(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeHusbandryCompanion(helper);
+        companion.setWorkJobSettings(WorkJob.HUSBANDRY, new WorkJobSettings(0, new int[] {0}, new boolean[] {false, true, false, false}));
+        companion.getInventory().setItem(0, new ItemStack(Items.SHEARS));
+
+        BlockPos markerPos = helper.absolutePos(new BlockPos(0, 2, 3));
+        placeHusbandryMarker(helper, markerPos);
+        BlockPos sheepPos = helper.absolutePos(new BlockPos(3, 2, 1));
+
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            site.setCategory(WorkJob.HUSBANDRY);
+            site.setHusbandryWidth(16);
+            site.setHusbandryLength(16);
+
+            Sheep sheep = EntityType.SHEEP.create(helper.getLevel());
+            helper.assertTrue(sheep != null, "sheep entity creation failed");
+            sheep.setPos(sheepPos.getX() + 0.5, sheepPos.getY(), sheepPos.getZ() + 0.5);
+            helper.getLevel().addFreshEntity(sheep);
+
+            helper.assertTrue(CompanionHusbandryController.isActive(companion), "expected the companion to target the sheep");
+            helper.assertTrue(companion.getHusbandryState().targetEntityUuid() != null, "expected a real target to be set");
+
+            BlockPos farPos = helper.absolutePos(new BlockPos(30, 2, 1));
+            sheep.setPos(farPos.getX() + 0.5, farPos.getY(), farPos.getZ() + 0.5);
+
+            CompanionHusbandryController.tick(companion);
+            helper.assertTrue(
+                    companion.getHusbandryState().targetEntityUuid() == null,
+                    "a sheep that wandered outside the pen area mid-approach should be dropped as a target, not chased"
+            );
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void husbandryKeepsClaimThroughACombatInterruption(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeHusbandryCompanion(helper);
+        companion.setWorkJobSettings(WorkJob.HUSBANDRY, new WorkJobSettings(0, new int[] {0}, new boolean[] {false, true, false, false}));
+        companion.getInventory().setItem(0, new ItemStack(Items.SHEARS));
+
+        BlockPos markerPos = helper.absolutePos(new BlockPos(0, 2, 3));
+        placeHusbandryMarker(helper, markerPos);
+        BlockPos sheepPos = helper.absolutePos(new BlockPos(2, 2, 1));
+
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            site.setCategory(WorkJob.HUSBANDRY);
+            site.setHusbandryWidth(16);
+            site.setHusbandryLength(16);
+
+            Sheep sheep = EntityType.SHEEP.create(helper.getLevel());
+            helper.assertTrue(sheep != null, "sheep entity creation failed");
+            sheep.setPos(sheepPos.getX() + 0.5, sheepPos.getY(), sheepPos.getZ() + 0.5);
+            helper.getLevel().addFreshEntity(sheep);
+
+            helper.assertTrue(CompanionHusbandryController.isActive(companion), "expected the companion to claim the pen");
+            helper.assertTrue(site.isClaimedBy(companion), "expected the pen to be claimed");
+
+            CompanionHusbandryController.onLoseControl(companion);
+            helper.assertTrue(
+                    site.isClaimedBy(companion), "an interrupted companion should keep its claim on the pen, not release it, so it can resume the same pen"
+            );
+            helper.assertTrue(companion.getHusbandryState().activeSitePos() != null, "activeSitePos should survive an onLoseControl call");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void husbandryServicesLongestWaitingRanchFirst(GameTestHelper helper) {
+        for (int x = -1; x <= 11; x++) {
+            for (int z = 0; z <= 3; z++) {
+                helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(x, 1, z)), Blocks.STONE.defaultBlockState());
+            }
+        }
+
+        CompanionEntity companion = setUpHomeHusbandryCompanion(helper);
+        companion.setWorkRadius(24);
+        companion.setWorkJobSettings(WorkJob.HUSBANDRY, new WorkJobSettings(0, new int[] {0}, new boolean[] {false, false, false, false, true}));
+        companion.getInventory().setItem(CompanionEntity.HOTBAR_SIZE, new ItemStack(Items.WHEAT, 4));
+
+        // Ranches stay 8 blocks apart (both animal groups within direct WORK_RANGE of the companion's
+        // equidistant spot, so pathfinding can't confound the ready-order assertion), and pens are narrowed
+        // to 6 wide instead of the usual 16 so a pen's ±3/+2 span can't bleed into the other ranch's animals.
+        BlockPos markerAPos = helper.absolutePos(new BlockPos(0, 2, 3));
+        BlockPos markerBPos = helper.absolutePos(new BlockPos(8, 2, 3));
+        placeHusbandryMarker(helper, markerAPos);
+        placeHusbandryMarker(helper, markerBPos);
+        BlockPos midpointPos = helper.absolutePos(new BlockPos(5, 2, 1));
+
+        helper.runAfterDelay(1, () -> {
+            helper.assertTrue(
+                    helper.getLevel().getBlockEntity(markerAPos) instanceof WorkSiteMarkerBlockEntity, "ranch A marker block entity missing"
+            );
+            helper.assertTrue(
+                    helper.getLevel().getBlockEntity(markerBPos) instanceof WorkSiteMarkerBlockEntity, "ranch B marker block entity missing"
+            );
+            WorkSiteMarkerBlockEntity siteA = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerAPos);
+            WorkSiteMarkerBlockEntity siteB = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerBPos);
+            siteA.setCategory(WorkJob.HUSBANDRY);
+            siteA.setHusbandryWidth(6);
+            siteA.setHusbandryLength(16);
+            siteB.setCategory(WorkJob.HUSBANDRY);
+            siteB.setHusbandryWidth(6);
+            siteB.setHusbandryLength(16);
+
+            for (int i = 0; i < 2; i++) {
+                Cow cow = EntityType.COW.create(helper.getLevel());
+                helper.assertTrue(cow != null, "cow entity creation failed");
+                BlockPos pos = helper.absolutePos(new BlockPos(1 + i, 2, 1));
+                cow.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+                helper.getLevel().addFreshEntity(cow);
+            }
+            for (int i = 0; i < 2; i++) {
+                Cow cow = EntityType.COW.create(helper.getLevel());
+                helper.assertTrue(cow != null, "cow entity creation failed");
+                BlockPos pos = helper.absolutePos(new BlockPos(9 + i, 2, 1));
+                cow.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+                helper.getLevel().addFreshEntity(cow);
+            }
+            companion.setPos(midpointPos.getX() + 0.5, midpointPos.getY(), midpointPos.getZ() + 0.5);
+
+            // Companion is positioned equidistant from both ranches so reachability can't tip the result either way;
+            // ranch A is marked as having become ready first, ranch B second.
+            siteB.markHusbandryReady(200L);
+            siteA.markHusbandryReady(100L);
+
+            helper.assertTrue(CompanionHusbandryController.isActive(companion), "expected the companion to claim a ranch");
+            helper.assertValueEqual(
+                    companion.getHusbandryState().activeSitePos(), markerAPos,
+                    "expected the ranch that became ready first to be serviced before the one that became ready second"
+            );
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void husbandryNeverAbandonsRealWorkForAnotherReadyRanch(GameTestHelper helper) {
+        for (int x = -1; x <= 11; x++) {
+            for (int z = 0; z <= 3; z++) {
+                helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(x, 1, z)), Blocks.STONE.defaultBlockState());
+            }
+        }
+
+        CompanionEntity companion = setUpHomeHusbandryCompanion(helper);
+        companion.setWorkRadius(24);
+        companion.setWorkJobSettings(WorkJob.HUSBANDRY, new WorkJobSettings(0, new int[] {0}, new boolean[] {false, false, false, false, true}));
+        companion.getInventory().setItem(CompanionEntity.HOTBAR_SIZE, new ItemStack(Items.WHEAT, 4));
+
+        // Ranches stay 8 blocks apart, and pens are narrowed to 6 wide instead of the usual 16 so a pen's
+        // ±3/+2 span can't bleed into the other ranch's animals - at the usual 16-wide pen, ranch B would
+        // already "see" ranch A's cows through the overlap and go ready in the same tick, defeating the
+        // "ranch B only becomes ready later" premise this test relies on.
+        BlockPos markerAPos = helper.absolutePos(new BlockPos(0, 2, 3));
+        BlockPos markerBPos = helper.absolutePos(new BlockPos(8, 2, 3));
+        placeHusbandryMarker(helper, markerAPos);
+        placeHusbandryMarker(helper, markerBPos);
+        BlockPos cowAPos = helper.absolutePos(new BlockPos(1, 2, 1));
+
+        helper.runAfterDelay(1, () -> {
+            helper.assertTrue(
+                    helper.getLevel().getBlockEntity(markerAPos) instanceof WorkSiteMarkerBlockEntity, "ranch A marker block entity missing"
+            );
+            helper.assertTrue(
+                    helper.getLevel().getBlockEntity(markerBPos) instanceof WorkSiteMarkerBlockEntity, "ranch B marker block entity missing"
+            );
+            WorkSiteMarkerBlockEntity siteA = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerAPos);
+            WorkSiteMarkerBlockEntity siteB = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerBPos);
+            siteA.setCategory(WorkJob.HUSBANDRY);
+            siteA.setHusbandryWidth(6);
+            siteA.setHusbandryLength(16);
+            siteB.setCategory(WorkJob.HUSBANDRY);
+            siteB.setHusbandryWidth(6);
+            siteB.setHusbandryLength(16);
+
+            // Only ranch A has animals so far, so it claims unambiguously - avoids a tie with ranch B for who's "ready first".
+            for (int i = 0; i < 2; i++) {
+                Cow cow = EntityType.COW.create(helper.getLevel());
+                helper.assertTrue(cow != null, "cow entity creation failed");
+                BlockPos pos = helper.absolutePos(new BlockPos(1 + i, 2, 1));
+                cow.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+                helper.getLevel().addFreshEntity(cow);
+            }
+            companion.setPos(cowAPos.getX() + 0.5, cowAPos.getY(), cowAPos.getZ() + 1.5);
+
+            helper.assertTrue(CompanionHusbandryController.isActive(companion), "expected the companion to claim ranch A");
+            helper.assertValueEqual(companion.getHusbandryState().activeSitePos(), markerAPos, "expected ranch A to be claimed");
+
+            // Ranch B only becomes ready now, with ranch A still mid-batch (its second cow still needs feeding).
+            for (int i = 0; i < 2; i++) {
+                Cow cow = EntityType.COW.create(helper.getLevel());
+                helper.assertTrue(cow != null, "cow entity creation failed");
+                BlockPos pos = helper.absolutePos(new BlockPos(9 + i, 2, 1));
+                cow.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+                helper.getLevel().addFreshEntity(cow);
+            }
+
+            CompanionHusbandryController.tick(companion);
+            helper.assertValueEqual(
+                    companion.getHusbandryState().activeSitePos(), markerAPos,
+                    "ranch A still has a second cow waiting to be fed - the companion must not abandon it just because ranch B also has work"
+            );
+            helper.assertTrue(siteA.isClaimedBy(companion), "ranch A's claim should not have been released mid-batch");
+            helper.succeed();
         });
     }
 

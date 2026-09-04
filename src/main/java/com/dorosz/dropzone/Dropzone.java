@@ -8,6 +8,7 @@ import org.slf4j.Logger;
 import com.mojang.logging.LogUtils;
 import com.dorosz.dropzone.ai.farming.FarmingJobBehavior;
 import com.dorosz.dropzone.ai.fishing.FishingJobBehavior;
+import com.dorosz.dropzone.ai.husbandry.HusbandryJobBehavior;
 import com.dorosz.dropzone.ai.mining.MiningJobBehavior;
 import com.dorosz.dropzone.ai.woodcutting.WoodCuttingJobBehavior;
 import com.dorosz.dropzone.ai.work.WorkJobBehaviorRegistry;
@@ -109,6 +110,7 @@ public class Dropzone {
         WorkJobBehaviorRegistry.register(WorkJob.WOOD_CUTTING, new WoodCuttingJobBehavior());
         WorkJobBehaviorRegistry.register(WorkJob.FARMING, new FarmingJobBehavior());
         WorkJobBehaviorRegistry.register(WorkJob.FISHING, new FishingJobBehavior());
+        WorkJobBehaviorRegistry.register(WorkJob.HUSBANDRY, new HusbandryJobBehavior());
 
         modEventBus.addListener(this::registerPayloads);
         modEventBus.addListener(this::addCreativeTabItems);
@@ -625,6 +627,8 @@ public class Dropzone {
                         companion.getFarmingState().setActiveSite(site.getBlockPos());
                     } else if (site.category() == WorkJob.FISHING) {
                         companion.getFishingState().setActiveSite(site.getBlockPos());
+                    } else if (site.category() == WorkJob.HUSBANDRY) {
+                        companion.getHusbandryState().setActiveSite(site.getBlockPos());
                     }
                     companion.setMode(CompanionMode.HOME);
                     companion.setBreakEndsAtTick(0L);

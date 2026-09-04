@@ -67,6 +67,9 @@ public class CompanionJobGoal extends Goal {
         if (this.activeJob == null) {
             return !this.depositAttemptedThisBreak && CompanionBreakController.canAttemptDeposit(this.companion);
         }
+        if (!this.companion.isJobEnabled(this.activeJob)) {
+            return false;
+        }
         WorkJobBehavior behavior = WorkJobBehaviorRegistry.get(this.activeJob);
         return behavior != null && behavior.isActive(this.companion);
     }

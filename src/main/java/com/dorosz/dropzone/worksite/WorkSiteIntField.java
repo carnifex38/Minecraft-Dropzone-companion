@@ -15,5 +15,7 @@ public enum WorkSiteIntField {
     GROVE_WIDTH,
     GROVE_LENGTH,
     FIELD_WIDTH,
-    FIELD_LENGTH
+    FIELD_LENGTH,
+    HUSBANDRY_WIDTH,
+    HUSBANDRY_LENGTH
 }

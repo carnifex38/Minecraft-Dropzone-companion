@@ -166,6 +166,9 @@ public class WorkSiteScreen extends Screen {
         } else if (this.site.category() == WorkJob.FARMING) {
             h += (ROW_HEIGHT + ROW_GAP) * 3;
             h += ROW_HEIGHT + ROW_GAP;
+        } else if (this.site.category() == WorkJob.HUSBANDRY) {
+            h += (ROW_HEIGHT + ROW_GAP) * 5;
+            h += ROW_HEIGHT + ROW_GAP;
         } else if (this.site.category() == WorkJob.FISHING) {
             h += ROW_HEIGHT + ROW_GAP;
         }
@@ -258,6 +261,18 @@ public class WorkSiteScreen extends Screen {
                     this.site.fieldWidth(), WorkSiteIntField.FIELD_WIDTH);
             y = this.addIntStepper(x, y, w, "Field Length", WorkSiteMarkerBlockEntity.MIN_FIELD_LENGTH, WorkSiteMarkerBlockEntity.MAX_FIELD_LENGTH,
                     this.site.fieldLength(), WorkSiteIntField.FIELD_LENGTH);
+            y = this.addPreviewToggle(x, y, w);
+        } else if (category == WorkJob.HUSBANDRY) {
+            y = this.addIntStepper(x, y, w, "Pen Width", WorkSiteMarkerBlockEntity.MIN_HUSBANDRY_WIDTH, WorkSiteMarkerBlockEntity.MAX_HUSBANDRY_WIDTH,
+                    this.site.husbandryWidth(), WorkSiteIntField.HUSBANDRY_WIDTH);
+            y = this.addIntStepper(x, y, w, "Pen Length", WorkSiteMarkerBlockEntity.MIN_HUSBANDRY_LENGTH, WorkSiteMarkerBlockEntity.MAX_HUSBANDRY_LENGTH,
+                    this.site.husbandryLength(), WorkSiteIntField.HUSBANDRY_LENGTH);
+            y = this.addIntStepper(x, y, w, "Forward Offset", WorkSiteMarkerBlockEntity.MIN_OFFSET_FORWARD, WorkSiteMarkerBlockEntity.MAX_OFFSET_FORWARD,
+                    this.site.offsetForward(), WorkSiteIntField.OFFSET_FORWARD);
+            y = this.addIntStepper(x, y, w, "Side Offset", WorkSiteMarkerBlockEntity.MIN_OFFSET_SIDE, WorkSiteMarkerBlockEntity.MAX_OFFSET_SIDE,
+                    this.site.offsetSide(), WorkSiteIntField.OFFSET_SIDE);
+            y = this.addIntStepper(x, y, w, "Vertical Offset", WorkSiteMarkerBlockEntity.MIN_OFFSET_VERTICAL, WorkSiteMarkerBlockEntity.MAX_OFFSET_VERTICAL,
+                    this.site.offsetVertical(), WorkSiteIntField.OFFSET_VERTICAL);
             y = this.addPreviewToggle(x, y, w);
         } else if (category == WorkJob.FISHING) {
             this.addRenderableWidget(new StatusRow(

@@ -11,6 +11,8 @@ import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.ChestBlock;
+import net.minecraft.world.level.block.state.BlockState;
 
 public final class AssignedStorage {
     private AssignedStorage() {}
@@ -25,6 +27,10 @@ public final class AssignedStorage {
         BlockPos pos = chestPos.get();
         if (!level.isAreaLoaded(pos, 0)) {
             return Optional.empty();
+        }
+        BlockState state = level.getBlockState(pos);
+        if (state.getBlock() instanceof ChestBlock chestBlock) {
+            return Optional.ofNullable(ChestBlock.getContainer(chestBlock, state, level, pos, false));
         }
         if (level.getBlockEntity(pos) instanceof Container container) {
             return Optional.of(container);
@@ -138,10 +144,25 @@ public final class AssignedStorage {
         return false;
     }
 
+    public static boolean hasItem(Container container, Item item) {
+        for (int slot = 0; slot < container.getContainerSize(); slot++) {
+            ItemStack stack = container.getItem(slot);
+            if (!stack.isEmpty() && stack.is(item)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static boolean hasCargoToDeposit(CompanionEntity companion) {
+        return hasCargoToDeposit(companion, stack -> false);
+    }
+
+    public static boolean hasCargoToDeposit(CompanionEntity companion, Predicate<ItemStack> keepInCargo) {
         SimpleContainer cargo = companion.getInventory();
         for (int slot = CompanionEntity.HOTBAR_SIZE; slot < cargo.getContainerSize(); slot++) {
-            if (!cargo.getItem(slot).isEmpty()) {
+            ItemStack stack = cargo.getItem(slot);
+            if (!stack.isEmpty() && !keepInCargo.test(stack)) {
                 return true;
             }
         }

@@ -5,6 +5,7 @@ import com.dorosz.dropzone.entity.WorkSiteJobType;
 import com.dorosz.dropzone.worksite.BranchGeometry;
 import com.dorosz.dropzone.worksite.FieldGeometry;
 import com.dorosz.dropzone.worksite.GroveGeometry;
+import com.dorosz.dropzone.worksite.HusbandryGeometry;
 import com.dorosz.dropzone.worksite.QuarryGeometry;
 import com.dorosz.dropzone.worksite.TunnelGeometry;
 import com.dorosz.dropzone.worksite.WorkSiteMarkerBlockEntity;
@@ -77,6 +78,10 @@ public final class WorkSitePreviewRenderer {
             }
             if (site.category() == WorkJob.FARMING) {
                 renderPiece(poseStack, bufferSource, camera, FieldGeometry.previewBounds(site), CORE_COLORS);
+                continue;
+            }
+            if (site.category() == WorkJob.HUSBANDRY) {
+                renderPiece(poseStack, bufferSource, camera, HusbandryGeometry.previewBounds(site), CORE_COLORS);
                 continue;
             }
             if (site.category() != WorkJob.MINING) {
