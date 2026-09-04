@@ -1,8 +1,10 @@
 @echo off
 setlocal
 
+cd /d "%~dp0.."
+
 set "LOG_FILE=%TEMP%\dropzone-gametests-%RANDOM%-%RANDOM%.log"
-call gradlew.bat runGameTestServer > "%LOG_FILE%" 2>&1
+call ".\gradlew.bat" runGameTestServer > "%LOG_FILE%" 2>&1
 set "GRADLE_EXIT=%ERRORLEVEL%"
 type "%LOG_FILE%"
 

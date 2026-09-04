@@ -90,6 +90,11 @@ public final class CompanionFishingController {
             return;
         }
 
+        if (!CompanionAnglerRig.isRodEquipped(companion)) {
+            tryBeginWithdraw(companion, state, level);
+            return;
+        }
+
         double spotDistanceSqr = companion.getEyePosition().distanceToSqr(Vec3.atCenterOf(spot));
         double standDistanceSqr = companion.position().distanceToSqr(Vec3.atCenterOf(standPos));
         if (spotDistanceSqr > CAST_RANGE_SQR || standDistanceSqr > STAND_ARRIVAL_DISTANCE_SQR) {
@@ -113,11 +118,16 @@ public final class CompanionFishingController {
         CompanionAnglerRig.CastState castState = CompanionAnglerRig.tick(companion, spot, drops -> deliverCatch(companion, drops));
         if (castState == CompanionAnglerRig.CastState.NO_ROD) {
             CompanionAnglerRig.stop(companion);
-            if (!ChestTripController.isOnCooldown(level, state.lastWithdrawAttemptTick())) {
-                Dropzone.LOGGER.info("[dropzone-fishing] {} has no fishing rod, heading to its home chest", companion.getUUID());
-                state.setWithdrawing(true);
-            }
+            tryBeginWithdraw(companion, state, level);
         }
+    }
+
+    private static void tryBeginWithdraw(CompanionEntity companion, CompanionFishingState state, ServerLevel level) {
+        if (ChestTripController.isOnCooldown(level, state.lastWithdrawAttemptTick())) {
+            return;
+        }
+        Dropzone.LOGGER.info("[dropzone-fishing] {} has no fishing rod, heading to its home chest", companion.getUUID());
+        state.setWithdrawing(true);
     }
 
     public static void onLoseControl(CompanionEntity companion) {

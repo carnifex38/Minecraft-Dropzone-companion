@@ -3521,6 +3521,62 @@ public final class DropzoneGameTests {
         });
     }
 
+    @GameTest(template = "empty")
+    public static void fishingHoleWaitsAtHomeInsteadOfLoopingWhenChestHasNoSpareRod(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeAngler(helper);
+
+        BlockPos chestPos = helper.absolutePos(new BlockPos(0, 2, 1));
+        helper.getLevel().setBlockAndUpdate(chestPos, Blocks.CHEST.defaultBlockState());
+        companion.setHomeChestPos(chestPos);
+
+        BlockPos markerPos = helper.absolutePos(new BlockPos(0, 2, 3));
+        placeFishingMarker(helper, markerPos);
+        BlockPos poolCenter = helper.absolutePos(new BlockPos(8, 2, 3));
+        placeWaterPool(helper, poolCenter, 1);
+
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            site.setCategory(WorkJob.FISHING);
+
+            helper.assertTrue(
+                    CompanionFishingController.isActive(companion), "expected the companion to claim the fishing hole even without a rod yet"
+            );
+
+            CompanionFishingController.tick(companion);
+            helper.assertTrue(
+                    companion.getFishingState().isWithdrawing(), "with no rod equipped the companion should head to its chest before ever approaching the pond"
+            );
+            helper.assertTrue(
+                    companion.getNavigation().isDone(),
+                    "the companion must check for a rod before committing to the long walk out to the distant fishing spot"
+            );
+
+            companion.setPos(chestPos.getX() + 0.5, chestPos.getY(), chestPos.getZ() + 0.5);
+            for (int tick = 0; tick < 20 && companion.getFishingState().isWithdrawing(); tick++) {
+                CompanionFishingController.tick(companion);
+            }
+            helper.assertFalse(
+                    companion.getFishingState().isWithdrawing(), "the withdraw trip should finish once the companion has visited its empty chest"
+            );
+            helper.assertFalse(
+                    companion.getItemBySlot(EquipmentSlot.MAINHAND).is(Items.FISHING_ROD), "the chest had no spare rod, so nothing should have been equipped"
+            );
+
+            for (int tick = 0; tick < 5; tick++) {
+                CompanionFishingController.tick(companion);
+                helper.assertFalse(
+                        companion.getFishingState().isWithdrawing(),
+                        "a companion that just found its chest empty should wait out the retry cooldown, not immediately head back"
+                );
+                helper.assertTrue(
+                        companion.getNavigation().isDone(),
+                        "with no rod available anywhere the companion should idle in place, not commute back and forth to the fishing spot"
+                );
+            }
+            helper.succeed();
+        });
+    }
+
     @GameTest(template = "empty", timeoutTicks = 400)
     public static void opportunisticFishingActivatesInFollowModeWithAutoAndQualifyingWater(GameTestHelper helper) {
         CompanionEntity companion = createCompanion(helper);

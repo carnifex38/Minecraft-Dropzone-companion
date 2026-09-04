@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
 log_file="$(mktemp)"
 trap 'rm -f "$log_file"' EXIT
 
