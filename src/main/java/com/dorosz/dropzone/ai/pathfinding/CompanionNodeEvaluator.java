@@ -4,10 +4,13 @@ import javax.annotation.Nullable;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.pathfinder.Node;
+import net.minecraft.world.level.pathfinder.PathfindingContext;
 import net.minecraft.world.level.pathfinder.PathType;
 import net.minecraft.world.level.pathfinder.WalkNodeEvaluator;
+import net.minecraft.world.phys.AABB;
 
 public class CompanionNodeEvaluator extends WalkNodeEvaluator {
 
@@ -21,6 +24,24 @@ public class CompanionNodeEvaluator extends WalkNodeEvaluator {
 
     public JumpFailureTracker failureTracker() {
         return this.failureTracker;
+    }
+
+    @Override
+    public PathType getPathType(PathfindingContext context, int x, int y, int z) {
+        PathType pathType = super.getPathType(context, x, y, z);
+        if (pathType == PathType.FENCE && isClosedFenceGate(context, x, y, z)) {
+            return PathType.DOOR_WOOD_CLOSED;
+        }
+        return pathType;
+    }
+
+    private boolean isClosedFenceGate(PathfindingContext context, int x, int y, int z) {
+        BlockState state = context.getBlockState(new BlockPos(x, y, z));
+        return state.getBlock() instanceof FenceGateBlock && !state.getValue(FenceGateBlock.OPEN);
+    }
+
+    private static boolean isOpenableBarrier(PathType pathType) {
+        return pathType == PathType.DOOR_WOOD_CLOSED || pathType == PathType.DOOR_IRON_CLOSED;
     }
 
     @Override
@@ -100,8 +121,8 @@ public class CompanionNodeEvaluator extends WalkNodeEvaluator {
         for (int i = 1; i < steps; i++) {
             int ix = fromX + (toX - fromX) * i / steps;
             int iz = fromZ + (toZ - fromZ) * i / steps;
-            BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos(ix, fromY, iz);
-            if (getPathTypeStatic(this.currentContext, pos) != PathType.WALKABLE) {
+            PathType pathType = this.getPathType(this.currentContext, ix, fromY, iz);
+            if (pathType != PathType.WALKABLE && !isOpenableBarrier(pathType)) {
                 return true;
             }
         }
@@ -113,11 +134,9 @@ public class CompanionNodeEvaluator extends WalkNodeEvaluator {
         for (int i = 1; i < steps; i++) {
             int ix = fromX + (toX - fromX) * i / steps;
             int iz = fromZ + (toZ - fromZ) * i / steps;
-            for (int dy = 1; dy <= 2; dy++) {
-                BlockPos p = new BlockPos(ix, fromY + dy, iz);
-                if (!this.currentContext.getBlockState(p).getCollisionShape(this.currentContext.level(), p).isEmpty()) {
-                    return false;
-                }
+            AABB probe = new AABB(ix, fromY + 1, iz, ix + 1, fromY + 3, iz + 1);
+            if (!this.currentContext.level().noCollision(this.mob, probe)) {
+                return false;
             }
         }
         return true;

@@ -20,6 +20,7 @@ import com.dorosz.dropzone.ai.CompanionLanternGoal;
 import com.dorosz.dropzone.ai.CompanionWanderGoal;
 import com.dorosz.dropzone.ai.farming.CompanionFarmingState;
 import com.dorosz.dropzone.ai.fishing.CompanionFishingState;
+import com.dorosz.dropzone.ai.husbandry.CompanionHusbandryState;
 import com.dorosz.dropzone.ai.fishing.CompanionOpportunisticFishingGoal;
 import com.dorosz.dropzone.ai.mining.CompanionMiningState;
 import com.dorosz.dropzone.ai.woodcutting.CompanionWoodCuttingState;
@@ -40,6 +41,7 @@ import com.dorosz.dropzone.ai.combat.CompanionRangedAttackGoal;
 import com.dorosz.dropzone.ai.combat.CompanionSelfDefenseGoal;
 import com.dorosz.dropzone.ai.combat.CompanionTargetReachabilityGoal;
 import com.dorosz.dropzone.ai.combat.CompanionWeaponSelectionGoal;
+import com.dorosz.dropzone.ai.pathfinding.CompanionFenceGateGoal;
 import com.dorosz.dropzone.ai.pathfinding.CompanionMoveControl;
 import com.dorosz.dropzone.ai.pathfinding.CompanionPathNavigation;
 import com.dorosz.dropzone.homebase.AssignedStorage;
@@ -861,6 +863,12 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         return this.farmingState;
     }
 
+    private final CompanionHusbandryState husbandryState = new CompanionHusbandryState();
+
+    public CompanionHusbandryState getHusbandryState() {
+        return this.husbandryState;
+    }
+
     private void syncMovementRestriction() {
         if (this.getMode() == CompanionMode.HOME && this.getHomePos().isPresent()) {
             int radius = this.workJobRunning ? this.getWorkRadius() : this.getHomeRadius();
@@ -917,6 +925,8 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
         this.goalSelector.addGoal(2, new OpenDoorGoal(this, true));
 
+        this.goalSelector.addGoal(2, new CompanionFenceGateGoal(this));
+
         this.goalSelector.addGoal(3, new CompanionKitingGoal(this));
 
         this.goalSelector.addGoal(4, new CompanionMeleeAttackGoal(this, 1.0D, true));
@@ -932,8 +942,8 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.goalSelector.addGoal(7, new CompanionWanderGoal(this, 1.0D));
 
         this.goalSelector.addGoal(8, new CompanionBedSleepGoal(this));
-        this.goalSelector.addGoal(9, new CompanionHomeWanderGoal(this, 1.0D));
-        this.goalSelector.addGoal(10, new CompanionJobGoal(this));
+        this.goalSelector.addGoal(9, new CompanionJobGoal(this));
+        this.goalSelector.addGoal(10, new CompanionHomeWanderGoal(this, 1.0D));
 
         this.targetSelector.addGoal(1, new CompanionDefendOwnerGoal(this));
         this.targetSelector.addGoal(2, new CompanionAssistOwnerGoal(this));

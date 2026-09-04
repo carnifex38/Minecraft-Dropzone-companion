@@ -59,6 +59,10 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
     public static final int MAX_FIELD_WIDTH = 16;
     public static final int MIN_FIELD_LENGTH = 3;
     public static final int MAX_FIELD_LENGTH = 16;
+    public static final int MIN_HUSBANDRY_WIDTH = 3;
+    public static final int MAX_HUSBANDRY_WIDTH = 32;
+    public static final int MIN_HUSBANDRY_LENGTH = 3;
+    public static final int MAX_HUSBANDRY_LENGTH = 32;
     public static final ResourceLocation DEFAULT_CROP = BuiltInRegistries.BLOCK.getKey(Blocks.WHEAT);
 
     private WorkJob category = WorkJob.MINING;
@@ -79,6 +83,8 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
     private int groveLength = 5;
     private int fieldWidth = 5;
     private int fieldLength = 5;
+    private int husbandryWidth = 8;
+    private int husbandryLength = 8;
     private ResourceLocation cropBlockId = DEFAULT_CROP;
 
     @Nullable
@@ -89,6 +95,8 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
     @Nullable
     private String claimedByName;
     private long claimedAtTick;
+
+    private long husbandryReadySinceTick = -1L;
 
     private boolean complete;
     private int settingsVersion;
@@ -301,6 +309,26 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
         this.syncToClients();
     }
 
+    public int husbandryWidth() {
+        return this.husbandryWidth;
+    }
+
+    public void setHusbandryWidth(int husbandryWidth) {
+        this.husbandryWidth = Mth.clamp(husbandryWidth, MIN_HUSBANDRY_WIDTH, MAX_HUSBANDRY_WIDTH);
+        this.clearCompletion();
+        this.syncToClients();
+    }
+
+    public int husbandryLength() {
+        return this.husbandryLength;
+    }
+
+    public void setHusbandryLength(int husbandryLength) {
+        this.husbandryLength = Mth.clamp(husbandryLength, MIN_HUSBANDRY_LENGTH, MAX_HUSBANDRY_LENGTH);
+        this.clearCompletion();
+        this.syncToClients();
+    }
+
     public ResourceLocation cropBlockId() {
         return this.cropBlockId;
     }
@@ -336,6 +364,8 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
             case GROVE_LENGTH -> this.groveLength;
             case FIELD_WIDTH -> this.fieldWidth;
             case FIELD_LENGTH -> this.fieldLength;
+            case HUSBANDRY_WIDTH -> this.husbandryWidth;
+            case HUSBANDRY_LENGTH -> this.husbandryLength;
         };
     }
 
@@ -356,6 +386,8 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
             case GROVE_LENGTH -> this.setGroveLength(value);
             case FIELD_WIDTH -> this.setFieldWidth(value);
             case FIELD_LENGTH -> this.setFieldLength(value);
+            case HUSBANDRY_WIDTH -> this.setHusbandryWidth(value);
+            case HUSBANDRY_LENGTH -> this.setHusbandryLength(value);
         }
     }
 
@@ -407,6 +439,20 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
 
     public boolean isClaimedBy(CompanionEntity companion) {
         return this.claimedBy != null && this.claimedBy.equals(companion.getUUID());
+    }
+
+    public long husbandryReadySinceTick() {
+        return this.husbandryReadySinceTick;
+    }
+
+    public void markHusbandryReady(long tick) {
+        if (this.husbandryReadySinceTick < 0) {
+            this.husbandryReadySinceTick = tick;
+        }
+    }
+
+    public void clearHusbandryReady() {
+        this.husbandryReadySinceTick = -1L;
     }
 
     public boolean tryClaim(CompanionEntity companion) {
@@ -528,6 +574,8 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
         tag.putInt("GroveLength", this.groveLength);
         tag.putInt("FieldWidth", this.fieldWidth);
         tag.putInt("FieldLength", this.fieldLength);
+        tag.putInt("HusbandryWidth", this.husbandryWidth);
+        tag.putInt("HusbandryLength", this.husbandryLength);
         tag.putString("CropBlockId", this.cropBlockId.toString());
         tag.putBoolean("Complete", this.complete);
         if (this.placedBy != null) {
@@ -571,6 +619,8 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
         this.groveLength = Mth.clamp(tag.contains("GroveLength") ? tag.getInt("GroveLength") : 5, MIN_GROVE_LENGTH, MAX_GROVE_LENGTH);
         this.fieldWidth = Mth.clamp(tag.contains("FieldWidth") ? tag.getInt("FieldWidth") : 5, MIN_FIELD_WIDTH, MAX_FIELD_WIDTH);
         this.fieldLength = Mth.clamp(tag.contains("FieldLength") ? tag.getInt("FieldLength") : 5, MIN_FIELD_LENGTH, MAX_FIELD_LENGTH);
+        this.husbandryWidth = Mth.clamp(tag.contains("HusbandryWidth") ? tag.getInt("HusbandryWidth") : 8, MIN_HUSBANDRY_WIDTH, MAX_HUSBANDRY_WIDTH);
+        this.husbandryLength = Mth.clamp(tag.contains("HusbandryLength") ? tag.getInt("HusbandryLength") : 8, MIN_HUSBANDRY_LENGTH, MAX_HUSBANDRY_LENGTH);
         ResourceLocation loadedCrop = tag.contains("CropBlockId") ? ResourceLocation.tryParse(tag.getString("CropBlockId")) : null;
         this.cropBlockId = loadedCrop != null && BuiltInRegistries.BLOCK.get(loadedCrop) instanceof CropBlock ? loadedCrop : DEFAULT_CROP;
         this.complete = tag.getBoolean("Complete");

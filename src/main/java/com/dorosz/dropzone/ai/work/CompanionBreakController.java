@@ -22,7 +22,8 @@ public final class CompanionBreakController {
     }
 
     public static boolean canAttemptDeposit(CompanionEntity companion) {
-        return companion.isOnBreak() && AssignedStorage.hasCargoToDeposit(companion) && AssignedStorage.resolveChest(companion).isPresent();
+        return companion.isOnBreak() && AssignedStorage.hasCargoToDeposit(companion, stack -> isReservedCargo(companion, stack))
+                && AssignedStorage.resolveChest(companion).isPresent();
     }
 
     public static void beginDepositTrip(CompanionEntity companion) {
@@ -39,7 +40,7 @@ public final class CompanionBreakController {
                 chest -> AssignedStorage.depositCargo(companion, chest, stack -> isReservedCargo(companion, stack)));
     }
 
-    private static boolean isReservedCargo(CompanionEntity companion, ItemStack stack) {
+    public static boolean isReservedCargo(CompanionEntity companion, ItemStack stack) {
         for (WorkJob job : WorkJob.values()) {
             WorkJobBehavior behavior = WorkJobBehaviorRegistry.get(job);
             if (behavior != null && behavior.isReservedCargo(companion, stack)) {

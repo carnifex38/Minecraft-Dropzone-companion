@@ -2,16 +2,13 @@ package com.dorosz.dropzone.ai.fishing;
 
 import java.lang.reflect.Field;
 import java.util.List;
-import java.util.Map;
-import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 
 import com.dorosz.dropzone.Dropzone;
+import com.dorosz.dropzone.ai.CompanionFakePlayer;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.network.CompanionFishingHookClearPayload;
 import com.dorosz.dropzone.network.CompanionFishingHookPayload;
-import com.mojang.authlib.GameProfile;
 
 import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.BlockPos;
@@ -28,7 +25,6 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.common.util.FakePlayer;
-import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import net.neoforged.neoforge.event.entity.player.ItemFishedEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 
@@ -46,9 +42,10 @@ public final class CompanionAnglerRig {
     private static final double MAX_HORIZONTAL_DRIFT = 1.0D;
     private static final double MAX_HORIZONTAL_DRIFT_SQR = MAX_HORIZONTAL_DRIFT * MAX_HORIZONTAL_DRIFT;
 
+    private static final String ANGLER_LABEL = "dropzone-angler";
+
     private static CompanionEntity catchTarget;
     private static Consumer<List<ItemStack>> catchHandler;
-    private static final Map<UUID, GameProfile> ANGLER_PROFILES = new ConcurrentHashMap<>();
     private static final Field NIBBLE_FIELD = resolveNibbleField();
 
     private static Field resolveNibbleField() {
@@ -74,8 +71,7 @@ public final class CompanionAnglerRig {
             return CastState.NO_ROD;
         }
 
-        FakePlayer angler = resolveAngler(companion, level);
-        angler.setPos(companion.getX(), companion.getY(), companion.getZ());
+        FakePlayer angler = CompanionFakePlayer.resolve(companion, level, ANGLER_LABEL);
 
         if (angler.fishing != null && angler.fishing.isRemoved()) {
             angler.fishing = null;
@@ -114,7 +110,7 @@ public final class CompanionAnglerRig {
         if (!(companion.level() instanceof ServerLevel level)) {
             return;
         }
-        FakePlayer angler = resolveAngler(companion, level);
+        FakePlayer angler = CompanionFakePlayer.resolve(companion, level, ANGLER_LABEL);
         if (angler.fishing != null) {
             angler.fishing.discard();
             broadcastHookCleared(companion);
@@ -122,7 +118,7 @@ public final class CompanionAnglerRig {
     }
 
     public static void forget(CompanionEntity companion) {
-        ANGLER_PROFILES.remove(companion.getUUID());
+        CompanionFakePlayer.forget(companion, ANGLER_LABEL);
     }
 
     private static void broadcastHookPosition(CompanionEntity companion, FishingHook hook) {
@@ -162,14 +158,6 @@ public final class CompanionAnglerRig {
         } catch (ReflectiveOperationException e) {
             return false;
         }
-    }
-
-    private static FakePlayer resolveAngler(CompanionEntity companion, ServerLevel level) {
-        GameProfile profile = ANGLER_PROFILES.computeIfAbsent(companion.getUUID(), id -> {
-            UUID anglerId = UUID.nameUUIDFromBytes(("dropzone-angler-" + id).getBytes());
-            return new GameProfile(anglerId, "[dropzone-angler]");
-        });
-        return FakePlayerFactory.get(level, profile);
     }
 
     @SubscribeEvent
