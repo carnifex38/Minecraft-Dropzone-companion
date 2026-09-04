@@ -6,6 +6,7 @@ import java.util.Optional;
 import javax.annotation.Nullable;
 
 import com.dorosz.dropzone.Dropzone;
+import com.dorosz.dropzone.ai.work.ControlLossReason;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.WorkJob;
 import com.dorosz.dropzone.homebase.AssignedStorage;
@@ -45,9 +46,6 @@ public final class CompanionFishingController {
         if (state.isWithdrawing()) {
             return true;
         }
-        if (companion.isJobTimerSliceExpired()) {
-            return false;
-        }
         if (!hasRodAvailable(companion)) {
             return false;
         }
@@ -81,6 +79,7 @@ public final class CompanionFishingController {
             if (tripOver) {
                 state.setWithdrawing(false);
                 state.setLastWithdrawAttemptTick(level.getGameTime());
+                companion.markWorkCheckpoint();
             }
             return;
         }
@@ -115,13 +114,16 @@ public final class CompanionFishingController {
             companion.getLookControl().setLookAt(Vec3.atCenterOf(spot));
             if (ticks >= APPROACH_TIMEOUT_TICKS) {
                 state.clearTargetSpot();
+                companion.markWorkCheckpoint();
             }
             return;
         }
 
         companion.getLookControl().setLookAt(Vec3.atCenterOf(spot));
         CompanionAnglerRig.CastState castState = CompanionAnglerRig.tick(companion, spot, drops -> deliverCatch(companion, drops));
-        if (castState == CompanionAnglerRig.CastState.NO_ROD) {
+        if (castState == CompanionAnglerRig.CastState.CAUGHT) {
+            companion.markWorkCheckpoint();
+        } else if (castState == CompanionAnglerRig.CastState.NO_ROD) {
             CompanionAnglerRig.stop(companion);
             tryBeginWithdraw(companion, state, level);
         }
@@ -156,11 +158,19 @@ public final class CompanionFishingController {
         state.setWithdrawing(true);
     }
 
-    public static void onLoseControl(CompanionEntity companion) {
+    public static void onLoseControl(CompanionEntity companion, ControlLossReason reason) {
         CompanionFishingState state = companion.getFishingState();
         ChestTripController.abandon(companion, state.chestVisit());
         CompanionAnglerRig.stop(companion);
         state.clearTargetSpot();
+        if (reason == ControlLossReason.YIELDED) {
+            WorkSiteMarkerBlockEntity site = resolveActiveFishingSite(companion, companion.level());
+            if (site != null) {
+                site.release(companion);
+            }
+            state.clearActiveSite();
+            state.setWithdrawing(false);
+        }
     }
 
     public static void debugReset(CompanionEntity companion) {

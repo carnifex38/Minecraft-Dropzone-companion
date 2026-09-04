@@ -54,6 +54,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -133,11 +134,6 @@ public final class DropzoneGameTests {
     @GameTest(template = "empty")
     public static void workJobSettingsRoundTrip(GameTestHelper helper) {
         CompanionEntity companion = createCompanion(helper);
-        List<WorkJob> order = List.of(
-                WorkJob.FARMING, WorkJob.MINING, WorkJob.CRAFTING, WorkJob.FISHING,
-                WorkJob.HUSBANDRY, WorkJob.WOOD_CUTTING, WorkJob.COOKING
-        );
-        companion.setWorkJobOrder(order);
         companion.setJobEnabled(WorkJob.MINING, true);
         companion.setJobEnabled(WorkJob.FARMING, false);
         WorkJobSettings miningSettings = new WorkJobSettings(2, new int[] {1, 3}, new boolean[0]);
@@ -151,7 +147,6 @@ public final class DropzoneGameTests {
 
         CompanionEntity loaded = loadCopy(helper, companion);
 
-        helper.assertValueEqual(loaded.getWorkJobOrder(), order, "work job order");
         helper.assertTrue(loaded.isJobEnabled(WorkJob.MINING), "mining enabled did not round-trip");
         helper.assertFalse(loaded.isJobEnabled(WorkJob.FARMING), "farming disabled did not round-trip");
         WorkJobSettings loadedMiningSettings = loaded.getWorkJobSettings(WorkJob.MINING);
@@ -242,7 +237,10 @@ public final class DropzoneGameTests {
                         reasons.get(1), ControlLossReason.RELEASED,
                         "a job that finished on its own was not reported as released"
                 );
-                helper.assertTrue(companion.isOnBreak(), "a released job with breaks enabled did not start a break");
+                helper.assertFalse(
+                        companion.isOnBreak(),
+                        "running out of work must not start a break - breaks are earned by a full work stretch, so the next job can start at once"
+                );
                 helper.succeed();
             });
         });
@@ -294,7 +292,7 @@ public final class DropzoneGameTests {
         companion.setMode(CompanionMode.HOME);
         companion.setJobEnabled(WorkJob.MINING, true);
         companion.setJobEnabled(WorkJob.FISHING, true);
-        companion.setWorkJobOrder(List.of(WorkJob.FISHING, WorkJob.MINING));
+        companion.setJobTier(WorkJob.FISHING, 2);
 
         List<ControlLossReason> reasons = new ArrayList<>();
         var alwaysActive = new WorkJobBehavior() {
@@ -317,7 +315,7 @@ public final class DropzoneGameTests {
         CompanionJobGoal goal = new CompanionJobGoal(companion, job -> alwaysActive);
 
         helper.assertTrue(goal.canUse(), "goal did not want to start with active enabled jobs");
-        helper.assertValueEqual(goal.activeJob(), WorkJob.FISHING, "normal selection should follow the priority order");
+        helper.assertValueEqual(goal.activeJob(), WorkJob.FISHING, "normal selection should follow the tiers");
         goal.start();
         helper.assertTrue(goal.canContinueToUse(), "the running job should continue while nothing is forced");
 
@@ -328,9 +326,215 @@ public final class DropzoneGameTests {
         helper.assertFalse(companion.isOnBreak(), "a forced job switch must not start a break");
 
         helper.assertTrue(goal.canUse(), "the forced job should be selectable immediately, bypassing the evaluation throttle");
-        helper.assertValueEqual(goal.activeJob(), WorkJob.MINING, "the forced job should be selected ahead of the priority order");
-        helper.assertFalse(companion.hasForcedJobRequest(), "selecting the forced job should consume the request");
+        helper.assertValueEqual(goal.activeJob(), WorkJob.MINING, "the forced job should be selected ahead of a better tier");
+        helper.assertFalse(companion.isForcedJobSwitchPending(), "selecting the forced job should consume the switch request");
+        helper.assertValueEqual(companion.forcedJob(), WorkJob.MINING, "the forced job stays forced until it runs out of work");
         helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void forcedJobStaysAheadOfHigherTiersUntilItRunsOutOfWork(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        companion.setMode(CompanionMode.HOME);
+        companion.setJobEnabled(WorkJob.MINING, true);
+        companion.setJobEnabled(WorkJob.FARMING, true);
+        companion.setJobTier(WorkJob.FARMING, 1);
+        companion.setJobTier(WorkJob.MINING, 4);
+
+        boolean[] miningHasWork = {true};
+        WorkJobBehavior mining = probe(c -> miningHasWork[0]);
+        WorkJobBehavior farming = probe(c -> true);
+        CompanionJobGoal goal = new CompanionJobGoal(companion, job -> job == WorkJob.MINING ? mining : job == WorkJob.FARMING ? farming : null);
+
+        companion.requestForcedJob(WorkJob.MINING);
+        helper.assertTrue(goal.canUse(), "the forced job should be selectable");
+        helper.assertValueEqual(goal.activeJob(), WorkJob.MINING, "the forced tier 4 job must beat an unforced tier 1 job with work");
+        goal.start();
+
+        companion.markWorkCheckpoint();
+        helper.assertTrue(goal.canContinueToUse(), "a forced job must not yield to a higher tier at a checkpoint");
+        goal.stop();
+
+        helper.assertTrue(goal.canUse(), "the forced job should be reselected after an external stop");
+        helper.assertValueEqual(goal.activeJob(), WorkJob.MINING, "the forced job stays forced across stops");
+        goal.start();
+
+        miningHasWork[0] = false;
+        helper.assertFalse(goal.canContinueToUse(), "a forced job with no work left must release");
+        goal.stop();
+        helper.assertTrue(goal.canUse(), "normal selection should resume once the forced job is out of work");
+        helper.assertValueEqual(goal.activeJob(), WorkJob.FARMING, "with the forced job exhausted, the tier 1 job should win");
+        helper.assertTrue(companion.forcedJob() == null, "an exhausted forced job should be cleared");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void jobGoalYieldsToAHigherTierJobOnlyAtACheckpoint(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        companion.setMode(CompanionMode.HOME);
+        companion.setJobEnabled(WorkJob.MINING, true);
+        companion.setJobEnabled(WorkJob.FARMING, true);
+        companion.setJobTier(WorkJob.MINING, 2);
+        companion.setJobTier(WorkJob.FARMING, 1);
+
+        boolean[] farmingHasWork = {false};
+        List<ControlLossReason> reasons = new ArrayList<>();
+        WorkJobBehavior mining = probe(c -> true, reasons::add);
+        WorkJobBehavior farming = probe(c -> farmingHasWork[0]);
+        CompanionJobGoal goal = new CompanionJobGoal(companion, job -> job == WorkJob.MINING ? mining : job == WorkJob.FARMING ? farming : null);
+
+        helper.assertTrue(goal.canUse(), "goal should start the only job with work");
+        helper.assertValueEqual(goal.activeJob(), WorkJob.MINING, "mining should run while farming has nothing to do");
+        goal.start();
+
+        farmingHasWork[0] = true;
+        helper.assertTrue(goal.canContinueToUse(), "a higher tier gaining work must not interrupt mid-unit, only at a checkpoint");
+
+        companion.markWorkCheckpoint();
+        helper.assertFalse(goal.canContinueToUse(), "at a checkpoint the running tier 2 job must yield to the tier 1 job with work");
+        goal.stop();
+        helper.assertValueEqual(reasons.get(0), ControlLossReason.YIELDED, "a checkpoint yield is reported as YIELDED, not interrupted or released");
+        helper.assertFalse(companion.isOnBreak(), "yielding to a higher tier must not start a break");
+
+        helper.assertTrue(goal.canUse(), "the yield should be followed by an immediate reselection");
+        helper.assertValueEqual(goal.activeJob(), WorkJob.FARMING, "the tier 1 job should take over");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void jobGoalDoesNotYieldToAnEqualOrLowerTierJobBeforeTheStretchEnds(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        companion.setMode(CompanionMode.HOME);
+        companion.setJobEnabled(WorkJob.MINING, true);
+        companion.setJobEnabled(WorkJob.FISHING, true);
+        companion.setJobEnabled(WorkJob.FARMING, true);
+        companion.setJobTier(WorkJob.FARMING, 4);
+
+        CompanionJobGoal goal = new CompanionJobGoal(companion, job -> probe(c -> true));
+
+        helper.assertTrue(goal.canUse(), "goal should start");
+        helper.assertValueEqual(goal.activeJob(), WorkJob.MINING, "the first job in the fixed job order wins among equal, never-served tier 3 jobs");
+        goal.start();
+
+        for (int i = 0; i < 200; i++) {
+            goal.tick();
+        }
+        companion.markWorkCheckpoint();
+        helper.assertTrue(goal.canContinueToUse(), "same-tier and lower-tier peers must wait for the stretch to end, not preempt at every checkpoint");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void jobGoalEndsTheStretchAtACheckpointAndStartsABreak(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        companion.setMode(CompanionMode.HOME);
+        companion.setJobEnabled(WorkJob.MINING, true);
+        companion.setJobTimerTicks(0);
+        helper.assertValueEqual(companion.getJobTimerTicks(), 6000, "expected the job timer to clamp to its smallest step for this test");
+
+        List<ControlLossReason> reasons = new ArrayList<>();
+        CompanionJobGoal goal = new CompanionJobGoal(companion, job -> job == WorkJob.MINING ? probe(c -> true, reasons::add) : null);
+
+        helper.assertTrue(goal.canUse(), "goal should start");
+        goal.start();
+        for (int i = 0; i < companion.getJobTimerTicks() - 1; i++) {
+            goal.tick();
+        }
+        companion.markWorkCheckpoint();
+        helper.assertTrue(goal.canContinueToUse(), "one tick short of the work stretch, a checkpoint must not end it");
+
+        goal.tick();
+        helper.assertTrue(goal.canContinueToUse(), "reaching the stretch limit mid-unit must not stop the job until the next checkpoint");
+
+        helper.runAfterDelay(CompanionJobGoal.CHECKPOINT_INTERVAL_TICKS + 1, () -> {
+            companion.markWorkCheckpoint();
+            helper.assertFalse(goal.canContinueToUse(), "an exhausted work stretch must end at the next checkpoint");
+            goal.stop();
+            helper.assertValueEqual(reasons.get(0), ControlLossReason.YIELDED, "a stretch ending is a yield, so the behavior releases its claim for peers");
+            helper.assertTrue(companion.isOnBreak(), "an exhausted stretch with breaks enabled must start a break");
+            helper.assertValueEqual(companion.workedTicksSinceBreak(), 0, "starting a break resets the work stretch");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void jobGoalRotatesToTheLeastRecentlyServedPeerWhenTheStretchEndsWithBreaksDisabled(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        companion.setMode(CompanionMode.HOME);
+        companion.setBreaksEnabled(false);
+        companion.setJobEnabled(WorkJob.MINING, true);
+        companion.setJobEnabled(WorkJob.FISHING, true);
+        companion.setJobTimerTicks(0);
+
+        CompanionJobGoal goal = new CompanionJobGoal(companion, job -> probe(c -> true));
+
+        helper.assertTrue(goal.canUse(), "goal should start");
+        helper.assertValueEqual(goal.activeJob(), WorkJob.MINING, "mining is first in the fixed job order");
+        goal.start();
+        for (int i = 0; i < companion.getJobTimerTicks(); i++) {
+            goal.tick();
+        }
+        companion.markWorkCheckpoint();
+        helper.assertFalse(goal.canContinueToUse(), "an exhausted stretch must end at a checkpoint even with breaks disabled");
+        goal.stop();
+        helper.assertFalse(companion.isOnBreak(), "breaks are disabled, so no break should start");
+
+        helper.assertTrue(goal.canUse(), "the next job should be selected immediately");
+        helper.assertValueEqual(goal.activeJob(), WorkJob.FISHING, "the never-served same-tier peer must be served before the job that just ran");
+        goal.start();
+        for (int i = 0; i < companion.getJobTimerTicks(); i++) {
+            goal.tick();
+        }
+        helper.runAfterDelay(CompanionJobGoal.CHECKPOINT_INTERVAL_TICKS + 1, () -> {
+            companion.markWorkCheckpoint();
+            helper.assertFalse(goal.canContinueToUse(), "the second stretch should end too");
+            goal.stop();
+            helper.assertTrue(goal.canUse(), "selection should continue");
+            helper.assertValueEqual(goal.activeJob(), WorkJob.MINING, "rotation should come back around to the job served longest ago");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void jobTiersClampAndRoundTrip(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        helper.assertValueEqual(companion.getJobTier(WorkJob.MINING), CompanionEntity.DEFAULT_JOB_TIER, "every job should default to tier 3");
+
+        companion.setJobTier(WorkJob.FARMING, 1);
+        companion.setJobTier(WorkJob.MINING, 9);
+        companion.setJobTier(WorkJob.FISHING, -2);
+        helper.assertValueEqual(companion.getJobTier(WorkJob.MINING), CompanionEntity.MAX_JOB_TIER, "tier did not clamp to the maximum");
+        helper.assertValueEqual(companion.getJobTier(WorkJob.FISHING), CompanionEntity.MIN_JOB_TIER, "tier did not clamp to the minimum");
+        helper.assertValueEqual(companion.getJobTier(WorkJob.HUSBANDRY), CompanionEntity.DEFAULT_JOB_TIER, "untouched jobs should keep the default tier");
+
+        CompanionEntity loaded = loadCopy(helper, companion);
+        helper.assertValueEqual(loaded.getJobTier(WorkJob.FARMING), 1, "tier did not round-trip");
+        helper.assertValueEqual(loaded.getJobTier(WorkJob.MINING), CompanionEntity.MAX_JOB_TIER, "clamped tier did not round-trip");
+        helper.succeed();
+    }
+
+    private static WorkJobBehavior probe(Predicate<CompanionEntity> hasWork) {
+        return probe(hasWork, reason -> {});
+    }
+
+    private static WorkJobBehavior probe(Predicate<CompanionEntity> hasWork, java.util.function.Consumer<ControlLossReason> onLoseControl) {
+        return new WorkJobBehavior() {
+            @Override
+            public boolean isActive(CompanionEntity c) {
+                return hasWork.test(c);
+            }
+
+            @Override
+            public void onGainControl(CompanionEntity c) {}
+
+            @Override
+            public void tick(CompanionEntity c) {}
+
+            @Override
+            public void onLoseControl(CompanionEntity c, ControlLossReason reason) {
+                onLoseControl.accept(reason);
+            }
+        };
     }
 
     @GameTest(template = "empty")
@@ -373,71 +577,6 @@ public final class DropzoneGameTests {
         CompanionEntity loaded = loadCopy(helper, companion);
         helper.assertValueEqual(loaded.getJobTimerTicks(), 12000, "job timer did not round-trip");
         helper.succeed();
-    }
-
-    @GameTest(template = "empty", timeoutTicks = 6100)
-    public static void jobTimerSliceTracksElapsedTimeAndExpiry(GameTestHelper helper) {
-        CompanionEntity companion = createCompanion(helper);
-        companion.setJobTimerTicks(0);
-        helper.assertValueEqual(companion.getJobTimerTicks(), 6000, "expected the job timer to clamp to its smallest step for this test");
-        helper.assertFalse(companion.isJobTimerSliceExpired(), "a companion that never began a job-timer slice must never report it expired");
-
-        helper.runAfterDelay(1, () -> {
-            companion.beginJobTimerSlice();
-            helper.assertFalse(companion.isJobTimerSliceExpired(), "a freshly begun slice must not be expired immediately");
-
-            helper.runAfterDelay(companion.getJobTimerTicks() - 1, () -> {
-                helper.assertFalse(companion.isJobTimerSliceExpired(), "the slice expired before its configured duration elapsed");
-
-                helper.runAfterDelay(1, () -> {
-                    helper.assertTrue(companion.isJobTimerSliceExpired(), "the slice did not expire once its configured duration elapsed");
-                    companion.clearJobTimerSlice();
-                    helper.assertFalse(companion.isJobTimerSliceExpired(), "clearing the slice did not reset its expired state");
-                    helper.succeed();
-                });
-            });
-        });
-    }
-
-    @GameTest(template = "empty", timeoutTicks = 6100)
-    public static void jobGoalTreatsAnExpiredJobTimerSliceAsReleasedAndStartsABreak(GameTestHelper helper) {
-        CompanionEntity companion = createCompanion(helper);
-        companion.setMode(CompanionMode.HOME);
-        companion.setJobEnabled(WorkJob.MINING, true);
-        companion.setJobTimerTicks(0);
-        helper.assertValueEqual(companion.getJobTimerTicks(), 6000, "expected the job timer to clamp to its smallest step for this test");
-
-        var probe = new WorkJobBehavior() {
-            @Override
-            public boolean isActive(CompanionEntity c) {
-                return !c.isJobTimerSliceExpired();
-            }
-
-            @Override
-            public void onGainControl(CompanionEntity c) {}
-
-            @Override
-            public void tick(CompanionEntity c) {}
-
-            @Override
-            public void onLoseControl(CompanionEntity c, ControlLossReason reason) {}
-        };
-        CompanionJobGoal goal = new CompanionJobGoal(companion, job -> job == WorkJob.MINING ? probe : null);
-
-        helper.runAfterDelay(45, () -> {
-            helper.assertTrue(goal.canUse(), "goal did not want to start with an active enabled job");
-            goal.start();
-            helper.assertTrue(goal.canContinueToUse(), "a freshly started job-timer slice should not already be expired");
-
-            helper.runAfterDelay(companion.getJobTimerTicks(), () -> {
-                helper.assertFalse(
-                        goal.canContinueToUse(), "an expired job-timer slice should make the scheduler reevaluate instead of continuing to run"
-                );
-                goal.stop();
-                helper.assertTrue(companion.isOnBreak(), "an expired job-timer slice was not treated as a released job that starts a break");
-                helper.succeed();
-            });
-        });
     }
 
     @GameTest(template = "empty")
@@ -763,8 +902,28 @@ public final class DropzoneGameTests {
         companion.setHomePos(home, helper.getLevel().dimension());
         companion.setMode(CompanionMode.HOME);
         companion.setJobEnabled(WorkJob.WOOD_CUTTING, true);
-        companion.setWorkJobSettings(WorkJob.WOOD_CUTTING, new WorkJobSettings(0, new int[] {0}, new boolean[0]));
+        companion.setWorkJobSettings(WorkJob.WOOD_CUTTING, new WorkJobSettings(0, new int[] {0}, new boolean[] {true}));
         return companion;
+    }
+
+    @GameTest(template = "empty")
+    public static void woodCuttingStaysInsideGrovesUnlessFreeRoamIsEnabled(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeWoodcutter(helper);
+        companion.setWorkJobSettings(WorkJob.WOOD_CUTTING, new WorkJobSettings(0, new int[] {0}, new boolean[0]));
+        companion.getInventory().setItem(0, new ItemStack(Items.IRON_AXE));
+
+        BlockPos logPos = helper.absolutePos(new BlockPos(1, 2, 0));
+        helper.getLevel().setBlockAndUpdate(logPos, Blocks.OAK_LOG.defaultBlockState());
+
+        helper.assertFalse(
+                CompanionWoodCuttingController.isActive(companion),
+                "with the Free-Roam toggle never set, Wood Cutting must ignore loose trees and only work Grove Work Sites"
+        );
+
+        companion.setWorkJobSettings(WorkJob.WOOD_CUTTING, new WorkJobSettings(0, new int[] {0}, new boolean[] {true}));
+        helper.assertTrue(CompanionWoodCuttingController.isActive(companion), "opting into Free-Roam Wood Cutting should target the loose tree");
+        helper.assertValueEqual(companion.getWoodCuttingState().targetPos(), logPos, "the loose log should be the free-roam target");
+        helper.succeed();
     }
 
     @GameTest(template = "empty")
@@ -807,7 +966,7 @@ public final class DropzoneGameTests {
         helper.assertValueEqual(companion.getWoodCuttingState().targetPos(), base, "should start at the lowest exposed log");
 
         CompanionWoodCuttingController.tick(companion);
-        helper.assertTrue(companion.getWoodCuttingState().isContinuingTrunk(), "should continue climbing the trunk after the first chop");
+        helper.assertTrue(companion.getWoodCuttingState().isFelling(), "should keep felling the rest of the tree after the first chop");
 
         for (int i = 1; i < trunkHeight; i++) {
             BlockPos expected = base.above(i);
@@ -826,6 +985,51 @@ public final class DropzoneGameTests {
             }
         }
         helper.assertValueEqual(logCount, trunkHeight, "expected every trunk log in cargo");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void woodCuttingFellsTheWholeTreeFromAMidTrunkStartIncludingBranchesAndLogsBelow(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeWoodcutter(helper);
+        companion.getInventory().setItem(0, new ItemStack(Items.IRON_AXE));
+        companion.getInventory().setItem(CompanionEntity.HOTBAR_SIZE, new ItemStack(Items.OAK_SAPLING, 4));
+
+        BlockPos base = helper.absolutePos(new BlockPos(3, 2, 0));
+        helper.getLevel().setBlockAndUpdate(base.below(), Blocks.DIRT.defaultBlockState());
+        int trunkHeight = 5;
+        for (int i = 0; i < trunkHeight; i++) {
+            helper.getLevel().setBlockAndUpdate(base.above(i), Blocks.OAK_LOG.defaultBlockState());
+        }
+        BlockPos branch = helper.absolutePos(new BlockPos(2, 6, 0));
+        helper.getLevel().setBlockAndUpdate(branch, Blocks.OAK_LOG.defaultBlockState());
+        BlockPos branchTip = helper.absolutePos(new BlockPos(1, 7, 1));
+        helper.getLevel().setBlockAndUpdate(branchTip, Blocks.OAK_LOG.defaultBlockState());
+
+        helper.assertTrue(CompanionWoodCuttingController.isActive(companion), "expected wood cutting to find the tree");
+        helper.assertValueEqual(
+                companion.getWoodCuttingState().targetPos(), branchTip,
+                "the nearest exposed log is a branch tip, the exact case that used to leave the rest of the tree standing"
+        );
+
+        int totalLogs = trunkHeight + 2;
+        for (int i = 0; i < totalLogs; i++) {
+            helper.assertTrue(CompanionWoodCuttingController.isActive(companion), "felling should stay active until the whole tree is down");
+            CompanionWoodCuttingController.tick(companion);
+        }
+
+        for (int i = 0; i < trunkHeight; i++) {
+            helper.assertTrue(helper.getLevel().getBlockState(base.above(i)).isAir(), "trunk log at height " + i + " was not chopped");
+        }
+        helper.assertTrue(helper.getLevel().getBlockState(branch).isAir(), "the side branch was not chopped");
+        helper.assertTrue(helper.getLevel().getBlockState(branchTip).isAir(), "the branch tip was not chopped");
+        helper.assertFalse(companion.getWoodCuttingState().isFelling(), "felling should be finished once every log is down");
+        helper.assertTrue(
+                helper.getLevel().getBlockState(base).isAir(), "free-roam felling must not replant, even with a matching sapling in cargo"
+        );
+        helper.assertValueEqual(
+                companion.getInventory().getItem(CompanionEntity.HOTBAR_SIZE).getCount(), 4, "free-roam felling must not consume saplings"
+        );
+        helper.assertFalse(CompanionWoodCuttingController.isActive(companion), "nothing should be left to fell, so no second trip");
         helper.succeed();
     }
 
@@ -929,7 +1133,7 @@ public final class DropzoneGameTests {
         helper.getLevel().setBlockAndUpdate(markerPos, placed);
 
         helper.runAfterDelay(1, () -> {
-            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
             site.setCategory(WorkJob.WOOD_CUTTING);
             site.setGroveWidth(3);
             site.setGroveLength(3);
@@ -970,6 +1174,89 @@ public final class DropzoneGameTests {
     }
 
     @GameTest(template = "empty")
+    public static void groveFetchesAMatchingSaplingFromTheHomeChestBeforeFellingAndReplants(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeWoodcutter(helper);
+        companion.getInventory().setItem(0, new ItemStack(Items.IRON_AXE));
+
+        BlockPos chestPos = helper.absolutePos(new BlockPos(0, 2, 1));
+        helper.getLevel().setBlockAndUpdate(chestPos, Blocks.CHEST.defaultBlockState());
+        companion.setHomeChestPos(chestPos);
+        AssignedStorage.resolveChest(companion).orElseThrow().setItem(0, new ItemStack(Items.OAK_SAPLING, 2));
+
+        BlockPos markerPos = helper.absolutePos(new BlockPos(2, 2, 2));
+        var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
+        helper.getLevel().setBlockAndUpdate(markerPos, placed);
+
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
+            site.setCategory(WorkJob.WOOD_CUTTING);
+            site.setGroveWidth(3);
+            site.setGroveLength(3);
+
+            BlockPos base = helper.absolutePos(new BlockPos(2, 2, 1));
+            helper.getLevel().setBlockAndUpdate(base.below(), Blocks.DIRT.defaultBlockState());
+            helper.getLevel().setBlockAndUpdate(base, Blocks.OAK_LOG.defaultBlockState());
+            helper.getLevel().setBlockAndUpdate(base.above(), Blocks.OAK_LOG.defaultBlockState());
+
+            helper.assertTrue(CompanionWoodCuttingController.isActive(companion), "expected the companion to claim the grove");
+            helper.assertTrue(
+                    companion.getWoodCuttingState().isWithdrawing(),
+                    "with no sapling in cargo but one in the chest, the companion should fetch it before felling"
+            );
+            helper.assertTrue(helper.getLevel().getBlockState(base).is(Blocks.OAK_LOG), "nothing should be chopped before the sapling trip");
+
+            companion.setPos(chestPos.getX() + 0.5, chestPos.getY(), chestPos.getZ() + 0.5);
+            for (int tick = 0; tick < 20 && companion.getWoodCuttingState().isWithdrawing(); tick++) {
+                CompanionWoodCuttingController.tick(companion);
+            }
+            helper.assertFalse(companion.getWoodCuttingState().isWithdrawing(), "the sapling trip should finish once the companion is at the chest");
+            helper.assertTrue(AssignedStorage.hasInCargo(companion, Items.OAK_SAPLING), "the saplings should now be in cargo");
+
+            for (int i = 0; i < 2; i++) {
+                helper.assertTrue(CompanionWoodCuttingController.isActive(companion), "felling should proceed after the trip");
+                CompanionWoodCuttingController.tick(companion);
+            }
+            helper.assertTrue(helper.getLevel().getBlockState(base.above()).isAir(), "the trunk should be felled after the trip");
+            helper.assertTrue(helper.getLevel().getBlockState(base).is(Blocks.OAK_SAPLING), "a fetched sapling should be replanted at the base");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void groveFellsAnywayWhenNoSaplingExistsAnywhere(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeWoodcutter(helper);
+        companion.getInventory().setItem(0, new ItemStack(Items.IRON_AXE));
+
+        BlockPos chestPos = helper.absolutePos(new BlockPos(0, 2, 1));
+        helper.getLevel().setBlockAndUpdate(chestPos, Blocks.CHEST.defaultBlockState());
+        companion.setHomeChestPos(chestPos);
+
+        BlockPos markerPos = helper.absolutePos(new BlockPos(2, 2, 2));
+        var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
+        helper.getLevel().setBlockAndUpdate(markerPos, placed);
+
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
+            site.setCategory(WorkJob.WOOD_CUTTING);
+            site.setGroveWidth(3);
+            site.setGroveLength(3);
+
+            BlockPos base = helper.absolutePos(new BlockPos(2, 2, 1));
+            helper.getLevel().setBlockAndUpdate(base.below(), Blocks.DIRT.defaultBlockState());
+            helper.getLevel().setBlockAndUpdate(base, Blocks.OAK_LOG.defaultBlockState());
+
+            helper.assertTrue(CompanionWoodCuttingController.isActive(companion), "expected the companion to claim the grove");
+            helper.assertFalse(
+                    companion.getWoodCuttingState().isWithdrawing(), "with no sapling in cargo or chest there is nothing to fetch, so no trip"
+            );
+            CompanionWoodCuttingController.tick(companion);
+            helper.assertTrue(helper.getLevel().getBlockState(base).isAir(), "the tree should still be felled without a sapling");
+            helper.assertFalse(helper.getLevel().getBlockState(base).is(Blocks.OAK_SAPLING), "nothing should be replanted without a sapling");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
     public static void groveDoesNotReplantWithoutAMatchingSaplingInCargo(GameTestHelper helper) {
         CompanionEntity companion = setUpHomeWoodcutter(helper);
         companion.getInventory().setItem(0, new ItemStack(Items.IRON_AXE));
@@ -979,7 +1266,7 @@ public final class DropzoneGameTests {
         helper.getLevel().setBlockAndUpdate(markerPos, placed);
 
         helper.runAfterDelay(1, () -> {
-            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
             site.setCategory(WorkJob.WOOD_CUTTING);
             site.setGroveWidth(3);
             site.setGroveLength(3);
@@ -1073,7 +1360,7 @@ public final class DropzoneGameTests {
         helper.getLevel().setBlockAndUpdate(markerPos, placed);
 
         helper.runAfterDelay(1, () -> {
-            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
             site.setCategory(WorkJob.WOOD_CUTTING);
             site.setGroveWidth(3);
             site.setGroveLength(3);
@@ -1096,7 +1383,7 @@ public final class DropzoneGameTests {
         helper.getLevel().setBlockAndUpdate(markerPos, placed);
 
         helper.runAfterDelay(1, () -> {
-            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
             site.setCategory(WorkJob.WOOD_CUTTING);
             site.setGroveWidth(3);
             site.setGroveLength(3);
@@ -1118,7 +1405,7 @@ public final class DropzoneGameTests {
         helper.getLevel().setBlockAndUpdate(markerPos, placed);
 
         helper.runAfterDelay(1, () -> {
-            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
             site.setCategory(WorkJob.WOOD_CUTTING);
             site.setGroveWidth(1);
             site.setGroveLength(1);
@@ -1159,7 +1446,7 @@ public final class DropzoneGameTests {
         placeFieldMarker(helper, markerPos);
 
         helper.runAfterDelay(1, () -> {
-            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
             site.setCategory(WorkJob.FARMING);
             site.setFieldWidth(1);
             site.setFieldLength(1);
@@ -1183,6 +1470,39 @@ public final class DropzoneGameTests {
                     "the replanted crop should start at age 0"
             );
             helper.assertTrue(companion.getFarmingState().targetPos() == null, "target should be cleared once the action completes");
+            helper.assertTrue(companion.consumeWorkCheckpoint(), "finishing one harvest must mark a work checkpoint for the job goal");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void yieldedFarmerReleasesItsFieldSoAnotherCompanionCanClaimIt(GameTestHelper helper) {
+        CompanionEntity first = setUpHomeFarmer(helper);
+        CompanionEntity second = setUpHomeFarmer(helper);
+
+        BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        placeFieldMarker(helper, markerPos);
+
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
+            site.setCategory(WorkJob.FARMING);
+            site.setFieldWidth(1);
+            site.setFieldLength(1);
+            site.setCrop(BuiltInRegistries.BLOCK.getKey(Blocks.CARROTS));
+
+            BlockPos ground = helper.absolutePos(new BlockPos(1, 1, 0));
+            helper.getLevel().setBlockAndUpdate(ground, Blocks.FARMLAND.defaultBlockState());
+            helper.getLevel().setBlockAndUpdate(ground.above(), Blocks.CARROTS.defaultBlockState().setValue(CropBlock.AGE, 7));
+
+            helper.assertTrue(CompanionFarmingController.isActive(first), "expected the first companion to claim the field");
+            helper.assertTrue(site.isClaimedBy(first), "the field should be claimed by the first companion");
+            helper.assertFalse(CompanionFarmingController.isActive(second), "a second companion must not take a field another companion holds");
+
+            CompanionFarmingController.onLoseControl(first, ControlLossReason.YIELDED);
+            helper.assertFalse(site.isClaimed(), "yielding must release the field claim");
+            helper.assertTrue(CompanionFarmingController.isActive(second), "the second companion should be able to claim the released field");
+            helper.assertTrue(site.isClaimedBy(second), "the field should now belong to the second companion");
+            helper.assertFalse(CompanionFarmingController.isActive(first), "the first companion must not steal the field back while the second holds it");
             helper.succeed();
         });
     }
@@ -1195,7 +1515,7 @@ public final class DropzoneGameTests {
         placeFieldMarker(helper, markerPos);
 
         helper.runAfterDelay(1, () -> {
-            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
             site.setCategory(WorkJob.FARMING);
             site.setFieldWidth(1);
             site.setFieldLength(1);
@@ -1227,7 +1547,7 @@ public final class DropzoneGameTests {
         placeFieldMarker(helper, markerPos);
 
         helper.runAfterDelay(1, () -> {
-            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
             site.setCategory(WorkJob.FARMING);
             site.setFieldWidth(1);
             site.setFieldLength(1);
@@ -1257,7 +1577,7 @@ public final class DropzoneGameTests {
         placeFieldMarker(helper, markerPos);
 
         helper.runAfterDelay(1, () -> {
-            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
             site.setCategory(WorkJob.FARMING);
             site.setFieldWidth(1);
             site.setFieldLength(1);
@@ -1283,7 +1603,7 @@ public final class DropzoneGameTests {
         placeFieldMarker(helper, markerPos);
 
         helper.runAfterDelay(1, () -> {
-            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
             site.setCategory(WorkJob.FARMING);
             site.setFieldWidth(1);
             site.setFieldLength(1);
@@ -1309,7 +1629,7 @@ public final class DropzoneGameTests {
         placeFieldMarker(helper, markerPos);
 
         helper.runAfterDelay(1, () -> {
-            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
             site.setCategory(WorkJob.FARMING);
             site.setFieldWidth(1);
             site.setFieldLength(1);
@@ -1334,7 +1654,7 @@ public final class DropzoneGameTests {
         placeFieldMarker(helper, markerPos);
 
         helper.runAfterDelay(1, () -> {
-            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
             site.setCategory(WorkJob.FARMING);
             site.setFieldWidth(1);
             site.setFieldLength(1);
@@ -1357,7 +1677,7 @@ public final class DropzoneGameTests {
         placeFieldMarker(helper, markerPos);
 
         helper.runAfterDelay(1, () -> {
-            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
             site.setCategory(WorkJob.FARMING);
             site.setFieldWidth(1);
             site.setFieldLength(1);
@@ -1384,7 +1704,7 @@ public final class DropzoneGameTests {
         placeFieldMarker(helper, markerPos);
 
         helper.runAfterDelay(1, () -> {
-            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
             site.setCategory(WorkJob.FARMING);
             site.setFieldWidth(1);
             site.setFieldLength(1);
@@ -1410,7 +1730,7 @@ public final class DropzoneGameTests {
         placeFieldMarker(helper, markerPos);
 
         helper.runAfterDelay(1, () -> {
-            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
             site.setCategory(WorkJob.FARMING);
             site.setFieldWidth(1);
             site.setFieldLength(1);
@@ -1443,7 +1763,7 @@ public final class DropzoneGameTests {
         placeFieldMarker(helper, markerPos);
 
         helper.runAfterDelay(1, () -> {
-            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
             site.setCategory(WorkJob.FARMING);
             site.setFieldWidth(3);
             site.setFieldLength(3);
@@ -1477,7 +1797,7 @@ public final class DropzoneGameTests {
         placeFieldMarker(helper, markerPos);
 
         helper.runAfterDelay(1, () -> {
-            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
             site.setCategory(WorkJob.FARMING);
             site.setFieldWidth(1);
             site.setFieldLength(1);
@@ -1527,7 +1847,7 @@ public final class DropzoneGameTests {
         helper.getLevel().setBlockAndUpdate(markerPos, placed);
 
         helper.runAfterDelay(1, () -> {
-            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
             site.setWidth(1);
             site.setHeight(1);
             site.setLength(1);
@@ -1582,7 +1902,7 @@ public final class DropzoneGameTests {
         helper.getLevel().setBlockAndUpdate(markerPos, placed);
 
         helper.runAfterDelay(1, () -> {
-            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
             site.setWidth(1);
             site.setHeight(2);
             site.setLength(2);
@@ -1634,7 +1954,7 @@ public final class DropzoneGameTests {
         helper.getLevel().setBlockAndUpdate(markerPos, placed);
 
         helper.runAfterDelay(1, () -> {
-            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
             site.setWidth(1);
             site.setHeight(1);
             site.setLength(2);
@@ -1678,7 +1998,7 @@ public final class DropzoneGameTests {
                 "a BaseEntityBlock defaults to RenderShape.INVISIBLE and must override getRenderShape() or the block never renders"
         );
 
-        WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(pos);
+        WorkSiteMarkerBlockEntity site = markerAt(helper, pos);
         helper.assertTrue(site != null, "block entity was not created");
         helper.assertValueEqual(site.miningTask(), WorkSiteJobType.TUNNEL, "default mining task should be Tunnel");
 
@@ -1703,7 +2023,7 @@ public final class DropzoneGameTests {
     public static void workSiteMarkerCyclesCategoryAndGatesAccessToPlacer(GameTestHelper helper) {
         BlockPos pos = helper.absolutePos(new BlockPos(1, 2, 1));
         helper.getLevel().setBlockAndUpdate(pos, ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState());
-        WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(pos);
+        WorkSiteMarkerBlockEntity site = markerAt(helper, pos);
 
         helper.assertValueEqual(site.category(), WorkJob.MINING, "default category should be Mining");
         site.cycleCategory();
@@ -1732,7 +2052,7 @@ public final class DropzoneGameTests {
         BlockPos pos = helper.absolutePos(new BlockPos(1, 2, 1));
         var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState();
         helper.getLevel().setBlockAndUpdate(pos, placed);
-        WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(pos);
+        WorkSiteMarkerBlockEntity site = markerAt(helper, pos);
 
         helper.assertValueEqual(site.width(), WorkSiteMarkerBlockEntity.MIN_WIDTH, "default width should be the minimum");
         helper.assertValueEqual(site.height(), WorkSiteMarkerBlockEntity.MIN_HEIGHT, "default height should be the minimum");
@@ -1795,7 +2115,7 @@ public final class DropzoneGameTests {
         BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
         var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
         helper.getLevel().setBlockAndUpdate(markerPos, placed);
-        WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+        WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
 
         site.setOffsetForward(2);
         site.setOffsetSide(1);
@@ -1817,7 +2137,7 @@ public final class DropzoneGameTests {
         BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
         var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
         helper.getLevel().setBlockAndUpdate(markerPos, placed);
-        WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+        WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
         site.setCategory(WorkJob.WOOD_CUTTING);
 
         site.setOffsetForward(2);
@@ -1892,7 +2212,7 @@ public final class DropzoneGameTests {
         BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
         var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
         helper.getLevel().setBlockAndUpdate(markerPos, placed);
-        WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+        WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
         site.setCategory(WorkJob.WOOD_CUTTING);
 
         site.setOffsetForward(2);
@@ -1925,7 +2245,7 @@ public final class DropzoneGameTests {
         BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
         var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
         helper.getLevel().setBlockAndUpdate(markerPos, placed);
-        WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+        WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
         site.setCategory(WorkJob.WOOD_CUTTING);
 
         site.setOffsetForward(2);
@@ -1962,7 +2282,7 @@ public final class DropzoneGameTests {
         BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
         var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
         helper.getLevel().setBlockAndUpdate(markerPos, placed);
-        WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+        WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
         site.setCategory(WorkJob.WOOD_CUTTING);
         site.setOffsetForward(2);
         site.setOffsetSide(1);
@@ -1990,7 +2310,7 @@ public final class DropzoneGameTests {
         BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
         var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
         helper.getLevel().setBlockAndUpdate(markerPos, placed);
-        WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+        WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
         site.setCategory(WorkJob.WOOD_CUTTING);
         site.setLength(4);
 
@@ -2016,7 +2336,7 @@ public final class DropzoneGameTests {
         BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
         var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
         helper.getLevel().setBlockAndUpdate(markerPos, placed);
-        WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+        WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
         site.setCategory(WorkJob.WOOD_CUTTING);
         site.setLength(4);
         site.setFloorCount(2);
@@ -2041,7 +2361,7 @@ public final class DropzoneGameTests {
         BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
         var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
         helper.getLevel().setBlockAndUpdate(markerPos, placed);
-        WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+        WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
         site.setCategory(WorkJob.WOOD_CUTTING);
         site.setLength(4);
         site.setFloorCount(2);
@@ -2068,7 +2388,7 @@ public final class DropzoneGameTests {
         BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
         var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
         helper.getLevel().setBlockAndUpdate(markerPos, placed);
-        WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+        WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
         site.setCategory(WorkJob.WOOD_CUTTING);
         site.setLength(4);
 
@@ -2108,7 +2428,7 @@ public final class DropzoneGameTests {
         BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
         var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
         helper.getLevel().setBlockAndUpdate(markerPos, placed);
-        WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+        WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
         site.setCategory(WorkJob.WOOD_CUTTING);
         site.setLength(4);
         site.setFloorCount(2);
@@ -2139,7 +2459,7 @@ public final class DropzoneGameTests {
         BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
         var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
         helper.getLevel().setBlockAndUpdate(markerPos, placed);
-        WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+        WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
         site.setCategory(WorkJob.WOOD_CUTTING);
 
         BlockPos floorOrigin = BranchGeometry.floorOrigin(site, 0);
@@ -2161,7 +2481,7 @@ public final class DropzoneGameTests {
         BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
         var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
         helper.getLevel().setBlockAndUpdate(markerPos, placed);
-        WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+        WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
         site.setCategory(WorkJob.WOOD_CUTTING);
         site.setFloorCount(2);
 
@@ -2185,7 +2505,7 @@ public final class DropzoneGameTests {
         BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
         var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
         helper.getLevel().setBlockAndUpdate(markerPos, placed);
-        WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+        WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
         site.setCategory(WorkJob.WOOD_CUTTING);
         site.setHeight(2);
         site.setFloorCount(3);
@@ -2298,7 +2618,7 @@ public final class DropzoneGameTests {
         helper.getLevel().setBlockAndUpdate(markerPos, placed);
 
         helper.runAfterDelay(1, () -> {
-            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
             site.setMiningTask(WorkSiteJobType.BRANCH);
             site.setWidth(1);
             site.setHeight(2);
@@ -2386,7 +2706,7 @@ public final class DropzoneGameTests {
         helper.getLevel().setBlockAndUpdate(markerPos, placed);
 
         helper.runAfterDelay(1, () -> {
-            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
             site.setMiningTask(WorkSiteJobType.BRANCH);
             site.setWidth(2);
             site.setHeight(3);
@@ -2465,7 +2785,7 @@ public final class DropzoneGameTests {
         helper.getLevel().setBlockAndUpdate(markerPos, placed);
 
         helper.runAfterDelay(1, () -> {
-            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
             site.setMiningTask(WorkSiteJobType.BRANCH);
             site.setWidth(1);
             site.setHeight(2);
@@ -2535,7 +2855,7 @@ public final class DropzoneGameTests {
         BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
         var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
         helper.getLevel().setBlockAndUpdate(markerPos, placed);
-        WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+        WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
         site.setCategory(WorkJob.WOOD_CUTTING);
         site.setMiningTask(WorkSiteJobType.QUARRY);
         site.setQuarryWidth(4);
@@ -2573,7 +2893,7 @@ public final class DropzoneGameTests {
         BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
         var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
         helper.getLevel().setBlockAndUpdate(markerPos, placed);
-        WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+        WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
         site.setCategory(WorkJob.WOOD_CUTTING);
         site.setMiningTask(WorkSiteJobType.QUARRY);
         site.setQuarryWidth(3);
@@ -2617,7 +2937,7 @@ public final class DropzoneGameTests {
         helper.getLevel().setBlockAndUpdate(markerPos, placed);
 
         helper.runAfterDelay(1, () -> {
-            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
             site.setMiningTask(WorkSiteJobType.QUARRY);
             site.setQuarryWidth(3);
             site.setQuarryLength(3);
@@ -2671,7 +2991,7 @@ public final class DropzoneGameTests {
         helper.getLevel().setBlockAndUpdate(markerPos, placed);
 
         helper.runAfterDelay(1, () -> {
-            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
             site.setMiningTask(WorkSiteJobType.QUARRY);
             site.setQuarryWidth(3);
             site.setQuarryLength(3);
@@ -2742,7 +3062,7 @@ public final class DropzoneGameTests {
         BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
         var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
         helper.getLevel().setBlockAndUpdate(markerPos, placed);
-        WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+        WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
         site.setWidth(1);
         site.setHeight(1);
         site.setLength(3);
@@ -2777,7 +3097,7 @@ public final class DropzoneGameTests {
         BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
         var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
         helper.getLevel().setBlockAndUpdate(markerPos, placed);
-        WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+        WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
         site.setWidth(1);
         site.setHeight(1);
         site.setLength(2);
@@ -2809,7 +3129,7 @@ public final class DropzoneGameTests {
         BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
         var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
         helper.getLevel().setBlockAndUpdate(markerPos, placed);
-        WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+        WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
         site.setWidth(1);
         site.setHeight(1);
         site.setLength(1);
@@ -2837,7 +3157,7 @@ public final class DropzoneGameTests {
         BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
         var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
         helper.getLevel().setBlockAndUpdate(markerPos, placed);
-        WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+        WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
 
         BlockPos groundTarget = helper.absolutePos(new BlockPos(1, 2, -2));
         helper.assertValueEqual(
@@ -2865,7 +3185,7 @@ public final class DropzoneGameTests {
         BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
         var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
         helper.getLevel().setBlockAndUpdate(markerPos, placed);
-        WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+        WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
         site.setWidth(3);
         site.setHeight(1);
         site.setLength(1);
@@ -3250,7 +3570,7 @@ public final class DropzoneGameTests {
         CompanionEntity companionB = createCompanion(helper);
         BlockPos pos = helper.absolutePos(new BlockPos(1, 2, 1));
         helper.getLevel().setBlockAndUpdate(pos, ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState());
-        WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(pos);
+        WorkSiteMarkerBlockEntity site = markerAt(helper, pos);
         site.setCategory(WorkJob.WOOD_CUTTING);
 
         helper.assertTrue(site.tryClaim(companionA, 0L), "first claim should succeed");
@@ -3272,7 +3592,7 @@ public final class DropzoneGameTests {
         CompanionEntity companionB = createCompanion(helper);
         BlockPos pos = helper.absolutePos(new BlockPos(1, 2, 1));
         helper.getLevel().setBlockAndUpdate(pos, ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState());
-        WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(pos);
+        WorkSiteMarkerBlockEntity site = markerAt(helper, pos);
         site.setCategory(WorkJob.WOOD_CUTTING);
 
         helper.assertTrue(site.tryClaim(companionA, 0L), "first claim should succeed");
@@ -3295,7 +3615,7 @@ public final class DropzoneGameTests {
 
         BlockPos branchPos = helper.absolutePos(new BlockPos(2, 2, 3));
         helper.getLevel().setBlockAndUpdate(branchPos, ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState());
-        WorkSiteMarkerBlockEntity branchSite = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(branchPos);
+        WorkSiteMarkerBlockEntity branchSite = markerAt(helper, branchPos);
         branchSite.cycleMiningTask();
         branchSite.setCategory(WorkJob.WOOD_CUTTING);
 
@@ -3317,7 +3637,7 @@ public final class DropzoneGameTests {
                     "expected the matching unclaimed Tunnel site to be found"
             );
 
-            WorkSiteMarkerBlockEntity tunnelSite = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(tunnelPos);
+            WorkSiteMarkerBlockEntity tunnelSite = markerAt(helper, tunnelPos);
             tunnelSite.tryClaim(createCompanion(helper), 0L);
             Optional<WorkSiteMarkerBlockEntity> foundAfterClaim =
                     WorkSiteFinder.findClaimableSite(companion, helper.getLevel(), WorkJob.MINING, WorkSiteJobType.TUNNEL, 6);
@@ -3706,7 +4026,7 @@ public final class DropzoneGameTests {
         placeWaterPool(helper, poolCenter, 1);
 
         helper.runAfterDelay(1, () -> {
-            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
             site.setCategory(WorkJob.FISHING);
 
             BlockPos standPos = FishingSpotFinder.findShorePosition(helper.getLevel(), poolCenter, 4);
@@ -3740,7 +4060,7 @@ public final class DropzoneGameTests {
         helper.getLevel().setBlockAndUpdate(puddleCenter.offset(0, 0, 1), Blocks.WATER.defaultBlockState());
 
         helper.runAfterDelay(1, () -> {
-            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
             site.setCategory(WorkJob.FISHING);
 
             helper.assertFalse(
@@ -3762,7 +4082,7 @@ public final class DropzoneGameTests {
         placeWaterPool(helper, poolCenter, 1);
 
         helper.runAfterDelay(1, () -> {
-            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
             site.setCategory(WorkJob.FISHING);
 
             helper.assertTrue(CompanionFishingController.isActive(companion), "expected the companion to claim the fishing hole");
@@ -3800,7 +4120,7 @@ public final class DropzoneGameTests {
         placeWaterPool(helper, poolCenter, 1);
 
         helper.runAfterDelay(1, () -> {
-            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
             site.setCategory(WorkJob.FISHING);
 
             helper.assertTrue(CompanionFishingController.isActive(companion), "expected the companion to claim the fishing hole even without a rod yet");
@@ -3840,7 +4160,7 @@ public final class DropzoneGameTests {
         placeWaterPool(helper, poolCenter, 1);
 
         helper.runAfterDelay(1, () -> {
-            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
             site.setCategory(WorkJob.FISHING);
 
             helper.assertFalse(
@@ -4071,7 +4391,7 @@ public final class DropzoneGameTests {
         placeHusbandryMarker(helper, markerPos);
 
         helper.runAfterDelay(1, () -> {
-            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
             site.setCategory(WorkJob.HUSBANDRY);
             site.setHusbandryWidth(16);
             site.setHusbandryLength(16);
@@ -4109,7 +4429,7 @@ public final class DropzoneGameTests {
         BlockPos cowPos = helper.absolutePos(new BlockPos(2, 2, 1));
 
         helper.runAfterDelay(1, () -> {
-            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
             site.setCategory(WorkJob.HUSBANDRY);
             site.setHusbandryWidth(16);
             site.setHusbandryLength(16);
@@ -4145,7 +4465,7 @@ public final class DropzoneGameTests {
         BlockPos cowPos = helper.absolutePos(new BlockPos(2, 2, 1));
 
         helper.runAfterDelay(1, () -> {
-            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
             site.setCategory(WorkJob.HUSBANDRY);
             site.setHusbandryWidth(16);
             site.setHusbandryLength(16);
@@ -4176,7 +4496,7 @@ public final class DropzoneGameTests {
         BlockPos sheepPos = helper.absolutePos(new BlockPos(2, 2, 1));
 
         helper.runAfterDelay(1, () -> {
-            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
             site.setCategory(WorkJob.HUSBANDRY);
             site.setHusbandryWidth(16);
             site.setHusbandryLength(16);
@@ -4216,7 +4536,7 @@ public final class DropzoneGameTests {
         BlockPos eggPos = helper.absolutePos(new BlockPos(2, 2, 1));
 
         helper.runAfterDelay(1, () -> {
-            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
             site.setCategory(WorkJob.HUSBANDRY);
             site.setHusbandryWidth(16);
             site.setHusbandryLength(16);
@@ -4254,7 +4574,7 @@ public final class DropzoneGameTests {
         BlockPos chickenPos = helper.absolutePos(new BlockPos(2, 2, 1));
 
         helper.runAfterDelay(1, () -> {
-            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
             site.setCategory(WorkJob.HUSBANDRY);
             site.setHusbandryWidth(16);
             site.setHusbandryLength(16);
@@ -4286,7 +4606,7 @@ public final class DropzoneGameTests {
         BlockPos cowPos = helper.absolutePos(new BlockPos(2, 2, 1));
 
         helper.runAfterDelay(1, () -> {
-            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
             site.setCategory(WorkJob.HUSBANDRY);
             site.setHusbandryWidth(16);
             site.setHusbandryLength(16);
@@ -4319,7 +4639,7 @@ public final class DropzoneGameTests {
         BlockPos cowPos = helper.absolutePos(new BlockPos(2, 2, 1));
 
         helper.runAfterDelay(1, () -> {
-            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
             site.setCategory(WorkJob.HUSBANDRY);
             site.setHusbandryWidth(16);
             site.setHusbandryLength(16);
@@ -4353,7 +4673,7 @@ public final class DropzoneGameTests {
         BlockPos cowPos = helper.absolutePos(new BlockPos(3, 2, 1));
 
         helper.runAfterDelay(1, () -> {
-            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
             site.setCategory(WorkJob.HUSBANDRY);
             site.setHusbandryWidth(16);
             site.setHusbandryLength(16);
@@ -4400,7 +4720,7 @@ public final class DropzoneGameTests {
 
         List<Chicken> chickens = new ArrayList<>();
         helper.runAfterDelay(1, () -> {
-            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
             site.setCategory(WorkJob.HUSBANDRY);
             site.setHusbandryWidth(16);
             site.setHusbandryLength(16);
@@ -4437,7 +4757,7 @@ public final class DropzoneGameTests {
         List<Cow> cows = new ArrayList<>();
         List<Pig> pigs = new ArrayList<>();
         helper.runAfterDelay(1, () -> {
-            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
             site.setCategory(WorkJob.HUSBANDRY);
             site.setHusbandryWidth(16);
             site.setHusbandryLength(16);
@@ -4488,7 +4808,7 @@ public final class DropzoneGameTests {
         placeHusbandryMarker(helper, markerPos);
 
         helper.runAfterDelay(1, () -> {
-            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
             site.setCategory(WorkJob.HUSBANDRY);
             site.setHusbandryWidth(16);
             site.setHusbandryLength(16);
@@ -4544,7 +4864,7 @@ public final class DropzoneGameTests {
         BlockPos cowPos = helper.absolutePos(new BlockPos(3, 2, 1));
 
         helper.runAfterDelay(1, () -> {
-            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
             site.setCategory(WorkJob.HUSBANDRY);
             site.setHusbandryWidth(16);
             site.setHusbandryLength(16);
@@ -4588,7 +4908,7 @@ public final class DropzoneGameTests {
         BlockPos sheepPos = helper.absolutePos(new BlockPos(2, 2, 1));
 
         helper.runAfterDelay(1, () -> {
-            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
             site.setCategory(WorkJob.HUSBANDRY);
             site.setHusbandryWidth(16);
             site.setHusbandryLength(16);
@@ -4618,7 +4938,7 @@ public final class DropzoneGameTests {
         BlockPos sheepPos = helper.absolutePos(new BlockPos(3, 2, 1));
 
         helper.runAfterDelay(1, () -> {
-            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
             site.setCategory(WorkJob.HUSBANDRY);
             site.setHusbandryWidth(16);
             site.setHusbandryLength(16);
@@ -4654,7 +4974,7 @@ public final class DropzoneGameTests {
         BlockPos sheepPos = helper.absolutePos(new BlockPos(2, 2, 1));
 
         helper.runAfterDelay(1, () -> {
-            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
             site.setCategory(WorkJob.HUSBANDRY);
             site.setHusbandryWidth(16);
             site.setHusbandryLength(16);
@@ -4667,11 +4987,17 @@ public final class DropzoneGameTests {
             helper.assertTrue(CompanionHusbandryController.isActive(companion), "expected the companion to claim the pen");
             helper.assertTrue(site.isClaimedBy(companion), "expected the pen to be claimed");
 
-            CompanionHusbandryController.onLoseControl(companion);
+            CompanionHusbandryController.onLoseControl(companion, ControlLossReason.INTERRUPTED);
             helper.assertTrue(
                     site.isClaimedBy(companion), "an interrupted companion should keep its claim on the pen, not release it, so it can resume the same pen"
             );
-            helper.assertTrue(companion.getHusbandryState().activeSitePos() != null, "activeSitePos should survive an onLoseControl call");
+            helper.assertTrue(companion.getHusbandryState().activeSitePos() != null, "activeSitePos should survive an interruption");
+
+            CompanionHusbandryController.onLoseControl(companion, ControlLossReason.YIELDED);
+            helper.assertFalse(
+                    site.isClaimed(), "a companion that yields the pen at a checkpoint must release it so another companion can take the same work"
+            );
+            helper.assertTrue(companion.getHusbandryState().activeSitePos() == null, "activeSitePos should be cleared on a yield");
             helper.succeed();
         });
     }
@@ -4688,7 +5014,7 @@ public final class DropzoneGameTests {
         placeHusbandryMarker(helper, markerPos);
 
         helper.runAfterDelay(1, () -> {
-            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
             site.setCategory(WorkJob.HUSBANDRY);
             helper.getLevel().addFreshEntity(companion);
 
@@ -4742,8 +5068,8 @@ public final class DropzoneGameTests {
             helper.assertTrue(
                     helper.getLevel().getBlockEntity(markerBPos) instanceof WorkSiteMarkerBlockEntity, "ranch B marker block entity missing"
             );
-            WorkSiteMarkerBlockEntity siteA = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerAPos);
-            WorkSiteMarkerBlockEntity siteB = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerBPos);
+            WorkSiteMarkerBlockEntity siteA = markerAt(helper, markerAPos);
+            WorkSiteMarkerBlockEntity siteB = markerAt(helper, markerBPos);
             siteA.setCategory(WorkJob.HUSBANDRY);
             siteA.setHusbandryWidth(6);
             siteA.setHusbandryLength(16);
@@ -4811,8 +5137,8 @@ public final class DropzoneGameTests {
             helper.assertTrue(
                     helper.getLevel().getBlockEntity(markerBPos) instanceof WorkSiteMarkerBlockEntity, "ranch B marker block entity missing"
             );
-            WorkSiteMarkerBlockEntity siteA = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerAPos);
-            WorkSiteMarkerBlockEntity siteB = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerBPos);
+            WorkSiteMarkerBlockEntity siteA = markerAt(helper, markerAPos);
+            WorkSiteMarkerBlockEntity siteB = markerAt(helper, markerBPos);
             siteA.setCategory(WorkJob.HUSBANDRY);
             siteA.setHusbandryWidth(6);
             siteA.setHusbandryLength(16);
@@ -4850,6 +5176,16 @@ public final class DropzoneGameTests {
             helper.assertTrue(siteA.isClaimedBy(companion), "ranch A's claim should not have been released mid-batch");
             helper.succeed();
         });
+    }
+
+    private static WorkSiteMarkerBlockEntity markerAt(GameTestHelper helper, BlockPos pos) {
+        if (helper.getLevel().getBlockEntity(pos) instanceof WorkSiteMarkerBlockEntity marker) {
+            return marker;
+        }
+        throw new GameTestAssertException(
+                "Work Site marker at " + pos + " is gone (found " + helper.getLevel().getBlockState(pos)
+                        + ") - a neighboring test's structure overwrote it in the shared GameTest world, not a mod defect"
+        );
     }
 
     private static CompanionEntity createCompanion(GameTestHelper helper) {

@@ -72,6 +72,7 @@ public final class CompanionAnglerRig {
         }
 
         FakePlayer angler = CompanionFakePlayer.resolve(companion, level, ANGLER_LABEL);
+        companion.setAnglerRigInUse(true);
 
         if (angler.fishing != null && angler.fishing.isRemoved()) {
             angler.fishing = null;
@@ -107,7 +108,7 @@ public final class CompanionAnglerRig {
     }
 
     public static void stop(CompanionEntity companion) {
-        if (!(companion.level() instanceof ServerLevel level)) {
+        if (!(companion.level() instanceof ServerLevel level) || !companion.isAnglerRigInUse()) {
             return;
         }
         FakePlayer angler = CompanionFakePlayer.resolve(companion, level, ANGLER_LABEL);
@@ -115,6 +116,7 @@ public final class CompanionAnglerRig {
             angler.fishing.discard();
             broadcastHookCleared(companion);
         }
+        companion.setAnglerRigInUse(false);
     }
 
     private static void broadcastHookPosition(CompanionEntity companion, FishingHook hook) {

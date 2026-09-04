@@ -7,9 +7,11 @@ import java.util.Optional;
 import javax.annotation.Nullable;
 
 import com.dorosz.dropzone.Dropzone;
+import com.dorosz.dropzone.ai.work.ControlLossReason;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.WorkJob;
 import com.dorosz.dropzone.homebase.AssignedStorage;
+import com.dorosz.dropzone.homebase.CargoSupplyController;
 import com.dorosz.dropzone.homebase.ChestTripController;
 import com.dorosz.dropzone.worksite.FieldGeometry;
 import com.dorosz.dropzone.worksite.WorkSiteFinder;
@@ -67,9 +69,6 @@ public final class CompanionFarmingController {
         if (state.isWithdrawing()) {
             return true;
         }
-        if (companion.isJobTimerSliceExpired()) {
-            return false;
-        }
         BlockPos target = state.targetPos();
         if (target != null) {
             if (isStillValidTarget(companion, serverLevel, target, state.action())) {
@@ -101,11 +100,12 @@ public final class CompanionFarmingController {
                 ChestTripController.abandon(companion, state.chestVisit());
                 tripOver = true;
             } else {
-                tripOver = FieldSupplyController.tick(companion, ticks, neededItem, state.chestVisit());
+                tripOver = CargoSupplyController.tick(companion, ticks, neededItem, state.chestVisit());
             }
             if (tripOver) {
                 state.setWithdrawing(false);
                 state.setLastWithdrawAttemptTick(serverLevel.getGameTime());
+                companion.markWorkCheckpoint();
             }
             return;
         }
@@ -135,6 +135,7 @@ public final class CompanionFarmingController {
             if (ticks >= APPROACH_TIMEOUT_TICKS) {
                 state.failedTargets().recordFailure(target);
                 state.clearTarget();
+                companion.markWorkCheckpoint();
             }
             return;
         }
@@ -145,15 +146,24 @@ public final class CompanionFarmingController {
             case TILL -> tryTill(companion, serverLevel, target);
         };
         state.clearTarget();
+        companion.markWorkCheckpoint();
         if (!succeeded) {
             state.failedTargets().recordFailure(target);
         }
     }
 
-    public static void onLoseControl(CompanionEntity companion) {
+    public static void onLoseControl(CompanionEntity companion, ControlLossReason reason) {
         CompanionFarmingState state = companion.getFarmingState();
         ChestTripController.abandon(companion, state.chestVisit());
         state.clearTarget();
+        if (reason == ControlLossReason.YIELDED) {
+            WorkSiteMarkerBlockEntity site = resolveActiveFieldSite(companion, companion.level());
+            if (site != null) {
+                site.release(companion);
+            }
+            state.clearActiveSite();
+            state.setWithdrawing(false);
+        }
     }
 
     public static void debugReset(CompanionEntity companion) {

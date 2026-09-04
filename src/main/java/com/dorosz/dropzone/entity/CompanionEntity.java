@@ -1,8 +1,7 @@
 package com.dorosz.dropzone.entity;
 
-import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.LinkedHashSet;
-import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -212,8 +211,11 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     private static final EntityDataAccessor<Boolean> DATA_WORK_CRAFTING_ENABLED =
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
 
-    private static final EntityDataAccessor<String> DATA_WORK_JOB_ORDER =
+    private static final EntityDataAccessor<String> DATA_WORK_JOB_TIERS =
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.STRING);
+    public static final int MIN_JOB_TIER = 1;
+    public static final int MAX_JOB_TIER = 4;
+    public static final int DEFAULT_JOB_TIER = 3;
 
     private static final EntityDataAccessor<String> DATA_WORK_MINING_SETTINGS =
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.STRING);
@@ -247,8 +249,6 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     private static final EntityDataAccessor<String> DATA_WORK_CRAFTING_WHITELIST =
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.STRING);
 
-    private static final String DEFAULT_WORK_JOB_ORDER =
-            "MINING,FISHING,FARMING,HUSBANDRY,WOOD_CUTTING,COOKING,CRAFTING";
     private static final String DEFAULT_WORK_SETTINGS_TWO_SLIDERS = "0;2,2;";
     private static final String DEFAULT_WORK_SETTINGS_HUSBANDRY = "0;2,2,2;true,true,true,true";
 
@@ -309,7 +309,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         builder.define(DATA_WORK_WOOD_CUTTING_ENABLED, false);
         builder.define(DATA_WORK_COOKING_ENABLED, false);
         builder.define(DATA_WORK_CRAFTING_ENABLED, false);
-        builder.define(DATA_WORK_JOB_ORDER, DEFAULT_WORK_JOB_ORDER);
+        builder.define(DATA_WORK_JOB_TIERS, "");
         builder.define(DATA_WORK_MINING_SETTINGS, DEFAULT_WORK_SETTINGS_TWO_SLIDERS);
         builder.define(DATA_WORK_FISHING_SETTINGS, DEFAULT_WORK_SETTINGS_TWO_SLIDERS);
         builder.define(DATA_WORK_FARMING_SETTINGS, DEFAULT_WORK_SETTINGS_TWO_SLIDERS);
@@ -614,35 +614,90 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         }
     }
 
-    public List<WorkJob> getWorkJobOrder() {
-        String raw = this.entityData.get(DATA_WORK_JOB_ORDER);
-        List<WorkJob> order = new ArrayList<>();
-        for (String name : raw.split(",")) {
+    public int getJobTier(WorkJob job) {
+        String raw = this.entityData.get(DATA_WORK_JOB_TIERS);
+        for (String entry : raw.split(",")) {
+            int separator = entry.indexOf(':');
+            if (separator <= 0 || !entry.substring(0, separator).equals(job.name())) {
+                continue;
+            }
             try {
-                WorkJob job = WorkJob.valueOf(name);
-                if (!order.contains(job)) {
-                    order.add(job);
-                }
-            } catch (IllegalArgumentException ignored) {
+                return Mth.clamp(Integer.parseInt(entry.substring(separator + 1)), MIN_JOB_TIER, MAX_JOB_TIER);
+            } catch (NumberFormatException ignored) {
+                return DEFAULT_JOB_TIER;
             }
         }
-        for (WorkJob job : WorkJob.values()) {
-            if (!order.contains(job)) {
-                order.add(job);
-            }
-        }
-        return order;
+        return DEFAULT_JOB_TIER;
     }
 
-    public void setWorkJobOrder(List<WorkJob> order) {
+    public void setJobTier(WorkJob job, int tier) {
+        int clamped = Mth.clamp(tier, MIN_JOB_TIER, MAX_JOB_TIER);
         StringBuilder builder = new StringBuilder();
-        for (int i = 0; i < order.size(); i++) {
-            if (i > 0) {
+        for (WorkJob candidate : WorkJob.values()) {
+            if (builder.length() > 0) {
                 builder.append(',');
             }
-            builder.append(order.get(i).name());
+            builder.append(candidate.name()).append(':').append(candidate == job ? clamped : this.getJobTier(candidate));
         }
-        this.entityData.set(DATA_WORK_JOB_ORDER, builder.toString());
+        this.entityData.set(DATA_WORK_JOB_TIERS, builder.toString());
+    }
+
+    private void resetJobTiers() {
+        this.entityData.set(DATA_WORK_JOB_TIERS, "");
+    }
+
+    private final EnumMap<WorkJob, Long> lastServedTicks = new EnumMap<>(WorkJob.class);
+
+    public long lastServedTick(WorkJob job) {
+        return this.lastServedTicks.getOrDefault(job, Long.MIN_VALUE);
+    }
+
+    public void markJobServed(WorkJob job) {
+        this.lastServedTicks.put(job, this.level().getGameTime());
+    }
+
+    private int workedTicksSinceBreak;
+
+    public int workedTicksSinceBreak() {
+        return this.workedTicksSinceBreak;
+    }
+
+    public void addWorkedTick() {
+        this.workedTicksSinceBreak++;
+    }
+
+    public void restFromWork(int ticks) {
+        this.workedTicksSinceBreak = Math.max(0, this.workedTicksSinceBreak - ticks);
+    }
+
+    public void resetWorkStretch() {
+        this.workedTicksSinceBreak = 0;
+    }
+
+    public boolean isWorkStretchExhausted() {
+        return this.workedTicksSinceBreak >= this.getJobTimerTicks();
+    }
+
+    private boolean anglerRigInUse;
+
+    public boolean isAnglerRigInUse() {
+        return this.anglerRigInUse;
+    }
+
+    public void setAnglerRigInUse(boolean inUse) {
+        this.anglerRigInUse = inUse;
+    }
+
+    private boolean workCheckpointPending;
+
+    public void markWorkCheckpoint() {
+        this.workCheckpointPending = true;
+    }
+
+    public boolean consumeWorkCheckpoint() {
+        boolean pending = this.workCheckpointPending;
+        this.workCheckpointPending = false;
+        return pending;
     }
 
     public WorkJobSettings getWorkJobSettings(WorkJob job) {
@@ -754,20 +809,31 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
     @Nullable
     private WorkJob forcedJob;
+    private boolean forcedJobSwitchPending;
 
     public void requestForcedJob(WorkJob job) {
         this.forcedJob = job;
-    }
-
-    public boolean hasForcedJobRequest() {
-        return this.forcedJob != null;
+        this.forcedJobSwitchPending = true;
     }
 
     @Nullable
-    public WorkJob consumeForcedJob() {
-        WorkJob requested = this.forcedJob;
+    public WorkJob forcedJob() {
+        return this.forcedJob;
+    }
+
+    public boolean isForcedJobSwitchPending() {
+        return this.forcedJobSwitchPending;
+    }
+
+    public boolean consumeForcedJobSwitch() {
+        boolean pending = this.forcedJobSwitchPending;
+        this.forcedJobSwitchPending = false;
+        return pending;
+    }
+
+    public void clearForcedJob() {
         this.forcedJob = null;
-        return requested;
+        this.forcedJobSwitchPending = false;
     }
 
     @Override
@@ -830,21 +896,6 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
     public void setWorkJobRunning(boolean running) {
         this.workJobRunning = running;
-    }
-
-    private long activeJobSliceStartTick = Long.MIN_VALUE;
-
-    public void beginJobTimerSlice() {
-        this.activeJobSliceStartTick = this.level().getGameTime();
-    }
-
-    public void clearJobTimerSlice() {
-        this.activeJobSliceStartTick = Long.MIN_VALUE;
-    }
-
-    public boolean isJobTimerSliceExpired() {
-        return this.activeJobSliceStartTick != Long.MIN_VALUE
-                && this.level().getGameTime() - this.activeJobSliceStartTick >= this.getJobTimerTicks();
     }
 
     private final CompanionMiningState miningState = new CompanionMiningState();
@@ -1009,7 +1060,10 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             this.setDutyEnabled(duty, false);
         }
         this.setAllJobsEnabled(false);
-        this.setWorkJobOrder(List.of(WorkJob.values()));
+        this.resetJobTiers();
+        this.lastServedTicks.clear();
+        this.resetWorkStretch();
+        this.clearForcedJob();
         for (WorkJob job : WorkJob.values()) {
             WorkJobBehavior behavior = WorkJobBehaviorRegistry.get(job);
             if (behavior != null) {
@@ -1574,7 +1628,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         tag.putBoolean("CropFarming", this.isDutyEnabled(HomeDuty.CROP_FARMING));
         tag.putBoolean("AnimalGathering", this.isDutyEnabled(HomeDuty.ANIMAL_GATHERING));
 
-        tag.putString("WorkJobOrder", this.entityData.get(DATA_WORK_JOB_ORDER));
+        tag.putString("WorkJobTiers", this.entityData.get(DATA_WORK_JOB_TIERS));
         for (WorkJob job : WorkJob.values()) {
             tag.putBoolean("WorkEnabled." + job.name(), this.isJobEnabled(job));
             tag.putString("WorkSettings." + job.name(), this.getWorkJobSettings(job).encode());
@@ -1688,8 +1742,8 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             this.setDutyEnabled(HomeDuty.ANIMAL_GATHERING, tag.getBoolean("AnimalGathering"));
         }
 
-        if (tag.contains("WorkJobOrder")) {
-            this.entityData.set(DATA_WORK_JOB_ORDER, tag.getString("WorkJobOrder"));
+        if (tag.contains("WorkJobTiers")) {
+            this.entityData.set(DATA_WORK_JOB_TIERS, tag.getString("WorkJobTiers"));
         }
         for (WorkJob job : WorkJob.values()) {
             if (tag.contains("WorkEnabled." + job.name())) {

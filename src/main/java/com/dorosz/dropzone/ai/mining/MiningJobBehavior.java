@@ -22,7 +22,7 @@ public final class MiningJobBehavior implements WorkJobBehavior {
 
     @Override
     public void onLoseControl(CompanionEntity companion, ControlLossReason reason) {
-        CompanionMiningController.onLoseControl(companion);
+        CompanionMiningController.onLoseControl(companion, reason);
     }
 
     @Override
