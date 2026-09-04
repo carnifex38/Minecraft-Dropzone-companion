@@ -335,7 +335,7 @@ public final class CompanionMiningController {
         if (quarryTarget.isPresent()) {
             return quarryTarget;
         }
-        if (!isFreeRoamMiningEnabled(companion)) {
+        if (!isFreeRoamMiningEnabled(companion) || !companion.hasToolType(PickaxeItem.class)) {
             return Optional.empty();
         }
         return findScoutTarget(companion);
@@ -846,7 +846,7 @@ public final class CompanionMiningController {
             return false;
         }
         BlockState state = level.getBlockState(pos);
-        return isMinable(companion, state) && isSafeToMine(level, pos);
+        return isMinable(companion, state) && companion.hasToolForDrops(PickaxeItem.class, state) && isSafeToMine(level, pos);
     }
 
     static boolean isMinable(CompanionEntity companion, BlockState state) {

@@ -88,6 +88,9 @@ public final class CompanionWoodCuttingController {
         if (companion.isJobTimerSliceExpired()) {
             return false;
         }
+        if (!companion.hasToolType(AxeItem.class)) {
+            return false;
+        }
         CompanionWoodCuttingState state = companion.getWoodCuttingState();
         BlockPos target = state.targetPos();
         if (target != null) {

@@ -117,10 +117,6 @@ public final class CompanionAnglerRig {
         }
     }
 
-    public static void forget(CompanionEntity companion) {
-        CompanionFakePlayer.forget(companion, ANGLER_LABEL);
-    }
-
     private static void broadcastHookPosition(CompanionEntity companion, FishingHook hook) {
         PacketDistributor.sendToPlayersTrackingEntity(
                 companion, new CompanionFishingHookPayload(companion.getId(), hook.getX(), hook.getY(), hook.getZ())

@@ -47,6 +47,7 @@ import com.dorosz.dropzone.ai.pathfinding.CompanionPathNavigation;
 import com.dorosz.dropzone.homebase.AssignedStorage;
 import com.dorosz.dropzone.homebase.PendingAssignmentLifecycle;
 import com.dorosz.dropzone.inventory.CompanionMenu;
+import com.dorosz.dropzone.worksite.WorkSiteMarkerBlockEntity;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
@@ -108,6 +109,7 @@ import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.food.FoodProperties;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.pathfinder.Path;
 import net.neoforged.neoforge.common.ItemAbilities;
 
@@ -750,15 +752,21 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.dismissalRequested = false;
     }
 
-    private boolean forcedJobCheckRequested;
+    @Nullable
+    private WorkJob forcedJob;
 
-    public void requestForcedJobCheck() {
-        this.forcedJobCheckRequested = true;
+    public void requestForcedJob(WorkJob job) {
+        this.forcedJob = job;
     }
 
-    public boolean consumeForcedJobCheck() {
-        boolean requested = this.forcedJobCheckRequested;
-        this.forcedJobCheckRequested = false;
+    public boolean hasForcedJobRequest() {
+        return this.forcedJob != null;
+    }
+
+    @Nullable
+    public WorkJob consumeForcedJob() {
+        WorkJob requested = this.forcedJob;
+        this.forcedJob = null;
         return requested;
     }
 
@@ -1041,6 +1049,37 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     @Override
     public boolean removeWhenFarAway(double distanceToClosestPlayer) {
         return false;
+    }
+
+    @Override
+    public void onRemovedFromLevel() {
+        super.onRemovedFromLevel();
+        if (this.level().isClientSide()) {
+            return;
+        }
+        this.releaseWorkSiteClaims();
+        for (WorkJob job : WorkJob.values()) {
+            WorkJobBehavior behavior = WorkJobBehaviorRegistry.get(job);
+            if (behavior != null) {
+                behavior.debugReset(this);
+            }
+        }
+    }
+
+    private void releaseWorkSiteClaims() {
+        BlockPos[] claimedSites = {
+                this.miningState.activeSitePos(),
+                this.woodCuttingState.activeSitePos(),
+                this.farmingState.activeSitePos(),
+                this.fishingState.activeSitePos(),
+                this.husbandryState.activeSitePos()
+        };
+        for (BlockPos sitePos : claimedSites) {
+            if (sitePos != null && this.level().isAreaLoaded(sitePos, 0)
+                    && this.level().getBlockEntity(sitePos) instanceof WorkSiteMarkerBlockEntity site) {
+                site.release(this);
+            }
+        }
     }
 
     @Override
@@ -1331,6 +1370,28 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             return true;
         }
         return this.trySwapToWeaponOfCategory(stack -> toolClass.isInstance(stack.getItem()));
+    }
+
+    public boolean hasToolType(Class<? extends Item> toolClass) {
+        return this.hasToolMatching(toolClass, stack -> true);
+    }
+
+    public boolean hasToolForDrops(Class<? extends Item> toolClass, BlockState state) {
+        return this.hasToolMatching(toolClass, stack -> stack.isCorrectToolForDrops(state));
+    }
+
+    private boolean hasToolMatching(Class<? extends Item> toolClass, Predicate<ItemStack> filter) {
+        ItemStack mainhand = this.getItemBySlot(EquipmentSlot.MAINHAND);
+        if (toolClass.isInstance(mainhand.getItem()) && filter.test(mainhand)) {
+            return true;
+        }
+        for (int i = 0; i < HOTBAR_SIZE; i++) {
+            ItemStack candidate = this.inventory.getItem(i);
+            if (!candidate.isEmpty() && toolClass.isInstance(candidate.getItem()) && filter.test(candidate)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public static boolean isPathUsable(@Nullable Path path, BlockPos target, double rangeSqr) {

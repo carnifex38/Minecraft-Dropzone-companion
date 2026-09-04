@@ -630,9 +630,16 @@ public class Dropzone {
                     } else if (site.category() == WorkJob.HUSBANDRY) {
                         companion.getHusbandryState().setActiveSite(site.getBlockPos());
                     }
+                    if (!companion.isJobEnabled(site.category())) {
+                        companion.setJobEnabled(site.category(), true);
+                        serverPlayer.displayClientMessage(
+                                Component.literal(companion.getName().getString() + " had that job disabled - it has been enabled for this Work Site."),
+                                false
+                        );
+                    }
                     companion.setMode(CompanionMode.HOME);
                     companion.setBreakEndsAtTick(0L);
-                    companion.requestForcedJobCheck();
+                    companion.requestForcedJob(site.category());
                 }
         );
     }

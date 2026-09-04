@@ -3,6 +3,8 @@ package com.dorosz.dropzone.homebase;
 import java.util.HashMap;
 import java.util.Map;
 
+import com.dorosz.dropzone.Dropzone;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.sounds.SoundEvents;
@@ -12,7 +14,11 @@ import net.minecraft.world.level.block.BarrelBlock;
 import net.minecraft.world.level.block.entity.BarrelBlockEntity;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 
+@EventBusSubscriber(modid = Dropzone.MODID)
 public final class ContainerAnimation {
     private ContainerAnimation() {}
 
@@ -40,6 +46,15 @@ public final class ContainerAnimation {
         if (openVisitors.computeIfPresent(key, (k, count) -> count > 1 ? count - 1 : null) == null) {
             setOpen(level, pos, false);
         }
+    }
+
+    public static boolean isHeldOpen(Level level, BlockPos pos) {
+        return openVisitors.containsKey(new VisitKey(level.dimension(), pos.immutable()));
+    }
+
+    @SubscribeEvent
+    static void onServerStopped(ServerStoppedEvent event) {
+        openVisitors.clear();
     }
 
     private static void setOpen(Level level, BlockPos pos, boolean open) {

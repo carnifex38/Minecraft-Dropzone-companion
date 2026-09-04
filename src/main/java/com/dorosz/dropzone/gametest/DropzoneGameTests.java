@@ -27,7 +27,6 @@ import com.dorosz.dropzone.ai.work.CompanionBreakController;
 import com.dorosz.dropzone.ai.work.CompanionJobGoal;
 import com.dorosz.dropzone.ai.work.ControlLossReason;
 import com.dorosz.dropzone.ai.work.WorkJobBehavior;
-import com.dorosz.dropzone.ai.work.WorkJobBehaviorRegistry;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.CompanionMode;
 import com.dorosz.dropzone.entity.ModEntityTypes;
@@ -36,6 +35,7 @@ import com.dorosz.dropzone.entity.WorkJobSettings;
 import com.dorosz.dropzone.entity.WorkSiteJobType;
 import com.dorosz.dropzone.homebase.AssignedStorage;
 import com.dorosz.dropzone.homebase.ChestVisit;
+import com.dorosz.dropzone.homebase.ContainerAnimation;
 import com.dorosz.dropzone.homebase.HomePositioning;
 import com.dorosz.dropzone.homebase.PendingAssignmentState;
 import com.dorosz.dropzone.inventory.CompanionMenu;
@@ -219,9 +219,7 @@ public final class DropzoneGameTests {
                 reasons.add(reason);
             }
         };
-        WorkJobBehavior previousMiningBehavior = WorkJobBehaviorRegistry.get(WorkJob.MINING);
-        WorkJobBehaviorRegistry.register(WorkJob.MINING, probe);
-        CompanionJobGoal goal = new CompanionJobGoal(companion);
+        CompanionJobGoal goal = new CompanionJobGoal(companion, job -> job == WorkJob.MINING ? probe : null);
 
         helper.runAfterDelay(45, () -> {
             helper.assertTrue(goal.canUse(), "goal did not want to start with an active enabled job");
@@ -245,10 +243,94 @@ public final class DropzoneGameTests {
                         "a job that finished on its own was not reported as released"
                 );
                 helper.assertTrue(companion.isOnBreak(), "a released job with breaks enabled did not start a break");
-                WorkJobBehaviorRegistry.register(WorkJob.MINING, previousMiningBehavior);
                 helper.succeed();
             });
         });
+    }
+
+    @GameTest(template = "empty")
+    public static void jobGoalDoesNotStartABreakWhenTheModeLeavesHome(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        companion.setMode(CompanionMode.HOME);
+        companion.setJobEnabled(WorkJob.MINING, true);
+
+        List<ControlLossReason> reasons = new ArrayList<>();
+        var probe = new WorkJobBehavior() {
+            @Override
+            public boolean isActive(CompanionEntity c) {
+                return true;
+            }
+
+            @Override
+            public void onGainControl(CompanionEntity c) {}
+
+            @Override
+            public void tick(CompanionEntity c) {}
+
+            @Override
+            public void onLoseControl(CompanionEntity c, ControlLossReason reason) {
+                reasons.add(reason);
+            }
+        };
+        CompanionJobGoal goal = new CompanionJobGoal(companion, job -> job == WorkJob.MINING ? probe : null);
+
+        helper.assertTrue(goal.canUse(), "goal did not want to start with an active enabled job");
+        goal.start();
+        companion.setMode(CompanionMode.FOLLOW);
+        helper.assertFalse(goal.canContinueToUse(), "the job goal must yield as soon as the companion leaves Home mode");
+        goal.stop();
+        helper.assertValueEqual(reasons.size(), 1, "expected exactly one control-loss notification");
+        helper.assertValueEqual(reasons.get(0), ControlLossReason.RELEASED, "leaving Home mode should still release the job");
+        helper.assertFalse(
+                companion.isOnBreak(),
+                "leaving Home mode must not start a break - the companion would otherwise refuse to work for the whole break window once sent back Home"
+        );
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void forcedJobRequestStopsTheRunningJobAndSelectsTheForcedJobAheadOfThePriorityOrder(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        companion.setMode(CompanionMode.HOME);
+        companion.setJobEnabled(WorkJob.MINING, true);
+        companion.setJobEnabled(WorkJob.FISHING, true);
+        companion.setWorkJobOrder(List.of(WorkJob.FISHING, WorkJob.MINING));
+
+        List<ControlLossReason> reasons = new ArrayList<>();
+        var alwaysActive = new WorkJobBehavior() {
+            @Override
+            public boolean isActive(CompanionEntity c) {
+                return true;
+            }
+
+            @Override
+            public void onGainControl(CompanionEntity c) {}
+
+            @Override
+            public void tick(CompanionEntity c) {}
+
+            @Override
+            public void onLoseControl(CompanionEntity c, ControlLossReason reason) {
+                reasons.add(reason);
+            }
+        };
+        CompanionJobGoal goal = new CompanionJobGoal(companion, job -> alwaysActive);
+
+        helper.assertTrue(goal.canUse(), "goal did not want to start with active enabled jobs");
+        helper.assertValueEqual(goal.activeJob(), WorkJob.FISHING, "normal selection should follow the priority order");
+        goal.start();
+        helper.assertTrue(goal.canContinueToUse(), "the running job should continue while nothing is forced");
+
+        companion.requestForcedJob(WorkJob.MINING);
+        helper.assertFalse(goal.canContinueToUse(), "a pending forced job must stop the running job instead of waiting for its slice to end");
+        goal.stop();
+        helper.assertValueEqual(reasons.get(0), ControlLossReason.INTERRUPTED, "a job stopped by a forced request is interrupted, not released");
+        helper.assertFalse(companion.isOnBreak(), "a forced job switch must not start a break");
+
+        helper.assertTrue(goal.canUse(), "the forced job should be selectable immediately, bypassing the evaluation throttle");
+        helper.assertValueEqual(goal.activeJob(), WorkJob.MINING, "the forced job should be selected ahead of the priority order");
+        helper.assertFalse(companion.hasForcedJobRequest(), "selecting the forced job should consume the request");
+        helper.succeed();
     }
 
     @GameTest(template = "empty")
@@ -340,9 +422,7 @@ public final class DropzoneGameTests {
             @Override
             public void onLoseControl(CompanionEntity c, ControlLossReason reason) {}
         };
-        WorkJobBehavior previousMiningBehavior = WorkJobBehaviorRegistry.get(WorkJob.MINING);
-        WorkJobBehaviorRegistry.register(WorkJob.MINING, probe);
-        CompanionJobGoal goal = new CompanionJobGoal(companion);
+        CompanionJobGoal goal = new CompanionJobGoal(companion, job -> job == WorkJob.MINING ? probe : null);
 
         helper.runAfterDelay(45, () -> {
             helper.assertTrue(goal.canUse(), "goal did not want to start with an active enabled job");
@@ -355,7 +435,6 @@ public final class DropzoneGameTests {
                 );
                 goal.stop();
                 helper.assertTrue(companion.isOnBreak(), "an expired job-timer slice was not treated as a released job that starts a break");
-                WorkJobBehaviorRegistry.register(WorkJob.MINING, previousMiningBehavior);
                 helper.succeed();
             });
         });
@@ -536,6 +615,7 @@ public final class DropzoneGameTests {
     @GameTest(template = "empty")
     public static void miningTargetsOreWithAtLeastOneSafeFace(GameTestHelper helper) {
         CompanionEntity companion = setUpHomeMiner(helper);
+        companion.getInventory().setItem(0, new ItemStack(Items.IRON_PICKAXE));
 
         BlockPos orePos = helper.absolutePos(new BlockPos(2, 2, 0));
         for (Direction face : Direction.values()) {
@@ -609,6 +689,7 @@ public final class DropzoneGameTests {
     @GameTest(template = "empty")
     public static void miningWhitelistRestrictsToConfiguredOres(GameTestHelper helper) {
         CompanionEntity companion = setUpHomeMiner(helper);
+        companion.getInventory().setItem(0, new ItemStack(Items.IRON_PICKAXE));
         companion.setWorkJobWhitelist(WorkJob.MINING, Set.of(BuiltInRegistries.ITEM.getKey(Items.DIAMOND_ORE)));
 
         BlockPos ironPos = helper.absolutePos(new BlockPos(1, 2, 0));
@@ -627,8 +708,36 @@ public final class DropzoneGameTests {
     }
 
     @GameTest(template = "empty")
+    public static void miningScoutReportsNoWorkWithoutAPickaxeThatCanActuallyMineTheOre(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeMiner(helper);
+        companion.setWorkRadius(CompanionEntity.MIN_WORK_RADIUS);
+
+        BlockPos orePos = helper.absolutePos(new BlockPos(1, 2, 0));
+        placeExposedOre(helper, orePos, Blocks.DIAMOND_ORE.defaultBlockState());
+
+        CompanionMiningController.isActive(companion);
+        helper.assertTrue(
+                !orePos.equals(companion.getMiningState().targetPos()),
+                "with no pickaxe at all Scout must not target ore it cannot mine - it would otherwise walk there, fail, and repeat on every retry"
+        );
+
+        companion.getInventory().setItem(0, new ItemStack(Items.WOODEN_PICKAXE));
+        CompanionMiningController.isActive(companion);
+        helper.assertTrue(
+                !orePos.equals(companion.getMiningState().targetPos()), "a pickaxe too weak to get drops from the ore is the same as no pickaxe"
+        );
+
+        companion.getInventory().setItem(1, new ItemStack(Items.IRON_PICKAXE));
+        helper.assertTrue(CompanionMiningController.isActive(companion), "a pickaxe that can mine the ore should make Scout active again");
+        helper.assertValueEqual(companion.getMiningState().targetPos(), orePos, "the ore should be targeted once a capable pickaxe is in the hotbar");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void miningFreeRoamToggleGatesOnlyNewTargetSelection(GameTestHelper helper) {
         CompanionEntity companion = setUpHomeMiner(helper);
+        companion.setWorkRadius(CompanionEntity.MIN_WORK_RADIUS);
+        companion.getInventory().setItem(0, new ItemStack(Items.IRON_PICKAXE));
 
         BlockPos orePos = helper.absolutePos(new BlockPos(1, 2, 0));
         placeExposedOre(helper, orePos, Blocks.IRON_ORE.defaultBlockState());
@@ -742,6 +851,24 @@ public final class DropzoneGameTests {
     }
 
     @GameTest(template = "empty")
+    public static void woodCuttingReportsNoWorkWithoutAnAxe(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeWoodcutter(helper);
+
+        BlockPos logPos = helper.absolutePos(new BlockPos(1, 2, 0));
+        helper.getLevel().setBlockAndUpdate(logPos, Blocks.OAK_LOG.defaultBlockState());
+
+        helper.assertFalse(
+                CompanionWoodCuttingController.isActive(companion),
+                "with no axe anywhere in the hotbar Wood Cutting must report no work instead of walking tree to tree failing every chop"
+        );
+
+        companion.getInventory().setItem(0, new ItemStack(Items.IRON_AXE));
+        helper.assertTrue(CompanionWoodCuttingController.isActive(companion), "an axe in the hotbar should make Wood Cutting active again");
+        helper.assertValueEqual(companion.getWoodCuttingState().targetPos(), logPos, "the log should be targeted once an axe is available");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void woodCuttingBlacklistExcludesConfiguredLog(GameTestHelper helper) {
         CompanionEntity companion = setUpHomeWoodcutter(helper);
         companion.setWorkJobBlacklist(WorkJob.WOOD_CUTTING, Set.of(BuiltInRegistries.ITEM.getKey(Items.OAK_LOG)));
@@ -757,6 +884,7 @@ public final class DropzoneGameTests {
     @GameTest(template = "empty")
     public static void woodCuttingWhitelistRestrictsToConfiguredLogs(GameTestHelper helper) {
         CompanionEntity companion = setUpHomeWoodcutter(helper);
+        companion.getInventory().setItem(0, new ItemStack(Items.IRON_AXE));
         companion.setWorkJobWhitelist(WorkJob.WOOD_CUTTING, Set.of(BuiltInRegistries.ITEM.getKey(Items.SPRUCE_LOG)));
 
         BlockPos oakPos = helper.absolutePos(new BlockPos(1, 2, 0));
@@ -3699,7 +3827,7 @@ public final class DropzoneGameTests {
     }
 
     @GameTest(template = "empty")
-    public static void fishingHoleWaitsAtHomeInsteadOfLoopingWhenChestHasNoSpareRod(GameTestHelper helper) {
+    public static void fishingHoleYieldsInsteadOfFreezingWhenNoRodExistsAnywhere(GameTestHelper helper) {
         CompanionEntity companion = setUpHomeAngler(helper);
 
         BlockPos chestPos = helper.absolutePos(new BlockPos(0, 2, 1));
@@ -3715,23 +3843,19 @@ public final class DropzoneGameTests {
             WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
             site.setCategory(WorkJob.FISHING);
 
-            helper.assertTrue(
-                    CompanionFishingController.isActive(companion), "expected the companion to claim the fishing hole even without a rod yet"
+            helper.assertFalse(
+                    CompanionFishingController.isActive(companion),
+                    "with no rod in the hotbar or the assigned chest the job must report no work, so the job goal yields instead of holding the "
+                            + "companion frozen in place for the whole job-timer slice"
             );
-
-            for (int tick = 0; tick < 5; tick++) {
-                CompanionFishingController.tick(companion);
-                helper.assertFalse(
-                        companion.getFishingState().isWithdrawing(),
-                        "with the chest confirmed empty on the very first peek, the companion should never commit to a visible trip"
-                );
-                helper.assertTrue(
-                        companion.getNavigation().isDone(),
-                        "with no rod available anywhere the companion should idle in place, never walking to the chest or the fishing spot"
-                );
-            }
+            helper.assertFalse(site.isClaimed(), "a fishing hole must not be claimed by a companion that has no way to fish it");
             helper.assertFalse(
                     companion.getItemBySlot(EquipmentSlot.MAINHAND).is(Items.FISHING_ROD), "the chest had no spare rod, so nothing should have been equipped"
+            );
+
+            AssignedStorage.resolveChest(companion).orElseThrow().setItem(0, new ItemStack(Items.FISHING_ROD));
+            helper.assertTrue(
+                    CompanionFishingController.isActive(companion), "a rod appearing in the assigned chest should make the fishing hole workable again"
             );
             helper.succeed();
         });
@@ -4548,6 +4672,43 @@ public final class DropzoneGameTests {
                     site.isClaimedBy(companion), "an interrupted companion should keep its claim on the pen, not release it, so it can resume the same pen"
             );
             helper.assertTrue(companion.getHusbandryState().activeSitePos() != null, "activeSitePos should survive an onLoseControl call");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void removingACompanionFromTheLevelReleasesItsClaimAndClosesItsOpenChest(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeHusbandryCompanion(helper);
+
+        BlockPos chestPos = helper.absolutePos(new BlockPos(0, 2, 1));
+        helper.getLevel().setBlockAndUpdate(chestPos, Blocks.CHEST.defaultBlockState());
+        companion.setHomeChestPos(chestPos);
+
+        BlockPos markerPos = helper.absolutePos(new BlockPos(0, 2, 3));
+        placeHusbandryMarker(helper, markerPos);
+
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = (WorkSiteMarkerBlockEntity) helper.getLevel().getBlockEntity(markerPos);
+            site.setCategory(WorkJob.HUSBANDRY);
+            helper.getLevel().addFreshEntity(companion);
+
+            site.forceClaim(companion);
+            companion.getHusbandryState().setActiveSite(markerPos);
+            ContainerAnimation.open(helper.getLevel(), chestPos);
+            companion.getHusbandryState().chestVisit().open(chestPos, 0);
+            helper.assertTrue(site.isClaimedBy(companion), "expected the pen to be claimed before removal");
+            helper.assertTrue(ContainerAnimation.isHeldOpen(helper.getLevel(), chestPos), "expected the chest to be held open before removal");
+
+            companion.discard();
+
+            helper.assertFalse(
+                    site.isClaimed(),
+                    "a companion removed from the level loses its in-memory job state, so its site claim must be released instead of dangling for the claim timeout"
+            );
+            helper.assertFalse(
+                    ContainerAnimation.isHeldOpen(helper.getLevel(), chestPos),
+                    "a companion removed mid-visit must close its chest, or the lid stays open with a stale visitor count until server restart"
+            );
             helper.succeed();
         });
     }

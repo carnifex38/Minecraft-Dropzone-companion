@@ -7,12 +7,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class TickThrottleTest {
     @Test
-    void notReadyBeforeTheFirstIntervalElapses() {
+    void firstCheckIsAlwaysReady() {
         TickThrottle throttle = new TickThrottle();
 
-        assertFalse(throttle.ready(0L, 40L), "throttle with no offset fired before its first interval elapsed");
-        assertFalse(throttle.ready(39L, 40L), "throttle fired before its interval elapsed");
-        assertTrue(throttle.ready(40L, 40L), "throttle did not fire exactly at its interval");
+        assertTrue(throttle.ready(1_000_000L, 40L), "a throttle that has never fired should be ready on its first check");
     }
 
     @Test
@@ -25,11 +23,26 @@ class TickThrottleTest {
     }
 
     @Test
-    void initialOffsetStaggersTheFirstReadyTick() {
-        TickThrottle offset = new TickThrottle(25L);
+    void readyTicksSnapToTheIntervalPhaseEvenWhenTheFirstCheckLandsOffPhase() {
+        TickThrottle throttle = new TickThrottle();
 
-        assertFalse(offset.ready(0L, 40L), "offset throttle fired before its staggered start");
-        assertFalse(offset.ready(14L, 40L), "offset throttle fired before its staggered start");
-        assertTrue(offset.ready(15L, 40L), "offset throttle did not fire once its staggered start elapsed");
+        assertTrue(throttle.ready(1_000_013L, 40L));
+        assertFalse(throttle.ready(1_000_039L, 40L), "throttle fired before the next phase-aligned tick");
+        assertTrue(throttle.ready(1_000_040L, 40L), "throttle did not realign to a multiple of its interval after an off-phase first check");
+    }
+
+    @Test
+    void differentPhaseOffsetsLandOnDifferentTicks() {
+        TickThrottle first = new TickThrottle(0L);
+        TickThrottle second = new TickThrottle(20L);
+
+        assertTrue(first.ready(1_000_000L, 40L));
+        assertTrue(second.ready(1_000_000L, 40L));
+
+        assertFalse(first.ready(1_000_020L, 40L), "zero-offset throttle fired on the offset phase instead of its own");
+        assertTrue(second.ready(1_000_020L, 40L), "offset throttle did not fire on its own phase");
+        assertTrue(first.ready(1_000_040L, 40L), "zero-offset throttle should fire on a multiple of its interval");
+        assertFalse(second.ready(1_000_040L, 40L), "offset throttle fired on the zero-offset phase instead of its own");
+        assertTrue(second.ready(1_000_060L, 40L), "offset throttle did not fire on its next phase tick");
     }
 }

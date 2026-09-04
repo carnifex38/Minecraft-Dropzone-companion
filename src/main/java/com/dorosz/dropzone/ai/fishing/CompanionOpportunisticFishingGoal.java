@@ -16,6 +16,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.Container;
 import net.minecraft.world.entity.ai.goal.Goal;
+import net.minecraft.world.item.FishingRodItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.pathfinder.Path;
@@ -93,6 +94,7 @@ public class CompanionOpportunisticFishingGoal extends Goal {
     @Override
     public void start() {
         this.approachTicks = 0;
+        CompanionAnglerRig.isRodEquipped(this.companion);
     }
 
     @Override
@@ -144,7 +146,7 @@ public class CompanionOpportunisticFishingGoal extends Goal {
         if (mode != CompanionMode.FOLLOW && mode != CompanionMode.WANDER) {
             return false;
         }
-        return CompanionAnglerRig.isRodEquipped(this.companion);
+        return this.companion.hasToolType(FishingRodItem.class);
     }
 
     private boolean isStandingStill() {

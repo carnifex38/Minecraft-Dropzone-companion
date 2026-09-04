@@ -1,21 +1,22 @@
 package com.dorosz.dropzone.ai.work;
 
 public final class TickThrottle {
-    private long lastTick;
+    private final long phaseOffsetTicks;
+    private long lastReadyTick = Long.MIN_VALUE;
 
     public TickThrottle() {
         this(0L);
     }
 
-    public TickThrottle(long initialOffsetTicks) {
-        this.lastTick = -initialOffsetTicks;
+    public TickThrottle(long phaseOffsetTicks) {
+        this.phaseOffsetTicks = phaseOffsetTicks;
     }
 
     public boolean ready(long now, long intervalTicks) {
-        if (now - this.lastTick < intervalTicks) {
+        if (this.lastReadyTick != Long.MIN_VALUE && now - this.lastReadyTick < intervalTicks) {
             return false;
         }
-        this.lastTick = now;
+        this.lastReadyTick = now - Math.floorMod(now + this.phaseOffsetTicks, intervalTicks);
         return true;
     }
 }

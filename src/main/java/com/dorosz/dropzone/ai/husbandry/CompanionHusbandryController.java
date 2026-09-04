@@ -197,8 +197,6 @@ public final class CompanionHusbandryController {
     public static void debugReset(CompanionEntity companion) {
         CompanionHusbandryState state = companion.getHusbandryState();
         ChestTripController.abandon(companion, state.chestVisit());
-        CompanionFakePlayer.forget(companion, MILKER_LABEL);
-        CompanionFakePlayer.forget(companion, BREEDER_LABEL);
         state.reset();
     }
 

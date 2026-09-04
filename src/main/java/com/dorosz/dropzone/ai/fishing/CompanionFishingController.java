@@ -15,6 +15,7 @@ import com.dorosz.dropzone.worksite.WorkSiteMarkerBlockEntity;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.item.FishingRodItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
@@ -45,6 +46,9 @@ public final class CompanionFishingController {
             return true;
         }
         if (companion.isJobTimerSliceExpired()) {
+            return false;
+        }
+        if (!hasRodAvailable(companion)) {
             return false;
         }
         BlockPos spot = state.targetSpot();
@@ -123,6 +127,15 @@ public final class CompanionFishingController {
         }
     }
 
+    private static boolean hasRodAvailable(CompanionEntity companion) {
+        if (companion.hasToolType(FishingRodItem.class)) {
+            return true;
+        }
+        return AssignedStorage.resolveChest(companion)
+                .map(chest -> AssignedStorage.hasItem(chest, Items.FISHING_ROD))
+                .orElse(false);
+    }
+
     private static void tryBeginWithdraw(CompanionEntity companion, CompanionFishingState state, ServerLevel level) {
         if (ChestTripController.isOnCooldown(level, state.lastWithdrawAttemptTick())) {
             return;
@@ -154,7 +167,6 @@ public final class CompanionFishingController {
         CompanionFishingState state = companion.getFishingState();
         ChestTripController.abandon(companion, state.chestVisit());
         CompanionAnglerRig.stop(companion);
-        CompanionAnglerRig.forget(companion);
         state.reset();
     }
 

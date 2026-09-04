@@ -2,6 +2,7 @@ package com.dorosz.dropzone.ai.work;
 
 import java.util.EnumSet;
 import java.util.Optional;
+import java.util.function.Function;
 
 import javax.annotation.Nullable;
 
@@ -17,6 +18,7 @@ public class CompanionJobGoal extends Goal {
     private static final long EVALUATION_INTERVAL_TICKS = 40L;
 
     private final CompanionEntity companion;
+    private final Function<WorkJob, WorkJobBehavior> behaviors;
     private final TickThrottle throttle;
 
     @Nullable
@@ -26,7 +28,12 @@ public class CompanionJobGoal extends Goal {
     private final ChestVisit depositVisit = new ChestVisit();
 
     public CompanionJobGoal(CompanionEntity companion) {
+        this(companion, WorkJobBehaviorRegistry::get);
+    }
+
+    public CompanionJobGoal(CompanionEntity companion, Function<WorkJob, WorkJobBehavior> behaviors) {
         this.companion = companion;
+        this.behaviors = behaviors;
         this.throttle = new TickThrottle(companion.getId() % EVALUATION_INTERVAL_TICKS);
         this.setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
     }
@@ -37,23 +44,25 @@ public class CompanionJobGoal extends Goal {
             return false;
         }
 
+        WorkJob forcedJob = this.companion.consumeForcedJob();
+        if (forcedJob != null && this.companion.isJobEnabled(forcedJob) && this.isBehaviorActive(forcedJob)) {
+            this.activeJob = forcedJob;
+            return true;
+        }
+
         if (this.companion.isOnBreak()) {
             return !this.depositAttemptedThisBreak && CompanionBreakController.canAttemptDeposit(this.companion);
         }
 
-        boolean forced = this.companion.consumeForcedJobCheck();
         long time = this.companion.level().getGameTime();
-        if (!forced && !this.throttle.ready(time, EVALUATION_INTERVAL_TICKS)) {
+        if (forcedJob == null && !this.throttle.ready(time, EVALUATION_INTERVAL_TICKS)) {
             return false;
         }
 
         Optional<WorkJob> selected = WorkJobScheduler.selectEligibleJob(
                 this.companion.getWorkJobOrder(),
                 this.companion::isJobEnabled,
-                job -> {
-                    WorkJobBehavior behavior = WorkJobBehaviorRegistry.get(job);
-                    return behavior != null && behavior.isActive(this.companion);
-                }
+                this::isBehaviorActive
         );
         this.activeJob = selected.orElse(null);
         return this.activeJob != null;
@@ -61,7 +70,7 @@ public class CompanionJobGoal extends Goal {
 
     @Override
     public boolean canContinueToUse() {
-        if (this.companion.getMode() != CompanionMode.HOME) {
+        if (this.companion.getMode() != CompanionMode.HOME || this.companion.hasForcedJobRequest()) {
             return false;
         }
         if (this.activeJob == null) {
@@ -70,8 +79,7 @@ public class CompanionJobGoal extends Goal {
         if (!this.companion.isJobEnabled(this.activeJob)) {
             return false;
         }
-        WorkJobBehavior behavior = WorkJobBehaviorRegistry.get(this.activeJob);
-        return behavior != null && behavior.isActive(this.companion);
+        return this.isBehaviorActive(this.activeJob);
     }
 
     @Override
@@ -84,7 +92,7 @@ public class CompanionJobGoal extends Goal {
         }
         this.companion.setWorkJobRunning(true);
         this.companion.beginJobTimerSlice();
-        WorkJobBehavior behavior = WorkJobBehaviorRegistry.get(this.activeJob);
+        WorkJobBehavior behavior = this.behaviors.apply(this.activeJob);
         if (behavior != null) {
             behavior.onGainControl(this.companion);
         }
@@ -99,7 +107,7 @@ public class CompanionJobGoal extends Goal {
             }
             return;
         }
-        WorkJobBehavior behavior = WorkJobBehaviorRegistry.get(this.activeJob);
+        WorkJobBehavior behavior = this.behaviors.apply(this.activeJob);
         if (behavior != null) {
             behavior.tick(this.companion);
         }
@@ -111,12 +119,13 @@ public class CompanionJobGoal extends Goal {
             ChestTripController.abandon(this.companion, this.depositVisit);
             return;
         }
-        WorkJobBehavior behavior = WorkJobBehaviorRegistry.get(this.activeJob);
+        WorkJobBehavior behavior = this.behaviors.apply(this.activeJob);
         if (behavior != null) {
-            boolean stillWantsControl = this.companion.getMode() == CompanionMode.HOME && behavior.isActive(this.companion);
+            boolean stillHome = this.companion.getMode() == CompanionMode.HOME;
+            boolean stillWantsControl = stillHome && behavior.isActive(this.companion);
             ControlLossReason reason = stillWantsControl ? ControlLossReason.INTERRUPTED : ControlLossReason.RELEASED;
             behavior.onLoseControl(this.companion, reason);
-            if (reason == ControlLossReason.RELEASED && this.companion.isBreaksEnabled()) {
+            if (reason == ControlLossReason.RELEASED && stillHome && this.companion.isBreaksEnabled()) {
                 this.depositAttemptedThisBreak = false;
                 CompanionBreakController.startBreak(this.companion);
             }
@@ -129,5 +138,10 @@ public class CompanionJobGoal extends Goal {
     @Nullable
     public WorkJob activeJob() {
         return this.activeJob;
+    }
+
+    private boolean isBehaviorActive(WorkJob job) {
+        WorkJobBehavior behavior = this.behaviors.apply(job);
+        return behavior != null && behavior.isActive(this.companion);
     }
 }
