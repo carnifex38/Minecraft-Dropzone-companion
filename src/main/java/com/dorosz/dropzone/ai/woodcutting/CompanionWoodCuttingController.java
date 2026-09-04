@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import javax.annotation.Nullable;
 
@@ -12,6 +13,8 @@ import com.dorosz.dropzone.ai.work.ControlLossReason;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.WorkJob;
 import com.dorosz.dropzone.homebase.AssignedStorage;
+import com.dorosz.dropzone.homebase.CargoSupplyController;
+import com.dorosz.dropzone.homebase.ChestTripController;
 import com.dorosz.dropzone.worksite.GroveGeometry;
 import com.dorosz.dropzone.worksite.WorkSiteFinder;
 import com.dorosz.dropzone.worksite.WorkSiteMarkerBlockEntity;
@@ -69,14 +72,17 @@ public final class CompanionWoodCuttingController {
             Map.entry(Blocks.STRIPPED_CHERRY_LOG, Blocks.CHERRY_SAPLING)
     );
 
-    private static final Set<Item> REPLANTABLE_SAPLING_ITEMS = Set.of(
-            Blocks.OAK_SAPLING.asItem(), Blocks.SPRUCE_SAPLING.asItem(), Blocks.BIRCH_SAPLING.asItem(),
-            Blocks.JUNGLE_SAPLING.asItem(), Blocks.ACACIA_SAPLING.asItem(), Blocks.DARK_OAK_SAPLING.asItem(),
-            Blocks.CHERRY_SAPLING.asItem()
-    );
+    private static final Set<Item> REPLANTABLE_SAPLING_ITEMS =
+            LOG_TO_SAPLING.values().stream().map(Block::asItem).collect(Collectors.toUnmodifiableSet());
 
     public static boolean isReplantableSapling(ItemStack stack) {
         return REPLANTABLE_SAPLING_ITEMS.contains(stack.getItem());
+    }
+
+    @Nullable
+    private static Item saplingItemFor(Block species) {
+        Block sapling = LOG_TO_SAPLING.get(species);
+        return sapling == null ? null : sapling.asItem();
     }
 
     public static boolean isActive(CompanionEntity companion) {
@@ -90,6 +96,9 @@ public final class CompanionWoodCuttingController {
             return false;
         }
         CompanionWoodCuttingState state = companion.getWoodCuttingState();
+        if (state.isWithdrawing() || state.isFelling()) {
+            return true;
+        }
         BlockPos target = state.targetPos();
         if (target != null) {
             if (isStillValidTarget(companion, target)) {
@@ -99,7 +108,7 @@ public final class CompanionWoodCuttingController {
         }
         Optional<BlockPos> found = findTarget(companion, serverLevel);
         if (found.isPresent()) {
-            state.setTarget(found.get());
+            acquireTarget(companion, serverLevel, found.get());
             return true;
         }
         return false;
@@ -113,6 +122,14 @@ public final class CompanionWoodCuttingController {
             return;
         }
         CompanionWoodCuttingState state = companion.getWoodCuttingState();
+        if (state.isWithdrawing()) {
+            tickSaplingWithdraw(companion, serverLevel, state);
+            return;
+        }
+        if (state.isFelling()) {
+            fellNextLog(companion, serverLevel, state);
+            return;
+        }
         BlockPos target = state.targetPos();
         if (target == null) {
             return;
@@ -120,17 +137,6 @@ public final class CompanionWoodCuttingController {
         if (!isStillValidTarget(companion, target)) {
             state.failedTargets().recordFailure(target);
             state.clearTarget();
-            return;
-        }
-
-        if (state.isContinuingTrunk()) {
-            boolean chopped = tryChopBlock(companion, serverLevel, target);
-            state.clearTarget();
-            if (chopped) {
-                advanceToNextTarget(companion, serverLevel, target);
-            } else {
-                state.failedTargets().recordFailure(target);
-            }
             return;
         }
 
@@ -154,33 +160,102 @@ public final class CompanionWoodCuttingController {
             return;
         }
 
-        Block species = serverLevel.getBlockState(target).getBlock();
-        boolean chopped = tryChopBlock(companion, serverLevel, target);
-        state.clearTarget();
-        if (!chopped) {
-            state.failedTargets().recordFailure(target);
+        TreeFeller.Plan plan = TreeFeller.plan(serverLevel, target);
+        state.beginFelling(plan.species(), plan.logsBottomUp(), plan.groundedBases());
+        Dropzone.LOGGER.info(
+                "[dropzone-woodcutting] {} felling a {} tree of {} logs rooted at {} (replant spots: {})",
+                companion.getUUID(), plan.species(), plan.logsBottomUp().size(), plan.logsBottomUp().get(0), plan.groundedBases().size()
+        );
+        fellNextLog(companion, serverLevel, state);
+    }
+
+    private static void tickSaplingWithdraw(CompanionEntity companion, ServerLevel level, CompanionWoodCuttingState state) {
+        int ticks = state.incrementWithdrawTicks();
+        Item needed = state.pendingSaplingItem();
+        boolean tripOver = needed == null || CargoSupplyController.tick(companion, ticks, needed, state.chestVisit());
+        if (tripOver) {
+            state.endWithdraw();
+            state.setLastWithdrawAttemptTick(level.getGameTime());
             companion.markWorkCheckpoint();
+        }
+    }
+
+    private static void fellNextLog(CompanionEntity companion, ServerLevel level, CompanionWoodCuttingState state) {
+        BlockPos log = state.pollNextLog();
+        while (log != null && (!level.isAreaLoaded(log, 0) || !isLog(level.getBlockState(log)))) {
+            log = state.pollNextLog();
+        }
+        if (log != null) {
+            companion.getLookControl().setLookAt(Vec3.atCenterOf(log));
+            if (!tryChopBlock(companion, level, log)) {
+                state.failedTargets().recordFailure(log);
+            }
+        }
+        if (state.isFelling()) {
             return;
         }
-        state.beginTrunk(target, species);
-        advanceToNextTarget(companion, serverLevel, target);
+        finishFelling(companion, level, state);
+    }
+
+    private static void finishFelling(CompanionEntity companion, ServerLevel level, CompanionWoodCuttingState state) {
+        if (state.activeSitePos() != null) {
+            Block species = state.treeSpecies();
+            for (BlockPos base : state.replantPositions()) {
+                tryReplantSapling(companion, level, base, species);
+            }
+        }
+        state.clearFelling();
+        companion.markWorkCheckpoint();
+        findTarget(companion, level).ifPresent(pos -> acquireTarget(companion, level, pos));
+    }
+
+    private static void acquireTarget(CompanionEntity companion, ServerLevel level, BlockPos target) {
+        CompanionWoodCuttingState state = companion.getWoodCuttingState();
+        state.setTarget(target);
+        if (state.activeSitePos() == null) {
+            return;
+        }
+        Item sapling = saplingItemFor(level.getBlockState(target).getBlock());
+        if (sapling == null || AssignedStorage.hasInCargo(companion, sapling)) {
+            return;
+        }
+        if (ChestTripController.isOnCooldown(level, state.lastWithdrawAttemptTick())) {
+            return;
+        }
+        boolean chestHasSapling = AssignedStorage.resolveChest(companion)
+                .map(chest -> AssignedStorage.hasItem(chest, sapling))
+                .orElse(false);
+        if (!chestHasSapling) {
+            return;
+        }
+        Dropzone.LOGGER.info(
+                "[dropzone-woodcutting] {} has no {} in cargo for the tree at {}, fetching some from its home chest first",
+                companion.getUUID(), sapling, target
+        );
+        state.beginWithdraw(sapling);
     }
 
     public static void onLoseControl(CompanionEntity companion, ControlLossReason reason) {
         CompanionWoodCuttingState state = companion.getWoodCuttingState();
-        state.clearTarget();
+        ChestTripController.abandon(companion, state.chestVisit());
+        if (!state.isFelling()) {
+            state.clearTarget();
+        }
         if (reason == ControlLossReason.YIELDED && companion.level() instanceof ServerLevel serverLevel) {
             WorkSiteMarkerBlockEntity site = resolveActiveGroveSite(companion, serverLevel);
             if (site != null) {
                 site.release(companion);
             }
             state.clearActiveSite();
-            state.clearTrunk();
+            state.clearFelling();
+            state.endWithdraw();
         }
     }
 
     public static void debugReset(CompanionEntity companion) {
-        companion.getWoodCuttingState().reset();
+        CompanionWoodCuttingState state = companion.getWoodCuttingState();
+        ChestTripController.abandon(companion, state.chestVisit());
+        state.reset();
     }
 
     public static int searchRadiusBlocks(CompanionEntity companion) {
@@ -206,7 +281,7 @@ public final class CompanionWoodCuttingController {
 
     private static boolean isFreeRoamWoodCuttingEnabled(CompanionEntity companion) {
         boolean[] toggles = companion.getWorkJobSettings(WorkJob.WOOD_CUTTING).taskToggles();
-        return FREE_ROAM_TOGGLE_INDEX >= toggles.length || toggles[FREE_ROAM_TOGGLE_INDEX];
+        return FREE_ROAM_TOGGLE_INDEX < toggles.length && toggles[FREE_ROAM_TOGGLE_INDEX];
     }
 
     private static Optional<BlockPos> findGroveTarget(CompanionEntity companion, ServerLevel level) {
@@ -412,38 +487,22 @@ public final class CompanionWoodCuttingController {
         return whitelist.isEmpty() || whitelist.contains(id);
     }
 
-    private static void advanceToNextTarget(CompanionEntity companion, ServerLevel level, BlockPos justChopped) {
-        CompanionWoodCuttingState state = companion.getWoodCuttingState();
-        BlockPos above = justChopped.above();
-        if (level.isAreaLoaded(above, 0) && isFellable(companion, level.getBlockState(above))) {
-            state.setTrunkTarget(above);
-            return;
-        }
-        if (state.activeSitePos() != null) {
-            tryReplantSapling(companion, level, state.trunkBasePos(), state.trunkSpecies());
-        }
-        state.clearTrunk();
-        companion.markWorkCheckpoint();
-        findTarget(companion, level).ifPresent(state::setTarget);
-    }
-
-    private static void tryReplantSapling(CompanionEntity companion, ServerLevel level, @Nullable BlockPos basePos, @Nullable Block species) {
-        if (basePos == null || species == null) {
-            Dropzone.LOGGER.info("[dropzone-grove] {} skip replant: no trunk base/species recorded (basePos={}, species={})", companion.getUUID(), basePos, species);
+    private static void tryReplantSapling(CompanionEntity companion, ServerLevel level, BlockPos basePos, @Nullable Block species) {
+        if (species == null) {
             return;
         }
         if (!level.getGameRules().getBoolean(GameRules.RULE_MOBGRIEFING)) {
-            Dropzone.LOGGER.info("[dropzone-grove] {} skip replant at {}: mobGriefing is disabled", companion.getUUID(), basePos);
+            Dropzone.LOGGER.info("[dropzone-woodcutting] {} skip replant at {}: mobGriefing is disabled", companion.getUUID(), basePos);
             return;
         }
         Block sapling = LOG_TO_SAPLING.get(species);
         if (sapling == null) {
-            Dropzone.LOGGER.info("[dropzone-grove] {} skip replant at {}: no known sapling for {}", companion.getUUID(), basePos, species);
+            Dropzone.LOGGER.info("[dropzone-woodcutting] {} skip replant at {}: no known sapling for {}", companion.getUUID(), basePos, species);
             return;
         }
         if (!level.isAreaLoaded(basePos, 0) || !level.getBlockState(basePos).isAir()) {
             Dropzone.LOGGER.info(
-                    "[dropzone-grove] {} skip replant at {}: base is not clear air (state={})",
+                    "[dropzone-woodcutting] {} skip replant at {}: base is not clear air (state={})",
                     companion.getUUID(), basePos, level.isAreaLoaded(basePos, 0) ? level.getBlockState(basePos) : "unloaded"
             );
             return;
@@ -451,18 +510,18 @@ public final class CompanionWoodCuttingController {
         BlockState saplingState = sapling.defaultBlockState();
         if (!saplingState.canSurvive(level, basePos)) {
             Dropzone.LOGGER.info(
-                    "[dropzone-grove] {} skip replant at {}: {} cannot survive there (ground={})",
+                    "[dropzone-woodcutting] {} skip replant at {}: {} cannot survive there (ground={})",
                     companion.getUUID(), basePos, sapling, level.getBlockState(basePos.below())
             );
             return;
         }
         Item saplingItem = sapling.asItem();
         if (AssignedStorage.extractFromCargo(companion, saplingItem, 1).isEmpty()) {
-            Dropzone.LOGGER.info("[dropzone-grove] {} skip replant at {}: no {} in cargo", companion.getUUID(), basePos, saplingItem);
+            Dropzone.LOGGER.info("[dropzone-woodcutting] {} skip replant at {}: no {} in cargo", companion.getUUID(), basePos, saplingItem);
             return;
         }
         level.setBlockAndUpdate(basePos, saplingState);
-        Dropzone.LOGGER.info("[dropzone-grove] {} replanted {} at {}", companion.getUUID(), sapling, basePos);
+        Dropzone.LOGGER.info("[dropzone-woodcutting] {} replanted {} at {}", companion.getUUID(), sapling, basePos);
     }
 
     private static boolean tryChopBlock(CompanionEntity companion, ServerLevel level, BlockPos pos) {

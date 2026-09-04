@@ -60,9 +60,9 @@ import com.dorosz.dropzone.network.SetBreakDurationPayload;
 import com.dorosz.dropzone.network.SetJobTimerPayload;
 import com.dorosz.dropzone.network.SetAllWorkJobsEnabledPayload;
 import com.dorosz.dropzone.network.SetWorkJobEnabledPayload;
+import com.dorosz.dropzone.network.SetWorkJobTierPayload;
 import com.dorosz.dropzone.network.SetWorkJobFieldPayload;
 import com.dorosz.dropzone.network.SetWorkJobItemPayload;
-import com.dorosz.dropzone.network.SetWorkJobOrderPayload;
 import com.dorosz.dropzone.network.SetWorkJobSliderPayload;
 import com.dorosz.dropzone.network.SetWorkJobTaskTogglePayload;
 import com.dorosz.dropzone.network.StartChestAssignmentPayload;
@@ -429,6 +429,17 @@ public class Dropzone {
                 }
         );
         event.registrar("1").playToServer(
+                SetWorkJobTierPayload.TYPE,
+                SetWorkJobTierPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
+                            && companion.isOwnedBy(serverPlayer)) {
+                        companion.setJobTier(payload.job(), payload.tier());
+                    }
+                }
+        );
+        event.registrar("1").playToServer(
                 SetAllWorkJobsEnabledPayload.TYPE,
                 SetAllWorkJobsEnabledPayload.STREAM_CODEC,
                 (payload, context) -> {
@@ -436,17 +447,6 @@ public class Dropzone {
                             && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
                             && companion.isOwnedBy(serverPlayer)) {
                         companion.setAllJobsEnabled(payload.enabled());
-                    }
-                }
-        );
-        event.registrar("1").playToServer(
-                SetWorkJobOrderPayload.TYPE,
-                SetWorkJobOrderPayload.STREAM_CODEC,
-                (payload, context) -> {
-                    if (context.player() instanceof ServerPlayer serverPlayer
-                            && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
-                            && companion.isOwnedBy(serverPlayer)) {
-                        companion.setWorkJobOrder(payload.order());
                     }
                 }
         );

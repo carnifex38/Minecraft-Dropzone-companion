@@ -282,7 +282,8 @@ public final class CompanionMiningController {
 
     private static void releaseActiveSite(CompanionEntity companion, CompanionMiningState state) {
         BlockPos sitePos = state.activeSitePos();
-        if (sitePos != null && companion.level().getBlockEntity(sitePos) instanceof WorkSiteMarkerBlockEntity site) {
+        if (sitePos != null && companion.level().isAreaLoaded(sitePos, 0)
+                && companion.level().getBlockEntity(sitePos) instanceof WorkSiteMarkerBlockEntity site) {
             site.release(companion);
         }
         state.clearActiveSite();

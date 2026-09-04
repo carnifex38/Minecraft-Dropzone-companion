@@ -16,7 +16,7 @@ import com.dorosz.dropzone.homebase.ChestVisit;
 import net.minecraft.world.entity.ai.goal.Goal;
 
 public class CompanionJobGoal extends Goal {
-    public static final long EVALUATION_INTERVAL_TICKS = 40L;
+    private static final long EVALUATION_INTERVAL_TICKS = 40L;
     public static final long CHECKPOINT_INTERVAL_TICKS = 100L;
 
     private enum PendingYield {
@@ -72,10 +72,12 @@ public class CompanionJobGoal extends Goal {
         boolean bypassThrottle = forcedSwitch || this.reselectImmediately;
         this.reselectImmediately = false;
         long time = this.companion.level().getGameTime();
-        if (!bypassThrottle && !this.evaluationThrottle.ready(time, EVALUATION_INTERVAL_TICKS)) {
-            return false;
+        if (!bypassThrottle) {
+            if (!this.evaluationThrottle.ready(time, EVALUATION_INTERVAL_TICKS)) {
+                return false;
+            }
+            this.companion.restFromWork((int) EVALUATION_INTERVAL_TICKS);
         }
-        this.companion.restFromWork((int) EVALUATION_INTERVAL_TICKS);
 
         Optional<WorkJob> selected = WorkJobScheduler.selectEligibleJob(this.rankedCandidates(), this::isBehaviorActive);
         this.activeJob = selected.orElse(null);
@@ -190,9 +192,7 @@ public class CompanionJobGoal extends Goal {
     }
 
     private List<WorkJob> rankedCandidates() {
-        return WorkJobScheduler.rank(
-                this.companion.getWorkJobOrder(), this.companion::isJobEnabled, this.companion::getJobTier, this.companion::lastServedTick
-        );
+        return WorkJobScheduler.rank(this.companion::isJobEnabled, this.companion::getJobTier, this.companion::lastServedTick);
     }
 
     @Nullable

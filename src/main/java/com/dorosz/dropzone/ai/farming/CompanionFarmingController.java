@@ -11,6 +11,7 @@ import com.dorosz.dropzone.ai.work.ControlLossReason;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.WorkJob;
 import com.dorosz.dropzone.homebase.AssignedStorage;
+import com.dorosz.dropzone.homebase.CargoSupplyController;
 import com.dorosz.dropzone.homebase.ChestTripController;
 import com.dorosz.dropzone.worksite.FieldGeometry;
 import com.dorosz.dropzone.worksite.WorkSiteFinder;
@@ -99,7 +100,7 @@ public final class CompanionFarmingController {
                 ChestTripController.abandon(companion, state.chestVisit());
                 tripOver = true;
             } else {
-                tripOver = FieldSupplyController.tick(companion, ticks, neededItem, state.chestVisit());
+                tripOver = CargoSupplyController.tick(companion, ticks, neededItem, state.chestVisit());
             }
             if (tripOver) {
                 state.setWithdrawing(false);

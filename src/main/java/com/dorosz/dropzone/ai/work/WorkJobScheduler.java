@@ -13,21 +13,18 @@ import com.dorosz.dropzone.entity.WorkJob;
 public final class WorkJobScheduler {
     private WorkJobScheduler() {}
 
-    private record RankedJob(WorkJob job, int tier, long lastServedTick, int orderIndex) {}
+    private record RankedJob(WorkJob job, int tier, long lastServedTick) {}
 
-    public static List<WorkJob> rank(
-            List<WorkJob> order, Predicate<WorkJob> enabled, ToIntFunction<WorkJob> tier, ToLongFunction<WorkJob> lastServedTick
-    ) {
+    public static List<WorkJob> rank(Predicate<WorkJob> enabled, ToIntFunction<WorkJob> tier, ToLongFunction<WorkJob> lastServedTick) {
         List<RankedJob> ranked = new ArrayList<>();
-        for (int index = 0; index < order.size(); index++) {
-            WorkJob job = order.get(index);
+        for (WorkJob job : WorkJob.values()) {
             if (enabled.test(job)) {
-                ranked.add(new RankedJob(job, tier.applyAsInt(job), lastServedTick.applyAsLong(job), index));
+                ranked.add(new RankedJob(job, tier.applyAsInt(job), lastServedTick.applyAsLong(job)));
             }
         }
         ranked.sort(Comparator.comparingInt(RankedJob::tier)
                 .thenComparingLong(RankedJob::lastServedTick)
-                .thenComparingInt(RankedJob::orderIndex));
+                .thenComparingInt(candidate -> candidate.job().ordinal()));
         List<WorkJob> jobs = new ArrayList<>(ranked.size());
         for (RankedJob candidate : ranked) {
             jobs.add(candidate.job());
