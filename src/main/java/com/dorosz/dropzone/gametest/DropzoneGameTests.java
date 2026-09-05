@@ -805,6 +805,7 @@ public final class DropzoneGameTests {
     @GameTest(template = "empty")
     public static void miningSkipsExposedOreWithNoReachablePath(GameTestHelper helper) {
         CompanionEntity companion = setUpHomeMiner(helper);
+        companion.setWorkRadius(CompanionEntity.MIN_WORK_RADIUS);
 
         BlockPos orePos = helper.absolutePos(new BlockPos(10, 2, 10));
         BlockPos bubble = orePos.above();
@@ -6100,6 +6101,88 @@ public final class DropzoneGameTests {
             companion.setMode(CompanionMode.FOLLOW);
             goal.stop();
             helper.assertTrue(companion.lastWorkSitePos().isEmpty(), "a job ended by leaving Home mode remembers nothing");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 300)
+    public static void jobGoalDepositsGatheredCargoBesideTheSiteBeforeLeavingAJob(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeCrafter(helper);
+        companion.setJobEnabled(WorkJob.MINING, true);
+        BlockPos fieldMarker = helper.absolutePos(new BlockPos(6, 2, 2));
+        BlockPos fieldChest = helper.absolutePos(new BlockPos(7, 2, 2));
+        boolean[] hasWork = {true};
+        List<String> events = new ArrayList<>();
+        WorkJobBehavior probe = new WorkJobBehavior() {
+            @Override
+            public boolean isActive(CompanionEntity c) {
+                return hasWork[0];
+            }
+
+            @Override
+            public void onGainControl(CompanionEntity c) {
+                c.getFarmingState().setActiveSite(fieldMarker);
+            }
+
+            @Override
+            public void tick(CompanionEntity c) {
+            }
+
+            @Override
+            public void onLoseControl(CompanionEntity c, ControlLossReason reason) {
+                events.add("lose:" + reason);
+                c.getFarmingState().clearActiveSite();
+            }
+        };
+        CompanionJobGoal goal = new CompanionJobGoal(companion, job -> job == WorkJob.MINING ? probe : null);
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            placeFieldMarker(helper, fieldMarker);
+            placeChest(helper, fieldChest);
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            Container chest = AssignedStorage.resolveContainerAt(helper.getLevel(), fieldChest).orElseThrow();
+            AssignedStorage.insertIntoCargo(companion, new ItemStack(Items.COBBLESTONE, 10));
+            helper.assertTrue(goal.canUse(), "the probe has work");
+            goal.start();
+            goal.tick();
+            hasWork[0] = false;
+            helper.assertTrue(goal.canContinueToUse(), "with gathered cargo and a chest beside the site the job lingers to deposit before it ends");
+            helper.assertValueEqual(events, List.of("lose:RELEASED"), "the behavior is detached before the walk, so its claim is already free for a peer");
+            helper.assertValueEqual(companion.lastWorkSitePos().orElse(null), fieldMarker, "the site the job held is remembered for the deposit");
+            int ticks = 0;
+            while (ticks < 100 && goal.canContinueToUse()) {
+                companion.setPos(fieldChest.getX() + 1.5, fieldChest.getY(), fieldChest.getZ() + 0.5);
+                goal.tick();
+                ticks++;
+            }
+            helper.assertTrue(ticks < 100, "the departure deposit should finish");
+            helper.assertValueEqual(AssignedStorage.countItem(chest, Items.COBBLESTONE), 10, "the cobblestone is left beside the site");
+            helper.assertFalse(AssignedStorage.hasInCargo(companion, Items.COBBLESTONE), "nothing gathered stays in cargo");
+            goal.stop();
+            helper.assertValueEqual(events.size(), 1, "stop() does not detach the behavior a second time");
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 50, () -> {
+            hasWork[0] = true;
+            helper.assertTrue(goal.canUse(), "the probe has work again");
+            goal.start();
+            goal.tick();
+            hasWork[0] = false;
+            helper.assertFalse(goal.canContinueToUse(), "with nothing gathered the job ends at once");
+            goal.stop();
+            helper.assertValueEqual(events.size(), 2, "the behavior was detached exactly once more");
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 100, () -> {
+            hasWork[0] = true;
+            AssignedStorage.insertIntoCargo(companion, new ItemStack(Items.COBBLESTONE, 4));
+            helper.assertTrue(goal.canUse(), "the probe has work once more");
+            goal.start();
+            goal.tick();
+            companion.setMode(CompanionMode.FOLLOW);
+            helper.assertFalse(goal.canContinueToUse(), "a mode switch never waits for a deposit");
+            goal.stop();
+            helper.assertTrue(AssignedStorage.hasInCargo(companion, Items.COBBLESTONE), "the cargo leaves with the companion");
+            companion.setMode(CompanionMode.HOME);
             helper.succeed();
         });
     }

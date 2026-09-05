@@ -27,7 +27,11 @@ public final class CompanionBreakController {
     }
 
     public static boolean canAttemptDeposit(CompanionEntity companion) {
-        return companion.isOnBreak() && companion.level() instanceof ServerLevel level
+        return companion.isOnBreak() && hasDepositWork(companion);
+    }
+
+    public static boolean hasDepositWork(CompanionEntity companion) {
+        return companion.level() instanceof ServerLevel level
                 && AssignedStorage.hasCargoToDeposit(companion, stack -> isReservedCargo(companion, stack))
                 && StorageNetwork.hasDepositTarget(companion, level);
     }

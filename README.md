@@ -26,7 +26,7 @@ The feature set is broad, but the repository is not release-ready. What works to
   - *Husbandry*: a pen site with Collect Milk, Shear Wool, Collect Eggs, Breed Animals, and Auto-Slaughter Surplus; several pens are served in turn.
   - *Crafting*: a Workshop site with a crafting table and bills on the marker ("do 10 times" or "until you have 64").
   - *Courier*: keeps each site's chests stocked to its Stock rules, hauls everything else in those chests to the Storehouse, and empties companions' chests there too, leaving reserved supplies and the Never Collect list alone.
-- **Logistics.** Storehouse markers make their chests and barrels shared storage. Chests within 4 blocks of a job marker are that site's own supply. Jobs fetch seeds, saplings, rods, feed, building blocks, crafting materials, and missing tools from storage, and deposit into the chest beside the site they are working or have just worked, else a receiving Storehouse. There is no per-companion chest: the chests beside markers and inside Storehouses are the only storage.
+- **Logistics.** Storehouse markers make their chests and barrels shared storage. Chests within 4 blocks of a job marker are that site's own supply. Jobs fetch seeds, saplings, rods, feed, building blocks, crafting materials, and missing tools from storage, and, whenever a job ends, deposit what they gathered into the chest beside the site they worked, else a receiving Storehouse. There is no per-companion chest: the chests beside markers and inside Storehouses are the only storage.
 
 Known gaps:
 

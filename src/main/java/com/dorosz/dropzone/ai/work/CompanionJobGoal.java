@@ -14,6 +14,7 @@ import com.dorosz.dropzone.homebase.ChestTripController;
 import com.dorosz.dropzone.homebase.ChestVisit;
 import com.dorosz.dropzone.homebase.ToolSupply;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.item.Item;
@@ -44,6 +45,11 @@ public class CompanionJobGoal extends Goal {
     private int toolFetchTicks;
     @Nullable
     private Class<? extends Item> fetchingTool;
+    private boolean departing;
+    private int departureTicks;
+    private boolean behaviorDetached;
+    @Nullable
+    private BlockPos siteHeldThisJob;
 
     public CompanionJobGoal(CompanionEntity companion) {
         this(companion, WorkJobBehaviorRegistry::get);
@@ -99,24 +105,61 @@ public class CompanionJobGoal extends Goal {
         if (this.activeJob == null) {
             return !this.depositAttemptedThisBreak && CompanionBreakController.canAttemptDeposit(this.companion);
         }
+        if (this.departing) {
+            return true;
+        }
+        if (this.behaviorDetached) {
+            return false;
+        }
         if (this.companion.isForcedJobSwitchPending() && this.companion.forcedJob() != this.activeJob) {
             return false;
         }
+        this.rememberHeldSite();
         if (!this.companion.isJobEnabled(this.activeJob) || !this.isBehaviorActive(this.activeJob)) {
-            return false;
+            return this.startDeparture();
         }
         boolean checkpoint = this.companion.consumeWorkCheckpoint();
         if (checkpoint && this.checkpointThrottle.ready(this.companion.level().getGameTime(), CHECKPOINT_INTERVAL_TICKS)) {
             if (this.companion.isWorkStretchExhausted()) {
                 this.pendingYield = PendingYield.STRETCH_ENDED;
-                return false;
+                return this.startDeparture();
             }
             if (this.activeJob != this.companion.forcedJob() && this.higherTierJobHasWork()) {
                 this.pendingYield = PendingYield.HIGHER_TIER;
-                return false;
+                return this.startDeparture();
             }
         }
         return true;
+    }
+
+    private boolean startDeparture() {
+        if (this.fetchingTool != null) {
+            return false;
+        }
+        this.detachBehavior(this.classifyLoss());
+        if (!CompanionBreakController.hasDepositWork(this.companion)) {
+            return false;
+        }
+        this.departing = true;
+        this.departureTicks = 0;
+        CompanionBreakController.beginDepositTrip(this.companion, this.depositVisit);
+        return true;
+    }
+
+    private void detachBehavior(ControlLossReason reason) {
+        this.rememberHeldSite();
+        boolean stillAtHome = this.companion.getMode() == CompanionMode.HOME;
+        this.companion.rememberLastWorkSite(stillAtHome ? this.siteHeldThisJob : null);
+        WorkJobBehavior behavior = this.behaviors.apply(this.activeJob);
+        if (behavior != null) {
+            behavior.onLoseControl(this.companion, reason);
+        }
+        this.companion.markJobServed(this.activeJob);
+        this.behaviorDetached = true;
+    }
+
+    private void rememberHeldSite() {
+        this.companion.activeWorkSitePos().ifPresent(pos -> this.siteHeldThisJob = pos);
     }
 
     @Override
@@ -127,6 +170,9 @@ public class CompanionJobGoal extends Goal {
             return;
         }
         this.companion.setWorkJobRunning(true);
+        this.departing = false;
+        this.behaviorDetached = false;
+        this.siteHeldThisJob = null;
         WorkJobBehavior behavior = this.behaviors.apply(this.activeJob);
         if (behavior == null) {
             return;
@@ -150,6 +196,13 @@ public class CompanionJobGoal extends Goal {
             }
             return;
         }
+        if (this.departing) {
+            this.departureTicks++;
+            if (CompanionBreakController.tickDepositTrip(this.companion, this.departureTicks, this.depositVisit)) {
+                this.departing = false;
+            }
+            return;
+        }
         this.companion.addWorkedTick();
         WorkJobBehavior behavior = this.behaviors.apply(this.activeJob);
         if (behavior == null) {
@@ -168,6 +221,7 @@ public class CompanionJobGoal extends Goal {
             return;
         }
         behavior.tick(this.companion);
+        this.rememberHeldSite();
     }
 
     @Override
@@ -180,13 +234,14 @@ public class CompanionJobGoal extends Goal {
             ChestTripController.abandon(this.companion, this.toolVisit);
             this.fetchingTool = null;
         }
-        boolean stillAtHome = this.companion.getMode() == CompanionMode.HOME;
-        this.companion.rememberLastWorkSite(stillAtHome ? this.companion.activeWorkSitePos().orElse(null) : null);
-        WorkJobBehavior behavior = this.behaviors.apply(this.activeJob);
-        if (behavior != null) {
-            behavior.onLoseControl(this.companion, this.classifyLoss(behavior));
+        if (this.departing) {
+            ChestTripController.abandon(this.companion, this.depositVisit);
+            this.departing = false;
         }
-        this.companion.markJobServed(this.activeJob);
+        if (!this.behaviorDetached) {
+            this.detachBehavior(this.classifyLoss());
+        }
+        this.behaviorDetached = false;
         if (this.pendingYield == PendingYield.STRETCH_ENDED) {
             this.companion.resetWorkStretch();
             if (this.companion.isBreaksEnabled()) {
@@ -200,14 +255,16 @@ public class CompanionJobGoal extends Goal {
         }
         this.pendingYield = PendingYield.NONE;
         this.activeJob = null;
+        this.siteHeldThisJob = null;
         this.companion.setWorkJobRunning(false);
     }
 
-    private ControlLossReason classifyLoss(WorkJobBehavior behavior) {
+    private ControlLossReason classifyLoss() {
         if (this.pendingYield != PendingYield.NONE) {
             return ControlLossReason.YIELDED;
         }
-        boolean stillWantsControl = this.companion.getMode() == CompanionMode.HOME && behavior.isActive(this.companion);
+        WorkJobBehavior behavior = this.behaviors.apply(this.activeJob);
+        boolean stillWantsControl = behavior != null && this.companion.getMode() == CompanionMode.HOME && behavior.isActive(this.companion);
         return stillWantsControl ? ControlLossReason.INTERRUPTED : ControlLossReason.RELEASED;
     }
 
