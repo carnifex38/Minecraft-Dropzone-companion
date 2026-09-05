@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dropzone Companion Log</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,700;12..96,800&family=Public+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+
+<style>
+  :root {
+    --bg: #F6F3EE;
+    --surface: #FFFFFF;
+    --surface-2: #EFEAE2;
+    --ink: #2A2620;
+    --ink-soft: #56504A;
+    --muted: #8A8177;
+    --border: #E1DACE;
+
+    --ember: #C4642A;
+    --ember-ink: #C4642A;
+    --ember-soft: #F3E1CD;
+    --moss: #3F7233;
+    --moss-ink: #3F7233;
+    --moss-soft: #E1EDDA;
+    --slate: #37587B;
+    --slate-ink: #37587B;
+    --slate-soft: #DFE7EF;
+    --dim: #96897A;
+    --dim-ink: #7A7063;
+    --dim-soft: #ECE7DE;
+
+    --shadow: 0 1px 2px rgba(42,38,32,0.04), 0 8px 24px -12px rgba(42,38,32,0.18);
+    --radius: 14px;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #1B1A1D;
+      --surface: #242226;
+      --surface-2: #2B292E;
+      --ink: #EDE9E3;
+      --ink-soft: #C9C3BB;
+      --muted: #948C82;
+      --border: #38353A;
+
+      --ember: #E28B45;
+      --ember-ink: #F0A567;
+      --ember-soft: #3B2A1B;
+      --moss: #7EB369;
+      --moss-ink: #96C983;
+      --moss-soft: #223019;
+      --slate: #7FA0C4;
+      --slate-ink: #97B4D4;
+      --slate-soft: #1D2733;
+      --dim: #948C82;
+      --dim-ink: #A79E92;
+      --dim-soft: #2B292E;
+
+      --shadow: 0 1px 2px rgba(0,0,0,0.3), 0 8px 28px -14px rgba(0,0,0,0.6);
+    }
+  }
+
+  :root[data-theme="dark"] {
+    --bg: #1B1A1D;
+    --surface: #242226;
+    --surface-2: #2B292E;
+    --ink: #EDE9E3;
+    --ink-soft: #C9C3BB;
+    --muted: #948C82;
+    --border: #38353A;
+
+    --ember: #E28B45;
+    --ember-ink: #F0A567;
+    --ember-soft: #3B2A1B;
+    --moss: #7EB369;
+    --moss-ink: #96C983;
+    --moss-soft: #223019;
+    --slate: #7FA0C4;
+    --slate-ink: #97B4D4;
+    --slate-soft: #1D2733;
+    --dim: #948C82;
+    --dim-ink: #A79E92;
+    --dim-soft: #2B292E;
+
+    --shadow: 0 1px 2px rgba(0,0,0,0.3), 0 8px 28px -14px rgba(0,0,0,0.6);
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "Public Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    font-size: 16px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .page {
+    max-width: 840px;
+    margin: 0 auto;
+    padding: 56px 24px 80px;
+  }
+
+  /* ---------- Masthead ---------- */
+
+  .masthead {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-bottom: 40px;
+    padding-bottom: 32px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .eyebrow {
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 12.5px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--ember-ink);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .eyebrow::before {
+    content: "";
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--ember);
+    box-shadow: 0 0 0 3px var(--ember-soft);
+  }
+
+  h1 {
+    font-family: "Bricolage Grotesque", "Public Sans", sans-serif;
+    font-weight: 700;
+    font-size: clamp(34px, 5.5vw, 46px);
+    line-height: 1.05;
+    letter-spacing: -0.01em;
+    margin: 0;
+    text-wrap: balance;
+  }
+
+  .masthead p {
+    margin: 0;
+    max-width: 56ch;
+    color: var(--ink-soft);
+    font-size: 16.5px;
+  }
+
+  /* ---------- Overview strip ---------- */
+
+  .overview {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+    margin-bottom: 48px;
+  }
+
+  .stat {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 18px 18px 16px;
+    box-shadow: var(--shadow);
+  }
+
+  .stat .n {
+    font-family: "Bricolage Grotesque", sans-serif;
+    font-weight: 700;
+    font-size: 28px;
+    line-height: 1;
+    display: flex;
+    align-items: baseline;
+    gap: 4px;
+  }
+
+  .stat .n small {
+    font-family: "IBM Plex Mono", monospace;
+    font-weight: 500;
+    font-size: 14px;
+    color: var(--muted);
+  }
+
+  .stat .label {
+    margin-top: 6px;
+    font-size: 12.5px;
+    color: var(--muted);
+    letter-spacing: 0.02em;
+  }
+
+  .track {
+    display: flex;
+    gap: 3px;
+    margin-top: 12px;
+  }
+
+  .track i {
+    flex: 1;
+    height: 5px;
+    border-radius: 3px;
+    background: var(--surface-2);
+  }
+
+  .track i.on { background: var(--moss); }
+  .track i.now { background: var(--ember); }
+
+  /* ---------- Section ---------- */
+
+  section { margin-bottom: 44px; }
+
+  .section-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 6px;
+  }
+
+  h2 {
+    font-family: "Bricolage Grotesque", sans-serif;
+    font-weight: 700;
+    font-size: 21px;
+    margin: 0;
+    letter-spacing: -0.005em;
+  }
+
+  .section-sub {
+    margin: 0 0 18px;
+    color: var(--muted);
+    font-size: 14.5px;
+    max-width: 62ch;
+  }
+
+  .count-pill {
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 12px;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  /* ---------- Item cards ---------- */
+
+  .items {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .item {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px 18px;
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 4px 14px;
+    box-shadow: var(--shadow);
+  }
+
+  .item .status {
+    grid-row: 1 / 3;
+    align-self: start;
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    padding: 4px 9px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+
+  .status { background: var(--surface-2); color: var(--muted); border: 1px solid var(--border); }
+  .status.done { background: var(--moss-soft); color: var(--moss-ink); border-color: transparent; }
+  .status.now  { background: var(--ember-soft); color: var(--ember-ink); border-color: transparent; }
+  .status.next { background: var(--slate-soft); color: var(--slate-ink); border-color: transparent; }
+  .status.parked { background: var(--dim-soft); color: var(--dim-ink); border-color: transparent; }
+
+  .item h3 {
+    margin: 0;
+    font-family: "Public Sans", sans-serif;
+    font-weight: 600;
+    font-size: 15.5px;
+    color: var(--ink);
+  }
+
+  .item p {
+    margin: 2px 0 0;
+    font-size: 14px;
+    color: var(--ink-soft);
+    line-height: 1.5;
+  }
+
+  .item .tag {
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+
+  @media (max-width: 560px) {
+    .item { grid-template-columns: 1fr; }
+    .item .status { grid-row: auto; justify-self: start; }
+    .overview { grid-template-columns: 1fr 1fr; }
+  }
+
+  /* ---------- Footer ---------- */
+
+  footer {
+    margin-top: 56px;
+    padding-top: 24px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+
+  footer .tags {
+    font-family: "IBM Plex Mono", monospace;
+    line-height: 1.9;
+  }
+</style>
+</head>
+<body>
+
+<div class="page">
+
+  <div class="masthead">
+    <div class="eyebrow">Dropzone &middot; NeoForge 1.21.1 &middot; Companion Mod</div>
+    <h1>Development Log</h1>
+    <p>A running record of what the companion can do today, and what's still ahead — organized by the same milestones the mod was actually built in.</p>
+  </div>
+
+  <div class="overview">
+    <div class="stat">
+      <div class="n">4<small>/5</small></div>
+      <div class="label">Combat AI overhaul</div>
+      <div class="track">
+        <i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i>
+      </div>
+    </div>
+    <div class="stat">
+      <div class="n">5<small>/6</small></div>
+      <div class="label">Home Base system</div>
+      <div class="track">
+        <i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="now"></i>
+      </div>
+    </div>
+    <div class="stat">
+      <div class="n">8<small>/9</small></div>
+      <div class="label">Work &amp; jobs</div>
+      <div class="track">
+        <i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i>
+      </div>
+    </div>
+    <div class="stat">
+      <div class="n">30<small>+</small></div>
+      <div class="label">Systems shipped &amp; live-tested</div>
+      <div class="track">
+        <i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i>
+      </div>
+    </div>
+  </div>
+
+  <section>
+    <div class="section-head">
+      <h2>Foundations</h2>
+      <span class="count-pill">movement &middot; combat basics &middot; gear</span>
+    </div>
+    <p class="section-sub">The base the companion has been built on top of since the earliest milestones.</p>
+    <div class="items">
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Taming &amp; parkour-aware pathfinding</h3>
+        <p>Real jump-shortcut and safe-drop pathing, not just flat-ground navigation — the companion can take a genuine shortcut over a ledge instead of walking all the way around.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Doors, fence gates, ladders &amp; vines</h3>
+        <p>Opens wooden doors and fence gates on the way through and closes them behind it, and climbs ladders and vines — so a base with real doorways and towers is fully walkable.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Combat stances</h3>
+        <p>Passive, Defensive, Reactive, Aggressive — how eagerly the companion picks or joins a fight, selectable per-companion.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Reactive melee combat &amp; target selection</h3>
+        <p>Defends the owner, assists whatever the owner is fighting, retaliates when hit, and (on Aggressive) proactively hunts nearby hostiles.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Real equipment &amp; inventory screen</h3>
+        <p>A genuine drag-and-drop container GUI — hotbar, general storage, and six real equipment slots, each rendered as an actual slot box, not a menu mock-up.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Weapon-swap AI &amp; combat profiles</h3>
+        <p>Automatically upgrades to better gear it's carrying. Pure Melee, Pure Ranged, Adaptive, and Melee-First Hybrid profiles decide when it should be swinging versus shooting.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Critical hits &amp; sweep attacks</h3>
+        <p>Real fall-triggered crits and sword sweep, the same mechanics a player gets.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <h2>Multi-Mob Combat AI Overhaul</h2>
+      <span class="count-pill">4 / 5 sub-milestones</span>
+    </div>
+    <p class="section-sub">What the companion does once it's outnumbered, not just fighting one thing at a time.</p>
+    <div class="items">
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>1 &middot; Health &amp; resource management</h3>
+        <p>Real held-item eating, drinking, and potion-throwing with the actual animations, passive well-fed regen, and an emergency flee-then-heal when critically hurt and outnumbered.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>2 &middot; Shared threat &amp; escape-route sensing</h3>
+        <p>One reusable "how much danger is nearby, and where's the best way out" system every other combat behavior below is built on.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>3 &middot; Swarm kiting</h3>
+        <p>Backs away from 3+ pursuers while still facing the primary threat, dynamically hits whoever's closest, and steers around dead ends and corners instead of backing into them.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>4 &middot; Trapped / last stand</h3>
+        <p>When there's truly nowhere left to run, it fights back for real — focusing the weakest nearby attacker to thin the crowd fastest — instead of standing there healing undefended.</p>
+      </div>
+      <div class="item">
+        <span class="status parked">Parked</span>
+        <h3>5 &middot; Surrounded / escape</h3>
+        <p>Actively finding and breaking through a gap in an encirclement. Deferred for now — "a future feature we can return to."</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <h2>Home Base &amp; Companion Management</h2>
+      <span class="count-pill">5 / 6 milestones &middot; M6 in progress</span>
+    </div>
+    <p class="section-sub">The newer, larger system: giving the companion a home to be sent to and, eventually, a life to lead there.</p>
+    <div class="items">
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>M1 &middot; Home Base foundation</h3>
+        <p>A dedicated tab, plus a shift-right-click flow to set Home or assign a storage chest, an adjustable Home Radius with an in-world boundary you can toggle on, and duty switches ready for the milestones below to wire up.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>M2 &middot; Smart dismissal</h3>
+        <p>"Return to Home" walks away naturally and teleports off once it's out of sight or far enough — or recalls instantly if it's genuinely boxed in. Stays put once it arrives; won't wander back to you on its own.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>M3 &middot; Death handling &amp; inventory persistence</h3>
+        <p>Cancels the death entirely — heals to full and teleports Home with everything it was carrying still equipped, instead of dying and dropping its gear for real. A forced kill or falling into the void still work as a genuine override.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>M4 &middot; Idle base life</h3>
+        <p>Wanders near Home when there's nothing else to do, and finds a real bed to sleep through the night in — waking at dawn or the moment a hostile actually enters its territory.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>M5 &middot; Base defense</h3>
+        <p>Engages hostiles that enter the Home Radius, but never chases one past the boundary — drops it and settles back into idle base life instead. Also closed a friendly-fire gap where two of a player's own companions could end up fighting each other.</p>
+      </div>
+      <div class="item">
+        <span class="status now">In progress</span>
+        <h3>M6 &middot; Farming, gathering &amp; storage loop</h3>
+        <p>Grew into the full Work &amp; Jobs system below: seven working jobs, placed Work Sites, shared storage, and a Courier to tie it together. Cooking is the last piece still to build.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <h2>M6 &middot; Work &amp; Jobs</h2>
+      <span class="count-pill">8 / 9 jobs &amp; systems</span>
+    </div>
+    <p class="section-sub">A companion at Home picks up real work from the Work tab, using placed Work Site markers to know where to do it and shared storage to know where things go.</p>
+    <div class="items">
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Work tab &amp; tiered job scheduler</h3>
+        <p>Per-job settings that persist, a Work Radius, and a scheduler that runs jobs by priority tier with a Job Timer, takes breaks between jobs, deposits cargo at the base, and yields to higher-tier work at checkpoints.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Mining &middot; Scout, Tunnel, Branch &amp; Quarry</h3>
+        <p>Scout mines exposed, allowed, fluid-safe ore near the companion. Placed markers define a Tunnel, a Branch mine that builds its own multi-floor spiral staircase, or a Quarry clear-cut with a perimeter staircase — each with an in-world preview of the dig.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Wood Cutting &middot; free roam &amp; Grove</h3>
+        <p>Fells the whole trunk of an allowed tree one log at a time and leaves the leaves alone. A Grove Work Site clears every grown tree in a plot and replants a matching sapling at each base — a renewable farm that is never "done".</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Farming &middot; Field Work Site</h3>
+        <p>One crop per Field (any vanilla or modded crop), chosen on the marker itself. Tills bare ground, plants, harvests mature crops, and replants immediately, indefinitely.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Fishing &middot; Fishing Hole &amp; opportunistic casts</h3>
+        <p>Casts and reels a genuine fishing rod with the real vanilla bobber at a Fishing Hole Work Site — or on its own initiative while following or wandering near water, dropping each catch into its chest.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Husbandry &middot; pen Work Site</h3>
+        <p>Collect Milk, Shear Wool, Collect Eggs, Breed Animals, and Auto-Slaughter Surplus, each toggleable, all through the genuine vanilla interactions. Several pens are served first-come, first-served.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Crafting &middot; Workshop &amp; bills</h3>
+        <p>A Workshop marker with a real crafting table and RimWorld-style bills set on the marker: "do 10 times" or "until you have 64". The companion gathers the materials from storage, crafts at the table with real recipe assembly, and delivers the results.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Logistics &middot; Storehouse, site chests &amp; Courier</h3>
+        <p>Storehouse markers turn chests and barrels into shared storage every job draws from and deposits into. Chests beside a marker are that site's own supply, and a missing tool is fetched from storage. A Courier keeps sites stocked to their Stock rules and hauls workers' chests into the Storehouse, honoring a searchable Never Collect list.</p>
+      </div>
+      <div class="item">
+        <span class="status next">Up next</span>
+        <h3>Cooking</h3>
+        <p>The last Work tab job without behavior yet: cooking what the farm, the ranch, and the fishing hole bring in, pulling ingredients from the Storehouse.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <h2>Beyond the Roadmap</h2>
+      <span class="count-pill">6 / 6, off-roadmap</span>
+    </div>
+    <p class="section-sub">Standalone features outside the milestone roadmap — letting a companion go for good, making the one you keep look like yours, and a run of small quality-of-life extras along the way.</p>
+    <div class="items">
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Release Companion</h3>
+        <p>Give up ownership entirely through a two-click confirm — it becomes untamed and free to be re-tamed by anyone, or genuinely killed, dropping everything it was carrying for real.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Skin picker, model variant &amp; rename</h3>
+        <p>A new Customize tab: a searchable gallery of live, rotating 3D skin previews sourced from a drop-in folder, slim-vs-classic body switching with armor that actually fits either one, and a name that shows above its head.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Armor visibility toggle</h3>
+        <p>A small corner dot on each equipment slot hides a worn armor piece from view without touching its armor value — purely cosmetic, click to toggle.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Lantern behavior</h3>
+        <p>Equips a real lantern in its offhand — swapping a shield out for it — whenever it's awake somewhere dark, with a debounce so it doesn't flicker in and out walking through dark and lit spots quickly. Away the instant it sleeps.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Tether Distance</h3>
+        <p>Three presets — Default, Large, Max — for how far behind its owner the companion can fall before teleporting to catch up, instead of one fixed distance for everyone.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Bounded Wander &amp; steadier tracking</h3>
+        <p>Wander mode now stays within an adjustable radius of wherever it was set, rather than roaming unbounded — and following/chasing no longer gets fooled by a quick jump across a gap or a ledge overhang into thinking its owner went down.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <h2>Ideas on the shelf</h2>
+    </div>
+    <p class="section-sub">Named, not forgotten — just not scheduled yet.</p>
+    <div class="items">
+      <div class="item">
+        <span class="status parked">Idea</span>
+        <h3>Guard Mode</h3>
+        <p>Posting the companion to hold a specific spot rather than follow — floated once early on, never built.</p>
+      </div>
+      <div class="item">
+        <span class="status parked">Idea</span>
+        <h3>Gear resupply from the Storehouse</h3>
+        <p>Letting a companion re-equip worn armor and weapons from shared storage the same way it already fetches a missing pickaxe, axe, or hoe.</p>
+      </div>
+      <div class="item">
+        <span class="status parked">Idea</span>
+        <h3>Defensible last-stand positioning</h3>
+        <p>Having a cornered companion actively seek a chokepoint before it settles in to fight, instead of holding wherever it happened to be.</p>
+      </div>
+      <div class="item">
+        <span class="status parked">Idea</span>
+        <h3>Import a skin from a URL</h3>
+        <p>Paste a link and pull a skin straight in, instead of dropping a PNG into the skins folder by hand — deliberately deferred when the skin picker shipped.</p>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <span>Status reflects everything confirmed working in live testing, as of September 2026.</span>
+    <span class="tags">combat &middot; homebase &middot; customization &middot; m6-foundation &middot; m6-mining &middot; m6-woodcutting &middot; m6-farming &middot; m6-fishing &middot; m6-husbandry &middot; doors-and-ladders &middot; job-optimization &middot; crafting</span>
+  </footer>
+
+</div>
+
+</body>
+</html>
