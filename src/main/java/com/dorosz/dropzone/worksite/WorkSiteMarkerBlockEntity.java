@@ -122,6 +122,9 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
     private final Map<ResourceLocation, DeliveryClaim> deliveryClaims = new HashMap<>();
 
     private record DeliveryClaim(UUID courier, long expiresAtTick) {}
+    @Nullable
+    private UUID haulClaimedBy;
+    private long haulClaimExpiresAtTick = Long.MIN_VALUE;
     private ResourceLocation cropBlockId = DEFAULT_CROP;
     private List<CraftingBill> craftingBills = List.of();
 
@@ -528,6 +531,37 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
             return false;
         }
         return !claim.courier().equals(courier);
+    }
+
+    public boolean tryClaimHaul(UUID courier, long now) {
+        if (this.isHaulClaimedByAnother(courier, now)) {
+            return false;
+        }
+        this.haulClaimedBy = courier;
+        this.haulClaimExpiresAtTick = now + DELIVERY_CLAIM_TICKS;
+        return true;
+    }
+
+    public void releaseHaul(UUID courier) {
+        if (courier.equals(this.haulClaimedBy)) {
+            this.haulClaimedBy = null;
+            this.haulClaimExpiresAtTick = Long.MIN_VALUE;
+        }
+    }
+
+    public boolean isHaulClaimedByAnother(UUID courier, long now) {
+        if (this.haulClaimedBy == null || this.haulClaimExpiresAtTick <= now) {
+            return false;
+        }
+        return !this.haulClaimedBy.equals(courier);
+    }
+
+    public Set<ResourceLocation> stockRuleItems() {
+        Set<ResourceLocation> items = new LinkedHashSet<>();
+        for (CraftingBill rule : this.stockRules) {
+            items.add(rule.item());
+        }
+        return items;
     }
 
     public int getIntField(WorkSiteIntField field) {

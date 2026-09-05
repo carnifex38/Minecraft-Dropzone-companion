@@ -69,6 +69,15 @@ public final class CompanionCourierState {
         this.protectedItems.addAll(protectedItems);
     }
 
+    public void beginSiteHaul(BlockPos sitePos, Set<ResourceLocation> protectedItems) {
+        this.taskKind = TaskKind.HAUL;
+        this.sitePos = sitePos.immutable();
+        this.haulWorker = null;
+        this.haulItems.clear();
+        this.protectedItems.clear();
+        this.protectedItems.addAll(protectedItems);
+    }
+
     public void clearTask() {
         this.chestVisit.endRoute();
         this.taskKind = TaskKind.NONE;

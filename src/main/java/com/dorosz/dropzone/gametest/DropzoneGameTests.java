@@ -6456,7 +6456,7 @@ public final class DropzoneGameTests {
     }
 
     @GameTest(template = "empty")
-    public static void courierNeverHaulsSupplyChestsAndRespectsTheCollectToggle(GameTestHelper helper) {
+    public static void courierHaulsAChestBesideAMarkerAsSiteOutputAndRespectsTheCollectToggle(GameTestHelper helper) {
         CompanionEntity courier = setUpHomeCourier(helper);
         CompanionEntity worker = createCompanion(helper);
         worker.setOwnerUUID(courier.getOwnerUUID());
@@ -6481,10 +6481,16 @@ public final class DropzoneGameTests {
             placeChest(helper, storeChest);
         });
         helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
-            helper.assertFalse(CompanionCourierController.isActive(courier), "a chest within 4 blocks of a job marker is that site's supply chest, never hauled");
+            helper.assertTrue(CompanionCourierController.isActive(courier), "a chest within 4 blocks of a job marker is that site's chest, and loose cobblestone in it is site output to haul");
+            CompanionCourierState state = courier.getCourierState();
+            helper.assertValueEqual(state.taskKind(), CompanionCourierState.TaskKind.HAUL, "the task is a haul");
+            helper.assertValueEqual(state.sitePos(), fieldMarker, "it is hauled as the site's output, not as the worker's own chest");
+            helper.assertTrue(state.haulWorker() == null, "a site haul names no worker");
+            CompanionCourierController.debugReset(courier);
 
             helper.getLevel().setBlockAndUpdate(fieldMarker, Blocks.AIR.defaultBlockState());
-            helper.assertTrue(CompanionCourierController.isActive(courier), "without the marker the same chest is loose storage and gets hauled");
+            helper.assertTrue(CompanionCourierController.isActive(courier), "without the marker the same chest is the worker's own chest and still gets hauled");
+            helper.assertValueEqual(courier.getCourierState().haulWorker(), worker.getUUID(), "now it is the worker's chest being emptied");
             CompanionCourierController.debugReset(courier);
 
             courier.setWorkJobSettings(WorkJob.COURIER, new WorkJobSettings(0, new int[0], new boolean[] {false}));
@@ -6504,6 +6510,113 @@ public final class DropzoneGameTests {
             helper.assertTrue(reloaded.neverCollect().isEmpty(), "the emptied list survives save and load");
             WorkSiteMarkerBlockEntity fresh = new WorkSiteMarkerBlockEntity(storeMarker, storehouse.getBlockState());
             helper.assertTrue(fresh.neverCollect().contains(BuiltInRegistries.ITEM.getKey(Items.OAK_SAPLING)), "a fresh storehouse starts with saplings on the list");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void courierHaulsSiteChestOutputToTheStorehouseButLeavesStockAndNeverCollectItems(GameTestHelper helper) {
+        CompanionEntity courier = setUpHomeCourier(helper);
+        BlockPos fieldMarker = helper.absolutePos(new BlockPos(8, 2, 8));
+        BlockPos fieldChest = helper.absolutePos(new BlockPos(9, 2, 8));
+        BlockPos secondMarker = helper.absolutePos(new BlockPos(10, 2, 3));
+        BlockPos storeMarker = helper.absolutePos(new BlockPos(12, 2, 2));
+        BlockPos storeChest = helper.absolutePos(new BlockPos(13, 2, 2));
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            placeStockedSite(helper, courier, fieldMarker, Items.WHEAT_SEEDS, 16);
+            Container chest = placeChest(helper, fieldChest);
+            chest.setItem(0, new ItemStack(Items.WHEAT_SEEDS, 16));
+            chest.setItem(1, new ItemStack(Items.WHEAT, 20));
+            chest.setItem(2, new ItemStack(Items.OAK_SAPLING, 5));
+            placeStorehouse(helper, courier, storeMarker, 3, 3, 3);
+            placeChest(helper, storeChest);
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            WorkSiteMarkerBlockEntity field = markerAt(helper, fieldMarker);
+            WorkSiteMarkerBlockEntity storehouse = markerAt(helper, storeMarker);
+            Container chest = AssignedStorage.resolveContainerAt(helper.getLevel(), fieldChest).orElseThrow();
+            Container store = AssignedStorage.resolveContainerAt(helper.getLevel(), storeChest).orElseThrow();
+
+            helper.assertTrue(CompanionCourierController.isActive(courier), "wheat beside a field with a seed rule is output to haul");
+            CompanionCourierState state = courier.getCourierState();
+            helper.assertValueEqual(state.taskKind(), CompanionCourierState.TaskKind.HAUL, "a stocked site with nothing missing yields a haul, not a delivery");
+            helper.assertValueEqual(state.sitePos(), fieldMarker, "the haul belongs to the field");
+            helper.assertValueEqual(state.chestVisit().currentTarget(), fieldChest, "the pickup goes to the field's chest");
+            helper.assertTrue(field.isHaulClaimedByAnother(UUID.randomUUID(), helper.getLevel().getGameTime()), "the site is claimed for hauling while the trip runs");
+
+            int ticks = runCourierUntilIdle(courier, fieldChest, 300);
+            helper.assertTrue(ticks < 300, "the haul should finish");
+            helper.assertValueEqual(AssignedStorage.countItem(store, Items.WHEAT), 20, "the wheat lands in the storehouse");
+            helper.assertValueEqual(AssignedStorage.countItem(chest, Items.WHEAT), 0, "the field's chest is emptied of it");
+            helper.assertValueEqual(AssignedStorage.countItem(chest, Items.WHEAT_SEEDS), 16, "the stock rule's seeds stay beside the field");
+            helper.assertValueEqual(AssignedStorage.countItem(chest, Items.OAK_SAPLING), 5, "saplings stay because of the storehouse's Never Collect list");
+            helper.assertFalse(AssignedStorage.hasInCargo(courier, Items.WHEAT), "nothing is left in the courier's cargo");
+            helper.assertFalse(field.isHaulClaimedByAnother(UUID.randomUUID(), helper.getLevel().getGameTime()), "the site claim is released afterwards");
+            helper.assertFalse(CompanionCourierController.isActive(courier), "nothing loose is left beside the field");
+
+            storehouse.setNeverCollect(Set.of());
+            helper.assertTrue(CompanionCourierController.isActive(courier), "clearing Never Collect makes the saplings haulable");
+            ticks = runCourierUntilIdle(courier, fieldChest, 300);
+            helper.assertTrue(ticks < 300, "the sapling haul should finish");
+            helper.assertValueEqual(AssignedStorage.countItem(store, Items.OAK_SAPLING), 5, "the saplings follow the wheat to the storehouse");
+            helper.assertValueEqual(AssignedStorage.countItem(chest, Items.WHEAT_SEEDS), 16, "the stock rule alone still protects the seeds");
+            helper.assertFalse(CompanionCourierController.isActive(courier), "only protected stock remains");
+
+            field.setStockRules(List.of());
+            helper.assertTrue(CompanionCourierController.isActive(courier), "without the rule or the list the seeds are output like anything else");
+            helper.assertValueEqual(courier.getCourierState().taskKind(), CompanionCourierState.TaskKind.HAUL, "and they leave by haul");
+            CompanionCourierController.debugReset(courier);
+            field.setStockRules(List.of(bill(Items.WHEAT_SEEDS, CraftingBill.Mode.UNTIL_HAVE, 16)));
+
+            placeFieldMarker(helper, secondMarker);
+            WorkSiteMarkerBlockEntity second = markerAt(helper, secondMarker);
+            second.setPlacedBy(courier.getOwnerUUID());
+            second.setCategory(WorkJob.FARMING);
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 2, () -> {
+            helper.assertTrue(
+                    markerAt(helper, secondMarker).siteContainerPositions(helper.getLevel(), helper.getLevel().getGameTime()).contains(storeChest),
+                    "the second marker's box reaches the storehouse chest"
+            );
+            helper.assertFalse(CompanionCourierController.isActive(courier), "a storehouse chest inside a job marker's box is never hauled as that site's output");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void courierHaulsRatherThanDeliversToAFullSiteChest(GameTestHelper helper) {
+        CompanionEntity courier = setUpHomeCourier(helper);
+        BlockPos fieldMarker = helper.absolutePos(new BlockPos(8, 2, 8));
+        BlockPos fieldChest = helper.absolutePos(new BlockPos(9, 2, 8));
+        BlockPos storeMarker = helper.absolutePos(new BlockPos(12, 2, 2));
+        BlockPos storeChest = helper.absolutePos(new BlockPos(13, 2, 2));
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            placeStockedSite(helper, courier, fieldMarker, Items.WHEAT_SEEDS, 16);
+            Container chest = placeChest(helper, fieldChest);
+            for (int slot = 0; slot < chest.getContainerSize(); slot++) {
+                chest.setItem(slot, new ItemStack(Items.DIRT, 64));
+            }
+            placeStorehouse(helper, courier, storeMarker, 3, 3, 3);
+            placeChest(helper, storeChest).setItem(0, new ItemStack(Items.WHEAT_SEEDS, 64));
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            Container chest = AssignedStorage.resolveContainerAt(helper.getLevel(), fieldChest).orElseThrow();
+            Container store = AssignedStorage.resolveContainerAt(helper.getLevel(), storeChest).orElseThrow();
+
+            helper.assertTrue(CompanionCourierController.isActive(courier), "a full site chest of dirt is still work");
+            CompanionCourierState state = courier.getCourierState();
+            helper.assertValueEqual(state.taskKind(), CompanionCourierState.TaskKind.HAUL, "a rule whose chest has no room is skipped, so the dirt is hauled first");
+            int ticks = runCourierUntilIdle(courier, fieldChest, 300);
+            helper.assertTrue(ticks < 300, "the haul should finish");
+            helper.assertValueEqual(AssignedStorage.countItem(store, Items.DIRT), CompanionCourierController.MAX_HAUL_STACKS_PER_TRIP * 64, "one trip's worth of dirt reaches the storehouse");
+
+            helper.assertTrue(CompanionCourierController.isActive(courier), "with room freed the seed rule is deliverable");
+            helper.assertValueEqual(state.taskKind(), CompanionCourierState.TaskKind.DELIVERY, "the delivery comes before any further hauling");
+            ticks = runCourierUntilIdle(courier, fieldChest, 300);
+            helper.assertTrue(ticks < 300, "the delivery should finish");
+            helper.assertValueEqual(AssignedStorage.countItem(chest, Items.WHEAT_SEEDS), 16, "the seeds are delivered into the freed slots");
             helper.succeed();
         });
     }
