@@ -8,13 +8,16 @@ import com.dorosz.dropzone.entity.CompanionEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.Container;
+import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
 
 public final class ChestTripController {
     private ChestTripController() {}
 
     private static final double SPEED_MODIFIER = 1.0D;
-    private static final double ARRIVAL_DISTANCE_SQR = 4.0D;
+    private static final double ARRIVAL_DISTANCE = 1.75D;
+    private static final double ARRIVAL_DISTANCE_SQR = ARRIVAL_DISTANCE * ARRIVAL_DISTANCE;
+    public static final int REPATH_INTERVAL_TICKS = 20;
 
     public static final int WITHDRAW_RETRY_COOLDOWN_TICKS = 200;
 
@@ -22,28 +25,65 @@ public final class ChestTripController {
             CompanionEntity companion, int ticksElapsed, int timeoutTicks, ChestVisit visit, Consumer<Container> onArrive
     ) {
         if (visit.isOpen()) {
+            companion.getLookControl().setLookAt(Vec3.atCenterOf(visit.pos()));
             if (ticksElapsed - visit.openedAtTick() >= ContainerAnimation.LID_HOLD_TICKS) {
                 ContainerAnimation.close(companion.level(), visit.pos());
                 visit.clear();
-                return true;
+                return finishStop(visit, ticksElapsed);
             }
             return false;
         }
-        Optional<BlockPos> chestPos = companion.getHomeChestPos();
-        if (chestPos.isEmpty()) {
+        boolean routed = visit.hasRoute();
+        BlockPos pos = routed ? visit.currentTarget() : companion.getHomeChestPos().orElse(null);
+        if (pos == null) {
+            visit.endRoute();
             return true;
         }
-        BlockPos pos = chestPos.get();
-        if (companion.distanceToSqr(Vec3.atBottomCenterOf(pos)) <= ARRIVAL_DISTANCE_SQR) {
+        if (hasArrivedBeside(companion, pos)) {
+            Optional<Container> container = routed ? AssignedStorage.resolveContainerAt(companion.level(), pos) : AssignedStorage.resolveChest(companion);
+            if (container.isEmpty()) {
+                return finishStop(visit, ticksElapsed);
+            }
+            companion.getNavigation().stop();
+            companion.getLookControl().setLookAt(Vec3.atCenterOf(pos));
             ContainerAnimation.open(companion.level(), pos);
-            AssignedStorage.resolveChest(companion).ifPresent(onArrive);
+            onArrive.accept(container.get());
             visit.open(pos, ticksElapsed);
             return false;
         }
-        if (companion.getNavigation().isDone()) {
-            companion.getNavigation().moveTo(pos.getX() + 0.5D, pos.getY(), pos.getZ() + 0.5D, SPEED_MODIFIER);
+        int ticksAtStop = ticksElapsed - visit.stopStartedTick();
+        if (companion.getNavigation().isDone() && (ticksAtStop - 1) % REPATH_INTERVAL_TICKS == 0) {
+            walkTo(companion, StandingSpots.approachTarget(companion, pos));
         }
-        return ticksElapsed >= timeoutTicks;
+        if (ticksAtStop >= timeoutTicks) {
+            visit.endRoute();
+            return true;
+        }
+        return false;
+    }
+
+    private static void walkTo(CompanionEntity companion, Vec3 target) {
+        Path path = companion.getNavigation().createPath(BlockPos.containing(target), 0);
+        if (path != null) {
+            companion.getNavigation().moveTo(path, SPEED_MODIFIER);
+        } else {
+            companion.getNavigation().moveTo(target.x, target.y, target.z, SPEED_MODIFIER);
+        }
+    }
+
+    private static boolean finishStop(ChestVisit visit, int ticksElapsed) {
+        if (visit.hasRoute() && visit.advanceRoute(ticksElapsed)) {
+            return false;
+        }
+        visit.endRoute();
+        return true;
+    }
+
+    private static boolean hasArrivedBeside(CompanionEntity companion, BlockPos pos) {
+        if (companion.distanceToSqr(Vec3.atBottomCenterOf(pos)) > ARRIVAL_DISTANCE_SQR) {
+            return false;
+        }
+        return !StandingSpots.isStandingOnStation(companion) || StandingSpots.findBeside(companion, pos).isEmpty();
     }
 
     public static void abandon(CompanionEntity companion, ChestVisit visit) {
@@ -51,6 +91,7 @@ public final class ChestTripController {
             ContainerAnimation.close(companion.level(), visit.pos());
             visit.clear();
         }
+        visit.endRoute();
     }
 
     public static boolean isOnCooldown(ServerLevel level, long lastAttemptTick) {

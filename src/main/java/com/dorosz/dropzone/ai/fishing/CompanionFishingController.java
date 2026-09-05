@@ -11,6 +11,7 @@ import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.WorkJob;
 import com.dorosz.dropzone.homebase.AssignedStorage;
 import com.dorosz.dropzone.homebase.ChestTripController;
+import com.dorosz.dropzone.homebase.StorageNetwork;
 import com.dorosz.dropzone.worksite.WorkSiteFinder;
 import com.dorosz.dropzone.worksite.WorkSiteMarkerBlockEntity;
 
@@ -133,9 +134,8 @@ public final class CompanionFishingController {
         if (companion.hasToolType(FishingRodItem.class)) {
             return true;
         }
-        return AssignedStorage.resolveChest(companion)
-                .map(chest -> AssignedStorage.hasItem(chest, Items.FISHING_ROD))
-                .orElse(false);
+        return companion.level() instanceof ServerLevel level
+                && StorageNetwork.findSourceWithItem(companion, level, Items.FISHING_ROD).isPresent();
     }
 
     private static void tryBeginWithdraw(CompanionEntity companion, CompanionFishingState state, ServerLevel level) {
@@ -143,18 +143,15 @@ public final class CompanionFishingController {
             return;
         }
         state.setLastWithdrawAttemptTick(level.getGameTime());
-        boolean chestHasRod = AssignedStorage.resolveChest(companion)
-                .map(chest -> AssignedStorage.hasItem(chest, Items.FISHING_ROD))
-                .orElse(false);
-        if (!chestHasRod) {
+        if (!StorageNetwork.beginWithdrawRoute(companion, level, state.chestVisit(), Items.FISHING_ROD)) {
             if (level.getGameTime() % RECURRING_LOG_SAMPLE_TICKS == 0) {
                 Dropzone.LOGGER.info(
-                        "[dropzone-fishing] {} still has no fishing rod anywhere; waiting for one to appear in its chest", companion.getUUID()
+                        "[dropzone-fishing] {} still has no fishing rod anywhere; waiting for one to appear in storage", companion.getUUID()
                 );
             }
             return;
         }
-        Dropzone.LOGGER.info("[dropzone-fishing] {} has no fishing rod, heading to its home chest", companion.getUUID());
+        Dropzone.LOGGER.info("[dropzone-fishing] {} has no fishing rod, fetching one from storage", companion.getUUID());
         state.setWithdrawing(true);
     }
 

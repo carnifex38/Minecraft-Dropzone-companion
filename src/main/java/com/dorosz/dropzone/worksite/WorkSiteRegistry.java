@@ -1,5 +1,6 @@
 package com.dorosz.dropzone.worksite;
 
+import java.util.Collections;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -32,7 +33,7 @@ public final class WorkSiteRegistry {
 
     public static Set<BlockPos> sitesIn(ResourceKey<Level> dimension) {
         Set<BlockPos> sites = SITES_BY_DIMENSION.get(dimension);
-        return sites == null ? Set.of() : Set.copyOf(sites);
+        return sites == null ? Set.of() : Collections.unmodifiableSet(sites);
     }
 
     @SubscribeEvent

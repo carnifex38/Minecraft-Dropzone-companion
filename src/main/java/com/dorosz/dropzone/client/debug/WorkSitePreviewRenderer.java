@@ -1,11 +1,12 @@
 package com.dorosz.dropzone.client.debug;
 
 import com.dorosz.dropzone.entity.WorkJob;
-import com.dorosz.dropzone.entity.WorkSiteJobType;
 import com.dorosz.dropzone.worksite.BranchGeometry;
 import com.dorosz.dropzone.worksite.FieldGeometry;
 import com.dorosz.dropzone.worksite.GroveGeometry;
+import com.dorosz.dropzone.worksite.StorehouseGeometry;
 import com.dorosz.dropzone.worksite.HusbandryGeometry;
+import com.dorosz.dropzone.worksite.WorkshopGeometry;
 import com.dorosz.dropzone.worksite.QuarryGeometry;
 import com.dorosz.dropzone.worksite.TunnelGeometry;
 import com.dorosz.dropzone.worksite.WorkSiteMarkerBlockEntity;
@@ -72,6 +73,10 @@ public final class WorkSitePreviewRenderer {
             if (!(level.getBlockEntity(pos) instanceof WorkSiteMarkerBlockEntity site)) {
                 continue;
             }
+            if (site.isStorehouse()) {
+                renderPiece(poseStack, bufferSource, camera, StorehouseGeometry.bounds(site), CORE_COLORS);
+                continue;
+            }
             if (site.category() == WorkJob.WOOD_CUTTING) {
                 renderPiece(poseStack, bufferSource, camera, GroveGeometry.previewBounds(site), CORE_COLORS);
                 continue;
@@ -82,6 +87,10 @@ public final class WorkSitePreviewRenderer {
             }
             if (site.category() == WorkJob.HUSBANDRY) {
                 renderPiece(poseStack, bufferSource, camera, HusbandryGeometry.previewBounds(site), CORE_COLORS);
+                continue;
+            }
+            if (site.category() == WorkJob.CRAFTING) {
+                renderPiece(poseStack, bufferSource, camera, WorkshopGeometry.previewBounds(site), CORE_COLORS);
                 continue;
             }
             if (site.category() != WorkJob.MINING) {

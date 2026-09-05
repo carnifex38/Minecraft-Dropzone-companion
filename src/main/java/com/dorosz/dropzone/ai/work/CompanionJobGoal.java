@@ -12,8 +12,11 @@ import com.dorosz.dropzone.entity.CompanionMode;
 import com.dorosz.dropzone.entity.WorkJob;
 import com.dorosz.dropzone.homebase.ChestTripController;
 import com.dorosz.dropzone.homebase.ChestVisit;
+import com.dorosz.dropzone.homebase.ToolSupply;
 
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.ai.goal.Goal;
+import net.minecraft.world.item.Item;
 
 public class CompanionJobGoal extends Goal {
     private static final long EVALUATION_INTERVAL_TICKS = 40L;
@@ -37,6 +40,10 @@ public class CompanionJobGoal extends Goal {
     private boolean depositAttemptedThisBreak;
     private int depositTicksElapsed;
     private final ChestVisit depositVisit = new ChestVisit();
+    private final ChestVisit toolVisit = new ChestVisit();
+    private int toolFetchTicks;
+    @Nullable
+    private Class<? extends Item> fetchingTool;
 
     public CompanionJobGoal(CompanionEntity companion) {
         this(companion, WorkJobBehaviorRegistry::get);
@@ -116,15 +123,22 @@ public class CompanionJobGoal extends Goal {
     public void start() {
         if (this.activeJob == null) {
             this.depositTicksElapsed = 0;
-            this.depositVisit.clear();
-            CompanionBreakController.beginDepositTrip(this.companion);
+            CompanionBreakController.beginDepositTrip(this.companion, this.depositVisit);
             return;
         }
         this.companion.setWorkJobRunning(true);
         WorkJobBehavior behavior = this.behaviors.apply(this.activeJob);
-        if (behavior != null) {
-            behavior.onGainControl(this.companion);
+        if (behavior == null) {
+            return;
         }
+        Class<? extends Item> tool = behavior.preferredTool(this.companion);
+        if (tool != null && !this.companion.hasToolType(tool) && this.companion.level() instanceof ServerLevel level
+                && ToolSupply.beginFetchRoute(this.companion, level, this.toolVisit, tool)) {
+            this.fetchingTool = tool;
+            this.toolFetchTicks = 0;
+            return;
+        }
+        behavior.onGainControl(this.companion);
     }
 
     @Override
@@ -138,9 +152,22 @@ public class CompanionJobGoal extends Goal {
         }
         this.companion.addWorkedTick();
         WorkJobBehavior behavior = this.behaviors.apply(this.activeJob);
-        if (behavior != null) {
-            behavior.tick(this.companion);
+        if (behavior == null) {
+            return;
         }
+        if (this.fetchingTool != null) {
+            this.toolFetchTicks++;
+            if (!ToolSupply.tick(this.companion, this.toolFetchTicks, this.fetchingTool, this.toolVisit)) {
+                return;
+            }
+            if (!this.companion.hasToolType(this.fetchingTool)) {
+                this.companion.markToolFetchAttempt(this.companion.level().getGameTime());
+            }
+            this.fetchingTool = null;
+            behavior.onGainControl(this.companion);
+            return;
+        }
+        behavior.tick(this.companion);
     }
 
     @Override
@@ -148,6 +175,10 @@ public class CompanionJobGoal extends Goal {
         if (this.activeJob == null) {
             ChestTripController.abandon(this.companion, this.depositVisit);
             return;
+        }
+        if (this.fetchingTool != null) {
+            ChestTripController.abandon(this.companion, this.toolVisit);
+            this.fetchingTool = null;
         }
         WorkJobBehavior behavior = this.behaviors.apply(this.activeJob);
         if (behavior != null) {

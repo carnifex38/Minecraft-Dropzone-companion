@@ -4,6 +4,9 @@ import com.dorosz.dropzone.ai.work.ControlLossReason;
 import com.dorosz.dropzone.ai.work.WorkJobBehavior;
 import com.dorosz.dropzone.entity.CompanionEntity;
 
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.PickaxeItem;
+
 public final class MiningJobBehavior implements WorkJobBehavior {
     @Override
     public boolean isActive(CompanionEntity companion) {
@@ -28,5 +31,10 @@ public final class MiningJobBehavior implements WorkJobBehavior {
     @Override
     public void debugReset(CompanionEntity companion) {
         CompanionMiningController.debugReset(companion);
+    }
+
+    @Override
+    public Class<? extends Item> preferredTool(CompanionEntity companion) {
+        return PickaxeItem.class;
     }
 }

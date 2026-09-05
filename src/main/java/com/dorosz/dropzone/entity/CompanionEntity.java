@@ -1,7 +1,6 @@
 package com.dorosz.dropzone.entity;
 
 import java.util.EnumMap;
-import java.util.LinkedHashSet;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -17,6 +16,8 @@ import com.dorosz.dropzone.ai.CompanionFollowGoal;
 import com.dorosz.dropzone.ai.CompanionHomeWanderGoal;
 import com.dorosz.dropzone.ai.CompanionLanternGoal;
 import com.dorosz.dropzone.ai.CompanionWanderGoal;
+import com.dorosz.dropzone.ai.courier.CompanionCourierState;
+import com.dorosz.dropzone.ai.crafting.CompanionCraftingState;
 import com.dorosz.dropzone.ai.farming.CompanionFarmingState;
 import com.dorosz.dropzone.ai.fishing.CompanionFishingState;
 import com.dorosz.dropzone.ai.husbandry.CompanionHusbandryState;
@@ -46,6 +47,7 @@ import com.dorosz.dropzone.ai.pathfinding.CompanionPathNavigation;
 import com.dorosz.dropzone.homebase.AssignedStorage;
 import com.dorosz.dropzone.homebase.PendingAssignmentLifecycle;
 import com.dorosz.dropzone.inventory.CompanionMenu;
+import com.dorosz.dropzone.worksite.ItemIdSets;
 import com.dorosz.dropzone.worksite.WorkSiteMarkerBlockEntity;
 
 import net.minecraft.core.BlockPos;
@@ -210,6 +212,8 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> DATA_WORK_CRAFTING_ENABLED =
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Boolean> DATA_WORK_COURIER_ENABLED =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
 
     private static final EntityDataAccessor<String> DATA_WORK_JOB_TIERS =
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.STRING);
@@ -230,6 +234,8 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     private static final EntityDataAccessor<String> DATA_WORK_COOKING_SETTINGS =
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.STRING);
     private static final EntityDataAccessor<String> DATA_WORK_CRAFTING_SETTINGS =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<String> DATA_WORK_COURIER_SETTINGS =
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.STRING);
 
     private static final EntityDataAccessor<String> DATA_WORK_MINING_WHITELIST =
@@ -309,6 +315,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         builder.define(DATA_WORK_WOOD_CUTTING_ENABLED, false);
         builder.define(DATA_WORK_COOKING_ENABLED, false);
         builder.define(DATA_WORK_CRAFTING_ENABLED, false);
+        builder.define(DATA_WORK_COURIER_ENABLED, false);
         builder.define(DATA_WORK_JOB_TIERS, "");
         builder.define(DATA_WORK_MINING_SETTINGS, DEFAULT_WORK_SETTINGS_TWO_SLIDERS);
         builder.define(DATA_WORK_FISHING_SETTINGS, DEFAULT_WORK_SETTINGS_TWO_SLIDERS);
@@ -317,6 +324,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         builder.define(DATA_WORK_WOOD_CUTTING_SETTINGS, DEFAULT_WORK_SETTINGS_TWO_SLIDERS);
         builder.define(DATA_WORK_COOKING_SETTINGS, DEFAULT_WORK_SETTINGS_TWO_SLIDERS);
         builder.define(DATA_WORK_CRAFTING_SETTINGS, DEFAULT_WORK_SETTINGS_TWO_SLIDERS);
+        builder.define(DATA_WORK_COURIER_SETTINGS, DEFAULT_WORK_SETTINGS_TWO_SLIDERS);
         builder.define(DATA_WORK_MINING_WHITELIST, "");
         builder.define(DATA_WORK_MINING_BLACKLIST, "");
         builder.define(DATA_WORK_FARMING_WHITELIST, "");
@@ -593,6 +601,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             case WOOD_CUTTING -> this.entityData.get(DATA_WORK_WOOD_CUTTING_ENABLED);
             case COOKING -> this.entityData.get(DATA_WORK_COOKING_ENABLED);
             case CRAFTING -> this.entityData.get(DATA_WORK_CRAFTING_ENABLED);
+            case COURIER -> this.entityData.get(DATA_WORK_COURIER_ENABLED);
         };
     }
 
@@ -605,6 +614,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             case WOOD_CUTTING -> this.entityData.set(DATA_WORK_WOOD_CUTTING_ENABLED, enabled);
             case COOKING -> this.entityData.set(DATA_WORK_COOKING_ENABLED, enabled);
             case CRAFTING -> this.entityData.set(DATA_WORK_CRAFTING_ENABLED, enabled);
+            case COURIER -> this.entityData.set(DATA_WORK_COURIER_ENABLED, enabled);
         }
     }
 
@@ -717,6 +727,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             case WOOD_CUTTING -> DATA_WORK_WOOD_CUTTING_SETTINGS;
             case COOKING -> DATA_WORK_COOKING_SETTINGS;
             case CRAFTING -> DATA_WORK_CRAFTING_SETTINGS;
+            case COURIER -> DATA_WORK_COURIER_SETTINGS;
         };
     }
 
@@ -752,7 +763,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             case WOOD_CUTTING -> DATA_WORK_WOOD_CUTTING_WHITELIST;
             case COOKING -> DATA_WORK_COOKING_WHITELIST;
             case CRAFTING -> DATA_WORK_CRAFTING_WHITELIST;
-            case FISHING, HUSBANDRY -> null;
+            case FISHING, HUSBANDRY, COURIER -> null;
         };
     }
 
@@ -762,35 +773,16 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             case MINING -> DATA_WORK_MINING_BLACKLIST;
             case FARMING -> DATA_WORK_FARMING_BLACKLIST;
             case WOOD_CUTTING -> DATA_WORK_WOOD_CUTTING_BLACKLIST;
-            case FISHING, HUSBANDRY, COOKING, CRAFTING -> null;
+            case FISHING, HUSBANDRY, COOKING, CRAFTING, COURIER -> null;
         };
     }
 
     private static String encodeItemSet(Set<ResourceLocation> items) {
-        StringBuilder builder = new StringBuilder();
-        boolean first = true;
-        for (ResourceLocation item : items) {
-            if (!first) {
-                builder.append(',');
-            }
-            builder.append(item);
-            first = false;
-        }
-        return builder.toString();
+        return ItemIdSets.encode(items);
     }
 
     private static Set<ResourceLocation> decodeItemSet(String raw) {
-        Set<ResourceLocation> items = new LinkedHashSet<>();
-        if (raw.isEmpty()) {
-            return items;
-        }
-        for (String entry : raw.split(",")) {
-            try {
-                items.add(ResourceLocation.parse(entry));
-            } catch (RuntimeException ignored) {
-            }
-        }
-        return items;
+        return ItemIdSets.decode(raw);
     }
 
     private boolean dismissalRequested;
@@ -926,6 +918,76 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
     public CompanionHusbandryState getHusbandryState() {
         return this.husbandryState;
+    }
+
+    private final CompanionCraftingState craftingState = new CompanionCraftingState();
+
+    public CompanionCraftingState getCraftingState() {
+        return this.craftingState;
+    }
+
+    private final CompanionCourierState courierState = new CompanionCourierState();
+
+    public CompanionCourierState getCourierState() {
+        return this.courierState;
+    }
+
+    public static final int HAUL_CLAIM_TICKS = 1200;
+    @Nullable
+    private UUID haulClaimedBy;
+    private long haulClaimExpiresAtTick = Long.MIN_VALUE;
+
+    public boolean tryClaimHaul(UUID courier, long now) {
+        if (this.isHaulClaimedByAnother(courier, now)) {
+            return false;
+        }
+        this.haulClaimedBy = courier;
+        this.haulClaimExpiresAtTick = now + HAUL_CLAIM_TICKS;
+        return true;
+    }
+
+    public void releaseHaul(UUID courier) {
+        if (courier.equals(this.haulClaimedBy)) {
+            this.haulClaimedBy = null;
+            this.haulClaimExpiresAtTick = Long.MIN_VALUE;
+        }
+    }
+
+    public boolean isHaulClaimedByAnother(UUID courier, long now) {
+        if (this.haulClaimedBy == null || this.haulClaimExpiresAtTick <= now) {
+            return false;
+        }
+        return !this.haulClaimedBy.equals(courier);
+    }
+
+    private long lastToolFetchTick = Long.MIN_VALUE;
+
+    public long lastToolFetchTick() {
+        return this.lastToolFetchTick;
+    }
+
+    public void markToolFetchAttempt(long tick) {
+        this.lastToolFetchTick = tick;
+    }
+
+    public Optional<BlockPos> activeWorkSitePos() {
+        for (BlockPos sitePos : this.claimedSitePositions()) {
+            if (sitePos != null) {
+                return Optional.of(sitePos);
+            }
+        }
+        return Optional.empty();
+    }
+
+    private BlockPos[] claimedSitePositions() {
+        return new BlockPos[] {
+                this.miningState.activeSitePos(),
+                this.woodCuttingState.activeSitePos(),
+                this.farmingState.activeSitePos(),
+                this.fishingState.activeSitePos(),
+                this.husbandryState.activeSitePos(),
+                this.craftingState.activeSitePos()
+        };
     }
 
     private void syncMovementRestriction() {
@@ -1121,14 +1183,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     }
 
     private void releaseWorkSiteClaims() {
-        BlockPos[] claimedSites = {
-                this.miningState.activeSitePos(),
-                this.woodCuttingState.activeSitePos(),
-                this.farmingState.activeSitePos(),
-                this.fishingState.activeSitePos(),
-                this.husbandryState.activeSitePos()
-        };
-        for (BlockPos sitePos : claimedSites) {
+        for (BlockPos sitePos : this.claimedSitePositions()) {
             if (sitePos != null && this.level().isAreaLoaded(sitePos, 0)
                     && this.level().getBlockEntity(sitePos) instanceof WorkSiteMarkerBlockEntity site) {
                 site.release(this);

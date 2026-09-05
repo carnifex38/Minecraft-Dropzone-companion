@@ -1,5 +1,12 @@
 package com.dorosz.dropzone.worksite;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.LinkedHashSet;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import javax.annotation.Nullable;
@@ -27,7 +34,9 @@ import net.minecraft.world.level.block.state.BlockState;
 
 public class WorkSiteMarkerBlockEntity extends BlockEntity {
     public static final int CLAIM_TIMEOUT_TICKS = 6000;
-    public static final WorkJob[] SITE_CATEGORIES = {WorkJob.MINING, WorkJob.WOOD_CUTTING, WorkJob.FARMING, WorkJob.HUSBANDRY, WorkJob.FISHING};
+    public static final WorkJob[] SITE_CATEGORIES = {
+            WorkJob.MINING, WorkJob.WOOD_CUTTING, WorkJob.FARMING, WorkJob.HUSBANDRY, WorkJob.FISHING, WorkJob.CRAFTING
+    };
 
     public static final int MIN_WIDTH = 1;
     public static final int MAX_WIDTH = 3;
@@ -63,6 +72,18 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
     public static final int MAX_HUSBANDRY_WIDTH = 32;
     public static final int MIN_HUSBANDRY_LENGTH = 3;
     public static final int MAX_HUSBANDRY_LENGTH = 32;
+    public static final int MIN_STOREHOUSE_WIDTH = 3;
+    public static final int MAX_STOREHOUSE_WIDTH = 16;
+    public static final int MIN_STOREHOUSE_LENGTH = 3;
+    public static final int MAX_STOREHOUSE_LENGTH = 16;
+    public static final int MIN_STOREHOUSE_HEIGHT = 1;
+    public static final int MAX_STOREHOUSE_HEIGHT = 8;
+    public static final int STOREHOUSE_RESCAN_TICKS = 100;
+    public static final int DELIVERY_CLAIM_TICKS = 1200;
+    public static final String DEFAULT_NEVER_COLLECT = "minecraft:wheat_seeds,minecraft:beetroot_seeds,minecraft:melon_seeds,minecraft:pumpkin_seeds,"
+            + "minecraft:torchflower_seeds,minecraft:pitcher_pod,minecraft:oak_sapling,minecraft:spruce_sapling,minecraft:birch_sapling,"
+            + "minecraft:jungle_sapling,minecraft:acacia_sapling,minecraft:dark_oak_sapling,minecraft:cherry_sapling,minecraft:mangrove_propagule,"
+            + "minecraft:bone_meal";
     public static final ResourceLocation DEFAULT_CROP = BuiltInRegistries.BLOCK.getKey(Blocks.WHEAT);
 
     private WorkJob category = WorkJob.MINING;
@@ -85,7 +106,24 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
     private int fieldLength = 5;
     private int husbandryWidth = 8;
     private int husbandryLength = 8;
+    private int storehouseWidth = 5;
+    private int storehouseLength = 5;
+    private int storehouseHeight = 3;
+    private boolean receivesDeposits = true;
+    private WorkSiteKind kind = WorkSiteKind.WORK;
+    private final List<BlockPos> storehouseContainers = new ArrayList<>();
+    private final List<BlockPos> storehouseContainersView = Collections.unmodifiableList(this.storehouseContainers);
+    private long storehouseScanTick = Long.MIN_VALUE;
+    private final List<BlockPos> siteContainers = new ArrayList<>();
+    private final List<BlockPos> siteContainersView = Collections.unmodifiableList(this.siteContainers);
+    private long siteScanTick = Long.MIN_VALUE;
+    private List<CraftingBill> stockRules = List.of();
+    private Set<ResourceLocation> neverCollect = Collections.unmodifiableSet(ItemIdSets.decode(DEFAULT_NEVER_COLLECT));
+    private final Map<ResourceLocation, DeliveryClaim> deliveryClaims = new HashMap<>();
+
+    private record DeliveryClaim(UUID courier, long expiresAtTick) {}
     private ResourceLocation cropBlockId = DEFAULT_CROP;
+    private List<CraftingBill> craftingBills = List.of();
 
     @Nullable
     private UUID placedBy;
@@ -110,8 +148,17 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
     }
 
     public void cycleCategory() {
-        int index = indexOfCategory(this.category);
-        this.category = SITE_CATEGORIES[(index + 1) % SITE_CATEGORIES.length];
+        if (this.kind == WorkSiteKind.STOREHOUSE) {
+            this.kind = WorkSiteKind.WORK;
+            this.category = SITE_CATEGORIES[0];
+        } else {
+            int index = indexOfCategory(this.category);
+            if (index + 1 < SITE_CATEGORIES.length) {
+                this.category = SITE_CATEGORIES[index + 1];
+            } else {
+                this.becomeStorehouse();
+            }
+        }
         this.clearCompletion();
         this.syncToClients();
     }
@@ -119,9 +166,88 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
     public void setCategory(WorkJob category) {
         if (isValidCategory(category)) {
             this.category = category;
+            this.kind = WorkSiteKind.WORK;
             this.clearCompletion();
             this.syncToClients();
         }
+    }
+
+    public boolean isStorehouse() {
+        return this.kind == WorkSiteKind.STOREHOUSE;
+    }
+
+    public void setKind(WorkSiteKind kind) {
+        if (kind == WorkSiteKind.STOREHOUSE) {
+            this.becomeStorehouse();
+        } else {
+            this.kind = WorkSiteKind.WORK;
+        }
+        this.clearCompletion();
+        this.syncToClients();
+    }
+
+    private void becomeStorehouse() {
+        this.kind = WorkSiteKind.STOREHOUSE;
+        this.claimedBy = null;
+        this.claimedByName = null;
+        this.storehouseScanTick = Long.MIN_VALUE;
+    }
+
+    public int storehouseWidth() {
+        return this.storehouseWidth;
+    }
+
+    public void setStorehouseWidth(int width) {
+        this.storehouseWidth = Mth.clamp(width, MIN_STOREHOUSE_WIDTH, MAX_STOREHOUSE_WIDTH);
+        this.storehouseScanTick = Long.MIN_VALUE;
+        this.syncToClients();
+    }
+
+    public int storehouseLength() {
+        return this.storehouseLength;
+    }
+
+    public void setStorehouseLength(int length) {
+        this.storehouseLength = Mth.clamp(length, MIN_STOREHOUSE_LENGTH, MAX_STOREHOUSE_LENGTH);
+        this.storehouseScanTick = Long.MIN_VALUE;
+        this.syncToClients();
+    }
+
+    public int storehouseHeight() {
+        return this.storehouseHeight;
+    }
+
+    public void setStorehouseHeight(int height) {
+        this.storehouseHeight = Mth.clamp(height, MIN_STOREHOUSE_HEIGHT, MAX_STOREHOUSE_HEIGHT);
+        this.storehouseScanTick = Long.MIN_VALUE;
+        this.syncToClients();
+    }
+
+    public boolean receivesDeposits() {
+        return this.receivesDeposits;
+    }
+
+    public void setReceivesDeposits(boolean receivesDeposits) {
+        this.receivesDeposits = receivesDeposits;
+        this.syncToClients();
+    }
+
+    public List<BlockPos> storehouseContainerPositions(ServerLevel level, long now) {
+        if (this.storehouseScanTick == Long.MIN_VALUE || now - this.storehouseScanTick >= STOREHOUSE_RESCAN_TICKS) {
+            this.storehouseContainers.clear();
+            this.storehouseContainers.addAll(StorehouseGeometry.containerPositions(level, this));
+            this.storehouseScanTick = now;
+        }
+        return this.storehouseContainersView;
+    }
+
+    public List<BlockPos> siteContainerPositions(ServerLevel level, long now) {
+        if (this.siteScanTick == Long.MIN_VALUE || now - this.siteScanTick >= STOREHOUSE_RESCAN_TICKS) {
+            this.siteContainers.clear();
+            this.siteContainers.addAll(SiteStorageGeometry.containerPositions(level, this));
+            this.siteScanTick = now;
+        }
+        return this.siteContainersView;
     }
 
     private static int indexOfCategory(WorkJob category) {
@@ -347,6 +473,63 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
         }
     }
 
+    public List<CraftingBill> craftingBills() {
+        return this.craftingBills;
+    }
+
+    public void setCraftingBills(List<CraftingBill> bills) {
+        List<CraftingBill> capped = bills.size() > CraftingBill.MAX_BILLS ? bills.subList(0, CraftingBill.MAX_BILLS) : bills;
+        this.craftingBills = List.copyOf(capped);
+        this.syncToClients();
+    }
+
+    public List<CraftingBill> stockRules() {
+        return this.stockRules;
+    }
+
+    public void setStockRules(List<CraftingBill> rules) {
+        List<CraftingBill> capped = rules.size() > CraftingBill.MAX_BILLS ? rules.subList(0, CraftingBill.MAX_BILLS) : rules;
+        this.stockRules = List.copyOf(capped);
+        this.deliveryClaims.keySet().removeIf(item -> this.stockRules.stream().noneMatch(rule -> rule.item().equals(item)));
+        this.syncToClients();
+    }
+
+    public Set<ResourceLocation> neverCollect() {
+        return this.neverCollect;
+    }
+
+    public void setNeverCollect(Set<ResourceLocation> items) {
+        this.neverCollect = Collections.unmodifiableSet(new LinkedHashSet<>(items));
+        this.syncToClients();
+    }
+
+    public boolean tryClaimDelivery(ResourceLocation item, UUID courier, long now) {
+        if (this.isDeliveryClaimedByAnother(item, courier, now)) {
+            return false;
+        }
+        this.deliveryClaims.put(item, new DeliveryClaim(courier, now + DELIVERY_CLAIM_TICKS));
+        return true;
+    }
+
+    public void releaseDelivery(ResourceLocation item, UUID courier) {
+        DeliveryClaim claim = this.deliveryClaims.get(item);
+        if (claim != null && claim.courier().equals(courier)) {
+            this.deliveryClaims.remove(item);
+        }
+    }
+
+    public boolean isDeliveryClaimedByAnother(ResourceLocation item, UUID courier, long now) {
+        DeliveryClaim claim = this.deliveryClaims.get(item);
+        if (claim == null) {
+            return false;
+        }
+        if (claim.expiresAtTick() <= now) {
+            this.deliveryClaims.remove(item);
+            return false;
+        }
+        return !claim.courier().equals(courier);
+    }
+
     public int getIntField(WorkSiteIntField field) {
         return switch (field) {
             case WIDTH -> this.width;
@@ -366,6 +549,10 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
             case FIELD_LENGTH -> this.fieldLength;
             case HUSBANDRY_WIDTH -> this.husbandryWidth;
             case HUSBANDRY_LENGTH -> this.husbandryLength;
+            case STOREHOUSE_WIDTH -> this.storehouseWidth;
+            case STOREHOUSE_LENGTH -> this.storehouseLength;
+            case STOREHOUSE_HEIGHT -> this.storehouseHeight;
+            case STOREHOUSE_RECEIVES_DEPOSITS -> this.receivesDeposits ? 1 : 0;
         };
     }
 
@@ -388,6 +575,10 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
             case FIELD_LENGTH -> this.setFieldLength(value);
             case HUSBANDRY_WIDTH -> this.setHusbandryWidth(value);
             case HUSBANDRY_LENGTH -> this.setHusbandryLength(value);
+            case STOREHOUSE_WIDTH -> this.setStorehouseWidth(value);
+            case STOREHOUSE_LENGTH -> this.setStorehouseLength(value);
+            case STOREHOUSE_HEIGHT -> this.setStorehouseHeight(value);
+            case STOREHOUSE_RECEIVES_DEPOSITS -> this.setReceivesDeposits(value != 0);
         }
     }
 
@@ -576,7 +767,15 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
         tag.putInt("FieldLength", this.fieldLength);
         tag.putInt("HusbandryWidth", this.husbandryWidth);
         tag.putInt("HusbandryLength", this.husbandryLength);
+        tag.putInt("StorehouseWidth", this.storehouseWidth);
+        tag.putInt("StorehouseLength", this.storehouseLength);
+        tag.putInt("StorehouseHeight", this.storehouseHeight);
+        tag.putBoolean("ReceivesDeposits", this.receivesDeposits);
+        tag.putString("Kind", this.kind.name());
         tag.putString("CropBlockId", this.cropBlockId.toString());
+        tag.putString("CraftingBills", CraftingBill.encodeList(this.craftingBills));
+        tag.putString("StockRules", CraftingBill.encodeList(this.stockRules));
+        tag.putString("NeverCollect", ItemIdSets.encode(this.neverCollect));
         tag.putBoolean("Complete", this.complete);
         if (this.placedBy != null) {
             tag.putUUID("PlacedBy", this.placedBy);
@@ -621,8 +820,23 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
         this.fieldLength = Mth.clamp(tag.contains("FieldLength") ? tag.getInt("FieldLength") : 5, MIN_FIELD_LENGTH, MAX_FIELD_LENGTH);
         this.husbandryWidth = Mth.clamp(tag.contains("HusbandryWidth") ? tag.getInt("HusbandryWidth") : 8, MIN_HUSBANDRY_WIDTH, MAX_HUSBANDRY_WIDTH);
         this.husbandryLength = Mth.clamp(tag.contains("HusbandryLength") ? tag.getInt("HusbandryLength") : 8, MIN_HUSBANDRY_LENGTH, MAX_HUSBANDRY_LENGTH);
+        this.storehouseWidth = Mth.clamp(tag.contains("StorehouseWidth") ? tag.getInt("StorehouseWidth") : 5, MIN_STOREHOUSE_WIDTH, MAX_STOREHOUSE_WIDTH);
+        this.storehouseLength = Mth.clamp(tag.contains("StorehouseLength") ? tag.getInt("StorehouseLength") : 5, MIN_STOREHOUSE_LENGTH, MAX_STOREHOUSE_LENGTH);
+        this.storehouseHeight = Mth.clamp(tag.contains("StorehouseHeight") ? tag.getInt("StorehouseHeight") : 3, MIN_STOREHOUSE_HEIGHT, MAX_STOREHOUSE_HEIGHT);
+        this.receivesDeposits = !tag.contains("ReceivesDeposits") || tag.getBoolean("ReceivesDeposits");
+        try {
+            this.kind = tag.contains("Kind") ? WorkSiteKind.valueOf(tag.getString("Kind")) : WorkSiteKind.WORK;
+        } catch (IllegalArgumentException ignored) {
+            this.kind = WorkSiteKind.WORK;
+        }
+        this.storehouseScanTick = Long.MIN_VALUE;
         ResourceLocation loadedCrop = tag.contains("CropBlockId") ? ResourceLocation.tryParse(tag.getString("CropBlockId")) : null;
         this.cropBlockId = loadedCrop != null && BuiltInRegistries.BLOCK.get(loadedCrop) instanceof CropBlock ? loadedCrop : DEFAULT_CROP;
+        this.craftingBills = List.copyOf(CraftingBill.decodeList(tag.getString("CraftingBills")));
+        this.stockRules = List.copyOf(CraftingBill.decodeList(tag.getString("StockRules")));
+        if (tag.contains("NeverCollect")) {
+            this.neverCollect = Collections.unmodifiableSet(ItemIdSets.decode(tag.getString("NeverCollect")));
+        }
         this.complete = tag.getBoolean("Complete");
         this.placedBy = tag.hasUUID("PlacedBy") ? tag.getUUID("PlacedBy") : null;
         this.claimedBy = tag.hasUUID("ClaimedBy") ? tag.getUUID("ClaimedBy") : null;

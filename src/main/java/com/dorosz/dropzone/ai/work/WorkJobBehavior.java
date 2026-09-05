@@ -1,7 +1,10 @@
 package com.dorosz.dropzone.ai.work;
 
+import javax.annotation.Nullable;
+
 import com.dorosz.dropzone.entity.CompanionEntity;
 
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
 public interface WorkJobBehavior {
@@ -17,5 +20,10 @@ public interface WorkJobBehavior {
 
     default boolean isReservedCargo(CompanionEntity companion, ItemStack stack) {
         return false;
+    }
+
+    @Nullable
+    default Class<? extends Item> preferredTool(CompanionEntity companion) {
+        return null;
     }
 }

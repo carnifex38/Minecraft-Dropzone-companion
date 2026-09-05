@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -61,7 +60,6 @@ import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.narration.NarratedElementType;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.screens.Screen;
@@ -153,8 +151,7 @@ public class CompanionScreen extends Screen {
         ORES(tag("ores")),
         CROPS(tag("crops")),
         FOODS(tag("foods")),
-        LOGS(item -> item.builtInRegistryHolder().is(ItemTags.LOGS)),
-        ALL_ITEMS(item -> true);
+        LOGS(item -> item.builtInRegistryHolder().is(ItemTags.LOGS));
 
         private final Predicate<Item> matcher;
 
@@ -245,12 +242,20 @@ public class CompanionScreen extends Screen {
                     null
             ),
             new WorkCategoryDef(
-                    WorkJob.CRAFTING, "Crafting", Items.ANVIL,
+                    WorkJob.CRAFTING, "Crafting", Items.CRAFTING_TABLE,
                     AUTO_MANUAL_FIELD,
-                    List.of(new WorkSliderDef("Restock Threshold", new int[]{4, 8, 16, 32}, "items")),
                     List.of(),
-                    List.of(new WorkChipGroupDef("White List Items", ItemCategory.ALL_ITEMS, false, ACCENT_COLOR())),
+                    List.of(),
+                    List.of(),
                     null
+            ),
+            new WorkCategoryDef(
+                    WorkJob.COURIER, "Courier", Items.CHEST_MINECART,
+                    AUTO_MANUAL_FIELD,
+                    List.of(),
+                    List.of(new WorkToggleDef("Collect Companion Chests", true)),
+                    List.of(),
+                    "Delivers each marker's Stock rules from storage"
             )
     );
 
@@ -1034,6 +1039,10 @@ public class CompanionScreen extends Screen {
         int y = this.cardTop() + CARD_PADDING - (int) Math.round(this.cardScrollOffset);
 
         y = this.addSectionLabel(x, y, w, "Work · " + def.label());
+        if (def.job() == WorkJob.CRAFTING) {
+            y = this.addSectionLabel(x, y, w, "Bills are set on the Workshop marker.");
+            return this.addSectionLabel(x, y, w, "Right-click it to add or edit bills.");
+        }
 
         List<String> fieldLabels = def.field().optionLabels();
         Component fieldValue = Component.literal(fieldLabels.get(state.fieldOptionIndex));
@@ -1121,19 +1130,7 @@ public class CompanionScreen extends Screen {
         int y = this.cardTop() + CARD_PADDING - (int) Math.round(this.cardScrollOffset);
 
         y = this.addSectionLabel(x, y, w, "Add to " + group.label());
-
-        EditBox search = new EditBox(this.font, x, y, w, SEARCH_HEIGHT, Component.literal("Search"));
-        search.setMaxLength(64);
-        search.setHint(Component.literal("Search items..."));
-        search.setValue(this.itemPickerFilter);
-        search.setResponder(query -> {
-            this.itemPickerFilter = query;
-            if (this.itemCandidateGrid != null) {
-                this.itemCandidateGrid.setFilter(query);
-            }
-        });
-        this.addCardWidget(search);
-        y += SEARCH_HEIGHT + ROW_GAP;
+        y = this.addItemSearchBox(x, y, w);
 
         Set<ResourceLocation> selected = group.blacklist() ? this.companion.getWorkJobBlacklist(job) : this.companion.getWorkJobWhitelist(job);
         List<Item> available = new ArrayList<>();
@@ -1156,6 +1153,21 @@ public class CompanionScreen extends Screen {
         this.addCardWidget(cancelButton);
         y += ROW_HEIGHT;
         return y;
+    }
+
+    private int addItemSearchBox(int x, int y, int w) {
+        EditBox search = new EditBox(this.font, x, y, w, SEARCH_HEIGHT, Component.literal("Search"));
+        search.setMaxLength(64);
+        search.setHint(Component.literal("Search items..."));
+        search.setValue(this.itemPickerFilter);
+        search.setResponder(query -> {
+            this.itemPickerFilter = query;
+            if (this.itemCandidateGrid != null) {
+                this.itemCandidateGrid.setFilter(query);
+            }
+        });
+        this.addCardWidget(search);
+        return y + SEARCH_HEIGHT + ROW_GAP;
     }
 
     private int customizeLeftX() {
@@ -1695,190 +1707,6 @@ public class CompanionScreen extends Screen {
         @Override
         protected void updateWidgetNarration(NarrationElementOutput narrationElementOutput) {
             narrationElementOutput.add(NarratedElementType.TITLE, this.getMessage());
-        }
-    }
-
-    private static void drawDashedBorder(GuiGraphics g, int x, int y, int size, int color) {
-        drawDashedBorder(g, x, y, size, size, color);
-    }
-
-    private static void drawDashedBorder(GuiGraphics g, int x, int y, int w, int h, int color) {
-        int dash = 3;
-        int step = dash + 2;
-        for (int i = 0; i < w; i += step) {
-            int len = Math.min(dash, w - i);
-            g.fill(x + i, y, x + i + len, y + 1, color);
-            g.fill(x + i, y + h - 1, x + i + len, y + h, color);
-        }
-        for (int i = 0; i < h; i += step) {
-            int len = Math.min(dash, h - i);
-            g.fill(x, y + i, x + 1, y + i + len, color);
-            g.fill(x + w - 1, y + i, x + w, y + i + len, color);
-        }
-    }
-
-    private static final class ItemSlotCell extends AbstractWidget {
-        private final Item item;
-        private final Runnable onClick;
-
-        ItemSlotCell(int x, int y, int size, Item item, Runnable onClick) {
-            super(x, y, size, size, item != null ? item.getDefaultInstance().getHoverName() : Component.literal("Add item"));
-            this.item = item;
-            this.onClick = onClick;
-            this.setTooltip(Tooltip.create(this.getMessage()));
-        }
-
-        @Override
-        protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-            int boxSize = this.width;
-            Font font = Minecraft.getInstance().font;
-            if (this.item != null) {
-                int border = this.isHovered ? 0xFFAAAAAA : 0xFF555555;
-                g.fill(this.getX(), this.getY(), this.getX() + boxSize, this.getY() + boxSize, border);
-                g.fill(this.getX() + 1, this.getY() + 1, this.getX() + boxSize - 1, this.getY() + boxSize - 1, 0xFF1E1E1E);
-                int iconX = this.getX() + (boxSize - 16) / 2;
-                int iconY = this.getY() + (boxSize - 16) / 2;
-                g.renderItem(new ItemStack(this.item), iconX, iconY);
-                g.fill(this.getX() + boxSize - 7, this.getY(), this.getX() + boxSize, this.getY() + 7, 0xCCE2574C);
-            } else {
-                int color = this.isHovered ? ACCENT_COLOR() : 0x66FFFFFF;
-                drawDashedBorder(g, this.getX(), this.getY(), boxSize, color);
-                g.drawCenteredString(font, Component.literal("+"), this.getX() + boxSize / 2, this.getY() + boxSize / 2 - font.lineHeight / 2, color);
-            }
-        }
-
-        @Override
-        public boolean mouseClicked(double mouseX, double mouseY, int button) {
-            if (button != 0 || !this.isMouseOver(mouseX, mouseY)) {
-                return false;
-            }
-            this.onClick.run();
-            return true;
-        }
-
-        @Override
-        protected void updateWidgetNarration(NarrationElementOutput narrationElementOutput) {
-            narrationElementOutput.add(NarratedElementType.TITLE, this.getMessage());
-        }
-    }
-
-    private static final class ItemCandidateGrid extends AbstractWidget {
-        private static final int CELL_WIDTH = 64;
-        private static final int CELL_HEIGHT = 34;
-
-        private final List<Item> allItems;
-        private final Consumer<Item> onPick;
-        private List<Item> visible;
-        private String filter = "";
-        private String lastFilterApplied;
-        private double scrollOffset;
-
-        ItemCandidateGrid(int x, int y, int w, int h, List<Item> items, Consumer<Item> onPick) {
-            super(x, y, w, h, Component.literal("Items"));
-            this.allItems = items;
-            this.visible = items;
-            this.onPick = onPick;
-        }
-
-        void setFilter(String filter) {
-            this.filter = filter == null ? "" : filter.toLowerCase(Locale.ROOT);
-        }
-
-        private int columns() {
-            return Math.max(1, this.width / CELL_WIDTH);
-        }
-
-        private List<Item> filtered() {
-            if (this.filter.isEmpty()) {
-                return this.allItems;
-            }
-            List<Item> result = new ArrayList<>();
-            for (Item item : this.allItems) {
-                if (item.getDefaultInstance().getHoverName().getString().toLowerCase(Locale.ROOT).contains(this.filter)) {
-                    result.add(item);
-                }
-            }
-            return result;
-        }
-
-        private int maxScroll(int columns) {
-            int rows = (this.visible.size() + columns - 1) / columns;
-            int contentHeight = rows * CELL_HEIGHT;
-            return Math.max(0, contentHeight - this.height);
-        }
-
-        @Override
-        protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-            if (!this.filter.equals(this.lastFilterApplied)) {
-                this.visible = this.filtered();
-                this.lastFilterApplied = this.filter;
-            }
-
-            g.fill(this.getX(), this.getY(), this.getX() + this.width, this.getY() + this.height, 0x33000000);
-
-            Font font = Minecraft.getInstance().font;
-            if (this.visible.isEmpty()) {
-                g.drawWordWrap(font, Component.literal("No matches"), this.getX() + 4, this.getY() + 4, this.width - 8, 0xAAAAAA);
-                return;
-            }
-
-            int columns = this.columns();
-            this.scrollOffset = Mth.clamp(this.scrollOffset, 0, this.maxScroll(columns));
-
-            g.enableScissor(this.getX(), this.getY(), this.getX() + this.width, this.getY() + this.height);
-            for (int i = 0; i < this.visible.size(); i++) {
-                int col = i % columns;
-                int row = i / columns;
-                int cellX = this.getX() + col * CELL_WIDTH;
-                int cellY = this.getY() + row * CELL_HEIGHT - (int) this.scrollOffset;
-                if (cellY + CELL_HEIGHT < this.getY() || cellY > this.getY() + this.height) {
-                    continue;
-                }
-                Item item = this.visible.get(i);
-                boolean hovered = mouseX >= cellX && mouseX < cellX + CELL_WIDTH && mouseY >= cellY && mouseY < cellY + CELL_HEIGHT;
-                if (hovered) {
-                    g.fill(cellX, cellY, cellX + CELL_WIDTH, cellY + CELL_HEIGHT, 0x33FFFFFF);
-                }
-                g.renderItem(new ItemStack(item), cellX + 4, cellY + 4);
-                String name = item.getDefaultInstance().getHoverName().getString();
-                int maxWidth = CELL_WIDTH - 22;
-                String label = font.width(name) <= maxWidth ? name : font.plainSubstrByWidth(name, maxWidth - font.width("...")) + "...";
-                g.drawString(font, Component.literal(label), cellX + 22, cellY + 8, 0xFFFFFFFF, false);
-            }
-            g.disableScissor();
-        }
-
-        @Override
-        public boolean mouseClicked(double mouseX, double mouseY, int button) {
-            if (button != 0 || !this.isMouseOver(mouseX, mouseY)) {
-                return false;
-            }
-            int columns = this.columns();
-            for (int i = 0; i < this.visible.size(); i++) {
-                int col = i % columns;
-                int row = i / columns;
-                int cellX = this.getX() + col * CELL_WIDTH;
-                int cellY = this.getY() + row * CELL_HEIGHT - (int) this.scrollOffset;
-                if (mouseX >= cellX && mouseX < cellX + CELL_WIDTH && mouseY >= cellY && mouseY < cellY + CELL_HEIGHT) {
-                    this.onPick.accept(this.visible.get(i));
-                    return true;
-                }
-            }
-            return true;
-        }
-
-        @Override
-        public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-            if (!this.isMouseOver(mouseX, mouseY)) {
-                return false;
-            }
-            this.scrollOffset = Mth.clamp(this.scrollOffset - scrollY * (CELL_HEIGHT / 2.0), 0, this.maxScroll(this.columns()));
-            return true;
-        }
-
-        @Override
-        protected void updateWidgetNarration(NarrationElementOutput narrationElementOutput) {
-            narrationElementOutput.add(NarratedElementType.TITLE, Component.literal("Item picker"));
         }
     }
 

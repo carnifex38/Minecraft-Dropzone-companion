@@ -1,6 +1,7 @@
 package com.dorosz.dropzone.client;
 
 import com.dorosz.dropzone.Dropzone;
+import com.dorosz.dropzone.ai.crafting.CraftingRecipes;
 import com.dorosz.dropzone.client.debug.ClientMiningDebugCache;
 import com.dorosz.dropzone.client.debug.ClientPathDebugCache;
 import com.dorosz.dropzone.client.debug.HomeRadiusDebugRenderer;
@@ -25,6 +26,7 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
+import net.neoforged.neoforge.client.event.RecipesUpdatedEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
@@ -41,6 +43,11 @@ public class DropzoneClient {
         WorkRadiusDebugRenderer.onRenderLevelStage(event);
         WorkSitePreviewRenderer.onRenderLevelStage(event);
         FishingLineRenderer.onRenderLevelStage(event);
+    }
+
+    @SubscribeEvent
+    static void onRecipesUpdated(RecipesUpdatedEvent event) {
+        CraftingRecipes.invalidate(event.getRecipeManager());
     }
 
     @SubscribeEvent

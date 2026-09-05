@@ -41,6 +41,10 @@ public final class StaircaseMaterials {
                 .map(Map.Entry::getKey);
     }
 
+    public static boolean containsMaterial(Container container) {
+        return selectMaterial(container, 0, container.getContainerSize()).isPresent();
+    }
+
     public static Optional<Block> selectMaterial(CompanionEntity companion) {
         return selectMaterial(companion.getInventory(), CompanionEntity.HOTBAR_SIZE, companion.getInventory().getContainerSize());
     }
