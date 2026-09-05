@@ -282,6 +282,7 @@ Use `runClient` for behavior work and report exactly what was exercised.
 
 ### Site-local chests and tool replacement
 
+- Open any job-site marker and confirm a "Site Chests" row - dimmed "None within 4 blocks", or a highlighted "N within 4 blocks" - that counts chests and barrels from one block below the marker through two above, a double chest once and a furnace never; hover it for the rule. Turn Show Preview on and confirm a faint violet 9x9x4 box around the marker underneath the category's own footprint; a Storehouse page shows neither the row nor the violet box.
 - Put a chest with seeds within 4 blocks of a Field marker and none in the farmer's own chest or the storehouse: confirm the farmer fetches from the field's chest. With seeds in all three, confirm the field's chest is used first, the own chest second, the storehouse last (empty each in turn).
 - Deposits beside the site: with a chest beside a Field (or Workshop, Grove, pen, Fishing Hole) and a receiving Storehouse farther away, let the worker's stretch end and confirm the break deposit (and a crafter's batch delivery) goes into the chest beside the marker, not the Storehouse - including right after the job's claim was released for the break, when the marker no longer shows the companion as its claimant. Fill that chest completely and confirm the next deposit goes to the Storehouse instead. Switch the companion to Follow mid-job and back to Home, and confirm the first break deposit after a *site-less* job (free-roam Scout) goes to the Storehouse, not to the old site.
 - Put a chest of planks beside a Workshop marker and none anywhere else: confirm a stick bill is planned and supplied from that chest.
@@ -292,7 +293,7 @@ Use `runClient` for behavior work and report exactly what was exercised.
 
 ### Courier and Stock rules
 
-- Open any job-site marker (a Field, say) and confirm a "Stock (Courier)" section with an Add Stock Rule button; a Storehouse page must not have one. Add a wheat seeds rule, confirm the row has -/+ steppers and a remove button but no Do-times/Until-have button, that the default count is 16, and that the rules survive closing the screen and reloading the world.
+- Open any job-site marker (a Field, say) and confirm a "Stock (Courier)" section with an Add Stock Rule button and, while empty, a "No stock rules yet" placeholder (not "No bills yet"); a Storehouse page must not have one. Add a wheat seeds rule, confirm the row has -/+ steppers and a remove button but no Do-times/Until-have button, that the default count is 16, and that the rules survive closing the screen and reloading the world.
 - Enable Courier on a Home-mode companion, put seeds in the storehouse and a chest beside the Field marker, and confirm the Courier walks to the storehouse, picks up exactly the shortfall (up to a stack), delivers it to the field's chest, and then reports no work until the chest drops below the rule again. Pre-fill the field chest with part of the count and confirm only the difference is delivered.
 - Two Couriers, one rule: confirm only one of them takes it and the other idles or does other jobs; give the marker two rules and confirm each Courier takes one.
 - Remove every chest beside the marker, or empty the storehouse of the item, and confirm the Courier reports no work rather than walking anywhere.

@@ -29,6 +29,7 @@ import com.dorosz.dropzone.network.WorkSiteCompanionCandidatesPayload;
 import com.dorosz.dropzone.network.WorkSiteCompanionCandidatesSink;
 import com.dorosz.dropzone.worksite.CraftingBill;
 import com.dorosz.dropzone.worksite.ItemIdSets;
+import com.dorosz.dropzone.worksite.SiteStorageGeometry;
 import com.dorosz.dropzone.worksite.StorehouseGeometry;
 import com.dorosz.dropzone.worksite.WorkSiteIntField;
 import com.dorosz.dropzone.worksite.WorkSiteKind;
@@ -239,6 +240,7 @@ public class WorkSiteScreen extends Screen {
                 h += ROW_HEIGHT + ROW_GAP;
             }
         }
+        h += ROW_HEIGHT + ROW_GAP;
         h += TITLE_ROW_HEIGHT;
         h += this.itemListHeight(this.site.stockRules()) + ROW_GAP;
         if (this.site.stockRules().size() < CraftingBill.MAX_BILLS) {
@@ -379,6 +381,19 @@ public class WorkSiteScreen extends Screen {
                 y += ROW_HEIGHT + ROW_GAP;
             }
         }
+
+        int siteChests = Minecraft.getInstance().level == null ? 0 : SiteStorageGeometry.containerPositions(Minecraft.getInstance().level, this.site).size();
+        StatusRow siteChestRow = new StatusRow(
+                x, y, w, ROW_HEIGHT, Component.literal("Site Chests"),
+                Component.literal((siteChests > 0 ? String.valueOf(siteChests) : "None") + " within " + SiteStorageGeometry.RADIUS + " blocks"),
+                siteChests > 0 ? ACCENT_COLOR() : 0x80FFFFFF
+        );
+        siteChestRow.setTooltip(Tooltip.create(Component.literal(
+                "Chests and barrels within " + SiteStorageGeometry.RADIUS + " blocks of this marker (one below to two above) are this site's storage. "
+                        + "Whoever works here reads them first and deposits into them. A Courier keeps the Stock rules below topped up and hauls everything else to a Storehouse."
+        )));
+        this.addRenderableWidget(siteChestRow);
+        y += ROW_HEIGHT + ROW_GAP;
 
         y = this.addSectionLabel(x, y, w, "Stock (Courier)");
         List<CraftingBill> stockRules = this.site.stockRules();
@@ -1324,7 +1339,7 @@ public class WorkSiteScreen extends Screen {
             this.onRemove = onRemove;
             this.setTooltip(Tooltip.create(Component.literal(showMode
                     ? "Do times: craft this many, then drop the bill. Until have: keep this many in stock. Shift-click - or + for steps of " + SHIFT_STEP + "."
-                    : "A Courier keeps this many of the item in the chests beside this marker, fetched from storage. Shift-click - or + for steps of " + SHIFT_STEP + "."
+                    : "A Courier keeps this many of the item in the chests beside this marker, fetched from storage, and hauls anything not listed here (or on a Storehouse's Never Collect list) to the Storehouse. Shift-click - or + for steps of " + SHIFT_STEP + "."
             )));
         }
 
@@ -1400,7 +1415,8 @@ public class WorkSiteScreen extends Screen {
             g.fill(this.getX(), this.getY(), this.getX() + this.width, this.getY() + this.height, 0x14FFFFFF);
             if (this.bills.isEmpty()) {
                 g.drawCenteredString(
-                        font, Component.literal("No bills yet"), this.getX() + this.width / 2, centeredTextY(this.getY(), this.height, font.lineHeight), 0x80FFFFFF
+                        font, Component.literal(this.showMode ? "No bills yet" : "No stock rules yet"), this.getX() + this.width / 2,
+                        centeredTextY(this.getY(), this.height, font.lineHeight), 0x80FFFFFF
                 );
                 return;
             }

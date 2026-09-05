@@ -255,7 +255,7 @@ public class CompanionScreen extends Screen {
                     List.of(),
                     List.of(new WorkToggleDef("Collect Companion Chests", true)),
                     List.of(),
-                    "Delivers each marker's Stock rules from storage"
+                    "Stocks each marker's chests to its Stock rules and hauls their output to the Storehouse"
             )
     );
 
