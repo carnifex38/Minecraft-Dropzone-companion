@@ -50,7 +50,6 @@ import com.dorosz.dropzone.network.SetWorkJobFieldPayload;
 import com.dorosz.dropzone.network.SetWorkJobItemPayload;
 import com.dorosz.dropzone.network.SetWorkJobSliderPayload;
 import com.dorosz.dropzone.network.SetWorkJobTaskTogglePayload;
-import com.dorosz.dropzone.network.StartChestAssignmentPayload;
 import com.dorosz.dropzone.network.StartHomeAssignmentPayload;
 
 import net.minecraft.client.Minecraft;
@@ -253,7 +252,7 @@ public class CompanionScreen extends Screen {
                     WorkJob.COURIER, "Courier", Items.CHEST_MINECART,
                     AUTO_MANUAL_FIELD,
                     List.of(),
-                    List.of(new WorkToggleDef("Collect Companion Chests", true)),
+                    List.of(new WorkToggleDef("Collect Site Chests", true)),
                     List.of(),
                     "Stocks each marker's chests to its Stock rules and hauls their output to the Storehouse"
             )
@@ -693,14 +692,6 @@ public class CompanionScreen extends Screen {
                 .bounds(x, y, w, ROW_HEIGHT)
                 .build();
         this.addCardWidget(setHomeButton);
-        y += ROW_HEIGHT + ROW_GAP;
-
-        this.addCardWidget(new SectionLabel(x, y, w, positionStatus("Base Chest", this.companion.getHomeChestPos())));
-        y += 12;
-        Button assignChestButton = Button.builder(Component.literal("Assign Base Chest"), b -> this.assignChest())
-                .bounds(x, y, w, ROW_HEIGHT)
-                .build();
-        this.addCardWidget(assignChestButton);
         y += ROW_HEIGHT + ROW_GAP;
 
         this.addCardWidget(new RadiusSlider(
@@ -1294,11 +1285,6 @@ public class CompanionScreen extends Screen {
 
     private void setHome() {
         PacketDistributor.sendToServer(new StartHomeAssignmentPayload(this.companion.getId()));
-        this.onClose();
-    }
-
-    private void assignChest() {
-        PacketDistributor.sendToServer(new StartChestAssignmentPayload(this.companion.getId()));
         this.onClose();
     }
 

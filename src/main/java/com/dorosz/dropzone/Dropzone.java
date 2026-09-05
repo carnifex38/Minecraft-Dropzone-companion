@@ -74,7 +74,6 @@ import com.dorosz.dropzone.network.SetWorkJobFieldPayload;
 import com.dorosz.dropzone.network.SetWorkJobItemPayload;
 import com.dorosz.dropzone.network.SetWorkJobSliderPayload;
 import com.dorosz.dropzone.network.SetWorkJobTaskTogglePayload;
-import com.dorosz.dropzone.network.StartChestAssignmentPayload;
 import com.dorosz.dropzone.network.StartHomeAssignmentPayload;
 import com.dorosz.dropzone.network.WorkSiteCompanionCandidatesPayload;
 import com.dorosz.dropzone.network.WorkSiteCompanionCandidatesSink;
@@ -232,23 +231,6 @@ public class Dropzone {
                         );
                         serverPlayer.displayClientMessage(
                                 Component.literal("Shift + Right-Click a space to set as Home"), true
-                        );
-                    }
-                }
-        );
-        event.registrar("1").playToServer(
-                StartChestAssignmentPayload.TYPE,
-                StartChestAssignmentPayload.STREAM_CODEC,
-                (payload, context) -> {
-                    if (context.player() instanceof ServerPlayer serverPlayer
-                            && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
-                            && companion.isOwnedBy(serverPlayer)) {
-                        PendingAssignmentState.begin(
-                                serverPlayer.getUUID(), companion.getUUID(), PendingAssignmentState.AssignmentType.CHEST,
-                                serverPlayer.level().dimension(), serverPlayer.getServer().getTickCount()
-                        );
-                        serverPlayer.displayClientMessage(
-                                Component.literal("Shift + Right-Click a chest or container to assign as Base Storage"), true
                         );
                     }
                 }

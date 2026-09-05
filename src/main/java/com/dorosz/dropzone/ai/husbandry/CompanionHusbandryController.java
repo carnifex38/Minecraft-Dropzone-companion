@@ -481,7 +481,7 @@ public final class CompanionHusbandryController {
 
     private static Optional<TargetAndAction> findMilkTarget(CompanionEntity companion, ServerLevel level, WorkSiteMarkerBlockEntity site) {
         CompanionHusbandryState state = companion.getHusbandryState();
-        if (triggerWithdrawIfMissing(companion, level, state, Items.BUCKET)) {
+        if (triggerWithdrawIfMissing(companion, level, state, site, Items.BUCKET)) {
             return Optional.empty();
         }
         return findTargetInPen(companion, state, level, site, Cow.class,
@@ -530,7 +530,7 @@ public final class CompanionHusbandryController {
             if (feedable.isEmpty()) {
                 continue;
             }
-            if (triggerWithdrawIfMissing(companion, level, state, food)) {
+            if (triggerWithdrawIfMissing(companion, level, state, site, food)) {
                 continue;
             }
             Optional<TargetAndAction> result = findNearestReachable(companion, state, feedable, CompanionHusbandryState.Action.BREED);
@@ -583,12 +583,14 @@ public final class CompanionHusbandryController {
         return candidates;
     }
 
-    private static boolean triggerWithdrawIfMissing(CompanionEntity companion, ServerLevel level, CompanionHusbandryState state, Item item) {
+    private static boolean triggerWithdrawIfMissing(
+            CompanionEntity companion, ServerLevel level, CompanionHusbandryState state, WorkSiteMarkerBlockEntity site, Item item
+    ) {
         if (AssignedStorage.hasInCargo(companion, item)) {
             return false;
         }
         if (!ChestTripController.isOnCooldown(level, state.lastWithdrawAttemptTick())) {
-            if (StorageNetwork.beginWithdrawRoute(companion, level, state.chestVisit(), item)) {
+            if (StorageNetwork.beginWithdrawRoute(companion, level, state.chestVisit(), item, site)) {
                 Dropzone.LOGGER.info(
                         "[dropzone-husbandry] {} has no {} in cargo, fetching some from storage", companion.getUUID(), item.getDescriptionId()
                 );

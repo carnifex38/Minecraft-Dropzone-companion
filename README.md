@@ -17,7 +17,7 @@ The [development log](docs/index.html) is a one-page overview of everything the 
 The feature set is broad, but the repository is not release-ready. What works today:
 
 - **Companion basics.** Taming, follow/wander/home modes, parkour-aware pathfinding that opens doors and fence gates and climbs ladders and vines, melee and ranged combat with stances and profiles, eating and healing, swarm kiting and last stands, a real inventory and equipment screen, skins, model variants, names, armor visibility, a lantern in the dark, and configurable tether and wander distances.
-- **Home base.** A home position and an assigned chest, smart dismissal, death recovery, idle life with real beds, and defense of the home radius.
+- **Home base.** A home position, smart dismissal, death recovery, idle life with real beds, and defense of the home radius.
 - **Work jobs.** In Home mode a companion works the jobs enabled on its Work tab, run by a tiered scheduler with a Job Timer and breaks between jobs. Placed Work Site markers say where:
   - *Mining*: Scout mines exposed ore near the companion; Tunnel, Branch (with its own spiral staircase), and Quarry (a clear-cut with a perimeter staircase) dig player-sized sites.
   - *Wood Cutting*: fells whole trunks of allowed trees; a Grove site is cleared and replanted indefinitely.
@@ -26,7 +26,7 @@ The feature set is broad, but the repository is not release-ready. What works to
   - *Husbandry*: a pen site with Collect Milk, Shear Wool, Collect Eggs, Breed Animals, and Auto-Slaughter Surplus; several pens are served in turn.
   - *Crafting*: a Workshop site with a crafting table and bills on the marker ("do 10 times" or "until you have 64").
   - *Courier*: keeps each site's chests stocked to its Stock rules, hauls everything else in those chests to the Storehouse, and empties companions' chests there too, leaving reserved supplies and the Never Collect list alone.
-- **Logistics.** Storehouse markers make their chests and barrels shared storage. Chests within 4 blocks of a job marker are that site's own supply. Jobs fetch seeds, saplings, rods, feed, building blocks, crafting materials, and missing tools from storage, and deposit into the chest beside the site they are working or have just worked, then a receiving Storehouse, then the assigned chest.
+- **Logistics.** Storehouse markers make their chests and barrels shared storage. Chests within 4 blocks of a job marker are that site's own supply. Jobs fetch seeds, saplings, rods, feed, building blocks, crafting materials, and missing tools from storage, and deposit into the chest beside the site they are working or have just worked, else a receiving Storehouse. There is no per-companion chest: the chests beside markers and inside Storehouses are the only storage.
 
 Known gaps:
 
@@ -99,7 +99,7 @@ Point `JAVA_HOME` at a JDK 21 installation, open a new terminal (or update the c
 
 For an existing single-player world without commands, use **Open to LAN**, enable cheats, and start the LAN world before summoning. `/summon minecraft:pig ~ ~ ~` is a useful permission sanity check: if it fails too, the problem is command access rather than Dropzone's entity registration.
 
-Home and storage assignment are two-step actions: click the button in the Home Base tab, then sneak-right-click the desired block. “Set Home” stores the adjacent standing space selected by the clicked face; “Assign Base Chest” accepts any block entity implementing Minecraft's `Container` interface.
+Home assignment is a two-step action: click “Set Home” in the Home Base tab, then sneak-right-click the desired block; the adjacent standing space selected by the clicked face becomes the home. Storage is never assigned per companion: put chests within 4 blocks of a Work Site marker for that site, or inside a Storehouse marker's box for everyone.
 
 ## Local skins
 

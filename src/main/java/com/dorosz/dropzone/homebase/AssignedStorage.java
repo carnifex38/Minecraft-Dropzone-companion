@@ -22,15 +22,6 @@ import net.minecraft.world.level.block.state.properties.ChestType;
 public final class AssignedStorage {
     private AssignedStorage() {}
 
-    public static Optional<Container> resolveChest(CompanionEntity companion) {
-        Optional<BlockPos> chestPos = companion.getHomeChestPos();
-        if (chestPos.isEmpty() || companion.getHomeDimension() == null
-                || !companion.level().dimension().equals(companion.getHomeDimension())) {
-            return Optional.empty();
-        }
-        return resolveContainerAt(companion.level(), chestPos.get());
-    }
-
     public static Optional<Container> resolveContainerAt(Level level, BlockPos pos) {
         if (!level.isAreaLoaded(pos, 0)) {
             return Optional.empty();

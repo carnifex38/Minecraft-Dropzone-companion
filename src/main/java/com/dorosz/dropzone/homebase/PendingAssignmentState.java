@@ -14,8 +14,7 @@ public final class PendingAssignmentState {
     private PendingAssignmentState() {}
 
     public enum AssignmentType {
-        HOME,
-        CHEST
+        HOME
     }
 
     public enum LookupStatus {

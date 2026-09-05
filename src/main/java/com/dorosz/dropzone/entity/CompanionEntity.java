@@ -152,8 +152,6 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
     private static final EntityDataAccessor<Optional<BlockPos>> DATA_HOME_POS =
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.OPTIONAL_BLOCK_POS);
-    private static final EntityDataAccessor<Optional<BlockPos>> DATA_HOME_CHEST_POS =
-            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.OPTIONAL_BLOCK_POS);
     private static final EntityDataAccessor<Integer> DATA_HOME_RADIUS =
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Boolean> DATA_DEFEND_HOME =
@@ -296,7 +294,6 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         builder.define(DATA_ARMOR_HIDDEN_LEGS, false);
         builder.define(DATA_ARMOR_HIDDEN_FEET, false);
         builder.define(DATA_HOME_POS, Optional.empty());
-        builder.define(DATA_HOME_CHEST_POS, Optional.empty());
         builder.define(DATA_HOME_RADIUS, DEFAULT_HOME_RADIUS);
         builder.define(DATA_WORK_RADIUS, DEFAULT_WORK_RADIUS);
         builder.define(DATA_BREAKS_ENABLED, true);
@@ -495,14 +492,6 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     public void setHomePos(BlockPos pos, ResourceKey<Level> dimension) {
         this.entityData.set(DATA_HOME_POS, Optional.of(pos));
         this.homeDimension = dimension;
-    }
-
-    public Optional<BlockPos> getHomeChestPos() {
-        return this.entityData.get(DATA_HOME_CHEST_POS);
-    }
-
-    public void setHomeChestPos(BlockPos pos) {
-        this.entityData.set(DATA_HOME_CHEST_POS, Optional.of(pos));
     }
 
     public int getHomeRadius() {
@@ -932,34 +921,6 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         return this.courierState;
     }
 
-    public static final int HAUL_CLAIM_TICKS = 1200;
-    @Nullable
-    private UUID haulClaimedBy;
-    private long haulClaimExpiresAtTick = Long.MIN_VALUE;
-
-    public boolean tryClaimHaul(UUID courier, long now) {
-        if (this.isHaulClaimedByAnother(courier, now)) {
-            return false;
-        }
-        this.haulClaimedBy = courier;
-        this.haulClaimExpiresAtTick = now + HAUL_CLAIM_TICKS;
-        return true;
-    }
-
-    public void releaseHaul(UUID courier) {
-        if (courier.equals(this.haulClaimedBy)) {
-            this.haulClaimedBy = null;
-            this.haulClaimExpiresAtTick = Long.MIN_VALUE;
-        }
-    }
-
-    public boolean isHaulClaimedByAnother(UUID courier, long now) {
-        if (this.haulClaimedBy == null || this.haulClaimExpiresAtTick <= now) {
-            return false;
-        }
-        return !this.haulClaimedBy.equals(courier);
-    }
-
     private long lastToolFetchTick = Long.MIN_VALUE;
 
     public long lastToolFetchTick() {
@@ -1122,7 +1083,6 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.setOwnerUUID(null);
         this.entityData.set(DATA_HOME_POS, Optional.empty());
         this.homeDimension = null;
-        this.entityData.set(DATA_HOME_CHEST_POS, Optional.empty());
         this.lastWorkSitePos = null;
         this.setHomeRadius(DEFAULT_HOME_RADIUS);
         this.setWorkRadius(DEFAULT_WORK_RADIUS);
@@ -1684,7 +1644,6 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
                 tag.putString("HomeDimension", this.homeDimension.location().toString());
             }
         });
-        this.getHomeChestPos().ifPresent(pos -> tag.put("HomeChestPos", NbtUtils.writeBlockPos(pos)));
         tag.putInt("HomeRadius", this.getHomeRadius());
         tag.putInt("WorkRadius", this.getWorkRadius());
         tag.putBoolean("BreaksEnabled", this.isBreaksEnabled());
@@ -1780,7 +1739,6 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
                 }
             }
         });
-        NbtUtils.readBlockPos(tag, "HomeChestPos").ifPresent(pos -> this.entityData.set(DATA_HOME_CHEST_POS, Optional.of(pos)));
         if (tag.contains("HomeRadius")) {
             this.setHomeRadius(tag.getInt("HomeRadius"));
         }
