@@ -600,10 +600,10 @@ public final class CompanionMiningController {
         if (quarry.trip() != QuarryDigState.Trip.NONE) {
             return Optional.empty();
         }
-        if (AssignedStorage.isCargoFull(companion) && AssignedStorage.resolveChest(companion).isPresent()
+        if (AssignedStorage.isCargoFull(companion) && StorageNetwork.hasDepositTarget(companion, level)
                 && !ChestTripController.isOnCooldown(level, quarry.lastDepositAttemptTick())) {
             Dropzone.LOGGER.info(
-                    "[dropzone-quarry] {} cargo is full at site {}, heading to its home chest before continuing",
+                    "[dropzone-quarry] {} cargo is full at site {}, heading to storage before continuing",
                     companion.getUUID(), site.getBlockPos()
             );
             quarry.setTrip(QuarryDigState.Trip.DEPOSITING);

@@ -180,6 +180,8 @@ public class CompanionJobGoal extends Goal {
             ChestTripController.abandon(this.companion, this.toolVisit);
             this.fetchingTool = null;
         }
+        boolean stillAtHome = this.companion.getMode() == CompanionMode.HOME;
+        this.companion.rememberLastWorkSite(stillAtHome ? this.companion.activeWorkSitePos().orElse(null) : null);
         WorkJobBehavior behavior = this.behaviors.apply(this.activeJob);
         if (behavior != null) {
             behavior.onLoseControl(this.companion, this.classifyLoss(behavior));

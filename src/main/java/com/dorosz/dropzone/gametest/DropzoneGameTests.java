@@ -5796,7 +5796,7 @@ public final class DropzoneGameTests {
     @GameTest(template = "empty", timeoutTicks = 400)
     public static void craftingPullsFromTheStorehouseAndDeliversThere(GameTestHelper helper) {
         CompanionEntity companion = setUpHomeCrafter(helper);
-        BlockPos ownChest = helper.absolutePos(new BlockPos(0, 2, 1));
+        BlockPos ownChest = helper.absolutePos(new BlockPos(0, 2, 8));
         BlockPos markerPos = helper.absolutePos(new BlockPos(3, 2, 3));
         BlockPos tablePos = helper.absolutePos(new BlockPos(4, 2, 3));
         BlockPos storeMarker = helper.absolutePos(new BlockPos(7, 2, 6));
@@ -5819,7 +5819,7 @@ public final class DropzoneGameTests {
             helper.assertValueEqual(companion.getCraftingState().chestVisit().currentTarget(), storeChest, "the supply route goes straight to the storehouse chest");
             int ticks = runCraftingUntilIdle(companion, ownChest, tablePos, 300);
             helper.assertTrue(ticks < 300, "the batch should finish");
-            helper.assertValueEqual(AssignedStorage.countItem(store, Items.STICK), 8, "the sticks should be delivered to the storehouse, which receives deposits");
+            helper.assertValueEqual(AssignedStorage.countItem(store, Items.STICK), 8, "with no chest beside the Workshop the sticks are delivered to the storehouse, which receives deposits");
             helper.assertValueEqual(AssignedStorage.countItem(store, Items.OAK_PLANKS), 0, "the storehouse planks were used");
             helper.assertValueEqual(AssignedStorage.countItem(homeChest(companion), Items.STICK), 0, "nothing goes to the own chest while the storehouse accepts deposits");
             helper.assertTrue(site.craftingBills().isEmpty(), "the one-time bill is done");
@@ -5830,7 +5830,7 @@ public final class DropzoneGameTests {
     @GameTest(template = "empty", timeoutTicks = 400)
     public static void craftingSupplyVisitsTwoChestsForTwoIngredients(GameTestHelper helper) {
         CompanionEntity companion = setUpHomeCrafter(helper);
-        BlockPos ownChest = helper.absolutePos(new BlockPos(0, 2, 1));
+        BlockPos ownChest = helper.absolutePos(new BlockPos(0, 2, 8));
         BlockPos markerPos = helper.absolutePos(new BlockPos(3, 2, 3));
         BlockPos tablePos = helper.absolutePos(new BlockPos(4, 2, 3));
         BlockPos storeMarker = helper.absolutePos(new BlockPos(7, 2, 6));
@@ -6014,6 +6014,121 @@ public final class DropzoneGameTests {
             ChestVisit visit = new ChestVisit();
             helper.assertTrue(StorageNetwork.beginWithdrawRoute(companion, helper.getLevel(), visit, Items.LAPIS_LAZULI), "the item exists in every chest");
             helper.assertValueEqual(visit.currentTarget(), fieldChest, "a fetch goes to the field's chest first");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void depositGoesToTheChestBesideTheSiteBeforeTheStorehouseAndTheOwnChest(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeCrafter(helper);
+        BlockPos ownChest = helper.absolutePos(new BlockPos(0, 2, 1));
+        BlockPos fieldMarker = helper.absolutePos(new BlockPos(6, 2, 2));
+        BlockPos fieldChest = helper.absolutePos(new BlockPos(7, 2, 2));
+        BlockPos storeMarker = helper.absolutePos(new BlockPos(2, 2, 7));
+        BlockPos storeChest = helper.absolutePos(new BlockPos(3, 2, 7));
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            placeFieldMarker(helper, fieldMarker);
+            placeChest(helper, fieldChest);
+            placeStorehouse(helper, companion, storeMarker, 3, 3, 3).setReceivesDeposits(false);
+            placeChest(helper, storeChest);
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            WorkSiteMarkerBlockEntity field = markerAt(helper, fieldMarker);
+            field.setCategory(WorkJob.FARMING);
+            WorkSiteMarkerBlockEntity storehouse = markerAt(helper, storeMarker);
+            Container siteChest = AssignedStorage.resolveContainerAt(helper.getLevel(), fieldChest).orElseThrow();
+            Container store = AssignedStorage.resolveContainerAt(helper.getLevel(), storeChest).orElseThrow();
+
+            AssignedStorage.insertIntoCargo(companion, new ItemStack(Items.COBBLESTONE, 10));
+            helper.assertFalse(StorageNetwork.hasDepositTarget(companion, helper.getLevel()), "an unclaimed site's chest is nobody's deposit target");
+
+            helper.assertTrue(field.tryClaim(companion), "the field should be claimable");
+            companion.getFarmingState().setActiveSite(fieldMarker);
+            helper.assertTrue(StorageNetwork.hasDepositTarget(companion, helper.getLevel()), "the chest beside the claimed site is a deposit target on its own");
+            ChestVisit visit = new ChestVisit();
+            helper.assertTrue(runDepositTrip(companion, visit, fieldChest, 100), "the first deposit trip should finish");
+            helper.assertValueEqual(AssignedStorage.countItem(siteChest, Items.COBBLESTONE), 10, "the deposit lands beside the site");
+
+            placeHomeChest(helper, companion, ownChest);
+            storehouse.setReceivesDeposits(true);
+            AssignedStorage.insertIntoCargo(companion, new ItemStack(Items.COBBLESTONE, 5));
+            helper.assertTrue(runDepositTrip(companion, visit, fieldChest, 100), "the second deposit trip should finish");
+            helper.assertValueEqual(AssignedStorage.countItem(siteChest, Items.COBBLESTONE), 15, "the site chest wins over a receiving storehouse and the own chest");
+            helper.assertValueEqual(AssignedStorage.countItem(store, Items.COBBLESTONE), 0, "the storehouse gets nothing while the site chest has room");
+
+            field.release(companion);
+            companion.getFarmingState().clearActiveSite();
+            companion.rememberLastWorkSite(fieldMarker);
+            AssignedStorage.insertIntoCargo(companion, new ItemStack(Items.COBBLESTONE, 3));
+            helper.assertTrue(runDepositTrip(companion, visit, fieldChest, 100), "the third deposit trip should finish");
+            helper.assertValueEqual(AssignedStorage.countItem(siteChest, Items.COBBLESTONE), 18, "on a break the chest beside the site just worked still takes the deposit");
+
+            companion.rememberLastWorkSite(null);
+            AssignedStorage.insertIntoCargo(companion, new ItemStack(Items.COBBLESTONE, 2));
+            helper.assertTrue(runDepositTrip(companion, visit, storeChest, 100), "the fourth deposit trip should finish");
+            helper.assertValueEqual(AssignedStorage.countItem(store, Items.COBBLESTONE), 2, "with no site to remember the receiving storehouse is next");
+            helper.assertValueEqual(AssignedStorage.countItem(homeChest(companion), Items.COBBLESTONE), 0, "the own chest stays the last resort");
+
+            for (int slot = 0; slot < siteChest.getContainerSize(); slot++) {
+                siteChest.setItem(slot, new ItemStack(Items.DIRT, 64));
+            }
+            companion.rememberLastWorkSite(fieldMarker);
+            AssignedStorage.insertIntoCargo(companion, new ItemStack(Items.COBBLESTONE, 1));
+            helper.assertTrue(runDepositTrip(companion, visit, storeChest, 100), "the fifth deposit trip should finish");
+            helper.assertValueEqual(AssignedStorage.countItem(store, Items.COBBLESTONE), 3, "a full site chest is skipped for the storehouse");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void jobGoalRemembersTheSiteItJustWorkedOnlyWhileItStaysHome(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeCrafter(helper);
+        companion.setJobEnabled(WorkJob.MINING, true);
+        BlockPos fieldMarker = helper.absolutePos(new BlockPos(6, 2, 2));
+        WorkJobBehavior probe = new WorkJobBehavior() {
+            @Override
+            public boolean isActive(CompanionEntity c) {
+                return true;
+            }
+
+            @Override
+            public void onGainControl(CompanionEntity c) {
+            }
+
+            @Override
+            public void tick(CompanionEntity c) {
+            }
+
+            @Override
+            public void onLoseControl(CompanionEntity c, ControlLossReason reason) {
+                c.getFarmingState().clearActiveSite();
+            }
+        };
+        CompanionJobGoal goal = new CompanionJobGoal(companion, job -> job == WorkJob.MINING ? probe : null);
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> placeFieldMarker(helper, fieldMarker));
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            companion.getFarmingState().setActiveSite(fieldMarker);
+            helper.assertTrue(goal.canUse(), "the probe always has work");
+            goal.start();
+            goal.stop();
+            helper.assertTrue(companion.getFarmingState().activeSitePos() == null, "the probe released its site on stop, as every real behavior does on a yield");
+            helper.assertValueEqual(companion.lastWorkSitePos().orElse(null), fieldMarker, "ending a job remembers the site it held for the break deposit");
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 50, () -> {
+            helper.assertTrue(goal.canUse(), "the probe still has work");
+            goal.start();
+            goal.stop();
+            helper.assertTrue(companion.lastWorkSitePos().isEmpty(), "a job that held no site clears the memory");
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 100, () -> {
+            companion.getFarmingState().setActiveSite(fieldMarker);
+            helper.assertTrue(goal.canUse(), "the probe still has work");
+            goal.start();
+            companion.setMode(CompanionMode.FOLLOW);
+            goal.stop();
+            helper.assertTrue(companion.lastWorkSitePos().isEmpty(), "a job ended by leaving Home mode remembers nothing");
             helper.succeed();
         });
     }

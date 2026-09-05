@@ -979,6 +979,17 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         return Optional.empty();
     }
 
+    @Nullable
+    private BlockPos lastWorkSitePos;
+
+    public void rememberLastWorkSite(@Nullable BlockPos sitePos) {
+        this.lastWorkSitePos = sitePos == null ? null : sitePos.immutable();
+    }
+
+    public Optional<BlockPos> lastWorkSitePos() {
+        return Optional.ofNullable(this.lastWorkSitePos);
+    }
+
     private BlockPos[] claimedSitePositions() {
         return new BlockPos[] {
                 this.miningState.activeSitePos(),
@@ -1112,6 +1123,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.entityData.set(DATA_HOME_POS, Optional.empty());
         this.homeDimension = null;
         this.entityData.set(DATA_HOME_CHEST_POS, Optional.empty());
+        this.lastWorkSitePos = null;
         this.setHomeRadius(DEFAULT_HOME_RADIUS);
         this.setWorkRadius(DEFAULT_WORK_RADIUS);
         this.setBreaksEnabled(true);

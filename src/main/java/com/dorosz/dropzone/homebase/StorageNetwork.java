@@ -170,6 +170,19 @@ public final class StorageNetwork {
         return route;
     }
 
+    @Nullable
+    public static WorkSiteMarkerBlockEntity depositSite(CompanionEntity companion, ServerLevel level) {
+        WorkSiteMarkerBlockEntity active = activeSite(companion, level);
+        if (active != null) {
+            return active;
+        }
+        Optional<BlockPos> lastWorked = companion.lastWorkSitePos();
+        if (lastWorked.isEmpty() || !level.isAreaLoaded(lastWorked.get(), 0)) {
+            return null;
+        }
+        return level.getBlockEntity(lastWorked.get()) instanceof WorkSiteMarkerBlockEntity site && !site.isStorehouse() ? site : null;
+    }
+
     public static Optional<BlockPos> depositTarget(CompanionEntity companion, ServerLevel level, Predicate<ItemStack> keepInCargo) {
         Optional<BlockPos> homeChest = AssignedStorage.resolveChest(companion).isPresent() ? companion.getHomeChestPos() : Optional.empty();
         List<ItemStack> outgoing = AssignedStorage.depositableCargo(companion, keepInCargo);
@@ -177,15 +190,30 @@ public final class StorageNetwork {
             return homeChest;
         }
         long now = level.getGameTime();
+        WorkSiteMarkerBlockEntity site = depositSite(companion, level);
+        if (site != null) {
+            Optional<BlockPos> siteChest = firstAccepting(level, site.siteContainerPositions(level, now), outgoing);
+            if (siteChest.isPresent()) {
+                return siteChest;
+            }
+        }
         for (WorkSiteMarkerBlockEntity storehouse : receivingStorehousesFor(companion, level)) {
-            for (BlockPos pos : storehouse.storehouseContainerPositions(level, now)) {
-                Optional<Container> container = AssignedStorage.resolveContainerAt(level, pos);
-                if (container.isPresent() && AssignedStorage.canAcceptAny(container.get(), outgoing)) {
-                    return Optional.of(pos);
-                }
+            Optional<BlockPos> chest = firstAccepting(level, storehouse.storehouseContainerPositions(level, now), outgoing);
+            if (chest.isPresent()) {
+                return chest;
             }
         }
         return homeChest;
+    }
+
+    private static Optional<BlockPos> firstAccepting(ServerLevel level, List<BlockPos> positions, List<ItemStack> outgoing) {
+        for (BlockPos pos : positions) {
+            Optional<Container> container = AssignedStorage.resolveContainerAt(level, pos);
+            if (container.isPresent() && AssignedStorage.canAcceptAny(container.get(), outgoing)) {
+                return Optional.of(pos);
+            }
+        }
+        return Optional.empty();
     }
 
     public static boolean hasDepositTarget(CompanionEntity companion, ServerLevel level) {
@@ -193,6 +221,10 @@ public final class StorageNetwork {
             return true;
         }
         long now = level.getGameTime();
+        WorkSiteMarkerBlockEntity site = depositSite(companion, level);
+        if (site != null && !site.siteContainerPositions(level, now).isEmpty()) {
+            return true;
+        }
         for (WorkSiteMarkerBlockEntity storehouse : receivingStorehousesFor(companion, level)) {
             if (!storehouse.storehouseContainerPositions(level, now).isEmpty()) {
                 return true;
