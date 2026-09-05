@@ -19,6 +19,8 @@ import com.dorosz.dropzone.entity.WorkJob;
 import com.dorosz.dropzone.entity.WorkSiteJobType;
 import com.dorosz.dropzone.homebase.AssignedStorage;
 import com.dorosz.dropzone.homebase.ChestTripController;
+import com.dorosz.dropzone.homebase.StorageNetwork;
+import com.dorosz.dropzone.homebase.ToolSupply;
 import com.dorosz.dropzone.network.CompanionMiningDebugClearPayload;
 import com.dorosz.dropzone.network.CompanionMiningDebugPayload;
 import com.dorosz.dropzone.network.DebugPacketDistribution;
@@ -349,7 +351,7 @@ public final class CompanionMiningController {
         if (quarryTarget.isPresent()) {
             return quarryTarget;
         }
-        if (!isFreeRoamMiningEnabled(companion) || !companion.hasToolType(PickaxeItem.class)) {
+        if (!isFreeRoamMiningEnabled(companion) || !ToolSupply.hasOrCanFetch(companion, PickaxeItem.class)) {
             return Optional.empty();
         }
         return findScoutTarget(companion);
@@ -512,8 +514,12 @@ public final class CompanionMiningController {
                 if (ChestTripController.isOnCooldown(level, build.lastWithdrawAttemptTick())) {
                     return Optional.empty();
                 }
+                if (!StorageNetwork.beginWithdrawRoute(companion, level, build.chestVisit(), StaircaseMaterials::containsMaterial)) {
+                    build.setLastWithdrawAttemptTick(level.getGameTime());
+                    return Optional.empty();
+                }
                 Dropzone.LOGGER.info(
-                        "[dropzone-branch] {} has no staircase-building material at site {}, heading to its home chest",
+                        "[dropzone-branch] {} has no staircase-building material at site {}, fetching some from storage",
                         companion.getUUID(), site.getBlockPos()
                 );
                 build.setWithdrawing(true);
@@ -634,8 +640,12 @@ public final class CompanionMiningController {
                 if (ChestTripController.isOnCooldown(level, quarry.lastWithdrawAttemptTick())) {
                     return Optional.empty();
                 }
+                if (!StorageNetwork.beginWithdrawRoute(companion, level, quarry.chestVisit(), StaircaseMaterials::containsMaterial)) {
+                    quarry.setLastWithdrawAttemptTick(level.getGameTime());
+                    return Optional.empty();
+                }
                 Dropzone.LOGGER.info(
-                        "[dropzone-quarry] {} has no staircase-building material at site {}, heading to its home chest",
+                        "[dropzone-quarry] {} has no staircase-building material at site {}, fetching some from storage",
                         companion.getUUID(), site.getBlockPos()
                 );
                 quarry.setTrip(QuarryDigState.Trip.WITHDRAWING);

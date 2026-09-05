@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -11,6 +12,12 @@ import java.util.function.Predicate;
 
 import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.ai.CompanionHomeWanderGoal;
+import com.dorosz.dropzone.ai.courier.CompanionCourierController;
+import com.dorosz.dropzone.ai.courier.CompanionCourierState;
+import com.dorosz.dropzone.ai.crafting.CompanionCraftingController;
+import com.dorosz.dropzone.ai.crafting.CompanionCraftingState;
+import com.dorosz.dropzone.ai.crafting.CraftPlanner;
+import com.dorosz.dropzone.ai.crafting.CraftingRecipes;
 import com.dorosz.dropzone.ai.fishing.CompanionAnglerRig;
 import com.dorosz.dropzone.ai.fishing.CompanionFishingController;
 import com.dorosz.dropzone.ai.fishing.CompanionOpportunisticFishingGoal;
@@ -34,10 +41,15 @@ import com.dorosz.dropzone.entity.WorkJob;
 import com.dorosz.dropzone.entity.WorkJobSettings;
 import com.dorosz.dropzone.entity.WorkSiteJobType;
 import com.dorosz.dropzone.homebase.AssignedStorage;
+import com.dorosz.dropzone.homebase.ChestTripController;
 import com.dorosz.dropzone.homebase.ChestVisit;
+import com.dorosz.dropzone.homebase.StorageNetwork;
+import com.dorosz.dropzone.homebase.ToolSupply;
+import com.dorosz.dropzone.homebase.CargoSupplyController;
 import com.dorosz.dropzone.homebase.ContainerAnimation;
 import com.dorosz.dropzone.homebase.HomePositioning;
 import com.dorosz.dropzone.homebase.PendingAssignmentState;
+import com.dorosz.dropzone.homebase.StandingSpots;
 import com.dorosz.dropzone.inventory.CompanionMenu;
 import com.dorosz.dropzone.network.CompanionPathDebugPayload;
 import com.dorosz.dropzone.worksite.BranchGeometry;
@@ -48,7 +60,10 @@ import com.dorosz.dropzone.worksite.TunnelGeometry;
 import com.dorosz.dropzone.worksite.WorkSiteFinder;
 import com.dorosz.dropzone.worksite.WorkSiteIntField;
 import com.dorosz.dropzone.worksite.WorkSiteMarkerBlock;
+import com.dorosz.dropzone.worksite.CraftingBill;
 import com.dorosz.dropzone.worksite.WorkSiteMarkerBlockEntity;
+import com.dorosz.dropzone.worksite.WorkSiteKind;
+import com.dorosz.dropzone.worksite.StorehouseGeometry;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -75,6 +90,8 @@ import net.minecraft.world.entity.animal.Sheep;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.AxeItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameRules;
@@ -82,6 +99,8 @@ import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.properties.ChestType;
+import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.CropBlock;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.FenceGateBlock;
@@ -2035,6 +2054,11 @@ public final class DropzoneGameTests {
         site.cycleCategory();
         helper.assertValueEqual(site.category(), WorkJob.FISHING, "category did not cycle to Fishing");
         site.cycleCategory();
+        helper.assertValueEqual(site.category(), WorkJob.CRAFTING, "category did not cycle to Crafting");
+        site.cycleCategory();
+        helper.assertTrue(site.isStorehouse(), "after the last job the marker should cycle to Storehouse");
+        site.cycleCategory();
+        helper.assertFalse(site.isStorehouse(), "cycling past Storehouse should return to a work site");
         helper.assertValueEqual(site.category(), WorkJob.MINING, "category did not wrap back to Mining");
 
         Player placer = helper.makeMockPlayer(GameType.CREATIVE);
@@ -3888,7 +3912,7 @@ public final class DropzoneGameTests {
                 helper.getLevel().setBlockAndUpdate(poolCenter.offset(dx, 1, dz), Blocks.AIR.defaultBlockState());
             }
         }
-        for (double standoff : new double[] {2.5, 4.0, 6.0}) {
+        for (double standoff : new double[] {3.0, 3.5, 4.0}) {
             int hits = 0;
             int trials = 8;
             for (int trial = 0; trial < trials; trial++) {
@@ -3919,7 +3943,7 @@ public final class DropzoneGameTests {
                 }
             }
             helper.assertTrue(
-                    hits >= trials - 1, "expected casts from " + standoff + " blocks to almost always land in a bare 3x3 pool, got " + hits + "/" + trials
+                    hits >= trials - 1, "expected casts from " + standoff + " blocks (the controller stands 3 to 4 blocks back) to almost always land in a bare 3x3 pool, got " + hits + "/" + trials
             );
         }
         helper.succeed();
@@ -5174,6 +5198,1197 @@ public final class DropzoneGameTests {
                     "ranch A still has a second cow waiting to be fed - the companion must not abandon it just because ranch B also has work"
             );
             helper.assertTrue(siteA.isClaimedBy(companion), "ranch A's claim should not have been released mid-batch");
+            helper.succeed();
+        });
+    }
+
+    private static final int WORKSHOP_PLACEMENT_TICK = 2;
+
+    private static CompanionEntity setUpHomeCrafter(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos home = helper.absolutePos(new BlockPos(0, 2, 0));
+        companion.setPos(home.getX() + 0.5, home.getY(), home.getZ() + 0.5);
+        companion.setHomePos(home, helper.getLevel().dimension());
+        companion.setMode(CompanionMode.HOME);
+        companion.setJobEnabled(WorkJob.CRAFTING, true);
+        companion.setWorkRadius(CompanionEntity.MIN_WORK_RADIUS);
+        return companion;
+    }
+
+    private static Container placeHomeChest(GameTestHelper helper, CompanionEntity companion, BlockPos chestPos) {
+        helper.getLevel().setBlockAndUpdate(chestPos, Blocks.CHEST.defaultBlockState());
+        companion.setHomeChestPos(chestPos);
+        return AssignedStorage.resolveChest(companion).orElseThrow();
+    }
+
+    private static void placeWorkshop(GameTestHelper helper, BlockPos markerPos, BlockPos tablePos) {
+        placeFieldMarker(helper, markerPos);
+        helper.getLevel().setBlockAndUpdate(tablePos, Blocks.CRAFTING_TABLE.defaultBlockState());
+    }
+
+    private static WorkSiteMarkerBlockEntity workshopAt(GameTestHelper helper, BlockPos markerPos, BlockPos chestPos, BlockPos tablePos) {
+        WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
+        site.setCategory(WorkJob.CRAFTING);
+        if (!helper.getLevel().getBlockState(chestPos).is(Blocks.CHEST) || !helper.getLevel().getBlockState(tablePos).is(Blocks.CRAFTING_TABLE)) {
+            throw new GameTestAssertException("the workshop's chest or crafting table is gone; a neighboring test's structure overwrote it");
+        }
+        return site;
+    }
+
+    private static Container homeChest(CompanionEntity companion) {
+        return AssignedStorage.resolveChest(companion).orElseThrow();
+    }
+
+    private static void layStoneFloor(GameTestHelper helper, int fromX, int fromZ, int toX, int toZ) {
+        fillWith(helper, helper.absolutePos(new BlockPos(fromX, 1, fromZ)), helper.absolutePos(new BlockPos(toX, 1, toZ)), Blocks.STONE.defaultBlockState());
+    }
+
+    private static CraftingBill bill(Item item, CraftingBill.Mode mode, int count) {
+        return new CraftingBill(BuiltInRegistries.ITEM.getKey(item), mode, count);
+    }
+
+    private static int runCraftingUntilIdle(CompanionEntity companion, BlockPos chestPos, BlockPos tablePos, int maxTicks) {
+        CompanionCraftingState state = companion.getCraftingState();
+        for (int ticks = 0; ticks < maxTicks; ticks++) {
+            switch (state.phase()) {
+                case IDLE -> {
+                    return ticks;
+                }
+                case SUPPLY, DELIVER -> {
+                    BlockPos stop = state.chestVisit().currentTarget();
+                    BlockPos at = stop != null ? stop : chestPos;
+                    companion.setPos(at.getX() + 1.5, at.getY(), at.getZ() + 0.5);
+                }
+                case APPROACH, CRAFT -> companion.setPos(tablePos.getX() + 1.5, tablePos.getY(), tablePos.getZ() + 0.5);
+            }
+            CompanionCraftingController.tick(companion);
+        }
+        return maxTicks;
+    }
+
+    @GameTest(template = "empty")
+    public static void craftingBillsLiveOnTheWorkshopMarkerAndRoundTrip(GameTestHelper helper) {
+        BlockPos pos = helper.absolutePos(new BlockPos(1, 2, 1));
+        placeFieldMarker(helper, pos);
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = markerAt(helper, pos);
+            site.setCategory(WorkJob.CRAFTING);
+            site.setCraftingBills(List.of(
+                    bill(Items.STICK, CraftingBill.Mode.TIMES, 5000),
+                    bill(Items.CHEST, CraftingBill.Mode.UNTIL_HAVE, 0)
+            ));
+            List<CraftingBill> bills = site.craftingBills();
+            helper.assertValueEqual(bills.size(), 2, "both bills should be stored");
+            helper.assertValueEqual(bills.get(0).count(), CraftingBill.MAX_COUNT, "an oversized count should clamp to the maximum");
+            helper.assertValueEqual(bills.get(1).count(), CraftingBill.MIN_COUNT, "a zero count should clamp to the minimum");
+            helper.assertValueEqual(bills.get(1).mode(), CraftingBill.Mode.UNTIL_HAVE, "the repeat mode should survive the marker's string codec");
+
+            CompoundTag saved = site.saveWithoutMetadata(helper.getLevel().registryAccess());
+            WorkSiteMarkerBlockEntity reloaded = new WorkSiteMarkerBlockEntity(pos, site.getBlockState());
+            reloaded.loadCustomOnly(saved, helper.getLevel().registryAccess());
+            helper.assertValueEqual(reloaded.craftingBills(), bills, "bills did not survive the marker's save and load");
+
+            List<CraftingBill> tooMany = new ArrayList<>();
+            for (int i = 0; i <= CraftingBill.MAX_BILLS; i++) {
+                tooMany.add(bill(Items.STICK, CraftingBill.Mode.TIMES, i + 1));
+            }
+            site.setCraftingBills(tooMany);
+            helper.assertValueEqual(site.craftingBills().size(), CraftingBill.MAX_BILLS, "a marker holds at most the bill cap");
+            helper.assertValueEqual(CraftingBill.decodeList("garbage;minecraft:stick|TIMES|3").size(), 1, "a malformed entry should be skipped, not fail the whole list");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void craftingRecipeIndexOnlyListsFixedResultRecipes(GameTestHelper helper) {
+        CraftingRecipes recipes = CraftingRecipes.of(helper.getLevel());
+        helper.assertTrue(recipes.isCraftable(Items.STICK), "sticks have an ordinary crafting-table recipe");
+        helper.assertTrue(recipes.isCraftable(Items.CAKE), "cake has an ordinary shaped recipe");
+        helper.assertFalse(recipes.isCraftable(Items.TIPPED_ARROW), "tipped arrows only have a special recipe with no fixed result");
+        helper.assertFalse(recipes.isCraftable(Items.SUSPICIOUS_STEW), "suspicious stew only has a special recipe");
+        helper.assertFalse(recipes.isCraftable(Items.ELYTRA), "elytra are not craftable at all");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void craftingRecipeIndexIsCachedPerRecipeManagerUntilInvalidated(GameTestHelper helper) {
+        CraftingRecipes first = CraftingRecipes.of(helper.getLevel());
+        helper.assertTrue(first == CraftingRecipes.of(helper.getLevel()), "the index is built once per recipe manager, not per arbitration pass");
+        CraftingRecipes.invalidate(helper.getLevel().getRecipeManager());
+        CraftingRecipes rebuilt = CraftingRecipes.of(helper.getLevel());
+        helper.assertFalse(first == rebuilt, "invalidating drops the cached index so a reload is picked up");
+        helper.assertTrue(rebuilt.isCraftable(Items.STICK), "the rebuilt index is complete");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void craftPlannerUsesAnyPlankForSticksAndCapsByMaterials(GameTestHelper helper) {
+        CraftingRecipes recipes = CraftingRecipes.of(helper.getLevel());
+        var registries = helper.getLevel().registryAccess();
+
+        CraftPlanner.Plan plan = CraftPlanner.plan(recipes, registries, Items.STICK, Map.of(Items.BIRCH_PLANKS, 5), 100, 16).orElseThrow();
+        helper.assertValueEqual(plan.resultCount(), 4, "one stick craft yields four sticks");
+        helper.assertValueEqual(plan.perCraft().get(Items.BIRCH_PLANKS), 2, "sticks take two planks per craft, satisfied by the planks tag");
+        helper.assertValueEqual(plan.crafts(), 2, "five planks allow two crafts, whatever the bill wants");
+
+        helper.assertValueEqual(
+                CraftPlanner.plan(recipes, registries, Items.STICK, Map.of(Items.OAK_PLANKS, 64), 4, 16).orElseThrow().crafts(), 1,
+                "wanting four sticks needs exactly one craft"
+        );
+        helper.assertTrue(
+                CraftPlanner.plan(recipes, registries, Items.STICK, Map.of(Items.COBBLESTONE, 64), 4, 16).isEmpty(),
+                "cobblestone cannot satisfy any stick recipe"
+        );
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void craftingWorkshopIsOnlyClaimedWithATableAndAWorkableBill(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeCrafter(helper);
+        BlockPos chestPos = helper.absolutePos(new BlockPos(0, 2, 1));
+        BlockPos markerPos = helper.absolutePos(new BlockPos(3, 2, 3));
+        BlockPos tablePos = helper.absolutePos(new BlockPos(4, 2, 3));
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            placeHomeChest(helper, companion, chestPos).setItem(0, new ItemStack(Items.OAK_PLANKS, 8));
+            placeFieldMarker(helper, markerPos);
+            markerAt(helper, markerPos).setCraftingBills(List.of(bill(Items.STICK, CraftingBill.Mode.TIMES, 4)));
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
+            site.setCategory(WorkJob.CRAFTING);
+            helper.assertTrue(helper.getLevel().getBlockState(chestPos).is(Blocks.CHEST), "the chest is gone; a neighboring test's structure overwrote it");
+
+            helper.assertFalse(CompanionCraftingController.isActive(companion), "a workshop with no crafting table must not be worked");
+            helper.assertFalse(site.isClaimed(), "a workshop with no crafting table must not be claimed");
+
+            helper.getLevel().setBlockAndUpdate(tablePos, Blocks.CRAFTING_TABLE.defaultBlockState());
+            helper.assertTrue(CompanionCraftingController.isActive(companion), "with a table, planks in the chest, and a stick bill there is work");
+            helper.assertTrue(site.isClaimedBy(companion), "the workshop should be claimed once a batch is planned");
+            helper.assertValueEqual(
+                    companion.getCraftingState().phase(), CompanionCraftingState.Phase.SUPPLY, "with empty cargo the batch should start with a supply trip"
+            );
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void craftingCraftsAOneTimeBillAndDeliversToTheChest(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeCrafter(helper);
+        BlockPos chestPos = helper.absolutePos(new BlockPos(0, 2, 1));
+        BlockPos markerPos = helper.absolutePos(new BlockPos(3, 2, 3));
+        BlockPos tablePos = helper.absolutePos(new BlockPos(4, 2, 3));
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            placeHomeChest(helper, companion, chestPos).setItem(0, new ItemStack(Items.OAK_PLANKS, 4));
+            placeWorkshop(helper, markerPos, tablePos);
+            markerAt(helper, markerPos).setCraftingBills(List.of(bill(Items.STICK, CraftingBill.Mode.TIMES, 8)));
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            WorkSiteMarkerBlockEntity site = workshopAt(helper, markerPos, chestPos, tablePos);
+            Container chest = homeChest(companion);
+
+            helper.assertTrue(CompanionCraftingController.isActive(companion), "expected the crafter to plan a stick batch");
+            int ticks = runCraftingUntilIdle(companion, chestPos, tablePos, 300);
+            helper.assertTrue(ticks < 300, "the batch should finish: supply trip, two crafts, and a delivery trip");
+
+            helper.assertValueEqual(AssignedStorage.countItem(chest, Items.STICK), 8, "eight sticks should have been delivered to the chest");
+            helper.assertValueEqual(AssignedStorage.countItem(chest, Items.OAK_PLANKS), 0, "all four planks should have been used");
+            helper.assertFalse(AssignedStorage.hasInCargo(companion, Items.STICK), "the sticks should not be left in cargo");
+            helper.assertTrue(site.craftingBills().isEmpty(), "a one-time bill removes itself from the marker once its count is met");
+            helper.assertTrue(companion.consumeWorkCheckpoint(), "finishing a batch must mark a work checkpoint");
+            helper.assertFalse(CompanionCraftingController.isActive(companion), "with no bills left there is no work");
+            helper.assertFalse(site.isClaimed(), "the workshop should be released once nothing is left to craft");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void craftingUntilYouHaveStopsOnceStockMeetsTheTarget(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeCrafter(helper);
+        BlockPos chestPos = helper.absolutePos(new BlockPos(0, 2, 1));
+        BlockPos markerPos = helper.absolutePos(new BlockPos(3, 2, 3));
+        BlockPos tablePos = helper.absolutePos(new BlockPos(4, 2, 3));
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            Container chest = placeHomeChest(helper, companion, chestPos);
+            chest.setItem(0, new ItemStack(Items.OAK_PLANKS, 8));
+            chest.setItem(1, new ItemStack(Items.STICK, 4));
+            placeWorkshop(helper, markerPos, tablePos);
+            markerAt(helper, markerPos).setCraftingBills(List.of(bill(Items.STICK, CraftingBill.Mode.UNTIL_HAVE, 4)));
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            WorkSiteMarkerBlockEntity site = workshopAt(helper, markerPos, chestPos, tablePos);
+            Container chest = homeChest(companion);
+
+            helper.assertFalse(CompanionCraftingController.isActive(companion), "stock already meets the target, so there is nothing to craft");
+            helper.assertFalse(site.isClaimed(), "no batch means no claim");
+
+            chest.setItem(1, ItemStack.EMPTY);
+            helper.assertTrue(CompanionCraftingController.isActive(companion), "with the sticks gone the bill needs four more");
+            int ticks = runCraftingUntilIdle(companion, chestPos, tablePos, 300);
+            helper.assertTrue(ticks < 300, "the batch should finish");
+            helper.assertValueEqual(AssignedStorage.countItem(chest, Items.STICK), 4, "exactly one craft of four sticks restores the target");
+            helper.assertValueEqual(AssignedStorage.countItem(chest, Items.OAK_PLANKS), 6, "one craft uses two planks");
+            helper.assertValueEqual(site.craftingBills().size(), 1, "an until-you-have bill stays on the marker");
+            helper.assertFalse(CompanionCraftingController.isActive(companion), "the target is met again, so no further work");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void craftingWithNoMaterialsSetsTheBillAsideAndReportsNoWork(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeCrafter(helper);
+        BlockPos chestPos = helper.absolutePos(new BlockPos(0, 2, 1));
+        BlockPos markerPos = helper.absolutePos(new BlockPos(3, 2, 3));
+        BlockPos tablePos = helper.absolutePos(new BlockPos(4, 2, 3));
+        ResourceLocation stick = BuiltInRegistries.ITEM.getKey(Items.STICK);
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            placeHomeChest(helper, companion, chestPos);
+            placeWorkshop(helper, markerPos, tablePos);
+            markerAt(helper, markerPos).setCraftingBills(List.of(new CraftingBill(stick, CraftingBill.Mode.TIMES, 4)));
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            WorkSiteMarkerBlockEntity site = workshopAt(helper, markerPos, chestPos, tablePos);
+            Container chest = homeChest(companion);
+            long now = helper.getLevel().getGameTime();
+
+            helper.assertFalse(CompanionCraftingController.isActive(companion), "with no materials anywhere the job must report no work so other jobs can run");
+            helper.assertTrue(companion.getCraftingState().isBillBlocked(stick, now), "the unfulfillable bill should be set aside on a cooldown");
+            helper.assertFalse(site.isClaimed(), "no batch means no claim");
+
+            chest.setItem(0, new ItemStack(Items.OAK_PLANKS, 8));
+            helper.assertFalse(CompanionCraftingController.isActive(companion), "a bill on cooldown is not re-planned until the cooldown elapses");
+            CompanionCraftingController.debugReset(companion);
+            helper.assertTrue(CompanionCraftingController.isActive(companion), "once the cooldown clears and materials exist, the bill is planned");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void craftingReturnsContainerItemsFromAShapedRecipe(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeCrafter(helper);
+        BlockPos chestPos = helper.absolutePos(new BlockPos(0, 2, 1));
+        BlockPos markerPos = helper.absolutePos(new BlockPos(3, 2, 3));
+        BlockPos tablePos = helper.absolutePos(new BlockPos(4, 2, 3));
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            Container chest = placeHomeChest(helper, companion, chestPos);
+            chest.setItem(0, new ItemStack(Items.MILK_BUCKET));
+            chest.setItem(1, new ItemStack(Items.MILK_BUCKET));
+            chest.setItem(2, new ItemStack(Items.MILK_BUCKET));
+            chest.setItem(3, new ItemStack(Items.SUGAR, 2));
+            chest.setItem(4, new ItemStack(Items.EGG));
+            chest.setItem(5, new ItemStack(Items.WHEAT, 3));
+            placeWorkshop(helper, markerPos, tablePos);
+            markerAt(helper, markerPos).setCraftingBills(List.of(bill(Items.CAKE, CraftingBill.Mode.TIMES, 1)));
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            workshopAt(helper, markerPos, chestPos, tablePos);
+            Container chest = homeChest(companion);
+
+            helper.assertTrue(CompanionCraftingController.isActive(companion), "expected the crafter to plan a cake");
+            int ticks = runCraftingUntilIdle(companion, chestPos, tablePos, 300);
+            helper.assertTrue(ticks < 300, "the cake batch should finish");
+            helper.assertValueEqual(AssignedStorage.countItem(chest, Items.CAKE), 1, "one cake should be delivered");
+            helper.assertValueEqual(AssignedStorage.countItem(chest, Items.BUCKET), 3, "the three milk buckets should come back as empty buckets");
+            helper.assertValueEqual(AssignedStorage.countItem(chest, Items.MILK_BUCKET), 0, "the milk should be consumed");
+            helper.assertValueEqual(AssignedStorage.countItem(chest, Items.SUGAR), 0, "both sugar should be consumed");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void craftingYieldReleasesTheWorkshopButAnInterruptionKeepsIt(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeCrafter(helper);
+        BlockPos chestPos = helper.absolutePos(new BlockPos(0, 2, 1));
+        BlockPos markerPos = helper.absolutePos(new BlockPos(3, 2, 3));
+        BlockPos tablePos = helper.absolutePos(new BlockPos(4, 2, 3));
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            placeHomeChest(helper, companion, chestPos).setItem(0, new ItemStack(Items.OAK_PLANKS, 8));
+            placeWorkshop(helper, markerPos, tablePos);
+            markerAt(helper, markerPos).setCraftingBills(List.of(bill(Items.STICK, CraftingBill.Mode.TIMES, 4)));
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            WorkSiteMarkerBlockEntity site = workshopAt(helper, markerPos, chestPos, tablePos);
+
+            helper.assertTrue(CompanionCraftingController.isActive(companion), "expected a batch");
+            helper.assertTrue(site.isClaimedBy(companion), "expected the workshop to be claimed");
+
+            CompanionCraftingController.onLoseControl(companion, ControlLossReason.INTERRUPTED);
+            helper.assertTrue(site.isClaimedBy(companion), "a combat interruption keeps the workshop claim");
+            helper.assertTrue(companion.getCraftingState().phase() != CompanionCraftingState.Phase.IDLE, "an interruption keeps the batch to resume");
+
+            CompanionCraftingController.onLoseControl(companion, ControlLossReason.YIELDED);
+            helper.assertFalse(site.isClaimed(), "yielding at a checkpoint must release the workshop for another crafter");
+            helper.assertValueEqual(companion.getCraftingState().phase(), CompanionCraftingState.Phase.IDLE, "a yield drops the batch");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void craftingSkipsANearerWorkshopWithoutBillsForAFartherOneWithWork(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeCrafter(helper);
+        BlockPos chestPos = helper.absolutePos(new BlockPos(0, 2, 1));
+        BlockPos nearMarker = helper.absolutePos(new BlockPos(2, 2, 3));
+        BlockPos nearTable = helper.absolutePos(new BlockPos(2, 2, 4));
+        BlockPos farMarker = helper.absolutePos(new BlockPos(6, 2, 3));
+        BlockPos farTable = helper.absolutePos(new BlockPos(7, 2, 3));
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            placeHomeChest(helper, companion, chestPos).setItem(0, new ItemStack(Items.OAK_PLANKS, 8));
+            placeWorkshop(helper, nearMarker, nearTable);
+            placeWorkshop(helper, farMarker, farTable);
+            markerAt(helper, farMarker).setCraftingBills(List.of(bill(Items.STICK, CraftingBill.Mode.TIMES, 4)));
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            WorkSiteMarkerBlockEntity near = workshopAt(helper, nearMarker, chestPos, nearTable);
+            WorkSiteMarkerBlockEntity far = workshopAt(helper, farMarker, chestPos, farTable);
+
+            helper.assertTrue(CompanionCraftingController.isActive(companion), "the farther workshop has a workable bill");
+            helper.assertFalse(near.isClaimed(), "a workshop with no bills must be skipped even though it is nearer and has a table");
+            helper.assertTrue(far.isClaimedBy(companion), "the workshop with the bill should be claimed");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void chestTripWaitsBesideTheChestInsteadOfOnTopOfIt(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeCrafter(helper);
+        BlockPos chestPos = helper.absolutePos(new BlockPos(2, 2, 2));
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            layStoneFloor(helper, 0, 0, 5, 5);
+            placeHomeChest(helper, companion, chestPos);
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            helper.assertTrue(helper.getLevel().getBlockState(chestPos).is(Blocks.CHEST), "the chest is gone; a neighboring test's structure overwrote it");
+            ChestVisit visit = new ChestVisit();
+
+            companion.setPos(chestPos.getX() + 0.5, chestPos.getY() + 0.875, chestPos.getZ() + 0.5);
+            companion.setOnGround(true);
+            helper.assertTrue(StandingSpots.isStandingOnStation(companion), "feet resting on the chest lid count as standing on it");
+            helper.assertFalse(ChestTripController.tick(companion, 1, 600, visit, chest -> {}), "the trip is not over while the companion is still on the lid");
+            helper.assertFalse(visit.isOpen(), "the chest must not be opened from on top of it");
+            BlockPos target = companion.getNavigation().getTargetPos();
+            helper.assertTrue(
+                    target != null && target.getY() == chestPos.getY() && target.distManhattan(chestPos) == 1,
+                    "the companion should be sent to the ground beside the chest, got " + target
+            );
+
+            companion.setPos(chestPos.getX() + 2.5, chestPos.getY(), chestPos.getZ() + 0.5);
+            companion.setOnGround(true);
+            helper.assertFalse(ChestTripController.tick(companion, 2, 600, visit, chest -> {}), "two blocks away is not arrived either");
+            helper.assertFalse(visit.isOpen(), "the chest must not be opened from two blocks away");
+
+            companion.setPos(chestPos.getX() + 1.5, chestPos.getY(), chestPos.getZ() + 0.5);
+            helper.assertFalse(StandingSpots.isStandingOnStation(companion), "standing on the floor beside the chest is not standing on it");
+            helper.assertFalse(ChestTripController.tick(companion, 3, 600, visit, chest -> {}), "arrival opens the lid and holds it, so the trip is not over yet");
+            helper.assertTrue(visit.isOpen(), "the chest should open once the companion stands beside it");
+            ChestTripController.abandon(companion, visit);
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void standingSpotsPreferGroundLevelBesideAStationAndNeverAnotherStation(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos table = helper.absolutePos(new BlockPos(3, 2, 3));
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            var level = helper.getLevel();
+            layStoneFloor(helper, 0, 0, 7, 7);
+            level.setBlockAndUpdate(table, Blocks.CRAFTING_TABLE.defaultBlockState());
+            level.setBlockAndUpdate(table.east(), Blocks.FURNACE.defaultBlockState());
+            level.setBlockAndUpdate(table.west(), Blocks.STONE.defaultBlockState());
+            level.setBlockAndUpdate(table.south(), Blocks.STONE.defaultBlockState());
+            level.setBlockAndUpdate(table.south().above(), Blocks.STONE.defaultBlockState());
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            var level = helper.getLevel();
+            companion.setPos(table.getX() + 0.5, table.getY(), table.getZ() + 3.5);
+            helper.assertValueEqual(
+                    StandingSpots.findBeside(companion, table).orElseThrow(), table.north(),
+                    "open ground north of the table beats the stone step to the west, the furnace to the east, and the walled south"
+            );
+
+            level.setBlockAndUpdate(table.north(), Blocks.STONE.defaultBlockState());
+            level.setBlockAndUpdate(table.north().above(), Blocks.STONE.defaultBlockState());
+            helper.assertValueEqual(
+                    StandingSpots.findBeside(companion, table).orElseThrow(), table.west().above(),
+                    "with every level side blocked, a plain block beside the table is the next best spot, never the furnace top"
+            );
+
+            level.setBlockAndUpdate(table.west().above(), Blocks.STONE.defaultBlockState());
+            BlockPos diagonal = StandingSpots.findBeside(companion, table).orElseThrow();
+            helper.assertTrue(
+                    diagonal.getY() == table.getY() && Math.abs(diagonal.getX() - table.getX()) == 1 && Math.abs(diagonal.getZ() - table.getZ()) == 1,
+                    "only the diagonal ground spots are left, got " + diagonal
+            );
+
+            for (int dx = -1; dx <= 1; dx++) {
+                for (int dz = -1; dz <= 1; dz++) {
+                    if (dx == 0 && dz == 0) {
+                        continue;
+                    }
+                    level.setBlockAndUpdate(table.offset(dx, 0, dz), Blocks.STONE.defaultBlockState());
+                    level.setBlockAndUpdate(table.offset(dx, 1, dz), Blocks.STONE.defaultBlockState());
+                }
+            }
+            helper.assertTrue(StandingSpots.findBeside(companion, table).isEmpty(), "a fully enclosed table has no spot beside it");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void craftingWaitsBesideTheTableInsteadOfOnTopOfIt(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeCrafter(helper);
+        BlockPos markerPos = helper.absolutePos(new BlockPos(3, 2, 3));
+        BlockPos tablePos = helper.absolutePos(new BlockPos(4, 2, 3));
+        AssignedStorage.insertIntoCargo(companion, new ItemStack(Items.OAK_PLANKS, 4));
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            layStoneFloor(helper, 0, 0, 7, 6);
+            placeWorkshop(helper, markerPos, tablePos);
+            markerAt(helper, markerPos).setCraftingBills(List.of(bill(Items.STICK, CraftingBill.Mode.TIMES, 4)));
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            markerAt(helper, markerPos).setCategory(WorkJob.CRAFTING);
+            helper.assertTrue(helper.getLevel().getBlockState(tablePos).is(Blocks.CRAFTING_TABLE), "the table is gone; a neighboring test's structure overwrote it");
+            helper.assertTrue(CompanionCraftingController.isActive(companion), "planks already in cargo and no chest means the batch starts by walking to the table");
+            helper.assertValueEqual(companion.getCraftingState().phase(), CompanionCraftingState.Phase.APPROACH, "no chest means no supply trip");
+
+            companion.setPos(tablePos.getX() + 0.5, tablePos.getY() + 1.0, tablePos.getZ() + 0.5);
+            companion.setOnGround(true);
+            CompanionCraftingController.tick(companion);
+            helper.assertValueEqual(companion.getCraftingState().phase(), CompanionCraftingState.Phase.APPROACH, "standing on the table is not arriving at it");
+            BlockPos target = companion.getNavigation().getTargetPos();
+            helper.assertTrue(
+                    target != null && target.getY() == tablePos.getY() && target.distManhattan(tablePos) == 1,
+                    "the companion should be sent to the ground beside the table, got " + target
+            );
+
+            companion.setPos(tablePos.getX() + 1.5, tablePos.getY(), tablePos.getZ() + 0.5);
+            CompanionCraftingController.tick(companion);
+            helper.assertValueEqual(companion.getCraftingState().phase(), CompanionCraftingState.Phase.CRAFT, "standing beside the table starts crafting");
+            helper.succeed();
+        });
+    }
+
+    private static UUID ownerOf(CompanionEntity companion) {
+        if (companion.getOwnerUUID() == null) {
+            companion.setOwnerUUID(UUID.randomUUID());
+        }
+        return companion.getOwnerUUID();
+    }
+
+    private static WorkSiteMarkerBlockEntity placeStorehouse(GameTestHelper helper, CompanionEntity owner, BlockPos markerPos, int width, int length, int height) {
+        placeFieldMarker(helper, markerPos);
+        WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
+        site.setPlacedBy(ownerOf(owner));
+        site.setKind(WorkSiteKind.STOREHOUSE);
+        site.setStorehouseWidth(width);
+        site.setStorehouseLength(length);
+        site.setStorehouseHeight(height);
+        return site;
+    }
+
+    private static Container placeChest(GameTestHelper helper, BlockPos pos) {
+        helper.getLevel().setBlockAndUpdate(pos, Blocks.CHEST.defaultBlockState());
+        return AssignedStorage.resolveContainerAt(helper.getLevel(), pos).orElseThrow();
+    }
+
+    private static boolean runDepositTrip(CompanionEntity companion, ChestVisit visit, BlockPos fallback, int maxTicks) {
+        for (int tick = 1; tick <= maxTicks; tick++) {
+            BlockPos stop = visit.currentTarget();
+            BlockPos at = stop != null ? stop : fallback;
+            companion.setPos(at.getX() + 1.5, at.getY(), at.getZ() + 0.5);
+            if (CompanionBreakController.tickDepositTrip(companion, tick, visit)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean runSupplyTrip(CompanionEntity companion, ChestVisit visit, Item item, BlockPos fallback, int maxTicks) {
+        for (int tick = 1; tick <= maxTicks; tick++) {
+            BlockPos stop = visit.currentTarget();
+            BlockPos at = stop != null ? stop : fallback;
+            companion.setPos(at.getX() + 1.5, at.getY(), at.getZ() + 0.5);
+            if (CargoSupplyController.tick(companion, tick, item, visit)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @GameTest(template = "empty")
+    public static void storehouseFootprintCountsEachContainerOnceAndRescansOnASchedule(GameTestHelper helper) {
+        BlockPos markerPos = helper.absolutePos(new BlockPos(4, 2, 4));
+        BlockPos singleChest = helper.absolutePos(new BlockPos(5, 2, 4));
+        BlockPos doubleLeft = helper.absolutePos(new BlockPos(3, 2, 5));
+        BlockPos doubleRight = helper.absolutePos(new BlockPos(4, 2, 5));
+        BlockPos barrel = helper.absolutePos(new BlockPos(4, 2, 3));
+        BlockPos furnace = helper.absolutePos(new BlockPos(5, 2, 3));
+        BlockPos farChest = helper.absolutePos(new BlockPos(9, 2, 4));
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            var level = helper.getLevel();
+            placeStorehouse(helper, createCompanion(helper), markerPos, 5, 5, 3);
+            level.setBlockAndUpdate(singleChest, Blocks.CHEST.defaultBlockState());
+            level.setBlockAndUpdate(doubleLeft, Blocks.CHEST.defaultBlockState().setValue(ChestBlock.FACING, Direction.NORTH).setValue(ChestBlock.TYPE, ChestType.LEFT));
+            level.setBlockAndUpdate(doubleRight, Blocks.CHEST.defaultBlockState().setValue(ChestBlock.FACING, Direction.NORTH).setValue(ChestBlock.TYPE, ChestType.RIGHT));
+            level.setBlockAndUpdate(barrel, Blocks.BARREL.defaultBlockState());
+            level.setBlockAndUpdate(furnace, Blocks.FURNACE.defaultBlockState());
+            level.setBlockAndUpdate(farChest, Blocks.CHEST.defaultBlockState());
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
+            helper.assertTrue(site.isStorehouse(), "the marker should have become a storehouse");
+            List<BlockPos> containers = StorehouseGeometry.containerPositions(helper.getLevel(), site);
+            helper.assertTrue(containers.contains(singleChest), "the single chest belongs to the storehouse");
+            helper.assertTrue(containers.contains(doubleLeft), "a double chest is listed once, by its left half");
+            helper.assertFalse(containers.contains(doubleRight), "the right half of a double chest must not be listed a second time");
+            helper.assertTrue(containers.contains(barrel), "barrels are storage");
+            helper.assertFalse(containers.contains(furnace), "a furnace is not storage");
+            helper.assertFalse(containers.contains(farChest), "a chest outside the footprint is not part of the storehouse");
+            helper.assertValueEqual(containers.size(), 3, "exactly the single chest, the double chest, and the barrel");
+
+            int cached = site.storehouseContainerPositions(helper.getLevel(), 1000L).size();
+            helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(3, 2, 3)), Blocks.CHEST.defaultBlockState());
+            helper.assertValueEqual(site.storehouseContainerPositions(helper.getLevel(), 1050L).size(), cached, "the container list is cached between rescans");
+            helper.assertValueEqual(site.storehouseContainerPositions(helper.getLevel(), 1100L).size(), cached + 1, "a rescan picks up the new chest");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void storageNetworkListsTheOwnChestFirstThenStorehouseContainers(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeCrafter(helper);
+        BlockPos ownChest = helper.absolutePos(new BlockPos(0, 2, 1));
+        BlockPos markerPos = helper.absolutePos(new BlockPos(5, 2, 5));
+        BlockPos storeChest = helper.absolutePos(new BlockPos(6, 2, 5));
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            placeHomeChest(helper, companion, ownChest);
+            placeStorehouse(helper, companion, markerPos, 5, 5, 3);
+            placeChest(helper, storeChest).setItem(0, new ItemStack(Items.OAK_PLANKS, 8));
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            List<StorageNetwork.Source> sources = StorageNetwork.sources(companion, helper.getLevel());
+            helper.assertValueEqual(sources.size(), 2, "the own chest plus one storehouse chest");
+            helper.assertValueEqual(sources.get(0).pos(), ownChest, "the companion's own chest comes first");
+            helper.assertValueEqual(sources.get(1).pos(), storeChest, "then the storehouse chest");
+
+            helper.assertValueEqual(
+                    StorageNetwork.findSourceWithItem(companion, helper.getLevel(), Items.OAK_PLANKS).orElseThrow().pos(), storeChest,
+                    "planks only exist in the storehouse"
+            );
+            homeChest(companion).setItem(0, new ItemStack(Items.OAK_PLANKS, 2));
+            helper.assertValueEqual(
+                    StorageNetwork.findSourceWithItem(companion, helper.getLevel(), Items.OAK_PLANKS).orElseThrow().pos(), ownChest,
+                    "once the own chest has planks it is preferred"
+            );
+            ChestVisit visit = new ChestVisit();
+            helper.assertTrue(StorageNetwork.beginWithdrawRoute(companion, helper.getLevel(), visit, Items.OAK_PLANKS), "a route should be planned");
+            helper.assertValueEqual(visit.currentTarget(), ownChest, "the route goes to the own chest first");
+            helper.assertFalse(StorageNetwork.beginWithdrawRoute(companion, helper.getLevel(), visit, Items.DIAMOND), "no source has diamonds");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void craftingPullsFromTheStorehouseAndDeliversThere(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeCrafter(helper);
+        BlockPos ownChest = helper.absolutePos(new BlockPos(0, 2, 1));
+        BlockPos markerPos = helper.absolutePos(new BlockPos(3, 2, 3));
+        BlockPos tablePos = helper.absolutePos(new BlockPos(4, 2, 3));
+        BlockPos storeMarker = helper.absolutePos(new BlockPos(7, 2, 6));
+        BlockPos storeChest = helper.absolutePos(new BlockPos(8, 2, 6));
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            placeHomeChest(helper, companion, ownChest);
+            placeWorkshop(helper, markerPos, tablePos);
+            markerAt(helper, markerPos).setCraftingBills(List.of(bill(Items.STICK, CraftingBill.Mode.TIMES, 8)));
+            placeStorehouse(helper, companion, storeMarker, 3, 3, 3);
+            placeChest(helper, storeChest).setItem(0, new ItemStack(Items.OAK_PLANKS, 4));
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            WorkSiteMarkerBlockEntity site = workshopAt(helper, markerPos, ownChest, tablePos);
+            helper.assertTrue(helper.getLevel().getBlockState(storeChest).is(Blocks.CHEST), "the storehouse chest is gone; a neighboring test's structure overwrote it");
+            Container store = AssignedStorage.resolveContainerAt(helper.getLevel(), storeChest).orElseThrow();
+
+            helper.assertTrue(CompanionCraftingController.isActive(companion), "planks in the storehouse are enough to plan the batch");
+            helper.assertValueEqual(companion.getCraftingState().phase(), CompanionCraftingState.Phase.SUPPLY, "the batch starts with a supply trip");
+            helper.assertValueEqual(companion.getCraftingState().chestVisit().currentTarget(), storeChest, "the supply route goes straight to the storehouse chest");
+            int ticks = runCraftingUntilIdle(companion, ownChest, tablePos, 300);
+            helper.assertTrue(ticks < 300, "the batch should finish");
+            helper.assertValueEqual(AssignedStorage.countItem(store, Items.STICK), 8, "the sticks should be delivered to the storehouse, which receives deposits");
+            helper.assertValueEqual(AssignedStorage.countItem(store, Items.OAK_PLANKS), 0, "the storehouse planks were used");
+            helper.assertValueEqual(AssignedStorage.countItem(homeChest(companion), Items.STICK), 0, "nothing goes to the own chest while the storehouse accepts deposits");
+            helper.assertTrue(site.craftingBills().isEmpty(), "the one-time bill is done");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void craftingSupplyVisitsTwoChestsForTwoIngredients(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeCrafter(helper);
+        BlockPos ownChest = helper.absolutePos(new BlockPos(0, 2, 1));
+        BlockPos markerPos = helper.absolutePos(new BlockPos(3, 2, 3));
+        BlockPos tablePos = helper.absolutePos(new BlockPos(4, 2, 3));
+        BlockPos storeMarker = helper.absolutePos(new BlockPos(7, 2, 6));
+        BlockPos storeChest = helper.absolutePos(new BlockPos(8, 2, 6));
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            placeHomeChest(helper, companion, ownChest).setItem(0, new ItemStack(Items.STICK, 2));
+            placeWorkshop(helper, markerPos, tablePos);
+            markerAt(helper, markerPos).setCraftingBills(List.of(bill(Items.TORCH, CraftingBill.Mode.TIMES, 8)));
+            placeStorehouse(helper, companion, storeMarker, 3, 3, 3);
+            placeChest(helper, storeChest).setItem(0, new ItemStack(Items.COAL, 2));
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            workshopAt(helper, markerPos, ownChest, tablePos);
+            helper.assertTrue(helper.getLevel().getBlockState(storeChest).is(Blocks.CHEST), "the storehouse chest is gone; a neighboring test's structure overwrote it");
+            Container store = AssignedStorage.resolveContainerAt(helper.getLevel(), storeChest).orElseThrow();
+
+            helper.assertTrue(CompanionCraftingController.isActive(companion), "sticks at home plus coal in the storehouse make torches");
+            helper.assertValueEqual(companion.getCraftingState().chestVisit().currentTarget(), ownChest, "the route starts at the own chest for the sticks");
+            int ticks = runCraftingUntilIdle(companion, ownChest, tablePos, 300);
+            helper.assertTrue(ticks < 300, "the batch should finish after both stops");
+            helper.assertValueEqual(AssignedStorage.countItem(store, Items.TORCH), 8, "two crafts of four torches, delivered to the storehouse");
+            helper.assertValueEqual(AssignedStorage.countItem(store, Items.COAL), 0, "the coal was used");
+            helper.assertValueEqual(AssignedStorage.countItem(homeChest(companion), Items.STICK), 0, "the sticks were used");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void breakDepositGoesToTheStorehouseOnlyWhileItReceivesDeposits(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeCrafter(helper);
+        BlockPos ownChest = helper.absolutePos(new BlockPos(0, 2, 1));
+        BlockPos storeMarker = helper.absolutePos(new BlockPos(5, 2, 5));
+        BlockPos storeChest = helper.absolutePos(new BlockPos(6, 2, 5));
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            placeHomeChest(helper, companion, ownChest);
+            placeStorehouse(helper, companion, storeMarker, 3, 3, 3);
+            placeChest(helper, storeChest);
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            WorkSiteMarkerBlockEntity storehouse = markerAt(helper, storeMarker);
+            helper.assertTrue(helper.getLevel().getBlockState(storeChest).is(Blocks.CHEST), "the storehouse chest is gone; a neighboring test's structure overwrote it");
+            Container store = AssignedStorage.resolveContainerAt(helper.getLevel(), storeChest).orElseThrow();
+            Container own = homeChest(companion);
+
+            AssignedStorage.insertIntoCargo(companion, new ItemStack(Items.COBBLESTONE, 10));
+            ChestVisit visit = new ChestVisit();
+            helper.assertTrue(runDepositTrip(companion, visit, ownChest, 100), "the deposit trip should finish");
+            helper.assertValueEqual(AssignedStorage.countItem(store, Items.COBBLESTONE), 10, "a receiving storehouse takes the deposit");
+            helper.assertValueEqual(AssignedStorage.countItem(own, Items.COBBLESTONE), 0, "the own chest stays untouched");
+
+            storehouse.setReceivesDeposits(false);
+            AssignedStorage.insertIntoCargo(companion, new ItemStack(Items.COBBLESTONE, 5));
+            helper.assertTrue(runDepositTrip(companion, visit, ownChest, 100), "the second deposit trip should finish");
+            helper.assertValueEqual(AssignedStorage.countItem(store, Items.COBBLESTONE), 10, "a storehouse that stopped receiving gets nothing new");
+            helper.assertValueEqual(AssignedStorage.countItem(own, Items.COBBLESTONE), 5, "the own chest is the fallback");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void storehouseIsNeverAJobSiteAndDropsAnyClaimWhenConverted(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeCrafter(helper);
+        BlockPos markerPos = helper.absolutePos(new BlockPos(3, 2, 3));
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> placeFieldMarker(helper, markerPos));
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
+            site.setCategory(WorkJob.MINING);
+            helper.assertTrue(site.tryClaim(companion), "a work site can be claimed");
+            helper.assertTrue(
+                    WorkSiteFinder.claimableSites(companion, helper.getLevel(), WorkJob.MINING, null, CompanionEntity.MIN_WORK_RADIUS).contains(site),
+                    "before conversion the marker is a Mining site"
+            );
+
+            site.setPlacedBy(ownerOf(companion));
+            site.setKind(WorkSiteKind.STOREHOUSE);
+            helper.assertFalse(site.isClaimed(), "becoming a storehouse drops the claim");
+            helper.assertFalse(
+                    WorkSiteFinder.claimableSites(companion, helper.getLevel(), WorkJob.MINING, null, CompanionEntity.MIN_WORK_RADIUS).contains(site),
+                    "a storehouse is never offered as a job site, whatever category it still remembers"
+            );
+            helper.assertTrue(StorageNetwork.storehousesFor(companion, helper.getLevel()).contains(site), "it is offered as storage instead");
+
+            site.setCategory(WorkJob.FARMING);
+            helper.assertFalse(site.isStorehouse(), "picking a job again makes it a work site");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void storehouseSettingsRoundTripThroughSaveAndLoad(GameTestHelper helper) {
+        BlockPos pos = helper.absolutePos(new BlockPos(1, 2, 1));
+        placeFieldMarker(helper, pos);
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = markerAt(helper, pos);
+            site.setKind(WorkSiteKind.STOREHOUSE);
+            site.setStorehouseWidth(9);
+            site.setStorehouseLength(7);
+            site.setStorehouseHeight(4);
+            site.setReceivesDeposits(false);
+            helper.assertValueEqual(site.storehouseWidth(), 9, "width should be stored");
+
+            CompoundTag saved = site.saveWithoutMetadata(helper.getLevel().registryAccess());
+            WorkSiteMarkerBlockEntity reloaded = new WorkSiteMarkerBlockEntity(pos, site.getBlockState());
+            reloaded.loadCustomOnly(saved, helper.getLevel().registryAccess());
+            helper.assertTrue(reloaded.isStorehouse(), "the kind did not round-trip");
+            helper.assertValueEqual(reloaded.storehouseWidth(), 9, "width did not round-trip");
+            helper.assertValueEqual(reloaded.storehouseLength(), 7, "length did not round-trip");
+            helper.assertValueEqual(reloaded.storehouseHeight(), 4, "height did not round-trip");
+            helper.assertFalse(reloaded.receivesDeposits(), "the receive-deposits flag did not round-trip");
+            site.setStorehouseWidth(100);
+            helper.assertValueEqual(site.storehouseWidth(), WorkSiteMarkerBlockEntity.MAX_STOREHOUSE_WIDTH, "width clamps to the maximum");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void seedFetchRoutesToTheStorehouseWhenTheOwnChestHasNone(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeCrafter(helper);
+        BlockPos ownChest = helper.absolutePos(new BlockPos(0, 2, 1));
+        BlockPos storeMarker = helper.absolutePos(new BlockPos(5, 2, 5));
+        BlockPos storeChest = helper.absolutePos(new BlockPos(6, 2, 5));
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            placeHomeChest(helper, companion, ownChest);
+            placeStorehouse(helper, companion, storeMarker, 3, 3, 3);
+            placeChest(helper, storeChest).setItem(0, new ItemStack(Items.WHEAT_SEEDS, 12));
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            helper.assertTrue(helper.getLevel().getBlockState(storeChest).is(Blocks.CHEST), "the storehouse chest is gone; a neighboring test's structure overwrote it");
+            ChestVisit visit = new ChestVisit();
+            helper.assertTrue(StorageNetwork.beginWithdrawRoute(companion, helper.getLevel(), visit, Items.WHEAT_SEEDS), "seeds exist in the storehouse");
+            helper.assertValueEqual(visit.currentTarget(), storeChest, "the trip is routed to the storehouse chest");
+            helper.assertTrue(runSupplyTrip(companion, visit, Items.WHEAT_SEEDS, ownChest, 100), "the supply trip should finish");
+            helper.assertTrue(AssignedStorage.hasInCargo(companion, Items.WHEAT_SEEDS), "the seeds should be in cargo");
+            helper.assertFalse(visit.hasRoute(), "a finished trip leaves no route behind");
+            helper.assertValueEqual(
+                    AssignedStorage.countItem(AssignedStorage.resolveContainerAt(helper.getLevel(), storeChest).orElseThrow(), Items.WHEAT_SEEDS), 0,
+                    "the whole seed stack was taken"
+            );
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void siteLocalChestIsUsedBeforeTheOwnChestAndTheStorehouse(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeCrafter(helper);
+        BlockPos ownChest = helper.absolutePos(new BlockPos(0, 2, 1));
+        BlockPos fieldMarker = helper.absolutePos(new BlockPos(6, 2, 2));
+        BlockPos fieldChest = helper.absolutePos(new BlockPos(7, 2, 2));
+        BlockPos storeMarker = helper.absolutePos(new BlockPos(2, 2, 7));
+        BlockPos storeChest = helper.absolutePos(new BlockPos(3, 2, 7));
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            placeHomeChest(helper, companion, ownChest).setItem(0, new ItemStack(Items.LAPIS_LAZULI, 4));
+            placeFieldMarker(helper, fieldMarker);
+            placeChest(helper, fieldChest).setItem(0, new ItemStack(Items.LAPIS_LAZULI, 4));
+            placeStorehouse(helper, companion, storeMarker, 3, 3, 3);
+            placeChest(helper, storeChest).setItem(0, new ItemStack(Items.LAPIS_LAZULI, 4));
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            WorkSiteMarkerBlockEntity field = markerAt(helper, fieldMarker);
+            field.setCategory(WorkJob.FARMING);
+            helper.assertTrue(helper.getLevel().getBlockState(fieldChest).is(Blocks.CHEST) && helper.getLevel().getBlockState(storeChest).is(Blocks.CHEST),
+                    "a chest is gone; a neighboring test's structure overwrote it");
+
+            List<BlockPos> beforeClaim = StorageNetwork.sources(companion, helper.getLevel()).stream().map(StorageNetwork.Source::pos).toList();
+            helper.assertValueEqual(beforeClaim.get(0), ownChest, "with no site claimed the own chest comes first");
+            helper.assertFalse(beforeClaim.contains(fieldChest), "an unclaimed site's chest is not a source");
+            helper.assertTrue(beforeClaim.indexOf(ownChest) < beforeClaim.indexOf(storeChest), "the storehouse comes after the own chest");
+
+            helper.assertTrue(field.tryClaim(companion), "the field should be claimable");
+            companion.getFarmingState().setActiveSite(fieldMarker);
+            List<BlockPos> working = StorageNetwork.sources(companion, helper.getLevel()).stream().map(StorageNetwork.Source::pos).toList();
+            helper.assertTrue(working.contains(fieldChest), "the claimed field's chest joins the list");
+            helper.assertTrue(working.indexOf(fieldChest) < working.indexOf(ownChest), "the chest beside the claimed site comes before the own chest");
+            helper.assertTrue(working.indexOf(ownChest) < working.indexOf(storeChest), "the own chest comes before the storehouse");
+
+            ChestVisit visit = new ChestVisit();
+            helper.assertTrue(StorageNetwork.beginWithdrawRoute(companion, helper.getLevel(), visit, Items.LAPIS_LAZULI), "the item exists in every chest");
+            helper.assertValueEqual(visit.currentTarget(), fieldChest, "a fetch goes to the field's chest first");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void toolFetchEquipsTheLeastWornToolFromStorage(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeCrafter(helper);
+        BlockPos ownChest = helper.absolutePos(new BlockPos(0, 2, 1));
+        BlockPos storeMarker = helper.absolutePos(new BlockPos(5, 2, 5));
+        BlockPos storeChest = helper.absolutePos(new BlockPos(6, 2, 5));
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            placeHomeChest(helper, companion, ownChest);
+            placeStorehouse(helper, companion, storeMarker, 3, 3, 3);
+            Container store = placeChest(helper, storeChest);
+            ItemStack worn = new ItemStack(Items.IRON_AXE);
+            worn.setDamageValue(200);
+            store.setItem(0, worn);
+            store.setItem(1, new ItemStack(Items.IRON_AXE));
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            helper.assertTrue(helper.getLevel().getBlockState(storeChest).is(Blocks.CHEST), "the storehouse chest is gone; a neighboring test's structure overwrote it");
+            helper.assertFalse(companion.hasToolType(AxeItem.class), "the companion starts without an axe");
+            helper.assertTrue(ToolSupply.hasOrCanFetch(companion, AxeItem.class), "an axe in the storehouse counts as available");
+
+            ChestVisit visit = new ChestVisit();
+            helper.assertTrue(ToolSupply.beginFetchRoute(companion, helper.getLevel(), visit, AxeItem.class), "a fetch route should exist");
+            helper.assertValueEqual(visit.currentTarget(), storeChest, "the fetch goes to the storehouse chest");
+            boolean finished = false;
+            for (int tick = 1; tick <= 100 && !finished; tick++) {
+                BlockPos at = visit.currentTarget() != null ? visit.currentTarget() : storeChest;
+                companion.setPos(at.getX() + 1.5, at.getY(), at.getZ() + 0.5);
+                finished = ToolSupply.tick(companion, tick, AxeItem.class, visit);
+            }
+            helper.assertTrue(finished, "the fetch trip should finish");
+            helper.assertTrue(companion.hasToolType(AxeItem.class), "the axe should be in the hotbar");
+            Container store = AssignedStorage.resolveContainerAt(helper.getLevel(), storeChest).orElseThrow();
+            helper.assertValueEqual(AssignedStorage.countItem(store, Items.IRON_AXE), 1, "exactly one axe was taken");
+            helper.assertValueEqual(store.getItem(0).getDamageValue(), 200, "the worn axe was left behind, the fresh one taken");
+
+            store.setItem(0, ItemStack.EMPTY);
+            companion.getInventory().clearContent();
+            helper.assertFalse(ToolSupply.hasOrCanFetch(companion, AxeItem.class), "with no axe anywhere the job has no tool to fetch");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void jobGoalFetchesTheJobsToolBeforeHandingControlToTheBehavior(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeCrafter(helper);
+        companion.setJobEnabled(WorkJob.MINING, true);
+        BlockPos ownChest = helper.absolutePos(new BlockPos(0, 2, 1));
+        BlockPos storeMarker = helper.absolutePos(new BlockPos(5, 2, 5));
+        BlockPos storeChest = helper.absolutePos(new BlockPos(6, 2, 5));
+        List<String> events = new ArrayList<>();
+        WorkJobBehavior probe = new WorkJobBehavior() {
+            @Override
+            public boolean isActive(CompanionEntity c) {
+                return true;
+            }
+
+            @Override
+            public void onGainControl(CompanionEntity c) {
+                events.add("gain");
+            }
+
+            @Override
+            public void tick(CompanionEntity c) {
+                events.add("tick");
+            }
+
+            @Override
+            public void onLoseControl(CompanionEntity c, ControlLossReason reason) {
+                events.add("lose");
+            }
+
+            @Override
+            public Class<? extends Item> preferredTool(CompanionEntity c) {
+                return AxeItem.class;
+            }
+        };
+        CompanionJobGoal goal = new CompanionJobGoal(companion, job -> job == WorkJob.MINING ? probe : null);
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            placeHomeChest(helper, companion, ownChest);
+            placeStorehouse(helper, companion, storeMarker, 3, 3, 3);
+            placeChest(helper, storeChest).setItem(0, new ItemStack(Items.IRON_AXE));
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            helper.assertTrue(helper.getLevel().getBlockState(storeChest).is(Blocks.CHEST), "the storehouse chest is gone; a neighboring test's structure overwrote it");
+            helper.assertTrue(goal.canUse(), "the probe always has work");
+            goal.start();
+            helper.assertTrue(events.isEmpty(), "control is withheld while the axe is being fetched");
+
+            int ticks = 0;
+            while (ticks < 100 && events.isEmpty()) {
+                companion.setPos(storeChest.getX() + 1.5, storeChest.getY(), storeChest.getZ() + 0.5);
+                goal.tick();
+                ticks++;
+            }
+            helper.assertValueEqual(events.isEmpty() ? "" : events.get(0), "gain", "the behavior gains control once the axe is in hand");
+            helper.assertTrue(companion.hasToolType(AxeItem.class), "the axe should have been fetched");
+            goal.tick();
+            helper.assertValueEqual(events.get(events.size() - 1), "tick", "after the fetch the behavior ticks normally");
+            goal.stop();
+            helper.succeed();
+        });
+    }
+
+    private static CompanionEntity setUpHomeCourier(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos home = helper.absolutePos(new BlockPos(0, 2, 0));
+        companion.setPos(home.getX() + 0.5, home.getY(), home.getZ() + 0.5);
+        companion.setHomePos(home, helper.getLevel().dimension());
+        companion.setMode(CompanionMode.HOME);
+        companion.setJobEnabled(WorkJob.COURIER, true);
+        companion.setWorkRadius(CompanionEntity.MIN_WORK_RADIUS);
+        ownerOf(companion);
+        return companion;
+    }
+
+    private static WorkSiteMarkerBlockEntity placeStockedSite(GameTestHelper helper, CompanionEntity owner, BlockPos markerPos, Item item, int keep) {
+        placeFieldMarker(helper, markerPos);
+        WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
+        site.setPlacedBy(ownerOf(owner));
+        site.setCategory(WorkJob.FARMING);
+        site.setStockRules(List.of(bill(item, CraftingBill.Mode.UNTIL_HAVE, keep)));
+        return site;
+    }
+
+    private static int runCourierUntilIdle(CompanionEntity companion, BlockPos fallback, int maxTicks) {
+        CompanionCourierState state = companion.getCourierState();
+        for (int ticks = 0; ticks < maxTicks; ticks++) {
+            if (state.phase() == CompanionCourierState.Phase.IDLE) {
+                return ticks;
+            }
+            BlockPos stop = state.chestVisit().currentTarget();
+            BlockPos at = stop != null ? stop : fallback;
+            companion.setPos(at.getX() + 1.5, at.getY(), at.getZ() + 0.5);
+            CompanionCourierController.tick(companion);
+        }
+        return maxTicks;
+    }
+
+    @GameTest(template = "empty")
+    public static void stockRulesRoundTripOnTheMarker(GameTestHelper helper) {
+        BlockPos pos = helper.absolutePos(new BlockPos(1, 2, 1));
+        placeFieldMarker(helper, pos);
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = markerAt(helper, pos);
+            site.setStockRules(List.of(bill(Items.WHEAT_SEEDS, CraftingBill.Mode.UNTIL_HAVE, 5000), bill(Items.BONE_MEAL, CraftingBill.Mode.UNTIL_HAVE, 8)));
+            helper.assertValueEqual(site.stockRules().size(), 2, "both rules should be stored");
+            helper.assertValueEqual(site.stockRules().get(0).count(), CraftingBill.MAX_COUNT, "an oversized count clamps");
+
+            CompoundTag saved = site.saveWithoutMetadata(helper.getLevel().registryAccess());
+            WorkSiteMarkerBlockEntity reloaded = new WorkSiteMarkerBlockEntity(pos, site.getBlockState());
+            reloaded.loadCustomOnly(saved, helper.getLevel().registryAccess());
+            helper.assertValueEqual(reloaded.stockRules(), site.stockRules(), "stock rules did not survive save and load");
+
+            UUID first = UUID.randomUUID();
+            UUID second = UUID.randomUUID();
+            ResourceLocation seeds = BuiltInRegistries.ITEM.getKey(Items.WHEAT_SEEDS);
+            helper.assertTrue(site.tryClaimDelivery(seeds, first, 100L), "the first courier claims the seed delivery");
+            helper.assertTrue(site.isDeliveryClaimedByAnother(seeds, second, 101L), "the second courier sees the claim");
+            helper.assertFalse(site.isDeliveryClaimedByAnother(seeds, first, 101L), "the claimant does not block itself");
+            helper.assertFalse(site.isDeliveryClaimedByAnother(seeds, second, 100L + WorkSiteMarkerBlockEntity.DELIVERY_CLAIM_TICKS), "claims expire");
+            helper.assertTrue(site.tryClaimDelivery(seeds, first, 200L), "re-claim after expiry");
+            site.releaseDelivery(seeds, first);
+            helper.assertFalse(site.isDeliveryClaimedByAnother(seeds, second, 201L), "a released claim is gone");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void courierDeliversAStockRuleFromTheStorehouseToTheSiteChest(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeCourier(helper);
+        BlockPos ownChest = helper.absolutePos(new BlockPos(0, 2, 1));
+        BlockPos fieldMarker = helper.absolutePos(new BlockPos(2, 2, 6));
+        BlockPos fieldChest = helper.absolutePos(new BlockPos(3, 2, 6));
+        BlockPos storeMarker = helper.absolutePos(new BlockPos(8, 2, 2));
+        BlockPos storeChest = helper.absolutePos(new BlockPos(9, 2, 2));
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            placeHomeChest(helper, companion, ownChest);
+            placeStockedSite(helper, companion, fieldMarker, Items.WHEAT_SEEDS, 16);
+            placeChest(helper, fieldChest);
+            placeStorehouse(helper, companion, storeMarker, 3, 3, 3);
+            placeChest(helper, storeChest).setItem(0, new ItemStack(Items.WHEAT_SEEDS, 64));
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            WorkSiteMarkerBlockEntity field = markerAt(helper, fieldMarker);
+            Container siteChest = AssignedStorage.resolveContainerAt(helper.getLevel(), fieldChest).orElseThrow();
+            Container store = AssignedStorage.resolveContainerAt(helper.getLevel(), storeChest).orElseThrow();
+
+            helper.assertTrue(CompanionCourierController.isActive(companion), "a short site chest with seeds in the storehouse is courier work");
+            CompanionCourierState state = companion.getCourierState();
+            helper.assertValueEqual(state.phase(), CompanionCourierState.Phase.PICKUP, "the task starts with a pickup");
+            helper.assertValueEqual(state.chestVisit().currentTarget(), storeChest, "the pickup goes to the storehouse chest");
+            helper.assertTrue(
+                    field.isDeliveryClaimedByAnother(BuiltInRegistries.ITEM.getKey(Items.WHEAT_SEEDS), UUID.randomUUID(), helper.getLevel().getGameTime()),
+                    "the delivery is claimed while in progress"
+            );
+            int ticks = runCourierUntilIdle(companion, ownChest, 300);
+            helper.assertTrue(ticks < 300, "the delivery should finish");
+            helper.assertValueEqual(AssignedStorage.countItem(siteChest, Items.WHEAT_SEEDS), 16, "exactly the rule's count is delivered");
+            helper.assertValueEqual(AssignedStorage.countItem(store, Items.WHEAT_SEEDS), 48, "the rest stays in the storehouse");
+            helper.assertFalse(AssignedStorage.hasInCargo(companion, Items.WHEAT_SEEDS), "nothing is left in cargo");
+            helper.assertFalse(
+                    field.isDeliveryClaimedByAnother(BuiltInRegistries.ITEM.getKey(Items.WHEAT_SEEDS), UUID.randomUUID(), helper.getLevel().getGameTime()),
+                    "the claim is released afterwards"
+            );
+            helper.assertTrue(companion.consumeWorkCheckpoint(), "a finished delivery is a work checkpoint");
+            helper.assertFalse(CompanionCourierController.isActive(companion), "a satisfied rule is no more work");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void courierTopsUpOnlyTheShortfallAndSkipsAClaimedRule(GameTestHelper helper) {
+        CompanionEntity first = setUpHomeCourier(helper);
+        CompanionEntity second = setUpHomeCourier(helper);
+        second.setOwnerUUID(first.getOwnerUUID());
+        BlockPos ownChest = helper.absolutePos(new BlockPos(0, 2, 1));
+        BlockPos fieldMarker = helper.absolutePos(new BlockPos(2, 2, 6));
+        BlockPos fieldChest = helper.absolutePos(new BlockPos(3, 2, 6));
+        BlockPos storeMarker = helper.absolutePos(new BlockPos(8, 2, 2));
+        BlockPos storeChest = helper.absolutePos(new BlockPos(9, 2, 2));
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            placeHomeChest(helper, first, ownChest);
+            placeStockedSite(helper, first, fieldMarker, Items.WHEAT_SEEDS, 16);
+            placeChest(helper, fieldChest).setItem(0, new ItemStack(Items.WHEAT_SEEDS, 10));
+            placeStorehouse(helper, first, storeMarker, 3, 3, 3);
+            placeChest(helper, storeChest).setItem(0, new ItemStack(Items.WHEAT_SEEDS, 64));
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            Container siteChest = AssignedStorage.resolveContainerAt(helper.getLevel(), fieldChest).orElseThrow();
+            Container store = AssignedStorage.resolveContainerAt(helper.getLevel(), storeChest).orElseThrow();
+
+            helper.assertTrue(CompanionCourierController.isActive(first), "the first courier takes the delivery");
+            helper.assertValueEqual(first.getCourierState().amount(), 6, "only the shortfall is carried");
+            helper.assertFalse(CompanionCourierController.isActive(second), "the second courier finds the only rule already claimed");
+
+            int ticks = runCourierUntilIdle(first, ownChest, 300);
+            helper.assertTrue(ticks < 300, "the delivery should finish");
+            helper.assertValueEqual(AssignedStorage.countItem(siteChest, Items.WHEAT_SEEDS), 16, "topped up to the rule's count");
+            helper.assertValueEqual(AssignedStorage.countItem(store, Items.WHEAT_SEEDS), 58, "six seeds left the storehouse");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void courierHasNoWorkWithoutStockInStorageOrWithoutASiteChest(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeCourier(helper);
+        BlockPos ownChest = helper.absolutePos(new BlockPos(0, 2, 1));
+        BlockPos fieldMarker = helper.absolutePos(new BlockPos(2, 2, 6));
+        BlockPos fieldChest = helper.absolutePos(new BlockPos(3, 2, 6));
+        BlockPos storeMarker = helper.absolutePos(new BlockPos(8, 2, 2));
+        BlockPos storeChest = helper.absolutePos(new BlockPos(9, 2, 2));
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            placeHomeChest(helper, companion, ownChest);
+            placeStockedSite(helper, companion, fieldMarker, Items.WHEAT_SEEDS, 16);
+            placeStorehouse(helper, companion, storeMarker, 3, 3, 3);
+            placeChest(helper, storeChest);
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            helper.assertFalse(CompanionCourierController.isActive(companion), "no chest beside the site means nowhere to deliver");
+            placeChest(helper, fieldChest);
+            markerAt(helper, fieldMarker).siteContainerPositions(helper.getLevel(), helper.getLevel().getGameTime() + WorkSiteMarkerBlockEntity.STOREHOUSE_RESCAN_TICKS);
+            helper.assertFalse(CompanionCourierController.isActive(companion), "no seeds anywhere in storage means nothing to deliver");
+            AssignedStorage.resolveContainerAt(helper.getLevel(), storeChest).orElseThrow().setItem(0, new ItemStack(Items.WHEAT_SEEDS, 4));
+            helper.assertTrue(CompanionCourierController.isActive(companion), "seeds in the storehouse make the rule deliverable");
+            helper.assertValueEqual(companion.getCourierState().amount(), 16, "the task asks for the whole shortfall even if the storehouse holds less");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void courierHaulsACompanionChestIntoTheStorehouseButLeavesReservedSupplies(GameTestHelper helper) {
+        CompanionEntity courier = setUpHomeCourier(helper);
+        CompanionEntity worker = createCompanion(helper);
+        worker.setOwnerUUID(courier.getOwnerUUID());
+        BlockPos workerHome = helper.absolutePos(new BlockPos(6, 2, 6));
+        worker.setPos(workerHome.getX() + 0.5, workerHome.getY(), workerHome.getZ() + 0.5);
+        worker.setHomePos(workerHome, helper.getLevel().dimension());
+        worker.setMode(CompanionMode.HOME);
+        worker.setJobEnabled(WorkJob.WOOD_CUTTING, true);
+        helper.getLevel().addFreshEntity(worker);
+        BlockPos courierChest = helper.absolutePos(new BlockPos(0, 2, 1));
+        BlockPos workerChest = helper.absolutePos(new BlockPos(6, 2, 7));
+        BlockPos storeMarker = helper.absolutePos(new BlockPos(12, 2, 2));
+        BlockPos storeChest = helper.absolutePos(new BlockPos(13, 2, 2));
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            placeHomeChest(helper, courier, courierChest);
+            Container chest = placeHomeChest(helper, worker, workerChest);
+            chest.setItem(0, new ItemStack(Items.COBBLESTONE, 20));
+            chest.setItem(1, new ItemStack(Items.OAK_SAPLING, 5));
+            chest.setItem(2, new ItemStack(Items.WHEAT_SEEDS, 12));
+            placeStorehouse(helper, courier, storeMarker, 3, 3, 3);
+            placeChest(helper, storeChest);
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            Container chest = AssignedStorage.resolveContainerAt(helper.getLevel(), workerChest).orElseThrow();
+            Container store = AssignedStorage.resolveContainerAt(helper.getLevel(), storeChest).orElseThrow();
+
+            helper.assertTrue(CompanionCourierController.isActive(courier), "a companion chest with loose cobblestone is a haul");
+            CompanionCourierState state = courier.getCourierState();
+            helper.assertValueEqual(state.taskKind(), CompanionCourierState.TaskKind.HAUL, "with no stock rules the task is a haul");
+            helper.assertValueEqual(state.chestVisit().currentTarget(), workerChest, "the pickup goes to the worker's chest");
+            helper.assertTrue(worker.isHaulClaimedByAnother(UUID.randomUUID(), helper.getLevel().getGameTime()), "the worker's chest is claimed while the haul runs");
+
+            int ticks = runCourierUntilIdle(courier, courierChest, 300);
+            helper.assertTrue(ticks < 300, "the haul should finish");
+            helper.assertValueEqual(AssignedStorage.countItem(store, Items.COBBLESTONE), 20, "the cobblestone lands in the storehouse");
+            helper.assertValueEqual(AssignedStorage.countItem(chest, Items.COBBLESTONE), 0, "the worker's chest is emptied of it");
+            helper.assertValueEqual(AssignedStorage.countItem(chest, Items.OAK_SAPLING), 5, "a wood cutter's saplings are its own supplies and stay put");
+            helper.assertValueEqual(AssignedStorage.countItem(chest, Items.WHEAT_SEEDS), 12, "seeds are on the storehouse's default Never Collect list even though this worker does not farm");
+            helper.assertFalse(AssignedStorage.hasInCargo(courier, Items.COBBLESTONE), "nothing is left in the courier's cargo");
+            helper.assertFalse(worker.isHaulClaimedByAnother(UUID.randomUUID(), helper.getLevel().getGameTime()), "the claim is released afterwards");
+            helper.assertFalse(CompanionCourierController.isActive(courier), "nothing loose is left to haul");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void courierNeverHaulsSupplyChestsAndRespectsTheCollectToggle(GameTestHelper helper) {
+        CompanionEntity courier = setUpHomeCourier(helper);
+        CompanionEntity worker = createCompanion(helper);
+        worker.setOwnerUUID(courier.getOwnerUUID());
+        BlockPos workerHome = helper.absolutePos(new BlockPos(6, 2, 6));
+        worker.setPos(workerHome.getX() + 0.5, workerHome.getY(), workerHome.getZ() + 0.5);
+        worker.setHomePos(workerHome, helper.getLevel().dimension());
+        helper.getLevel().addFreshEntity(worker);
+        BlockPos courierChest = helper.absolutePos(new BlockPos(0, 2, 1));
+        BlockPos workerChest = helper.absolutePos(new BlockPos(6, 2, 7));
+        BlockPos fieldMarker = helper.absolutePos(new BlockPos(8, 2, 8));
+        BlockPos storeMarker = helper.absolutePos(new BlockPos(12, 2, 2));
+        BlockPos storeChest = helper.absolutePos(new BlockPos(13, 2, 2));
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            placeHomeChest(helper, courier, courierChest);
+            placeHomeChest(helper, worker, workerChest).setItem(0, new ItemStack(Items.COBBLESTONE, 20));
+            placeFieldMarker(helper, fieldMarker);
+            WorkSiteMarkerBlockEntity field = markerAt(helper, fieldMarker);
+            field.setPlacedBy(courier.getOwnerUUID());
+            field.setCategory(WorkJob.FARMING);
+            placeStorehouse(helper, courier, storeMarker, 3, 3, 3);
+            placeChest(helper, storeChest);
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            helper.assertFalse(CompanionCourierController.isActive(courier), "a chest within 4 blocks of a job marker is that site's supply chest, never hauled");
+
+            helper.getLevel().setBlockAndUpdate(fieldMarker, Blocks.AIR.defaultBlockState());
+            helper.assertTrue(CompanionCourierController.isActive(courier), "without the marker the same chest is loose storage and gets hauled");
+            CompanionCourierController.debugReset(courier);
+
+            courier.setWorkJobSettings(WorkJob.COURIER, new WorkJobSettings(0, new int[0], new boolean[] {false}));
+            helper.assertFalse(CompanionCourierController.isActive(courier), "with Collect Companion Chests off the courier only delivers stock rules");
+
+            courier.setWorkJobSettings(WorkJob.COURIER, new WorkJobSettings(0, new int[0], new boolean[] {true}));
+            AssignedStorage.resolveContainerAt(helper.getLevel(), workerChest).orElseThrow().setItem(0, new ItemStack(Items.WHEAT_SEEDS, 20));
+            helper.assertFalse(CompanionCourierController.isActive(courier), "a chest holding only Never Collect items is not a haul");
+            WorkSiteMarkerBlockEntity storehouse = markerAt(helper, storeMarker);
+            storehouse.setNeverCollect(Set.of());
+            helper.assertTrue(CompanionCourierController.isActive(courier), "clearing the storehouse's list makes the seeds fair game");
+            CompanionCourierController.debugReset(courier);
+
+            CompoundTag saved = storehouse.saveWithoutMetadata(helper.getLevel().registryAccess());
+            WorkSiteMarkerBlockEntity reloaded = new WorkSiteMarkerBlockEntity(storeMarker, storehouse.getBlockState());
+            reloaded.loadCustomOnly(saved, helper.getLevel().registryAccess());
+            helper.assertTrue(reloaded.neverCollect().isEmpty(), "the emptied list survives save and load");
+            WorkSiteMarkerBlockEntity fresh = new WorkSiteMarkerBlockEntity(storeMarker, storehouse.getBlockState());
+            helper.assertTrue(fresh.neverCollect().contains(BuiltInRegistries.ITEM.getKey(Items.OAK_SAPLING)), "a fresh storehouse starts with saplings on the list");
             helper.succeed();
         });
     }

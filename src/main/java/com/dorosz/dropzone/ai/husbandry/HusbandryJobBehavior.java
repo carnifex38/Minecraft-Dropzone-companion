@@ -14,7 +14,7 @@ public final class HusbandryJobBehavior implements WorkJobBehavior {
 
     @Override
     public boolean isReservedCargo(CompanionEntity companion, ItemStack stack) {
-        return CompanionHusbandryController.isReservedBreedingFeed(companion, stack);
+        return CompanionHusbandryController.isReservedBreedingFeed(companion, stack) || CompanionHusbandryController.isReservedMilkingBucket(companion, stack);
     }
 
     @Override

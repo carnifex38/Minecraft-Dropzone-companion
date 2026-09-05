@@ -6,6 +6,9 @@ import java.util.Set;
 import org.slf4j.Logger;
 
 import com.mojang.logging.LogUtils;
+import com.dorosz.dropzone.ai.courier.CourierJobBehavior;
+import com.dorosz.dropzone.ai.crafting.CraftingJobBehavior;
+import com.dorosz.dropzone.ai.crafting.CraftingRecipes;
 import com.dorosz.dropzone.ai.farming.FarmingJobBehavior;
 import com.dorosz.dropzone.ai.fishing.FishingJobBehavior;
 import com.dorosz.dropzone.ai.husbandry.HusbandryJobBehavior;
@@ -32,6 +35,9 @@ import com.dorosz.dropzone.network.CompanionPathDebugSink;
 import com.dorosz.dropzone.worksite.ModWorkSiteBlockEntities;
 import com.dorosz.dropzone.worksite.ModWorkSiteBlocks;
 import com.dorosz.dropzone.worksite.ModWorkSiteItems;
+import com.dorosz.dropzone.worksite.CraftingBill;
+import com.dorosz.dropzone.worksite.ItemIdSets;
+import com.dorosz.dropzone.worksite.WorkSiteKind;
 import com.dorosz.dropzone.worksite.WorkSiteMarkerBlockEntity;
 import com.dorosz.dropzone.network.ForceAssignCompanionPayload;
 import com.dorosz.dropzone.network.OpenCompanionInventoryPayload;
@@ -39,7 +45,10 @@ import com.dorosz.dropzone.network.ReleaseCompanionPayload;
 import com.dorosz.dropzone.network.ReleaseWorkSiteClaimPayload;
 import com.dorosz.dropzone.network.RequestWorkSiteCompanionCandidatesPayload;
 import com.dorosz.dropzone.network.SetWorkSiteCategoryPayload;
+import com.dorosz.dropzone.network.SetWorkSiteCraftingBillsPayload;
 import com.dorosz.dropzone.network.SetWorkSiteCropPayload;
+import com.dorosz.dropzone.network.SetWorkSiteNeverCollectPayload;
+import com.dorosz.dropzone.network.SetWorkSiteStockRulesPayload;
 import com.dorosz.dropzone.network.SetWorkSiteIntFieldPayload;
 import com.dorosz.dropzone.network.SetWorkSiteMiningTaskPayload;
 import com.dorosz.dropzone.network.SetArmorVisibilityPayload;
@@ -73,6 +82,7 @@ import com.dorosz.dropzone.network.WorkSiteCompanionCandidatesSink;
 import java.util.ArrayList;
 import java.util.List;
 
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
@@ -83,6 +93,8 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
 import net.minecraft.world.item.CreativeModeTabs;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.Items;
 import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
@@ -111,6 +123,8 @@ public class Dropzone {
         WorkJobBehaviorRegistry.register(WorkJob.FARMING, new FarmingJobBehavior());
         WorkJobBehaviorRegistry.register(WorkJob.FISHING, new FishingJobBehavior());
         WorkJobBehaviorRegistry.register(WorkJob.HUSBANDRY, new HusbandryJobBehavior());
+        WorkJobBehaviorRegistry.register(WorkJob.CRAFTING, new CraftingJobBehavior());
+        WorkJobBehaviorRegistry.register(WorkJob.COURIER, new CourierJobBehavior());
 
         modEventBus.addListener(this::registerPayloads);
         modEventBus.addListener(this::addCreativeTabItems);
@@ -533,7 +547,11 @@ public class Dropzone {
                     if (context.player() instanceof ServerPlayer serverPlayer
                             && serverPlayer.level().getBlockEntity(payload.pos()) instanceof WorkSiteMarkerBlockEntity site
                             && site.isPlacedBy(serverPlayer)) {
-                        site.setCategory(payload.category());
+                        if (payload.kind() == WorkSiteKind.STOREHOUSE) {
+                            site.setKind(WorkSiteKind.STOREHOUSE);
+                        } else {
+                            site.setCategory(payload.category());
+                        }
                     }
                 }
         );
@@ -556,6 +574,59 @@ public class Dropzone {
                             && serverPlayer.level().getBlockEntity(payload.pos()) instanceof WorkSiteMarkerBlockEntity site
                             && site.isPlacedBy(serverPlayer)) {
                         site.setCrop(payload.cropId());
+                    }
+                }
+        );
+        event.registrar("1").playToServer(
+                SetWorkSiteCraftingBillsPayload.TYPE,
+                SetWorkSiteCraftingBillsPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.level().getBlockEntity(payload.pos()) instanceof WorkSiteMarkerBlockEntity site
+                            && site.isPlacedBy(serverPlayer)) {
+                        CraftingRecipes recipes = CraftingRecipes.of(serverPlayer.level());
+                        List<CraftingBill> accepted = new ArrayList<>();
+                        for (CraftingBill bill : CraftingBill.decodeList(payload.encodedBills())) {
+                            Item item = BuiltInRegistries.ITEM.get(bill.item());
+                            if (item != Items.AIR && recipes.isCraftable(item)) {
+                                accepted.add(bill);
+                            }
+                        }
+                        site.setCraftingBills(accepted);
+                    }
+                }
+        );
+        event.registrar("1").playToServer(
+                SetWorkSiteStockRulesPayload.TYPE,
+                SetWorkSiteStockRulesPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.level().getBlockEntity(payload.pos()) instanceof WorkSiteMarkerBlockEntity site
+                            && site.isPlacedBy(serverPlayer)) {
+                        List<CraftingBill> accepted = new ArrayList<>();
+                        for (CraftingBill rule : CraftingBill.decodeList(payload.encodedRules())) {
+                            if (BuiltInRegistries.ITEM.containsKey(rule.item())) {
+                                accepted.add(rule.withMode(CraftingBill.Mode.UNTIL_HAVE));
+                            }
+                        }
+                        site.setStockRules(accepted);
+                    }
+                }
+        );
+        event.registrar("1").playToServer(
+                SetWorkSiteNeverCollectPayload.TYPE,
+                SetWorkSiteNeverCollectPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.level().getBlockEntity(payload.pos()) instanceof WorkSiteMarkerBlockEntity site
+                            && site.isPlacedBy(serverPlayer)) {
+                        Set<ResourceLocation> accepted = new LinkedHashSet<>();
+                        for (ResourceLocation item : ItemIdSets.decode(payload.encodedItems())) {
+                            if (BuiltInRegistries.ITEM.containsKey(item)) {
+                                accepted.add(item);
+                            }
+                        }
+                        site.setNeverCollect(accepted);
                     }
                 }
         );
@@ -618,6 +689,9 @@ public class Dropzone {
                     if (companion.blockPosition().distSqr(payload.pos()) > radius * radius) {
                         return;
                     }
+                    if (site.isStorehouse()) {
+                        return;
+                    }
                     site.forceClaim(companion);
                     if (site.category() == WorkJob.MINING) {
                         companion.getMiningState().setActiveSite(site.getBlockPos(), site.miningTask());
@@ -629,6 +703,8 @@ public class Dropzone {
                         companion.getFishingState().setActiveSite(site.getBlockPos());
                     } else if (site.category() == WorkJob.HUSBANDRY) {
                         companion.getHusbandryState().setActiveSite(site.getBlockPos());
+                    } else if (site.category() == WorkJob.CRAFTING) {
+                        companion.getCraftingState().setActiveSite(site.getBlockPos());
                     }
                     if (!companion.isJobEnabled(site.category())) {
                         companion.setJobEnabled(site.category(), true);

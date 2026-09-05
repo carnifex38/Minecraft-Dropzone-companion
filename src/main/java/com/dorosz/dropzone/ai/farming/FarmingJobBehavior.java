@@ -5,6 +5,8 @@ import com.dorosz.dropzone.ai.work.WorkJobBehavior;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.WorkJob;
 
+import net.minecraft.world.item.HoeItem;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
 public final class FarmingJobBehavior implements WorkJobBehavior {
@@ -36,5 +38,10 @@ public final class FarmingJobBehavior implements WorkJobBehavior {
     @Override
     public boolean isReservedCargo(CompanionEntity companion, ItemStack stack) {
         return companion.isJobEnabled(WorkJob.FARMING) && CompanionFarmingController.isReplantableSeed(companion, stack);
+    }
+
+    @Override
+    public Class<? extends Item> preferredTool(CompanionEntity companion) {
+        return HoeItem.class;
     }
 }

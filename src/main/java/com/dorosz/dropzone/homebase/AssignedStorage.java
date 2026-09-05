@@ -1,5 +1,9 @@
 package com.dorosz.dropzone.homebase;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.Predicate;
 
@@ -13,6 +17,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.ChestType;
 
 public final class AssignedStorage {
     private AssignedStorage() {}
@@ -23,8 +28,10 @@ public final class AssignedStorage {
                 || !companion.level().dimension().equals(companion.getHomeDimension())) {
             return Optional.empty();
         }
-        Level level = companion.level();
-        BlockPos pos = chestPos.get();
+        return resolveContainerAt(companion.level(), chestPos.get());
+    }
+
+    public static Optional<Container> resolveContainerAt(Level level, BlockPos pos) {
         if (!level.isAreaLoaded(pos, 0)) {
             return Optional.empty();
         }
@@ -36,6 +43,50 @@ public final class AssignedStorage {
             return Optional.of(container);
         }
         return Optional.empty();
+    }
+
+    public static boolean isSameContainer(Level level, BlockPos first, BlockPos second) {
+        if (first.equals(second)) {
+            return true;
+        }
+        BlockState state = level.getBlockState(first);
+        if (!(state.getBlock() instanceof ChestBlock) || !state.hasProperty(ChestBlock.TYPE) || state.getValue(ChestBlock.TYPE) == ChestType.SINGLE) {
+            return false;
+        }
+        return first.relative(ChestBlock.getConnectedDirection(state)).equals(second);
+    }
+
+    public static List<ItemStack> depositableCargo(CompanionEntity companion, Predicate<ItemStack> keepInCargo) {
+        SimpleContainer cargo = companion.getInventory();
+        List<ItemStack> stacks = new ArrayList<>();
+        for (int slot = CompanionEntity.HOTBAR_SIZE; slot < cargo.getContainerSize(); slot++) {
+            ItemStack stack = cargo.getItem(slot);
+            if (!stack.isEmpty() && !keepInCargo.test(stack)) {
+                stacks.add(stack);
+            }
+        }
+        return stacks;
+    }
+
+    public static boolean canAcceptAny(Container destination, List<ItemStack> stacks) {
+        if (stacks.isEmpty()) {
+            return false;
+        }
+        for (int slot = 0; slot < destination.getContainerSize(); slot++) {
+            ItemStack existing = destination.getItem(slot);
+            if (existing.isEmpty()) {
+                return true;
+            }
+            if (existing.getCount() >= destination.getMaxStackSize(existing)) {
+                continue;
+            }
+            for (ItemStack stack : stacks) {
+                if (ItemStack.isSameItemSameComponents(existing, stack)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     public static ItemStack insert(Container destination, ItemStack stack) {
@@ -142,6 +193,37 @@ public final class AssignedStorage {
             }
         }
         return false;
+    }
+
+    public static int countItem(Container container, Item item) {
+        int total = 0;
+        for (int slot = 0; slot < container.getContainerSize(); slot++) {
+            ItemStack stack = container.getItem(slot);
+            if (!stack.isEmpty() && stack.is(item)) {
+                total += stack.getCount();
+            }
+        }
+        return total;
+    }
+
+    public static Map<Item, Integer> containerCounts(Container container) {
+        return counts(container, 0, container.getContainerSize());
+    }
+
+    public static Map<Item, Integer> cargoCounts(CompanionEntity companion) {
+        SimpleContainer cargo = companion.getInventory();
+        return counts(cargo, CompanionEntity.HOTBAR_SIZE, cargo.getContainerSize());
+    }
+
+    private static Map<Item, Integer> counts(Container container, int fromSlot, int toSlotExclusive) {
+        Map<Item, Integer> counts = new LinkedHashMap<>();
+        for (int slot = fromSlot; slot < toSlotExclusive; slot++) {
+            ItemStack stack = container.getItem(slot);
+            if (!stack.isEmpty()) {
+                counts.merge(stack.getItem(), stack.getCount(), Integer::sum);
+            }
+        }
+        return counts;
     }
 
     public static boolean hasItem(Container container, Item item) {

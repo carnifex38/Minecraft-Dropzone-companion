@@ -17,6 +17,7 @@ import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.WorkJob;
 import com.dorosz.dropzone.homebase.AssignedStorage;
 import com.dorosz.dropzone.homebase.ChestTripController;
+import com.dorosz.dropzone.homebase.StorageNetwork;
 import com.dorosz.dropzone.worksite.HusbandryGeometry;
 import com.dorosz.dropzone.worksite.WorkSiteMarkerBlockEntity;
 import com.dorosz.dropzone.worksite.WorkSiteRegistry;
@@ -280,7 +281,8 @@ public final class CompanionHusbandryController {
             return false;
         }
         state.markCargoDepositChecked(level.getGameTime());
-        return AssignedStorage.hasCargoToDeposit(companion, stack -> CompanionBreakController.isReservedCargo(companion, stack));
+        return StorageNetwork.hasDepositTarget(companion, level)
+                && AssignedStorage.hasCargoToDeposit(companion, stack -> CompanionBreakController.isReservedCargo(companion, stack));
     }
 
     public static boolean isBreedAnimalsEnabled(CompanionEntity companion) {
@@ -292,6 +294,10 @@ public final class CompanionHusbandryController {
             return false;
         }
         return stack.is(Items.WHEAT) || stack.is(Items.CARROT) || stack.is(Items.WHEAT_SEEDS);
+    }
+
+    public static boolean isReservedMilkingBucket(CompanionEntity companion, ItemStack stack) {
+        return stack.is(Items.BUCKET) && companion.isJobEnabled(WorkJob.HUSBANDRY) && isTaskEnabled(companion, MILK_TOGGLE_INDEX);
     }
 
     private static Optional<TargetAndAction> findTargetAtClaimedSite(CompanionEntity companion, ServerLevel level) {
@@ -353,7 +359,7 @@ public final class CompanionHusbandryController {
 
         for (BlockPos pos : WorkSiteRegistry.sitesIn(level.dimension())) {
             if (origin.distSqr(pos) > radiusSqr || !(level.getBlockEntity(pos) instanceof WorkSiteMarkerBlockEntity site)
-                    || site.category() != WorkJob.HUSBANDRY || (site.isClaimed() && !site.isClaimedBy(companion))) {
+                    || site.isStorehouse() || site.category() != WorkJob.HUSBANDRY || (site.isClaimed() && !site.isClaimedBy(companion))) {
                 continue;
             }
             Optional<TargetAndAction> target = findTarget(companion, level, site);
@@ -582,10 +588,19 @@ public final class CompanionHusbandryController {
             return false;
         }
         if (!ChestTripController.isOnCooldown(level, state.lastWithdrawAttemptTick())) {
-            Dropzone.LOGGER.info(
-                    "[dropzone-husbandry] {} has no {} in cargo, heading to its home chest", companion.getUUID(), item.getDescriptionId()
-            );
-            state.setWithdrawing(true);
+            if (StorageNetwork.beginWithdrawRoute(companion, level, state.chestVisit(), item)) {
+                Dropzone.LOGGER.info(
+                        "[dropzone-husbandry] {} has no {} in cargo, fetching some from storage", companion.getUUID(), item.getDescriptionId()
+                );
+                state.setWithdrawing(true);
+            } else {
+                state.setLastWithdrawAttemptTick(level.getGameTime());
+                if (level.getGameTime() % RECURRING_LOG_SAMPLE_TICKS == 0) {
+                    Dropzone.LOGGER.info(
+                            "[dropzone-husbandry] {} has no {} in cargo and none in storage", companion.getUUID(), item.getDescriptionId()
+                    );
+                }
+            }
         }
         return true;
     }

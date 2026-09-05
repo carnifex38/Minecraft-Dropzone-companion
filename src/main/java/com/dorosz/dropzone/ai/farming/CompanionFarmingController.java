@@ -13,6 +13,7 @@ import com.dorosz.dropzone.entity.WorkJob;
 import com.dorosz.dropzone.homebase.AssignedStorage;
 import com.dorosz.dropzone.homebase.CargoSupplyController;
 import com.dorosz.dropzone.homebase.ChestTripController;
+import com.dorosz.dropzone.homebase.StorageNetwork;
 import com.dorosz.dropzone.worksite.FieldGeometry;
 import com.dorosz.dropzone.worksite.WorkSiteFinder;
 import com.dorosz.dropzone.worksite.WorkSiteMarkerBlockEntity;
@@ -330,10 +331,14 @@ public final class CompanionFarmingController {
             Item seedItem = resolveSeedItem(level, site);
             if (seedItem != null && !AssignedStorage.hasInCargo(companion, seedItem)) {
                 if (!ChestTripController.isOnCooldown(level, state.lastWithdrawAttemptTick())) {
-                    Dropzone.LOGGER.info(
-                            "[dropzone-field] {} has no {} in cargo for site {}, heading to its home chest", companion.getUUID(), seedItem, site.getBlockPos()
-                    );
-                    state.setWithdrawing(true);
+                    if (StorageNetwork.beginWithdrawRoute(companion, level, state.chestVisit(), seedItem)) {
+                        Dropzone.LOGGER.info(
+                                "[dropzone-field] {} has no {} in cargo for site {}, fetching some from storage", companion.getUUID(), seedItem, site.getBlockPos()
+                        );
+                        state.setWithdrawing(true);
+                    } else {
+                        state.setLastWithdrawAttemptTick(level.getGameTime());
+                    }
                 }
                 return new FieldTargetResult.WaitingOnSupply();
             }

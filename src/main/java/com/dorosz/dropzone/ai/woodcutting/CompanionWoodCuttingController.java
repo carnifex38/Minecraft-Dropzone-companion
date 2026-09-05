@@ -15,6 +15,8 @@ import com.dorosz.dropzone.entity.WorkJob;
 import com.dorosz.dropzone.homebase.AssignedStorage;
 import com.dorosz.dropzone.homebase.CargoSupplyController;
 import com.dorosz.dropzone.homebase.ChestTripController;
+import com.dorosz.dropzone.homebase.StorageNetwork;
+import com.dorosz.dropzone.homebase.ToolSupply;
 import com.dorosz.dropzone.worksite.GroveGeometry;
 import com.dorosz.dropzone.worksite.WorkSiteFinder;
 import com.dorosz.dropzone.worksite.WorkSiteMarkerBlockEntity;
@@ -92,7 +94,7 @@ public final class CompanionWoodCuttingController {
         if (!serverLevel.getGameRules().getBoolean(GameRules.RULE_MOBGRIEFING)) {
             return false;
         }
-        if (!companion.hasToolType(AxeItem.class)) {
+        if (!ToolSupply.hasOrCanFetch(companion, AxeItem.class)) {
             return false;
         }
         CompanionWoodCuttingState state = companion.getWoodCuttingState();
@@ -222,14 +224,11 @@ public final class CompanionWoodCuttingController {
         if (ChestTripController.isOnCooldown(level, state.lastWithdrawAttemptTick())) {
             return;
         }
-        boolean chestHasSapling = AssignedStorage.resolveChest(companion)
-                .map(chest -> AssignedStorage.hasItem(chest, sapling))
-                .orElse(false);
-        if (!chestHasSapling) {
+        if (!StorageNetwork.beginWithdrawRoute(companion, level, state.chestVisit(), sapling)) {
             return;
         }
         Dropzone.LOGGER.info(
-                "[dropzone-woodcutting] {} has no {} in cargo for the tree at {}, fetching some from its home chest first",
+                "[dropzone-woodcutting] {} has no {} in cargo for the tree at {}, fetching some from storage first",
                 companion.getUUID(), sapling, target
         );
         state.beginWithdraw(sapling);
