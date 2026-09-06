@@ -23,7 +23,7 @@ Release performs these mutations:
 - clears home position, home dimension, and base-storage position;
 - restores the default home radius, work radius, breaks-enabled flag, break duration, and Job Timer, clears any in-progress break countdown, disables every home duty, disables every Work job, resets every job tier to the default, and forgets the transient scheduler state (service history, work stretch, forced job);
 - selects Wander mode at the release position;
-- leaves name, skin, armor visibility, lantern preference, combat stance/profile, tether distance, wander radius, per-job settings and item whitelist/blacklist selections, equipment, and carried inventory intact.
+- leaves name, skin (local ID, Skin URL, and the URL's slim flag), armor visibility, lantern preference, combat stance/profile, tether distance, wander radius, per-job settings and item whitelist/blacklist selections, equipment, and carried inventory intact.
 
 Released companions use ordinary death. All equipped items have a guaranteed drop chance and the separate 36-slot inventory is dropped through `dropCustomDeathLoot`.
 
@@ -48,6 +48,8 @@ Movement mode and combat stance/profile are independent.
 | Home duties | Defend Home, Crop Farming, Animal Gathering | All false. Only Defend Home has runtime behavior; Crop Farming and Animal Gathering keep their `HomeDuty` values and NBT for save compatibility but are no longer shown in the Home Base card's duty list, since Farming and Husbandry moved to the Work tab. |
 | Name | Up to 32 encoded characters | Empty clears the inherited custom name. The server trims whitespace and applies the length cap. |
 | Skin ID | Up to 64 encoded characters over the network | Empty selects Steve. The server treats the value as opaque. |
+| Skin URL | Up to 256 encoded characters over the network | Empty defers to the local skin ID. When set, overrides the local skin ID entirely (texture and model shape). The server accepts empty or a parseable `http`/`https` URL with a host; anything else is silently rejected. |
+| Skin URL model | boolean, "Slim" | Classic (false). Only meaningful while a Skin URL is set; a bare image has no folder to infer arm width from, unlike a local preset. |
 | Lantern | Enabled/disabled | Disabled. |
 | Armor visibility | One flag for each armor slot | Visible. Hiding is render-only and does not remove equipment or attributes. |
 
@@ -66,6 +68,8 @@ Client-visible settings use `SynchedEntityData`; durable settings are paired wit
 | `Profile` | enum name | Melee |
 | `TetherDistance` | enum name | 12-block default |
 | `SkinId` | string | empty |
+| `SkinUrl` | string | empty |
+| `SkinUrlSlim` | boolean | false |
 | `LanternEnabled` | boolean | false |
 | `ArmorHiddenHead`, `ArmorHiddenChest`, `ArmorHiddenLegs`, `ArmorHiddenFeet` | booleans | false |
 | `HomePos` | block position | no home |
@@ -79,7 +83,7 @@ Client-visible settings use `SynchedEntityData`; durable settings are paired wit
 | `DefendHome`, `CropFarming`, `AnimalGathering` | booleans | false |
 | `CompanionInventory` | container tag | empty 36-slot inventory |
 
-`homeDimension` and the Wander anchor are server-only. The Wander anchor is not saved separately; restoring `Mode=WANDER`, including the missing-key compatibility default, calls `setMode` and captures the loaded entity position. Dismissal requests, well-fed timers, consumption phases, goal timers, path execution state, jump failure memory, Mining's current target/approach-tick/failed-target memory (`CompanionMiningState`), and pending block assignments are transient. Skin IDs are capped to 64 characters both for network mutations and NBT loads.
+`homeDimension` and the Wander anchor are server-only. The Wander anchor is not saved separately; restoring `Mode=WANDER`, including the missing-key compatibility default, calls `setMode` and captures the loaded entity position. Dismissal requests, well-fed timers, consumption phases, goal timers, path execution state, jump failure memory, Mining's current target/approach-tick/failed-target memory (`CompanionMiningState`), and pending block assignments are transient. Skin IDs are capped to 64 characters and Skin URLs to 256, both for network mutations and NBT loads; `setSkinUrl`/`setSkinId` truncate defensively on that path even though the network codecs already reject an oversized string outright.
 
 ## Attributes and equipment
 
@@ -1027,11 +1031,19 @@ Client renderer setup performs the initial scan before any world renders a compa
 
 Skin IDs, not PNG bytes, are synced and persisted. Every multiplayer client must have the same local files to see the same appearance.
 
+## Rendering and skin URLs
+
+A non-empty Skin URL takes precedence over the local skin ID in both `SkinLibrary.isSlim` and `SkinLibrary.textureFor`: the model shape comes from the entity's own `SkinUrlSlim` flag and the texture from `RemoteSkinCache`, and the local skin ID is not consulted at all while a URL is set.
+
+`RemoteSkinCache` resolves a URL to a `ResourceLocation` keyed by the SHA-1 hash of the URL string itself (`dropzone:custom_skin/<hash>`), so every companion using the same URL, including across a reload or reconnect, shares one download and one registered texture for the life of the client process - there is no local file and nothing is written to disk. `textureFor(url)` is called every render frame and must never block: a cache hit returns immediately, a miss starts at most one `CompletableFuture` per URL on `Util.backgroundExecutor()` (guarded by an `IN_FLIGHT` set) and returns empty so the caller falls back to classic Steve until it resolves. The download uses `HttpURLConnection` through `Minecraft.getInstance().getProxy()` (the same proxy vanilla skin/resource fetches honor) with an 8s connect / 10s read timeout and redirect-following, requires a 2xx response, decodes with `NativeImage.read`, and accepts only exactly 64x64 or 64x32 pixels - a 64x32 image is promoted to 64x64 by copying it into a fresh image and clearing the second-layer half, matching vanilla's own legacy-skin upgrade. Registration (`TextureManager.register`) happens back on the main thread via `Minecraft.getInstance().execute`, since it is not safe to call from the background download thread; the `IN_FLIGHT` guard for a given URL is cleared only once that main-thread step actually runs, not when the background download finishes - clearing it any earlier would let a render frame land in the gap and start a second, redundant download of the same URL. Any failure (non-2xx, decode failure, wrong dimensions, `IOException`, or a registration error) sets a 60-second per-URL retry cooldown rather than caching the failure permanently or retrying every frame.
+
+Server-side, `SetCompanionSkinUrlPayload` is accepted only when the trimmed value is empty (clearing back to the local skin ID) or parses as a `URI` with a non-null host and an `http`/`https` scheme, case-insensitive; anything else is silently dropped, mirroring the name/skin-ID handlers' own pattern of validating again server-side rather than trusting the screen. `SetSkinUrlSlimPayload` just sets the boolean after the usual ownership check.
+
 ## Payload and authority contracts
 
-The payload protocol version is `"1"`. Thirty-seven server-bound payloads cover mode, stance, profile, inventory opening, two assignment starts, home radius, work radius, breaks-enabled, break duration, Job Timer, home duty, dismissal, release, armor visibility, lantern preference, skin, name, tether, Wander radius, the seven Work-tab mutations (job enabled, all-jobs-enabled, job tier, job field, job slider, job task toggle, job item add/remove), and the ten Work Site marker mutations/queries (category plus kind, mining task, crop, crafting bills, stock rules, the storehouse's never-collect list, claim release, the multiplexed int field, the companion-candidates request, and Force Assign). Seven client-bound payloads carry a bounded debug path snapshot and cache-clear scope, a mining-target snapshot and its own cache-clear scope, the fishing hook snapshot and its clear, and the Work Site companion-candidates reply.
+The payload protocol version is `"1"`. Thirty-nine server-bound payloads cover mode, stance, profile, inventory opening, two assignment starts, home radius, work radius, breaks-enabled, break duration, Job Timer, home duty, dismissal, release, armor visibility, lantern preference, skin, skin URL, skin URL model, name, tether, Wander radius, the seven Work-tab mutations (job enabled, all-jobs-enabled, job tier, job field, job slider, job task toggle, job item add/remove), and the ten Work Site marker mutations/queries (category plus kind, mining task, crop, crafting bills, stock rules, the storehouse's never-collect list, claim release, the multiplexed int field, the companion-candidates request, and Force Assign). Seven client-bound payloads carry a bounded debug path snapshot and cache-clear scope, a mining-target snapshot and its own cache-clear scope, the fishing hook snapshot and its clear, and the Work Site companion-candidates reply.
 
-Every server mutation handler resolves the entity ID from the sending player's current level and requires ownership. Inventory opening additionally requires the same interaction-reach predicate as the menu's ongoing validity check. Home and Wander radii are clamped again by entity setters. Name and skin codecs cap encoded strings at 32 and 64 characters respectively; the name handler trims and caps again, and the skin setter enforces its cap for both payload and NBT input.
+Every server mutation handler resolves the entity ID from the sending player's current level and requires ownership. Inventory opening additionally requires the same interaction-reach predicate as the menu's ongoing validity check. Home and Wander radii are clamped again by entity setters. Name and skin codecs cap encoded strings at 32 and 64 characters respectively, and the Skin URL codec at 256; the name handler trims and caps again, the skin setter enforces its cap for both payload and NBT input, and the Skin URL handler additionally requires the value be empty or a parseable `http`/`https` URL with a host before applying it.
 
 [NeoForge invokes registered payload handlers on the main game thread by default](https://docs.neoforged.net/docs/networking/payload/) because registration never selects the network thread. A `ConcurrentHashMap` is therefore not required for pending assignments under the current registration.
 

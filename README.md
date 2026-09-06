@@ -16,7 +16,7 @@ The [development log](docs/index.html) is a one-page overview of everything the 
 
 The feature set is broad, but the repository is not release-ready. What works today:
 
-- **Companion basics.** Taming, follow/wander/home modes, parkour-aware pathfinding that opens doors and fence gates and climbs ladders and vines, melee and ranged combat with stances and profiles, eating and healing, swarm kiting and last stands, a real inventory and equipment screen, skins, model variants, names, armor visibility, a lantern in the dark, and configurable tether and wander distances.
+- **Companion basics.** Taming, follow/wander/home modes, parkour-aware pathfinding that opens doors and fence gates and climbs ladders and vines, melee and ranged combat with stances and profiles, eating and healing, swarm kiting and last stands, a real inventory and equipment screen, local skins plus remote Skin URLs, model variants, names, armor visibility, a lantern in the dark, a head that glances at nearby players, focuses on whatever it is fighting, and watches its owner while its inventory is open, and configurable tether and wander distances.
 - **Home base.** A home position, smart dismissal, death recovery, idle life with real beds, and defense of the home radius.
 - **Work jobs.** In Home mode a companion works the jobs enabled on its Work tab, run by a tiered scheduler with a Job Timer and breaks between jobs. Placed Work Site markers say where:
   - *Mining*: Scout mines exposed ore near the companion; Tunnel, Branch (with its own spiral staircase), and Quarry (a clear-cut with a perimeter staircase) dig player-sized sites.
@@ -35,7 +35,7 @@ Known gaps:
 - companions enter survival worlds only through commands; there is no natural spawn or acquisition item;
 - Cooking and Smelting tend one station at a time and only work bills so far: no combine recipes at the Kitchen's table, no auto-cook or auto-smelt, no campfire, no banks of several furnaces; Chat is a placeholder;
 - dismissal and death recovery only use homes in the companion's current dimension;
-- custom PNG skins are local to each client, and most UI text is hard-coded English;
+- local skin packs are per-client PNG files with no network distribution (use a Skin URL instead if every viewer needs to see the same custom appearance), and most UI text is hard-coded English;
 - automated JUnit and NeoForge GameTests cover core state contracts; rendering, full multiplayer behavior, and broad gameplay still require the manual matrices in the development guide.
 
 See [Architecture](docs/ARCHITECTURE.md) for the system map, [Implementation contracts](docs/IMPLEMENTATION.md) for exact behavior and known failure modes, and [Development](docs/DEVELOPMENT.md) for validation expectations.
@@ -97,7 +97,7 @@ Point `JAVA_HOME` at a JDK 21 installation, open a new terminal (or update the c
 
 3. With an empty hand, right-click the untamed companion to claim it.
 4. With an empty hand, right-click it again to open the companion screen.
-5. Use Behavior to set movement/combat choices, Inventory to move equipment and supplies, Home Base to set a home, and Customize to rename or select a local skin.
+5. Use Behavior to set movement/combat choices, Inventory to move equipment and supplies, Home Base to set a home, and Customize to rename the companion and select a local skin or set a Skin URL.
 
 For an existing single-player world without commands, use **Open to LAN**, enable cheats, and start the LAN world before summoning. `/summon minecraft:pig ~ ~ ~` is a useful permission sanity check: if it fails too, the problem is command access rather than Dropzone's entity registration.
 
@@ -112,7 +112,11 @@ run/dropzone/skins/classic/
 run/dropzone/skins/slim/
 ```
 
-Place PNG skins in the folder matching their player-model shape, then click Refresh. The selected skin ID is synced and persisted, but the PNG itself is not sent over the network. A client without the same file falls back to the default Steve texture.
+Place PNG skins in the folder matching their player-model shape, then click Refresh. The selected skin ID is synced and persisted, but the PNG itself is not sent over the network. A client without the same file falls back to the default Steve texture - a different game directory, a moved or reinstalled instance, or a world shared with someone else are the common ways to end up without it.
+
+## Custom skin URLs
+
+Customize also has a Skin URL field. Paste a direct link to a 64x64 or 64x32 PNG (`http`/`https` only) and click Apply; check Slim if the image uses the narrow-arm player model. Unlike a local skin, the image itself is fetched by every client that renders the companion, so there is no file to keep in sync and no dependency on any one game directory - this is the more robust choice when the companion needs to look the same after a reload, on another PC, or for other players. Leave the field empty to use the local skin ID instead. A failed download (bad URL, unreachable host, or wrong image size) falls back to Steve and retries automatically about a minute later.
 
 ## Debugging
 

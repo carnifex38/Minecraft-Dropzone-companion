@@ -157,10 +157,17 @@ public final class SkinLibrary {
     }
 
     public static boolean isSlim(CompanionEntity entity) {
+        if (!entity.getSkinUrl().isEmpty()) {
+            return entity.isSkinUrlSlim();
+        }
         return get(entity.getSkinId()).map(SkinEntry::slim).orElse(false);
     }
 
     public static ResourceLocation textureFor(CompanionEntity entity) {
+        String skinUrl = entity.getSkinUrl();
+        if (!skinUrl.isEmpty()) {
+            return RemoteSkinCache.textureFor(skinUrl).orElse(DEFAULT_TEXTURE);
+        }
         return get(entity.getSkinId()).map(SkinEntry::texture).orElse(DEFAULT_TEXTURE);
     }
 }

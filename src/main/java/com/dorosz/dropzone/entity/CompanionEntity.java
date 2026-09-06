@@ -15,6 +15,7 @@ import com.dorosz.dropzone.ai.CompanionDismissalGoal;
 import com.dorosz.dropzone.ai.CompanionFollowGoal;
 import com.dorosz.dropzone.ai.CompanionHomeWanderGoal;
 import com.dorosz.dropzone.ai.CompanionLanternGoal;
+import com.dorosz.dropzone.ai.CompanionLookAtOwnerGoal;
 import com.dorosz.dropzone.ai.CompanionWanderGoal;
 import com.dorosz.dropzone.ai.courier.CompanionCourierState;
 import com.dorosz.dropzone.ai.furnace.FurnaceWorkState;
@@ -37,6 +38,7 @@ import com.dorosz.dropzone.ai.combat.CompanionHealthEatingGoal;
 import com.dorosz.dropzone.ai.combat.CompanionDefendHomeGoal;
 import com.dorosz.dropzone.ai.combat.CompanionHuntHostilesGoal;
 import com.dorosz.dropzone.ai.combat.CompanionKitingGoal;
+import com.dorosz.dropzone.ai.combat.CompanionLookAtThreatGoal;
 import com.dorosz.dropzone.ai.combat.CompanionMeleeAttackGoal;
 import com.dorosz.dropzone.ai.combat.CompanionRangedAttackGoal;
 import com.dorosz.dropzone.ai.combat.CompanionSelfDefenseGoal;
@@ -88,7 +90,9 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
+import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
 import net.minecraft.world.entity.ai.goal.OpenDoorGoal;
+import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
 import net.minecraft.world.entity.ai.goal.SitWhenOrderedToGoal;
 import net.minecraft.world.entity.ai.navigation.PathNavigation;
 import net.minecraft.world.entity.decoration.ArmorStand;
@@ -135,9 +139,14 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
     private static final EntityDataAccessor<String> DATA_SKIN_ID =
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<String> DATA_SKIN_URL =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<Boolean> DATA_SKIN_URL_SLIM =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
 
     public static final int MAX_NAME_LENGTH = 32;
     public static final int MAX_SKIN_ID_LENGTH = 64;
+    public static final int MAX_SKIN_URL_LENGTH = 256;
 
     private static final EntityDataAccessor<Boolean> DATA_LANTERN_ENABLED =
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
@@ -295,6 +304,8 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         builder.define(DATA_PROFILE, CombatProfile.MELEE.ordinal());
         builder.define(DATA_TETHER_DISTANCE, TetherDistance.DEFAULT.ordinal());
         builder.define(DATA_SKIN_ID, "");
+        builder.define(DATA_SKIN_URL, "");
+        builder.define(DATA_SKIN_URL_SLIM, false);
         builder.define(DATA_LANTERN_ENABLED, false);
         builder.define(DATA_ARMOR_HIDDEN_HEAD, false);
         builder.define(DATA_ARMOR_HIDDEN_CHEST, false);
@@ -408,6 +419,25 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.entityData.set(DATA_SKIN_ID, skinId.length() <= MAX_SKIN_ID_LENGTH
                 ? skinId
                 : skinId.substring(0, MAX_SKIN_ID_LENGTH));
+    }
+
+    public String getSkinUrl() {
+        return this.entityData.get(DATA_SKIN_URL);
+    }
+
+    public void setSkinUrl(String skinUrl) {
+        String trimmed = skinUrl.trim();
+        this.entityData.set(DATA_SKIN_URL, trimmed.length() <= MAX_SKIN_URL_LENGTH
+                ? trimmed
+                : trimmed.substring(0, MAX_SKIN_URL_LENGTH));
+    }
+
+    public boolean isSkinUrlSlim() {
+        return this.entityData.get(DATA_SKIN_URL_SLIM);
+    }
+
+    public void setSkinUrlSlim(boolean slim) {
+        this.entityData.set(DATA_SKIN_URL_SLIM, slim);
     }
 
     public boolean isLanternEnabled() {
@@ -1042,6 +1072,10 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
         this.goalSelector.addGoal(2, new CompanionFenceGateGoal(this));
 
+        this.goalSelector.addGoal(2, new CompanionLookAtThreatGoal(this));
+        this.goalSelector.addGoal(3, new CompanionLookAtOwnerGoal(this));
+        this.goalSelector.addGoal(4, new LookAtPlayerGoal(this, Player.class, 8.0F));
+
         this.goalSelector.addGoal(3, new CompanionKitingGoal(this));
 
         this.goalSelector.addGoal(4, new CompanionMeleeAttackGoal(this, 1.0D, true));
@@ -1059,6 +1093,8 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.goalSelector.addGoal(8, new CompanionBedSleepGoal(this));
         this.goalSelector.addGoal(9, new CompanionJobGoal(this));
         this.goalSelector.addGoal(10, new CompanionHomeWanderGoal(this, 1.0D));
+
+        this.goalSelector.addGoal(11, new RandomLookAroundGoal(this));
 
         this.targetSelector.addGoal(1, new CompanionDefendOwnerGoal(this));
         this.targetSelector.addGoal(2, new CompanionAssistOwnerGoal(this));
@@ -1654,6 +1690,8 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         tag.putString("TetherDistance", this.getTetherDistance().name());
 
         tag.putString("SkinId", this.getSkinId());
+        tag.putString("SkinUrl", this.getSkinUrl());
+        tag.putBoolean("SkinUrlSlim", this.isSkinUrlSlim());
         tag.putBoolean("LanternEnabled", this.isLanternEnabled());
         tag.putBoolean("ArmorHiddenHead", this.isArmorHidden(EquipmentSlot.HEAD));
         tag.putBoolean("ArmorHiddenChest", this.isArmorHidden(EquipmentSlot.CHEST));
@@ -1731,6 +1769,12 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         }
         if (tag.contains("SkinId")) {
             this.setSkinId(tag.getString("SkinId"));
+        }
+        if (tag.contains("SkinUrl")) {
+            this.setSkinUrl(tag.getString("SkinUrl"));
+        }
+        if (tag.contains("SkinUrlSlim")) {
+            this.setSkinUrlSlim(tag.getBoolean("SkinUrlSlim"));
         }
         if (tag.contains("LanternEnabled")) {
             this.setLanternEnabled(tag.getBoolean("LanternEnabled"));

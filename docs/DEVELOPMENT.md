@@ -114,12 +114,30 @@ Use `runClient` for behavior work and report exactly what was exercised.
 - Verify values are clamped/capped server-side, not only in the screen.
 - Run a dedicated server when common/client loading or payload registration changes; an integrated client is not proof of dedicated-server safety.
 
+### Skins
+
+- Select a local skin from Customize, save and reload (or fully quit and relaunch the client), and confirm it is still showing. If it ever reverts to Steve, check whether the exact sanitized file still exists in this client's own `dropzone/skins/<variant>` folder before assuming a code regression - a different game directory, instance, or profile not having the file is the known, by-design limitation this documents, not a bug.
+- Paste a real image URL (a direct link to a 64x64 or 64x32 PNG) into Skin URL and Apply; confirm the companion keeps showing classic Steve for a moment, then updates once the download completes, with no client stutter. Confirm save-and-reload and a full client restart keep showing the custom skin with no dependency on any local file - this is the fix for the skin-reverts-to-Steve complaint that a local skin pack cannot solve on its own.
+- Toggle the Slim checkbox with a Skin URL set and confirm the arm width changes; confirm it has no effect while Skin URL is empty.
+- Enter a non-image URL, a `file://` URL, and a plain non-URL string into Skin URL and confirm each is rejected server-side (the entity's synced value does not change), not merely blocked by the screen.
+- Clear the Skin URL field and Apply; confirm the companion falls back to whatever local skin ID was selected before the URL was set, or Steve if none was.
+- Point two companions at the same Skin URL and confirm only one download happens (a single fetch in the log, not one per companion) and both render it.
+- Point Skin URL at an address that 404s, times out, or serves an oversized/wrong-dimension image, and confirm the companion shows Steve without retrying every frame, then recovers on its own about a minute later rather than needing a client restart.
+
 ### AI and combat
 
 - Exercise every affected mode, stance, and profile transition.
 - Test both target acquisition and continuation, including target loss/replacement; switching to Passive during an active fight must clear the target and stop attacks/navigation.
 - Cover a single melee hostile, a ranged hostile, an unreachable hostile, and a three-hostile swarm when relevant.
 - Check same-owner pets for direct and sweep friendly fire with the owner online and offline; UUID-based ally protection must hold in both cases.
+
+### Head and look behavior
+
+- Approach a companion and confirm its head eventually turns to glance at you within about 8 blocks even without interacting - this is a 2% chance per tick while otherwise idle, so it may take a few seconds, not appear instantly.
+- Open a companion's Inventory screen (not Behavior/Customize, which are not a server menu) and confirm its head turns to face you continuously for as long as the screen stays open, with no flicker, and returns to normal promptly once you close it.
+- Provoke combat and confirm the head snaps to face whatever the companion is currently targeting, including while still approaching it, not only during the attack itself. Kill the target with a second hostile nearby and confirm the head retargets. Switch Stance to Passive mid-fight and confirm the head stops tracking once the target clears.
+- With no players or hostiles nearby in Home or Wander mode, watch for a while and confirm the head occasionally glances around on its own while the companion is genuinely standing still - and confirm it never does this while actually walking somewhere (Follow, mid-Wander-burst, a Work job, Home Wander).
+- Confirm none of the above ever affects movement itself - following, wandering, and job work should look and complete exactly as before, just with the head independently oriented toward whatever it is currently looking at instead of always facing the direction of travel.
 
 ### Navigation
 

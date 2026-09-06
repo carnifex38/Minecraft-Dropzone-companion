@@ -35,6 +35,8 @@ import com.dorosz.dropzone.network.SetCombatStancePayload;
 import com.dorosz.dropzone.network.SetCompanionModePayload;
 import com.dorosz.dropzone.network.SetCompanionNamePayload;
 import com.dorosz.dropzone.network.SetCompanionSkinPayload;
+import com.dorosz.dropzone.network.SetCompanionSkinUrlPayload;
+import com.dorosz.dropzone.network.SetSkinUrlSlimPayload;
 import com.dorosz.dropzone.network.SetHomeDutyPayload;
 import com.dorosz.dropzone.network.SetHomeRadiusPayload;
 import com.dorosz.dropzone.network.SetWorkRadiusPayload;
@@ -58,6 +60,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.Checkbox;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.narration.NarratedElementType;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
@@ -365,6 +368,8 @@ public class CompanionScreen extends Screen {
     private static final int CUSTOMIZE_PREVIEW_MIN_SIZE = 70;
     private static final int CUSTOMIZE_PREVIEW_MAX_SIZE = 220;
     private static final int CUSTOMIZE_NAME_SECTION_HEIGHT = TITLE_ROW_HEIGHT + ROW_HEIGHT + ROW_GAP + ROW_HEIGHT;
+    private static final int CUSTOMIZE_SKIN_URL_SECTION_HEIGHT = ROW_GAP + TITLE_ROW_HEIGHT + ROW_HEIGHT + ROW_GAP + ROW_HEIGHT;
+    private static final int SKIN_URL_CHECKBOX_WIDTH = 90;
 
     private final CompanionEntity companion;
 
@@ -374,6 +379,7 @@ public class CompanionScreen extends Screen {
 
     private SkinPickerGrid skinPickerGrid;
     private EditBox renameBox;
+    private EditBox skinUrlBox;
     private boolean skinsScanned;
 
     private WorkJob selectedWorkJob = WorkJob.MINING;
@@ -422,6 +428,7 @@ public class CompanionScreen extends Screen {
         this.skinPickerGrid = null;
         this.itemCandidateGrid = null;
         this.renameBox = null;
+        this.skinUrlBox = null;
         this.recomputeLayout();
         this.buildNavRail();
 
@@ -1238,6 +1245,31 @@ public class CompanionScreen extends Screen {
                 .bounds(rightX, renameTop + ROW_HEIGHT + ROW_GAP, CUSTOMIZE_RIGHT_WIDTH, ROW_HEIGHT)
                 .build();
         this.addRenderableWidget(renameButton);
+
+        int urlTop = renameTop + ROW_HEIGHT + ROW_GAP + ROW_HEIGHT + ROW_GAP + TITLE_ROW_HEIGHT;
+        this.addRenderableWidget(new SectionLabel(rightX, urlTop - TITLE_ROW_HEIGHT, CUSTOMIZE_RIGHT_WIDTH, Component.literal("Custom Skin URL")));
+        this.skinUrlBox = new EditBox(this.font, rightX, urlTop, CUSTOMIZE_RIGHT_WIDTH, ROW_HEIGHT, Component.literal("Skin URL"));
+        this.skinUrlBox.setMaxLength(CompanionEntity.MAX_SKIN_URL_LENGTH);
+        this.skinUrlBox.setValue(this.companion.getSkinUrl());
+        this.skinUrlBox.setHint(Component.literal("https://.../skin.png"));
+        this.addRenderableWidget(this.skinUrlBox);
+
+        int urlControlsTop = urlTop + ROW_HEIGHT + ROW_GAP;
+        Checkbox slimCheckbox = Checkbox.builder(Component.literal("Slim"), this.font)
+                .pos(rightX, urlControlsTop)
+                .selected(this.companion.isSkinUrlSlim())
+                .maxWidth(SKIN_URL_CHECKBOX_WIDTH)
+                .onValueChange((checkbox, value) -> this.setSkinUrlSlim(value))
+                .build();
+        this.addRenderableWidget(slimCheckbox);
+
+        Button applySkinUrlButton = Button.builder(Component.literal("Apply"), b -> this.applySkinUrl())
+                .bounds(
+                        rightX + SKIN_URL_CHECKBOX_WIDTH + ROW_GAP, urlControlsTop,
+                        CUSTOMIZE_RIGHT_WIDTH - SKIN_URL_CHECKBOX_WIDTH - ROW_GAP, ROW_HEIGHT
+                )
+                .build();
+        this.addRenderableWidget(applySkinUrlButton);
     }
 
     private void pickSkin(String skinId) {
@@ -1250,6 +1282,17 @@ public class CompanionScreen extends Screen {
         this.companion.setCustomName(name.isEmpty() ? null : Component.literal(name));
         this.companion.setCustomNameVisible(!name.isEmpty());
         PacketDistributor.sendToServer(new SetCompanionNamePayload(this.companion.getId(), name));
+    }
+
+    private void applySkinUrl() {
+        String url = this.skinUrlBox.getValue().trim();
+        this.companion.setSkinUrl(url);
+        PacketDistributor.sendToServer(new SetCompanionSkinUrlPayload(this.companion.getId(), url));
+    }
+
+    private void setSkinUrlSlim(boolean slim) {
+        this.companion.setSkinUrlSlim(slim);
+        PacketDistributor.sendToServer(new SetSkinUrlSlimPayload(this.companion.getId(), slim));
     }
 
     private void refreshSkins() {
@@ -1266,7 +1309,7 @@ public class CompanionScreen extends Screen {
 
     private int customizePreviewSize() {
         int top = this.cardTop() + CARD_PADDING;
-        int available = this.cardBottom() - top - ROW_GAP - CUSTOMIZE_NAME_SECTION_HEIGHT;
+        int available = this.cardBottom() - top - ROW_GAP - CUSTOMIZE_NAME_SECTION_HEIGHT - CUSTOMIZE_SKIN_URL_SECTION_HEIGHT;
         return Mth.clamp(available, CUSTOMIZE_PREVIEW_MIN_SIZE, Math.min(CUSTOMIZE_PREVIEW_MAX_SIZE, CUSTOMIZE_RIGHT_WIDTH));
     }
 
@@ -1450,7 +1493,10 @@ public class CompanionScreen extends Screen {
             drawPanel(guiGraphics, leftX - 4, top - 4, leftX + CUSTOMIZE_LEFT_WIDTH + 4, this.cardBottom() + 4);
             int rightX = this.customizeRightX();
             int previewSize = this.customizePreviewSize();
-            drawPanel(guiGraphics, rightX - 4, top - 4, rightX + CUSTOMIZE_RIGHT_WIDTH + 4, top + previewSize + ROW_GAP + CUSTOMIZE_NAME_SECTION_HEIGHT + 4);
+            drawPanel(
+                    guiGraphics, rightX - 4, top - 4, rightX + CUSTOMIZE_RIGHT_WIDTH + 4,
+                    top + previewSize + ROW_GAP + CUSTOMIZE_NAME_SECTION_HEIGHT + CUSTOMIZE_SKIN_URL_SECTION_HEIGHT + 4
+            );
             return;
         }
         drawPanel(guiGraphics, this.cardX(), this.cardTop(), this.cardX() + this.cardWidth(), this.cardBottom());

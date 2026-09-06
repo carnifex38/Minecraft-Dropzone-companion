@@ -133,6 +133,8 @@ public final class DropzoneGameTests {
     public static void companionStateRoundTrips(GameTestHelper helper) {
         CompanionEntity classic = createCompanion(helper);
         classic.setSkinId("classic/alpha");
+        classic.setSkinUrl("https://example.com/skin.png");
+        classic.setSkinUrlSlim(true);
         classic.setMode(CompanionMode.FOLLOW);
         classic.setCustomName(Component.literal("Alpha"));
         classic.setCustomNameVisible(true);
@@ -140,6 +142,8 @@ public final class DropzoneGameTests {
 
         CompanionEntity loadedClassic = loadCopy(helper, classic);
         helper.assertValueEqual(loadedClassic.getSkinId(), "classic/alpha", "classic skin id");
+        helper.assertValueEqual(loadedClassic.getSkinUrl(), "https://example.com/skin.png", "skin url");
+        helper.assertTrue(loadedClassic.isSkinUrlSlim(), "skin url slim did not round-trip");
         helper.assertValueEqual(loadedClassic.getMode(), CompanionMode.FOLLOW, "mode");
         helper.assertValueEqual(loadedClassic.getCustomName().getString(), "Alpha", "name");
         helper.assertTrue(loadedClassic.isArmorHidden(EquipmentSlot.HEAD), "armor visibility did not round-trip");
@@ -151,10 +155,14 @@ public final class DropzoneGameTests {
 
         CompoundTag olderSave = classic.saveWithoutId(new CompoundTag());
         olderSave.remove("SkinId");
+        olderSave.remove("SkinUrl");
+        olderSave.remove("SkinUrlSlim");
         olderSave.remove("Mode");
         CompanionEntity loadedOlderSave = createCompanion(helper);
         loadedOlderSave.load(olderSave);
         helper.assertValueEqual(loadedOlderSave.getSkinId(), "", "missing skin default");
+        helper.assertValueEqual(loadedOlderSave.getSkinUrl(), "", "missing skin url default");
+        helper.assertTrue(!loadedOlderSave.isSkinUrlSlim(), "missing skin url slim default");
         helper.assertValueEqual(loadedOlderSave.getMode(), CompanionMode.WANDER, "missing mode default");
         helper.succeed();
     }

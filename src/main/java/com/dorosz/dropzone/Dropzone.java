@@ -1,5 +1,7 @@
 package com.dorosz.dropzone;
 
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.function.Predicate;
@@ -63,6 +65,8 @@ import com.dorosz.dropzone.network.SetCombatStancePayload;
 import com.dorosz.dropzone.network.SetCompanionModePayload;
 import com.dorosz.dropzone.network.SetCompanionNamePayload;
 import com.dorosz.dropzone.network.SetCompanionSkinPayload;
+import com.dorosz.dropzone.network.SetCompanionSkinUrlPayload;
+import com.dorosz.dropzone.network.SetSkinUrlSlimPayload;
 import com.dorosz.dropzone.network.SetHomeDutyPayload;
 import com.dorosz.dropzone.network.SetLanternEnabledPayload;
 import com.dorosz.dropzone.network.SetTetherDistancePayload;
@@ -370,6 +374,32 @@ public class Dropzone {
                             && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
                             && companion.isOwnedBy(serverPlayer)) {
                         companion.setSkinId(payload.skinId());
+                    }
+                }
+        );
+        event.registrar("1").playToServer(
+                SetCompanionSkinUrlPayload.TYPE,
+                SetCompanionSkinUrlPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
+                            && companion.isOwnedBy(serverPlayer)) {
+
+                        String trimmed = payload.skinUrl().trim();
+                        if (trimmed.isEmpty() || isHttpUrl(trimmed)) {
+                            companion.setSkinUrl(trimmed);
+                        }
+                    }
+                }
+        );
+        event.registrar("1").playToServer(
+                SetSkinUrlSlimPayload.TYPE,
+                SetSkinUrlSlimPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
+                            && companion.isOwnedBy(serverPlayer)) {
+                        companion.setSkinUrlSlim(payload.slim());
                     }
                 }
         );
@@ -729,5 +759,15 @@ public class Dropzone {
                     companion.requestForcedJob(site.category());
                 }
         );
+    }
+
+    private static boolean isHttpUrl(String value) {
+        try {
+            URI uri = new URI(value);
+            String scheme = uri.getScheme();
+            return uri.getHost() != null && ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme));
+        } catch (URISyntaxException e) {
+            return false;
+        }
     }
 }
