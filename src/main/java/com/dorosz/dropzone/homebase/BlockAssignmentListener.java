@@ -5,7 +5,6 @@ import java.util.UUID;
 
 import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.entity.CompanionEntity;
-import com.dorosz.dropzone.homebase.PendingAssignmentState.AssignmentType;
 import com.dorosz.dropzone.homebase.PendingAssignmentState.LookupResult;
 import com.dorosz.dropzone.homebase.PendingAssignmentState.LookupStatus;
 import com.dorosz.dropzone.homebase.PendingAssignmentState.PendingAssignment;
@@ -17,7 +16,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.world.Container;
 import net.minecraft.world.level.Level;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -55,13 +53,6 @@ public final class BlockAssignmentListener {
         Level level = event.getLevel();
         BlockPos pos = event.getPos();
 
-        if (assignment.type() == AssignmentType.CHEST) {
-            if (!(level.getBlockEntity(pos) instanceof Container)) {
-                serverPlayer.displayClientMessage(Component.literal("That block is not a container. Choose another block."), true);
-                return;
-            }
-        }
-
         CompanionEntity companion = resolveCompanion(serverPlayer, assignment.companionId());
         if (companion == null) {
             PendingAssignmentState.cancel(serverPlayer.getUUID());
@@ -74,21 +65,13 @@ public final class BlockAssignmentListener {
             return;
         }
 
-        String confirmationMessage;
-        if (assignment.type() == AssignmentType.HOME) {
-
-            BlockPos requestedPos = pos.relative(event.getHitVec().getDirection());
-            Optional<BlockPos> standingPos = HomePositioning.resolveSafeStandingPos(level, companion, requestedPos);
-            if (standingPos.isEmpty()) {
-                serverPlayer.displayClientMessage(Component.literal("That area has no safe standing space. Choose another block."), true);
-                return;
-            }
-            companion.setHomePos(standingPos.get(), level.dimension());
-            confirmationMessage = "Home set successfully!";
-        } else {
-            companion.setHomeChestPos(pos);
-            confirmationMessage = "Base chest assigned successfully!";
+        BlockPos requestedPos = pos.relative(event.getHitVec().getDirection());
+        Optional<BlockPos> standingPos = HomePositioning.resolveSafeStandingPos(level, companion, requestedPos);
+        if (standingPos.isEmpty()) {
+            serverPlayer.displayClientMessage(Component.literal("That area has no safe standing space. Choose another block."), true);
+            return;
         }
+        companion.setHomePos(standingPos.get(), level.dimension());
 
         PendingAssignmentState.complete(serverPlayer.getUUID(), assignment);
         event.setCanceled(true);
@@ -100,7 +83,7 @@ public final class BlockAssignmentListener {
             );
         }
         level.playSound(null, pos, SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 1.0F, 1.0F);
-        serverPlayer.displayClientMessage(Component.literal(confirmationMessage), false);
+        serverPlayer.displayClientMessage(Component.literal("Home set successfully!"), false);
     }
 
     @SubscribeEvent

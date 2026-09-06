@@ -50,7 +50,6 @@ import com.dorosz.dropzone.network.SetWorkJobFieldPayload;
 import com.dorosz.dropzone.network.SetWorkJobItemPayload;
 import com.dorosz.dropzone.network.SetWorkJobSliderPayload;
 import com.dorosz.dropzone.network.SetWorkJobTaskTogglePayload;
-import com.dorosz.dropzone.network.StartChestAssignmentPayload;
 import com.dorosz.dropzone.network.StartHomeAssignmentPayload;
 
 import net.minecraft.client.Minecraft;
@@ -234,11 +233,19 @@ public class CompanionScreen extends Screen {
                     null
             ),
             new WorkCategoryDef(
-                    WorkJob.COOKING, "Cooking", Items.FURNACE,
+                    WorkJob.COOKING, "Cooking", Items.SMOKER,
                     AUTO_MANUAL_FIELD,
-                    List.of(new WorkSliderDef("Stock Threshold", new int[]{4, 8, 16, 32}, "items")),
                     List.of(),
-                    List.of(new WorkChipGroupDef("White List Recipes", ItemCategory.FOODS, false, ACCENT_COLOR())),
+                    List.of(),
+                    List.of(),
+                    null
+            ),
+            new WorkCategoryDef(
+                    WorkJob.SMELTING, "Smelting", Items.BLAST_FURNACE,
+                    AUTO_MANUAL_FIELD,
+                    List.of(),
+                    List.of(),
+                    List.of(),
                     null
             ),
             new WorkCategoryDef(
@@ -253,9 +260,9 @@ public class CompanionScreen extends Screen {
                     WorkJob.COURIER, "Courier", Items.CHEST_MINECART,
                     AUTO_MANUAL_FIELD,
                     List.of(),
-                    List.of(new WorkToggleDef("Collect Companion Chests", true)),
+                    List.of(new WorkToggleDef("Collect Site Chests", true)),
                     List.of(),
-                    "Delivers each marker's Stock rules from storage"
+                    "Stocks each marker's chests to its Stock rules and hauls their output to the Storehouse"
             )
     );
 
@@ -695,14 +702,6 @@ public class CompanionScreen extends Screen {
         this.addCardWidget(setHomeButton);
         y += ROW_HEIGHT + ROW_GAP;
 
-        this.addCardWidget(new SectionLabel(x, y, w, positionStatus("Base Chest", this.companion.getHomeChestPos())));
-        y += 12;
-        Button assignChestButton = Button.builder(Component.literal("Assign Base Chest"), b -> this.assignChest())
-                .bounds(x, y, w, ROW_HEIGHT)
-                .build();
-        this.addCardWidget(assignChestButton);
-        y += ROW_HEIGHT + ROW_GAP;
-
         this.addCardWidget(new RadiusSlider(
                 x, y, w, SLIDER_HEIGHT, "Home Radius",
                 CompanionEntity.MIN_HOME_RADIUS, CompanionEntity.MAX_HOME_RADIUS,
@@ -1043,6 +1042,14 @@ public class CompanionScreen extends Screen {
             y = this.addSectionLabel(x, y, w, "Bills are set on the Workshop marker.");
             return this.addSectionLabel(x, y, w, "Right-click it to add or edit bills.");
         }
+        if (def.job() == WorkJob.COOKING) {
+            y = this.addSectionLabel(x, y, w, "Bills and fuel are set on the Kitchen marker.");
+            return this.addSectionLabel(x, y, w, "Right-click it to add or edit them.");
+        }
+        if (def.job() == WorkJob.SMELTING) {
+            y = this.addSectionLabel(x, y, w, "Bills and fuel are set on the Smelter marker.");
+            return this.addSectionLabel(x, y, w, "Right-click it to add or edit them.");
+        }
 
         List<String> fieldLabels = def.field().optionLabels();
         Component fieldValue = Component.literal(fieldLabels.get(state.fieldOptionIndex));
@@ -1294,11 +1301,6 @@ public class CompanionScreen extends Screen {
 
     private void setHome() {
         PacketDistributor.sendToServer(new StartHomeAssignmentPayload(this.companion.getId()));
-        this.onClose();
-    }
-
-    private void assignChest() {
-        PacketDistributor.sendToServer(new StartChestAssignmentPayload(this.companion.getId()));
         this.onClose();
     }
 

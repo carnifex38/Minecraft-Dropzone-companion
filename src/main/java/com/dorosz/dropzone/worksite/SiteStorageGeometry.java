@@ -14,10 +14,15 @@ public final class SiteStorageGeometry {
     public static final int BELOW = 1;
     public static final int ABOVE = 2;
 
-    public static List<BlockPos> containerPositions(Level level, WorkSiteMarkerBlockEntity site) {
+    public static TunnelGeometry.Bounds bounds(WorkSiteMarkerBlockEntity site) {
         BlockPos center = site.getBlockPos();
+        return TunnelGeometry.Bounds.of(center.offset(-RADIUS, -BELOW, -RADIUS), center.offset(RADIUS, ABOVE, RADIUS));
+    }
+
+    public static List<BlockPos> containerPositions(Level level, WorkSiteMarkerBlockEntity site) {
+        TunnelGeometry.Bounds bounds = bounds(site);
         List<BlockPos> positions = new ArrayList<>();
-        for (BlockPos pos : BlockPos.betweenClosed(center.offset(-RADIUS, -BELOW, -RADIUS), center.offset(RADIUS, ABOVE, RADIUS))) {
+        for (BlockPos pos : BlockPos.betweenClosed(bounds.min(), bounds.max())) {
             if (!level.isAreaLoaded(pos, 0)) {
                 continue;
             }

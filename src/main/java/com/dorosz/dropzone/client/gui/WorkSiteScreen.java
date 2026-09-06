@@ -11,6 +11,8 @@ import java.util.function.IntConsumer;
 
 import javax.annotation.Nullable;
 
+import com.dorosz.dropzone.ai.furnace.FurnaceRecipeIndex;
+import com.dorosz.dropzone.ai.furnace.FurnaceWorkProfile;
 import com.dorosz.dropzone.ai.crafting.CraftingRecipes;
 import com.dorosz.dropzone.client.debug.WorkSitePreviewState;
 import com.dorosz.dropzone.entity.WorkJob;
@@ -21,6 +23,7 @@ import com.dorosz.dropzone.network.RequestWorkSiteCompanionCandidatesPayload;
 import com.dorosz.dropzone.network.SetWorkSiteCategoryPayload;
 import com.dorosz.dropzone.network.SetWorkSiteCraftingBillsPayload;
 import com.dorosz.dropzone.network.SetWorkSiteCropPayload;
+import com.dorosz.dropzone.network.SetWorkSiteStationFuelPayload;
 import com.dorosz.dropzone.network.SetWorkSiteNeverCollectPayload;
 import com.dorosz.dropzone.network.SetWorkSiteStockRulesPayload;
 import com.dorosz.dropzone.network.SetWorkSiteIntFieldPayload;
@@ -29,6 +32,9 @@ import com.dorosz.dropzone.network.WorkSiteCompanionCandidatesPayload;
 import com.dorosz.dropzone.network.WorkSiteCompanionCandidatesSink;
 import com.dorosz.dropzone.worksite.CraftingBill;
 import com.dorosz.dropzone.worksite.ItemIdSets;
+import com.dorosz.dropzone.worksite.FurnaceSiteGeometry;
+import com.dorosz.dropzone.worksite.StationKind;
+import com.dorosz.dropzone.worksite.SiteStorageGeometry;
 import com.dorosz.dropzone.worksite.StorehouseGeometry;
 import com.dorosz.dropzone.worksite.WorkSiteIntField;
 import com.dorosz.dropzone.worksite.WorkSiteKind;
@@ -41,6 +47,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.Renderable;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.narration.NarratedElementType;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
@@ -73,6 +80,8 @@ public class WorkSiteScreen extends Screen {
             new CategoryOption(WorkJob.HUSBANDRY, WorkSiteKind.WORK, Component.literal("Husbandry")),
             new CategoryOption(WorkJob.FISHING, WorkSiteKind.WORK, Component.literal("Fishing")),
             new CategoryOption(WorkJob.CRAFTING, WorkSiteKind.WORK, Component.literal("Crafting")),
+            new CategoryOption(WorkJob.COOKING, WorkSiteKind.WORK, Component.literal("Cooking")),
+            new CategoryOption(WorkJob.SMELTING, WorkSiteKind.WORK, Component.literal("Smelting")),
             new CategoryOption(WorkJob.MINING, WorkSiteKind.STOREHOUSE, Component.literal("Storehouse"))
     );
 
@@ -105,6 +114,11 @@ public class WorkSiteScreen extends Screen {
     private static final int DEFAULT_STOCK_RULE_COUNT = 16;
     private static final int CHIP_SIZE = 40;
     private static final int CHIP_GAP = 4;
+    private static final int STATION_ICON_SIZE = 32;
+    private static final int STATION_ICON_GAP = 6;
+    private static final int CARD_MARGIN = 20;
+    private static final int SCROLLBAR_WIDTH = 3;
+    private static final double SCROLL_STEP = 16.0;
 
     private static final String COMPANION_PICKER_TITLE = "Assign Companion";
 
@@ -117,6 +131,11 @@ public class WorkSiteScreen extends Screen {
     private boolean billPickerOpen;
     private boolean stockPickerOpen;
     private boolean neverCollectPickerOpen;
+    private boolean fuelPickerOpen;
+    private double cardScrollOffset;
+    private double mainScrollOffset;
+    private int cardMaxScroll;
+    private int cardContentHeight;
     private String pickerFilter = "";
     private ItemCandidateGrid pickerGrid;
     private CraftingBillList billList;
@@ -161,19 +180,22 @@ public class WorkSiteScreen extends Screen {
         int contentHeight;
         if (this.cropPickerOpen) {
             contentHeight = this.computeCropPickerHeight();
-        } else if (this.billPickerOpen || this.stockPickerOpen || this.neverCollectPickerOpen) {
+        } else if (this.billPickerOpen || this.stockPickerOpen || this.neverCollectPickerOpen || this.fuelPickerOpen) {
             contentHeight = this.computeItemPickerHeight();
         } else if (this.fieldPicker != null) {
             contentHeight = this.computePickerHeight(this.fieldPicker);
         } else {
             contentHeight = this.computeMainHeight();
         }
-        this.cardHeight = contentHeight + CARD_PADDING * 2;
-        this.cardTop = Math.max(20, (this.height - this.cardHeight) / 2);
+        this.cardContentHeight = contentHeight + CARD_PADDING * 2;
+        this.cardHeight = Math.min(this.cardContentHeight, Math.max(ROW_HEIGHT * 4, this.height - CARD_MARGIN * 2));
+        this.cardMaxScroll = Math.max(0, this.cardContentHeight - this.cardHeight);
+        this.cardScrollOffset = Mth.clamp(this.cardScrollOffset, 0, this.cardMaxScroll);
+        this.cardTop = Math.max(CARD_MARGIN, (this.height - this.cardHeight) / 2);
 
         int x = this.cardX() + CARD_PADDING;
         int w = this.cardWidth() - CARD_PADDING * 2;
-        int y = this.cardTop + CARD_PADDING;
+        int y = this.cardTop + CARD_PADDING - (int) Math.round(this.cardScrollOffset);
 
         if (this.cropPickerOpen) {
             this.buildCropPickerWidgets(x, y, w);
@@ -183,6 +205,8 @@ public class WorkSiteScreen extends Screen {
             this.buildStockPickerWidgets(x, y, w);
         } else if (this.neverCollectPickerOpen) {
             this.buildNeverCollectPickerWidgets(x, y, w);
+        } else if (this.fuelPickerOpen) {
+            this.buildFuelPickerWidgets(x, y, w);
         } else if (this.fieldPicker != null) {
             this.buildFieldPickerWidgets(x, y, w, this.fieldPicker);
         } else {
@@ -190,8 +214,52 @@ public class WorkSiteScreen extends Screen {
         }
     }
 
+    private boolean isMainPage() {
+        return !this.cropPickerOpen && !this.billPickerOpen && !this.stockPickerOpen && !this.neverCollectPickerOpen && !this.fuelPickerOpen
+                && this.fieldPicker == null;
+    }
+
+    private void leaveMainPage() {
+        if (this.isMainPage()) {
+            this.mainScrollOffset = this.cardScrollOffset;
+        }
+        this.cardScrollOffset = 0;
+    }
+
+    private void returnToMainPage() {
+        this.cardScrollOffset = this.mainScrollOffset;
+    }
+
+    private boolean isInsideCard(double mouseX, double mouseY) {
+        return mouseX >= this.cardX() && mouseX < this.cardX() + this.cardWidth() && mouseY >= this.cardTop && mouseY < this.cardTop + this.cardHeight;
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        boolean insideCard = this.isInsideCard(mouseX, mouseY);
+        if (insideCard && super.mouseScrolled(mouseX, mouseY, scrollX, scrollY)) {
+            return true;
+        }
+        if (insideCard && this.cardMaxScroll > 0) {
+            this.cardScrollOffset = Mth.clamp(this.cardScrollOffset - scrollY * SCROLL_STEP, 0, this.cardMaxScroll);
+            this.rebuild();
+            return true;
+        }
+        return false;
+    }
+
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        boolean withinCardColumns = mouseX >= this.cardX() && mouseX < this.cardX() + this.cardWidth();
+        if (withinCardColumns && !this.isInsideCard(mouseX, mouseY)) {
+            return false;
+        }
+        return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+
     private int cardWidth() {
-        return this.site.category() == WorkJob.CRAFTING ? CRAFTING_CARD_WIDTH : CARD_WIDTH;
+        return this.site.category() == WorkJob.CRAFTING || FurnaceWorkProfile.isFurnaceJob(this.site.category()) ? CRAFTING_CARD_WIDTH : CARD_WIDTH;
     }
 
     private int cardX() {
@@ -238,7 +306,18 @@ public class WorkSiteScreen extends Screen {
             if (this.site.craftingBills().size() < CraftingBill.MAX_BILLS) {
                 h += ROW_HEIGHT + ROW_GAP;
             }
+        } else if (FurnaceWorkProfile.isFurnaceJob(this.site.category())) {
+            h += STATION_ICON_SIZE + ROW_GAP;
+            h += ROW_HEIGHT + ROW_GAP;
+            h += TITLE_ROW_HEIGHT;
+            h += this.itemListHeight(this.site.craftingBills()) + ROW_GAP;
+            if (this.site.craftingBills().size() < CraftingBill.MAX_BILLS) {
+                h += ROW_HEIGHT + ROW_GAP;
+            }
+            h += TITLE_ROW_HEIGHT;
+            h += this.chipGridHeight(this.cardWidth() - CARD_PADDING * 2, this.site.stationFuel().size()) + ROW_GAP;
         }
+        h += ROW_HEIGHT + ROW_GAP;
         h += TITLE_ROW_HEIGHT;
         h += this.itemListHeight(this.site.stockRules()) + ROW_GAP;
         if (this.site.stockRules().size() < CraftingBill.MAX_BILLS) {
@@ -378,7 +457,41 @@ public class WorkSiteScreen extends Screen {
                         .build());
                 y += ROW_HEIGHT + ROW_GAP;
             }
+        } else if (FurnaceWorkProfile.forJob(category) instanceof FurnaceWorkProfile profile) {
+            var level = Minecraft.getInstance().level;
+            FurnaceSiteGeometry.Stations stations = level == null
+                    ? FurnaceSiteGeometry.Stations.none(profile.stations())
+                    : FurnaceSiteGeometry.findStations(level, this.site, profile.stations(), profile.usesCraftingTable());
+            y = this.addStationIcons(x, y, w, profile, stations);
+            y = this.addPreviewToggle(x, y, w);
+            y = this.addSectionLabel(x, y, w, "Bills");
+            List<CraftingBill> bills = this.site.craftingBills();
+            int listHeight = this.itemListHeight(bills);
+            this.billList = new CraftingBillList(x, y, w, listHeight, bills, this.billListScroll, true, this::updateBill, this::removeBill);
+            this.addRenderableWidget(this.billList);
+            y += listHeight + ROW_GAP;
+            if (bills.size() < CraftingBill.MAX_BILLS) {
+                this.addRenderableWidget(Button.builder(Component.literal("Add Bill"), b -> this.openBillPicker())
+                        .bounds(x, y, w, ROW_HEIGHT)
+                        .build());
+                y += ROW_HEIGHT + ROW_GAP;
+            }
+            y = this.addSectionLabel(x, y, w, "Fuel");
+            y = this.addFuelGrid(x, y, w);
         }
+
+        int siteChests =Minecraft.getInstance().level == null ? 0 : SiteStorageGeometry.containerPositions(Minecraft.getInstance().level, this.site).size();
+        StatusRow siteChestRow = new StatusRow(
+                x, y, w, ROW_HEIGHT, Component.literal("Site Chests"),
+                Component.literal((siteChests > 0 ? String.valueOf(siteChests) : "None") + " within " + SiteStorageGeometry.RADIUS + " blocks"),
+                siteChests > 0 ? ACCENT_COLOR() : 0x80FFFFFF
+        );
+        siteChestRow.setTooltip(Tooltip.create(Component.literal(
+                "Chests and barrels within " + SiteStorageGeometry.RADIUS + " blocks of this marker (one below to two above) are this site's storage. "
+                        + "Whoever works here reads them first and deposits into them. A Courier keeps the Stock rules below topped up and hauls everything else to a Storehouse."
+        )));
+        this.addRenderableWidget(siteChestRow);
+        y += ROW_HEIGHT + ROW_GAP;
 
         y = this.addSectionLabel(x, y, w, "Stock (Courier)");
         List<CraftingBill> stockRules = this.site.stockRules();
@@ -500,12 +613,14 @@ public class WorkSiteScreen extends Screen {
     }
 
     private void openFieldPicker(String title, List<Component> optionLabels, int currentIndex, IntConsumer onPick) {
+        this.leaveMainPage();
         this.fieldPicker = new FieldPickerContext(title, optionLabels, currentIndex, onPick);
         this.rebuild();
     }
 
     private void closeFieldPicker() {
         this.fieldPicker = null;
+        this.returnToMainPage();
         this.rebuild();
     }
 
@@ -538,8 +653,7 @@ public class WorkSiteScreen extends Screen {
         ));
         y += ROW_HEIGHT + ROW_GAP;
         y = this.addSectionLabel(x, y, w, "Never Collect (Courier)");
-        y = this.addNeverCollectGrid(x, y, w);
-        return y;
+        return this.addNeverCollectGrid(x, y, w);
     }
 
     private int chipColumns(int w) {
@@ -575,6 +689,7 @@ public class WorkSiteScreen extends Screen {
     }
 
     private void openNeverCollectPicker() {
+        this.leaveMainPage();
         this.neverCollectPickerOpen = true;
         this.pickerFilter = "";
         this.rebuild();
@@ -582,6 +697,7 @@ public class WorkSiteScreen extends Screen {
 
     private void closeNeverCollectPicker() {
         this.neverCollectPickerOpen = false;
+        this.returnToMainPage();
         this.rebuild();
     }
 
@@ -626,6 +742,7 @@ public class WorkSiteScreen extends Screen {
     }
 
     private void openCropPicker() {
+        this.leaveMainPage();
         this.cropPickerOpen = true;
         this.cropPickerFilter = "";
         this.rebuild();
@@ -633,6 +750,7 @@ public class WorkSiteScreen extends Screen {
 
     private void closeCropPicker() {
         this.cropPickerOpen = false;
+        this.returnToMainPage();
         this.rebuild();
     }
 
@@ -654,6 +772,7 @@ public class WorkSiteScreen extends Screen {
     }
 
     private void openBillPicker() {
+        this.leaveMainPage();
         this.billPickerOpen = true;
         this.pickerFilter = "";
         this.rebuild();
@@ -661,10 +780,12 @@ public class WorkSiteScreen extends Screen {
 
     private void closeBillPicker() {
         this.billPickerOpen = false;
+        this.returnToMainPage();
         this.rebuild();
     }
 
     private void openStockPicker() {
+        this.leaveMainPage();
         this.stockPickerOpen = true;
         this.pickerFilter = "";
         this.rebuild();
@@ -672,12 +793,124 @@ public class WorkSiteScreen extends Screen {
 
     private void closeStockPicker() {
         this.stockPickerOpen = false;
+        this.returnToMainPage();
         this.rebuild();
     }
 
     private void buildBillPickerWidgets(int x, int y, int w) {
-        this.buildItemPickerWidgets(x, y, w, "Add Bill", "Search craftable items...", withoutListed(craftableCandidates(), this.site.craftingBills()),
-                this::addBill, this::closeBillPicker);
+        FurnaceWorkProfile profile = FurnaceWorkProfile.forJob(this.site.category());
+        String hint = profile == null ? "Search craftable items..." : profile.job() == WorkJob.COOKING ? "Search cookable food..." : "Search smeltable items...";
+        List<Item> candidates = profile == null ? craftableCandidates() : producibleCandidates(profile);
+        this.buildItemPickerWidgets(x, y, w, "Add Bill", hint, withoutListed(candidates, this.site.craftingBills()), this::addBill, this::closeBillPicker);
+    }
+
+    private int addStationIcons(int x, int y, int w, FurnaceWorkProfile profile, FurnaceSiteGeometry.Stations stations) {
+        int iconX = x;
+        for (StationKind kind : profile.stations()) {
+            iconX = this.addStationIcon(iconX, y, kind.icon(), stations.has(kind), stationDetail(profile, kind));
+        }
+        if (profile.usesCraftingTable()) {
+            this.addStationIcon(
+                    iconX, y, Items.CRAFTING_TABLE, stations.craftingTable() != null,
+                    "Crafting Table - for combine recipes such as bread and stews, arriving in a later slice."
+            );
+        }
+        return y + STATION_ICON_SIZE + ROW_GAP;
+    }
+
+    private static String stationDetail(FurnaceWorkProfile profile, StationKind kind) {
+        if (profile.job() == WorkJob.COOKING) {
+            return switch (kind) {
+                case SMOKER -> "Smoker - cooks food twice as fast as a furnace and is preferred when both are present.";
+                case FURNACE -> "Furnace - cooks food when there is no smoker.";
+                case BLAST_FURNACE -> "Blast Furnace - never cooks food.";
+            };
+        }
+        return switch (kind) {
+            case BLAST_FURNACE -> "Blast Furnace - smelts ores, raw metals, and metal gear twice as fast as a furnace and is preferred for those.";
+            case FURNACE -> "Furnace - smelts everything else: glass, stone, bricks, charcoal, terracotta, and dyes.";
+            case SMOKER -> "Smoker - only cooks food.";
+        };
+    }
+
+    private int addStationIcon(int x, int y, Item item, boolean found, String detail) {
+        StationIndicatorCell cell = new StationIndicatorCell(x, y, STATION_ICON_SIZE, item, found);
+        cell.setTooltip(Tooltip.create(Component.literal(
+                detail + " Must be within " + FurnaceSiteGeometry.RADIUS + " blocks of the marker. "
+                        + (found ? "Found." : "None in range.")
+        )));
+        this.addRenderableWidget(cell);
+        return x + STATION_ICON_SIZE + STATION_ICON_GAP;
+    }
+
+    private int addFuelGrid(int x, int y, int w) {
+        int cols = this.chipColumns(w);
+        int rowX = x;
+        int rowY = y;
+        int col = 0;
+        for (ResourceLocation id : this.site.stationFuel()) {
+            Item item = BuiltInRegistries.ITEM.get(id);
+            if (item == Items.AIR) {
+                continue;
+            }
+            this.addRenderableWidget(new ItemSlotCell(rowX, rowY, CHIP_SIZE, item, () -> this.removeFuel(id)));
+            col++;
+            rowX += CHIP_SIZE + CHIP_GAP;
+            if (col >= cols) {
+                col = 0;
+                rowX = x;
+                rowY += CHIP_SIZE + CHIP_GAP;
+            }
+        }
+        this.addRenderableWidget(new ItemSlotCell(rowX, rowY, CHIP_SIZE, null, this::openFuelPicker));
+        return rowY + CHIP_SIZE + ROW_GAP;
+    }
+
+    private void openFuelPicker() {
+        this.leaveMainPage();
+        this.fuelPickerOpen = true;
+        this.pickerFilter = "";
+        this.rebuild();
+    }
+
+    private void closeFuelPicker() {
+        this.fuelPickerOpen = false;
+        this.returnToMainPage();
+        this.rebuild();
+    }
+
+    private void buildFuelPickerWidgets(int x, int y, int w) {
+        List<Item> candidates = new ArrayList<>();
+        for (Item item : allItemCandidates()) {
+            if (!this.site.stationFuel().contains(BuiltInRegistries.ITEM.getKey(item)) && new ItemStack(item).getBurnTime(null) > 0) {
+                candidates.add(item);
+            }
+        }
+        this.buildItemPickerWidgets(x, y, w, "Fuel", "Search fuels...", candidates, this::addFuel, this::closeFuelPicker);
+    }
+
+    private void addFuel(Item item) {
+        Set<ResourceLocation> items = new LinkedHashSet<>(this.site.stationFuel());
+        items.add(BuiltInRegistries.ITEM.getKey(item));
+        this.sendFuel(items);
+        this.closeFuelPicker();
+    }
+
+    private void removeFuel(ResourceLocation id) {
+        Set<ResourceLocation> items = new LinkedHashSet<>(this.site.stationFuel());
+        items.remove(id);
+        this.sendFuel(items);
+        this.rebuild();
+    }
+
+    private void sendFuel(Set<ResourceLocation> items) {
+        this.site.setStationFuel(items);
+        PacketDistributor.sendToServer(new SetWorkSiteStationFuelPayload(this.site.getBlockPos(), ItemIdSets.encode(items)));
+    }
+
+    private static List<Item> producibleCandidates(FurnaceWorkProfile profile) {
+        var level = Minecraft.getInstance().level;
+        return level == null ? List.of() : sortedByName(FurnaceRecipeIndex.of(level, profile).producibleItems());
     }
 
     private void buildStockPickerWidgets(int x, int y, int w) {
@@ -921,6 +1154,7 @@ public class WorkSiteScreen extends Screen {
 
     @Override
     public void render(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
+        this.renderBackground(guiGraphics, mouseX, mouseY, partialTick);
         int x1 = this.cardX();
         int y1 = this.cardTop;
         int x2 = x1 + this.cardWidth();
@@ -930,7 +1164,21 @@ public class WorkSiteScreen extends Screen {
         guiGraphics.fill(x1, y2 - 1, x2, y2, CARD_BORDER);
         guiGraphics.fill(x1, y1, x1 + 1, y2, CARD_BORDER);
         guiGraphics.fill(x2 - 1, y1, x2, y2, CARD_BORDER);
-        super.render(guiGraphics, mouseX, mouseY, partialTick);
+        guiGraphics.enableScissor(x1, y1, x2, y2);
+        for (Renderable renderable : this.renderables) {
+            renderable.render(guiGraphics, mouseX, mouseY, partialTick);
+        }
+        guiGraphics.disableScissor();
+        if (this.cardMaxScroll > 0) {
+            int trackX = x2 - SCROLLBAR_WIDTH - 2;
+            int trackY1 = y1 + 2;
+            int trackY2 = y2 - 2;
+            guiGraphics.fill(trackX, trackY1, trackX + SCROLLBAR_WIDTH, trackY2, 0x33FFFFFF);
+            int trackHeight = trackY2 - trackY1;
+            int handleHeight = Math.max(12, (int) ((double) this.cardHeight / this.cardContentHeight * trackHeight));
+            int handleY = trackY1 + (int) ((trackHeight - handleHeight) * (this.cardScrollOffset / this.cardMaxScroll));
+            guiGraphics.fill(trackX, handleY, trackX + SCROLLBAR_WIDTH, handleY + handleHeight, ACCENT_COLOR());
+        }
     }
 
     @Override
@@ -1164,6 +1412,40 @@ public class WorkSiteScreen extends Screen {
         }
     }
 
+    private static final class StationIndicatorCell extends AbstractWidget {
+        private final ItemStack icon;
+        private final boolean found;
+
+        StationIndicatorCell(int x, int y, int size, Item item, boolean found) {
+            super(x, y, size, size, item.getDefaultInstance().getHoverName());
+            this.icon = new ItemStack(item);
+            this.found = found;
+        }
+
+        @Override
+        protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+            int boxSize = this.width;
+            int border = this.found ? ACCENT_COLOR() : DANGER_COLOR();
+            int tint = (border & 0x00FFFFFF) | 0x33000000;
+            g.fill(this.getX(), this.getY(), this.getX() + boxSize, this.getY() + boxSize, border);
+            g.fill(this.getX() + 1, this.getY() + 1, this.getX() + boxSize - 1, this.getY() + boxSize - 1, 0xFF1E1E1E);
+            g.fill(this.getX() + 1, this.getY() + 1, this.getX() + boxSize - 1, this.getY() + boxSize - 1, tint);
+            int iconX = this.getX() + (boxSize - 16) / 2;
+            int iconY = this.getY() + (boxSize - 16) / 2;
+            g.renderItem(this.icon, iconX, iconY);
+        }
+
+        @Override
+        public boolean mouseClicked(double mouseX, double mouseY, int button) {
+            return false;
+        }
+
+        @Override
+        protected void updateWidgetNarration(NarrationElementOutput narrationElementOutput) {
+            narrationElementOutput.add(NarratedElementType.TITLE, this.getMessage());
+        }
+    }
+
     private static final class ConfirmButton extends AbstractWidget {
         private final Runnable onClick;
 
@@ -1324,7 +1606,7 @@ public class WorkSiteScreen extends Screen {
             this.onRemove = onRemove;
             this.setTooltip(Tooltip.create(Component.literal(showMode
                     ? "Do times: craft this many, then drop the bill. Until have: keep this many in stock. Shift-click - or + for steps of " + SHIFT_STEP + "."
-                    : "A Courier keeps this many of the item in the chests beside this marker, fetched from storage. Shift-click - or + for steps of " + SHIFT_STEP + "."
+                    : "A Courier keeps this many of the item in the chests beside this marker, fetched from storage, and hauls anything not listed here (or on a Storehouse's Never Collect list) to the Storehouse. Shift-click - or + for steps of " + SHIFT_STEP + "."
             )));
         }
 
@@ -1400,7 +1682,8 @@ public class WorkSiteScreen extends Screen {
             g.fill(this.getX(), this.getY(), this.getX() + this.width, this.getY() + this.height, 0x14FFFFFF);
             if (this.bills.isEmpty()) {
                 g.drawCenteredString(
-                        font, Component.literal("No bills yet"), this.getX() + this.width / 2, centeredTextY(this.getY(), this.height, font.lineHeight), 0x80FFFFFF
+                        font, Component.literal(this.showMode ? "No bills yet" : "No stock rules yet"), this.getX() + this.width / 2,
+                        centeredTextY(this.getY(), this.height, font.lineHeight), 0x80FFFFFF
                 );
                 return;
             }

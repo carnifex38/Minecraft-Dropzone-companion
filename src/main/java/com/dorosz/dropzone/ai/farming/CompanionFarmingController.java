@@ -331,7 +331,7 @@ public final class CompanionFarmingController {
             Item seedItem = resolveSeedItem(level, site);
             if (seedItem != null && !AssignedStorage.hasInCargo(companion, seedItem)) {
                 if (!ChestTripController.isOnCooldown(level, state.lastWithdrawAttemptTick())) {
-                    if (StorageNetwork.beginWithdrawRoute(companion, level, state.chestVisit(), seedItem)) {
+                    if (StorageNetwork.beginWithdrawRoute(companion, level, state.chestVisit(), seedItem, site)) {
                         Dropzone.LOGGER.info(
                                 "[dropzone-field] {} has no {} in cargo for site {}, fetching some from storage", companion.getUUID(), seedItem, site.getBlockPos()
                         );

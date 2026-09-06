@@ -35,7 +35,7 @@ import net.minecraft.world.level.block.state.BlockState;
 public class WorkSiteMarkerBlockEntity extends BlockEntity {
     public static final int CLAIM_TIMEOUT_TICKS = 6000;
     public static final WorkJob[] SITE_CATEGORIES = {
-            WorkJob.MINING, WorkJob.WOOD_CUTTING, WorkJob.FARMING, WorkJob.HUSBANDRY, WorkJob.FISHING, WorkJob.CRAFTING
+            WorkJob.MINING, WorkJob.WOOD_CUTTING, WorkJob.FARMING, WorkJob.HUSBANDRY, WorkJob.FISHING, WorkJob.CRAFTING, WorkJob.COOKING, WorkJob.SMELTING
     };
 
     public static final int MIN_WIDTH = 1;
@@ -84,6 +84,7 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
             + "minecraft:torchflower_seeds,minecraft:pitcher_pod,minecraft:oak_sapling,minecraft:spruce_sapling,minecraft:birch_sapling,"
             + "minecraft:jungle_sapling,minecraft:acacia_sapling,minecraft:dark_oak_sapling,minecraft:cherry_sapling,minecraft:mangrove_propagule,"
             + "minecraft:bone_meal";
+    public static final String DEFAULT_STATION_FUEL = "minecraft:coal,minecraft:charcoal,minecraft:coal_block,minecraft:dried_kelp_block,minecraft:blaze_rod";
     public static final ResourceLocation DEFAULT_CROP = BuiltInRegistries.BLOCK.getKey(Blocks.WHEAT);
 
     private WorkJob category = WorkJob.MINING;
@@ -119,9 +120,13 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
     private long siteScanTick = Long.MIN_VALUE;
     private List<CraftingBill> stockRules = List.of();
     private Set<ResourceLocation> neverCollect = Collections.unmodifiableSet(ItemIdSets.decode(DEFAULT_NEVER_COLLECT));
+    private Set<ResourceLocation> stationFuel = Collections.unmodifiableSet(ItemIdSets.decode(DEFAULT_STATION_FUEL));
     private final Map<ResourceLocation, DeliveryClaim> deliveryClaims = new HashMap<>();
 
     private record DeliveryClaim(UUID courier, long expiresAtTick) {}
+    @Nullable
+    private UUID haulClaimedBy;
+    private long haulClaimExpiresAtTick = Long.MIN_VALUE;
     private ResourceLocation cropBlockId = DEFAULT_CROP;
     private List<CraftingBill> craftingBills = List.of();
 
@@ -503,6 +508,15 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
         this.syncToClients();
     }
 
+    public Set<ResourceLocation> stationFuel() {
+        return this.stationFuel;
+    }
+
+    public void setStationFuel(Set<ResourceLocation> items) {
+        this.stationFuel = Collections.unmodifiableSet(new LinkedHashSet<>(items));
+        this.syncToClients();
+    }
+
     public boolean tryClaimDelivery(ResourceLocation item, UUID courier, long now) {
         if (this.isDeliveryClaimedByAnother(item, courier, now)) {
             return false;
@@ -528,6 +542,37 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
             return false;
         }
         return !claim.courier().equals(courier);
+    }
+
+    public boolean tryClaimHaul(UUID courier, long now) {
+        if (this.isHaulClaimedByAnother(courier, now)) {
+            return false;
+        }
+        this.haulClaimedBy = courier;
+        this.haulClaimExpiresAtTick = now + DELIVERY_CLAIM_TICKS;
+        return true;
+    }
+
+    public void releaseHaul(UUID courier) {
+        if (courier.equals(this.haulClaimedBy)) {
+            this.haulClaimedBy = null;
+            this.haulClaimExpiresAtTick = Long.MIN_VALUE;
+        }
+    }
+
+    public boolean isHaulClaimedByAnother(UUID courier, long now) {
+        if (this.haulClaimedBy == null || this.haulClaimExpiresAtTick <= now) {
+            return false;
+        }
+        return !this.haulClaimedBy.equals(courier);
+    }
+
+    public Set<ResourceLocation> stockRuleItems() {
+        Set<ResourceLocation> items = new LinkedHashSet<>();
+        for (CraftingBill rule : this.stockRules) {
+            items.add(rule.item());
+        }
+        return items;
     }
 
     public int getIntField(WorkSiteIntField field) {
@@ -776,6 +821,7 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
         tag.putString("CraftingBills", CraftingBill.encodeList(this.craftingBills));
         tag.putString("StockRules", CraftingBill.encodeList(this.stockRules));
         tag.putString("NeverCollect", ItemIdSets.encode(this.neverCollect));
+        tag.putString("StationFuel", ItemIdSets.encode(this.stationFuel));
         tag.putBoolean("Complete", this.complete);
         if (this.placedBy != null) {
             tag.putUUID("PlacedBy", this.placedBy);
@@ -834,6 +880,11 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
         this.cropBlockId = loadedCrop != null && BuiltInRegistries.BLOCK.get(loadedCrop) instanceof CropBlock ? loadedCrop : DEFAULT_CROP;
         this.craftingBills = List.copyOf(CraftingBill.decodeList(tag.getString("CraftingBills")));
         this.stockRules = List.copyOf(CraftingBill.decodeList(tag.getString("StockRules")));
+        if (tag.contains("StationFuel")) {
+            this.stationFuel = Collections.unmodifiableSet(ItemIdSets.decode(tag.getString("StationFuel")));
+        } else if (tag.contains("KitchenFuel")) {
+            this.stationFuel = Collections.unmodifiableSet(ItemIdSets.decode(tag.getString("KitchenFuel")));
+        }
         if (tag.contains("NeverCollect")) {
             this.neverCollect = Collections.unmodifiableSet(ItemIdSets.decode(tag.getString("NeverCollect")));
         }

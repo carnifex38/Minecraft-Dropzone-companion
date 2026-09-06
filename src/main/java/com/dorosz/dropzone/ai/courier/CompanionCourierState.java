@@ -3,7 +3,6 @@ package com.dorosz.dropzone.ai.courier;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.Set;
-import java.util.UUID;
 
 import javax.annotation.Nullable;
 
@@ -33,8 +32,6 @@ public final class CompanionCourierState {
     @Nullable
     private Item item;
     private int amount;
-    @Nullable
-    private UUID haulWorker;
     private final Set<Item> haulItems = new HashSet<>();
     private final Set<ResourceLocation> protectedItems = new LinkedHashSet<>();
     private int tripTicks;
@@ -61,9 +58,9 @@ public final class CompanionCourierState {
         this.amount = amount;
     }
 
-    public void beginHaul(UUID worker, Set<ResourceLocation> protectedItems) {
+    public void beginHaul(BlockPos sitePos, Set<ResourceLocation> protectedItems) {
         this.taskKind = TaskKind.HAUL;
-        this.haulWorker = worker;
+        this.sitePos = sitePos.immutable();
         this.haulItems.clear();
         this.protectedItems.clear();
         this.protectedItems.addAll(protectedItems);
@@ -75,7 +72,6 @@ public final class CompanionCourierState {
         this.sitePos = null;
         this.item = null;
         this.amount = 0;
-        this.haulWorker = null;
         this.haulItems.clear();
         this.protectedItems.clear();
         this.setPhase(Phase.IDLE);
@@ -97,11 +93,6 @@ public final class CompanionCourierState {
 
     public void setAmount(int amount) {
         this.amount = amount;
-    }
-
-    @Nullable
-    public UUID haulWorker() {
-        return this.haulWorker;
     }
 
     public Set<Item> haulItems() {

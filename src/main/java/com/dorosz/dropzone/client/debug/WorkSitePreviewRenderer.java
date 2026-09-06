@@ -1,9 +1,12 @@
 package com.dorosz.dropzone.client.debug;
 
+import com.dorosz.dropzone.ai.furnace.FurnaceWorkProfile;
 import com.dorosz.dropzone.entity.WorkJob;
 import com.dorosz.dropzone.worksite.BranchGeometry;
 import com.dorosz.dropzone.worksite.FieldGeometry;
 import com.dorosz.dropzone.worksite.GroveGeometry;
+import com.dorosz.dropzone.worksite.FurnaceSiteGeometry;
+import com.dorosz.dropzone.worksite.SiteStorageGeometry;
 import com.dorosz.dropzone.worksite.StorehouseGeometry;
 import com.dorosz.dropzone.worksite.HusbandryGeometry;
 import com.dorosz.dropzone.worksite.WorkshopGeometry;
@@ -35,6 +38,7 @@ public final class WorkSitePreviewRenderer {
     private static final ColorSet CORE_COLORS = new ColorSet(0.2F, 0.8F, 1.0F, 0.6F, 0.15F, 0.35F, 1.0F, 0.75F);
     private static final ColorSet BRANCH_COLORS = new ColorSet(0.3F, 1.0F, 0.3F, 0.6F, 0.2F, 0.85F, 0.2F, 0.75F);
     private static final ColorSet STAIRCASE_COLORS = new ColorSet(1.0F, 0.65F, 0.15F, 0.6F, 1.0F, 0.5F, 0.05F, 0.75F);
+    private static final ColorSet SITE_STORAGE_COLORS = new ColorSet(0.8F, 0.4F, 1.0F, 0.25F, 0.7F, 0.3F, 0.95F, 0.6F);
 
     private static final double GRID_LINE_HALF_THICKNESS = 0.02D;
     private static final double GRID_FACE_OFFSET = 0.05D;
@@ -77,6 +81,7 @@ public final class WorkSitePreviewRenderer {
                 renderPiece(poseStack, bufferSource, camera, StorehouseGeometry.bounds(site), CORE_COLORS);
                 continue;
             }
+            renderPiece(poseStack, bufferSource, camera, SiteStorageGeometry.bounds(site), SITE_STORAGE_COLORS);
             if (site.category() == WorkJob.WOOD_CUTTING) {
                 renderPiece(poseStack, bufferSource, camera, GroveGeometry.previewBounds(site), CORE_COLORS);
                 continue;
@@ -91,6 +96,10 @@ public final class WorkSitePreviewRenderer {
             }
             if (site.category() == WorkJob.CRAFTING) {
                 renderPiece(poseStack, bufferSource, camera, WorkshopGeometry.previewBounds(site), CORE_COLORS);
+                continue;
+            }
+            if (FurnaceWorkProfile.isFurnaceJob(site.category())) {
+                renderPiece(poseStack, bufferSource, camera, FurnaceSiteGeometry.previewBounds(site), CORE_COLORS);
                 continue;
             }
             if (site.category() != WorkJob.MINING) {

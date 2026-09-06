@@ -7,6 +7,7 @@ public enum WorkJob {
     HUSBANDRY,
     WOOD_CUTTING,
     COOKING,
+    SMELTING,
     CRAFTING,
     COURIER
 }

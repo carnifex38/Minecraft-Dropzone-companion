@@ -33,14 +33,13 @@ public final class ChestTripController {
             }
             return false;
         }
-        boolean routed = visit.hasRoute();
-        BlockPos pos = routed ? visit.currentTarget() : companion.getHomeChestPos().orElse(null);
+        BlockPos pos = visit.hasRoute() ? visit.currentTarget() : null;
         if (pos == null) {
             visit.endRoute();
             return true;
         }
         if (hasArrivedBeside(companion, pos)) {
-            Optional<Container> container = routed ? AssignedStorage.resolveContainerAt(companion.level(), pos) : AssignedStorage.resolveChest(companion);
+            Optional<Container> container = AssignedStorage.resolveContainerAt(companion.level(), pos);
             if (container.isEmpty()) {
                 return finishStop(visit, ticksElapsed);
             }

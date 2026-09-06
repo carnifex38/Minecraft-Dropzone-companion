@@ -1,19 +1,16 @@
 package com.dorosz.dropzone.ai.courier;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.UUID;
 
 import javax.annotation.Nullable;
 
 import com.dorosz.dropzone.Dropzone;
-import com.dorosz.dropzone.ai.work.CompanionBreakController;
 import com.dorosz.dropzone.ai.work.ControlLossReason;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.WorkJob;
@@ -28,11 +25,9 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.Container;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.phys.AABB;
 
 public final class CompanionCourierController {
     private CompanionCourierController() {}
@@ -56,10 +51,10 @@ public final class CompanionCourierController {
         if (beginDelivery(companion, level, state, jobSites, now)) {
             return true;
         }
-        return isCollectingCompanionChests(companion) && beginHaul(companion, level, state, jobSites, now);
+        return isCollectingSiteChests(companion) && beginHaul(companion, level, state, jobSites, now);
     }
 
-    public static boolean isCollectingCompanionChests(CompanionEntity companion) {
+    public static boolean isCollectingSiteChests(CompanionEntity companion) {
         boolean[] toggles = companion.getWorkJobSettings(WorkJob.COURIER).taskToggles();
         return COLLECT_CHESTS_TOGGLE_INDEX >= toggles.length || toggles[COLLECT_CHESTS_TOGGLE_INDEX];
     }
@@ -83,7 +78,8 @@ public final class CompanionCourierController {
                     continue;
                 }
                 int shortfall = rule.count() - stock.getOrDefault(item, 0);
-                if (shortfall <= 0 || site.isDeliveryClaimedByAnother(rule.item(), companion.getUUID(), now)) {
+                if (shortfall <= 0 || site.isDeliveryClaimedByAnother(rule.item(), companion.getUUID(), now)
+                        || !anySiteChestAccepts(level, containers, item)) {
                     continue;
                 }
                 if (sources == null) {
@@ -109,59 +105,48 @@ public final class CompanionCourierController {
     private static boolean beginHaul(
             CompanionEntity companion, ServerLevel level, CompanionCourierState state, List<WorkSiteMarkerBlockEntity> jobSites, long now
     ) {
-        UUID owner = companion.getOwnerUUID();
-        if (owner == null) {
-            return false;
-        }
         List<WorkSiteMarkerBlockEntity> storehouses = StorageNetwork.receivingStorehousesFor(companion, level);
-        Set<BlockPos> supplyChests = new HashSet<>();
+        Set<BlockPos> storehouseChests = new HashSet<>();
         Set<ResourceLocation> neverCollect = new HashSet<>();
         for (WorkSiteMarkerBlockEntity storehouse : storehouses) {
-            supplyChests.addAll(storehouse.storehouseContainerPositions(level, now));
+            storehouseChests.addAll(storehouse.storehouseContainerPositions(level, now));
             neverCollect.addAll(storehouse.neverCollect());
         }
-        if (supplyChests.isEmpty()) {
+        if (storehouseChests.isEmpty()) {
             return false;
         }
         for (WorkSiteMarkerBlockEntity site : jobSites) {
-            supplyChests.addAll(site.siteContainerPositions(level, now));
-        }
-
-        List<CompanionEntity> workers = level.getEntitiesOfClass(
-                CompanionEntity.class, haulArea(companion, level),
-                worker -> owner.equals(worker.getOwnerUUID()) && worker.getHomeChestPos().isPresent()
-        );
-        workers.sort(Comparator.comparingDouble(companion::distanceToSqr));
-        for (CompanionEntity worker : workers) {
-            BlockPos chestPos = worker.getHomeChestPos().orElseThrow();
-            if (isSupplyChest(level, chestPos, supplyChests) || worker.isHaulClaimedByAnother(companion.getUUID(), now)) {
+            if (site.isHaulClaimedByAnother(companion.getUUID(), now)) {
                 continue;
             }
-            Optional<Container> chest = AssignedStorage.resolveChest(worker);
-            if (chest.isEmpty()) {
-                continue;
+            Set<ResourceLocation> keptAtSite = new HashSet<>(neverCollect);
+            keptAtSite.addAll(site.stockRuleItems());
+            for (BlockPos chestPos : site.siteContainerPositions(level, now)) {
+                if (isSupplyChest(level, chestPos, storehouseChests)) {
+                    continue;
+                }
+                Optional<Container> chest = AssignedStorage.resolveContainerAt(level, chestPos);
+                if (chest.isEmpty()) {
+                    continue;
+                }
+                List<ItemStack> haulable = haulableStacks(keptAtSite, chest.get());
+                if (haulable.isEmpty() || !anyStorehouseAccepts(level, storehouses, haulable, now)) {
+                    continue;
+                }
+                if (!site.tryClaimHaul(companion.getUUID(), now)) {
+                    break;
+                }
+                state.beginHaul(site.getBlockPos(), keptAtSite);
+                state.setPhase(CompanionCourierState.Phase.PICKUP);
+                state.chestVisit().beginRoute(List.of(chestPos));
+                Dropzone.LOGGER.info(
+                        "[dropzone-courier] {} collecting {} stacks of output from the chest at {} beside the site at {} for the storehouse",
+                        companion.getUUID(), haulable.size(), chestPos, site.getBlockPos()
+                );
+                return true;
             }
-            List<ItemStack> haulable = haulableStacks(neverCollect, worker, chest.get());
-            if (haulable.isEmpty() || !anyStorehouseAccepts(level, storehouses, haulable, now)) {
-                continue;
-            }
-            if (!worker.tryClaimHaul(companion.getUUID(), now)) {
-                continue;
-            }
-            state.beginHaul(worker.getUUID(), neverCollect);
-            state.setPhase(CompanionCourierState.Phase.PICKUP);
-            state.chestVisit().beginRoute(List.of(chestPos));
-            Dropzone.LOGGER.info(
-                    "[dropzone-courier] {} collecting {} stacks from the chest of {} at {} for the storehouse",
-                    companion.getUUID(), haulable.size(), worker.getUUID(), chestPos
-            );
-            return true;
         }
         return false;
-    }
-
-    private static AABB haulArea(CompanionEntity companion, ServerLevel level) {
-        return new AABB(StorageNetwork.logisticsOrigin(companion, level)).inflate(companion.getWorkRadius());
     }
 
     private static boolean isSupplyChest(ServerLevel level, BlockPos chestPos, Set<BlockPos> supplyChests) {
@@ -173,19 +158,30 @@ public final class CompanionCourierController {
         return false;
     }
 
-    private static List<ItemStack> haulableStacks(Set<ResourceLocation> neverCollect, CompanionEntity worker, Container chest) {
+    private static boolean anySiteChestAccepts(ServerLevel level, List<BlockPos> containers, Item item) {
+        List<ItemStack> sample = List.of(new ItemStack(item));
+        for (BlockPos pos : containers) {
+            Optional<Container> container = AssignedStorage.resolveContainerAt(level, pos);
+            if (container.isPresent() && AssignedStorage.canAcceptAny(container.get(), sample)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static List<ItemStack> haulableStacks(Set<ResourceLocation> protectedItems, Container chest) {
         List<ItemStack> stacks = new ArrayList<>();
         for (int slot = 0; slot < chest.getContainerSize(); slot++) {
             ItemStack stack = chest.getItem(slot);
-            if (!stack.isEmpty() && !isProtected(worker, neverCollect, stack)) {
+            if (!stack.isEmpty() && !isProtected(protectedItems, stack)) {
                 stacks.add(stack);
             }
         }
         return stacks;
     }
 
-    private static boolean isProtected(CompanionEntity worker, Set<ResourceLocation> neverCollect, ItemStack stack) {
-        return neverCollect.contains(BuiltInRegistries.ITEM.getKey(stack.getItem())) || CompanionBreakController.isReservedCargo(worker, stack);
+    private static boolean isProtected(Set<ResourceLocation> protectedItems, ItemStack stack) {
+        return protectedItems.contains(BuiltInRegistries.ITEM.getKey(stack.getItem()));
     }
 
     private static boolean anyStorehouseAccepts(ServerLevel level, List<WorkSiteMarkerBlockEntity> storehouses, List<ItemStack> stacks, long now) {
@@ -271,15 +267,10 @@ public final class CompanionCourierController {
     }
 
     private static void pickUpHaul(CompanionEntity companion, ServerLevel level, Container chest, CompanionCourierState state) {
-        UUID workerId = state.haulWorker();
-        Entity workerEntity = workerId == null ? null : level.getEntity(workerId);
-        if (!(workerEntity instanceof CompanionEntity worker)) {
-            return;
-        }
         int taken = 0;
         for (int slot = 0; slot < chest.getContainerSize() && taken < MAX_HAUL_STACKS_PER_TRIP; slot++) {
             ItemStack stack = chest.getItem(slot);
-            if (stack.isEmpty() || isProtected(worker, state.protectedItems(), stack)) {
+            if (stack.isEmpty() || isProtected(state.protectedItems(), stack)) {
                 continue;
             }
             ItemStack moving = stack.copy();
@@ -364,9 +355,8 @@ public final class CompanionCourierController {
         if (site != null && state.item() != null) {
             site.releaseDelivery(BuiltInRegistries.ITEM.getKey(state.item()), companion.getUUID());
         }
-        UUID workerId = state.haulWorker();
-        if (workerId != null && level.getEntity(workerId) instanceof CompanionEntity worker) {
-            worker.releaseHaul(companion.getUUID());
+        if (site != null && state.taskKind() == CompanionCourierState.TaskKind.HAUL) {
+            site.releaseHaul(companion.getUUID());
         }
     }
 

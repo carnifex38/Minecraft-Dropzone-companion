@@ -11,6 +11,7 @@ import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.CompanionMode;
 import com.dorosz.dropzone.entity.WorkJob;
 import com.dorosz.dropzone.homebase.AssignedStorage;
+import com.dorosz.dropzone.homebase.StorageNetwork;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -182,10 +183,12 @@ public class CompanionOpportunisticFishingGoal extends Goal {
                 Block.popResource(this.companion.level(), this.companion.blockPosition(), remainder);
             }
         }
-        Optional<Container> chest = AssignedStorage.resolveChest(this.companion);
-        if (chest.isPresent()) {
-            AssignedStorage.depositCargo(this.companion, chest.get());
+        if (!(this.companion.level() instanceof ServerLevel level)) {
+            return;
         }
+        Optional<Container> chest = StorageNetwork.depositTarget(this.companion, level, stack -> false)
+                .flatMap(pos -> AssignedStorage.resolveContainerAt(level, pos));
+        chest.ifPresent(target -> AssignedStorage.depositCargo(this.companion, target));
     }
 
     public static int idleRadiusBlocks(CompanionEntity companion) {
