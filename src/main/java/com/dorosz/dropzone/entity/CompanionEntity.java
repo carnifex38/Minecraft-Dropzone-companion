@@ -30,6 +30,7 @@ import com.dorosz.dropzone.ai.work.CompanionJobGoal;
 import com.dorosz.dropzone.ai.work.WorkJobBehavior;
 import com.dorosz.dropzone.ai.work.WorkJobBehaviorRegistry;
 import com.dorosz.dropzone.ai.combat.CompanionActiveDefenseGoal;
+import com.dorosz.dropzone.ai.combat.CompanionAssistAllyGoal;
 import com.dorosz.dropzone.ai.combat.CompanionAssistOwnerGoal;
 import com.dorosz.dropzone.ai.combat.CompanionDefendOwnerGoal;
 import com.dorosz.dropzone.ai.combat.CompanionEmergencyRetreatGoal;
@@ -1014,15 +1015,30 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         };
     }
 
+    public static final int COMBAT_PURSUIT_MARGIN = 6;
+    public static final int COMBAT_PURSUIT_MAX_EXTENSION = 32;
+
     private void syncMovementRestriction() {
         if (this.getMode() == CompanionMode.HOME && this.getHomePos().isPresent()) {
+            BlockPos center = this.getHomePos().get();
             int radius = this.workJobRunning ? this.getWorkRadius() : this.getHomeRadius();
-            this.restrictTo(this.getHomePos().get(), radius);
+            this.restrictTo(center, this.combatAwareRadius(center, radius));
         } else if (this.getMode() == CompanionMode.WANDER && this.wanderAnchor != null) {
-            this.restrictTo(this.wanderAnchor, this.getWanderRadius());
+            this.restrictTo(this.wanderAnchor, this.combatAwareRadius(this.wanderAnchor, this.getWanderRadius()));
         } else if (this.hasRestriction()) {
             this.clearRestriction();
         }
+    }
+
+    private int combatAwareRadius(BlockPos center, int normalRadius) {
+        LivingEntity target = this.getTarget();
+        if (target == null || !target.isAlive() || this.getStance() == CombatStance.PASSIVE) {
+            return normalRadius;
+        }
+        int distanceToTarget = (int) Math.ceil(Math.sqrt(center.distSqr(target.blockPosition())));
+        int pursuitRadius = distanceToTarget + COMBAT_PURSUIT_MARGIN;
+        int maxRadius = normalRadius + COMBAT_PURSUIT_MAX_EXTENSION;
+        return Mth.clamp(pursuitRadius, normalRadius, maxRadius);
     }
 
     private static final int WELL_FED_DURATION_TICKS = 600;
@@ -1098,9 +1114,10 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
         this.targetSelector.addGoal(1, new CompanionDefendOwnerGoal(this));
         this.targetSelector.addGoal(2, new CompanionAssistOwnerGoal(this));
-        this.targetSelector.addGoal(3, new CompanionSelfDefenseGoal(this).setAlertOthers());
+        this.targetSelector.addGoal(3, new CompanionSelfDefenseGoal(this));
         this.targetSelector.addGoal(4, new CompanionDefendHomeGoal(this));
         this.targetSelector.addGoal(5, new CompanionHuntHostilesGoal(this));
+        this.targetSelector.addGoal(6, new CompanionAssistAllyGoal(this));
     }
 
     @Override

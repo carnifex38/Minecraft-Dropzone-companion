@@ -60,7 +60,7 @@ public class CompanionKitingGoal extends Goal {
     public CompanionKitingGoal(CompanionEntity companion) {
         this.companion = companion;
         this.threatSensor = new CompanionThreatSensor(companion);
-        this.setFlags(EnumSet.of(Goal.Flag.MOVE, Goal.Flag.LOOK));
+        this.setFlags(EnumSet.of(Goal.Flag.MOVE));
     }
 
     @Override

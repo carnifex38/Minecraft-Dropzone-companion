@@ -138,6 +138,26 @@ Use `runClient` for behavior work and report exactly what was exercised.
 - Provoke combat and confirm the head snaps to face whatever the companion is currently targeting, including while still approaching it, not only during the attack itself. Kill the target with a second hostile nearby and confirm the head retargets. Switch Stance to Passive mid-fight and confirm the head stops tracking once the target clears.
 - With no players or hostiles nearby in Home or Wander mode, watch for a while and confirm the head occasionally glances around on its own while the companion is genuinely standing still - and confirm it never does this while actually walking somewhere (Follow, mid-Wander-burst, a Work job, Home Wander).
 - Confirm none of the above ever affects movement itself - following, wandering, and job work should look and complete exactly as before, just with the head independently oriented toward whatever it is currently looking at instead of always facing the direction of travel.
+- **Non-negotiable whenever a goal's flags change anywhere in `ai/`, not just here:** provoke an actual fight (melee and ranged both) and confirm the companion swings/shoots and its health bar on the attacker actually drops, watched start to finish, not just that a target gets acquired or a head turns to face something - a companion that faces its target and does nothing else is this exact regression (see "LOOK-flag audit" in `IMPLEMENTATION.md`), and it is easy to mistake for working at a glance since the head tracking alone looks correct.
+
+### Being a hostile-mob target
+
+- Summon a companion and a zombie or skeleton with a clear line of sight and no player closer/more reachable; confirm the hostile actually walks over and attacks it rather than ignoring it - this is the core fix, previously the companion was structurally invisible to every hostile mob's own targeting scan, the same way a tamed wolf still is.
+- With both a player and a companion visible and reachable to the same hostile, confirm it still goes for the player first, not the companion - the companion is a subordinate, fallback target, not a priority one.
+- Once actually under attack, confirm the companion's own Stance-driven combat reacts normally (fights back on Reactive/Defensive/Aggressive), and confirm the swarm-kiting/emergency-retreat mechanics can now trigger from a hostile-initiated fight (3+ attackers) and not only from the companion proactively hunting on Aggressive.
+- Confirm an Enderman near a companion does not attack it without being provoked the normal way (looked at), and confirm a Zombified Piglin near a companion stays neutral - both are deliberately excluded and must keep their vanilla "neutral until provoked" behavior.
+- With a hostile mob already present and ticking before the mod updates (or before the world was reloaded), confirm it does eventually start treating the companion as a target once it next actually rejoins a level (reload the world, or wait for normal chunk unload/reload) - it will not retroactively gain the goal while it stays loaded without rejoining.
+
+### Combat boundary widening and ally assistance
+
+- Set a small Home Radius, stay at Home, and have a skeleton (or any ranged attacker) shoot the companion from just past the boundary. Confirm the companion actually closes the distance and fights back instead of standing at the edge taking hits - previously it could not leave the radius at all to reach a target outside it.
+- Confirm the companion never wanders arbitrarily far chasing a fleeing/kiting target - it should give up rather than leave a bounded pursuit range well beyond the configured radius.
+- Kill the attacker (or let the companion lose the target) and confirm the companion returns to normal Home Radius behavior on its own shortly after, without needing a manual nudge.
+- Confirm a companion actively mid-job (Work Radius in effect) gets the same treatment if attacked from just outside Work Radius.
+- Set Stance to Passive and confirm the companion never leaves its normal radius for any reason, even with something attacking it from just outside.
+- Place two companions with the same owner near each other (both Home, or both Following) and have a hostile attack one of them (or set it Aggressive and let it start a fight). Confirm the other joins in against the same target, provided its own Stance is not Passive.
+- Repeat with two companions belonging to different owners (claim one, release and reclaim as a fresh companion, or simply don't share ownership) and confirm they never assist each other.
+- Confirm a companion already fighting its own target does not get pulled off it to help a nearby ally instead - assisting only fills in when the companion has nothing of its own going on.
 
 ### Navigation
 

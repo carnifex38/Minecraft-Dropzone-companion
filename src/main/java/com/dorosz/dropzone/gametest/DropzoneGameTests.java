@@ -12,6 +12,9 @@ import java.util.function.Predicate;
 
 import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.ai.CompanionHomeWanderGoal;
+import com.dorosz.dropzone.ai.combat.CompanionAssistAllyGoal;
+import com.dorosz.dropzone.ai.combat.CompanionMeleeAttackGoal;
+import com.dorosz.dropzone.ai.combat.TargetCompanionGoal;
 import com.dorosz.dropzone.ai.furnace.FurnacePlanner;
 import com.dorosz.dropzone.ai.furnace.FurnaceRecipeIndex;
 import com.dorosz.dropzone.ai.furnace.FurnaceWorkController;
@@ -39,6 +42,7 @@ import com.dorosz.dropzone.ai.work.CompanionBreakController;
 import com.dorosz.dropzone.ai.work.CompanionJobGoal;
 import com.dorosz.dropzone.ai.work.ControlLossReason;
 import com.dorosz.dropzone.ai.work.WorkJobBehavior;
+import com.dorosz.dropzone.entity.CombatStance;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.CompanionMode;
 import com.dorosz.dropzone.entity.ModEntityTypes;
@@ -87,6 +91,7 @@ import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.goal.OpenDoorGoal;
 import net.minecraft.world.entity.ai.goal.WrappedGoal;
 import net.minecraft.world.entity.animal.Chicken;
@@ -7057,6 +7062,203 @@ public final class DropzoneGameTests {
             helper.assertValueEqual(AssignedStorage.countItem(chest, Items.WHEAT_SEEDS), 16, "the seeds are delivered into the freed slots");
             helper.succeed();
         });
+    }
+
+    @GameTest(template = "empty")
+    public static void hostileMobsGainTheCompanionTargetingGoalOnJoin(GameTestHelper helper) {
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        Mob zombie = EntityType.ZOMBIE.create(helper.getLevel());
+        helper.assertTrue(zombie != null, "zombie entity creation failed");
+        zombie.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(zombie);
+
+        boolean hasCompanionTarget = zombie.targetSelector.getAvailableGoals().stream()
+                .anyMatch(goal -> goal.getGoal() instanceof TargetCompanionGoal);
+        helper.assertTrue(hasCompanionTarget, "expected a hostile mob joining the level to gain a TargetCompanionGoal");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void neutralMobsDoNotGainTheCompanionTargetingGoal(GameTestHelper helper) {
+        BlockPos endermanPos = helper.absolutePos(new BlockPos(2, 2, 2));
+        Mob enderman = EntityType.ENDERMAN.create(helper.getLevel());
+        helper.assertTrue(enderman != null, "enderman entity creation failed");
+        enderman.setPos(endermanPos.getX() + 0.5, endermanPos.getY(), endermanPos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(enderman);
+
+        BlockPos piglinPos = helper.absolutePos(new BlockPos(4, 2, 2));
+        Mob zombifiedPiglin = EntityType.ZOMBIFIED_PIGLIN.create(helper.getLevel());
+        helper.assertTrue(zombifiedPiglin != null, "zombified piglin entity creation failed");
+        zombifiedPiglin.setPos(piglinPos.getX() + 0.5, piglinPos.getY(), piglinPos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(zombifiedPiglin);
+
+        boolean endermanHasCompanionTarget = enderman.targetSelector.getAvailableGoals().stream()
+                .anyMatch(goal -> goal.getGoal() instanceof TargetCompanionGoal);
+        boolean piglinHasCompanionTarget = zombifiedPiglin.targetSelector.getAvailableGoals().stream()
+                .anyMatch(goal -> goal.getGoal() instanceof TargetCompanionGoal);
+        helper.assertFalse(endermanHasCompanionTarget, "an Enderman is neutral until provoked and must not proactively hunt companions");
+        helper.assertFalse(piglinHasCompanionTarget, "a Zombified Piglin is neutral until provoked and must not proactively hunt companions");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void movementRestrictionWidensToChaseAFarCombatTargetAndReverts(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos home = helper.absolutePos(new BlockPos(0, 2, 0));
+        companion.setPos(home.getX() + 0.5, home.getY(), home.getZ() + 0.5);
+        companion.setHomePos(home, helper.getLevel().dimension());
+        companion.setMode(CompanionMode.HOME);
+        companion.setHomeRadius(16);
+
+        companion.aiStep();
+        helper.assertValueEqual((int) companion.getRestrictRadius(), 16, "baseline home radius with no target");
+
+        Mob zombie = EntityType.ZOMBIE.create(helper.getLevel());
+        helper.assertTrue(zombie != null, "zombie entity creation failed");
+        zombie.setPos(home.getX() + 0.5 + 25, home.getY(), home.getZ() + 0.5);
+        companion.setTarget(zombie);
+        companion.aiStep();
+        helper.assertTrue(
+                companion.getRestrictRadius() > 16,
+                "expected the restriction to widen to let the companion reach a target beyond its normal radius"
+        );
+        helper.assertTrue(
+                companion.isWithinRestriction(zombie.blockPosition()), "the widened restriction should actually cover the target's position"
+        );
+
+        companion.setTarget(null);
+        companion.aiStep();
+        helper.assertValueEqual((int) companion.getRestrictRadius(), 16, "the restriction should revert once combat ends");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void movementRestrictionWideningIsBoundedAndSkippedWhenPassive(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos home = helper.absolutePos(new BlockPos(0, 2, 0));
+        companion.setPos(home.getX() + 0.5, home.getY(), home.getZ() + 0.5);
+        companion.setHomePos(home, helper.getLevel().dimension());
+        companion.setMode(CompanionMode.HOME);
+        companion.setHomeRadius(16);
+
+        Mob farZombie = EntityType.ZOMBIE.create(helper.getLevel());
+        helper.assertTrue(farZombie != null, "zombie entity creation failed");
+        farZombie.setPos(home.getX() + 0.5 + 500, home.getY(), home.getZ() + 0.5);
+        companion.setTarget(farZombie);
+        companion.aiStep();
+        helper.assertTrue(
+                companion.getRestrictRadius() < 500, "an extremely distant target must not widen the restriction to cover the full distance"
+        );
+
+        companion.setStance(CombatStance.PASSIVE);
+        companion.aiStep();
+        helper.assertValueEqual((int) companion.getRestrictRadius(), 16, "a Passive companion should never widen its restriction to chase anything");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void allyCompanionsJoinAFightAgainstTheSameAttacker(GameTestHelper helper) {
+        CompanionEntity first = createCompanion(helper);
+        CompanionEntity second = createCompanion(helper);
+        first.setOwnerUUID(UUID.randomUUID());
+        first.setTame(true, false);
+        second.setOwnerUUID(first.getOwnerUUID());
+        second.setTame(true, false);
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        first.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        second.setPos(pos.getX() + 3.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(first);
+        helper.getLevel().addFreshEntity(second);
+
+        Mob zombie = EntityType.ZOMBIE.create(helper.getLevel());
+        helper.assertTrue(zombie != null, "zombie entity creation failed");
+        zombie.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(zombie);
+        first.setTarget(zombie);
+
+        CompanionAssistAllyGoal assistGoal = new CompanionAssistAllyGoal(second);
+        helper.assertTrue(assistGoal.canUse(), "expected the second companion to notice its ally's fight and want to join in");
+        assistGoal.start();
+        helper.assertTrue(second.getTarget() == zombie, "expected the second companion to target the same attacker as its ally");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void nonAlliedCompanionsDoNotAssistEachOther(GameTestHelper helper) {
+        CompanionEntity first = createCompanion(helper);
+        CompanionEntity second = createCompanion(helper);
+        first.setOwnerUUID(UUID.randomUUID());
+        first.setTame(true, false);
+        second.setOwnerUUID(UUID.randomUUID());
+        second.setTame(true, false);
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        first.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        second.setPos(pos.getX() + 3.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(first);
+        helper.getLevel().addFreshEntity(second);
+
+        Mob zombie = EntityType.ZOMBIE.create(helper.getLevel());
+        helper.assertTrue(zombie != null, "zombie entity creation failed");
+        zombie.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(zombie);
+        first.setTarget(zombie);
+
+        CompanionAssistAllyGoal assistGoal = new CompanionAssistAllyGoal(second);
+        helper.assertFalse(assistGoal.canUse(), "companions with different owners must never assist each other");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void passiveCompanionsDoNotAssistAllies(GameTestHelper helper) {
+        CompanionEntity first = createCompanion(helper);
+        CompanionEntity second = createCompanion(helper);
+        first.setOwnerUUID(UUID.randomUUID());
+        first.setTame(true, false);
+        second.setOwnerUUID(first.getOwnerUUID());
+        second.setTame(true, false);
+        second.setStance(CombatStance.PASSIVE);
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        first.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        second.setPos(pos.getX() + 3.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(first);
+        helper.getLevel().addFreshEntity(second);
+
+        Mob zombie = EntityType.ZOMBIE.create(helper.getLevel());
+        helper.assertTrue(zombie != null, "zombie entity creation failed");
+        zombie.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(zombie);
+        first.setTarget(zombie);
+
+        CompanionAssistAllyGoal assistGoal = new CompanionAssistAllyGoal(second);
+        helper.assertFalse(assistGoal.canUse(), "a Passive companion must never join an ally's fight");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void meleeAttackGoalCanStartWhileLookAtThreatGoalIsAlsoEligible(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+        companion.setOnGround(true);
+
+        Mob zombie = EntityType.ZOMBIE.create(helper.getLevel());
+        helper.assertTrue(zombie != null, "zombie entity creation failed");
+        zombie.setPos(pos.getX() + 1.0, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(zombie);
+        companion.setTarget(zombie);
+
+        boolean meleeStarted = false;
+        for (int tick = 0; tick < 20 && !meleeStarted; tick++) {
+            companion.goalSelector.tick();
+            meleeStarted = companion.goalSelector.getAvailableGoals().stream()
+                    .anyMatch(goal -> goal.getGoal() instanceof CompanionMeleeAttackGoal && goal.isRunning());
+        }
+        helper.assertTrue(
+                meleeStarted,
+                "expected CompanionMeleeAttackGoal to actually start while a target exists, not be starved for the LOOK flag by CompanionLookAtThreatGoal"
+        );
+        helper.succeed();
     }
 
     private static WorkSiteMarkerBlockEntity markerAt(GameTestHelper helper, BlockPos pos) {

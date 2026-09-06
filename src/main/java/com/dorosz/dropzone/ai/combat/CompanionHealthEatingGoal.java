@@ -22,7 +22,7 @@ public class CompanionHealthEatingGoal extends Goal {
     public CompanionHealthEatingGoal(CompanionEntity companion) {
         this.companion = companion;
         this.consumption = new CompanionHealingConsumption(companion);
-        this.setFlags(EnumSet.of(Goal.Flag.MOVE, Goal.Flag.LOOK));
+        this.setFlags(EnumSet.of(Goal.Flag.MOVE));
     }
 
     @Override
