@@ -233,11 +233,11 @@ public class CompanionScreen extends Screen {
                     null
             ),
             new WorkCategoryDef(
-                    WorkJob.COOKING, "Cooking", Items.FURNACE,
+                    WorkJob.COOKING, "Cooking", Items.SMOKER,
                     AUTO_MANUAL_FIELD,
-                    List.of(new WorkSliderDef("Stock Threshold", new int[]{4, 8, 16, 32}, "items")),
                     List.of(),
-                    List.of(new WorkChipGroupDef("White List Recipes", ItemCategory.FOODS, false, ACCENT_COLOR())),
+                    List.of(),
+                    List.of(),
                     null
             ),
             new WorkCategoryDef(
@@ -1033,6 +1033,10 @@ public class CompanionScreen extends Screen {
         if (def.job() == WorkJob.CRAFTING) {
             y = this.addSectionLabel(x, y, w, "Bills are set on the Workshop marker.");
             return this.addSectionLabel(x, y, w, "Right-click it to add or edit bills.");
+        }
+        if (def.job() == WorkJob.COOKING) {
+            y = this.addSectionLabel(x, y, w, "Bills and fuel are set on the Kitchen marker.");
+            return this.addSectionLabel(x, y, w, "Right-click it to add or edit them.");
         }
 
         List<String> fieldLabels = def.field().optionLabels();

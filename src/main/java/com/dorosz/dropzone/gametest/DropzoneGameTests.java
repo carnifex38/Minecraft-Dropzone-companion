@@ -12,6 +12,10 @@ import java.util.function.Predicate;
 
 import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.ai.CompanionHomeWanderGoal;
+import com.dorosz.dropzone.ai.cooking.CompanionCookingController;
+import com.dorosz.dropzone.ai.cooking.CompanionCookingState;
+import com.dorosz.dropzone.ai.cooking.CookPlanner;
+import com.dorosz.dropzone.ai.cooking.CookingRecipes;
 import com.dorosz.dropzone.ai.courier.CompanionCourierController;
 import com.dorosz.dropzone.ai.courier.CompanionCourierState;
 import com.dorosz.dropzone.ai.crafting.CompanionCraftingController;
@@ -64,6 +68,7 @@ import com.dorosz.dropzone.worksite.CraftingBill;
 import com.dorosz.dropzone.worksite.WorkSiteMarkerBlockEntity;
 import com.dorosz.dropzone.worksite.WorkSiteKind;
 import com.dorosz.dropzone.worksite.StorehouseGeometry;
+import com.dorosz.dropzone.worksite.KitchenGeometry;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -94,6 +99,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.AxeItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
@@ -2055,6 +2061,8 @@ public final class DropzoneGameTests {
         helper.assertValueEqual(site.category(), WorkJob.FISHING, "category did not cycle to Fishing");
         site.cycleCategory();
         helper.assertValueEqual(site.category(), WorkJob.CRAFTING, "category did not cycle to Crafting");
+        site.cycleCategory();
+        helper.assertValueEqual(site.category(), WorkJob.COOKING, "category did not cycle to Cooking");
         site.cycleCategory();
         helper.assertTrue(site.isStorehouse(), "after the last job the marker should cycle to Storehouse");
         site.cycleCategory();
@@ -5841,6 +5849,236 @@ public final class DropzoneGameTests {
             helper.assertValueEqual(AssignedStorage.countItem(site, Items.TORCH), 8, "two crafts of four torches, delivered beside the Workshop");
             helper.assertValueEqual(AssignedStorage.countItem(store, Items.COAL), 0, "the coal was used");
             helper.assertValueEqual(AssignedStorage.countItem(site, Items.STICK), 0, "the sticks were used");
+            helper.succeed();
+        });
+    }
+
+    private static CompanionEntity setUpHomeCook(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos home = helper.absolutePos(new BlockPos(0, 2, 0));
+        companion.setPos(home.getX() + 0.5, home.getY(), home.getZ() + 0.5);
+        companion.setHomePos(home, helper.getLevel().dimension());
+        companion.setMode(CompanionMode.HOME);
+        companion.setJobEnabled(WorkJob.COOKING, true);
+        companion.setWorkRadius(CompanionEntity.MIN_WORK_RADIUS);
+        return companion;
+    }
+
+    private static WorkSiteMarkerBlockEntity kitchenAt(GameTestHelper helper, BlockPos markerPos) {
+        WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
+        site.setCategory(WorkJob.COOKING);
+        return site;
+    }
+
+    private static void driveCookOneTick(CompanionEntity companion, BlockPos chestPos, BlockPos stationPos) {
+        CompanionCookingState state = companion.getCookingState();
+        switch (state.phase()) {
+            case IDLE -> {
+            }
+            case SUPPLY, DELIVER -> {
+                BlockPos stop = state.chestVisit().currentTarget();
+                BlockPos at = stop != null ? stop : chestPos;
+                companion.setPos(at.getX() + 1.5, at.getY(), at.getZ() + 0.5);
+            }
+            case APPROACH, TEND -> companion.setPos(stationPos.getX() + 1.5, stationPos.getY(), stationPos.getZ() + 0.5);
+        }
+        CompanionCookingController.tick(companion);
+    }
+
+    @GameTest(template = "empty")
+    public static void cookingRecipesIndexOnlyFoodResults(GameTestHelper helper) {
+        CookingRecipes recipes = CookingRecipes.of(helper.getLevel());
+        helper.assertTrue(recipes.isCookable(Items.COOKED_BEEF), "cooked beef comes from smelting and smoking");
+        helper.assertTrue(recipes.isCookable(Items.BAKED_POTATO), "baked potato is cookable");
+        helper.assertTrue(recipes.isCookable(Items.DRIED_KELP), "dried kelp is cookable food");
+        helper.assertFalse(recipes.isCookable(Items.IRON_INGOT), "smelting iron ore is not cooking");
+        helper.assertFalse(recipes.isCookable(Items.CHARCOAL), "charcoal is fuel, not food");
+        helper.assertFalse(recipes.recipesFor(Items.COOKED_BEEF, RecipeType.SMOKING).isEmpty(), "a smoker can make cooked beef");
+        helper.assertFalse(recipes.recipesFor(Items.COOKED_BEEF, RecipeType.SMELTING).isEmpty(), "a furnace can make cooked beef");
+        helper.assertTrue(recipes.recipesFor(Items.COOKED_BEEF, RecipeType.CAMPFIRE_COOKING).isEmpty(), "campfires are not indexed in this slice");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void kitchenFindsItsStationsAndPrefersTheSmoker(GameTestHelper helper) {
+        BlockPos markerPos = helper.absolutePos(new BlockPos(3, 2, 3));
+        BlockPos furnacePos = helper.absolutePos(new BlockPos(5, 2, 3));
+        BlockPos smokerPos = helper.absolutePos(new BlockPos(3, 2, 5));
+        BlockPos tablePos = helper.absolutePos(new BlockPos(1, 2, 3));
+        BlockPos blastPos = helper.absolutePos(new BlockPos(3, 2, 1));
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            placeFieldMarker(helper, markerPos);
+            helper.getLevel().setBlockAndUpdate(furnacePos, Blocks.FURNACE.defaultBlockState());
+            helper.getLevel().setBlockAndUpdate(smokerPos, Blocks.SMOKER.defaultBlockState());
+            helper.getLevel().setBlockAndUpdate(tablePos, Blocks.CRAFTING_TABLE.defaultBlockState());
+            helper.getLevel().setBlockAndUpdate(blastPos, Blocks.BLAST_FURNACE.defaultBlockState());
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            WorkSiteMarkerBlockEntity kitchen = kitchenAt(helper, markerPos);
+            KitchenGeometry.Stations stations = KitchenGeometry.findStations(helper.getLevel(), kitchen);
+            helper.assertValueEqual(stations.smoker(), smokerPos, "the smoker is found");
+            helper.assertValueEqual(stations.furnace(), furnacePos, "the furnace is found");
+            helper.assertValueEqual(stations.craftingTable(), tablePos, "the crafting table is found");
+            helper.assertValueEqual(stations.cookingStation().orElse(null), smokerPos, "the smoker is preferred over the furnace");
+            helper.assertValueEqual(KitchenGeometry.recipeTypeAt(helper.getLevel(), smokerPos), RecipeType.SMOKING, "a smoker runs smoking recipes");
+            helper.assertValueEqual(KitchenGeometry.recipeTypeAt(helper.getLevel(), furnacePos), RecipeType.SMELTING, "a furnace runs smelting recipes");
+            helper.assertFalse(KitchenGeometry.isCookingStation(helper.getLevel(), blastPos), "a blast furnace never cooks food");
+
+            helper.getLevel().setBlockAndUpdate(smokerPos, Blocks.AIR.defaultBlockState());
+            helper.assertValueEqual(
+                    KitchenGeometry.findStations(helper.getLevel(), kitchen).cookingStation().orElse(null), furnacePos, "without a smoker the furnace serves"
+            );
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void cookingIsOnlyClaimedWithAStationFuelAndAWorkableBill(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeCook(helper);
+        BlockPos markerPos = helper.absolutePos(new BlockPos(3, 2, 3));
+        BlockPos smokerPos = helper.absolutePos(new BlockPos(4, 2, 3));
+        BlockPos chestPos = helper.absolutePos(new BlockPos(3, 2, 5));
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            placeFieldMarker(helper, markerPos);
+            placeChest(helper, chestPos);
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            WorkSiteMarkerBlockEntity kitchen = kitchenAt(helper, markerPos);
+            kitchen.setCraftingBills(List.of(bill(Items.COOKED_BEEF, CraftingBill.Mode.TIMES, 4)));
+            Container chest = AssignedStorage.resolveContainerAt(helper.getLevel(), chestPos).orElseThrow();
+            ResourceLocation cookedBeef = BuiltInRegistries.ITEM.getKey(Items.COOKED_BEEF);
+
+            helper.assertFalse(CompanionCookingController.isActive(companion), "a kitchen with no smoker or furnace must not be worked");
+            helper.assertFalse(kitchen.isClaimed(), "a kitchen with no station must not be claimed");
+
+            helper.getLevel().setBlockAndUpdate(smokerPos, Blocks.SMOKER.defaultBlockState());
+            helper.assertFalse(CompanionCookingController.isActive(companion), "with no raw beef anywhere there is nothing to cook");
+            helper.assertTrue(companion.getCookingState().isBillBlocked(cookedBeef, helper.getLevel().getGameTime()), "the unfulfillable bill is set aside");
+            CompanionCookingController.debugReset(companion);
+
+            chest.setItem(0, new ItemStack(Items.BEEF, 8));
+            helper.assertFalse(CompanionCookingController.isActive(companion), "raw beef without any listed fuel cannot be cooked");
+            helper.assertFalse(kitchen.isClaimed(), "no batch means no claim");
+            CompanionCookingController.debugReset(companion);
+
+            chest.setItem(1, new ItemStack(Items.COAL, 2));
+            helper.assertTrue(CompanionCookingController.isActive(companion), "raw beef, coal, and a smoker make a batch");
+            CompanionCookingState state = companion.getCookingState();
+            helper.assertTrue(kitchen.isClaimedBy(companion), "the kitchen is claimed once a batch is planned");
+            helper.assertValueEqual(state.phase(), CompanionCookingState.Phase.SUPPLY, "with empty cargo the batch starts with a supply trip");
+            helper.assertValueEqual(state.itemsToCook(), 4, "a one-time bill for four cooks four");
+            helper.assertValueEqual(state.ingredient(), Items.BEEF, "raw beef is the ingredient");
+            helper.assertValueEqual(state.fuelItem(), Items.COAL, "coal is the fuel");
+            helper.assertValueEqual(state.fuelUnits(), 1, "four smoker cooks at 100 ticks fit inside one coal's 800 smoker ticks");
+            helper.assertValueEqual(state.chestVisit().currentTarget(), chestPos, "the supply route goes to the kitchen's own chest");
+            helper.assertTrue(CompanionCookingController.isReservedSupply(companion, new ItemStack(Items.COAL)), "the batch's fuel is reserved cargo");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 900)
+    public static void cookSmokesABatchWithFuelAndDeliversBesideTheKitchen(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeCook(helper);
+        BlockPos markerPos = helper.absolutePos(new BlockPos(3, 2, 3));
+        BlockPos smokerPos = helper.absolutePos(new BlockPos(4, 2, 3));
+        BlockPos chestPos = helper.absolutePos(new BlockPos(3, 2, 5));
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            placeFieldMarker(helper, markerPos);
+            helper.getLevel().setBlockAndUpdate(smokerPos, Blocks.SMOKER.defaultBlockState());
+            Container chest = placeChest(helper, chestPos);
+            chest.setItem(0, new ItemStack(Items.BEEF, 8));
+            chest.setItem(1, new ItemStack(Items.COAL, 2));
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            WorkSiteMarkerBlockEntity kitchen = kitchenAt(helper, markerPos);
+            kitchen.setCraftingBills(List.of(bill(Items.COOKED_BEEF, CraftingBill.Mode.TIMES, 4)));
+            Container chest = AssignedStorage.resolveContainerAt(helper.getLevel(), chestPos).orElseThrow();
+            Container smoker = AssignedStorage.resolveContainerAt(helper.getLevel(), smokerPos).orElseThrow();
+
+            helper.assertTrue(CompanionCookingController.isActive(companion), "expected the cook to plan a beef batch");
+            helper.succeedWhen(() -> {
+                driveCookOneTick(companion, chestPos, smokerPos);
+                helper.assertValueEqual(companion.getCookingState().phase(), CompanionCookingState.Phase.IDLE, "the batch should finish");
+                helper.assertValueEqual(AssignedStorage.countItem(chest, Items.COOKED_BEEF), 4, "four cooked beef should be delivered beside the kitchen");
+                helper.assertValueEqual(AssignedStorage.countItem(chest, Items.BEEF), 4, "four raw beef should be left");
+                helper.assertValueEqual(AssignedStorage.countItem(chest, Items.COAL), 1, "one coal should have been taken for the batch");
+                helper.assertFalse(AssignedStorage.hasInCargo(companion, Items.COOKED_BEEF), "nothing cooked should be left in cargo");
+                helper.assertTrue(smoker.getItem(0).isEmpty() && smoker.getItem(2).isEmpty(), "the smoker should be empty of food afterwards");
+                helper.assertTrue(kitchen.craftingBills().isEmpty(), "the one-time bill removes itself once four are cooked");
+                helper.assertTrue(companion.consumeWorkCheckpoint(), "finishing a batch must mark a work checkpoint");
+                helper.assertFalse(CompanionCookingController.isActive(companion), "with no bills left there is no work");
+                helper.assertFalse(kitchen.isClaimed(), "the kitchen should be released once nothing is left to cook");
+            });
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 300)
+    public static void cookCollectsFoodLeftInAStationBeforeAnythingElse(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeCook(helper);
+        BlockPos markerPos = helper.absolutePos(new BlockPos(3, 2, 3));
+        BlockPos smokerPos = helper.absolutePos(new BlockPos(4, 2, 3));
+        BlockPos chestPos = helper.absolutePos(new BlockPos(3, 2, 5));
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            placeFieldMarker(helper, markerPos);
+            helper.getLevel().setBlockAndUpdate(smokerPos, Blocks.SMOKER.defaultBlockState());
+            placeChest(helper, chestPos);
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            WorkSiteMarkerBlockEntity kitchen = kitchenAt(helper, markerPos);
+            Container chest = AssignedStorage.resolveContainerAt(helper.getLevel(), chestPos).orElseThrow();
+            Container smoker = AssignedStorage.resolveContainerAt(helper.getLevel(), smokerPos).orElseThrow();
+            smoker.setItem(KitchenGeometry.OUTPUT_SLOT, new ItemStack(Items.COOKED_PORKCHOP, 3));
+
+            helper.assertTrue(CompanionCookingController.isActive(companion), "finished food left in the station is work even without a bill");
+            CompanionCookingState state = companion.getCookingState();
+            helper.assertTrue(state.isCollectOnly(), "the task is a collection, not a batch");
+            helper.assertValueEqual(state.stationPos(), smokerPos, "the cook heads for the smoker");
+            helper.assertTrue(kitchen.isClaimedBy(companion), "collecting claims the kitchen like any other task");
+            helper.succeedWhen(() -> {
+                driveCookOneTick(companion, chestPos, smokerPos);
+                helper.assertValueEqual(state.phase(), CompanionCookingState.Phase.IDLE, "the collection should finish");
+                helper.assertValueEqual(AssignedStorage.countItem(chest, Items.COOKED_PORKCHOP), 3, "the porkchops land beside the kitchen");
+                helper.assertTrue(smoker.getItem(KitchenGeometry.OUTPUT_SLOT).isEmpty(), "the output slot is emptied");
+            });
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void kitchenFuelListRoundTripsAndOnlyListedFuelBurns(GameTestHelper helper) {
+        BlockPos pos = helper.absolutePos(new BlockPos(1, 2, 1));
+        placeFieldMarker(helper, pos);
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity kitchen = kitchenAt(helper, pos);
+            ResourceLocation coal = BuiltInRegistries.ITEM.getKey(Items.COAL);
+            ResourceLocation planks = BuiltInRegistries.ITEM.getKey(Items.OAK_PLANKS);
+            helper.assertTrue(kitchen.kitchenFuel().contains(coal), "coal is on the default fuel list");
+            helper.assertTrue(kitchen.kitchenFuel().contains(BuiltInRegistries.ITEM.getKey(Items.CHARCOAL)), "charcoal is on the default fuel list");
+            helper.assertFalse(kitchen.kitchenFuel().contains(planks), "planks are not burned unless the player says so");
+
+            kitchen.setKitchenFuel(Set.of(planks));
+            CompoundTag saved = kitchen.saveWithoutMetadata(helper.getLevel().registryAccess());
+            WorkSiteMarkerBlockEntity reloaded = new WorkSiteMarkerBlockEntity(pos, kitchen.getBlockState());
+            reloaded.loadCustomOnly(saved, helper.getLevel().registryAccess());
+            helper.assertValueEqual(reloaded.kitchenFuel(), Set.of(planks), "the fuel list survives save and load");
+            WorkSiteMarkerBlockEntity fresh = new WorkSiteMarkerBlockEntity(pos, kitchen.getBlockState());
+            helper.assertTrue(fresh.kitchenFuel().contains(coal), "a fresh marker starts with the default list");
+
+            helper.assertTrue(
+                    CookPlanner.chooseFuel(Set.of(coal), Map.of(Items.OAK_PLANKS, 64), RecipeType.SMOKING, true, 4, 100).isEmpty(),
+                    "fuel that is not on the list is never chosen, however much of it there is"
+            );
+            CookPlanner.Fuel withPlanks = CookPlanner.chooseFuel(Set.of(planks), Map.of(Items.OAK_PLANKS, 64), RecipeType.SMOKING, true, 4, 100).orElseThrow();
+            helper.assertValueEqual(withPlanks.item(), Items.OAK_PLANKS, "listed planks are chosen");
+            helper.assertValueEqual(withPlanks.burnTicksPerUnit(), 150, "a plank's 300 ticks are halved in a smoker");
+            helper.assertValueEqual(withPlanks.units(), 3, "four cooks at 100 ticks need three planks at 150");
+            helper.assertValueEqual(withPlanks.itemsCovered(), 4, "three planks cover the whole batch");
+            CookPlanner.Fuel shortCoal = CookPlanner.chooseFuel(Set.of(coal), Map.of(Items.COAL, 1), RecipeType.SMOKING, true, 16, 100).orElseThrow();
+            helper.assertValueEqual(shortCoal.units(), 1, "only the one coal in reach can be used");
+            helper.assertValueEqual(shortCoal.itemsCovered(), 8, "one coal covers eight smoker cooks, so the batch shrinks to eight");
             helper.succeed();
         });
     }

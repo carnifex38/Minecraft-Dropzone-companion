@@ -6,6 +6,8 @@ import java.util.Set;
 import org.slf4j.Logger;
 
 import com.mojang.logging.LogUtils;
+import com.dorosz.dropzone.ai.cooking.CookingJobBehavior;
+import com.dorosz.dropzone.ai.cooking.CookingRecipes;
 import com.dorosz.dropzone.ai.courier.CourierJobBehavior;
 import com.dorosz.dropzone.ai.crafting.CraftingJobBehavior;
 import com.dorosz.dropzone.ai.crafting.CraftingRecipes;
@@ -47,6 +49,7 @@ import com.dorosz.dropzone.network.RequestWorkSiteCompanionCandidatesPayload;
 import com.dorosz.dropzone.network.SetWorkSiteCategoryPayload;
 import com.dorosz.dropzone.network.SetWorkSiteCraftingBillsPayload;
 import com.dorosz.dropzone.network.SetWorkSiteCropPayload;
+import com.dorosz.dropzone.network.SetWorkSiteKitchenFuelPayload;
 import com.dorosz.dropzone.network.SetWorkSiteNeverCollectPayload;
 import com.dorosz.dropzone.network.SetWorkSiteStockRulesPayload;
 import com.dorosz.dropzone.network.SetWorkSiteIntFieldPayload;
@@ -123,6 +126,7 @@ public class Dropzone {
         WorkJobBehaviorRegistry.register(WorkJob.FISHING, new FishingJobBehavior());
         WorkJobBehaviorRegistry.register(WorkJob.HUSBANDRY, new HusbandryJobBehavior());
         WorkJobBehaviorRegistry.register(WorkJob.CRAFTING, new CraftingJobBehavior());
+        WorkJobBehaviorRegistry.register(WorkJob.COOKING, new CookingJobBehavior());
         WorkJobBehaviorRegistry.register(WorkJob.COURIER, new CourierJobBehavior());
 
         modEventBus.addListener(this::registerPayloads);
@@ -567,10 +571,12 @@ public class Dropzone {
                             && serverPlayer.level().getBlockEntity(payload.pos()) instanceof WorkSiteMarkerBlockEntity site
                             && site.isPlacedBy(serverPlayer)) {
                         CraftingRecipes recipes = CraftingRecipes.of(serverPlayer.level());
+                        CookingRecipes cookingRecipes = CookingRecipes.of(serverPlayer.level());
+                        boolean kitchen = site.category() == WorkJob.COOKING;
                         List<CraftingBill> accepted = new ArrayList<>();
                         for (CraftingBill bill : CraftingBill.decodeList(payload.encodedBills())) {
                             Item item = BuiltInRegistries.ITEM.get(bill.item());
-                            if (item != Items.AIR && recipes.isCraftable(item)) {
+                            if (item != Items.AIR && (kitchen ? cookingRecipes.isCookable(item) : recipes.isCraftable(item))) {
                                 accepted.add(bill);
                             }
                         }
@@ -609,6 +615,23 @@ public class Dropzone {
                             }
                         }
                         site.setNeverCollect(accepted);
+                    }
+                }
+        );
+        event.registrar("1").playToServer(
+                SetWorkSiteKitchenFuelPayload.TYPE,
+                SetWorkSiteKitchenFuelPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.level().getBlockEntity(payload.pos()) instanceof WorkSiteMarkerBlockEntity site
+                            && site.isPlacedBy(serverPlayer)) {
+                        Set<ResourceLocation> accepted = new LinkedHashSet<>();
+                        for (ResourceLocation item : ItemIdSets.decode(payload.encodedItems())) {
+                            if (BuiltInRegistries.ITEM.containsKey(item)) {
+                                accepted.add(item);
+                            }
+                        }
+                        site.setKitchenFuel(accepted);
                     }
                 }
         );
@@ -687,6 +710,8 @@ public class Dropzone {
                         companion.getHusbandryState().setActiveSite(site.getBlockPos());
                     } else if (site.category() == WorkJob.CRAFTING) {
                         companion.getCraftingState().setActiveSite(site.getBlockPos());
+                    } else if (site.category() == WorkJob.COOKING) {
+                        companion.getCookingState().setActiveSite(site.getBlockPos());
                     }
                     if (!companion.isJobEnabled(site.category())) {
                         companion.setJobEnabled(site.category(), true);

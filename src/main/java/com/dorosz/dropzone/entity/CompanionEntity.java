@@ -17,6 +17,7 @@ import com.dorosz.dropzone.ai.CompanionHomeWanderGoal;
 import com.dorosz.dropzone.ai.CompanionLanternGoal;
 import com.dorosz.dropzone.ai.CompanionWanderGoal;
 import com.dorosz.dropzone.ai.courier.CompanionCourierState;
+import com.dorosz.dropzone.ai.cooking.CompanionCookingState;
 import com.dorosz.dropzone.ai.crafting.CompanionCraftingState;
 import com.dorosz.dropzone.ai.farming.CompanionFarmingState;
 import com.dorosz.dropzone.ai.fishing.CompanionFishingState;
@@ -915,6 +916,12 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         return this.craftingState;
     }
 
+    private final CompanionCookingState cookingState = new CompanionCookingState();
+
+    public CompanionCookingState getCookingState() {
+        return this.cookingState;
+    }
+
     private final CompanionCourierState courierState = new CompanionCourierState();
 
     public CompanionCourierState getCourierState() {
@@ -958,7 +965,8 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
                 this.farmingState.activeSitePos(),
                 this.fishingState.activeSitePos(),
                 this.husbandryState.activeSitePos(),
-                this.craftingState.activeSitePos()
+                this.craftingState.activeSitePos(),
+                this.cookingState.activeSitePos()
         };
     }
 

@@ -25,13 +25,14 @@ The feature set is broad, but the repository is not release-ready. What works to
   - *Fishing*: a Fishing Hole site, or opportunistic casts while following or wandering, with a real rod and bobber.
   - *Husbandry*: a pen site with Collect Milk, Shear Wool, Collect Eggs, Breed Animals, and Auto-Slaughter Surplus; several pens are served in turn.
   - *Crafting*: a Workshop site with a crafting table and bills on the marker ("do 10 times" or "until you have 64").
+  - *Cooking*: a Kitchen site with a smoker or furnace, bills for cooked food on the marker, an explicit Fuel list, and real smoker and furnace operation with vanilla timing and fuel; the food is delivered beside the Kitchen.
   - *Courier*: keeps each site's chests stocked to its Stock rules, hauls everything else in those chests to the Storehouse, and empties companions' chests there too, leaving reserved supplies and the Never Collect list alone.
 - **Logistics.** Storehouse markers make their chests and barrels shared storage. Chests within 4 blocks of a job marker are that site's own supply. Jobs fetch seeds, saplings, rods, feed, building blocks, crafting materials, and missing tools from storage, and, whenever a job ends, deposit what they gathered into the chest beside the site they worked, else a receiving Storehouse. There is no per-companion chest: the chests beside markers and inside Storehouses are the only storage.
 
 Known gaps:
 
 - companions enter survival worlds only through commands; there is no natural spawn or acquisition item;
-- Cooking has no behavior yet, and Chat is a placeholder;
+- Cooking covers smoker and furnace bills only so far: no combine recipes at the Kitchen's table, no auto-cook, no campfire; Chat is a placeholder;
 - dismissal and death recovery only use homes in the companion's current dimension;
 - custom PNG skins are local to each client, and most UI text is hard-coded English;
 - automated JUnit and NeoForge GameTests cover core state contracts; rendering, full multiplayer behavior, and broad gameplay still require the manual matrices in the development guide.
