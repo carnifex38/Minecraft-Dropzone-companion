@@ -1,10 +1,11 @@
 package com.dorosz.dropzone.client.debug;
 
+import com.dorosz.dropzone.ai.furnace.FurnaceWorkProfile;
 import com.dorosz.dropzone.entity.WorkJob;
 import com.dorosz.dropzone.worksite.BranchGeometry;
 import com.dorosz.dropzone.worksite.FieldGeometry;
 import com.dorosz.dropzone.worksite.GroveGeometry;
-import com.dorosz.dropzone.worksite.KitchenGeometry;
+import com.dorosz.dropzone.worksite.FurnaceSiteGeometry;
 import com.dorosz.dropzone.worksite.SiteStorageGeometry;
 import com.dorosz.dropzone.worksite.StorehouseGeometry;
 import com.dorosz.dropzone.worksite.HusbandryGeometry;
@@ -97,8 +98,8 @@ public final class WorkSitePreviewRenderer {
                 renderPiece(poseStack, bufferSource, camera, WorkshopGeometry.previewBounds(site), CORE_COLORS);
                 continue;
             }
-            if (site.category() == WorkJob.COOKING) {
-                renderPiece(poseStack, bufferSource, camera, KitchenGeometry.previewBounds(site), CORE_COLORS);
+            if (FurnaceWorkProfile.isFurnaceJob(site.category())) {
+                renderPiece(poseStack, bufferSource, camera, FurnaceSiteGeometry.previewBounds(site), CORE_COLORS);
                 continue;
             }
             if (site.category() != WorkJob.MINING) {

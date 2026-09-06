@@ -2,17 +2,19 @@ package com.dorosz.dropzone;
 
 import java.util.LinkedHashSet;
 import java.util.Set;
+import java.util.function.Predicate;
 
 import org.slf4j.Logger;
 
 import com.mojang.logging.LogUtils;
-import com.dorosz.dropzone.ai.cooking.CookingJobBehavior;
-import com.dorosz.dropzone.ai.cooking.CookingRecipes;
 import com.dorosz.dropzone.ai.courier.CourierJobBehavior;
 import com.dorosz.dropzone.ai.crafting.CraftingJobBehavior;
 import com.dorosz.dropzone.ai.crafting.CraftingRecipes;
 import com.dorosz.dropzone.ai.farming.FarmingJobBehavior;
 import com.dorosz.dropzone.ai.fishing.FishingJobBehavior;
+import com.dorosz.dropzone.ai.furnace.FurnaceJobBehavior;
+import com.dorosz.dropzone.ai.furnace.FurnaceRecipeIndex;
+import com.dorosz.dropzone.ai.furnace.FurnaceWorkProfile;
 import com.dorosz.dropzone.ai.husbandry.HusbandryJobBehavior;
 import com.dorosz.dropzone.ai.mining.MiningJobBehavior;
 import com.dorosz.dropzone.ai.woodcutting.WoodCuttingJobBehavior;
@@ -49,7 +51,7 @@ import com.dorosz.dropzone.network.RequestWorkSiteCompanionCandidatesPayload;
 import com.dorosz.dropzone.network.SetWorkSiteCategoryPayload;
 import com.dorosz.dropzone.network.SetWorkSiteCraftingBillsPayload;
 import com.dorosz.dropzone.network.SetWorkSiteCropPayload;
-import com.dorosz.dropzone.network.SetWorkSiteKitchenFuelPayload;
+import com.dorosz.dropzone.network.SetWorkSiteStationFuelPayload;
 import com.dorosz.dropzone.network.SetWorkSiteNeverCollectPayload;
 import com.dorosz.dropzone.network.SetWorkSiteStockRulesPayload;
 import com.dorosz.dropzone.network.SetWorkSiteIntFieldPayload;
@@ -126,7 +128,8 @@ public class Dropzone {
         WorkJobBehaviorRegistry.register(WorkJob.FISHING, new FishingJobBehavior());
         WorkJobBehaviorRegistry.register(WorkJob.HUSBANDRY, new HusbandryJobBehavior());
         WorkJobBehaviorRegistry.register(WorkJob.CRAFTING, new CraftingJobBehavior());
-        WorkJobBehaviorRegistry.register(WorkJob.COOKING, new CookingJobBehavior());
+        WorkJobBehaviorRegistry.register(WorkJob.COOKING, new FurnaceJobBehavior(FurnaceWorkProfile.COOKING));
+        WorkJobBehaviorRegistry.register(WorkJob.SMELTING, new FurnaceJobBehavior(FurnaceWorkProfile.SMELTING));
         WorkJobBehaviorRegistry.register(WorkJob.COURIER, new CourierJobBehavior());
 
         modEventBus.addListener(this::registerPayloads);
@@ -570,13 +573,14 @@ public class Dropzone {
                     if (context.player() instanceof ServerPlayer serverPlayer
                             && serverPlayer.level().getBlockEntity(payload.pos()) instanceof WorkSiteMarkerBlockEntity site
                             && site.isPlacedBy(serverPlayer)) {
-                        CraftingRecipes recipes = CraftingRecipes.of(serverPlayer.level());
-                        CookingRecipes cookingRecipes = CookingRecipes.of(serverPlayer.level());
-                        boolean kitchen = site.category() == WorkJob.COOKING;
+                        FurnaceWorkProfile furnaceProfile = FurnaceWorkProfile.forJob(site.category());
+                        Predicate<Item> producible = furnaceProfile != null
+                                ? FurnaceRecipeIndex.of(serverPlayer.level(), furnaceProfile)::isProducible
+                                : CraftingRecipes.of(serverPlayer.level())::isCraftable;
                         List<CraftingBill> accepted = new ArrayList<>();
                         for (CraftingBill bill : CraftingBill.decodeList(payload.encodedBills())) {
                             Item item = BuiltInRegistries.ITEM.get(bill.item());
-                            if (item != Items.AIR && (kitchen ? cookingRecipes.isCookable(item) : recipes.isCraftable(item))) {
+                            if (item != Items.AIR && producible.test(item)) {
                                 accepted.add(bill);
                             }
                         }
@@ -619,8 +623,8 @@ public class Dropzone {
                 }
         );
         event.registrar("1").playToServer(
-                SetWorkSiteKitchenFuelPayload.TYPE,
-                SetWorkSiteKitchenFuelPayload.STREAM_CODEC,
+                SetWorkSiteStationFuelPayload.TYPE,
+                SetWorkSiteStationFuelPayload.STREAM_CODEC,
                 (payload, context) -> {
                     if (context.player() instanceof ServerPlayer serverPlayer
                             && serverPlayer.level().getBlockEntity(payload.pos()) instanceof WorkSiteMarkerBlockEntity site
@@ -631,7 +635,7 @@ public class Dropzone {
                                 accepted.add(item);
                             }
                         }
-                        site.setKitchenFuel(accepted);
+                        site.setStationFuel(accepted);
                     }
                 }
         );
@@ -710,8 +714,8 @@ public class Dropzone {
                         companion.getHusbandryState().setActiveSite(site.getBlockPos());
                     } else if (site.category() == WorkJob.CRAFTING) {
                         companion.getCraftingState().setActiveSite(site.getBlockPos());
-                    } else if (site.category() == WorkJob.COOKING) {
-                        companion.getCookingState().setActiveSite(site.getBlockPos());
+                    } else if (FurnaceWorkProfile.isFurnaceJob(site.category())) {
+                        companion.getFurnaceWorkState(site.category()).setActiveSite(site.getBlockPos());
                     }
                     if (!companion.isJobEnabled(site.category())) {
                         companion.setJobEnabled(site.category(), true);

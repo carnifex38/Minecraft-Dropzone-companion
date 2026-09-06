@@ -1,4 +1,4 @@
-package com.dorosz.dropzone.ai.cooking;
+package com.dorosz.dropzone.ai.furnace;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -6,13 +6,13 @@ import java.util.Map;
 import javax.annotation.Nullable;
 
 import com.dorosz.dropzone.homebase.ChestVisit;
+import com.dorosz.dropzone.worksite.StationKind;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
-import net.minecraft.world.item.crafting.RecipeType;
 
-public final class CompanionCookingState {
+public final class FurnaceWorkState {
     public enum Phase {
         IDLE,
         SUPPLY,
@@ -25,6 +25,8 @@ public final class CompanionCookingState {
     private BlockPos activeSitePos;
     @Nullable
     private BlockPos stationPos;
+    @Nullable
+    private StationKind stationKind;
     private Phase phase = Phase.IDLE;
     private boolean collectOnly;
 
@@ -33,16 +35,13 @@ public final class CompanionCookingState {
     @Nullable
     private ResourceLocation recipeId;
     @Nullable
-    private RecipeType<?> stationType;
-    private boolean smoker;
-    @Nullable
     private Item ingredient;
     @Nullable
     private Item result;
     private int cookTime;
-    private int itemsToCook;
+    private int itemsPlanned;
     private int loaded;
-    private int cooked;
+    private int produced;
     @Nullable
     private Item fuelItem;
     private int fuelBurnTicks;
@@ -77,6 +76,11 @@ public final class CompanionCookingState {
         return this.stationPos;
     }
 
+    @Nullable
+    public StationKind stationKind() {
+        return this.stationKind;
+    }
+
     public Phase phase() {
         return this.phase;
     }
@@ -95,22 +99,22 @@ public final class CompanionCookingState {
         return this.collectOnly;
     }
 
-    public void beginCollect(BlockPos stationPos) {
+    public void beginCollect(BlockPos stationPos, StationKind stationKind) {
         this.clearBatchFields();
         this.collectOnly = true;
         this.stationPos = stationPos.immutable();
+        this.stationKind = stationKind;
     }
 
-    public void beginBatch(ResourceLocation billItem, CookPlanner.Plan plan, int items, BlockPos stationPos, boolean smoker, CookPlanner.Fuel fuel) {
+    public void beginBatch(ResourceLocation billItem, FurnacePlanner.Plan plan, int items, BlockPos stationPos, FurnacePlanner.Fuel fuel) {
         this.clearBatchFields();
         this.billItem = billItem;
         this.recipeId = plan.recipe().id();
-        this.stationType = plan.stationType();
-        this.smoker = smoker;
+        this.stationKind = plan.stationKind();
         this.ingredient = plan.ingredient();
         this.result = plan.result();
         this.cookTime = plan.cookTime();
-        this.itemsToCook = items;
+        this.itemsPlanned = items;
         this.fuelItem = fuel.item();
         this.fuelBurnTicks = fuel.burnTicksPerUnit();
         this.fuelUnits = fuel.units();
@@ -121,14 +125,13 @@ public final class CompanionCookingState {
         this.collectOnly = false;
         this.billItem = null;
         this.recipeId = null;
-        this.stationType = null;
-        this.smoker = false;
+        this.stationKind = null;
         this.ingredient = null;
         this.result = null;
         this.cookTime = 0;
-        this.itemsToCook = 0;
+        this.itemsPlanned = 0;
         this.loaded = 0;
-        this.cooked = 0;
+        this.produced = 0;
         this.fuelItem = null;
         this.fuelBurnTicks = 0;
         this.fuelUnits = 0;
@@ -153,15 +156,6 @@ public final class CompanionCookingState {
     }
 
     @Nullable
-    public RecipeType<?> stationType() {
-        return this.stationType;
-    }
-
-    public boolean isSmoker() {
-        return this.smoker;
-    }
-
-    @Nullable
     public Item ingredient() {
         return this.ingredient;
     }
@@ -175,12 +169,12 @@ public final class CompanionCookingState {
         return this.cookTime;
     }
 
-    public int itemsToCook() {
-        return this.itemsToCook;
+    public int itemsPlanned() {
+        return this.itemsPlanned;
     }
 
-    public void setItemsToCook(int items) {
-        this.itemsToCook = items;
+    public void setItemsPlanned(int items) {
+        this.itemsPlanned = items;
     }
 
     public int loaded() {
@@ -191,12 +185,12 @@ public final class CompanionCookingState {
         this.loaded += items;
     }
 
-    public int cooked() {
-        return this.cooked;
+    public int produced() {
+        return this.produced;
     }
 
-    public void addCooked(int items) {
-        this.cooked += items;
+    public void addProduced(int items) {
+        this.produced += items;
     }
 
     @Nullable

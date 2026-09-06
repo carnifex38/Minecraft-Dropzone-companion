@@ -35,7 +35,7 @@ import net.minecraft.world.level.block.state.BlockState;
 public class WorkSiteMarkerBlockEntity extends BlockEntity {
     public static final int CLAIM_TIMEOUT_TICKS = 6000;
     public static final WorkJob[] SITE_CATEGORIES = {
-            WorkJob.MINING, WorkJob.WOOD_CUTTING, WorkJob.FARMING, WorkJob.HUSBANDRY, WorkJob.FISHING, WorkJob.CRAFTING, WorkJob.COOKING
+            WorkJob.MINING, WorkJob.WOOD_CUTTING, WorkJob.FARMING, WorkJob.HUSBANDRY, WorkJob.FISHING, WorkJob.CRAFTING, WorkJob.COOKING, WorkJob.SMELTING
     };
 
     public static final int MIN_WIDTH = 1;
@@ -84,7 +84,7 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
             + "minecraft:torchflower_seeds,minecraft:pitcher_pod,minecraft:oak_sapling,minecraft:spruce_sapling,minecraft:birch_sapling,"
             + "minecraft:jungle_sapling,minecraft:acacia_sapling,minecraft:dark_oak_sapling,minecraft:cherry_sapling,minecraft:mangrove_propagule,"
             + "minecraft:bone_meal";
-    public static final String DEFAULT_KITCHEN_FUEL = "minecraft:coal,minecraft:charcoal,minecraft:coal_block,minecraft:dried_kelp_block,minecraft:blaze_rod";
+    public static final String DEFAULT_STATION_FUEL = "minecraft:coal,minecraft:charcoal,minecraft:coal_block,minecraft:dried_kelp_block,minecraft:blaze_rod";
     public static final ResourceLocation DEFAULT_CROP = BuiltInRegistries.BLOCK.getKey(Blocks.WHEAT);
 
     private WorkJob category = WorkJob.MINING;
@@ -120,7 +120,7 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
     private long siteScanTick = Long.MIN_VALUE;
     private List<CraftingBill> stockRules = List.of();
     private Set<ResourceLocation> neverCollect = Collections.unmodifiableSet(ItemIdSets.decode(DEFAULT_NEVER_COLLECT));
-    private Set<ResourceLocation> kitchenFuel = Collections.unmodifiableSet(ItemIdSets.decode(DEFAULT_KITCHEN_FUEL));
+    private Set<ResourceLocation> stationFuel = Collections.unmodifiableSet(ItemIdSets.decode(DEFAULT_STATION_FUEL));
     private final Map<ResourceLocation, DeliveryClaim> deliveryClaims = new HashMap<>();
 
     private record DeliveryClaim(UUID courier, long expiresAtTick) {}
@@ -508,12 +508,12 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
         this.syncToClients();
     }
 
-    public Set<ResourceLocation> kitchenFuel() {
-        return this.kitchenFuel;
+    public Set<ResourceLocation> stationFuel() {
+        return this.stationFuel;
     }
 
-    public void setKitchenFuel(Set<ResourceLocation> items) {
-        this.kitchenFuel = Collections.unmodifiableSet(new LinkedHashSet<>(items));
+    public void setStationFuel(Set<ResourceLocation> items) {
+        this.stationFuel = Collections.unmodifiableSet(new LinkedHashSet<>(items));
         this.syncToClients();
     }
 
@@ -821,7 +821,7 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
         tag.putString("CraftingBills", CraftingBill.encodeList(this.craftingBills));
         tag.putString("StockRules", CraftingBill.encodeList(this.stockRules));
         tag.putString("NeverCollect", ItemIdSets.encode(this.neverCollect));
-        tag.putString("KitchenFuel", ItemIdSets.encode(this.kitchenFuel));
+        tag.putString("StationFuel", ItemIdSets.encode(this.stationFuel));
         tag.putBoolean("Complete", this.complete);
         if (this.placedBy != null) {
             tag.putUUID("PlacedBy", this.placedBy);
@@ -880,8 +880,10 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
         this.cropBlockId = loadedCrop != null && BuiltInRegistries.BLOCK.get(loadedCrop) instanceof CropBlock ? loadedCrop : DEFAULT_CROP;
         this.craftingBills = List.copyOf(CraftingBill.decodeList(tag.getString("CraftingBills")));
         this.stockRules = List.copyOf(CraftingBill.decodeList(tag.getString("StockRules")));
-        if (tag.contains("KitchenFuel")) {
-            this.kitchenFuel = Collections.unmodifiableSet(ItemIdSets.decode(tag.getString("KitchenFuel")));
+        if (tag.contains("StationFuel")) {
+            this.stationFuel = Collections.unmodifiableSet(ItemIdSets.decode(tag.getString("StationFuel")));
+        } else if (tag.contains("KitchenFuel")) {
+            this.stationFuel = Collections.unmodifiableSet(ItemIdSets.decode(tag.getString("KitchenFuel")));
         }
         if (tag.contains("NeverCollect")) {
             this.neverCollect = Collections.unmodifiableSet(ItemIdSets.decode(tag.getString("NeverCollect")));

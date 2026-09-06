@@ -1,4 +1,4 @@
-package com.dorosz.dropzone.ai.cooking;
+package com.dorosz.dropzone.ai.furnace;
 
 import java.util.Map;
 import java.util.Optional;
@@ -6,7 +6,7 @@ import java.util.Set;
 
 import javax.annotation.Nullable;
 
-import com.dorosz.dropzone.worksite.KitchenGeometry;
+import com.dorosz.dropzone.worksite.StationKind;
 
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -17,23 +17,22 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.AbstractCookingRecipe;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.RecipeHolder;
-import net.minecraft.world.item.crafting.RecipeType;
 
-public final class CookPlanner {
-    private CookPlanner() {}
+public final class FurnacePlanner {
+    private FurnacePlanner() {}
 
     public record Plan(
-            RecipeHolder<? extends AbstractCookingRecipe> recipe, RecipeType<?> stationType, Item ingredient, Item result, int resultCount, int cookTime, int items
+            RecipeHolder<? extends AbstractCookingRecipe> recipe, StationKind stationKind, Item ingredient, Item result, int resultCount, int cookTime, int items
     ) {}
 
     public record Fuel(Item item, int burnTicksPerUnit, int units, int itemsCovered) {}
 
     public static Optional<Plan> plan(
-            CookingRecipes recipes, HolderLookup.Provider registries, Item target, Map<Item, Integer> available, int itemsWanted, int maxItems,
-            RecipeType<?> stationType
+            FurnaceRecipeIndex recipes, HolderLookup.Provider registries, Item target, Map<Item, Integer> available, int itemsWanted, int maxItems,
+            StationKind stationKind
     ) {
         Plan best = null;
-        for (CookingRecipes.Option option : recipes.recipesFor(target, stationType)) {
+        for (FurnaceRecipeIndex.Option option : recipes.recipesFor(target, stationKind.recipeType())) {
             AbstractCookingRecipe recipe = option.holder().value();
             Item ingredient = pickIngredient(recipe.getIngredients().get(0), available);
             if (ingredient == null) {
@@ -47,15 +46,13 @@ public final class CookPlanner {
                 continue;
             }
             if (best == null || items > best.items()) {
-                best = new Plan(option.holder(), stationType, ingredient, result.getItem(), resultCount, recipe.getCookingTime(), items);
+                best = new Plan(option.holder(), stationKind, ingredient, result.getItem(), resultCount, recipe.getCookingTime(), items);
             }
         }
         return Optional.ofNullable(best);
     }
 
-    public static Optional<Fuel> chooseFuel(
-            Set<ResourceLocation> fuelList, Map<Item, Integer> available, RecipeType<?> stationType, boolean smoker, int items, int cookTime
-    ) {
+    public static Optional<Fuel> chooseFuel(Set<ResourceLocation> fuelList, Map<Item, Integer> available, StationKind stationKind, int items, int cookTime) {
         Fuel best = null;
         for (ResourceLocation id : fuelList) {
             Item fuelItem = BuiltInRegistries.ITEM.get(id);
@@ -63,7 +60,7 @@ public final class CookPlanner {
             if (fuelItem == Items.AIR || stock <= 0) {
                 continue;
             }
-            int burn = KitchenGeometry.burnTicksPerUnit(new ItemStack(fuelItem), stationType, smoker);
+            int burn = stationKind.burnTicksPerUnit(new ItemStack(fuelItem));
             if (burn <= 0) {
                 continue;
             }

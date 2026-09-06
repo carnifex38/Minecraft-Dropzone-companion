@@ -1,7 +1,8 @@
-package com.dorosz.dropzone.ai.cooking;
+package com.dorosz.dropzone.ai.furnace;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -9,9 +10,10 @@ import java.util.Set;
 import java.util.WeakHashMap;
 
 import com.dorosz.dropzone.Dropzone;
+import com.dorosz.dropzone.entity.WorkJob;
+import com.dorosz.dropzone.worksite.StationKind;
 
 import net.minecraft.core.HolderLookup;
-import net.minecraft.core.component.DataComponents;
 import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -25,23 +27,27 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.AddReloadListenerEvent;
 
 @EventBusSubscriber(modid = Dropzone.MODID)
-public final class CookingRecipes {
-    private static final Map<RecipeManager, CookingRecipes> CACHE = Collections.synchronizedMap(new WeakHashMap<>());
+public final class FurnaceRecipeIndex {
+    private static final Map<RecipeManager, Map<WorkJob, FurnaceRecipeIndex>> CACHE = Collections.synchronizedMap(new WeakHashMap<>());
 
     public record Option(RecipeHolder<? extends AbstractCookingRecipe> holder, RecipeType<?> stationType) {}
 
     private final Map<Item, List<Option>> byResult;
 
-    private CookingRecipes(Map<Item, List<Option>> byResult) {
+    private FurnaceRecipeIndex(Map<Item, List<Option>> byResult) {
         this.byResult = byResult;
     }
 
-    public static CookingRecipes of(Level level) {
+    public static FurnaceRecipeIndex of(Level level, FurnaceWorkProfile profile) {
         RecipeManager manager = level.getRecipeManager();
-        CookingRecipes cached = CACHE.get(manager);
+        Map<WorkJob, FurnaceRecipeIndex> perJob;
+        synchronized (CACHE) {
+            perJob = CACHE.computeIfAbsent(manager, ignored -> Collections.synchronizedMap(new EnumMap<>(WorkJob.class)));
+        }
+        FurnaceRecipeIndex cached = perJob.get(profile.job());
         if (cached == null) {
-            cached = index(manager, level.registryAccess());
-            CACHE.put(manager, cached);
+            cached = index(manager, level.registryAccess(), profile);
+            perJob.put(profile.job(), cached);
         }
         return cached;
     }
@@ -51,30 +57,32 @@ public final class CookingRecipes {
         event.addListener((ResourceManagerReloadListener) resourceManager -> CACHE.clear());
     }
 
-    public static CookingRecipes index(RecipeManager manager, HolderLookup.Provider registries) {
+    public static FurnaceRecipeIndex index(RecipeManager manager, HolderLookup.Provider registries, FurnaceWorkProfile profile) {
         Map<Item, List<Option>> byResult = new HashMap<>();
-        indexType(manager, registries, RecipeType.SMOKING, byResult);
-        indexType(manager, registries, RecipeType.SMELTING, byResult);
-        return new CookingRecipes(byResult);
+        for (StationKind kind : profile.stations()) {
+            indexType(manager, registries, kind.recipeType(), profile, byResult);
+        }
+        return new FurnaceRecipeIndex(byResult);
     }
 
-    private static <T extends AbstractCookingRecipe> void indexType(
-            RecipeManager manager, HolderLookup.Provider registries, RecipeType<T> type, Map<Item, List<Option>> byResult
+    @SuppressWarnings("unchecked")
+    private static void indexType(
+            RecipeManager manager, HolderLookup.Provider registries, RecipeType<?> type, FurnaceWorkProfile profile, Map<Item, List<Option>> byResult
     ) {
-        for (RecipeHolder<T> holder : manager.getAllRecipesFor(type)) {
+        for (RecipeHolder<? extends AbstractCookingRecipe> holder : manager.getAllRecipesFor((RecipeType<AbstractCookingRecipe>) type)) {
             ItemStack result = holder.value().getResultItem(registries);
-            if (result.isEmpty() || !result.has(DataComponents.FOOD) || holder.value().getIngredients().isEmpty()) {
+            if (!profile.accepts(result) || holder.value().getIngredients().isEmpty()) {
                 continue;
             }
             byResult.computeIfAbsent(result.getItem(), item -> new ArrayList<>()).add(new Option(holder, type));
         }
     }
 
-    public Set<Item> cookableItems() {
+    public Set<Item> producibleItems() {
         return this.byResult.keySet();
     }
 
-    public boolean isCookable(Item item) {
+    public boolean isProducible(Item item) {
         return this.byResult.containsKey(item);
     }
 

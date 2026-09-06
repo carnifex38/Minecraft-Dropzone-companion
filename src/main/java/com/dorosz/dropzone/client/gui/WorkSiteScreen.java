@@ -11,7 +11,8 @@ import java.util.function.IntConsumer;
 
 import javax.annotation.Nullable;
 
-import com.dorosz.dropzone.ai.cooking.CookingRecipes;
+import com.dorosz.dropzone.ai.furnace.FurnaceRecipeIndex;
+import com.dorosz.dropzone.ai.furnace.FurnaceWorkProfile;
 import com.dorosz.dropzone.ai.crafting.CraftingRecipes;
 import com.dorosz.dropzone.client.debug.WorkSitePreviewState;
 import com.dorosz.dropzone.entity.WorkJob;
@@ -22,7 +23,7 @@ import com.dorosz.dropzone.network.RequestWorkSiteCompanionCandidatesPayload;
 import com.dorosz.dropzone.network.SetWorkSiteCategoryPayload;
 import com.dorosz.dropzone.network.SetWorkSiteCraftingBillsPayload;
 import com.dorosz.dropzone.network.SetWorkSiteCropPayload;
-import com.dorosz.dropzone.network.SetWorkSiteKitchenFuelPayload;
+import com.dorosz.dropzone.network.SetWorkSiteStationFuelPayload;
 import com.dorosz.dropzone.network.SetWorkSiteNeverCollectPayload;
 import com.dorosz.dropzone.network.SetWorkSiteStockRulesPayload;
 import com.dorosz.dropzone.network.SetWorkSiteIntFieldPayload;
@@ -31,7 +32,8 @@ import com.dorosz.dropzone.network.WorkSiteCompanionCandidatesPayload;
 import com.dorosz.dropzone.network.WorkSiteCompanionCandidatesSink;
 import com.dorosz.dropzone.worksite.CraftingBill;
 import com.dorosz.dropzone.worksite.ItemIdSets;
-import com.dorosz.dropzone.worksite.KitchenGeometry;
+import com.dorosz.dropzone.worksite.FurnaceSiteGeometry;
+import com.dorosz.dropzone.worksite.StationKind;
 import com.dorosz.dropzone.worksite.SiteStorageGeometry;
 import com.dorosz.dropzone.worksite.StorehouseGeometry;
 import com.dorosz.dropzone.worksite.WorkSiteIntField;
@@ -79,6 +81,7 @@ public class WorkSiteScreen extends Screen {
             new CategoryOption(WorkJob.FISHING, WorkSiteKind.WORK, Component.literal("Fishing")),
             new CategoryOption(WorkJob.CRAFTING, WorkSiteKind.WORK, Component.literal("Crafting")),
             new CategoryOption(WorkJob.COOKING, WorkSiteKind.WORK, Component.literal("Cooking")),
+            new CategoryOption(WorkJob.SMELTING, WorkSiteKind.WORK, Component.literal("Smelting")),
             new CategoryOption(WorkJob.MINING, WorkSiteKind.STOREHOUSE, Component.literal("Storehouse"))
     );
 
@@ -256,7 +259,7 @@ public class WorkSiteScreen extends Screen {
 
 
     private int cardWidth() {
-        return this.site.category() == WorkJob.CRAFTING || this.site.category() == WorkJob.COOKING ? CRAFTING_CARD_WIDTH : CARD_WIDTH;
+        return this.site.category() == WorkJob.CRAFTING || FurnaceWorkProfile.isFurnaceJob(this.site.category()) ? CRAFTING_CARD_WIDTH : CARD_WIDTH;
     }
 
     private int cardX() {
@@ -303,7 +306,7 @@ public class WorkSiteScreen extends Screen {
             if (this.site.craftingBills().size() < CraftingBill.MAX_BILLS) {
                 h += ROW_HEIGHT + ROW_GAP;
             }
-        } else if (this.site.category() == WorkJob.COOKING) {
+        } else if (FurnaceWorkProfile.isFurnaceJob(this.site.category())) {
             h += STATION_ICON_SIZE + ROW_GAP;
             h += ROW_HEIGHT + ROW_GAP;
             h += TITLE_ROW_HEIGHT;
@@ -312,7 +315,7 @@ public class WorkSiteScreen extends Screen {
                 h += ROW_HEIGHT + ROW_GAP;
             }
             h += TITLE_ROW_HEIGHT;
-            h += this.chipGridHeight(this.cardWidth() - CARD_PADDING * 2, this.site.kitchenFuel().size()) + ROW_GAP;
+            h += this.chipGridHeight(this.cardWidth() - CARD_PADDING * 2, this.site.stationFuel().size()) + ROW_GAP;
         }
         h += ROW_HEIGHT + ROW_GAP;
         h += TITLE_ROW_HEIGHT;
@@ -454,12 +457,12 @@ public class WorkSiteScreen extends Screen {
                         .build());
                 y += ROW_HEIGHT + ROW_GAP;
             }
-        } else if (category == WorkJob.COOKING) {
+        } else if (FurnaceWorkProfile.forJob(category) instanceof FurnaceWorkProfile profile) {
             var level = Minecraft.getInstance().level;
-            KitchenGeometry.Stations stations = level == null
-                    ? new KitchenGeometry.Stations(null, null, null)
-                    : KitchenGeometry.findStations(level, this.site);
-            y = this.addStationIcons(x, y, w, stations);
+            FurnaceSiteGeometry.Stations stations = level == null
+                    ? FurnaceSiteGeometry.Stations.none(profile.stations())
+                    : FurnaceSiteGeometry.findStations(level, this.site, profile.stations(), profile.usesCraftingTable());
+            y = this.addStationIcons(x, y, w, profile, stations);
             y = this.addPreviewToggle(x, y, w);
             y = this.addSectionLabel(x, y, w, "Bills");
             List<CraftingBill> bills = this.site.craftingBills();
@@ -795,31 +798,45 @@ public class WorkSiteScreen extends Screen {
     }
 
     private void buildBillPickerWidgets(int x, int y, int w) {
-        boolean kitchen = this.site.category() == WorkJob.COOKING;
-        this.buildItemPickerWidgets(
-                x, y, w, "Add Bill", kitchen ? "Search cookable food..." : "Search craftable items...",
-                withoutListed(kitchen ? cookableCandidates() : craftableCandidates(), this.site.craftingBills()), this::addBill, this::closeBillPicker
-        );
+        FurnaceWorkProfile profile = FurnaceWorkProfile.forJob(this.site.category());
+        String hint = profile == null ? "Search craftable items..." : profile.job() == WorkJob.COOKING ? "Search cookable food..." : "Search smeltable items...";
+        List<Item> candidates = profile == null ? craftableCandidates() : producibleCandidates(profile);
+        this.buildItemPickerWidgets(x, y, w, "Add Bill", hint, withoutListed(candidates, this.site.craftingBills()), this::addBill, this::closeBillPicker);
     }
 
-    private int addStationIcons(int x, int y, int w, KitchenGeometry.Stations stations) {
+    private int addStationIcons(int x, int y, int w, FurnaceWorkProfile profile, FurnaceSiteGeometry.Stations stations) {
         int iconX = x;
-        iconX = this.addStationIcon(
-                iconX, y, Items.SMOKER, stations.smoker() != null,
-                "Smoker - cooks food twice as fast as a furnace and is preferred when both are present."
-        );
-        iconX = this.addStationIcon(iconX, y, Items.FURNACE, stations.furnace() != null, "Furnace - cooks food when there is no smoker.");
-        this.addStationIcon(
-                iconX, y, Items.CRAFTING_TABLE, stations.craftingTable() != null,
-                "Crafting Table - for combine recipes such as bread and stews, arriving in a later slice."
-        );
+        for (StationKind kind : profile.stations()) {
+            iconX = this.addStationIcon(iconX, y, kind.icon(), stations.has(kind), stationDetail(profile, kind));
+        }
+        if (profile.usesCraftingTable()) {
+            this.addStationIcon(
+                    iconX, y, Items.CRAFTING_TABLE, stations.craftingTable() != null,
+                    "Crafting Table - for combine recipes such as bread and stews, arriving in a later slice."
+            );
+        }
         return y + STATION_ICON_SIZE + ROW_GAP;
+    }
+
+    private static String stationDetail(FurnaceWorkProfile profile, StationKind kind) {
+        if (profile.job() == WorkJob.COOKING) {
+            return switch (kind) {
+                case SMOKER -> "Smoker - cooks food twice as fast as a furnace and is preferred when both are present.";
+                case FURNACE -> "Furnace - cooks food when there is no smoker.";
+                case BLAST_FURNACE -> "Blast Furnace - never cooks food.";
+            };
+        }
+        return switch (kind) {
+            case BLAST_FURNACE -> "Blast Furnace - smelts ores, raw metals, and metal gear twice as fast as a furnace and is preferred for those.";
+            case FURNACE -> "Furnace - smelts everything else: glass, stone, bricks, charcoal, terracotta, and dyes.";
+            case SMOKER -> "Smoker - only cooks food.";
+        };
     }
 
     private int addStationIcon(int x, int y, Item item, boolean found, String detail) {
         StationIndicatorCell cell = new StationIndicatorCell(x, y, STATION_ICON_SIZE, item, found);
         cell.setTooltip(Tooltip.create(Component.literal(
-                detail + " Must be within " + KitchenGeometry.RADIUS + " blocks of the marker. "
+                detail + " Must be within " + FurnaceSiteGeometry.RADIUS + " blocks of the marker. "
                         + (found ? "Found." : "None in range.")
         )));
         this.addRenderableWidget(cell);
@@ -831,7 +848,7 @@ public class WorkSiteScreen extends Screen {
         int rowX = x;
         int rowY = y;
         int col = 0;
-        for (ResourceLocation id : this.site.kitchenFuel()) {
+        for (ResourceLocation id : this.site.stationFuel()) {
             Item item = BuiltInRegistries.ITEM.get(id);
             if (item == Items.AIR) {
                 continue;
@@ -865,35 +882,35 @@ public class WorkSiteScreen extends Screen {
     private void buildFuelPickerWidgets(int x, int y, int w) {
         List<Item> candidates = new ArrayList<>();
         for (Item item : allItemCandidates()) {
-            if (!this.site.kitchenFuel().contains(BuiltInRegistries.ITEM.getKey(item)) && new ItemStack(item).getBurnTime(null) > 0) {
+            if (!this.site.stationFuel().contains(BuiltInRegistries.ITEM.getKey(item)) && new ItemStack(item).getBurnTime(null) > 0) {
                 candidates.add(item);
             }
         }
-        this.buildItemPickerWidgets(x, y, w, "Kitchen Fuel", "Search fuels...", candidates, this::addFuel, this::closeFuelPicker);
+        this.buildItemPickerWidgets(x, y, w, "Fuel", "Search fuels...", candidates, this::addFuel, this::closeFuelPicker);
     }
 
     private void addFuel(Item item) {
-        Set<ResourceLocation> items = new LinkedHashSet<>(this.site.kitchenFuel());
+        Set<ResourceLocation> items = new LinkedHashSet<>(this.site.stationFuel());
         items.add(BuiltInRegistries.ITEM.getKey(item));
         this.sendFuel(items);
         this.closeFuelPicker();
     }
 
     private void removeFuel(ResourceLocation id) {
-        Set<ResourceLocation> items = new LinkedHashSet<>(this.site.kitchenFuel());
+        Set<ResourceLocation> items = new LinkedHashSet<>(this.site.stationFuel());
         items.remove(id);
         this.sendFuel(items);
         this.rebuild();
     }
 
     private void sendFuel(Set<ResourceLocation> items) {
-        this.site.setKitchenFuel(items);
-        PacketDistributor.sendToServer(new SetWorkSiteKitchenFuelPayload(this.site.getBlockPos(), ItemIdSets.encode(items)));
+        this.site.setStationFuel(items);
+        PacketDistributor.sendToServer(new SetWorkSiteStationFuelPayload(this.site.getBlockPos(), ItemIdSets.encode(items)));
     }
 
-    private static List<Item> cookableCandidates() {
+    private static List<Item> producibleCandidates(FurnaceWorkProfile profile) {
         var level = Minecraft.getInstance().level;
-        return level == null ? List.of() : sortedByName(CookingRecipes.of(level).cookableItems());
+        return level == null ? List.of() : sortedByName(FurnaceRecipeIndex.of(level, profile).producibleItems());
     }
 
     private void buildStockPickerWidgets(int x, int y, int w) {

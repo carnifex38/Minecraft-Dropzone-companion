@@ -241,6 +241,14 @@ public class CompanionScreen extends Screen {
                     null
             ),
             new WorkCategoryDef(
+                    WorkJob.SMELTING, "Smelting", Items.BLAST_FURNACE,
+                    AUTO_MANUAL_FIELD,
+                    List.of(),
+                    List.of(),
+                    List.of(),
+                    null
+            ),
+            new WorkCategoryDef(
                     WorkJob.CRAFTING, "Crafting", Items.CRAFTING_TABLE,
                     AUTO_MANUAL_FIELD,
                     List.of(),
@@ -1036,6 +1044,10 @@ public class CompanionScreen extends Screen {
         }
         if (def.job() == WorkJob.COOKING) {
             y = this.addSectionLabel(x, y, w, "Bills and fuel are set on the Kitchen marker.");
+            return this.addSectionLabel(x, y, w, "Right-click it to add or edit them.");
+        }
+        if (def.job() == WorkJob.SMELTING) {
+            y = this.addSectionLabel(x, y, w, "Bills and fuel are set on the Smelter marker.");
             return this.addSectionLabel(x, y, w, "Right-click it to add or edit them.");
         }
 

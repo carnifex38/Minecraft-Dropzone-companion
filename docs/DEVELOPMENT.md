@@ -81,7 +81,8 @@ The first build needs network access and may spend several minutes preparing Min
 - `localRuntime` extends the runtime classpath for development-only optional mods without publishing them as transitive dependencies. It is currently empty.
 - Java compilation uses UTF-8. IDEA import requests sources and Javadocs for dependencies.
 - The publishing block creates a Maven publication targeting the repository-local `repo/` directory; no remote publication target is configured.
-- Generated metadata declares required NeoForge and Minecraft dependencies on both logical sides. There are no mixins, access transformers, coremods, update URL, issue URL, homepage, logo, author, or OpenGL feature declaration.
+- Generated metadata declares required NeoForge and Minecraft dependencies on both logical sides. There are no mixins, coremods, update URL, issue URL, homepage, logo, author, or OpenGL feature declaration.
+- There is one access transformer, `src/main/resources/META-INF/accesstransformer.cfg`, declared in `build.gradle`'s `neoForge.accessTransformers` block and packaged at the conventional path FML reads at runtime. It opens `AbstractFurnaceBlockEntity.recipesUsed` (vanilla pops a furnace's banked experience without clearing that private map; only the player-take path clears it). Editing that file changes the transformed Minecraft artifact, so the next build re-runs the NeoForm recompile and takes several minutes longer than usual; that is expected, not a hang.
 
 ## Baseline validation
 
@@ -312,6 +313,17 @@ Use `runClient` for behavior work and report exactly what was exercised.
 - Put cooked food into the smoker's output slot by hand and confirm a cook claims the Kitchen and carries it to the chest before it starts any bill.
 - Set a short Job Timer and confirm the cook leaves a batch mid-cook at the checkpoint with the food still cooking, and that whoever claims the Kitchen next collects the finished food first. Take the coal out of the smoker mid-batch and confirm the cook takes its raw food back and sets the bill aside after about twenty seconds rather than standing there forever.
 - With Stock rules for raw beef and coal on the Kitchen marker and a Courier, confirm the Courier keeps them topped up beside the Kitchen and hauls the cooked food from the same chest to the Storehouse.
+- Experience: after a batch, confirm experience orbs appear beside the cook (not inside the smoker) and that opening the smoker and taking nothing out pays nothing more; a smoker a player used before the cook arrived pays its banked experience out on the cook's first batch there.
+
+### Smelting: Smelter Work Site
+
+- Place a marker and set its Job to Smelting: confirm two station icons (Blast Furnace, Furnace) tinted green when found within 3 blocks and red when not, with tooltips saying the blast furnace is for ores and metal and the furnace for everything else; no Crafting Table icon; Show Preview drawing the same 7x7x5 box; a Bills list whose Add Bill picker offers iron and copper and gold ingots, glass, stone, smooth stone, bricks, charcoal, terracotta, dried kelp block's neighbours like green dye, and nuggets, but no cooked food, baked potato, or dried kelp; and the same Fuel chip grid as the Kitchen with the same defaults. The Work tab's Smelting card should only point at the marker, and its row icon is a blast furnace.
+- With raw iron and coal in a chest beside the Smelter and both a blast furnace and a furnace in the box, add a "Do 8 times" iron ingot bill on a Home-mode smelter: confirm the blast furnace is used, one ingot appears every five seconds, and one coal covers the eight. Add a "Do 8 times" glass bill with sand in the chest and confirm it runs in the plain furnace at ten seconds an item while the blast furnace stays cold. Remove the furnace and confirm the glass bill is set aside for about thirty seconds rather than attempted in the blast furnace, while iron bills still run.
+- Batches are a stack: with 64 raw copper, a "Do 64 times" copper ingot bill, and eight coal, confirm the smelter loads the whole stack in one batch and stands at the blast furnace for the full 64 x 5 seconds; a Kitchen with the same setup would take sixteen at a time.
+- Experience: after an ore batch, confirm a visible burst of experience orbs beside the smelter and that opening the blast furnace afterwards pays nothing extra.
+- Lava buckets: add Lava Bucket to the Smelter's Fuel list and put one in the chest with cobblestone and a stone bill. Confirm the bucket goes into the furnace, the empty bucket is taken out the moment the lava starts burning, the batch completes, and the empty bucket ends up in the chest beside the Smelter with the stone. Leave an empty bucket in a furnace's fuel slot by hand and confirm a smelter comes to collect it before any bill.
+- Same-station guard: put raw beef in a Kitchen's chest and a Smelter's chest side by side and confirm the Smelter's picker never offers cooked beef and the Kitchen's never offers iron ingots, so neither claims the other's work.
+- Miner to Smelter: a Miner depositing raw ore beside its own marker, a Courier hauling it to the Storehouse, and a Smelter with Stock rules for raw ore and coal beside its marker. Confirm ingots appear in the Smelter's site chest and get hauled on to the Storehouse while the Smelter never walks to the Storehouse itself.
 
 ### Work Site markers
 

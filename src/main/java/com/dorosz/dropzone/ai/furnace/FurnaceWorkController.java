@@ -1,10 +1,11 @@
-package com.dorosz.dropzone.ai.cooking;
+package com.dorosz.dropzone.ai.furnace;
 
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import javax.annotation.Nullable;
 
@@ -12,13 +13,13 @@ import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.ai.work.CompanionBreakController;
 import com.dorosz.dropzone.ai.work.ControlLossReason;
 import com.dorosz.dropzone.entity.CompanionEntity;
-import com.dorosz.dropzone.entity.WorkJob;
 import com.dorosz.dropzone.homebase.AssignedStorage;
 import com.dorosz.dropzone.homebase.ChestTripController;
 import com.dorosz.dropzone.homebase.StandingSpots;
 import com.dorosz.dropzone.homebase.StorageNetwork;
 import com.dorosz.dropzone.worksite.CraftingBill;
-import com.dorosz.dropzone.worksite.KitchenGeometry;
+import com.dorosz.dropzone.worksite.FurnaceSiteGeometry;
+import com.dorosz.dropzone.worksite.StationKind;
 import com.dorosz.dropzone.worksite.WorkSiteFinder;
 import com.dorosz.dropzone.worksite.WorkSiteMarkerBlockEntity;
 
@@ -33,17 +34,15 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.block.AbstractFurnaceBlock;
+import net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
 
-public final class CompanionCookingController {
-    private CompanionCookingController() {}
-
-    public static final int MAX_ITEMS_PER_BATCH = 16;
+public final class FurnaceWorkController {
     public static final int BILL_BLOCKED_TICKS = 600;
     public static final int STALL_TICKS = 400;
+    public static final int COLLECT_TIMEOUT_TICKS = 100;
     private static final int TEND_GRACE_TICKS = 1200;
     private static final double STATION_PATH_RANGE_SQR = 6.25D;
     private static final double STATION_ARRIVAL_SQR = 3.0625D;
@@ -52,65 +51,83 @@ public final class CompanionCookingController {
     private static final int SUPPLY_TIMEOUT_TICKS = 600;
     private static final int STATION_FAILED_TICKS = 600;
     private static final int RECURRING_LOG_SAMPLE_TICKS = 100;
-    private static final int INPUT_SLOT = 0;
-    private static final int FUEL_SLOT = 1;
-    private static final int OUTPUT_SLOT = KitchenGeometry.OUTPUT_SLOT;
+    private static final int INPUT_SLOT = FurnaceSiteGeometry.INPUT_SLOT;
+    private static final int FUEL_SLOT = FurnaceSiteGeometry.FUEL_SLOT;
+    private static final int OUTPUT_SLOT = FurnaceSiteGeometry.OUTPUT_SLOT;
 
-    public static boolean isActive(CompanionEntity companion) {
+    private record Batch(FurnacePlanner.Plan plan, FurnacePlanner.Fuel fuel, BlockPos stationPos, int items) {}
+
+    private record BatchPlan(@Nullable Batch batch, String failureReason) {}
+
+    private final FurnaceWorkProfile profile;
+    private final String logPrefix;
+
+    public FurnaceWorkController(FurnaceWorkProfile profile) {
+        this.profile = profile;
+        this.logPrefix = "[" + profile.logTag() + "]";
+    }
+
+    public FurnaceWorkProfile profile() {
+        return this.profile;
+    }
+
+    public FurnaceWorkState state(CompanionEntity companion) {
+        return companion.getFurnaceWorkState(this.profile.job());
+    }
+
+    public boolean isActive(CompanionEntity companion) {
         if (!(companion.level() instanceof ServerLevel level)) {
             return false;
         }
-        CompanionCookingState state = companion.getCookingState();
-        if (state.phase() != CompanionCookingState.Phase.IDLE) {
+        FurnaceWorkState state = this.state(companion);
+        if (state.phase() != FurnaceWorkState.Phase.IDLE) {
             return true;
         }
         long now = level.getGameTime();
         if (state.stationFailedUntilTick() > now) {
-            releaseKitchen(companion, level, state);
+            this.releaseSite(companion, level, state);
             return false;
         }
 
-        WorkSiteMarkerBlockEntity claimed = resolveActiveKitchen(companion, level);
-        List<WorkSiteMarkerBlockEntity> kitchens = claimed != null
+        WorkSiteMarkerBlockEntity claimed = this.resolveActiveSite(companion, level);
+        List<WorkSiteMarkerBlockEntity> sites = claimed != null
                 ? List.of(claimed)
-                : WorkSiteFinder.claimableSites(companion, level, WorkJob.COOKING, null, companion.getWorkRadius());
-        if (kitchens.isEmpty()) {
+                : WorkSiteFinder.claimableSites(companion, level, this.profile.job(), null, companion.getWorkRadius());
+        if (sites.isEmpty()) {
             return false;
         }
 
         state.pruneExpiredBlockedBills(now);
         Map<Item, Integer> cargoCounts = AssignedStorage.cargoCounts(companion);
-        CookingRecipes recipes = CookingRecipes.of(level);
+        FurnaceRecipeIndex recipes = FurnaceRecipeIndex.of(level, this.profile);
 
-        for (WorkSiteMarkerBlockEntity kitchen : kitchens) {
-            KitchenGeometry.Stations stations = KitchenGeometry.findStations(level, kitchen);
-            Optional<BlockPos> station = stations.cookingStation();
-            if (station.isEmpty()) {
-                logIdle(companion, level, "[dropzone-cooking] {} kitchen at {} has no smoker or furnace within reach of the marker", kitchen.getBlockPos());
+        for (WorkSiteMarkerBlockEntity site : sites) {
+            FurnaceSiteGeometry.Stations stations = FurnaceSiteGeometry.findStations(level, site, this.profile.stations(), this.profile.usesCraftingTable());
+            if (!stations.hasProcessingStation()) {
+                this.logIdle(companion, level, "{} {} {} at {} has no station of its kind within reach of the marker", site.getBlockPos());
                 continue;
             }
-            Optional<BlockPos> waiting = stations.stationWithOutput(level);
+            Optional<BlockPos> waiting = stations.stationNeedingCollection(level);
             if (waiting.isPresent()) {
-                if (!claimKitchen(companion, state, kitchen, claimed)) {
+                StationKind kind = FurnaceSiteGeometry.kindAt(level, waiting.get(), this.profile.stations());
+                if (kind == null) {
+                    continue;
+                }
+                if (!this.claimSite(companion, state, site, claimed)) {
                     break;
                 }
-                state.beginCollect(waiting.get());
-                state.setPhase(CompanionCookingState.Phase.APPROACH);
-                Dropzone.LOGGER.info("[dropzone-cooking] {} collecting finished food left in the station at {}", companion.getUUID(), waiting.get());
+                state.beginCollect(waiting.get(), kind);
+                state.setPhase(FurnaceWorkState.Phase.APPROACH);
+                Dropzone.LOGGER.info("{} {} collecting what was left in the station at {}", this.logPrefix, companion.getUUID(), waiting.get());
                 return true;
             }
-            List<CraftingBill> bills = kitchen.craftingBills();
+            List<CraftingBill> bills = site.craftingBills();
             if (bills.isEmpty()) {
                 continue;
             }
-            List<StorageNetwork.Source> sources = StorageNetwork.sources(companion, level, kitchen);
+            List<StorageNetwork.Source> sources = StorageNetwork.sources(companion, level, site);
             Map<Item, Integer> available = new HashMap<>(cargoCounts);
             StorageNetwork.counts(sources).forEach((item, count) -> available.merge(item, count, Integer::sum));
-            RecipeType<?> stationType = KitchenGeometry.recipeTypeAt(level, station.get());
-            boolean smoker = KitchenGeometry.isSmoker(level, station.get());
-            if (stationType == null) {
-                continue;
-            }
             for (CraftingBill bill : bills) {
                 if (state.isBillBlocked(bill.item(), now)) {
                     continue;
@@ -123,64 +140,87 @@ public final class CompanionCookingController {
                 if (wanted <= 0) {
                     continue;
                 }
-                Optional<CookPlanner.Plan> plan = CookPlanner.plan(recipes, level.registryAccess(), item, available, wanted, MAX_ITEMS_PER_BATCH, stationType);
-                if (plan.isEmpty()) {
-                    blockBill(companion, state, bill.item(), now, "no recipe this station can run is satisfiable from cargo and storage");
+                BatchPlan planned = this.planBatch(recipes, level, stations, item, available, wanted, site.stationFuel());
+                if (planned.batch() == null) {
+                    this.blockBill(companion, state, bill.item(), now, planned.failureReason());
                     continue;
                 }
-                Optional<CookPlanner.Fuel> fuel = CookPlanner.chooseFuel(kitchen.kitchenFuel(), available, stationType, smoker, plan.get().items(), plan.get().cookTime());
-                if (fuel.isEmpty() || fuel.get().itemsCovered() <= 0) {
-                    blockBill(companion, state, bill.item(), now, "none of the kitchen's listed fuels is in cargo or storage");
-                    continue;
-                }
-                if (!claimKitchen(companion, state, kitchen, claimed)) {
+                if (!this.claimSite(companion, state, site, claimed)) {
                     break;
                 }
-                int items = Math.min(plan.get().items(), fuel.get().itemsCovered());
-                state.beginBatch(bill.item(), plan.get(), items, station.get(), smoker, fuel.get());
+                Batch batch = planned.batch();
+                state.beginBatch(bill.item(), batch.plan(), batch.items(), batch.stationPos(), batch.fuel());
                 List<BlockPos> supplyRoute = StorageNetwork.planWithdrawalRoute(sources, missingSupplies(state, cargoCounts));
                 boolean needsSupply = !supplyRoute.isEmpty();
-                state.setPhase(needsSupply ? CompanionCookingState.Phase.SUPPLY : CompanionCookingState.Phase.APPROACH);
+                state.setPhase(needsSupply ? FurnaceWorkState.Phase.SUPPLY : FurnaceWorkState.Phase.APPROACH);
                 if (needsSupply) {
                     state.chestVisit().beginRoute(supplyRoute);
                 }
                 Dropzone.LOGGER.info(
-                        "[dropzone-cooking] {} starting a batch of {} x {} via {} at {} with {} x {} as fuel (supply trip: {})",
-                        companion.getUUID(), items, bill.item(), plan.get().recipe().id(), station.get(), fuel.get().units(),
-                        BuiltInRegistries.ITEM.getKey(fuel.get().item()), needsSupply
+                        "{} {} starting a batch of {} x {} via {} in the {} at {} with {} x {} as fuel (supply trip: {})",
+                        this.logPrefix, companion.getUUID(), batch.items(), bill.item(), batch.plan().recipe().id(),
+                        batch.plan().stationKind().displayName(), batch.stationPos(), batch.fuel().units(),
+                        BuiltInRegistries.ITEM.getKey(batch.fuel().item()), needsSupply
                 );
                 return true;
             }
         }
 
         if (claimed != null) {
-            logIdle(companion, level, "[dropzone-cooking] {} has nothing to cook right now at kitchen {}, releasing it", claimed.getBlockPos());
-            releaseKitchen(companion, level, state);
+            this.logIdle(companion, level, "{} {} has nothing to do right now at the {} at {}, releasing it", claimed.getBlockPos());
+            this.releaseSite(companion, level, state);
         }
         return false;
     }
 
-    private static boolean claimKitchen(
-            CompanionEntity companion, CompanionCookingState state, WorkSiteMarkerBlockEntity kitchen, @Nullable WorkSiteMarkerBlockEntity claimed
+    private BatchPlan planBatch(
+            FurnaceRecipeIndex recipes, ServerLevel level, FurnaceSiteGeometry.Stations stations, Item target, Map<Item, Integer> available, int wanted,
+            Set<ResourceLocation> fuelList
     ) {
-        if (kitchen == claimed) {
-            kitchen.renewClaim(companion);
+        boolean recipeFound = false;
+        for (StationKind kind : this.profile.stations()) {
+            BlockPos stationPos = stations.position(kind);
+            if (stationPos == null) {
+                continue;
+            }
+            Optional<FurnacePlanner.Plan> plan = FurnacePlanner.plan(
+                    recipes, level.registryAccess(), target, available, wanted, this.profile.maxItemsPerBatch(), kind
+            );
+            if (plan.isEmpty()) {
+                continue;
+            }
+            recipeFound = true;
+            Optional<FurnacePlanner.Fuel> fuel = FurnacePlanner.chooseFuel(fuelList, available, kind, plan.get().items(), plan.get().cookTime());
+            if (fuel.isEmpty() || fuel.get().itemsCovered() <= 0) {
+                continue;
+            }
+            int items = Math.min(plan.get().items(), fuel.get().itemsCovered());
+            return new BatchPlan(new Batch(plan.get(), fuel.get(), stationPos, items), "");
+        }
+        return new BatchPlan(null, recipeFound
+                ? "none of the " + this.profile.siteName() + "'s listed fuels is in cargo or storage"
+                : "no recipe a station here can run is satisfiable from cargo and storage");
+    }
+
+    private boolean claimSite(CompanionEntity companion, FurnaceWorkState state, WorkSiteMarkerBlockEntity site, @Nullable WorkSiteMarkerBlockEntity claimed) {
+        if (site == claimed) {
+            site.renewClaim(companion);
             return true;
         }
-        if (!kitchen.tryClaim(companion)) {
+        if (!site.tryClaim(companion)) {
             return false;
         }
-        state.setActiveSite(kitchen.getBlockPos());
-        Dropzone.LOGGER.info("[dropzone-cooking] {} claimed kitchen at {}", companion.getUUID(), kitchen.getBlockPos());
+        state.setActiveSite(site.getBlockPos());
+        Dropzone.LOGGER.info("{} {} claimed the {} at {}", this.logPrefix, companion.getUUID(), this.profile.siteName(), site.getBlockPos());
         return true;
     }
 
-    private static Map<Item, Integer> missingSupplies(CompanionCookingState state, Map<Item, Integer> cargoCounts) {
+    private static Map<Item, Integer> missingSupplies(FurnaceWorkState state, Map<Item, Integer> cargoCounts) {
         Map<Item, Integer> missing = new HashMap<>();
         Item ingredient = state.ingredient();
         Item fuel = state.fuelItem();
         if (ingredient != null) {
-            int shortfall = state.itemsToCook() - cargoCounts.getOrDefault(ingredient, 0);
+            int shortfall = state.itemsPlanned() - cargoCounts.getOrDefault(ingredient, 0);
             if (shortfall > 0) {
                 missing.put(ingredient, shortfall);
             }
@@ -201,22 +241,22 @@ public final class CompanionCookingController {
         };
     }
 
-    public static void tick(CompanionEntity companion) {
+    public void tick(CompanionEntity companion) {
         if (!(companion.level() instanceof ServerLevel level)) {
             return;
         }
-        CompanionCookingState state = companion.getCookingState();
+        FurnaceWorkState state = this.state(companion);
         switch (state.phase()) {
             case IDLE -> {
             }
-            case SUPPLY -> tickSupply(companion, level, state);
-            case APPROACH -> tickApproach(companion, level, state);
-            case TEND -> tickTend(companion, level, state);
-            case DELIVER -> tickDeliver(companion, state);
+            case SUPPLY -> this.tickSupply(companion, level, state);
+            case APPROACH -> this.tickApproach(companion, level, state);
+            case TEND -> this.tickTend(companion, level, state);
+            case DELIVER -> this.tickDeliver(companion, state);
         }
     }
 
-    private static void tickSupply(CompanionEntity companion, ServerLevel level, CompanionCookingState state) {
+    private void tickSupply(CompanionEntity companion, ServerLevel level, FurnaceWorkState state) {
         int ticks = state.incrementTripTicks();
         boolean tripOver = ChestTripController.tick(
                 companion, ticks, SUPPLY_TIMEOUT_TICKS, state.chestVisit(), chest -> withdrawSupplies(companion, chest, state)
@@ -227,22 +267,22 @@ public final class CompanionCookingController {
         Map<Item, Integer> cargo = AssignedStorage.cargoCounts(companion);
         Item ingredient = state.ingredient();
         Item fuel = state.fuelItem();
-        int items = ingredient == null ? 0 : Math.min(state.itemsToCook(), cargo.getOrDefault(ingredient, 0));
+        int items = ingredient == null ? 0 : Math.min(state.itemsPlanned(), cargo.getOrDefault(ingredient, 0));
         int units = fuel == null ? 0 : Math.min(state.fuelUnits(), cargo.getOrDefault(fuel, 0));
-        items = Math.min(items, CookPlanner.itemsCoveredBy(units, state.cookTime(), state.fuelBurnTicks()));
+        items = Math.min(items, FurnacePlanner.itemsCoveredBy(units, state.cookTime(), state.fuelBurnTicks()));
         if (items <= 0) {
-            blockCurrentBill(companion, level, state, "the supply trip did not yield enough food and fuel");
+            this.blockCurrentBill(companion, level, state, "the supply trip did not yield enough material and fuel");
             finishBatch(companion, state);
             return;
         }
-        state.setItemsToCook(items);
-        state.setFuelUnits(Math.min(units, CookPlanner.unitsFor(items, state.cookTime(), state.fuelBurnTicks())));
-        state.setPhase(CompanionCookingState.Phase.APPROACH);
+        state.setItemsPlanned(items);
+        state.setFuelUnits(Math.min(units, FurnacePlanner.unitsFor(items, state.cookTime(), state.fuelBurnTicks())));
+        state.setPhase(FurnaceWorkState.Phase.APPROACH);
     }
 
-    private static void withdrawSupplies(CompanionEntity companion, Container chest, CompanionCookingState state) {
+    private static void withdrawSupplies(CompanionEntity companion, Container chest, FurnaceWorkState state) {
         Map<Item, Integer> cargo = AssignedStorage.cargoCounts(companion);
-        withdraw(companion, chest, state.ingredient(), state.itemsToCook() - cargo.getOrDefault(state.ingredient(), 0));
+        withdraw(companion, chest, state.ingredient(), state.itemsPlanned() - cargo.getOrDefault(state.ingredient(), 0));
         withdraw(companion, chest, state.fuelItem(), state.fuelUnits() - cargo.getOrDefault(state.fuelItem(), 0));
     }
 
@@ -260,15 +300,15 @@ public final class CompanionCookingController {
         }
     }
 
-    private static void tickApproach(CompanionEntity companion, ServerLevel level, CompanionCookingState state) {
+    private void tickApproach(CompanionEntity companion, ServerLevel level, FurnaceWorkState state) {
         BlockPos station = state.stationPos();
-        if (station == null || !KitchenGeometry.isCookingStation(level, station)) {
-            abandonStation(companion, level, state, "the smoker or furnace is gone");
+        if (station == null || !this.isStationIntact(level, state)) {
+            this.abandonStation(companion, level, state, "the station is gone");
             return;
         }
         if (isBesideStation(companion, station)) {
             companion.getNavigation().stop();
-            state.setPhase(CompanionCookingState.Phase.TEND);
+            state.setPhase(FurnaceWorkState.Phase.TEND);
             return;
         }
         int ticks = state.incrementApproachTicks();
@@ -284,33 +324,41 @@ public final class CompanionCookingController {
         }
         companion.getLookControl().setLookAt(Vec3.atCenterOf(station));
         if (ticks >= APPROACH_TIMEOUT_TICKS) {
-            abandonStation(companion, level, state, "the smoker or furnace could not be reached");
+            this.abandonStation(companion, level, state, "the station could not be reached");
         }
+    }
+
+    private boolean isStationIntact(ServerLevel level, FurnaceWorkState state) {
+        BlockPos station = state.stationPos();
+        StationKind kind = state.stationKind();
+        return station != null && kind != null && FurnaceSiteGeometry.kindAt(level, station, this.profile.stations()) == kind;
     }
 
     private static boolean isBesideStation(CompanionEntity companion, BlockPos station) {
         return companion.distanceToSqr(Vec3.atBottomCenterOf(station)) <= STATION_ARRIVAL_SQR && !StandingSpots.isStandingOnStation(companion);
     }
 
-    private static void tickTend(CompanionEntity companion, ServerLevel level, CompanionCookingState state) {
+    private void tickTend(CompanionEntity companion, ServerLevel level, FurnaceWorkState state) {
         BlockPos station = state.stationPos();
-        if (station == null || !KitchenGeometry.isCookingStation(level, station) || !(level.getBlockEntity(station) instanceof Container furnace)) {
-            abandonStation(companion, level, state, "the smoker or furnace is gone");
+        StationKind kind = state.stationKind();
+        if (station == null || kind == null || !this.isStationIntact(level, state) || !(level.getBlockEntity(station) instanceof Container furnace)) {
+            this.abandonStation(companion, level, state, "the station is gone");
             return;
         }
         companion.getLookControl().setLookAt(Vec3.atCenterOf(station));
         int ticks = state.incrementTendTicks();
-        collectOutput(companion, level, furnace, state);
+        this.collectOutput(companion, level, furnace, state);
+        collectSpentFuelContainer(companion, level, furnace, kind, state);
         if (state.isCollectOnly()) {
-            if (furnace.getItem(OUTPUT_SLOT).isEmpty()) {
-                finishTending(companion, level, state);
+            if (!FurnaceSiteGeometry.needsCollection(furnace, kind) || ticks > COLLECT_TIMEOUT_TICKS) {
+                this.finishTending(companion, level, state);
             }
             return;
         }
         ItemStack input = furnace.getItem(INPUT_SLOT);
         Item ingredient = state.ingredient();
         if (ingredient == null || (!input.isEmpty() && !input.is(ingredient))) {
-            abandonStation(companion, level, state, "the station is busy with someone else's food");
+            this.abandonStation(companion, level, state, "the station is busy with someone else's work");
             return;
         }
         loadStation(companion, furnace, state);
@@ -318,21 +366,21 @@ public final class CompanionCookingController {
         if (inputCount != state.lastInputCount()) {
             state.markInputProgress(inputCount, ticks);
         }
-        if (state.loaded() >= state.itemsToCook() && inputCount == 0 && furnace.getItem(OUTPUT_SLOT).isEmpty()) {
-            finishTending(companion, level, state);
+        if (state.loaded() >= state.itemsPlanned() && inputCount == 0 && furnace.getItem(OUTPUT_SLOT).isEmpty()) {
+            this.finishTending(companion, level, state);
             return;
         }
         boolean lit = level.getBlockState(station).getOptionalValue(AbstractFurnaceBlock.LIT).orElse(false);
         boolean stalled = !lit && inputCount > 0 && ticks - state.lastProgressTendTick() > STALL_TICKS;
-        boolean overdue = ticks > state.itemsToCook() * state.cookTime() + TEND_GRACE_TICKS;
+        boolean overdue = ticks > state.itemsPlanned() * state.cookTime() + TEND_GRACE_TICKS;
         if (stalled || overdue) {
             takeBackSupplies(companion, furnace, state);
-            blockCurrentBill(companion, level, state, stalled ? "the station stopped burning" : "the batch took far longer than it should");
-            finishTending(companion, level, state);
+            this.blockCurrentBill(companion, level, state, stalled ? "the station stopped burning" : "the batch took far longer than it should");
+            this.finishTending(companion, level, state);
         }
     }
 
-    private static void collectOutput(CompanionEntity companion, ServerLevel level, Container furnace, CompanionCookingState state) {
+    private void collectOutput(CompanionEntity companion, ServerLevel level, Container furnace, FurnaceWorkState state) {
         ItemStack output = furnace.getItem(OUTPUT_SLOT);
         if (output.isEmpty()) {
             return;
@@ -351,16 +399,33 @@ public final class CompanionCookingController {
         companion.swing(InteractionHand.MAIN_HAND, true);
         level.playSound(null, state.stationPos(), SoundEvents.ITEM_PICKUP, SoundSource.NEUTRAL, 0.5F, 1.1F);
         if (taken.is(state.result())) {
-            state.addCooked(moved);
-            applyBillProgress(companion, level, state, moved);
+            state.addProduced(moved);
+            this.applyBillProgress(companion, level, state, moved);
         }
     }
 
-    private static void loadStation(CompanionEntity companion, Container furnace, CompanionCookingState state) {
+    private static void collectSpentFuelContainer(CompanionEntity companion, ServerLevel level, Container furnace, StationKind kind, FurnaceWorkState state) {
+        if (!FurnaceSiteGeometry.holdsSpentFuelContainer(furnace, kind)) {
+            return;
+        }
+        ItemStack spent = furnace.getItem(FUEL_SLOT).copy();
+        furnace.setItem(FUEL_SLOT, ItemStack.EMPTY);
+        ItemStack remainder = AssignedStorage.insertIntoCargo(companion, spent);
+        if (!remainder.isEmpty()) {
+            furnace.setItem(FUEL_SLOT, remainder);
+        }
+        furnace.setChanged();
+        if (remainder.getCount() < spent.getCount()) {
+            companion.swing(InteractionHand.MAIN_HAND, true);
+            level.playSound(null, state.stationPos(), SoundEvents.ITEM_PICKUP, SoundSource.NEUTRAL, 0.5F, 1.1F);
+        }
+    }
+
+    private static void loadStation(CompanionEntity companion, Container furnace, FurnaceWorkState state) {
         Item ingredient = state.ingredient();
-        if (ingredient != null && state.loaded() < state.itemsToCook()) {
+        if (ingredient != null && state.loaded() < state.itemsPlanned()) {
             ItemStack input = furnace.getItem(INPUT_SLOT);
-            int want = Math.min(state.itemsToCook() - state.loaded(), furnace.getMaxStackSize() - input.getCount());
+            int want = Math.min(state.itemsPlanned() - state.loaded(), furnace.getMaxStackSize() - input.getCount());
             state.addLoaded(moveFromCargo(companion, furnace, ingredient, want, INPUT_SLOT));
         }
         Item fuel = state.fuelItem();
@@ -389,7 +454,7 @@ public final class CompanionCookingController {
         return count - remainder.getCount();
     }
 
-    private static void takeBackSupplies(CompanionEntity companion, Container furnace, CompanionCookingState state) {
+    private static void takeBackSupplies(CompanionEntity companion, Container furnace, FurnaceWorkState state) {
         Item ingredient = state.ingredient();
         Item fuel = state.fuelItem();
         if (ingredient != null && furnace.getItem(INPUT_SLOT).is(ingredient)) {
@@ -400,23 +465,32 @@ public final class CompanionCookingController {
         }
     }
 
-    private static void finishTending(CompanionEntity companion, ServerLevel level, CompanionCookingState state) {
+    private void finishTending(CompanionEntity companion, ServerLevel level, FurnaceWorkState state) {
+        popStoredExperience(companion, level, state.stationPos());
         boolean canDeliver = StorageNetwork.hasDepositTarget(companion, level)
                 && AssignedStorage.hasCargoToDeposit(companion, stack -> CompanionBreakController.isReservedCargo(companion, stack));
         if (canDeliver) {
-            state.setPhase(CompanionCookingState.Phase.DELIVER);
+            state.setPhase(FurnaceWorkState.Phase.DELIVER);
         } else {
             finishBatch(companion, state);
         }
     }
 
-    private static void applyBillProgress(CompanionEntity companion, ServerLevel level, CompanionCookingState state, int produced) {
-        ResourceLocation billItem = state.billItem();
-        WorkSiteMarkerBlockEntity kitchen = resolveActiveKitchen(companion, level);
-        if (billItem == null || kitchen == null) {
+    private static void popStoredExperience(CompanionEntity companion, ServerLevel level, @Nullable BlockPos station) {
+        if (station == null || !(level.getBlockEntity(station) instanceof AbstractFurnaceBlockEntity furnace)) {
             return;
         }
-        List<CraftingBill> bills = new ArrayList<>(kitchen.craftingBills());
+        furnace.getRecipesToAwardAndPopExperience(level, companion.position());
+        furnace.recipesUsed.clear();
+    }
+
+    private void applyBillProgress(CompanionEntity companion, ServerLevel level, FurnaceWorkState state, int produced) {
+        ResourceLocation billItem = state.billItem();
+        WorkSiteMarkerBlockEntity site = this.resolveActiveSite(companion, level);
+        if (billItem == null || site == null) {
+            return;
+        }
+        List<CraftingBill> bills = new ArrayList<>(site.craftingBills());
         for (int index = 0; index < bills.size(); index++) {
             CraftingBill bill = bills.get(index);
             if (!bill.item().equals(billItem) || bill.mode() != CraftingBill.Mode.TIMES) {
@@ -425,65 +499,68 @@ public final class CompanionCookingController {
             int remaining = bill.count() - produced;
             if (remaining <= 0) {
                 bills.remove(index);
-                Dropzone.LOGGER.info("[dropzone-cooking] {} finished the one-time bill for {} at kitchen {}", companion.getUUID(), billItem, kitchen.getBlockPos());
+                Dropzone.LOGGER.info(
+                        "{} {} finished the one-time bill for {} at the {} at {}", this.logPrefix, companion.getUUID(), billItem, this.profile.siteName(),
+                        site.getBlockPos()
+                );
             } else {
                 bills.set(index, bill.withCount(remaining));
             }
-            kitchen.setCraftingBills(bills);
+            site.setCraftingBills(bills);
             return;
         }
     }
 
-    private static void tickDeliver(CompanionEntity companion, CompanionCookingState state) {
+    private void tickDeliver(CompanionEntity companion, FurnaceWorkState state) {
         int ticks = state.incrementTripTicks();
         if (CompanionBreakController.tickDepositTrip(companion, ticks, state.chestVisit())) {
             finishBatch(companion, state);
         }
     }
 
-    private static void finishBatch(CompanionEntity companion, CompanionCookingState state) {
+    private static void finishBatch(CompanionEntity companion, FurnaceWorkState state) {
         state.clearBatch();
         companion.markWorkCheckpoint();
     }
 
-    private static void abandonStation(CompanionEntity companion, ServerLevel level, CompanionCookingState state, String reason) {
-        Dropzone.LOGGER.info("[dropzone-cooking] {} abandoning its batch: {}", companion.getUUID(), reason);
+    private void abandonStation(CompanionEntity companion, ServerLevel level, FurnaceWorkState state, String reason) {
+        Dropzone.LOGGER.info("{} {} abandoning its batch: {}", this.logPrefix, companion.getUUID(), reason);
         state.markStationFailed(level.getGameTime() + STATION_FAILED_TICKS);
         finishBatch(companion, state);
     }
 
-    private static void blockBill(CompanionEntity companion, CompanionCookingState state, ResourceLocation billItem, long now, String reason) {
+    private void blockBill(CompanionEntity companion, FurnaceWorkState state, ResourceLocation billItem, long now, String reason) {
         state.blockBill(billItem, now + BILL_BLOCKED_TICKS);
-        Dropzone.LOGGER.info("[dropzone-cooking] {} cannot cook {}: {}, retrying in {} ticks", companion.getUUID(), billItem, reason, BILL_BLOCKED_TICKS);
+        Dropzone.LOGGER.info("{} {} cannot make {}: {}, retrying in {} ticks", this.logPrefix, companion.getUUID(), billItem, reason, BILL_BLOCKED_TICKS);
     }
 
-    private static void blockCurrentBill(CompanionEntity companion, ServerLevel level, CompanionCookingState state, String reason) {
+    private void blockCurrentBill(CompanionEntity companion, ServerLevel level, FurnaceWorkState state, String reason) {
         ResourceLocation billItem = state.billItem();
         if (billItem != null) {
-            blockBill(companion, state, billItem, level.getGameTime(), reason);
+            this.blockBill(companion, state, billItem, level.getGameTime(), reason);
         }
     }
 
-    public static void onLoseControl(CompanionEntity companion, ControlLossReason reason) {
-        CompanionCookingState state = companion.getCookingState();
+    public void onLoseControl(CompanionEntity companion, ControlLossReason reason) {
+        FurnaceWorkState state = this.state(companion);
         ChestTripController.abandon(companion, state.chestVisit());
         if (reason == ControlLossReason.INTERRUPTED) {
             return;
         }
         if (reason == ControlLossReason.YIELDED && companion.level() instanceof ServerLevel level) {
-            releaseKitchen(companion, level, state);
+            this.releaseSite(companion, level, state);
         }
         state.clearBatch();
     }
 
-    public static void debugReset(CompanionEntity companion) {
-        CompanionCookingState state = companion.getCookingState();
+    public void debugReset(CompanionEntity companion) {
+        FurnaceWorkState state = this.state(companion);
         ChestTripController.abandon(companion, state.chestVisit());
         state.reset();
     }
 
-    public static boolean isReservedSupply(CompanionEntity companion, ItemStack stack) {
-        CompanionCookingState state = companion.getCookingState();
+    public boolean isReservedSupply(CompanionEntity companion, ItemStack stack) {
+        FurnaceWorkState state = this.state(companion);
         if (state.isCollectOnly()) {
             return false;
         }
@@ -494,8 +571,8 @@ public final class CompanionCookingController {
     }
 
     @Nullable
-    private static WorkSiteMarkerBlockEntity resolveActiveKitchen(CompanionEntity companion, ServerLevel level) {
-        CompanionCookingState state = companion.getCookingState();
+    private WorkSiteMarkerBlockEntity resolveActiveSite(CompanionEntity companion, ServerLevel level) {
+        FurnaceWorkState state = this.state(companion);
         BlockPos sitePos = state.activeSitePos();
         if (sitePos == null) {
             return null;
@@ -504,7 +581,7 @@ public final class CompanionCookingController {
             state.clearActiveSite();
             return null;
         }
-        if (site.category() != WorkJob.COOKING) {
+        if (site.category() != this.profile.job()) {
             site.release(companion);
             state.clearActiveSite();
             return null;
@@ -516,18 +593,18 @@ public final class CompanionCookingController {
         return site;
     }
 
-    private static void releaseKitchen(CompanionEntity companion, ServerLevel level, CompanionCookingState state) {
-        WorkSiteMarkerBlockEntity site = resolveActiveKitchen(companion, level);
+    private void releaseSite(CompanionEntity companion, ServerLevel level, FurnaceWorkState state) {
+        WorkSiteMarkerBlockEntity site = this.resolveActiveSite(companion, level);
         if (site != null) {
             site.release(companion);
         }
         state.clearActiveSite();
     }
 
-    private static void logIdle(CompanionEntity companion, ServerLevel level, String message, BlockPos sitePos) {
+    private void logIdle(CompanionEntity companion, ServerLevel level, String message, BlockPos sitePos) {
         if (level.getGameTime() % RECURRING_LOG_SAMPLE_TICKS != 0) {
             return;
         }
-        Dropzone.LOGGER.info(message, companion.getUUID(), sitePos);
+        Dropzone.LOGGER.info(message, this.logPrefix, companion.getUUID(), this.profile.siteName(), sitePos);
     }
 }
