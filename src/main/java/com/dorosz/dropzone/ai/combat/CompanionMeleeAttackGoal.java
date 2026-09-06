@@ -1,9 +1,12 @@
 package com.dorosz.dropzone.ai.combat;
 
+import java.util.EnumSet;
+
 import com.dorosz.dropzone.entity.CombatProfile;
 import com.dorosz.dropzone.entity.CompanionEntity;
 
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.goal.MeleeAttackGoal;
 
 public class CompanionMeleeAttackGoal extends MeleeAttackGoal {
@@ -12,6 +15,7 @@ public class CompanionMeleeAttackGoal extends MeleeAttackGoal {
     public CompanionMeleeAttackGoal(CompanionEntity companion, double speedModifier, boolean followingTargetEvenIfNotSeen) {
         super(companion, speedModifier, followingTargetEvenIfNotSeen);
         this.companion = companion;
+        this.setFlags(EnumSet.of(Goal.Flag.MOVE));
     }
 
     @Override

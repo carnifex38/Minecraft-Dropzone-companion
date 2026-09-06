@@ -45,7 +45,7 @@ public class CompanionDismissalGoal extends Goal {
 
     public CompanionDismissalGoal(CompanionEntity companion) {
         this.companion = companion;
-        this.setFlags(EnumSet.of(Goal.Flag.MOVE, Goal.Flag.LOOK));
+        this.setFlags(EnumSet.of(Goal.Flag.MOVE));
     }
 
     @Override

@@ -59,7 +59,7 @@ public class CompanionJobGoal extends Goal {
         this.companion = companion;
         this.behaviors = behaviors;
         this.evaluationThrottle = new TickThrottle(companion.getId() % EVALUATION_INTERVAL_TICKS);
-        this.setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
+        this.setFlags(EnumSet.of(Flag.MOVE));
     }
 
     @Override

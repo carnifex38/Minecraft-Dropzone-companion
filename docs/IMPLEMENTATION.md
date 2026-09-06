@@ -141,6 +141,43 @@ Melee damage applies enchantment modification, vanilla-like critical conditions 
 
 Ranged combat uses the best-damage arrow found in hotbar indices `0..8`; when none exists it creates a normal arrow without consuming inventory. The launch solver models arrow drag `0.99` and gravity `0.05`, performs 24 binary-search iterations for the vertical component, uses speed `drawPower * 3`, and marks a full-power shot critical.
 
+## Hostile-mob targeting retrofit
+
+`HostileTargetingListener.TARGET_PRIORITY` is `50`, deliberately far outside the single-digit priority range every vanilla (and, realistically, almost every modded) mob uses for its own target-selector goals - a real nearby player, or whatever else a hostile mob already hunts, is always preferred, and the companion is only picked when nothing better-priority is reachable/visible, mirroring how a Zombie already treats `AbstractVillager`/`IronGolem` as subordinate to `Player`. `TargetCompanionGoal` adds nothing over vanilla `NearestAttackableTargetGoal<CompanionEntity>`; it exists only so `HostileTargetingListener` has a type it can `instanceof`-check for its duplicate-add guard, since `NearestAttackableTargetGoal`'s own `targetType` field is `protected` and unreadable from outside the goal.
+
+This is a retrofit applied at `EntityJoinLevelEvent`, not a change to any mob's own class, so it inherits that event's timing: a hostile mob already ticking in an already-loaded chunk when the world starts does not retroactively gain the goal until it next actually rejoins a level (a chunk unload/reload, a dimension change, or a fresh spawn) - restarting the world (or simply waiting for normal chunk churn) covers this in practice. The listener is common code (not `Dist.CLIENT`-gated) but no-ops immediately on `event.getLevel().isClientSide()`, since `targetSelector`/AI decisions are server-authoritative and a client-side `Mob` object never uses its own goal selectors for real targeting decisions.
+
+## LOOK-flag audit (head-look regression and fix)
+
+The head-look addition (`CompanionLookAtThreatGoal`, priority 2) shipped a real regression: several pre-existing goals claimed `Goal.Flag.LOOK` as a side effect of their own vanilla heritage or an uninspected copy-paste, and a priority-2 LOOK-only goal that is eligible for the entire duration of any fight permanently outranks all of them for that flag. `WrappedGoal.canBeReplacedBy` (`other.getPriority() < this.getPriority()`) means a goal missing even one of its declared flags cannot start at all, regardless of what its own `canUse()` returns - `MeleeAttackGoal`/`RangedBowAttackGoal`/`CompanionKitingGoal` all also declare `MOVE`, so needing `LOOK` too and losing it to Look At Threat meant they could never start for as long as a target existed, i.e. never, during any real fight. Companions would acquire a target, track it with their head, and do nothing else.
+
+Fixed by auditing every `setFlags` call across `ai/` (`grep -r "setFlags(EnumSet.of([^)]*LOOK" src/main/java` plus checking every class extending a vanilla goal known to claim it) and stripping `LOOK` from every goal whose job is to move/act rather than to manage head orientation, now that the four dedicated look goals own that responsibility exclusively:
+
+| Goal | Priority | Flags before | Flags after |
+| --- | --- | --- | --- |
+| `CompanionMeleeAttackGoal` (inherits from vanilla `MeleeAttackGoal`) | 4 | MOVE, LOOK | MOVE |
+| `CompanionRangedAttackGoal` (inherits from vanilla `RangedBowAttackGoal`) | 4 | MOVE, LOOK | MOVE |
+| `CompanionKitingGoal` | 3 | MOVE, LOOK | MOVE |
+| `CompanionHealthEatingGoal` | 4 | MOVE, LOOK | MOVE |
+| `CompanionDismissalGoal` | 4 | MOVE, LOOK | MOVE |
+| `CompanionJobGoal` | 9 | MOVE, LOOK | MOVE |
+| `CompanionOpportunisticFishingGoal` | 6 | MOVE, LOOK | MOVE |
+
+None of the seven lost anything by this: `MeleeAttackGoal`'s and `CompanionKitingGoal`'s own internal look-at-target calls (`getLookControl().setLookAt`, `Entity.lookAt`) still run exactly as before regardless of the goal's *declared* flags - flags only gate whether `GoalSelector` lets the goal start/keep running at all, never what a running goal's own `tick()` is permitted to touch - they were simply redundant with what `CompanionLookAtThreatGoal` now does anyway. `meleeAttackGoalCanStartWhileLookAtThreatGoalIsAlsoEligible` (`DropzoneGameTests`) is a direct regression test: it drives the real `CompanionEntity.goalSelector.tick()` (not a hand-constructed goal in isolation) with a live target in melee range and asserts `CompanionMeleeAttackGoal` actually reaches `isRunning()` within a bounded number of ticks. Any future goal added to either selector must be checked against this table before claiming `LOOK`.
+
+## Combat boundary widening and ally assistance
+
+Now that hostile mobs can actually initiate a fight (previous section), a companion needed a way to actually finish one that starts or drifts outside its Home/Work/Wander restriction - vanilla `MeleeAttackGoal.canContinueToUse()` hard-stops (`return false`) the instant `!this.mob.isWithinRestriction(target.blockPosition())`, and `CompanionDefendHomeGoal` refuses to even acquire a target outside the restriction in the first place, so an archer standing just past the boundary line previously could not be reached at all.
+
+`CompanionEntity.combatAwareRadius(BlockPos center, int normalRadius)` is consulted every tick from `syncMovementRestriction` (itself called every server tick from `aiStep`), for both the Home/Work branch and the Wander branch, and returns:
+
+- `normalRadius` unchanged whenever there is no live, non-Passive combat target (`getTarget()` null/dead, or stance is Passive) - the common case, zero behavior change.
+- Otherwise, `distanceFromCenterToTarget + COMBAT_PURSUIT_MARGIN` (6 blocks, room to actually close in and maneuver around the target rather than stopping exactly at its tile), clamped so it never drops below `normalRadius` (never shrinks the zone) and never exceeds `normalRadius + COMBAT_PURSUIT_MAX_EXTENSION` (32 blocks - an unbounded extension would let a kiting ranged attacker lure the companion arbitrarily far from home).
+
+Because `syncMovementRestriction` re-derives the radius from scratch every tick using the *current* target distance, the widened value tracks the fight live (a closing target shrinks it back down, a kiting one keeps it near the cap) and collapses back to `normalRadius` the instant the target clears - with no separate "restore" step and no risk of stranding the companion outside a freshly-retightened radius, since restriction only ever gates specific goals' own `canUse()`/`canContinueToUse()` decisions (`MeleeAttackGoal`, `TargetGoal.canAttack`, this project's own `CompanionDefendHomeGoal`), not the underlying pathfinding/movement engine itself - nothing stops `CompanionHomeWanderGoal` (or vanilla's own `MoveTowardsRestrictionGoal`, unused here but available) from walking a companion that ends up outside its zone back home under a tight restriction, since neither goal's own movement call checks restriction at all.
+
+`CompanionAssistAllyGoal` (`ai/combat/`, target-selector priority 6, Defensive and above) is the companion-to-companion counterpart: documented above under "Target goals". Because it simply adopts `ally.getTarget()`, an assisting companion's own restriction widens through the same `combatAwareRadius` mechanism the moment it takes on the shared target, with no separate wiring needed between the two features.
+
 ## Healing transaction
 
 Healing chooses from hotbar indices `0..8`. It snapshots one matching item and runs a 10-tick splash/lingering windup or the item's normal food/potion duration without moving live inventory or hand stacks. At completion it verifies that the original slot still contains the same item and components, then atomically removes exactly one. Moving or replacing the item during the timer cancels consumption without an effect.

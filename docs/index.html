@@ -480,7 +480,7 @@
       <div class="item">
         <span class="status done">Done</span>
         <h3>M5 &middot; Base defense</h3>
-        <p>Engages hostiles that enter the Home Radius, but never chases one past the boundary — drops it and settles back into idle base life instead. Also closed a friendly-fire gap where two of a player's own companions could end up fighting each other.</p>
+        <p>Engages hostiles that enter the Home Radius. It can now briefly step past that boundary to actually close in on something attacking from just outside it (bounded, so a kiting attacker can't lure it away indefinitely), settling back into idle base life once the fight ends. Also closed a friendly-fire gap where two of a player's own companions could end up fighting each other.</p>
       </div>
       <div class="item">
         <span class="status done">Done</span>
@@ -553,7 +553,7 @@
   <section>
     <div class="section-head">
       <h2>Beyond the Roadmap</h2>
-      <span class="count-pill">8 / 8, off-roadmap</span>
+      <span class="count-pill">10 / 10, off-roadmap</span>
     </div>
     <p class="section-sub">Standalone features outside the milestone roadmap — letting a companion go for good, making the one you keep look like yours, and a run of small quality-of-life extras along the way.</p>
     <div class="items">
@@ -596,6 +596,16 @@
         <span class="status done">Done</span>
         <h3>A head that actually looks around</h3>
         <p>Glances at nearby players, snaps to focus on whatever it's fighting, and watches its owner while its inventory screen is open — the same layered head behavior vanilla villagers and pillagers already use, given to the companion for the first time.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>A real target for hostile mobs</h3>
+        <p>Zombies, skeletons, and every other unconditionally hostile mob now actually notice and attack the companion — it was previously invisible to their targeting, the same way a tamed wolf still is, so a real nearby player is still always preferred. Endermen and Zombified Piglins are deliberately left alone, keeping their vanilla neutral-until-provoked behavior intact.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Companions back each other up</h3>
+        <p>A companion under attack — or one already fighting something on its own — gets help from any nearby same-owner companion whose own hands are free, whether they're following you together or both stationed at the same home base. Companions with different owners never join each other's fights.</p>
       </div>
     </div>
   </section>

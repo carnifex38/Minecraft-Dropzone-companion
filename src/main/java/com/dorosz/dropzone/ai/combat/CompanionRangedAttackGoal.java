@@ -1,8 +1,11 @@
 package com.dorosz.dropzone.ai.combat;
 
+import java.util.EnumSet;
+
 import com.dorosz.dropzone.entity.CombatProfile;
 import com.dorosz.dropzone.entity.CompanionEntity;
 
+import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.goal.RangedBowAttackGoal;
 
 public class CompanionRangedAttackGoal extends RangedBowAttackGoal<CompanionEntity> {
@@ -14,6 +17,7 @@ public class CompanionRangedAttackGoal extends RangedBowAttackGoal<CompanionEnti
     public CompanionRangedAttackGoal(CompanionEntity companion) {
         super(companion, 1.0D, 20, ATTACK_RADIUS);
         this.companion = companion;
+        this.setFlags(EnumSet.of(Goal.Flag.MOVE));
     }
 
     @Override

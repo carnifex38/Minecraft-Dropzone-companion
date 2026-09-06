@@ -49,7 +49,7 @@ public class CompanionOpportunisticFishingGoal extends Goal {
 
     public CompanionOpportunisticFishingGoal(CompanionEntity companion) {
         this.companion = companion;
-        this.setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
+        this.setFlags(EnumSet.of(Flag.MOVE));
     }
 
     @Override
