@@ -164,10 +164,13 @@ public final class SkinLibrary {
     }
 
     public static ResourceLocation textureFor(CompanionEntity entity) {
-        String skinUrl = entity.getSkinUrl();
+        return textureFor(entity.getSkinId(), entity.getSkinUrl());
+    }
+
+    public static ResourceLocation textureFor(String skinId, String skinUrl) {
         if (!skinUrl.isEmpty()) {
             return RemoteSkinCache.textureFor(skinUrl).orElse(DEFAULT_TEXTURE);
         }
-        return get(entity.getSkinId()).map(SkinEntry::texture).orElse(DEFAULT_TEXTURE);
+        return get(skinId).map(SkinEntry::texture).orElse(DEFAULT_TEXTURE);
     }
 }

@@ -7,7 +7,7 @@ import com.dorosz.dropzone.DebugSettings;
 import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.CompanionMode;
-import com.dorosz.dropzone.homebase.HomePositioning;
+import com.dorosz.dropzone.homebase.CompanionDimensionTravel;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
@@ -147,22 +147,18 @@ public class CompanionDismissalGoal extends Goal {
     private void vanishAndTeleport() {
         Optional<BlockPos> homePos = this.companion.getHomePos();
         ResourceKey<Level> homeDimension = this.companion.getHomeDimension();
-        if (homePos.isPresent() && homeDimension != null && homeDimension.equals(this.companion.level().dimension())) {
-            Optional<BlockPos> safeHome = HomePositioning.resolveSafeStandingPos(this.companion.level(), this.companion, homePos.get());
-            if (safeHome.isPresent()) {
-                this.playVanishEffects(this.companion.position());
-                BlockPos pos = safeHome.get();
-                this.companion.teleportTo(pos.getX() + 0.5D, pos.getY(), pos.getZ() + 0.5D);
-                this.playVanishEffects(this.companion.position());
-                this.companion.setMode(CompanionMode.HOME);
+        ServerLevel homeLevel = homeDimension != null && this.companion.level() instanceof ServerLevel currentLevel
+                ? currentLevel.getServer().getLevel(homeDimension)
+                : null;
+        if (homePos.isPresent() && homeLevel != null) {
+            this.playVanishEffects(this.companion.position());
+            CompanionEntity arrived = CompanionDimensionTravel.travelTo(this.companion, homeLevel, homePos.get());
+            if (arrived != null) {
+                this.playVanishEffects(arrived.position());
+                arrived.setMode(CompanionMode.HOME);
             } else if (this.companion.getOwner() instanceof ServerPlayer owner) {
                 owner.displayClientMessage(Component.literal("Home is blocked. Clear a safe standing space and try again."), false);
             }
-        } else if (DebugSettings.isCombatDebugEnabled()) {
-            Dropzone.LOGGER.info(
-                    "[dropzone] dismissal vanishAndTeleport: skipping teleport - HomePos dimension={} does not match current dimension={} (cross-dimension homes not yet supported)",
-                    homeDimension, this.companion.level().dimension()
-            );
         }
 
         this.dismissalComplete = true;

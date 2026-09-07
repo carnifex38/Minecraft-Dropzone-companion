@@ -1,0 +1,159 @@
+package com.dorosz.dropzone.homebase;
+
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+
+import javax.annotation.Nullable;
+
+import com.dorosz.dropzone.entity.CompanionEntity;
+
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.TicketType;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.saveddata.SavedData;
+
+public final class CompanionRegistry extends SavedData {
+    private static final String DATA_ID = "dropzone_companion_registry";
+    private static final int WAKE_TICKET_TIMEOUT_TICKS = 20 * 5;
+    private static final int WAKE_TICKET_DISTANCE = 3;
+    private static final TicketType<ChunkPos> WAKE_TICKET = TicketType.create(
+            "dropzone_recall_wake", Comparator.comparingLong(ChunkPos::toLong), WAKE_TICKET_TIMEOUT_TICKS);
+
+    public record Entry(UUID ownerUUID, String name, String skinId, String skinUrl, ResourceKey<Level> dimension, ChunkPos chunkPos) {}
+
+    private final Map<UUID, Entry> entries = new HashMap<>();
+
+    public static CompanionRegistry get(MinecraftServer server) {
+        return server.overworld().getDataStorage().computeIfAbsent(
+                new SavedData.Factory<>(CompanionRegistry::new, CompanionRegistry::load), DATA_ID);
+    }
+
+    public static void refresh(CompanionEntity companion) {
+        if (!companion.isTame() || !(companion.level() instanceof ServerLevel serverLevel)) {
+            return;
+        }
+        UUID ownerUUID = companion.getOwnerUUID();
+        if (ownerUUID == null) {
+            return;
+        }
+        get(serverLevel.getServer()).put(companion.getUUID(), ownerUUID, companion.getName().getString(),
+                companion.getSkinId(), companion.getSkinUrl(), serverLevel.dimension(), new ChunkPos(companion.blockPosition()));
+    }
+
+    public static void forget(MinecraftServer server, UUID companionUUID) {
+        get(server).remove(companionUUID);
+    }
+
+    public static Map<UUID, Entry> ownedBy(MinecraftServer server, UUID ownerUUID) {
+        Map<UUID, Entry> result = new HashMap<>();
+        for (Map.Entry<UUID, Entry> entry : get(server).entries.entrySet()) {
+            if (entry.getValue().ownerUUID().equals(ownerUUID)) {
+                result.put(entry.getKey(), entry.getValue());
+            }
+        }
+        return result;
+    }
+
+    /**
+     * Starts force-loading a registered companion's last-known chunk, granting it a several-second
+     * entity-ticking window. This kicks off chunk promotion but does not wait for it - vanilla's own
+     * chunk/ticket promotion is asynchronous even after the initial generation call returns, so a caller
+     * that needs the actual entity reference must poll {@link #tryGetLoaded} on a later tick rather than
+     * expecting it to already be resolvable immediately after this call. Does nothing if there is no
+     * registry entry for this UUID or its dimension no longer resolves.
+     */
+    public static void wake(MinecraftServer server, UUID companionUUID) {
+        Entry entry = get(server).entries.get(companionUUID);
+        if (entry == null) {
+            return;
+        }
+        ServerLevel level = server.getLevel(entry.dimension());
+        if (level != null) {
+            wake(level, entry.chunkPos());
+        }
+    }
+
+    public static void wake(ServerLevel level, ChunkPos chunkPos) {
+        level.getChunk(chunkPos.x, chunkPos.z);
+        level.getChunkSource().addRegionTicket(WAKE_TICKET, chunkPos, WAKE_TICKET_DISTANCE, chunkPos);
+    }
+
+    /**
+     * Cheap, non-blocking check for whether a registered companion is currently loaded and resolvable.
+     * Does not itself force any loading - pair with {@link #wake} first, then poll this across a few
+     * ticks until it stops returning null (or give up after a reasonable timeout).
+     */
+    @Nullable
+    public static CompanionEntity tryGetLoaded(MinecraftServer server, UUID companionUUID) {
+        Entry entry = get(server).entries.get(companionUUID);
+        if (entry == null) {
+            return null;
+        }
+        ServerLevel level = server.getLevel(entry.dimension());
+        if (level == null) {
+            return null;
+        }
+        return level.getEntity(companionUUID) instanceof CompanionEntity companion ? companion : null;
+    }
+
+    private void put(UUID companionUUID, UUID ownerUUID, String name, String skinId, String skinUrl, ResourceKey<Level> dimension, ChunkPos chunkPos) {
+        this.entries.put(companionUUID, new Entry(ownerUUID, name, skinId, skinUrl, dimension, chunkPos));
+        this.setDirty();
+    }
+
+    private void remove(UUID companionUUID) {
+        if (this.entries.remove(companionUUID) != null) {
+            this.setDirty();
+        }
+    }
+
+    private static CompanionRegistry load(CompoundTag tag, HolderLookup.Provider registries) {
+        CompanionRegistry data = new CompanionRegistry();
+        ListTag list = tag.getList("Entries", 10);
+        for (int i = 0; i < list.size(); i++) {
+            CompoundTag entryTag = list.getCompound(i);
+            try {
+                UUID companionUUID = entryTag.getUUID("CompanionUUID");
+                UUID ownerUUID = entryTag.getUUID("OwnerUUID");
+                String name = entryTag.getString("Name");
+                String skinId = entryTag.getString("SkinId");
+                String skinUrl = entryTag.getString("SkinUrl");
+                ResourceKey<Level> dimension = ResourceKey.create(Registries.DIMENSION, ResourceLocation.parse(entryTag.getString("Dimension")));
+                ChunkPos chunkPos = new ChunkPos(entryTag.getInt("ChunkX"), entryTag.getInt("ChunkZ"));
+                data.entries.put(companionUUID, new Entry(ownerUUID, name, skinId, skinUrl, dimension, chunkPos));
+            } catch (RuntimeException ignored) {
+
+            }
+        }
+        return data;
+    }
+
+    @Override
+    public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
+        ListTag list = new ListTag();
+        for (Map.Entry<UUID, Entry> entry : this.entries.entrySet()) {
+            CompoundTag entryTag = new CompoundTag();
+            entryTag.putUUID("CompanionUUID", entry.getKey());
+            entryTag.putUUID("OwnerUUID", entry.getValue().ownerUUID());
+            entryTag.putString("Name", entry.getValue().name());
+            entryTag.putString("SkinId", entry.getValue().skinId());
+            entryTag.putString("SkinUrl", entry.getValue().skinUrl());
+            entryTag.putString("Dimension", entry.getValue().dimension().location().toString());
+            entryTag.putInt("ChunkX", entry.getValue().chunkPos().x);
+            entryTag.putInt("ChunkZ", entry.getValue().chunkPos().z);
+            list.add(entryTag);
+        }
+        tag.put("Entries", list);
+        return tag;
+    }
+}

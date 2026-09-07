@@ -1,5 +1,14 @@
 package com.dorosz.dropzone.client.gui;
 
+import static com.dorosz.dropzone.client.gui.GuiTheme.ACCENT_COLOR;
+import static com.dorosz.dropzone.client.gui.GuiTheme.CARD_BG;
+import static com.dorosz.dropzone.client.gui.GuiTheme.CARD_BORDER;
+import static com.dorosz.dropzone.client.gui.GuiTheme.DANGER_COLOR;
+import static com.dorosz.dropzone.client.gui.GuiTheme.centeredTextY;
+import static com.dorosz.dropzone.client.gui.GuiTheme.drawPanel;
+import static com.dorosz.dropzone.client.gui.GuiTheme.drawPanelBorder;
+import static com.dorosz.dropzone.client.gui.GuiTheme.drawPanelFill;
+
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
@@ -278,14 +287,6 @@ public class CompanionScreen extends Screen {
         throw new IllegalStateException("No WorkCategoryDef for " + job);
     }
 
-    private static int ACCENT_COLOR() {
-        return 0xFF4FD1A5;
-    }
-
-    private static int DANGER_COLOR() {
-        return 0xFFE2574C;
-    }
-
     private static final class WorkCategoryState {
         final WorkCategoryDef def;
         final boolean enabled;
@@ -349,8 +350,6 @@ public class CompanionScreen extends Screen {
     private static final int CARD_ABS_MIN_WIDTH = 170;
     private static final int CARD_MAX_WIDTH = 360;
     private static final int CARD_PADDING = 14;
-    private static final int CARD_BG = 0xCC141414;
-    private static final int CARD_BORDER = 0xFF3A3A3A;
     private static final int SCROLLBAR_WIDTH = 3;
     private static final double SCROLL_STEP = 16.0;
 
@@ -1502,22 +1501,6 @@ public class CompanionScreen extends Screen {
         drawPanel(guiGraphics, this.cardX(), this.cardTop(), this.cardX() + this.cardWidth(), this.cardBottom());
     }
 
-    private static void drawPanel(GuiGraphics guiGraphics, int x1, int y1, int x2, int y2) {
-        drawPanelFill(guiGraphics, x1, y1, x2, y2);
-        drawPanelBorder(guiGraphics, x1, y1, x2, y2);
-    }
-
-    private static void drawPanelFill(GuiGraphics guiGraphics, int x1, int y1, int x2, int y2) {
-        guiGraphics.fill(x1, y1, x2, y2, CARD_BG);
-    }
-
-    private static void drawPanelBorder(GuiGraphics guiGraphics, int x1, int y1, int x2, int y2) {
-        guiGraphics.fill(x1, y1, x2, y1 + 1, CARD_BORDER);
-        guiGraphics.fill(x1, y2 - 1, x2, y2, CARD_BORDER);
-        guiGraphics.fill(x1, y1, x1 + 1, y2, CARD_BORDER);
-        guiGraphics.fill(x2 - 1, y1, x2, y2, CARD_BORDER);
-    }
-
     @Override
     public boolean isPauseScreen() {
         return false;
@@ -1531,10 +1514,6 @@ public class CompanionScreen extends Screen {
         g.fill(x, y, x + w, y + 2, 0x33FFFFFF);
         int fillEndX = x + (int) Math.round(w * fraction);
         g.fill(x, y, fillEndX, y + 2, ACCENT_COLOR());
-    }
-
-    private static int centeredTextY(int boxY, int boxHeight, int textHeight) {
-        return boxY + Math.round((boxHeight - textHeight) / 2.0F);
     }
 
     private static final class NavRailButton extends AbstractWidget {
@@ -1574,181 +1553,6 @@ public class CompanionScreen extends Screen {
                 return false;
             }
             this.onClick.run();
-            return true;
-        }
-
-        @Override
-        protected void updateWidgetNarration(NarrationElementOutput narrationElementOutput) {
-            narrationElementOutput.add(NarratedElementType.TITLE, this.getMessage());
-        }
-    }
-
-    private static final class SectionLabel extends AbstractWidget {
-        SectionLabel(int x, int y, int w, Component text) {
-            super(x, y, w, 10, text);
-        }
-
-        @Override
-        protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-            g.drawString(Minecraft.getInstance().font, this.getMessage(), this.getX(), this.getY(), 0xB3FFFFFF, false);
-        }
-
-        @Override
-        public boolean mouseClicked(double mouseX, double mouseY, int button) {
-            return false;
-        }
-
-        @Override
-        protected void updateWidgetNarration(NarrationElementOutput narrationElementOutput) {
-            narrationElementOutput.add(NarratedElementType.TITLE, this.getMessage());
-        }
-    }
-
-    private static final class FieldRow extends AbstractWidget {
-        private final Component value;
-        private final Runnable onClick;
-
-        FieldRow(int x, int y, int w, int h, Component label, Component value, Runnable onClick) {
-            super(x, y, w, h, label);
-            this.value = value;
-            this.onClick = onClick;
-        }
-
-        @Override
-        protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-            g.fill(this.getX(), this.getY(), this.getX() + this.width, this.getY() + this.height, this.isHovered ? 0x24FFFFFF : 0x14FFFFFF);
-            Font font = Minecraft.getInstance().font;
-            int textY = centeredTextY(this.getY(), this.height, font.lineHeight);
-            g.drawString(font, this.getMessage(), this.getX() + 6, textY, 0xB3FFFFFF, false);
-
-            Component arrow = Component.literal(">");
-            int arrowWidth = font.width(arrow);
-            int arrowX = this.getX() + this.width - 6 - arrowWidth;
-            g.drawString(font, arrow, arrowX, textY, 0x80FFFFFF, false);
-            int valueWidth = font.width(this.value);
-            g.drawString(font, this.value, arrowX - 6 - valueWidth, textY, 0xFFFFFFFF, false);
-        }
-
-        @Override
-        public boolean mouseClicked(double mouseX, double mouseY, int button) {
-            if (button != 0 || !this.isMouseOver(mouseX, mouseY)) {
-                return false;
-            }
-            this.onClick.run();
-            return true;
-        }
-
-        @Override
-        protected void updateWidgetNarration(NarrationElementOutput narrationElementOutput) {
-            narrationElementOutput.add(NarratedElementType.TITLE, this.getMessage());
-        }
-    }
-
-    private static final class ConfirmButton extends AbstractWidget {
-        private final boolean armed;
-        private final Runnable onClick;
-
-        ConfirmButton(int x, int y, int w, int h, Component label, boolean armed, Runnable onClick) {
-            super(x, y, w, h, label);
-            this.armed = armed;
-            this.onClick = onClick;
-        }
-
-        @Override
-        protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-            int bg = this.armed
-                    ? (this.isHovered ? 0xFFEB6656 : DANGER_COLOR())
-                    : (this.isHovered ? 0xFFA0A0A0 : 0xFF8B8B8B);
-            g.fill(this.getX(), this.getY(), this.getX() + this.width, this.getY() + this.height, bg);
-            Font font = Minecraft.getInstance().font;
-            g.drawCenteredString(font, this.getMessage(), this.getX() + this.width / 2, centeredTextY(this.getY(), this.height, font.lineHeight), 0xFFFFFFFF);
-        }
-
-        @Override
-        public boolean mouseClicked(double mouseX, double mouseY, int button) {
-            if (button != 0 || !this.isMouseOver(mouseX, mouseY)) {
-                return false;
-            }
-            this.onClick.run();
-            return true;
-        }
-
-        @Override
-        protected void updateWidgetNarration(NarrationElementOutput narrationElementOutput) {
-            narrationElementOutput.add(NarratedElementType.TITLE, this.getMessage());
-        }
-    }
-
-    private static final class DropdownOptionRow extends AbstractWidget {
-        private final boolean current;
-        private final Runnable onClick;
-
-        DropdownOptionRow(int x, int y, int w, int h, Component label, boolean current, Runnable onClick) {
-            super(x, y, w, h, label);
-            this.current = current;
-            this.onClick = onClick;
-        }
-
-        @Override
-        protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-            int bg = this.current ? 0x334FD1A5 : (this.isHovered ? 0x24FFFFFF : 0x14FFFFFF);
-            g.fill(this.getX(), this.getY(), this.getX() + this.width, this.getY() + this.height, bg);
-            if (this.current) {
-                g.fill(this.getX(), this.getY(), this.getX() + 2, this.getY() + this.height, ACCENT_COLOR());
-            }
-            Font font = Minecraft.getInstance().font;
-            int textY = centeredTextY(this.getY(), this.height, font.lineHeight);
-            g.drawString(font, this.getMessage(), this.getX() + 8, textY, this.current ? 0xFFFFFFFF : 0xD9FFFFFF, false);
-        }
-
-        @Override
-        public boolean mouseClicked(double mouseX, double mouseY, int button) {
-            if (button != 0 || !this.isMouseOver(mouseX, mouseY)) {
-                return false;
-            }
-            this.onClick.run();
-            return true;
-        }
-
-        @Override
-        protected void updateWidgetNarration(NarrationElementOutput narrationElementOutput) {
-            narrationElementOutput.add(NarratedElementType.TITLE, this.getMessage());
-        }
-    }
-
-    private static final class ToggleRow extends AbstractWidget {
-        private final boolean on;
-        private final Consumer<Boolean> onToggle;
-
-        ToggleRow(int x, int y, int w, int h, Component label, boolean on, Consumer<Boolean> onToggle) {
-            super(x, y, w, h, label);
-            this.on = on;
-            this.onToggle = onToggle;
-        }
-
-        @Override
-        protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-            g.fill(this.getX(), this.getY(), this.getX() + this.width, this.getY() + this.height, this.isHovered ? 0x24FFFFFF : 0x14FFFFFF);
-            Font font = Minecraft.getInstance().font;
-            int textY = centeredTextY(this.getY(), this.height, font.lineHeight);
-            g.drawString(font, this.getMessage(), this.getX() + 6, textY, 0xD9FFFFFF, false);
-
-            int switchWidth = 26;
-            int switchHeight = 12;
-            int switchX = this.getX() + this.width - 6 - switchWidth;
-            int switchY = this.getY() + (this.height - switchHeight) / 2;
-            g.fill(switchX, switchY, switchX + switchWidth, switchY + switchHeight, this.on ? ACCENT_COLOR() : 0x4DFFFFFF);
-            int knobSize = switchHeight - 4;
-            int knobX = this.on ? switchX + switchWidth - knobSize - 2 : switchX + 2;
-            g.fill(knobX, switchY + 2, knobX + knobSize, switchY + 2 + knobSize, 0xFFFFFFFF);
-        }
-
-        @Override
-        public boolean mouseClicked(double mouseX, double mouseY, int button) {
-            if (button != 0 || !this.isMouseOver(mouseX, mouseY)) {
-                return false;
-            }
-            this.onToggle.accept(!this.on);
             return true;
         }
 

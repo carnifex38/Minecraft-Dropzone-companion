@@ -49,6 +49,7 @@ import com.dorosz.dropzone.ai.pathfinding.CompanionFenceGateGoal;
 import com.dorosz.dropzone.ai.pathfinding.CompanionMoveControl;
 import com.dorosz.dropzone.ai.pathfinding.CompanionPathNavigation;
 import com.dorosz.dropzone.homebase.AssignedStorage;
+import com.dorosz.dropzone.homebase.CompanionRegistry;
 import com.dorosz.dropzone.homebase.PendingAssignmentLifecycle;
 import com.dorosz.dropzone.inventory.CompanionMenu;
 import com.dorosz.dropzone.worksite.ItemIdSets;
@@ -889,6 +890,9 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.tickWellFedRegen();
         if (!this.level().isClientSide()) {
             this.syncMovementRestriction();
+            if (this.tickCount % 20 == 0) {
+                CompanionRegistry.refresh(this);
+            }
         }
         super.aiStep();
     }
@@ -1152,6 +1156,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
                     this.getUUID(),
                     Component.literal("Assignment canceled because the companion was released.")
             );
+            CompanionRegistry.forget(serverLevel.getServer(), this.getUUID());
         }
 
         this.setTame(false, false);

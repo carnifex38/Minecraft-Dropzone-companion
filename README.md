@@ -17,7 +17,7 @@ The [development log](docs/index.html) is a one-page overview of everything the 
 The feature set is broad, but the repository is not release-ready. What works today:
 
 - **Companion basics.** Taming, follow/wander/home modes, parkour-aware pathfinding that opens doors and fence gates and climbs ladders and vines, melee and ranged combat with stances and profiles against hostile mobs that actually notice and attack it (temporarily leaving its Home/Work/Wander boundary to deal with one that attacks from just outside it, and calling in any nearby same-owner companion to help), eating and healing, swarm kiting and last stands, a real inventory and equipment screen, local skins plus remote Skin URLs, model variants, names, armor visibility, a lantern in the dark, a head that glances at nearby players, focuses on whatever it is fighting, and watches its owner while its inventory is open, and configurable tether and wander distances.
-- **Home base.** A home position, smart dismissal, death recovery, idle life with real beds, and defense of the home radius.
+- **Home base.** A home position, smart dismissal, death recovery, idle life with real beds, and defense of the home radius, all working across dimensions - a companion crosses through the Nether or the End on its own to reach a distant owner, a home, or a place to recover. A keybind (default `K`, rebindable in Controls) opens a private list of every companion you own, wherever they currently are, with one-click Summon and Home buttons for each.
 - **Work jobs.** In Home mode a companion works the jobs enabled on its Work tab, run by a tiered scheduler with a Job Timer and breaks between jobs. Placed Work Site markers say where:
   - *Mining*: Scout mines exposed ore near the companion; Tunnel, Branch (with its own spiral staircase), and Quarry (a clear-cut with a perimeter staircase) dig player-sized sites.
   - *Wood Cutting*: fells whole trunks of allowed trees; a Grove site is cleared and replanted indefinitely.
@@ -34,7 +34,7 @@ Known gaps:
 
 - companions enter survival worlds only through commands; there is no natural spawn or acquisition item;
 - Cooking and Smelting tend one station at a time and only work bills so far: no combine recipes at the Kitchen's table, no auto-cook or auto-smelt, no campfire, no banks of several furnaces; Chat is a placeholder;
-- dismissal and death recovery only use homes in the companion's current dimension;
+- cross-dimension home return/recovery needs the home dimension's chunk to already be loaded on the server; a home in a dimension nobody has visited in a while can silently fail to resolve;
 - local skin packs are per-client PNG files with no network distribution (use a Skin URL instead if every viewer needs to see the same custom appearance), and most UI text is hard-coded English;
 - automated JUnit and NeoForge GameTests cover core state contracts; rendering, full multiplayer behavior, and broad gameplay still require the manual matrices in the development guide.
 

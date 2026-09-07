@@ -1,4 +1,6 @@
 {
   "entity.dropzone.companion": "Companion",
-  "block.dropzone.work_site_marker": "Work Site Marker"
+  "block.dropzone.work_site_marker": "Work Site Marker",
+  "key.categories.dropzone": "Dropzone Companion",
+  "key.dropzone.companion_list": "Open Companion List"
 }
