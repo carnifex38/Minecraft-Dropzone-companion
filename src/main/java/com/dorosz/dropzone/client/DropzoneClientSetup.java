@@ -13,14 +13,20 @@ import com.dorosz.dropzone.network.CompanionFishingHookSink;
 import com.dorosz.dropzone.network.CompanionMiningDebugSink;
 import com.dorosz.dropzone.network.CompanionPathDebugSink;
 
+import net.minecraft.client.KeyMapping;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
+import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
+import org.lwjgl.glfw.GLFW;
 
 @EventBusSubscriber(modid = Dropzone.MODID, value = Dist.CLIENT)
 public class DropzoneClientSetup {
+    public static final KeyMapping OPEN_COMPANION_LIST = new KeyMapping(
+            "key.dropzone.companion_list", GLFW.GLFW_KEY_K, "key.categories.dropzone");
+
     @SubscribeEvent
     static void registerRenderers(EntityRenderersEvent.RegisterRenderers event) {
         CompanionPathDebugSink.install(ClientPathDebugCache::handle, ClientPathDebugCache::clear);
@@ -33,5 +39,10 @@ public class DropzoneClientSetup {
     @SubscribeEvent
     static void registerMenuScreens(RegisterMenuScreensEvent event) {
         event.register(ModMenuTypes.COMPANION_MENU.get(), CompanionInventoryScreen::new);
+    }
+
+    @SubscribeEvent
+    static void registerKeyMappings(RegisterKeyMappingsEvent event) {
+        event.register(OPEN_COMPANION_LIST);
     }
 }

@@ -13,19 +13,23 @@ import com.dorosz.dropzone.client.debug.WorkRadiusDebugRenderer;
 import com.dorosz.dropzone.client.debug.WorkRadiusDebugState;
 import com.dorosz.dropzone.client.debug.WorkSitePreviewRenderer;
 import com.dorosz.dropzone.client.debug.WorkSitePreviewState;
+import com.dorosz.dropzone.client.gui.CompanionListScreen;
 import com.dorosz.dropzone.client.gui.CompanionScreen;
 import com.dorosz.dropzone.client.gui.WorkSiteScreen;
 import com.dorosz.dropzone.entity.CompanionEntity;
+import com.dorosz.dropzone.network.CompanionListSink;
 import com.dorosz.dropzone.network.WorkSiteCompanionCandidatesSink;
 import com.dorosz.dropzone.worksite.WorkSiteMarkerBlock;
 import com.dorosz.dropzone.worksite.WorkSiteMarkerBlockEntity;
 
+import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RecipesUpdatedEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
@@ -34,6 +38,15 @@ import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 
 @EventBusSubscriber(modid = Dropzone.MODID, value = Dist.CLIENT)
 public class DropzoneClient {
+
+    @SubscribeEvent
+    static void onClientTick(ClientTickEvent.Post event) {
+        while (DropzoneClientSetup.OPEN_COMPANION_LIST.consumeClick()) {
+            if (Minecraft.getInstance().screen == null) {
+                CompanionListScreen.open();
+            }
+        }
+    }
 
     @SubscribeEvent
     static void onRenderLevelStage(RenderLevelStageEvent event) {
@@ -115,5 +128,6 @@ public class DropzoneClient {
         WorkRadiusDebugState.clear();
         WorkSitePreviewState.clear();
         WorkSiteCompanionCandidatesSink.clear();
+        CompanionListSink.clear();
     }
 }

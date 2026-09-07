@@ -52,6 +52,7 @@ import com.dorosz.dropzone.entity.WorkSiteJobType;
 import com.dorosz.dropzone.homebase.AssignedStorage;
 import com.dorosz.dropzone.homebase.ChestTripController;
 import com.dorosz.dropzone.homebase.ChestVisit;
+import com.dorosz.dropzone.homebase.CompanionDimensionTravel;
 import com.dorosz.dropzone.homebase.StorageNetwork;
 import com.dorosz.dropzone.homebase.ToolSupply;
 import com.dorosz.dropzone.homebase.CargoSupplyController;
@@ -7258,6 +7259,26 @@ public final class DropzoneGameTests {
                 meleeStarted,
                 "expected CompanionMeleeAttackGoal to actually start while a target exists, not be starved for the LOOK flag by CompanionLookAtThreatGoal"
         );
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void dimensionTravelTeleportsWithinTheSameDimension(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos startFloor = helper.absolutePos(new BlockPos(2, 1, 2));
+        helper.getLevel().setBlockAndUpdate(startFloor, Blocks.STONE.defaultBlockState());
+        BlockPos start = startFloor.above();
+        companion.setPos(start.getX() + 0.5, start.getY(), start.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        BlockPos destinationFloor = helper.absolutePos(new BlockPos(6, 1, 6));
+        helper.getLevel().setBlockAndUpdate(destinationFloor, Blocks.STONE.defaultBlockState());
+        BlockPos destination = destinationFloor.above();
+        CompanionEntity arrived = CompanionDimensionTravel.travelTo(companion, helper.getLevel(), destination);
+
+        helper.assertTrue(arrived != null, "expected travelTo to find a safe position and succeed within the same dimension");
+        helper.assertTrue(arrived == companion, "same-dimension travel should reuse the same entity instance, not replace it");
+        helper.assertValueEqual(arrived.blockPosition(), destination, "expected the companion to land exactly at the requested destination");
         helper.succeed();
     }
 

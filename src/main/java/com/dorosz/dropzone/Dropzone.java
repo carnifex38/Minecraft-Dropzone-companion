@@ -27,7 +27,9 @@ import com.dorosz.dropzone.entity.ModEntityAttributes;
 import com.dorosz.dropzone.entity.ModEntityTypes;
 import com.dorosz.dropzone.entity.WorkJob;
 import com.dorosz.dropzone.entity.WorkJobSettings;
+import com.dorosz.dropzone.homebase.CompanionRegistry;
 import com.dorosz.dropzone.homebase.PendingAssignmentState;
+import com.dorosz.dropzone.homebase.PendingCompanionCommandQueue;
 import com.dorosz.dropzone.inventory.ModMenuTypes;
 import com.dorosz.dropzone.network.CompanionFishingHookClearPayload;
 import com.dorosz.dropzone.network.CompanionFishingHookPayload;
@@ -45,9 +47,14 @@ import com.dorosz.dropzone.worksite.CraftingBill;
 import com.dorosz.dropzone.worksite.ItemIdSets;
 import com.dorosz.dropzone.worksite.WorkSiteKind;
 import com.dorosz.dropzone.worksite.WorkSiteMarkerBlockEntity;
+import com.dorosz.dropzone.network.CompanionListPayload;
+import com.dorosz.dropzone.network.CompanionListSink;
 import com.dorosz.dropzone.network.ForceAssignCompanionPayload;
 import com.dorosz.dropzone.network.OpenCompanionInventoryPayload;
 import com.dorosz.dropzone.network.ReleaseCompanionPayload;
+import com.dorosz.dropzone.network.RequestCompanionListPayload;
+import com.dorosz.dropzone.network.SendCompanionHomePayload;
+import com.dorosz.dropzone.network.SummonCompanionPayload;
 import com.dorosz.dropzone.network.ReleaseWorkSiteClaimPayload;
 import com.dorosz.dropzone.network.RequestWorkSiteCompanionCandidatesPayload;
 import com.dorosz.dropzone.network.SetWorkSiteCategoryPayload;
@@ -89,10 +96,13 @@ import com.dorosz.dropzone.network.WorkSiteCompanionCandidatesSink;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.AABB;
@@ -181,6 +191,11 @@ public class Dropzone {
                 WorkSiteCompanionCandidatesPayload.TYPE,
                 WorkSiteCompanionCandidatesPayload.STREAM_CODEC,
                 (payload, context) -> WorkSiteCompanionCandidatesSink.handle(payload)
+        );
+        event.registrar("1").playToClient(
+                CompanionListPayload.TYPE,
+                CompanionListPayload.STREAM_CODEC,
+                (payload, context) -> CompanionListSink.handle(payload)
         );
         event.registrar("1").playToServer(
                 SetCompanionModePayload.TYPE,
@@ -338,6 +353,48 @@ public class Dropzone {
                             && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
                             && companion.isOwnedBy(serverPlayer)) {
                         companion.release();
+                    }
+                }
+        );
+
+        event.registrar("1").playToServer(
+                RequestCompanionListPayload.TYPE,
+                RequestCompanionListPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (!(context.player() instanceof ServerPlayer serverPlayer)) {
+                        return;
+                    }
+                    MinecraftServer server = serverPlayer.getServer();
+                    if (server == null) {
+                        return;
+                    }
+                    List<CompanionListPayload.Entry> entries = new ArrayList<>();
+                    for (Map.Entry<UUID, CompanionRegistry.Entry> owned : CompanionRegistry.ownedBy(server, serverPlayer.getUUID()).entrySet()) {
+                        CompanionRegistry.Entry location = owned.getValue();
+                        entries.add(new CompanionListPayload.Entry(owned.getKey(), location.name(), location.skinId(), location.skinUrl(), location.dimension().location().toString()));
+                    }
+                    PacketDistributor.sendToPlayer(serverPlayer, new CompanionListPayload(entries));
+                }
+        );
+
+        event.registrar("1").playToServer(
+                SummonCompanionPayload.TYPE,
+                SummonCompanionPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer && serverPlayer.getServer() != null) {
+                        PendingCompanionCommandQueue.enqueue(serverPlayer.getServer(), payload.companionId(),
+                                serverPlayer.getUUID(), PendingCompanionCommandQueue.Action.SUMMON);
+                    }
+                }
+        );
+
+        event.registrar("1").playToServer(
+                SendCompanionHomePayload.TYPE,
+                SendCompanionHomePayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer && serverPlayer.getServer() != null) {
+                        PendingCompanionCommandQueue.enqueue(serverPlayer.getServer(), payload.companionId(),
+                                serverPlayer.getUUID(), PendingCompanionCommandQueue.Action.HOME);
                     }
                 }
         );
