@@ -5,6 +5,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 
 import javax.annotation.Nullable;
 
@@ -96,6 +97,7 @@ import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
 import net.minecraft.world.entity.ai.goal.OpenDoorGoal;
 import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
 import net.minecraft.world.entity.ai.goal.SitWhenOrderedToGoal;
+import net.minecraft.world.entity.ai.goal.WrappedGoal;
 import net.minecraft.world.entity.ai.navigation.PathNavigation;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.monster.RangedAttackMob;
@@ -834,6 +836,16 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.dismissalRequested = false;
     }
 
+    private boolean sprintToMatchOwner;
+
+    public void setSprintToMatchOwner(boolean sprintToMatchOwner) {
+        this.sprintToMatchOwner = sprintToMatchOwner;
+    }
+
+    public boolean wantsSprintToMatchOwner() {
+        return this.sprintToMatchOwner;
+    }
+
     @Nullable
     private WorkJob forcedJob;
     private boolean forcedJobSwitchPending;
@@ -895,6 +907,40 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             }
         }
         super.aiStep();
+        if (!this.level().isClientSide() && DebugSettings.hasPathDebugViewers()) {
+            this.checkForUnexpectedFollowGap();
+        }
+    }
+
+    private boolean loggedUnexpectedFollowGap;
+
+    private void checkForUnexpectedFollowGap() {
+        if (this.getMode() != CompanionMode.FOLLOW || this.unableToMoveToOwner()) {
+            this.loggedUnexpectedFollowGap = false;
+            return;
+        }
+        LivingEntity owner = this.getOwner();
+        if (owner == null || this.distanceToSqr(owner) < 9.0D) {
+            this.loggedUnexpectedFollowGap = false;
+            return;
+        }
+        boolean followRunning = this.goalSelector.getAvailableGoals().stream()
+                .anyMatch(wrapped -> wrapped.getGoal() instanceof CompanionFollowGoal && wrapped.isRunning());
+        if (followRunning) {
+            this.loggedUnexpectedFollowGap = false;
+            return;
+        }
+        if (this.loggedUnexpectedFollowGap) {
+            return;
+        }
+        this.loggedUnexpectedFollowGap = true;
+        String runningGoals = this.goalSelector.getAvailableGoals().stream()
+                .filter(WrappedGoal::isRunning)
+                .map(wrapped -> wrapped.getGoal().getClass().getSimpleName() + "(prio=" + wrapped.getPriority() + ")")
+                .collect(Collectors.joining(", "));
+        Dropzone.LOGGER.info(
+                "[dropzone-follow] {} unexpectedly not following despite mode=FOLLOW and owner far away; currently running goals: [{}]",
+                this.getUUID(), runningGoals);
     }
 
     @Override

@@ -161,7 +161,7 @@ public final class CompanionMiningController {
             if (ticks == 1) {
                 state.setApproachTimeoutTicks(approachTimeoutTicksFor(Math.sqrt(distanceSqr)));
             }
-            if (companion.getNavigation().isDone()) {
+            if (ChestTripController.readyToRepath(companion, ticks)) {
                 BlockPos navTarget = approachDestination(companion, serverLevel, target);
                 boolean alreadyThere = navTarget.equals(companion.blockPosition());
                 Path path = alreadyThere ? null : companion.getNavigation().createPath(navTarget, 1);

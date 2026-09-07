@@ -104,7 +104,7 @@ public final class CompanionFishingController {
         double standDistanceSqr = companion.position().distanceToSqr(Vec3.atCenterOf(standPos));
         if (spotDistanceSqr > CAST_RANGE_SQR || standDistanceSqr > STAND_ARRIVAL_DISTANCE_SQR) {
             int ticks = state.incrementApproachTicks();
-            if (companion.getNavigation().isDone()) {
+            if (ChestTripController.readyToRepath(companion, ticks)) {
                 Path path = companion.getNavigation().createPath(standPos, 0);
                 if (CompanionEntity.isPathUsable(path, standPos, STAND_ARRIVAL_DISTANCE_SQR)) {
                     companion.getNavigation().moveTo(path, SPEED_MODIFIER);

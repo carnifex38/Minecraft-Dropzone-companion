@@ -22,6 +22,10 @@ public final class WorkSiteCompanionCandidatesSink {
         return BY_SITE.get(pos);
     }
 
+    public static void remove(BlockPos pos) {
+        BY_SITE.remove(pos);
+    }
+
     public static long revision() {
         return REVISION.get();
     }

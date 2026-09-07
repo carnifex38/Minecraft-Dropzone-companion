@@ -11,6 +11,7 @@ import java.util.UUID;
 import java.util.function.Predicate;
 
 import com.dorosz.dropzone.Dropzone;
+import com.dorosz.dropzone.ai.CompanionFollowGoal;
 import com.dorosz.dropzone.ai.CompanionHomeWanderGoal;
 import com.dorosz.dropzone.ai.combat.CompanionAssistAllyGoal;
 import com.dorosz.dropzone.ai.combat.CompanionMeleeAttackGoal;
@@ -7280,6 +7281,149 @@ public final class DropzoneGameTests {
         helper.assertTrue(arrived == companion, "same-dimension travel should reuse the same entity instance, not replace it");
         helper.assertValueEqual(arrived.blockPosition(), destination, "expected the companion to land exactly at the requested destination");
         helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    @SuppressWarnings("removal")
+    public static void followGoalRepathsInsteadOfStoppingWhenPathFinishesEarly(GameTestHelper helper) {
+        BlockPos floorOrigin = helper.absolutePos(new BlockPos(0, 1, 0));
+        for (BlockPos pos : BlockPos.betweenClosed(floorOrigin, floorOrigin.offset(15, 0, 15))) {
+            helper.getLevel().setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState());
+        }
+
+        ServerPlayer owner = helper.makeMockServerPlayerInLevel();
+        BlockPos ownerPos = helper.absolutePos(new BlockPos(12, 2, 12));
+        owner.setPos(ownerPos.getX() + 0.5, ownerPos.getY(), ownerPos.getZ() + 0.5);
+
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos companionPos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(companionPos.getX() + 0.5, companionPos.getY(), companionPos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+        companion.setTame(true, false);
+        // Owner/mode are deliberately not set yet: this entity is a real, live, ticking mob with
+        // its own registered CompanionFollowGoal instance, entirely separate from the standalone
+        // one this test drives manually below. Leaving getOwner() null until the assertions run
+        // keeps that real goal inert while gravity settles the companion onto the floor, so it
+        // can't move the companion on its own and skew the distance this test depends on.
+
+        CompanionFollowGoal followGoal = new CompanionFollowGoal(companion, 1.0D, 3.0F, 1.5F);
+
+        helper.runAfterDelay(10, () -> {
+            helper.assertTrue(companion.onGround(), "test setup: companion should have settled onto the floor by now");
+            companion.setOwnerUUID(owner.getUUID());
+            companion.setMode(CompanionMode.FOLLOW);
+            helper.assertTrue(owner.isAlive(), "test setup: mock owner should still be alive at tick 10");
+            helper.assertTrue(companion.getOwner() != null, "test setup: getOwner() returned null at tick 10");
+            helper.assertFalse(companion.unableToMoveToOwner(), "test setup: unableToMoveToOwner() was true");
+            helper.assertTrue(companion.distanceToSqr(owner) >= 9.0D,
+                    "test setup: distance to owner was " + Math.sqrt(companion.distanceToSqr(owner)) + ", expected >= 3");
+            helper.assertTrue(followGoal.canUse(), "expected the follow goal to want control with the owner far away");
+            followGoal.start();
+            boolean moveToSucceeded = companion.getNavigation().moveTo(owner, 1.0D);
+            helper.assertTrue(moveToSucceeded, "test setup: moveTo should report success");
+            helper.assertTrue(companion.getNavigation().isInProgress(), "expected a real path toward the owner");
+
+            // Simulate the companion having consumed its whole path early - e.g. it caught up to
+            // where the owner was several ticks ago, before FollowOwnerGoal's own 10-tick timer
+            // fired again. This is the normal case while chasing a continuously moving owner on
+            // flat, obstacle-free ground, not a jump or terrain issue.
+            companion.getNavigation().stop();
+            helper.assertFalse(companion.getNavigation().isInProgress(), "test setup: navigation should be done here");
+
+            boolean stillWantsControl = followGoal.canContinueToUse();
+            helper.assertTrue(stillWantsControl,
+                    "the follow goal should not drop out just because its path finished early while the owner is still far away");
+            helper.assertTrue(companion.getNavigation().isInProgress(),
+                    "canContinueToUse should have immediately requested a fresh path instead of leaving the companion standing still");
+
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    @SuppressWarnings("removal")
+    public static void chaseTargetTracksHorizontalPositionEvenWhileAirborne(GameTestHelper helper) {
+        BlockPos floorOrigin = helper.absolutePos(new BlockPos(0, 1, 0));
+        for (BlockPos pos : BlockPos.betweenClosed(floorOrigin, floorOrigin.offset(15, 0, 15))) {
+            helper.getLevel().setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState());
+        }
+
+        ServerPlayer owner = helper.makeMockServerPlayerInLevel();
+        BlockPos groundedOwnerPos = helper.absolutePos(new BlockPos(5, 2, 5));
+        owner.setPos(groundedOwnerPos.getX() + 0.5, groundedOwnerPos.getY(), groundedOwnerPos.getZ() + 0.5);
+        owner.setOnGround(true);
+
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos companionPos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(companionPos.getX() + 0.5, companionPos.getY(), companionPos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        helper.runAfterDelay(10, () -> {
+            helper.assertTrue(companion.onGround(), "test setup: companion should have settled onto the floor by now");
+
+            Path groundedPath = companion.getNavigation().createPath(owner, 1);
+            helper.assertTrue(groundedPath != null, "test setup: expected a path while the owner is grounded");
+            helper.assertValueEqual(groundedPath.getTarget(), groundedOwnerPos, "target while the owner is grounded");
+
+            // Simulate mid-hop: the owner has advanced several blocks but is currently airborne,
+            // as during any bunny hop's arc.
+            BlockPos airborneOwnerPos = helper.absolutePos(new BlockPos(9, 3, 5));
+            owner.setPos(airborneOwnerPos.getX() + 0.5, airborneOwnerPos.getY(), airborneOwnerPos.getZ() + 0.5);
+            owner.setOnGround(false);
+
+            Path airbornePath = companion.getNavigation().createPath(owner, 1);
+            helper.assertTrue(airbornePath != null, "expected a path while the owner is airborne");
+            BlockPos expectedAirborneTarget =
+                    new BlockPos(airborneOwnerPos.getX(), groundedOwnerPos.getY(), airborneOwnerPos.getZ());
+            helper.assertValueEqual(airbornePath.getTarget(), expectedAirborneTarget,
+                    "expected the target to track the owner's current X/Z while airborne but keep the last grounded Y");
+
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    @SuppressWarnings("removal")
+    public static void followGoalRepeatedEarlyCompletionsAllRepathImmediately(GameTestHelper helper) {
+        BlockPos floorOrigin = helper.absolutePos(new BlockPos(0, 1, 0));
+        for (BlockPos pos : BlockPos.betweenClosed(floorOrigin, floorOrigin.offset(15, 0, 15))) {
+            helper.getLevel().setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState());
+        }
+
+        ServerPlayer owner = helper.makeMockServerPlayerInLevel();
+        BlockPos ownerPos = helper.absolutePos(new BlockPos(12, 2, 12));
+        owner.setPos(ownerPos.getX() + 0.5, ownerPos.getY(), ownerPos.getZ() + 0.5);
+
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos companionPos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(companionPos.getX() + 0.5, companionPos.getY(), companionPos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        CompanionFollowGoal followGoal = new CompanionFollowGoal(companion, 1.0D, 3.0F, 1.5F);
+
+        helper.runAfterDelay(10, () -> {
+            helper.assertTrue(companion.onGround(), "test setup: companion should have settled onto the floor by now");
+            companion.setOwnerUUID(owner.getUUID());
+            companion.setMode(CompanionMode.FOLLOW);
+            followGoal.start();
+
+            // Every one of these repeats an isDone()-while-still-far scenario within the very
+            // same game tick (no cooldown-clearing delay possible between them), simulating a
+            // companion that keeps catching up to a fresh path faster than any fixed cooldown
+            // would allow. None of these should ever be skipped for being "too soon" - only a
+            // repath that actually fails should ever start a cooldown, and every one of these
+            // succeeds since the owner never moves and stays reachable throughout.
+            for (int i = 0; i < 5; i++) {
+                companion.getNavigation().stop();
+                helper.assertFalse(companion.getNavigation().isInProgress(), "iteration " + i + ": test setup expected navigation done");
+                boolean stillWantsControl = followGoal.canContinueToUse();
+                helper.assertTrue(stillWantsControl, "iteration " + i + ": follow goal dropped out instead of repathing");
+                helper.assertTrue(companion.getNavigation().isInProgress(),
+                        "iteration " + i + ": repath was skipped even though the previous attempt succeeded");
+            }
+
+            helper.succeed();
+        });
     }
 
     private static WorkSiteMarkerBlockEntity markerAt(GameTestHelper helper, BlockPos pos) {

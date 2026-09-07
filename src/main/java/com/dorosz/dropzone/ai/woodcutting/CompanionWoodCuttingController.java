@@ -145,7 +145,7 @@ public final class CompanionWoodCuttingController {
         double distanceSqr = companion.getEyePosition().distanceToSqr(Vec3.atCenterOf(target));
         if (distanceSqr > CHOP_RANGE_SQR) {
             int ticks = state.incrementApproachTicks();
-            if (companion.getNavigation().isDone()) {
+            if (ChestTripController.readyToRepath(companion, ticks)) {
                 Path path = companion.getNavigation().createPath(target, 1);
                 if (CompanionEntity.isPathUsable(path, target, CHOP_RANGE_SQR)) {
                     companion.getNavigation().moveTo(path, SPEED_MODIFIER);
