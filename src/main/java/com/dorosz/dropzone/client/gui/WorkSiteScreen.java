@@ -1186,6 +1186,12 @@ public class WorkSiteScreen extends Screen {
         return false;
     }
 
+    @Override
+    public void onClose() {
+        WorkSiteCompanionCandidatesSink.remove(this.site.getBlockPos());
+        super.onClose();
+    }
+
     public static void open(WorkSiteMarkerBlockEntity site) {
         Minecraft.getInstance().setScreen(new WorkSiteScreen(site));
     }

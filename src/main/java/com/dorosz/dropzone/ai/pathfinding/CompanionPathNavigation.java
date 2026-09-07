@@ -4,6 +4,8 @@ import java.util.Map;
 import java.util.WeakHashMap;
 
 import com.dorosz.dropzone.DebugSettings;
+import com.dorosz.dropzone.Dropzone;
+import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.network.CompanionPathDebugClearPayload;
 import com.dorosz.dropzone.network.CompanionPathDebugPayload;
 import com.dorosz.dropzone.network.DebugPacketDistribution;
@@ -42,13 +44,16 @@ public class CompanionPathNavigation extends GroundPathNavigation {
     }
 
     private BlockPos stableTargetPos(Entity entity) {
+        BlockPos current = entity.blockPosition();
         if (entity.onGround()) {
-            BlockPos pos = entity.blockPosition();
-            this.lastGroundedTargetPos.put(entity, pos);
-            return pos;
+            this.lastGroundedTargetPos.put(entity, current);
+            return current;
         }
         BlockPos remembered = this.lastGroundedTargetPos.get(entity);
-        return remembered != null ? remembered : entity.blockPosition();
+        if (remembered == null) {
+            return current;
+        }
+        return new BlockPos(current.getX(), remembered.getY(), current.getZ());
     }
 
     @Override
@@ -60,13 +65,25 @@ public class CompanionPathNavigation extends GroundPathNavigation {
     }
 
     @Override
+    public void stop() {
+        if (DebugSettings.hasPathDebugViewers() && this.isInProgress()) {
+            Dropzone.LOGGER.info("[dropzone-follow] {} navigation.stop() called (was in progress) at {}",
+                    this.mob.getUUID(), new Throwable().getStackTrace()[1]);
+        }
+        super.stop();
+    }
+
+    @Override
     public void tick() {
         super.tick();
 
+        boolean wantsSprint = this.mob instanceof CompanionEntity companion && companion.wantsSprintToMatchOwner();
         Path path = this.getPath();
-        boolean jumpFailed = this.executionController.tick(path);
+        boolean jumpFailed = this.executionController.tick(path, wantsSprint);
         if (jumpFailed) {
-
+            if (DebugSettings.hasPathDebugViewers()) {
+                Dropzone.LOGGER.info("[dropzone-follow] {} navigation stopped by a failed jump", this.mob.getUUID());
+            }
             this.stop();
         }
 

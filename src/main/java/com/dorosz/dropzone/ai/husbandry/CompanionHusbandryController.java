@@ -143,7 +143,7 @@ public final class CompanionHusbandryController {
         double rangeSqr = rangeSqrFor(action);
         if (companion.distanceToSqr(target) > rangeSqr) {
             int ticks = state.incrementApproachTicks();
-            if (companion.getNavigation().isDone()) {
+            if (ChestTripController.readyToRepath(companion, ticks)) {
                 Path path = companion.getNavigation().createPath(target, 1);
                 if (CompanionEntity.isPathUsable(path, target.blockPosition(), rangeSqr)) {
                     companion.getNavigation().moveTo(path, SPEED_MODIFIER);
@@ -179,10 +179,11 @@ public final class CompanionHusbandryController {
 
     private static void tickDropsLoiter(CompanionEntity companion, CompanionHusbandryState state, BlockPos dropsPos) {
         if (companion.position().distanceToSqr(Vec3.atCenterOf(dropsPos)) > TIGHT_RANGE_SQR) {
-            if (companion.getNavigation().isDone()) {
+            int ticks = state.incrementDropsTravelTicks();
+            if (ChestTripController.readyToRepath(companion, ticks)) {
                 companion.getNavigation().moveTo(dropsPos.getX() + 0.5D, dropsPos.getY(), dropsPos.getZ() + 0.5D, SPEED_MODIFIER);
             }
-            if (state.incrementDropsTravelTicks() >= DROPS_TRAVEL_TIMEOUT_TICKS) {
+            if (ticks >= DROPS_TRAVEL_TIMEOUT_TICKS) {
                 state.clearPendingDrops();
                 companion.markWorkCheckpoint();
             }

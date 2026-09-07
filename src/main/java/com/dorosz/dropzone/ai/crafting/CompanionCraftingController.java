@@ -228,7 +228,7 @@ public final class CompanionCraftingController {
             return;
         }
         int ticks = state.incrementApproachTicks();
-        if (companion.getNavigation().isDone() && (ticks - 1) % ChestTripController.REPATH_INTERVAL_TICKS == 0) {
+        if (ChestTripController.readyToRepath(companion, ticks)) {
             Vec3 stand = StandingSpots.approachTarget(companion, table);
             BlockPos standPos = BlockPos.containing(stand);
             Path path = companion.getNavigation().createPath(standPos, 0);

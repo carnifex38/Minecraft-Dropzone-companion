@@ -51,7 +51,7 @@ public final class ChestTripController {
             return false;
         }
         int ticksAtStop = ticksElapsed - visit.stopStartedTick();
-        if (companion.getNavigation().isDone() && (ticksAtStop - 1) % REPATH_INTERVAL_TICKS == 0) {
+        if (readyToRepath(companion, ticksAtStop)) {
             walkTo(companion, StandingSpots.approachTarget(companion, pos));
         }
         if (ticksAtStop >= timeoutTicks) {
@@ -59,6 +59,10 @@ public final class ChestTripController {
             return true;
         }
         return false;
+    }
+
+    public static boolean readyToRepath(CompanionEntity companion, int ticksSinceApproachStarted) {
+        return companion.getNavigation().isDone() && (ticksSinceApproachStarted - 1) % REPATH_INTERVAL_TICKS == 0;
     }
 
     private static void walkTo(CompanionEntity companion, Vec3 target) {

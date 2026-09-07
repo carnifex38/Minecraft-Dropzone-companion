@@ -46,12 +46,12 @@ public class PathExecutionController {
         this.failureTracker = failureTracker;
     }
 
-    public boolean tick(@Nullable Path path) {
+    public boolean tick(@Nullable Path path, boolean wantsSprint) {
         if (this.jumpTriggered) {
             if (this.mob.onGround()) {
                 this.jumpTriggered = false;
                 this.jumpAirborneTicks = 0;
-                this.mob.setSprinting(false);
+                this.mob.setSprinting(wantsSprint);
 
                 this.mob.setDeltaMovement(0.0, this.mob.getDeltaMovement().y, 0.0);
 
@@ -82,7 +82,7 @@ public class PathExecutionController {
             if (this.jumpAirborneTicks > MAX_AIRBORNE_TICKS) {
                 this.jumpTriggered = false;
                 this.jumpAirborneTicks = 0;
-                this.mob.setSprinting(false);
+                this.mob.setSprinting(wantsSprint);
                 if (DebugSettings.hasPathDebugViewers()) {
                     Dropzone.LOGGER.info(
                             "[dropzone] jump ABORTED (airborne too long, likely missed): from={} to={} "
@@ -97,7 +97,7 @@ public class PathExecutionController {
         }
 
         if (path == null || path.isDone()) {
-            this.mob.setSprinting(false);
+            this.mob.setSprinting(wantsSprint);
             return false;
         }
 
@@ -105,7 +105,7 @@ public class PathExecutionController {
         boolean currentIsJump = isJumpEdge(path, nextIndex);
 
         boolean nextIsJump = isJumpEdge(path, nextIndex + 1);
-        this.mob.setSprinting(currentIsJump || nextIsJump);
+        this.mob.setSprinting(currentIsJump || nextIsJump || wantsSprint);
 
         if (!currentIsJump) {
 
