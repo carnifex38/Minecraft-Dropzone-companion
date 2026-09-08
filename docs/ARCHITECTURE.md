@@ -23,7 +23,7 @@ The implementation is feature-rich but concentrated: even after removing explana
 | Base package | `com.dorosz.dropzone` |
 | CI | One GitHub Actions job: JDK 21, `./gradlew build`, then headless NeoForge GameTests |
 | Tests | JUnit 5 for pure Java logic plus registered NeoForge GameTests for entity state, authority, assignment, home, menu, and debug-payload contracts |
-| Runtime assets | `assets/dropzone/lang/en_us.json`, hand-maintained, ~160 keys; in progress (Localization M10) - the 14 smallest files and `CompanionScreen.java` are fully on translation keys, but `WorkSiteScreen.java` (the placer-only marker config screen) still constructs UI text directly in Java |
+| Runtime assets | `assets/dropzone/lang/en_us.json`, hand-maintained, ~250 keys; Localization M10 complete - every player-facing screen, message, and widget in the mod builds its text via `Component.translatable`, debug/operator output excepted by design |
 
 ## Delivery state
 
@@ -56,9 +56,9 @@ The repository history contains multiple milestone sequences, so an unqualified 
 | Chat/conversation | Placeholder tab only |
 | Survival acquisition M9 - Work Site recipe and natural spawn (slice 1) | Complete in code: `dropzone:work_site_marker` now has a survival crafting recipe (a sign atop two fences, any wood, via vanilla's `#signs`/`#fences` tags), and a new `worldgen/` structure (`CompanionHouseStructure`/`CompanionHousePiece`, template-based off a player-built `.nbt`) generates a small house in plains/forest-family biomes, spaced like a vanilla Village, with one untamed `CompanionEntity` spawned beside it - the existing empty-hand tame flow needs no changes to pick it up. Spawned companions also default to a per-viewer local custom skin instead of bare Steve when one is available (`CompanionEntity.autoSkinEnabled`, cleared the moment an owner sets any real skin choice); see "Rendering and local skins". Loot/variety, additional biomes, and extending the recipe/auto-skin choices to `/summon`-created companions are open follow-ups |
 
-| Localization M10 - translation keys (slices 1-2 of 3) | In progress: the 14 smallest player-facing-string files and `CompanionScreen.java` (all five tabs) are fully on `Component.translatable` and a new `assets/dropzone/lang/en_us.json` (~160 keys); `WorkSiteScreen.java` (57 of the originally-measured occurrences, likely more once read in full - see IMPLEMENTATION.md) is the remaining slice |
+| Localization M10 - translation keys (3 of 3 slices) | Complete: every file with player-facing strings - the 14 smallest, `CompanionScreen.java`, and `WorkSiteScreen.java` (all nine work categories, every picker, and the Storehouse config) - is fully on `Component.translatable` against `assets/dropzone/lang/en_us.json` (250 keys). Debug/operator-only output (`/dropzone debug*` command feedback, `Dropzone.LOGGER.*`) is deliberately left as plain English, matching the acceptance criteria's own debug/player-facing distinction |
 
-Other known product gaps are no standalone Guard mode, no network distribution for local skin-pack files (a Skin URL is fetched independently per client instead), hard-coded English UI/messages in the two largest screens, and automated coverage that does not exercise rendering or full multiplayer gameplay.
+Other known product gaps are no standalone Guard mode, no network distribution for local skin-pack files (a Skin URL is fetched independently per client instead), and automated coverage that does not exercise rendering or full multiplayer gameplay.
 
 ## Runtime context
 
