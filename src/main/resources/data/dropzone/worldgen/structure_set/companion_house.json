@@ -1,0 +1,12 @@
+{
+  "structures": [
+    { "structure": "dropzone:companion_house", "weight": 1 }
+  ],
+  "placement": {
+    "type": "minecraft:random_spread",
+    "salt": 3482197,
+    "spacing": 34,
+    "separation": 26,
+    "spread_type": "linear"
+  }
+}

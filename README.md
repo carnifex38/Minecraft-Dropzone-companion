@@ -29,10 +29,10 @@ The feature set is broad, but the repository is not release-ready. What works to
   - *Smelting*: a Smelter site with a blast furnace or furnace and bills for anything a smelting or blasting recipe makes that is not food (ingots, glass, stone, bricks, charcoal, terracotta, dyes, nugget recycling). Ores go to the blast furnace and everything else to the furnace, a batch is a full stack, a burned lava bucket comes back as an empty bucket, and the experience the furnace banks is paid out beside it.
   - *Courier*: keeps each site's chests stocked to its Stock rules, hauls everything else in those chests to the Storehouse, and empties companions' chests there too, leaving reserved supplies and the Never Collect list alone.
 - **Logistics.** Storehouse markers make their chests and barrels shared storage. Chests within 4 blocks of a job marker are that site's own supply. Jobs fetch seeds, saplings, rods, feed, building blocks, crafting materials, and missing tools from storage, and, whenever a job ends, deposit what they gathered into the chest beside the site they worked, else a receiving Storehouse. There is no per-companion chest: the chests beside markers and inside Storehouses are the only storage.
+- **Survival acquisition.** A Work Site marker is now a survival crafting recipe (a sign atop two fences, any wood) rather than creative-only. A small house also generates naturally in plains/forest-family biomes, about as rare as a village, with one untamed companion beside it ready to tame the normal way; it defaults to one of your own local custom skins instead of plain Steve when you have any, falling back to Steve if not.
 
 Known gaps:
 
-- companions enter survival worlds only through commands; there is no natural spawn or acquisition item;
 - Cooking and Smelting tend one station at a time and only work bills so far: no combine recipes at the Kitchen's table, no auto-cook or auto-smelt, no campfire, no banks of several furnaces; Chat is a placeholder;
 - cross-dimension home return/recovery needs the home dimension's chunk to already be loaded on the server; a home in a dimension nobody has visited in a while can silently fail to resolve;
 - local skin packs are per-client PNG files with no network distribution (use a Skin URL instead if every viewer needs to see the same custom appearance), and most UI text is hard-coded English;
