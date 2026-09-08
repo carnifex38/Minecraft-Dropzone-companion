@@ -147,6 +147,8 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.STRING);
     private static final EntityDataAccessor<Boolean> DATA_SKIN_URL_SLIM =
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Boolean> DATA_AUTO_SKIN_ENABLED =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
 
     public static final int MAX_NAME_LENGTH = 32;
     public static final int MAX_SKIN_ID_LENGTH = 64;
@@ -310,6 +312,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         builder.define(DATA_SKIN_ID, "");
         builder.define(DATA_SKIN_URL, "");
         builder.define(DATA_SKIN_URL_SLIM, false);
+        builder.define(DATA_AUTO_SKIN_ENABLED, false);
         builder.define(DATA_LANTERN_ENABLED, false);
         builder.define(DATA_ARMOR_HIDDEN_HEAD, false);
         builder.define(DATA_ARMOR_HIDDEN_CHEST, false);
@@ -442,6 +445,14 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
     public void setSkinUrlSlim(boolean slim) {
         this.entityData.set(DATA_SKIN_URL_SLIM, slim);
+    }
+
+    public boolean isAutoSkinEnabled() {
+        return this.entityData.get(DATA_AUTO_SKIN_ENABLED);
+    }
+
+    public void setAutoSkinEnabled(boolean enabled) {
+        this.entityData.set(DATA_AUTO_SKIN_ENABLED, enabled);
     }
 
     public boolean isLanternEnabled() {
@@ -1760,6 +1771,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         tag.putString("SkinId", this.getSkinId());
         tag.putString("SkinUrl", this.getSkinUrl());
         tag.putBoolean("SkinUrlSlim", this.isSkinUrlSlim());
+        tag.putBoolean("AutoSkinEnabled", this.isAutoSkinEnabled());
         tag.putBoolean("LanternEnabled", this.isLanternEnabled());
         tag.putBoolean("ArmorHiddenHead", this.isArmorHidden(EquipmentSlot.HEAD));
         tag.putBoolean("ArmorHiddenChest", this.isArmorHidden(EquipmentSlot.CHEST));
@@ -1843,6 +1855,9 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         }
         if (tag.contains("SkinUrlSlim")) {
             this.setSkinUrlSlim(tag.getBoolean("SkinUrlSlim"));
+        }
+        if (tag.contains("AutoSkinEnabled")) {
+            this.setAutoSkinEnabled(tag.getBoolean("AutoSkinEnabled"));
         }
         if (tag.contains("LanternEnabled")) {
             this.setLanternEnabled(tag.getBoolean("LanternEnabled"));

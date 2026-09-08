@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "S",
+    "F",
+    "F"
+  ],
+  "key": {
+    "S": { "tag": "minecraft:signs" },
+    "F": { "tag": "minecraft:fences" }
+  },
+  "result": {
+    "id": "dropzone:work_site_marker",
+    "count": 1
+  }
+}

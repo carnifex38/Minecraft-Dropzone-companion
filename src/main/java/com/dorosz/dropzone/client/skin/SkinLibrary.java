@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 import com.dorosz.dropzone.Dropzone;
@@ -160,11 +161,14 @@ public final class SkinLibrary {
         if (!entity.getSkinUrl().isEmpty()) {
             return entity.isSkinUrlSlim();
         }
-        return get(entity.getSkinId()).map(SkinEntry::slim).orElse(false);
+        return resolve(entity).map(SkinEntry::slim).orElse(false);
     }
 
     public static ResourceLocation textureFor(CompanionEntity entity) {
-        return textureFor(entity.getSkinId(), entity.getSkinUrl());
+        if (!entity.getSkinUrl().isEmpty()) {
+            return RemoteSkinCache.textureFor(entity.getSkinUrl()).orElse(DEFAULT_TEXTURE);
+        }
+        return resolve(entity).map(SkinEntry::texture).orElse(DEFAULT_TEXTURE);
     }
 
     public static ResourceLocation textureFor(String skinId, String skinUrl) {
@@ -172,5 +176,21 @@ public final class SkinLibrary {
             return RemoteSkinCache.textureFor(skinUrl).orElse(DEFAULT_TEXTURE);
         }
         return get(skinId).map(SkinEntry::texture).orElse(DEFAULT_TEXTURE);
+    }
+
+    private static Optional<SkinEntry> resolve(CompanionEntity entity) {
+        Optional<SkinEntry> chosen = get(entity.getSkinId());
+        if (chosen.isEmpty() && entity.isAutoSkinEnabled()) {
+            chosen = pickAutoSkin(entity.getUUID());
+        }
+        return chosen;
+    }
+
+    private static Optional<SkinEntry> pickAutoSkin(UUID companionId) {
+        List<SkinEntry> available = List.copyOf(ENTRIES.values());
+        if (available.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(available.get(Math.floorMod(companionId.hashCode(), available.size())));
     }
 }

@@ -370,6 +370,14 @@ Use `runClient` for behavior work and report exactly what was exercised.
 - Same-station guard: put raw beef in a Kitchen's chest and a Smelter's chest side by side and confirm the Smelter's picker never offers cooked beef and the Kitchen's never offers iron ingots, so neither claims the other's work.
 - Miner to Smelter: a Miner depositing raw ore beside its own marker, a Courier hauling it to the Storehouse, and a Smelter with Stock rules for raw ore and coal beside its marker. Confirm ingots appear in the Smelter's site chest and get hauled on to the Storehouse while the Smelter never walks to the Storehouse itself.
 
+### Survival acquisition: Work Site recipe and natural spawn
+
+- Craft a Work Site marker from a sign and two fences (any wood, stacked in one column: sign on top, fence, fence) in a crafting table and confirm one marker comes out; try mismatched wood types (e.g. an oak sign with spruce fences) and confirm it still works, since both ingredients are tag-based.
+- Run `/place structure dropzone:companion_house ~ ~ ~` for an immediate test: confirm the house places flush with the ground (no floating corners, no terrain clipping through walls) and that one untamed companion is standing near it. Empty-hand right-click the companion and confirm it tames exactly like a `/summon`'d one (switches to Follow, opens the control screen on a second interact).
+- Run `/locate structure dropzone:companion_house` in a fresh area and travel to the result to confirm natural generation (not just `/place`) also sits flush on real, unmodified terrain, and only appears in plains/forest-family biomes (`data/dropzone/tags/worldgen/biome/spawns_companion_house.json`).
+- With at least one PNG in `run/dropzone/skins/classic/` or `slim/`, confirm a freshly spawned (not `/summon`'d) companion from the structure shows one of those local skins instead of classic Steve - this is a client-only fallback, so a second client with an empty skins folder viewing the *same* companion should still see classic Steve. Confirm the pick is stable across a reload/relog (the same companion keeps showing the same picked skin, not a new random one each time). Then open Customize and pick any real skin (or a Skin URL) for it, and confirm the auto-pick stops - the deliberately chosen appearance persists and is never overridden again, including after clearing the field back to blank.
+- With an empty skins folder, confirm a naturally-spawned companion just shows classic Steve, matching a `/summon`'d one - the fallback should never error or show a missing texture.
+
 ### Work Site markers
 
 - Place a Work Site Marker and verify its facing matches furnace/chest placement convention (the block's front points back toward the player who placed it).

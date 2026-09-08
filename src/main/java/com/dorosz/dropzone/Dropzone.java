@@ -43,6 +43,8 @@ import com.dorosz.dropzone.network.CompanionPathDebugSink;
 import com.dorosz.dropzone.worksite.ModWorkSiteBlockEntities;
 import com.dorosz.dropzone.worksite.ModWorkSiteBlocks;
 import com.dorosz.dropzone.worksite.ModWorkSiteItems;
+import com.dorosz.dropzone.worldgen.ModStructurePieceTypes;
+import com.dorosz.dropzone.worldgen.ModStructureTypes;
 import com.dorosz.dropzone.worksite.CraftingBill;
 import com.dorosz.dropzone.worksite.ItemIdSets;
 import com.dorosz.dropzone.worksite.WorkSiteKind;
@@ -135,6 +137,9 @@ public class Dropzone {
         ModWorkSiteBlocks.BLOCKS.register(modEventBus);
         ModWorkSiteBlockEntities.BLOCK_ENTITY_TYPES.register(modEventBus);
         ModWorkSiteItems.ITEMS.register(modEventBus);
+
+        ModStructurePieceTypes.STRUCTURE_PIECE_TYPES.register(modEventBus);
+        ModStructureTypes.STRUCTURE_TYPES.register(modEventBus);
 
         WorkJobBehaviorRegistry.register(WorkJob.MINING, new MiningJobBehavior());
         WorkJobBehaviorRegistry.register(WorkJob.WOOD_CUTTING, new WoodCuttingJobBehavior());
@@ -431,6 +436,7 @@ public class Dropzone {
                             && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
                             && companion.isOwnedBy(serverPlayer)) {
                         companion.setSkinId(payload.skinId());
+                        companion.setAutoSkinEnabled(false);
                     }
                 }
         );
@@ -445,6 +451,7 @@ public class Dropzone {
                         String trimmed = payload.skinUrl().trim();
                         if (trimmed.isEmpty() || isHttpUrl(trimmed)) {
                             companion.setSkinUrl(trimmed);
+                            companion.setAutoSkinEnabled(false);
                         }
                     }
                 }
