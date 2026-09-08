@@ -1,8 +1,5 @@
 package com.dorosz.dropzone;
 
-import java.util.List;
-import java.util.Map;
-
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
@@ -10,14 +7,11 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.network.CompanionMiningDebugClearPayload;
 import com.dorosz.dropzone.network.CompanionPathDebugClearPayload;
-import com.dorosz.dropzone.social.PersonalityDefinition;
-import com.dorosz.dropzone.social.PersonalityRegistry;
 import com.dorosz.dropzone.social.RelationshipTier;
 
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.AABB;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -125,27 +119,10 @@ public class DropzoneCommands {
             return 0;
         }
 
-        PersonalityDefinition personality = companion.resolvePersonality().orElseGet(() -> {
-            Map.Entry<ResourceLocation, PersonalityDefinition> any = PersonalityRegistry.all().entrySet().stream().findFirst().orElse(null);
-            if (any == null) {
-                return null;
-            }
-            companion.setPersonalityId(any.getKey().toString());
-            return any.getValue();
-        });
-        if (personality == null) {
-            context.getSource().sendFailure(Component.literal("No personality data loaded."));
+        if (companion.speakLine(player, "greeting").isEmpty()) {
+            context.getSource().sendFailure(Component.literal("No personality data loaded, or no greeting line for this companion's current tier."));
             return 0;
         }
-
-        RelationshipTier tier = companion.getRelationship(player.getUUID()).tier();
-        List<String> lines = personality.linesFor("greeting", tier);
-        if (lines.isEmpty()) {
-            context.getSource().sendFailure(Component.literal(personality.displayName() + " has no greeting line for " + tier.name() + " tier."));
-            return 0;
-        }
-        String line = lines.get(player.getRandom().nextInt(lines.size()));
-        player.displayClientMessage(Component.literal(line), false);
         return 1;
     }
 

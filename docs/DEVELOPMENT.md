@@ -465,6 +465,14 @@ Live-confirmed 2026-09-08: climbing points across all four boundaries in one ses
 - Run `/dropzone debugrelationship -1000` afterward and confirm points clamp at 0 and the tier drops back to `STRANGER`, rather than going negative or erroring.
 - Run `/dropzone debugrelationship 5` a few times in a row while staying under the next threshold and confirm the command's own reported tier never claims a change when one didn't happen.
 
+### Chat/Relationship/Behavior M11 - Canned Interactions (milestone 3)
+
+- Plain empty-hand right-click your own tamed companion. Confirm it speaks a real line to chat (not a debug command) and does *not* open the Companion screen.
+- Sneak (shift) + empty-hand right-click the same companion. Confirm this opens the Companion screen exactly as before, and does not also speak a line.
+- Right-click an untamed companion (empty hand, no sneak) and confirm taming still works exactly as before - this milestone must not have touched that path.
+- Right-click while holding any item and confirm it still delegates to vanilla interaction (feeding, equipping, etc.), unaffected by either gesture change.
+- Raise the companion's relationship tier with `/dropzone debugrelationship`, then plain-right-click it for real and confirm the spoken line matches the new tier - the same thing `/dropzone debugpersonality` already proved, now through the real gesture instead of a command.
+
 ### Cross-player assist and retaliate
 
 - Needs two players (or two clients) with their own separate companions. With Assist Strangers enabled on companion A and companion B's owner nowhere near, have a hostile mob target and attack companion B (or its owner). Confirm A joins in against the mob, not against B or B's owner, and confirm A leaves B/its owner alone if the "threat" is another player instead of a mob.

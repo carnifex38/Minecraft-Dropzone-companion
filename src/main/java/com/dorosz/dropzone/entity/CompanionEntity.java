@@ -2,6 +2,7 @@ package com.dorosz.dropzone.entity;
 
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -466,6 +467,28 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         }
         ResourceLocation location = ResourceLocation.tryParse(id);
         return location == null ? Optional.empty() : PersonalityRegistry.get(location);
+    }
+
+    public Optional<String> speakLine(Player player, String triggerKey) {
+        PersonalityDefinition personality = this.resolvePersonality().orElseGet(() -> {
+            Map.Entry<ResourceLocation, PersonalityDefinition> any = PersonalityRegistry.all().entrySet().stream().findFirst().orElse(null);
+            if (any == null) {
+                return null;
+            }
+            this.setPersonalityId(any.getKey().toString());
+            return any.getValue();
+        });
+        if (personality == null) {
+            return Optional.empty();
+        }
+        RelationshipTier tier = this.getRelationship(player.getUUID()).tier();
+        List<String> lines = personality.linesFor(triggerKey, tier);
+        if (lines.isEmpty()) {
+            return Optional.empty();
+        }
+        String line = lines.get(this.getRandom().nextInt(lines.size()));
+        player.displayClientMessage(Component.literal(line), false);
+        return Optional.of(line);
     }
 
     public String getSkinUrl() {
@@ -1834,6 +1857,9 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         }
 
         if (this.isOwnedBy(player)) {
+            if (!player.isShiftKeyDown() && !this.level().isClientSide()) {
+                this.speakLine(player, "greeting");
+            }
             return InteractionResult.SUCCESS;
         }
 

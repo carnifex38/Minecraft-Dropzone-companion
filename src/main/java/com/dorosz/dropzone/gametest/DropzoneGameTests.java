@@ -101,6 +101,8 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -7473,6 +7475,30 @@ public final class DropzoneGameTests {
         CompanionEntity garbage = createCompanion(helper);
         garbage.setPersonalityId("not a valid resource location!!");
         helper.assertTrue(garbage.resolvePersonality().isEmpty(), "an invalid personality id must resolve to empty, not throw");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void plainInteractSpeaksButSneakInteractDoesNotForAnOwnedCompanion(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        helper.assertTrue(companion.getPersonalityId().isEmpty(), "companion should start with no personality assigned");
+
+        player.setShiftKeyDown(true);
+        InteractionResult sneakResult = companion.mobInteract(player, InteractionHand.MAIN_HAND);
+        helper.assertValueEqual(sneakResult, InteractionResult.SUCCESS, "sneak-interact with an owned companion should still succeed");
+        helper.assertTrue(companion.getPersonalityId().isEmpty(), "sneak-interact must not trigger speech - that gesture opens the GUI instead");
+
+        player.setShiftKeyDown(false);
+        InteractionResult plainResult = companion.mobInteract(player, InteractionHand.MAIN_HAND);
+        helper.assertValueEqual(plainResult, InteractionResult.SUCCESS, "plain interact with an owned companion should succeed");
+        helper.assertFalse(companion.getPersonalityId().isEmpty(), "plain interact should have triggered speech, auto-assigning a personality as a side effect");
         helper.succeed();
     }
 

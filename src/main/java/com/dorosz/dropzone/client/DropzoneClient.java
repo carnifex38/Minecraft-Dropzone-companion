@@ -69,7 +69,8 @@ public class DropzoneClient {
                 || !event.getItemStack().isEmpty()
                 || !(event.getTarget() instanceof CompanionEntity companion)
                 || !companion.isTame()
-                || !companion.isOwnedBy(event.getEntity())) {
+                || !companion.isOwnedBy(event.getEntity())
+                || !event.getEntity().isShiftKeyDown()) {
             return;
         }
         CompanionScreen.open(companion);
