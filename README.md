@@ -8,9 +8,9 @@ This is still a development project rather than a finished player release. See [
 
 ## Highlights
 
-[![Dropzone Companion development log](docs/images/dev-log.png)](docs/index.html)
+[![Dropzone Companion development log](docs/images/dev-log.png)](https://claude.ai/code/artifact/164021c6-d9a9-40c6-8b0c-27e095fb035e)
 
-The [development log](docs/index.html) is a one-page overview of everything the companion does today and what is next. GitHub shows its source; open the file in a browser to view it.
+The [development log](https://claude.ai/code/artifact/164021c6-d9a9-40c6-8b0c-27e095fb035e) is a one-page, scrollable overview of everything the companion does today and what is next. Its source is [docs/index.html](docs/index.html); GitHub can only show that file's markup, not render it, so the link above is a hosted copy kept up to date by hand whenever the source changes.
 
 ## Current state
 
