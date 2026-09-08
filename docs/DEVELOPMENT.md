@@ -467,6 +467,8 @@ Live-confirmed 2026-09-08: climbing points across all four boundaries in one ses
 
 ### Chat/Relationship/Behavior M11 - Canned Interactions (milestone 3)
 
+Live-confirmed 2026-09-08: plain right-click speaks, sneak+right-click opens the Companion screen, exactly the swap the user asked for.
+
 - Plain empty-hand right-click your own tamed companion. Confirm it speaks a real line to chat (not a debug command) and does *not* open the Companion screen.
 - Sneak (shift) + empty-hand right-click the same companion. Confirm this opens the Companion screen exactly as before, and does not also speak a line.
 - Right-click an untamed companion (empty hand, no sneak) and confirm taming still works exactly as before - this milestone must not have touched that path.
