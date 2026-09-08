@@ -457,6 +457,12 @@ Use `runClient` for behavior work and report exactly what was exercised.
 - Run it with no owned companion nearby and confirm a clear failure message instead of a crash or silence.
 - Edit `reluctant_pragmatist.json`'s `greeting.stranger` list, `/reload`, and confirm the command picks up the edited content without a client restart - proving the reload listener actually re-fires, not just that it worked once at startup.
 
+### Chat/Relationship/Behavior M11 - Relationship Core (milestone 2)
+
+- Run `/dropzone debugrelationship 60` near your own companion, then `/dropzone debugpersonality`. Confirm the reported tier moves from `STRANGER` to `ACQUAINTANCE` (the 50-point boundary) and the greeting line actually changes to one of the acquaintance-tier lines - not just the reported tier, the real delivered content.
+- Run `/dropzone debugrelationship -1000` afterward and confirm points clamp at 0 and the tier drops back to `STRANGER`, rather than going negative or erroring.
+- Run `/dropzone debugrelationship 5` a few times in a row while staying under the next threshold and confirm the command's own reported tier never claims a change when one didn't happen.
+
 ### Cross-player assist and retaliate
 
 - Needs two players (or two clients) with their own separate companions. With Assist Strangers enabled on companion A and companion B's owner nowhere near, have a hostile mob target and attack companion B (or its owner). Confirm A joins in against the mob, not against B or B's owner, and confirm A leaves B/its owner alone if the "threat" is another player instead of a mob.

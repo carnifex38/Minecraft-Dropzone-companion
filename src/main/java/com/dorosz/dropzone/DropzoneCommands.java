@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Map;
 
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 
 import com.dorosz.dropzone.entity.CompanionEntity;
@@ -53,6 +54,14 @@ public class DropzoneCommands {
                                         .requires(source -> source.isPlayer() && source.hasPermission(2))
                                         .executes(DropzoneCommands::debugPersonalityGreeting)
                         )
+                        .then(
+                                Commands.literal("debugrelationship")
+                                        .requires(source -> source.isPlayer() && source.hasPermission(2))
+                                        .then(
+                                                Commands.argument("points", IntegerArgumentType.integer())
+                                                        .executes(DropzoneCommands::debugRelationshipAdjust)
+                                        )
+                        )
         );
     }
 
@@ -99,14 +108,18 @@ public class DropzoneCommands {
         return 1;
     }
 
-    private static int debugPersonalityGreeting(com.mojang.brigadier.context.CommandContext<CommandSourceStack> context)
-            throws CommandSyntaxException {
-        ServerPlayer player = context.getSource().getPlayerOrException();
+    private static CompanionEntity findNearestOwnedCompanion(ServerPlayer player) {
         AABB area = player.getBoundingBox().inflate(NEARBY_COMPANION_RADIUS);
-        CompanionEntity companion = player.level().getEntitiesOfClass(CompanionEntity.class, area).stream()
+        return player.level().getEntitiesOfClass(CompanionEntity.class, area).stream()
                 .filter(candidate -> candidate.isOwnedBy(player))
                 .min(java.util.Comparator.comparingDouble(player::distanceToSqr))
                 .orElse(null);
+    }
+
+    private static int debugPersonalityGreeting(com.mojang.brigadier.context.CommandContext<CommandSourceStack> context)
+            throws CommandSyntaxException {
+        ServerPlayer player = context.getSource().getPlayerOrException();
+        CompanionEntity companion = findNearestOwnedCompanion(player);
         if (companion == null) {
             context.getSource().sendFailure(Component.literal("No owned companion nearby."));
             return 0;
@@ -133,6 +146,27 @@ public class DropzoneCommands {
         }
         String line = lines.get(player.getRandom().nextInt(lines.size()));
         player.displayClientMessage(Component.literal(line), false);
+        return 1;
+    }
+
+    private static int debugRelationshipAdjust(com.mojang.brigadier.context.CommandContext<CommandSourceStack> context)
+            throws CommandSyntaxException {
+        ServerPlayer player = context.getSource().getPlayerOrException();
+        CompanionEntity companion = findNearestOwnedCompanion(player);
+        if (companion == null) {
+            context.getSource().sendFailure(Component.literal("No owned companion nearby."));
+            return 0;
+        }
+
+        int delta = IntegerArgumentType.getInteger(context, "points");
+        RelationshipTier before = companion.getRelationship(player.getUUID()).tier();
+        RelationshipTier after = companion.adjustRelationshipPoints(player.getUUID(), delta);
+        int points = companion.getRelationship(player.getUUID()).points();
+        context.getSource().sendSuccess(
+                () -> Component.literal("Relationship points: " + points + " (tier: " + after.name()
+                        + (after != before ? ", changed from " + before.name() : "") + ")"),
+                false
+        );
         return 1;
     }
 }

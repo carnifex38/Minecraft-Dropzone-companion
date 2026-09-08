@@ -5,9 +5,12 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.NavigableMap;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 
 import com.dorosz.dropzone.Dropzone;
@@ -68,6 +71,8 @@ import com.dorosz.dropzone.network.CompanionPathDebugPayload;
 import com.dorosz.dropzone.social.PersonalityDefinition;
 import com.dorosz.dropzone.social.PersonalityRegistry;
 import com.dorosz.dropzone.social.RelationshipData;
+import com.dorosz.dropzone.social.RelationshipTierChangeEvent;
+import com.dorosz.dropzone.social.ThresholdLevels;
 import com.dorosz.dropzone.social.RelationshipMemoryEntry;
 import com.dorosz.dropzone.social.RelationshipTier;
 import com.dorosz.dropzone.worksite.BranchGeometry;
@@ -135,6 +140,7 @@ import net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity;
 import net.minecraft.world.level.pathfinder.Node;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -7378,6 +7384,67 @@ public final class DropzoneGameTests {
         helper.assertTrue(companion.wantsToAttack(player, companion), "expected retaliation to allow attacking a player once enabled");
         helper.assertTrue(companion.wantsToAttack(stranger, companion), "expected retaliation to allow attacking a stranger's companion once enabled");
         helper.assertFalse(companion.wantsToAttack(ally, companion), "must never want to attack its own ally even with retaliation enabled");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void thresholdLevelsResolvesBoundariesCorrectly(GameTestHelper helper) {
+        NavigableMap<Integer, String> thresholds = new TreeMap<>();
+        thresholds.put(0, "low");
+        thresholds.put(10, "mid");
+        thresholds.put(20, "high");
+        helper.assertValueEqual(ThresholdLevels.levelFor(-5, thresholds, "baseline"), "baseline", "below the lowest threshold should return the baseline");
+        helper.assertValueEqual(ThresholdLevels.levelFor(0, thresholds, "baseline"), "low", "exact match on the lowest threshold");
+        helper.assertValueEqual(ThresholdLevels.levelFor(9, thresholds, "baseline"), "low", "just below the next threshold");
+        helper.assertValueEqual(ThresholdLevels.levelFor(10, thresholds, "baseline"), "mid", "exact match on the middle threshold");
+        helper.assertValueEqual(ThresholdLevels.levelFor(1000, thresholds, "baseline"), "high", "well above the highest threshold");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void relationshipTierFromPointsMatchesExpectedBoundaries(GameTestHelper helper) {
+        helper.assertValueEqual(RelationshipTier.fromPoints(0), RelationshipTier.STRANGER, "0 points");
+        helper.assertValueEqual(RelationshipTier.fromPoints(49), RelationshipTier.STRANGER, "49 points, just below Acquaintance");
+        helper.assertValueEqual(RelationshipTier.fromPoints(50), RelationshipTier.ACQUAINTANCE, "50 points, exact Acquaintance boundary");
+        helper.assertValueEqual(RelationshipTier.fromPoints(150), RelationshipTier.FRIEND, "150 points, exact Friend boundary");
+        helper.assertValueEqual(RelationshipTier.fromPoints(349), RelationshipTier.FRIEND, "349 points, just below Close");
+        helper.assertValueEqual(RelationshipTier.fromPoints(350), RelationshipTier.CLOSE, "350 points, exact Close boundary");
+        helper.assertValueEqual(RelationshipTier.fromPoints(700), RelationshipTier.BONDED, "700 points, exact Bonded boundary");
+        helper.assertValueEqual(RelationshipTier.fromPoints(10000), RelationshipTier.BONDED, "well above Bonded stays Bonded");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void adjustRelationshipPointsClampsAtZeroAndFiresTierChangeEvent(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        UUID playerId = UUID.randomUUID();
+
+        List<RelationshipTierChangeEvent> firedEvents = new ArrayList<>();
+        Consumer<RelationshipTierChangeEvent> listener = firedEvents::add;
+        NeoForge.EVENT_BUS.addListener(RelationshipTierChangeEvent.class, listener);
+        try {
+            RelationshipTier afterSmallGain = companion.adjustRelationshipPoints(playerId, 10);
+            helper.assertValueEqual(afterSmallGain, RelationshipTier.STRANGER, "10 points should still be Stranger");
+            helper.assertValueEqual(companion.getRelationship(playerId).points(), 10, "points did not accumulate");
+            helper.assertTrue(firedEvents.isEmpty(), "no tier-change event should fire while staying in the same tier");
+
+            RelationshipTier afterCrossing = companion.adjustRelationshipPoints(playerId, 45);
+            helper.assertValueEqual(afterCrossing, RelationshipTier.ACQUAINTANCE, "55 total points should cross into Acquaintance");
+            helper.assertValueEqual(firedEvents.size(), 1, "expected exactly one tier-change event when crossing a threshold");
+            helper.assertValueEqual(firedEvents.get(0).oldTier(), RelationshipTier.STRANGER, "event old tier");
+            helper.assertValueEqual(firedEvents.get(0).newTier(), RelationshipTier.ACQUAINTANCE, "event new tier");
+            helper.assertTrue(firedEvents.get(0).companion() == companion, "event should carry the same companion instance");
+            helper.assertValueEqual(firedEvents.get(0).playerId(), playerId, "event should carry the correct player id");
+
+            RelationshipTier afterLargeLoss = companion.adjustRelationshipPoints(playerId, -1000);
+            helper.assertValueEqual(companion.getRelationship(playerId).points(), 0, "points must clamp at zero, never go negative");
+            helper.assertValueEqual(afterLargeLoss, RelationshipTier.STRANGER, "clamped-to-zero points should be back to Stranger");
+            helper.assertValueEqual(firedEvents.size(), 2, "dropping back to Stranger should fire a second tier-change event");
+            helper.assertValueEqual(firedEvents.get(1).oldTier(), RelationshipTier.ACQUAINTANCE, "second event old tier");
+            helper.assertValueEqual(firedEvents.get(1).newTier(), RelationshipTier.STRANGER, "second event new tier");
+        } finally {
+            NeoForge.EVENT_BUS.unregister(listener);
+        }
         helper.succeed();
     }
 

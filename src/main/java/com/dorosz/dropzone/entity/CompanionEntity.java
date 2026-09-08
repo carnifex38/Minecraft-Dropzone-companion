@@ -59,6 +59,8 @@ import com.dorosz.dropzone.inventory.CompanionMenu;
 import com.dorosz.dropzone.social.PersonalityDefinition;
 import com.dorosz.dropzone.social.PersonalityRegistry;
 import com.dorosz.dropzone.social.RelationshipData;
+import com.dorosz.dropzone.social.RelationshipTier;
+import com.dorosz.dropzone.social.RelationshipTierChangeEvent;
 import com.dorosz.dropzone.worksite.ItemIdSets;
 import com.dorosz.dropzone.worksite.WorkSiteMarkerBlockEntity;
 
@@ -129,6 +131,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.pathfinder.Path;
 import net.neoforged.neoforge.common.ItemAbilities;
+import net.neoforged.neoforge.common.NeoForge;
 
 public class CompanionEntity extends TamableAnimal implements MenuProvider, RangedAttackMob {
 
@@ -1800,6 +1803,18 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
     public void setRelationship(UUID playerId, RelationshipData data) {
         this.relationships.put(playerId, data);
+    }
+
+    public RelationshipTier adjustRelationshipPoints(UUID playerId, int delta) {
+        RelationshipData current = this.getRelationship(playerId);
+        RelationshipTier oldTier = current.tier();
+        RelationshipData updated = current.withPoints(Math.max(0, current.points() + delta));
+        this.setRelationship(playerId, updated);
+        RelationshipTier newTier = updated.tier();
+        if (newTier != oldTier && !this.level().isClientSide()) {
+            NeoForge.EVENT_BUS.post(new RelationshipTierChangeEvent(this, playerId, oldTier, newTier));
+        }
+        return newTier;
     }
 
     @Override
