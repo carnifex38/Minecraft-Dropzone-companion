@@ -37,7 +37,7 @@ public class CompanionListScreen extends Screen {
     private boolean pickerOpen = false;
 
     protected CompanionListScreen() {
-        super(Component.literal("Your Companions"));
+        super(Component.translatable("dropzone.screen.companion_list.title"));
     }
 
     public static void open() {
@@ -98,7 +98,7 @@ public class CompanionListScreen extends Screen {
         int y = this.panelTop() + PANEL_PADDING + TITLE_HEIGHT;
 
         if (entries.isEmpty()) {
-            this.addRenderableWidget(Button.builder(Component.literal("Done"), b -> this.onClose())
+            this.addRenderableWidget(Button.builder(Component.translatable("gui.done"), b -> this.onClose())
                     .bounds(x, y, w, ROW_HEIGHT).build());
             return;
         }
@@ -115,7 +115,7 @@ public class CompanionListScreen extends Screen {
                 }));
                 y += ROW_HEIGHT + ROW_GAP;
             }
-            this.addRenderableWidget(Button.builder(Component.literal("Cancel"), b -> {
+            this.addRenderableWidget(Button.builder(Component.translatable("gui.cancel"), b -> {
                 this.pickerOpen = false;
                 this.rebuild();
             }).bounds(x, y, w, ROW_HEIGHT).build());
@@ -124,7 +124,7 @@ public class CompanionListScreen extends Screen {
 
         CompanionListPayload.Entry selected = entries.get(this.selectedIndex);
 
-        this.addRenderableWidget(new FieldRow(x + ICON_GUTTER, y, w - ICON_GUTTER, ROW_HEIGHT, Component.literal("Companion"),
+        this.addRenderableWidget(new FieldRow(x + ICON_GUTTER, y, w - ICON_GUTTER, ROW_HEIGHT, Component.translatable("dropzone.screen.companion_list.companion_label"),
                 Component.literal(selected.name()), () -> {
             this.pickerOpen = true;
             this.rebuild();
@@ -132,13 +132,13 @@ public class CompanionListScreen extends Screen {
         y += ROW_HEIGHT + ROW_GAP + INFO_HEIGHT + ROW_GAP;
 
         int gap = 6;
-        this.addRenderableWidget(Button.builder(Component.literal("Summon"), b -> this.summon(selected))
+        this.addRenderableWidget(Button.builder(Component.translatable("dropzone.screen.companion_list.summon"), b -> this.summon(selected))
                 .bounds(x, y, (w - gap) / 2, ROW_HEIGHT).build());
-        this.addRenderableWidget(Button.builder(Component.literal("Home"), b -> this.sendHome(selected))
+        this.addRenderableWidget(Button.builder(Component.translatable("dropzone.screen.companion_list.home"), b -> this.sendHome(selected))
                 .bounds(x + (w - gap) / 2 + gap, y, (w - gap) / 2, ROW_HEIGHT).build());
         y += ROW_HEIGHT + ROW_GAP;
 
-        this.addRenderableWidget(Button.builder(Component.literal("Done"), b -> this.onClose())
+        this.addRenderableWidget(Button.builder(Component.translatable("gui.done"), b -> this.onClose())
                 .bounds(x, y, w, ROW_HEIGHT).build());
     }
 
@@ -158,13 +158,13 @@ public class CompanionListScreen extends Screen {
         int bottom = top + this.panelHeight();
         guiGraphics.fill(left, top, right, bottom, PANEL_FILL_COLOR);
         drawPanelBorder(guiGraphics, left, top, right, bottom);
-        Component heading = this.pickerOpen ? Component.literal("Select a Companion") : this.title;
+        Component heading = this.pickerOpen ? Component.translatable("dropzone.screen.companion_list.picker_heading") : this.title;
         guiGraphics.drawCenteredString(this.font, heading, left + PANEL_WIDTH / 2, top + PANEL_PADDING, 0xFFFFFFFF);
 
         List<CompanionListPayload.Entry> entries = this.entries();
         int contentTop = top + PANEL_PADDING + TITLE_HEIGHT;
         if (entries.isEmpty()) {
-            guiGraphics.drawCenteredString(this.font, Component.literal("You don't have any companions yet."),
+            guiGraphics.drawCenteredString(this.font, Component.translatable("dropzone.screen.companion_list.empty"),
                     left + PANEL_WIDTH / 2, contentTop + 6, 0xFFAAAAAA);
         } else if (this.pickerOpen) {
             int rowY = contentTop;
@@ -180,7 +180,7 @@ public class CompanionListScreen extends Screen {
             PlayerFaceRenderer.draw(guiGraphics, texture, left + PANEL_PADDING, contentTop, ICON_SIZE);
 
             int textY = contentTop + ROW_HEIGHT + ROW_GAP + (INFO_HEIGHT - this.font.lineHeight) / 2;
-            guiGraphics.drawCenteredString(this.font, Component.literal(dimensionLabel(selected.dimensionId())),
+            guiGraphics.drawCenteredString(this.font, dimensionLabel(selected.dimensionId()),
                     left + PANEL_WIDTH / 2, textY, 0xFFAAAAAA);
         }
 
@@ -189,12 +189,12 @@ public class CompanionListScreen extends Screen {
         }
     }
 
-    private static String dimensionLabel(String dimensionId) {
+    private static Component dimensionLabel(String dimensionId) {
         return switch (dimensionId) {
-            case "minecraft:overworld" -> "The Overworld";
-            case "minecraft:the_nether" -> "The Nether";
-            case "minecraft:the_end" -> "The End";
-            default -> dimensionId;
+            case "minecraft:overworld" -> Component.translatable("dropzone.dimension.overworld");
+            case "minecraft:the_nether" -> Component.translatable("dropzone.dimension.nether");
+            case "minecraft:the_end" -> Component.translatable("dropzone.dimension.end");
+            default -> Component.literal(dimensionId);
         };
     }
 

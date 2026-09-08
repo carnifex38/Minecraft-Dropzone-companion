@@ -157,7 +157,7 @@ public class CompanionDismissalGoal extends Goal {
                 this.playVanishEffects(arrived.position());
                 arrived.setMode(CompanionMode.HOME);
             } else if (this.companion.getOwner() instanceof ServerPlayer owner) {
-                owner.displayClientMessage(Component.literal("Home is blocked. Clear a safe standing space and try again."), false);
+                owner.displayClientMessage(Component.translatable("dropzone.message.home_blocked"), false);
             }
         }
 

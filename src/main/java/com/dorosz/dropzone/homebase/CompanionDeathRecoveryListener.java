@@ -42,7 +42,7 @@ public final class CompanionDeathRecoveryListener {
             PendingAssignmentLifecycle.cancelForCompanion(
                     serverLevel.getServer(),
                     companion.getUUID(),
-                    Component.literal("Assignment canceled because the companion died.")
+                    Component.translatable("dropzone.message.assignment_canceled", Component.translatable("dropzone.reason.companion_died"))
             );
             return;
         }
@@ -74,9 +74,9 @@ public final class CompanionDeathRecoveryListener {
         }
 
         if (recovered.getOwner() instanceof ServerPlayer ownerPlayer) {
-            ownerPlayer.displayClientMessage(Component.literal(arrivedHome
-                    ? "Your companion was defeated, but made it home to recover!"
-                    : "Your companion was defeated, but recovered!"), false);
+            ownerPlayer.displayClientMessage(Component.translatable(arrivedHome
+                    ? "dropzone.message.recovered_home"
+                    : "dropzone.message.recovered_field"), false);
         }
     }
 

@@ -68,7 +68,7 @@ public class WorkSiteMarkerBlock extends BaseEntityBlock {
         }
         if (!site.isPlacedBy(player)) {
             if (!level.isClientSide) {
-                player.displayClientMessage(Component.literal("Only the player who placed this Work Site can configure it."), true);
+                player.displayClientMessage(Component.translatable("dropzone.message.work_site_not_placer"), true);
             }
             return InteractionResult.CONSUME;
         }

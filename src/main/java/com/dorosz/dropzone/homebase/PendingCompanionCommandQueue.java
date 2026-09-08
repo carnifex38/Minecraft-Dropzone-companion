@@ -101,7 +101,7 @@ public final class PendingCompanionCommandQueue {
         }
         if (arrived == null) {
             if (explicit) {
-                requester.displayClientMessage(Component.literal("No safe spot to bring your companion to. Move somewhere more open and try again."), false);
+                requester.displayClientMessage(Component.translatable("dropzone.message.no_safe_summon_spot"), false);
             }
             return;
         }
@@ -115,7 +115,7 @@ public final class PendingCompanionCommandQueue {
         ResourceKey<Level> homeDimension = companion.getHomeDimension();
         ServerLevel homeLevel = homeDimension != null ? server.getLevel(homeDimension) : null;
         if (homePos.isEmpty() || homeLevel == null) {
-            requester.displayClientMessage(Component.literal("This companion has no home set."), false);
+            requester.displayClientMessage(Component.translatable("dropzone.message.no_home_set"), false);
             return;
         }
         CompanionEntity arrived = CompanionDimensionTravel.travelTo(companion, homeLevel, homePos.get());
@@ -126,7 +126,7 @@ public final class PendingCompanionCommandQueue {
         if (arrived != null) {
             arrived.setMode(CompanionMode.HOME);
         } else {
-            requester.displayClientMessage(Component.literal("Home is blocked. Clear a safe standing space and try again."), false);
+            requester.displayClientMessage(Component.translatable("dropzone.message.home_blocked"), false);
         }
     }
 
@@ -140,7 +140,7 @@ public final class PendingCompanionCommandQueue {
         }
         ServerPlayer requester = server.getPlayerList().getPlayer(command.requesterId());
         if (requester != null) {
-            requester.displayClientMessage(Component.literal("Could not reach that companion right now. Try again in a moment."), false);
+            requester.displayClientMessage(Component.translatable("dropzone.message.companion_unreachable"), false);
         }
     }
 

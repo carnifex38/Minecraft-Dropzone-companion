@@ -1211,7 +1211,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             PendingAssignmentLifecycle.cancelForCompanion(
                     serverLevel.getServer(),
                     this.getUUID(),
-                    Component.literal("Assignment canceled because the companion was released.")
+                    Component.translatable("dropzone.message.assignment_canceled", Component.translatable("dropzone.reason.companion_released"))
             );
             CompanionRegistry.forget(serverLevel.getServer(), this.getUUID());
         }
@@ -1251,7 +1251,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.level().playSound(null, this.blockPosition(), SoundEvents.LEASH_KNOT_BREAK, SoundSource.NEUTRAL, 1.0F, 1.0F);
         if (formerOwner instanceof ServerPlayer formerOwnerPlayer) {
             formerOwnerPlayer.displayClientMessage(
-                    Component.literal("You have released your companion. It can now be claimed by anyone - or killed for real."), false
+                    Component.translatable("dropzone.message.companion_released"), false
             );
         }
     }
@@ -1266,7 +1266,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             PendingAssignmentLifecycle.cancelForCompanion(
                     serverLevel.getServer(),
                     this.getUUID(),
-                    Component.literal("Assignment canceled because the companion's ownership changed.")
+                    Component.translatable("dropzone.message.assignment_canceled", Component.translatable("dropzone.reason.ownership_changed"))
             );
         }
     }
@@ -1748,7 +1748,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             if (!this.level().isClientSide()) {
                 this.tame(player);
                 this.setMode(CompanionMode.FOLLOW);
-                player.displayClientMessage(Component.literal("Companion is now following you."), true);
+                player.displayClientMessage(Component.translatable("dropzone.message.now_following"), true);
             }
             return InteractionResult.SUCCESS;
         }

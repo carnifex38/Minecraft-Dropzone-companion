@@ -21,7 +21,7 @@ final class ItemSlotCell extends AbstractWidget {
     private final Runnable onClick;
 
     ItemSlotCell(int x, int y, int size, @Nullable Item item, Runnable onClick) {
-        super(x, y, size, size, item != null ? item.getDefaultInstance().getHoverName() : Component.literal("Add item"));
+        super(x, y, size, size, item != null ? item.getDefaultInstance().getHoverName() : Component.translatable("dropzone.widget.item_slot.add"));
         this.icon = item == null ? ItemStack.EMPTY : new ItemStack(item);
         this.onClick = onClick;
         this.setTooltip(Tooltip.create(this.getMessage()));

@@ -37,7 +37,7 @@ public class SkinPickerGrid extends AbstractWidget {
     private List<SkinLibrary.SkinEntry> visibleEntries = List.of();
 
     public SkinPickerGrid(int x, int y, int width, int height, Supplier<String> currentSkinIdSupplier, Consumer<String> onPick) {
-        super(x, y, width, height, Component.literal("Skins"));
+        super(x, y, width, height, Component.translatable("dropzone.widget.skin_picker"));
         this.currentSkinIdSupplier = currentSkinIdSupplier;
         this.onPick = onPick;
 
@@ -80,9 +80,9 @@ public class SkinPickerGrid extends AbstractWidget {
 
         Font font = Minecraft.getInstance().font;
         if (this.visibleEntries.isEmpty()) {
-            Component message = Component.literal(SkinLibrary.entries().isEmpty()
-                    ? "No skins found - drop PNGs into dropzone/skins/classic or /slim, then Refresh"
-                    : "No matches");
+            Component message = Component.translatable(SkinLibrary.entries().isEmpty()
+                    ? "dropzone.screen.skin_picker.no_skins_found"
+                    : "dropzone.screen.picker.no_matches");
             guiGraphics.drawWordWrap(font, message, this.getX() + CELL_PADDING, this.getY() + CELL_PADDING, this.width - CELL_PADDING * 2, 0xAAAAAA);
             return;
         }
@@ -157,6 +157,6 @@ public class SkinPickerGrid extends AbstractWidget {
 
     @Override
     protected void updateWidgetNarration(NarrationElementOutput narrationElementOutput) {
-        narrationElementOutput.add(NarratedElementType.TITLE, Component.literal("Skin picker"));
+        narrationElementOutput.add(NarratedElementType.TITLE, Component.translatable("dropzone.widget.skin_picker"));
     }
 }

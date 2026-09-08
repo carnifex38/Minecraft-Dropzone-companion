@@ -261,7 +261,7 @@ public class Dropzone {
                                 serverPlayer.level().dimension(), serverPlayer.getServer().getTickCount()
                         );
                         serverPlayer.displayClientMessage(
-                                Component.literal("Shift + Right-Click a space to set as Home"), true
+                                Component.translatable("dropzone.message.shift_right_click_home"), true
                         );
                     }
                 }
@@ -814,7 +814,7 @@ public class Dropzone {
                     if (!companion.isJobEnabled(site.category())) {
                         companion.setJobEnabled(site.category(), true);
                         serverPlayer.displayClientMessage(
-                                Component.literal(companion.getName().getString() + " had that job disabled - it has been enabled for this Work Site."),
+                                Component.translatable("dropzone.message.job_auto_enabled", companion.getName()),
                                 false
                         );
                     }
