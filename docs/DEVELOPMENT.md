@@ -459,6 +459,8 @@ Use `runClient` for behavior work and report exactly what was exercised.
 
 ### Chat/Relationship/Behavior M11 - Relationship Core (milestone 2)
 
+Live-confirmed 2026-09-08: climbing points across all four boundaries in one session (Stranger to Acquaintance at 120, to Friend at 180, to Close at 360) correctly reported "changed from" only on the actual crossings (not on the 240-to-300 step that stayed in Friend), and `/dropzone debugpersonality` delivered a genuinely different, tier-appropriate line at each stop - including the Close-tier line matching the original reference screenshot.
+
 - Run `/dropzone debugrelationship 60` near your own companion, then `/dropzone debugpersonality`. Confirm the reported tier moves from `STRANGER` to `ACQUAINTANCE` (the 50-point boundary) and the greeting line actually changes to one of the acquaintance-tier lines - not just the reported tier, the real delivered content.
 - Run `/dropzone debugrelationship -1000` afterward and confirm points clamp at 0 and the tier drops back to `STRANGER`, rather than going negative or erroring.
 - Run `/dropzone debugrelationship 5` a few times in a row while staying under the next threshold and confirm the command's own reported tier never claims a change when one didn't happen.
