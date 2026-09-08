@@ -167,6 +167,8 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<String> DATA_PERSONALITY_ID =
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<String> DATA_GIFT_AFFINITIES =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.STRING);
 
     public static final int MAX_NAME_LENGTH = 32;
     public static final int MAX_SKIN_ID_LENGTH = 64;
@@ -337,6 +339,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         builder.define(DATA_SKIN_URL_SLIM, false);
         builder.define(DATA_AUTO_SKIN_ENABLED, false);
         builder.define(DATA_PERSONALITY_ID, "");
+        builder.define(DATA_GIFT_AFFINITIES, "");
         builder.define(DATA_LANTERN_ENABLED, false);
         builder.define(DATA_ARMOR_HIDDEN_HEAD, false);
         builder.define(DATA_ARMOR_HIDDEN_CHEST, false);
@@ -462,6 +465,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.entityData.set(DATA_PERSONALITY_ID, personalityId.length() <= MAX_PERSONALITY_ID_LENGTH
                 ? personalityId
                 : personalityId.substring(0, MAX_PERSONALITY_ID_LENGTH));
+        this.resolvePersonality().ifPresentOrElse(this::syncGiftAffinities, () -> this.entityData.set(DATA_GIFT_AFFINITIES, ""));
     }
 
     public Optional<PersonalityDefinition> resolvePersonality() {
@@ -471,6 +475,34 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         }
         ResourceLocation location = ResourceLocation.tryParse(id);
         return location == null ? Optional.empty() : PersonalityRegistry.get(location);
+    }
+
+    private void syncGiftAffinities(PersonalityDefinition personality) {
+        StringBuilder encoded = new StringBuilder();
+        for (GiftCategory category : GiftCategory.values()) {
+            if (encoded.length() > 0) {
+                encoded.append(',');
+            }
+            encoded.append(category.name()).append(':').append(personality.affinityFor(category).name());
+        }
+        this.entityData.set(DATA_GIFT_AFFINITIES, encoded.toString());
+    }
+
+    public Map<GiftCategory, GiftAffinity> getDisplayableGiftAffinities() {
+        Map<GiftCategory, GiftAffinity> result = new EnumMap<>(GiftCategory.class);
+        for (String entry : this.entityData.get(DATA_GIFT_AFFINITIES).split(",")) {
+            int separator = entry.indexOf(':');
+            if (separator < 0) {
+                continue;
+            }
+            try {
+                GiftCategory category = GiftCategory.valueOf(entry.substring(0, separator));
+                GiftAffinity affinity = GiftAffinity.valueOf(entry.substring(separator + 1));
+                result.put(category, affinity);
+            } catch (IllegalArgumentException ignored) {
+            }
+        }
+        return result;
     }
 
     public Optional<String> speakLine(Player player, String triggerKey) {
@@ -495,16 +527,56 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         return Optional.of(line);
     }
 
-    private void receiveGift(Player player, ItemStack stack) {
-        Optional<GiftCategory> category = GiftCategoryResolver.resolve(stack);
-        GiftAffinity affinity = category
-                .flatMap(c -> this.resolvePersonality().map(p -> p.affinityFor(c)))
-                .orElse(GiftAffinity.NEUTRAL);
+    private static final int GOLDEN_FOOD_GIFT_BONUS_POINTS = 35;
+    private static final int CURRENCY_GIFT_BONUS_POINTS = 25;
+
+    private void receiveGift(Player player, ItemStack stack, GiftCategory category) {
+        GiftAffinity affinity;
+        int points;
+        boolean bankAsHealingFood;
+
+        if (GiftCategoryResolver.isGoldenFood(stack)) {
+            affinity = GiftAffinity.LOVED;
+            points = GOLDEN_FOOD_GIFT_BONUS_POINTS;
+            bankAsHealingFood = true;
+        } else if (GiftCategoryResolver.isRottenFood(stack)) {
+            affinity = GiftAffinity.HATED;
+            points = GiftAffinity.HATED.pointDelta();
+            bankAsHealingFood = false;
+        } else if (GiftCategoryResolver.isCurrencyGift(stack)) {
+            affinity = GiftAffinity.LOVED;
+            points = CURRENCY_GIFT_BONUS_POINTS;
+            bankAsHealingFood = false;
+        } else {
+            affinity = this.resolvePersonality().map(p -> p.affinityFor(category)).orElse(GiftAffinity.NEUTRAL);
+            points = affinity.pointDelta();
+            bankAsHealingFood = category == GiftCategory.FOOD && points > 0;
+        }
+
+        ItemStack singleUnit = stack.copyWithCount(1);
         if (!player.getAbilities().instabuild) {
             stack.shrink(1);
         }
-        this.adjustRelationshipPoints(player.getUUID(), affinity.pointDelta());
+        if (bankAsHealingFood) {
+            this.tryBankHealingFood(singleUnit);
+        }
+        this.adjustRelationshipPoints(player.getUUID(), points);
         this.speakLine(player, "gift." + affinity.name().toLowerCase(Locale.ROOT));
+    }
+
+    private void tryBankHealingFood(ItemStack singleUnit) {
+        for (int i = 0; i < HOTBAR_SIZE; i++) {
+            ItemStack existing = this.inventory.getItem(i);
+            if (existing.isEmpty()) {
+                this.inventory.setItem(i, singleUnit);
+                return;
+            }
+            if (ItemStack.isSameItemSameComponents(existing, singleUnit) && existing.getCount() < existing.getMaxStackSize()) {
+                existing.grow(1);
+                return;
+            }
+        }
+        Containers.dropItemStack(this.level(), this.getX(), this.getY(), this.getZ(), singleUnit);
     }
 
     public String getSkinUrl() {
@@ -1861,8 +1933,13 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         ItemStack stack = player.getItemInHand(hand);
         if (!stack.isEmpty()) {
             if (this.isTame() && this.isOwnedBy(player) && !player.isShiftKeyDown()) {
+                Optional<GiftCategory> category = GiftCategoryResolver.resolve(stack);
                 if (!this.level().isClientSide()) {
-                    this.receiveGift(player, stack);
+                    if (category.isPresent()) {
+                        this.receiveGift(player, stack, category.get());
+                    } else {
+                        this.speakLine(player, "greeting");
+                    }
                 }
                 return InteractionResult.SUCCESS;
             }

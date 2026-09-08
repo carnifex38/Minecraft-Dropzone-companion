@@ -17,6 +17,9 @@ public final class GiftCategoryResolver {
     private static final TagKey<Item> FLOWERS_TAG = tag("gift_flowers");
     private static final TagKey<Item> BOOKS_TAG = tag("gift_books");
     private static final TagKey<Item> SHINY_RARE_TAG = tag("gift_shiny_rare");
+    private static final TagKey<Item> GOLDEN_FOOD_TAG = tag("gift_golden_food");
+    private static final TagKey<Item> ROTTEN_FOOD_TAG = tag("gift_rotten_food");
+    private static final TagKey<Item> CURRENCY_TAG = tag("gift_currency");
 
     private GiftCategoryResolver() {
     }
@@ -41,6 +44,18 @@ public final class GiftCategoryResolver {
             return Optional.of(GiftCategory.SHINY_RARE);
         }
         return Optional.empty();
+    }
+
+    public static boolean isGoldenFood(ItemStack stack) {
+        return stack.is(GOLDEN_FOOD_TAG);
+    }
+
+    public static boolean isRottenFood(ItemStack stack) {
+        return stack.is(ROTTEN_FOOD_TAG);
+    }
+
+    public static boolean isCurrencyGift(ItemStack stack) {
+        return stack.is(CURRENCY_TAG);
     }
 
     private static TagKey<Item> tag(String path) {

@@ -479,10 +479,20 @@ Live-confirmed 2026-09-08: plain right-click speaks, sneak+right-click opens the
 
 - Plain right-click your own tamed companion while holding a tool (pickaxe/axe/shovel/hoe) or weapon (sword/bow/crossbow/trident/mace). Confirm the item is consumed one at a time from the stack, the companion speaks a reaction line, and `/dropzone debugpersonality` (or another gift) afterward reflects a higher relationship tier once enough gifts land.
 - Gift a flower to `reluctant_pragmatist` specifically and confirm a *dislike/hate*-flavored line comes back, not a positive one - this personality's own data hates flowers.
-- Gift an untagged item (dirt, a random block with no food/weapon/tool/flower/book/gem association) and confirm a neutral-flavored reaction still fires and the item is still consumed - the neutral fallback, not silence or a no-op.
+- Hold an untagged item (dirt, a random block with no food/weapon/tool/flower/book/gem association) and plain-right-click your own tamed companion. Confirm it just talks (a normal greeting line) and the item is **not** consumed and relationship points do **not** change - holding an arbitrary item must never be silently treated as a gift.
 - Switch to Creative mode and gift an item. Confirm the reaction and point change still happen but the item is **not** consumed from your hand.
 - Sneak + right-click while holding an item on your own tamed companion. Confirm this still opens the Companion screen (sneak always wins), not a gift.
 - Try gifting a stranger's tamed companion (not yours) and an untamed companion. Confirm both fall through to ordinary vanilla item interaction, exactly as before this milestone - gifting is owner-only.
+
+### Chat/Relationship/Behavior M11 - Gifting follow-up: preset refinements
+
+- Gift a golden apple, golden carrot, or enchanted golden apple. Confirm a `gift.loved`-style reaction fires and the relationship point gain is noticeably larger than an ordinary liked/loved gift (35 points) - regardless of which personality the companion has, even one that is only neutral or disliking toward food generally.
+- Gift rotten flesh, a poisonous potato, a spider eye, a pufferfish, or raw chicken. Confirm a hated-flavored reaction fires and points drop, regardless of personality.
+- Gift an emerald. Confirm a loved-flavored reaction fires with a bonus (25 points) bigger than an ordinary liked food gift but smaller than golden food, and that the emerald is simply gone afterward (not sitting anywhere in the companion's inventory).
+- Gift a liked or loved food item (not golden). Open the companion's Inventory screen and confirm the exact item you gifted (one unit) is now sitting somewhere in its hotbar row. Then gift a disliked/hated food item (rotten food, or any food the current personality dislikes) and confirm nothing gets added to inventory.
+- Deplete the companion's health (or wait for it to take damage) with gifted healing food sitting in its hotbar and confirm it actually eats the banked food to heal - the existing self-heal behavior, now fed by gifts instead of only whatever the companion already had.
+- Fill all 9 of the companion's hotbar slots, then gift another liked food item. Confirm it drops on the ground at the companion's feet instead of being lost.
+- Open the companion's Inventory screen and look at the companion-side stats panel below the health/armor rows. Confirm a small grid of item icons appears reflecting that personality's real non-neutral gift preferences (for `reluctant_pragmatist`: tools/weapons/food should appear in the "liked" row, flowers/shiny-rare in the "disliked" row, books should not appear at all since it is neutral) - hover each icon and confirm the tooltip names the correct category and affinity in plain English.
 
 ### Cross-player assist and retaliate
 

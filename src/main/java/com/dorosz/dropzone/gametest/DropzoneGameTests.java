@@ -7564,14 +7564,75 @@ public final class DropzoneGameTests {
         helper.assertValueEqual(companion.getRelationship(player.getUUID()).points(), GiftAffinity.LOVED.pointDelta() + GiftAffinity.HATED.pointDelta(), "a hated gift should apply the hated point delta on top of the prior loved gift");
         player.getAbilities().instabuild = false;
 
-        ItemStack untaggedGift = new ItemStack(Items.DIRT, 1);
-        player.setItemInHand(InteractionHand.MAIN_HAND, untaggedGift);
+        int pointsBeforeUntaggedItem = companion.getRelationship(player.getUUID()).points();
+        ItemStack untaggedItem = new ItemStack(Items.DIRT, 1);
+        player.setItemInHand(InteractionHand.MAIN_HAND, untaggedItem);
+        InteractionResult untaggedResult = companion.mobInteract(player, InteractionHand.MAIN_HAND);
+        helper.assertValueEqual(untaggedResult, InteractionResult.SUCCESS, "holding an unrecognized item should still succeed as a talk interaction");
+        helper.assertFalse(player.getItemInHand(InteractionHand.MAIN_HAND).isEmpty(), "an item with no recognized gift category must not be consumed - it falls through to ordinary conversation instead");
+        helper.assertValueEqual(companion.getRelationship(player.getUUID()).points(), pointsBeforeUntaggedItem, "an unrecognized item must not change relationship points - it is not treated as a gift at all");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void goldenFoodRottenFoodAndCurrencyGiftsOverridePersonalityAffinityAndBankHealingFood(GameTestHelper helper) {
+        ResourceLocation personalityId = ResourceLocation.fromNamespaceAndPath(Dropzone.MODID, "reluctant_pragmatist");
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        player.getAbilities().instabuild = false;
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        companion.setPersonalityId(personalityId.toString());
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.GOLDEN_APPLE, 1));
         companion.mobInteract(player, InteractionHand.MAIN_HAND);
-        helper.assertValueEqual(
-                companion.getRelationship(player.getUUID()).points(),
-                GiftAffinity.LOVED.pointDelta() + GiftAffinity.HATED.pointDelta() + GiftAffinity.NEUTRAL.pointDelta(),
-                "an untagged item should apply the neutral point delta fallback"
-        );
+        helper.assertValueEqual(companion.getRelationship(player.getUUID()).points(), 35, "golden food should always grant its fixed, elevated bonus regardless of personality");
+        helper.assertTrue(containsItem(companion, Items.GOLDEN_APPLE), "a liked/loved food gift (golden food included) should be banked into the companion's own inventory as a healing item");
+
+        int pointsBeforeRottenGift = companion.getRelationship(player.getUUID()).points();
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.ROTTEN_FLESH, 1));
+        companion.mobInteract(player, InteractionHand.MAIN_HAND);
+        helper.assertValueEqual(companion.getRelationship(player.getUUID()).points(), pointsBeforeRottenGift + GiftAffinity.HATED.pointDelta(), "rotten food should always be hated regardless of personality");
+        helper.assertFalse(containsItem(companion, Items.ROTTEN_FLESH), "hated/disliked food must not be banked as a healing item");
+
+        int pointsBeforeEmeraldGift = companion.getRelationship(player.getUUID()).points();
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.EMERALD, 1));
+        companion.mobInteract(player, InteractionHand.MAIN_HAND);
+        helper.assertValueEqual(companion.getRelationship(player.getUUID()).points(), pointsBeforeEmeraldGift + 25, "a currency gift (emerald) should grant a fixed bonus a little above a loved food gift");
+        helper.assertFalse(containsItem(companion, Items.EMERALD), "a currency gift disappears rather than being banked - it is not food");
+
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BREAD, 1));
+        companion.mobInteract(player, InteractionHand.MAIN_HAND);
+        helper.assertTrue(containsItem(companion, Items.BREAD), "an ordinary liked food gift (not golden) should also be banked as a healing item, not just golden food");
+        helper.succeed();
+    }
+
+    private static boolean containsItem(CompanionEntity companion, Item item) {
+        for (int i = 0; i < CompanionEntity.HOTBAR_SIZE + CompanionEntity.MAIN_INV_SIZE; i++) {
+            if (companion.getInventory().getItem(i).is(item)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @GameTest(template = "empty")
+    public static void companionSyncsDisplayableGiftAffinitiesWhenPersonalityIsSet(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        helper.assertTrue(companion.getDisplayableGiftAffinities().isEmpty(), "a companion with no personality should have no displayable gift affinities");
+
+        ResourceLocation id = ResourceLocation.fromNamespaceAndPath(Dropzone.MODID, "reluctant_pragmatist");
+        companion.setPersonalityId(id.toString());
+        Map<GiftCategory, GiftAffinity> affinities = companion.getDisplayableGiftAffinities();
+        helper.assertValueEqual(affinities.get(GiftCategory.TOOLS), GiftAffinity.LOVED, "synced affinities should reflect the real personality data for tools");
+        helper.assertValueEqual(affinities.get(GiftCategory.FLOWERS), GiftAffinity.HATED, "synced affinities should reflect the real personality data for flowers");
+        helper.assertValueEqual(affinities.size(), GiftCategory.values().length, "every gift category should have a synced entry once a personality is resolved");
+
+        companion.setPersonalityId("not a valid resource location!!");
+        helper.assertTrue(companion.getDisplayableGiftAffinities().isEmpty(), "an invalid personality id must clear the synced affinities rather than keep stale data");
         helper.succeed();
     }
 
