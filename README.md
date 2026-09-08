@@ -99,6 +99,8 @@ Point `JAVA_HOME` at a JDK 21 installation, open a new terminal (or update the c
 4. With an empty hand, right-click it again to open the companion screen.
 5. Use Behavior to set movement/combat choices, Inventory to move equipment and supplies, Home Base to set a home, and Customize to rename the companion and select a local skin or set a Skin URL.
 
+Ordinary survival play needs none of this: craft a Work Site marker in a crafting table (a sign atop two fences, any wood), and look for a small house generating naturally in plains or forest-family biomes, about as rare as a village, with an untamed companion waiting beside it to tame exactly as in step 3 above. `/locate structure dropzone:companion_house` finds the nearest one without exploring, if commands are available.
+
 For an existing single-player world without commands, use **Open to LAN**, enable cheats, and start the LAN world before summoning. `/summon minecraft:pig ~ ~ ~` is a useful permission sanity check: if it fails too, the problem is command access rather than Dropzone's entity registration.
 
 Home assignment is a two-step action: click “Set Home” in the Home Base tab, then sneak-right-click the desired block; the adjacent standing space selected by the clicked face becomes the home. Storage is never assigned per companion: put chests within 4 blocks of a Work Site marker for that site, or inside a Storehouse marker's box for everyone.
