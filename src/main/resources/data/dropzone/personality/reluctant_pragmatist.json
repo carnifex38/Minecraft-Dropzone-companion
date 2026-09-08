@@ -1,0 +1,27 @@
+{
+  "display_name": "The Reluctant Pragmatist",
+  "dialogue_pools": {
+    "greeting": {
+      "stranger": [
+        "Oh. It's you.",
+        "Yeah, yeah, I see you."
+      ],
+      "acquaintance": [
+        "Back again, huh?",
+        "Let me guess - you need something."
+      ],
+      "friend": [
+        "Hey, partner. Good to see you.",
+        "Took you long enough."
+      ],
+      "close": [
+        "There you are. Was starting to wonder.",
+        "Good work today, partner. The harvest is coming in well."
+      ],
+      "bonded": [
+        "Hey. I mean it - it's good to see you.",
+        "Missed having you around. Don't let that go to your head."
+      ]
+    }
+  }
+}

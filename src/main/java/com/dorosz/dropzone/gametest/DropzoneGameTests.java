@@ -65,6 +65,8 @@ import com.dorosz.dropzone.homebase.PendingAssignmentState;
 import com.dorosz.dropzone.homebase.StandingSpots;
 import com.dorosz.dropzone.inventory.CompanionMenu;
 import com.dorosz.dropzone.network.CompanionPathDebugPayload;
+import com.dorosz.dropzone.social.PersonalityDefinition;
+import com.dorosz.dropzone.social.PersonalityRegistry;
 import com.dorosz.dropzone.social.RelationshipData;
 import com.dorosz.dropzone.social.RelationshipMemoryEntry;
 import com.dorosz.dropzone.social.RelationshipTier;
@@ -153,6 +155,7 @@ public final class DropzoneGameTests {
         classic.setArmorHidden(EquipmentSlot.HEAD, true);
         classic.setCombatDutyEnabled(CombatDuty.ASSIST_STRANGERS, true);
         classic.setCombatDutyEnabled(CombatDuty.RETALIATE_AGAINST_PLAYERS, true);
+        classic.setPersonalityId("dropzone:reluctant_pragmatist");
 
         CompanionEntity loadedClassic = loadCopy(helper, classic);
         helper.assertValueEqual(loadedClassic.getSkinId(), "classic/alpha", "classic skin id");
@@ -163,6 +166,7 @@ public final class DropzoneGameTests {
         helper.assertTrue(loadedClassic.isArmorHidden(EquipmentSlot.HEAD), "armor visibility did not round-trip");
         helper.assertTrue(loadedClassic.isCombatDutyEnabled(CombatDuty.ASSIST_STRANGERS), "assist strangers did not round-trip");
         helper.assertTrue(loadedClassic.isCombatDutyEnabled(CombatDuty.RETALIATE_AGAINST_PLAYERS), "retaliate against players did not round-trip");
+        helper.assertValueEqual(loadedClassic.getPersonalityId(), "dropzone:reluctant_pragmatist", "personality id did not round-trip");
 
         CompanionEntity slim = createCompanion(helper);
         slim.setSkinId("slim/bravo");
@@ -7374,6 +7378,34 @@ public final class DropzoneGameTests {
         helper.assertTrue(companion.wantsToAttack(player, companion), "expected retaliation to allow attacking a player once enabled");
         helper.assertTrue(companion.wantsToAttack(stranger, companion), "expected retaliation to allow attacking a stranger's companion once enabled");
         helper.assertFalse(companion.wantsToAttack(ally, companion), "must never want to attack its own ally even with retaliation enabled");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void personalityRegistryLoadsRealDataAndResolvesAGreetingLine(GameTestHelper helper) {
+        ResourceLocation id = ResourceLocation.fromNamespaceAndPath(Dropzone.MODID, "reluctant_pragmatist");
+        Optional<PersonalityDefinition> personality = PersonalityRegistry.get(id);
+        helper.assertTrue(personality.isPresent(), "expected the reluctant_pragmatist personality to be loaded from data/dropzone/personality");
+        helper.assertValueEqual(personality.get().displayName(), "The Reluctant Pragmatist", "loaded display name");
+
+        List<String> strangerLines = personality.get().linesFor("greeting", RelationshipTier.STRANGER);
+        helper.assertFalse(strangerLines.isEmpty(), "expected at least one stranger-tier greeting line");
+
+        List<String> madeUpTriggerLines = personality.get().linesFor("no_such_trigger", RelationshipTier.STRANGER);
+        helper.assertTrue(madeUpTriggerLines.isEmpty(), "an unknown trigger key should resolve to no lines, not crash");
+
+        CompanionEntity companion = createCompanion(helper);
+        companion.setPersonalityId(id.toString());
+        Optional<PersonalityDefinition> resolved = companion.resolvePersonality();
+        helper.assertTrue(resolved.isPresent(), "expected the companion to resolve its personality by id");
+        helper.assertValueEqual(resolved.get().displayName(), "The Reluctant Pragmatist", "resolved display name");
+
+        CompanionEntity blank = createCompanion(helper);
+        helper.assertTrue(blank.resolvePersonality().isEmpty(), "a companion with no personality id must resolve to empty, not crash");
+
+        CompanionEntity garbage = createCompanion(helper);
+        garbage.setPersonalityId("not a valid resource location!!");
+        helper.assertTrue(garbage.resolvePersonality().isEmpty(), "an invalid personality id must resolve to empty, not throw");
         helper.succeed();
     }
 

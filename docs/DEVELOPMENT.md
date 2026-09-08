@@ -451,6 +451,12 @@ Use `runClient` for behavior work and report exactly what was exercised.
 - With no eligible companions in range, confirm the picker shows "No companions in range" rather than an empty or broken list.
 - Confirm a companion already mid-combat or retreating does not get yanked into a forced assignment until that's resolved.
 
+### Chat/Relationship/Behavior M11 - Personality Data Schema (milestone 1)
+
+- Run `/dropzone debugpersonality` near your own tamed companion. Confirm a real line from `data/dropzone/personality/reluctant_pragmatist.json` appears in your chat, not an error - this command was validated by GameTest for the registry/resolve logic underneath it, but the command entry point itself (brigadier registration, actual chat output) was not separately live-tested.
+- Run it with no owned companion nearby and confirm a clear failure message instead of a crash or silence.
+- Edit `reluctant_pragmatist.json`'s `greeting.stranger` list, `/reload`, and confirm the command picks up the edited content without a client restart - proving the reload listener actually re-fires, not just that it worked once at startup.
+
 ### Cross-player assist and retaliate
 
 - Needs two players (or two clients) with their own separate companions. With Assist Strangers enabled on companion A and companion B's owner nowhere near, have a hostile mob target and attack companion B (or its owner). Confirm A joins in against the mob, not against B or B's owner, and confirm A leaves B/its owner alone if the "threat" is another player instead of a mob.

@@ -56,6 +56,8 @@ import com.dorosz.dropzone.homebase.AssignedStorage;
 import com.dorosz.dropzone.homebase.CompanionRegistry;
 import com.dorosz.dropzone.homebase.PendingAssignmentLifecycle;
 import com.dorosz.dropzone.inventory.CompanionMenu;
+import com.dorosz.dropzone.social.PersonalityDefinition;
+import com.dorosz.dropzone.social.PersonalityRegistry;
 import com.dorosz.dropzone.social.RelationshipData;
 import com.dorosz.dropzone.worksite.ItemIdSets;
 import com.dorosz.dropzone.worksite.WorkSiteMarkerBlockEntity;
@@ -155,10 +157,13 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> DATA_AUTO_SKIN_ENABLED =
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<String> DATA_PERSONALITY_ID =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.STRING);
 
     public static final int MAX_NAME_LENGTH = 32;
     public static final int MAX_SKIN_ID_LENGTH = 64;
     public static final int MAX_SKIN_URL_LENGTH = 256;
+    public static final int MAX_PERSONALITY_ID_LENGTH = 64;
 
     private static final EntityDataAccessor<Boolean> DATA_LANTERN_ENABLED =
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
@@ -323,6 +328,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         builder.define(DATA_SKIN_URL, "");
         builder.define(DATA_SKIN_URL_SLIM, false);
         builder.define(DATA_AUTO_SKIN_ENABLED, false);
+        builder.define(DATA_PERSONALITY_ID, "");
         builder.define(DATA_LANTERN_ENABLED, false);
         builder.define(DATA_ARMOR_HIDDEN_HEAD, false);
         builder.define(DATA_ARMOR_HIDDEN_CHEST, false);
@@ -438,6 +444,25 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.entityData.set(DATA_SKIN_ID, skinId.length() <= MAX_SKIN_ID_LENGTH
                 ? skinId
                 : skinId.substring(0, MAX_SKIN_ID_LENGTH));
+    }
+
+    public String getPersonalityId() {
+        return this.entityData.get(DATA_PERSONALITY_ID);
+    }
+
+    public void setPersonalityId(String personalityId) {
+        this.entityData.set(DATA_PERSONALITY_ID, personalityId.length() <= MAX_PERSONALITY_ID_LENGTH
+                ? personalityId
+                : personalityId.substring(0, MAX_PERSONALITY_ID_LENGTH));
+    }
+
+    public Optional<PersonalityDefinition> resolvePersonality() {
+        String id = this.getPersonalityId();
+        if (id.isEmpty()) {
+            return Optional.empty();
+        }
+        ResourceLocation location = ResourceLocation.tryParse(id);
+        return location == null ? Optional.empty() : PersonalityRegistry.get(location);
     }
 
     public String getSkinUrl() {
@@ -1809,6 +1834,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         tag.putString("TetherDistance", this.getTetherDistance().name());
 
         tag.putString("SkinId", this.getSkinId());
+        tag.putString("PersonalityId", this.getPersonalityId());
         tag.putString("SkinUrl", this.getSkinUrl());
         tag.putBoolean("SkinUrlSlim", this.isSkinUrlSlim());
         tag.putBoolean("AutoSkinEnabled", this.isAutoSkinEnabled());
@@ -1899,6 +1925,9 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         }
         if (tag.contains("SkinId")) {
             this.setSkinId(tag.getString("SkinId"));
+        }
+        if (tag.contains("PersonalityId")) {
+            this.setPersonalityId(tag.getString("PersonalityId"));
         }
         if (tag.contains("SkinUrl")) {
             this.setSkinUrl(tag.getString("SkinUrl"));
