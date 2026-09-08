@@ -2,12 +2,9 @@
   "display_name": "The Reluctant Pragmatist",
   "bio": "Doesn't talk much about feelings, but shows up every single day and gets the work done. Values a sharp tool over a kind word, though don't tell them that the two aren't so different.",
   "gift_affinities": {
-    "tools": "loved",
-    "weapons": "liked",
+    "currency": "liked",
     "food": "liked",
-    "books": "neutral",
-    "shiny_rare": "disliked",
-    "flowers": "hated"
+    "rotten_food": "hated"
   },
   "dialogue_pools": {
     "greeting": {
@@ -34,11 +31,11 @@
     },
     "gift.loved": {
       "stranger": [
-        "A real tool. Finally, someone with sense.",
+        "Well now. That's a good bit of food.",
         "Huh. You actually paid attention."
       ],
       "acquaintance": [
-        "Good make. This won't go to waste.",
+        "Now THIS won't go to waste.",
         "Now we're talking. This'll earn its keep."
       ],
       "friend": [
@@ -47,7 +44,7 @@
       ],
       "close": [
         "You always know what I actually need.",
-        "This is going straight into rotation. Thank you."
+        "This is going straight into my pack. Thank you."
       ],
       "bonded": [
         "Exactly what I needed, partner. Every time.",
@@ -100,7 +97,7 @@
     },
     "gift.disliked": {
       "stranger": [
-        "Shiny. Doesn't sharpen anything.",
+        "Hm. Not really my kind of useful.",
         "Can't say I see the point of this."
       ],
       "acquaintance": [
@@ -109,37 +106,37 @@
       ],
       "friend": [
         "Not really my thing, but I know you meant well.",
-        "I'll never wear it, but I get the thought."
+        "I'll find a use for it eventually, I'm sure."
       ],
       "close": [
-        "I'll hang onto it. For you, not for the shine.",
+        "I'll hang onto it. For you, not because I need it.",
         "Still not sure what I'll do with it. Doesn't matter, though."
       ],
       "bonded": [
         "Still not my taste, partner. Still glad you thought of me.",
-        "You know I've got no use for glitter. Doesn't mean I don't get why you brought it."
+        "Doesn't mean I don't get why you brought it."
       ]
     },
     "gift.hated": {
       "stranger": [
-        "Flowers. Are you having a laugh?",
-        "What am I supposed to do with these?"
+        "That's rotten. Are you having a laugh?",
+        "What am I supposed to do with this, get sick?"
       ],
       "acquaintance": [
-        "I don't have a vase. Or a use for this.",
-        "These'll be dead in a week. So will my patience."
+        "I'm not eating that. Or feeding it to anything.",
+        "This has seen better days. Much better days."
       ],
       "friend": [
-        "You know I've got no patience for pretty and useless.",
-        "Flowers, really? I work for a living."
+        "You know I've got no patience for spoiled food.",
+        "Rotten, really? I need to actually eat, partner."
       ],
       "close": [
-        "Still flowers. I'll... find a windowsill, I suppose.",
-        "Alright, alright. I'll keep them. Don't tell anyone."
+        "Still rotten. I'll... bury it somewhere, I suppose.",
+        "Alright, alright. I'll toss it quietly. Don't tell anyone."
       ],
       "bonded": [
-        "Only reason I'm not tossing this is it came from you.",
-        "I hate that I don't hate this as much as I should."
+        "Only reason I'm not tossing this in front of you is you meant well.",
+        "I hate that I don't hate this as much as I should, coming from you."
       ]
     }
   }

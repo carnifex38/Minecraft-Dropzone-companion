@@ -41,6 +41,7 @@ import com.dorosz.dropzone.entity.WorkJobSettings;
 import com.dorosz.dropzone.social.GiftAffinity;
 import com.dorosz.dropzone.social.GiftCategory;
 import com.dorosz.dropzone.network.OpenCompanionInventoryPayload;
+import com.dorosz.dropzone.network.SetCompanionBioPayload;
 import com.dorosz.dropzone.network.ReleaseCompanionPayload;
 import com.dorosz.dropzone.network.RequestDismissalPayload;
 import com.dorosz.dropzone.network.SetAllWorkJobsEnabledPayload;
@@ -391,6 +392,7 @@ public class CompanionScreen extends Screen {
     private SkinPickerGrid skinPickerGrid;
     private EditBox renameBox;
     private EditBox skinUrlBox;
+    private EditBox bioBox;
     private boolean skinsScanned;
 
     private WorkJob selectedWorkJob = WorkJob.MINING;
@@ -440,6 +442,7 @@ public class CompanionScreen extends Screen {
         this.itemCandidateGrid = null;
         this.renameBox = null;
         this.skinUrlBox = null;
+        this.bioBox = null;
         this.recomputeLayout();
         this.buildNavRail();
 
@@ -1332,6 +1335,10 @@ public class CompanionScreen extends Screen {
         this.addRenderableWidget(applySkinUrlButton);
     }
 
+    private static final int LIKES_HEADER_COLOR = GuiTheme.ACCENT_COLOR();
+    private static final int DISLIKES_HEADER_COLOR = GuiTheme.DANGER_COLOR();
+    private static final int GIFT_ROW_HEIGHT = 24;
+
     private int buildInfoCard() {
         int x = this.cardX() + CARD_PADDING;
         int w = this.cardWidth() - CARD_PADDING * 2;
@@ -1357,16 +1364,27 @@ public class CompanionScreen extends Screen {
             }
         }
 
-        y = this.addSectionLabel(x, y, w, "dropzone.screen.info.likes");
-        y = this.addGiftAffinityRows(x, y, w, likes, affinities);
+        this.addCardWidget(new TintedSectionHeader(x, y, w, Component.translatable("dropzone.screen.info.likes"), LIKES_HEADER_COLOR));
+        y += TITLE_ROW_HEIGHT;
+        y = this.addGiftPreferenceRow(x, y, w, likes, affinities);
 
-        y = this.addSectionLabel(x, y, w, "dropzone.screen.info.dislikes");
-        y = this.addGiftAffinityRows(x, y, w, dislikes, affinities);
+        this.addCardWidget(new TintedSectionHeader(x, y, w, Component.translatable("dropzone.screen.info.dislikes"), DISLIKES_HEADER_COLOR));
+        y += TITLE_ROW_HEIGHT;
+        y = this.addGiftPreferenceRow(x, y, w, dislikes, affinities);
 
         y = this.addSectionLabel(x, y, w, "dropzone.screen.info.bio");
-        String bio = this.companion.getBio();
-        Component bioText = bio.isEmpty() ? Component.translatable("dropzone.screen.info.no_bio") : Component.literal(bio);
-        y = this.addWrappedTextRow(x, y, w, bioText);
+        this.bioBox = new EditBox(this.font, x, y, w, ROW_HEIGHT, Component.translatable("dropzone.screen.info.bio"));
+        this.bioBox.setMaxLength(CompanionEntity.MAX_BIO_LENGTH);
+        this.bioBox.setValue(this.companion.getBio());
+        this.bioBox.setHint(Component.translatable("dropzone.screen.info.bio_hint"));
+        this.addCardWidget(this.bioBox);
+        y += ROW_HEIGHT + ROW_GAP;
+
+        Button saveBioButton = Button.builder(Component.translatable("dropzone.screen.info.save_bio"), b -> this.saveBio())
+                .bounds(x, y, w, ROW_HEIGHT)
+                .build();
+        this.addCardWidget(saveBioButton);
+        y += ROW_HEIGHT + ROW_GAP;
 
         CompanionInfoPanelEvent event = new CompanionInfoPanelEvent(this.companion);
         NeoForge.EVENT_BUS.post(event);
@@ -1377,17 +1395,33 @@ public class CompanionScreen extends Screen {
         return y;
     }
 
-    private int addGiftAffinityRows(int x, int y, int w, List<GiftCategory> categories, Map<GiftCategory, GiftAffinity> affinities) {
+    private void saveBio() {
+        String bio = this.bioBox.getValue().trim();
+        this.companion.setCustomBio(bio);
+        PacketDistributor.sendToServer(new SetCompanionBioPayload(this.companion.getId(), bio));
+    }
+
+    private int addGiftPreferenceRow(int x, int y, int w, List<GiftCategory> categories, Map<GiftCategory, GiftAffinity> affinities) {
         if (categories.isEmpty()) {
             return this.addWrappedTextRow(x, y, w, Component.translatable("dropzone.screen.info.none"));
         }
+        List<GiftPreferenceRow.Chip> chips = new ArrayList<>();
+        boolean positive = false;
         for (GiftCategory category : categories) {
             GiftAffinity affinity = affinities.get(category);
-            y = this.addInfoRow(
-                    x, y, w, Component.translatable(category.labelKey()), Component.translatable(affinity.labelKey()), affinity.displayColor()
-            );
+            positive = affinity == GiftAffinity.LOVED || affinity == GiftAffinity.LIKED;
+            chips.add(new GiftPreferenceRow.Chip(giftCategoryIcon(category), Component.translatable(category.labelKey())));
         }
-        return y;
+        this.addCardWidget(new GiftPreferenceRow(x, y, w, GIFT_ROW_HEIGHT, chips, positive));
+        return y + GIFT_ROW_HEIGHT + ROW_GAP;
+    }
+
+    private static Item giftCategoryIcon(GiftCategory category) {
+        return switch (category) {
+            case FOOD -> Items.BREAD;
+            case ROTTEN_FOOD -> Items.ROTTEN_FLESH;
+            case CURRENCY -> Items.EMERALD;
+        };
     }
 
     private void pickSkin(String skinId) {

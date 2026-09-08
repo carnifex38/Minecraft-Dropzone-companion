@@ -61,6 +61,7 @@ import com.dorosz.dropzone.inventory.CompanionMenu;
 import com.dorosz.dropzone.social.GiftAffinity;
 import com.dorosz.dropzone.social.GiftCategory;
 import com.dorosz.dropzone.social.GiftCategoryResolver;
+import com.dorosz.dropzone.social.GiftRewardPool;
 import com.dorosz.dropzone.social.PersonalityDefinition;
 import com.dorosz.dropzone.social.PersonalityRegistry;
 import com.dorosz.dropzone.social.RelationshipData;
@@ -170,6 +171,8 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     private static final EntityDataAccessor<String> DATA_GIFT_AFFINITIES =
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.STRING);
     private static final EntityDataAccessor<String> DATA_PERSONALITY_BIO =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<String> DATA_CUSTOM_BIO =
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.STRING);
 
     public static final int MAX_NAME_LENGTH = 32;
@@ -344,6 +347,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         builder.define(DATA_PERSONALITY_ID, "");
         builder.define(DATA_GIFT_AFFINITIES, "");
         builder.define(DATA_PERSONALITY_BIO, "");
+        builder.define(DATA_CUSTOM_BIO, "");
         builder.define(DATA_LANTERN_ENABLED, false);
         builder.define(DATA_ARMOR_HIDDEN_HEAD, false);
         builder.define(DATA_ARMOR_HIDDEN_CHEST, false);
@@ -485,7 +489,12 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     }
 
     public String getBio() {
-        return this.entityData.get(DATA_PERSONALITY_BIO);
+        String custom = this.entityData.get(DATA_CUSTOM_BIO);
+        return !custom.isEmpty() ? custom : this.entityData.get(DATA_PERSONALITY_BIO);
+    }
+
+    public void setCustomBio(String bio) {
+        this.entityData.set(DATA_CUSTOM_BIO, bio.length() <= MAX_BIO_LENGTH ? bio : bio.substring(0, MAX_BIO_LENGTH));
     }
 
     private void syncPersonalityDerivedData(PersonalityDefinition personality) {
@@ -545,7 +554,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     }
 
     private static final int GOLDEN_FOOD_GIFT_BONUS_POINTS = 35;
-    private static final int CURRENCY_GIFT_BONUS_POINTS = 25;
+    private static final float CURRENCY_REWARD_ITEM_CHANCE = 0.33F;
 
     private void receiveGift(Player player, ItemStack stack, GiftCategory category) {
         GiftAffinity affinity;
@@ -556,14 +565,6 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             affinity = GiftAffinity.LOVED;
             points = GOLDEN_FOOD_GIFT_BONUS_POINTS;
             bankAsHealingFood = true;
-        } else if (GiftCategoryResolver.isRottenFood(stack)) {
-            affinity = GiftAffinity.HATED;
-            points = GiftAffinity.HATED.pointDelta();
-            bankAsHealingFood = false;
-        } else if (GiftCategoryResolver.isCurrencyGift(stack)) {
-            affinity = GiftAffinity.LOVED;
-            points = CURRENCY_GIFT_BONUS_POINTS;
-            bankAsHealingFood = false;
         } else {
             affinity = this.resolvePersonality().map(p -> p.affinityFor(category)).orElse(GiftAffinity.NEUTRAL);
             points = affinity.pointDelta();
@@ -575,13 +576,23 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             stack.shrink(1);
         }
         if (bankAsHealingFood) {
-            this.tryBankHealingFood(singleUnit);
+            this.tryBankItemInHotbar(singleUnit);
+        }
+        if (category == GiftCategory.CURRENCY && (affinity == GiftAffinity.LIKED || affinity == GiftAffinity.LOVED)) {
+            this.maybeGrantRandomRewardItem();
         }
         this.adjustRelationshipPoints(player.getUUID(), points);
         this.speakLine(player, "gift." + affinity.name().toLowerCase(Locale.ROOT));
     }
 
-    private void tryBankHealingFood(ItemStack singleUnit) {
+    private void maybeGrantRandomRewardItem() {
+        if (this.getRandom().nextFloat() >= CURRENCY_REWARD_ITEM_CHANCE) {
+            return;
+        }
+        GiftRewardPool.randomRewardItem(this.getRandom()).ifPresent(item -> this.tryBankItemInHotbar(new ItemStack(item)));
+    }
+
+    private void tryBankItemInHotbar(ItemStack singleUnit) {
         for (int i = 0; i < HOTBAR_SIZE; i++) {
             ItemStack existing = this.inventory.getItem(i);
             if (existing.isEmpty()) {
@@ -1992,6 +2003,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
         tag.putString("SkinId", this.getSkinId());
         tag.putString("PersonalityId", this.getPersonalityId());
+        tag.putString("CustomBio", this.entityData.get(DATA_CUSTOM_BIO));
         tag.putString("SkinUrl", this.getSkinUrl());
         tag.putBoolean("SkinUrlSlim", this.isSkinUrlSlim());
         tag.putBoolean("AutoSkinEnabled", this.isAutoSkinEnabled());
@@ -2085,6 +2097,9 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         }
         if (tag.contains("PersonalityId")) {
             this.setPersonalityId(tag.getString("PersonalityId"));
+        }
+        if (tag.contains("CustomBio")) {
+            this.setCustomBio(tag.getString("CustomBio"));
         }
         if (tag.contains("SkinUrl")) {
             this.setSkinUrl(tag.getString("SkinUrl"));

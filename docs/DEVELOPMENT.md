@@ -486,21 +486,22 @@ Live-confirmed 2026-09-08: plain right-click speaks, sneak+right-click opens the
 
 ### Chat/Relationship/Behavior M11 - Gifting follow-up: preset refinements
 
-- Gift a golden apple, golden carrot, or enchanted golden apple. Confirm a `gift.loved`-style reaction fires and the relationship point gain is noticeably larger than an ordinary liked/loved gift (35 points) - regardless of which personality the companion has, even one that is only neutral or disliking toward food generally.
-- Gift rotten flesh, a poisonous potato, a spider eye, a pufferfish, or raw chicken. Confirm a hated-flavored reaction fires and points drop, regardless of personality.
-- Gift an emerald. Confirm a loved-flavored reaction fires with a bonus (25 points) bigger than an ordinary liked food gift but smaller than golden food, and that the emerald is simply gone afterward (not sitting anywhere in the companion's inventory).
-- Gift a liked or loved food item (not golden). Open the companion's Inventory screen and confirm the exact item you gifted (one unit) is now sitting somewhere in its hotbar row. Then gift a disliked/hated food item (rotten food, or any food the current personality dislikes) and confirm nothing gets added to inventory.
+- Gift a golden apple, golden carrot, or enchanted golden apple. Confirm a `gift.loved`-style reaction fires and the relationship point gain is noticeably larger than an ordinary liked gift (35 points) - regardless of which personality the companion has, even one that is only neutral or disliking toward food generally.
+- Gift a liked or loved food item (not golden). Open the companion's Info tab or Inventory screen and confirm the exact item you gifted (one unit) is now sitting somewhere in its hotbar row. Then gift rotten food and confirm nothing gets added to inventory.
 - Deplete the companion's health (or wait for it to take damage) with gifted healing food sitting in its hotbar and confirm it actually eats the banked food to heal - the existing self-heal behavior, now fed by gifts instead of only whatever the companion already had.
 - Fill all 9 of the companion's hotbar slots, then gift another liked food item. Confirm it drops on the ground at the companion's feet instead of being lost.
-- Likes/dislikes are shown on a dedicated Info tab instead of the Inventory screen - see the section below.
 
-### Chat/Relationship/Behavior M11 - a sixth CompanionScreen tab: Info
+### Chat/Relationship/Behavior M11 - gift categories cut to three, currency rewards, editable Bio
 
-- Open an owned companion's screen and confirm a sixth "Info" entry appears in the nav rail, right after Customize.
-- Click into it. Confirm it renders in the same dark card style as every other tab (not the vanilla-inventory-textured Inventory screen) and scrolls with the mouse wheel if content overflows the card.
-- Confirm Attack Strength and Defense show real numbers matching the companion's actual combat stats, and update if you re-open the screen after a real stat change (e.g., equip better armor, then re-check Defense).
-- Confirm `reluctant_pragmatist` shows Tools/Weapons/Food under Likes and Flowers/Shiny & Rare under Dislikes, and that Books does **not** appear under either (it's neutral for this personality).
-- Confirm a Bio paragraph appears with real flavor text for `reluctant_pragmatist`, and wraps across multiple lines rather than running off the edge of the card.
+- Gift a tool or weapon (a pickaxe, a sword). Confirm this is no longer a recognized gift at all - the companion just talks (a normal greeting), the item is not consumed, and points do not change. Tools/weapons are no longer gift categories.
+- Gift rotten flesh, a poisonous potato, a spider eye, a pufferfish, or raw chicken. Confirm a hated-flavored reaction fires and points drop - this is now the personality's own configured dislike, not a hardcoded universal rule (still hated for `reluctant_pragmatist` specifically).
+- Gift an emerald. Confirm a liked-flavored reaction fires with the same point gain an ordinary liked food gift would give (no more oversized fixed bonus), and that the emerald disappears (not banked into inventory - it isn't food).
+- Gift several emeralds in a row (one per interaction). Confirm that, at some point within a handful of gifts, the companion's inventory gains a tool, weapon, or piece of armor it didn't have before - the random reward chance (roughly 1 in 3 per liked currency gift). Confirm the reward is never a diamond/netherite/gold-tier item.
+- Open an owned companion's screen and confirm a sixth "Info" entry appears in the nav rail, right after Customize. Click into it - it should render in the same dark card style as every other tab, scrolling with the mouse wheel if content overflows.
+- Confirm Attack Strength and Defense show real numbers matching the companion's actual combat stats.
+- Confirm Likes shows Currency and Food as a row of chips (icon, name, a green heart each) under a colored "LIKES" header with a rule line, and Dislikes shows Rotten Food alone the same way under a red/orange "DISLIKES" header with a small cross mark instead of a heart - matching the reference screenshot's style (icon + name + heart/cross, chips in one row with dividers when more than one).
+- Confirm the Bio field is an editable text box pre-filled with the personality's default bio, with a "Save Bio" button beneath it. Type a new bio, click Save, close and reopen the screen (or reopen the whole game) and confirm the custom bio persisted instead of reverting to the personality default.
+- Clear the Bio box back to empty and Save. Confirm it reverts to showing the personality's own default bio again, rather than staying blank - matching how clearing the name field already restores the default mob name.
 - Assign a companion no personality (or an invalid one) and confirm the tab still opens without error - empty Likes/Dislikes sections and a placeholder "hasn't shared much about themselves yet" Bio line, not a crash or blank screen.
 
 ### Cross-player assist and retaliate

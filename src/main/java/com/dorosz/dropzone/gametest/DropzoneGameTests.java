@@ -7508,13 +7508,13 @@ public final class DropzoneGameTests {
 
     @GameTest(template = "empty")
     public static void giftCategoryResolverResolvesKnownCategoriesAndFallsBackForUntaggedItems(GameTestHelper helper) {
-        helper.assertValueEqual(GiftCategoryResolver.resolve(new ItemStack(Items.DIAMOND_SWORD)).orElse(null), GiftCategory.WEAPONS, "a sword should resolve to the weapons category");
-        helper.assertValueEqual(GiftCategoryResolver.resolve(new ItemStack(Items.DIAMOND_PICKAXE)).orElse(null), GiftCategory.TOOLS, "a pickaxe should resolve to the tools category");
         helper.assertValueEqual(GiftCategoryResolver.resolve(new ItemStack(Items.BREAD)).orElse(null), GiftCategory.FOOD, "bread should resolve to the food category via its food component");
-        helper.assertValueEqual(GiftCategoryResolver.resolve(new ItemStack(Items.POPPY)).orElse(null), GiftCategory.FLOWERS, "a poppy should resolve to the flowers category");
-        helper.assertValueEqual(GiftCategoryResolver.resolve(new ItemStack(Items.BOOK)).orElse(null), GiftCategory.BOOKS, "a book should resolve to the books category");
-        helper.assertValueEqual(GiftCategoryResolver.resolve(new ItemStack(Items.DIAMOND)).orElse(null), GiftCategory.SHINY_RARE, "a diamond should resolve to the shiny/rare category");
+        helper.assertValueEqual(GiftCategoryResolver.resolve(new ItemStack(Items.ROTTEN_FLESH)).orElse(null), GiftCategory.ROTTEN_FOOD, "rotten flesh should resolve to the rotten food category, not plain food");
+        helper.assertValueEqual(GiftCategoryResolver.resolve(new ItemStack(Items.EMERALD)).orElse(null), GiftCategory.CURRENCY, "an emerald should resolve to the currency category");
+        helper.assertTrue(GiftCategoryResolver.resolve(new ItemStack(Items.DIAMOND_PICKAXE)).isEmpty(), "a tool is no longer a recognized gift category");
         helper.assertTrue(GiftCategoryResolver.resolve(new ItemStack(Items.DIRT)).isEmpty(), "an untagged item like dirt should resolve to no category");
+        helper.assertTrue(GiftCategoryResolver.isGoldenFood(new ItemStack(Items.GOLDEN_APPLE)), "a golden apple should be recognized as golden food");
+        helper.assertFalse(GiftCategoryResolver.isGoldenFood(new ItemStack(Items.APPLE)), "a plain apple is not golden food");
         helper.succeed();
     }
 
@@ -7522,14 +7522,15 @@ public final class DropzoneGameTests {
     public static void personalityAffinityForFallsBackToNeutralForUnknownOrMissingCategories(GameTestHelper helper) {
         ResourceLocation id = ResourceLocation.fromNamespaceAndPath(Dropzone.MODID, "reluctant_pragmatist");
         PersonalityDefinition personality = PersonalityRegistry.get(id).orElseThrow();
-        helper.assertValueEqual(personality.affinityFor(GiftCategory.TOOLS), GiftAffinity.LOVED, "reluctant_pragmatist should love tool gifts per its data file");
-        helper.assertValueEqual(personality.affinityFor(GiftCategory.FLOWERS), GiftAffinity.HATED, "reluctant_pragmatist should hate flower gifts per its data file");
+        helper.assertValueEqual(personality.affinityFor(GiftCategory.FOOD), GiftAffinity.LIKED, "reluctant_pragmatist should like food gifts per its data file");
+        helper.assertValueEqual(personality.affinityFor(GiftCategory.CURRENCY), GiftAffinity.LIKED, "reluctant_pragmatist should like currency gifts per its data file");
+        helper.assertValueEqual(personality.affinityFor(GiftCategory.ROTTEN_FOOD), GiftAffinity.HATED, "reluctant_pragmatist should hate rotten food gifts per its data file");
 
         PersonalityDefinition blank = new PersonalityDefinition("Blank", "", Map.of(), Map.of());
-        helper.assertValueEqual(blank.affinityFor(GiftCategory.TOOLS), GiftAffinity.NEUTRAL, "a personality with no gift_affinities entry for a category must fall back to neutral");
+        helper.assertValueEqual(blank.affinityFor(GiftCategory.FOOD), GiftAffinity.NEUTRAL, "a personality with no gift_affinities entry for a category must fall back to neutral");
 
-        PersonalityDefinition malformed = new PersonalityDefinition("Malformed", "", Map.of(), Map.of("tools", "not_a_real_affinity"));
-        helper.assertValueEqual(malformed.affinityFor(GiftCategory.TOOLS), GiftAffinity.NEUTRAL, "an unrecognized affinity string must fall back to neutral, not throw");
+        PersonalityDefinition malformed = new PersonalityDefinition("Malformed", "", Map.of(), Map.of("food", "not_a_real_affinity"));
+        helper.assertValueEqual(malformed.affinityFor(GiftCategory.FOOD), GiftAffinity.NEUTRAL, "an unrecognized affinity string must fall back to neutral, not throw");
         helper.succeed();
     }
 
@@ -7537,7 +7538,7 @@ public final class DropzoneGameTests {
     public static void givingAGiftConsumesOneItemAdjustsRelationshipAndSpeaksAReactionLine(GameTestHelper helper) {
         ResourceLocation personalityId = ResourceLocation.fromNamespaceAndPath(Dropzone.MODID, "reluctant_pragmatist");
         PersonalityDefinition personality = PersonalityRegistry.get(personalityId).orElseThrow();
-        helper.assertFalse(personality.linesFor("gift.loved", RelationshipTier.STRANGER).isEmpty(), "expected at least one gift.loved line at stranger tier");
+        helper.assertFalse(personality.linesFor("gift.liked", RelationshipTier.STRANGER).isEmpty(), "expected at least one gift.liked line at stranger tier");
         helper.assertFalse(personality.linesFor("gift.hated", RelationshipTier.STRANGER).isEmpty(), "expected at least one gift.hated line at stranger tier");
 
         ServerPlayer player = helper.makeMockServerPlayerInLevel();
@@ -7550,19 +7551,19 @@ public final class DropzoneGameTests {
         helper.getLevel().addFreshEntity(companion);
         player.getAbilities().instabuild = false;
 
-        ItemStack lovedGift = new ItemStack(Items.DIAMOND_PICKAXE, 1);
-        player.setItemInHand(InteractionHand.MAIN_HAND, lovedGift);
+        ItemStack likedGift = new ItemStack(Items.BREAD, 1);
+        player.setItemInHand(InteractionHand.MAIN_HAND, likedGift);
         InteractionResult result = companion.mobInteract(player, InteractionHand.MAIN_HAND);
         helper.assertValueEqual(result, InteractionResult.SUCCESS, "gifting an owned companion should succeed");
         helper.assertTrue(player.getItemInHand(InteractionHand.MAIN_HAND).isEmpty(), "the gifted item should be consumed from the player's hand");
-        helper.assertValueEqual(companion.getRelationship(player.getUUID()).points(), GiftAffinity.LOVED.pointDelta(), "a loved gift should apply the loved point delta");
+        helper.assertValueEqual(companion.getRelationship(player.getUUID()).points(), GiftAffinity.LIKED.pointDelta(), "a liked gift should apply the liked point delta");
 
         player.getAbilities().instabuild = true;
-        ItemStack creativeGift = new ItemStack(Items.POPPY, 1);
+        ItemStack creativeGift = new ItemStack(Items.ROTTEN_FLESH, 1);
         player.setItemInHand(InteractionHand.MAIN_HAND, creativeGift);
         companion.mobInteract(player, InteractionHand.MAIN_HAND);
         helper.assertFalse(player.getItemInHand(InteractionHand.MAIN_HAND).isEmpty(), "creative mode must not consume the gifted item");
-        helper.assertValueEqual(companion.getRelationship(player.getUUID()).points(), GiftAffinity.LOVED.pointDelta() + GiftAffinity.HATED.pointDelta(), "a hated gift should apply the hated point delta on top of the prior loved gift");
+        helper.assertValueEqual(companion.getRelationship(player.getUUID()).points(), Math.max(0, GiftAffinity.LIKED.pointDelta() + GiftAffinity.HATED.pointDelta()), "a hated gift should apply the hated point delta on top of the prior liked gift, clamped at zero");
         player.getAbilities().instabuild = false;
 
         int pointsBeforeUntaggedItem = companion.getRelationship(player.getUUID()).points();
@@ -7576,7 +7577,7 @@ public final class DropzoneGameTests {
     }
 
     @GameTest(template = "empty")
-    public static void goldenFoodRottenFoodAndCurrencyGiftsOverridePersonalityAffinityAndBankHealingFood(GameTestHelper helper) {
+    public static void goldenFoodAlwaysOverridesToLovedAndBanksAsHealingFood(GameTestHelper helper) {
         ResourceLocation personalityId = ResourceLocation.fromNamespaceAndPath(Dropzone.MODID, "reluctant_pragmatist");
         ServerPlayer player = helper.makeMockServerPlayerInLevel();
         player.getAbilities().instabuild = false;
@@ -7596,18 +7597,46 @@ public final class DropzoneGameTests {
         int pointsBeforeRottenGift = companion.getRelationship(player.getUUID()).points();
         player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.ROTTEN_FLESH, 1));
         companion.mobInteract(player, InteractionHand.MAIN_HAND);
-        helper.assertValueEqual(companion.getRelationship(player.getUUID()).points(), pointsBeforeRottenGift + GiftAffinity.HATED.pointDelta(), "rotten food should always be hated regardless of personality");
-        helper.assertFalse(containsItem(companion, Items.ROTTEN_FLESH), "hated/disliked food must not be banked as a healing item");
+        helper.assertValueEqual(companion.getRelationship(player.getUUID()).points(), pointsBeforeRottenGift + GiftAffinity.HATED.pointDelta(), "rotten food should be hated per this personality's own data");
+        helper.assertFalse(containsItem(companion, Items.ROTTEN_FLESH), "hated food must not be banked as a healing item");
 
         int pointsBeforeEmeraldGift = companion.getRelationship(player.getUUID()).points();
         player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.EMERALD, 1));
         companion.mobInteract(player, InteractionHand.MAIN_HAND);
-        helper.assertValueEqual(companion.getRelationship(player.getUUID()).points(), pointsBeforeEmeraldGift + 25, "a currency gift (emerald) should grant a fixed bonus a little above a loved food gift");
+        helper.assertValueEqual(companion.getRelationship(player.getUUID()).points(), pointsBeforeEmeraldGift + GiftAffinity.LIKED.pointDelta(), "a currency gift now applies the same personality-driven affinity as any other category, not a fixed override");
         helper.assertFalse(containsItem(companion, Items.EMERALD), "a currency gift disappears rather than being banked - it is not food");
 
         player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BREAD, 1));
         companion.mobInteract(player, InteractionHand.MAIN_HAND);
         helper.assertTrue(containsItem(companion, Items.BREAD), "an ordinary liked food gift (not golden) should also be banked as a healing item, not just golden food");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void likedCurrencyGiftsCanRandomlyGrantAToolWeaponOrArmorReward(GameTestHelper helper) {
+        ResourceLocation personalityId = ResourceLocation.fromNamespaceAndPath(Dropzone.MODID, "reluctant_pragmatist");
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        player.getAbilities().instabuild = true;
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        companion.setPersonalityId(personalityId.toString());
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        boolean rewardSeen = false;
+        for (int i = 0; i < 100 && !rewardSeen; i++) {
+            player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.EMERALD, 1));
+            companion.mobInteract(player, InteractionHand.MAIN_HAND);
+            for (int slot = 0; slot < CompanionEntity.HOTBAR_SIZE + CompanionEntity.MAIN_INV_SIZE; slot++) {
+                if (!companion.getInventory().getItem(slot).isEmpty() && !companion.getInventory().getItem(slot).is(Items.EMERALD)) {
+                    rewardSeen = true;
+                    break;
+                }
+            }
+        }
+        helper.assertTrue(rewardSeen, "gifting currency repeatedly should eventually grant a random tool/weapon/armor reward item (33% chance per gift, 100 attempts)");
         helper.succeed();
     }
 
@@ -7629,8 +7658,8 @@ public final class DropzoneGameTests {
         ResourceLocation id = ResourceLocation.fromNamespaceAndPath(Dropzone.MODID, "reluctant_pragmatist");
         companion.setPersonalityId(id.toString());
         Map<GiftCategory, GiftAffinity> affinities = companion.getDisplayableGiftAffinities();
-        helper.assertValueEqual(affinities.get(GiftCategory.TOOLS), GiftAffinity.LOVED, "synced affinities should reflect the real personality data for tools");
-        helper.assertValueEqual(affinities.get(GiftCategory.FLOWERS), GiftAffinity.HATED, "synced affinities should reflect the real personality data for flowers");
+        helper.assertValueEqual(affinities.get(GiftCategory.FOOD), GiftAffinity.LIKED, "synced affinities should reflect the real personality data for food");
+        helper.assertValueEqual(affinities.get(GiftCategory.ROTTEN_FOOD), GiftAffinity.HATED, "synced affinities should reflect the real personality data for rotten food");
         helper.assertValueEqual(affinities.size(), GiftCategory.values().length, "every gift category should have a synced entry once a personality is resolved");
         helper.assertFalse(companion.getBio().isEmpty(), "a resolved personality with real bio text should sync a non-empty bio");
 

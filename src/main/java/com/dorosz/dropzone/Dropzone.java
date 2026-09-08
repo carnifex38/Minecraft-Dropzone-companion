@@ -72,6 +72,7 @@ import com.dorosz.dropzone.network.RequestDismissalPayload;
 import com.dorosz.dropzone.network.SetCombatProfilePayload;
 import com.dorosz.dropzone.network.SetCombatStancePayload;
 import com.dorosz.dropzone.network.SetCompanionModePayload;
+import com.dorosz.dropzone.network.SetCompanionBioPayload;
 import com.dorosz.dropzone.network.SetCompanionNamePayload;
 import com.dorosz.dropzone.network.SetCompanionSkinPayload;
 import com.dorosz.dropzone.network.SetCompanionSkinUrlPayload;
@@ -499,6 +500,18 @@ public class Dropzone {
                             companion.setCustomName(Component.literal(trimmed));
                             companion.setCustomNameVisible(true);
                         }
+                    }
+                }
+        );
+
+        event.registrar("1").playToServer(
+                SetCompanionBioPayload.TYPE,
+                SetCompanionBioPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
+                            && companion.isOwnedBy(serverPlayer)) {
+                        companion.setCustomBio(payload.bio().trim());
                     }
                 }
         );
