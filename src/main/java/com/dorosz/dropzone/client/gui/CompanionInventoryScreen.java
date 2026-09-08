@@ -1,17 +1,11 @@
 package com.dorosz.dropzone.client.gui;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.inventory.CompanionMenu;
 import com.dorosz.dropzone.network.SetArmorVisibilityPayload;
-import com.dorosz.dropzone.social.GiftAffinity;
-import com.dorosz.dropzone.social.GiftCategory;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -28,9 +22,6 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 public class CompanionInventoryScreen extends AbstractContainerScreen<CompanionMenu> {
@@ -75,89 +66,6 @@ public class CompanionInventoryScreen extends AbstractContainerScreen<CompanionM
                     }
             ));
         }
-
-        this.buildGiftPreferenceIcons(companion);
-    }
-
-    private static final int GIFT_PREF_ICON_SIZE = 18;
-    private static final int GIFT_PREF_ICONS_PER_ROW = 4;
-    private static final int GIFT_PREF_ROW_Y = 38;
-
-    private void buildGiftPreferenceIcons(CompanionEntity companion) {
-        Map<GiftCategory, GiftAffinity> affinities = companion.getDisplayableGiftAffinities();
-        List<GiftCategory> loved = new ArrayList<>();
-        List<GiftCategory> liked = new ArrayList<>();
-        List<GiftCategory> disliked = new ArrayList<>();
-        List<GiftCategory> hated = new ArrayList<>();
-        for (GiftCategory category : GiftCategory.values()) {
-            switch (affinities.getOrDefault(category, GiftAffinity.NEUTRAL)) {
-                case LOVED -> loved.add(category);
-                case LIKED -> liked.add(category);
-                case DISLIKED -> disliked.add(category);
-                case HATED -> hated.add(category);
-                case NEUTRAL -> {
-                }
-            }
-        }
-
-        List<GiftCategory> positives = new ArrayList<>(loved);
-        positives.addAll(liked);
-        List<GiftCategory> negatives = new ArrayList<>(hated);
-        negatives.addAll(disliked);
-
-        int nextRowY = this.layoutGiftPreferenceRow(positives, affinities, GIFT_PREF_ROW_Y);
-        this.layoutGiftPreferenceRow(negatives, affinities, nextRowY);
-    }
-
-    private int layoutGiftPreferenceRow(List<GiftCategory> categories, Map<GiftCategory, GiftAffinity> affinities, int startY) {
-        int baseX = CompanionMenu.COMPANION_PANEL_X + CRAFTING_AREA_X1;
-        for (int i = 0; i < categories.size(); i++) {
-            GiftCategory category = categories.get(i);
-            GiftAffinity affinity = affinities.get(category);
-            int col = i % GIFT_PREF_ICONS_PER_ROW;
-            int row = i / GIFT_PREF_ICONS_PER_ROW;
-            int x = baseX + col * GIFT_PREF_ICON_SIZE;
-            int y = startY + row * GIFT_PREF_ICON_SIZE;
-            Component tooltip = Component.translatable(
-                    "dropzone.screen.inventory.gift_preference",
-                    Component.translatable(giftCategoryLabelKey(category)),
-                    Component.translatable(giftAffinityLabelKey(affinity))
-            );
-            this.addRenderableWidget(new GiftPreferenceIcon(
-                    x, y, GIFT_PREF_ICON_SIZE, new ItemStack(giftCategoryIcon(category)), giftAffinityColor(affinity), tooltip
-            ));
-        }
-        int rowsUsed = categories.isEmpty() ? 0 : (categories.size() - 1) / GIFT_PREF_ICONS_PER_ROW + 1;
-        return startY + rowsUsed * GIFT_PREF_ICON_SIZE;
-    }
-
-    private static String giftCategoryLabelKey(GiftCategory category) {
-        return "dropzone.gift_category." + category.name().toLowerCase(Locale.ROOT);
-    }
-
-    private static String giftAffinityLabelKey(GiftAffinity affinity) {
-        return "dropzone.gift_affinity." + affinity.name().toLowerCase(Locale.ROOT);
-    }
-
-    private static Item giftCategoryIcon(GiftCategory category) {
-        return switch (category) {
-            case WEAPONS -> Items.IRON_SWORD;
-            case TOOLS -> Items.IRON_PICKAXE;
-            case FOOD -> Items.BREAD;
-            case FLOWERS -> Items.POPPY;
-            case BOOKS -> Items.BOOK;
-            case SHINY_RARE -> Items.DIAMOND;
-        };
-    }
-
-    private static int giftAffinityColor(GiftAffinity affinity) {
-        return switch (affinity) {
-            case LOVED -> 0xFF2E8B2E;
-            case LIKED -> 0xFF7FBF7F;
-            case NEUTRAL -> 0xFF8C8C8C;
-            case DISLIKED -> 0xFFBF8F3F;
-            case HATED -> 0xFF9E2E2E;
-        };
     }
 
     private void goBack() {
@@ -322,29 +230,6 @@ public class CompanionInventoryScreen extends AbstractContainerScreen<CompanionM
                 return true;
             }
             return false;
-        }
-
-        @Override
-        protected void updateWidgetNarration(NarrationElementOutput narrationElementOutput) {
-            narrationElementOutput.add(NarratedElementType.TITLE, this.getMessage());
-        }
-    }
-
-    private static final class GiftPreferenceIcon extends AbstractWidget {
-        private final ItemStack displayStack;
-        private final int backgroundColor;
-
-        GiftPreferenceIcon(int x, int y, int size, ItemStack displayStack, int backgroundColor, Component narrationAndTooltip) {
-            super(x, y, size, size, narrationAndTooltip);
-            this.displayStack = displayStack;
-            this.backgroundColor = backgroundColor;
-            this.setTooltip(Tooltip.create(narrationAndTooltip));
-        }
-
-        @Override
-        protected void renderWidget(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
-            guiGraphics.fill(this.getX(), this.getY(), this.getX() + this.width, this.getY() + this.height, this.backgroundColor);
-            guiGraphics.renderItem(this.displayStack, this.getX() + 1, this.getY() + 1);
         }
 
         @Override

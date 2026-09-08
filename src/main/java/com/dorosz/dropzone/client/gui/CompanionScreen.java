@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -31,11 +32,14 @@ import com.dorosz.dropzone.entity.CombatDuty;
 import com.dorosz.dropzone.entity.CombatProfile;
 import com.dorosz.dropzone.entity.CombatStance;
 import com.dorosz.dropzone.entity.CompanionEntity;
+import com.dorosz.dropzone.entity.CompanionInfoPanelEvent;
 import com.dorosz.dropzone.entity.CompanionMode;
 import com.dorosz.dropzone.entity.HomeDuty;
 import com.dorosz.dropzone.entity.TetherDistance;
 import com.dorosz.dropzone.entity.WorkJob;
 import com.dorosz.dropzone.entity.WorkJobSettings;
+import com.dorosz.dropzone.social.GiftAffinity;
+import com.dorosz.dropzone.social.GiftCategory;
 import com.dorosz.dropzone.network.OpenCompanionInventoryPayload;
 import com.dorosz.dropzone.network.ReleaseCompanionPayload;
 import com.dorosz.dropzone.network.RequestDismissalPayload;
@@ -84,9 +88,11 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.TagKey;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 public class CompanionScreen extends Screen {
@@ -95,7 +101,8 @@ public class CompanionScreen extends Screen {
         INVENTORY("dropzone.screen.tab.inventory", Items.CHEST),
         HOME_BASE("dropzone.screen.tab.home_base", Items.RED_BED),
         WORK("dropzone.screen.tab.work", Items.CRAFTING_TABLE),
-        CUSTOMIZE("dropzone.screen.tab.customize", Items.NAME_TAG);
+        CUSTOMIZE("dropzone.screen.tab.customize", Items.NAME_TAG),
+        INFO("dropzone.screen.tab.info", Items.WRITTEN_BOOK);
 
         final Component label;
         final Item icon;
@@ -452,6 +459,8 @@ public class CompanionScreen extends Screen {
             finalY = this.buildWorkCard();
         } else if (this.activeTab == Tab.CUSTOMIZE) {
             this.buildCustomizeCard();
+        } else if (this.activeTab == Tab.INFO) {
+            finalY = this.buildInfoCard();
         }
         this.finalizeCardScrolling(naturalStartY, finalY);
     }
@@ -637,6 +646,21 @@ public class CompanionScreen extends Screen {
     private int addSectionLabel(int x, int y, int w, Component text) {
         this.addCardWidget(new SectionLabel(x, y, w, text));
         return y + TITLE_ROW_HEIGHT;
+    }
+
+    private int addInfoRow(int x, int y, int w, String labelKey, Component value) {
+        return this.addInfoRow(x, y, w, Component.translatable(labelKey), value, 0xFFFFFFFF);
+    }
+
+    private int addInfoRow(int x, int y, int w, Component label, Component value, int valueColor) {
+        this.addCardWidget(new InfoRow(x, y, w, ROW_HEIGHT, label, value, valueColor));
+        return y + ROW_HEIGHT + ROW_GAP;
+    }
+
+    private int addWrappedTextRow(int x, int y, int w, Component text) {
+        WrappedTextRow row = new WrappedTextRow(x, y, w, text);
+        this.addCardWidget(row);
+        return y + row.getHeight() + ROW_GAP;
     }
 
     private int buildBehaviorCard() {
@@ -1306,6 +1330,64 @@ public class CompanionScreen extends Screen {
                 )
                 .build();
         this.addRenderableWidget(applySkinUrlButton);
+    }
+
+    private int buildInfoCard() {
+        int x = this.cardX() + CARD_PADDING;
+        int w = this.cardWidth() - CARD_PADDING * 2;
+        int y = this.cardTop() + CARD_PADDING - (int) Math.round(this.cardScrollOffset);
+
+        y = this.addSectionLabel(x, y, w, "dropzone.screen.info.title");
+
+        double attackStrength = this.companion.getAttributeValue(Attributes.ATTACK_DAMAGE);
+        y = this.addInfoRow(x, y, w, "dropzone.screen.info.attack_strength", Component.literal(String.format("%.1f", attackStrength)));
+
+        int defense = this.companion.getArmorValue();
+        y = this.addInfoRow(x, y, w, "dropzone.screen.info.defense", Component.literal(Integer.toString(defense)));
+
+        Map<GiftCategory, GiftAffinity> affinities = this.companion.getDisplayableGiftAffinities();
+        List<GiftCategory> likes = new ArrayList<>();
+        List<GiftCategory> dislikes = new ArrayList<>();
+        for (GiftCategory category : GiftCategory.values()) {
+            GiftAffinity affinity = affinities.get(category);
+            if (affinity == GiftAffinity.LOVED || affinity == GiftAffinity.LIKED) {
+                likes.add(category);
+            } else if (affinity == GiftAffinity.DISLIKED || affinity == GiftAffinity.HATED) {
+                dislikes.add(category);
+            }
+        }
+
+        y = this.addSectionLabel(x, y, w, "dropzone.screen.info.likes");
+        y = this.addGiftAffinityRows(x, y, w, likes, affinities);
+
+        y = this.addSectionLabel(x, y, w, "dropzone.screen.info.dislikes");
+        y = this.addGiftAffinityRows(x, y, w, dislikes, affinities);
+
+        y = this.addSectionLabel(x, y, w, "dropzone.screen.info.bio");
+        String bio = this.companion.getBio();
+        Component bioText = bio.isEmpty() ? Component.translatable("dropzone.screen.info.no_bio") : Component.literal(bio);
+        y = this.addWrappedTextRow(x, y, w, bioText);
+
+        CompanionInfoPanelEvent event = new CompanionInfoPanelEvent(this.companion);
+        NeoForge.EVENT_BUS.post(event);
+        for (CompanionInfoPanelEvent.Entry entry : event.getEntries()) {
+            y = this.addInfoRow(x, y, w, entry.label(), entry.value(), 0xFFFFFFFF);
+        }
+
+        return y;
+    }
+
+    private int addGiftAffinityRows(int x, int y, int w, List<GiftCategory> categories, Map<GiftCategory, GiftAffinity> affinities) {
+        if (categories.isEmpty()) {
+            return this.addWrappedTextRow(x, y, w, Component.translatable("dropzone.screen.info.none"));
+        }
+        for (GiftCategory category : categories) {
+            GiftAffinity affinity = affinities.get(category);
+            y = this.addInfoRow(
+                    x, y, w, Component.translatable(category.labelKey()), Component.translatable(affinity.labelKey()), affinity.displayColor()
+            );
+        }
+        return y;
     }
 
     private void pickSkin(String skinId) {

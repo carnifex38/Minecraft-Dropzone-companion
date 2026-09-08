@@ -9,11 +9,13 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 
 public record PersonalityDefinition(
         String displayName,
+        String bio,
         Map<String, Map<String, List<String>>> dialoguePools,
         Map<String, String> giftAffinities
 ) {
     public static final Codec<PersonalityDefinition> CODEC = RecordCodecBuilder.create(instance -> instance.group(
             Codec.STRING.fieldOf("display_name").forGetter(PersonalityDefinition::displayName),
+            Codec.STRING.optionalFieldOf("bio", "").forGetter(PersonalityDefinition::bio),
             Codec.unboundedMap(Codec.STRING, Codec.unboundedMap(Codec.STRING, Codec.STRING.listOf()))
                     .optionalFieldOf("dialogue_pools", Map.of())
                     .forGetter(PersonalityDefinition::dialoguePools),

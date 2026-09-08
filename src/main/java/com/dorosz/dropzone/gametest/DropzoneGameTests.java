@@ -50,6 +50,7 @@ import com.dorosz.dropzone.ai.work.WorkJobBehavior;
 import com.dorosz.dropzone.entity.CombatDuty;
 import com.dorosz.dropzone.entity.CombatStance;
 import com.dorosz.dropzone.entity.CompanionEntity;
+import com.dorosz.dropzone.entity.CompanionInfoPanelEvent;
 import com.dorosz.dropzone.entity.CompanionMode;
 import com.dorosz.dropzone.entity.ModEntityTypes;
 import com.dorosz.dropzone.entity.WorkJob;
@@ -7524,10 +7525,10 @@ public final class DropzoneGameTests {
         helper.assertValueEqual(personality.affinityFor(GiftCategory.TOOLS), GiftAffinity.LOVED, "reluctant_pragmatist should love tool gifts per its data file");
         helper.assertValueEqual(personality.affinityFor(GiftCategory.FLOWERS), GiftAffinity.HATED, "reluctant_pragmatist should hate flower gifts per its data file");
 
-        PersonalityDefinition blank = new PersonalityDefinition("Blank", Map.of(), Map.of());
+        PersonalityDefinition blank = new PersonalityDefinition("Blank", "", Map.of(), Map.of());
         helper.assertValueEqual(blank.affinityFor(GiftCategory.TOOLS), GiftAffinity.NEUTRAL, "a personality with no gift_affinities entry for a category must fall back to neutral");
 
-        PersonalityDefinition malformed = new PersonalityDefinition("Malformed", Map.of(), Map.of("tools", "not_a_real_affinity"));
+        PersonalityDefinition malformed = new PersonalityDefinition("Malformed", "", Map.of(), Map.of("tools", "not_a_real_affinity"));
         helper.assertValueEqual(malformed.affinityFor(GiftCategory.TOOLS), GiftAffinity.NEUTRAL, "an unrecognized affinity string must fall back to neutral, not throw");
         helper.succeed();
     }
@@ -7623,6 +7624,7 @@ public final class DropzoneGameTests {
     public static void companionSyncsDisplayableGiftAffinitiesWhenPersonalityIsSet(GameTestHelper helper) {
         CompanionEntity companion = createCompanion(helper);
         helper.assertTrue(companion.getDisplayableGiftAffinities().isEmpty(), "a companion with no personality should have no displayable gift affinities");
+        helper.assertTrue(companion.getBio().isEmpty(), "a companion with no personality should have no bio");
 
         ResourceLocation id = ResourceLocation.fromNamespaceAndPath(Dropzone.MODID, "reluctant_pragmatist");
         companion.setPersonalityId(id.toString());
@@ -7630,9 +7632,25 @@ public final class DropzoneGameTests {
         helper.assertValueEqual(affinities.get(GiftCategory.TOOLS), GiftAffinity.LOVED, "synced affinities should reflect the real personality data for tools");
         helper.assertValueEqual(affinities.get(GiftCategory.FLOWERS), GiftAffinity.HATED, "synced affinities should reflect the real personality data for flowers");
         helper.assertValueEqual(affinities.size(), GiftCategory.values().length, "every gift category should have a synced entry once a personality is resolved");
+        helper.assertFalse(companion.getBio().isEmpty(), "a resolved personality with real bio text should sync a non-empty bio");
 
         companion.setPersonalityId("not a valid resource location!!");
         helper.assertTrue(companion.getDisplayableGiftAffinities().isEmpty(), "an invalid personality id must clear the synced affinities rather than keep stale data");
+        helper.assertTrue(companion.getBio().isEmpty(), "an invalid personality id must clear the synced bio rather than keep stale data");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void companionInfoPanelEventLetsListenersAppendEntries(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        CompanionInfoPanelEvent event = new CompanionInfoPanelEvent(companion);
+        helper.assertTrue(event.getEntries().isEmpty(), "a freshly created event should start with no entries");
+        helper.assertTrue(event.getCompanion() == companion, "the event should expose the companion it was built for");
+
+        event.addEntry(Component.literal("Mana"), Component.literal("42"));
+        helper.assertValueEqual(event.getEntries().size(), 1, "addEntry should record the appended entry");
+        helper.assertValueEqual(event.getEntries().get(0).label().getString(), "Mana", "the appended entry should keep its label");
+        helper.assertValueEqual(event.getEntries().get(0).value().getString(), "42", "the appended entry should keep its value");
         helper.succeed();
     }
 

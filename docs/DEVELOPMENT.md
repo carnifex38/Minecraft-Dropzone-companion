@@ -492,7 +492,16 @@ Live-confirmed 2026-09-08: plain right-click speaks, sneak+right-click opens the
 - Gift a liked or loved food item (not golden). Open the companion's Inventory screen and confirm the exact item you gifted (one unit) is now sitting somewhere in its hotbar row. Then gift a disliked/hated food item (rotten food, or any food the current personality dislikes) and confirm nothing gets added to inventory.
 - Deplete the companion's health (or wait for it to take damage) with gifted healing food sitting in its hotbar and confirm it actually eats the banked food to heal - the existing self-heal behavior, now fed by gifts instead of only whatever the companion already had.
 - Fill all 9 of the companion's hotbar slots, then gift another liked food item. Confirm it drops on the ground at the companion's feet instead of being lost.
-- Open the companion's Inventory screen and look at the companion-side stats panel below the health/armor rows. Confirm a small grid of item icons appears reflecting that personality's real non-neutral gift preferences (for `reluctant_pragmatist`: tools/weapons/food should appear in the "liked" row, flowers/shiny-rare in the "disliked" row, books should not appear at all since it is neutral) - hover each icon and confirm the tooltip names the correct category and affinity in plain English.
+- Likes/dislikes are shown on a dedicated Info tab instead of the Inventory screen - see the section below.
+
+### Chat/Relationship/Behavior M11 - a sixth CompanionScreen tab: Info
+
+- Open an owned companion's screen and confirm a sixth "Info" entry appears in the nav rail, right after Customize.
+- Click into it. Confirm it renders in the same dark card style as every other tab (not the vanilla-inventory-textured Inventory screen) and scrolls with the mouse wheel if content overflows the card.
+- Confirm Attack Strength and Defense show real numbers matching the companion's actual combat stats, and update if you re-open the screen after a real stat change (e.g., equip better armor, then re-check Defense).
+- Confirm `reluctant_pragmatist` shows Tools/Weapons/Food under Likes and Flowers/Shiny & Rare under Dislikes, and that Books does **not** appear under either (it's neutral for this personality).
+- Confirm a Bio paragraph appears with real flavor text for `reluctant_pragmatist`, and wraps across multiple lines rather than running off the edge of the card.
+- Assign a companion no personality (or an invalid one) and confirm the tab still opens without error - empty Likes/Dislikes sections and a placeholder "hasn't shared much about themselves yet" Bio line, not a crash or blank screen.
 
 ### Cross-player assist and retaliate
 

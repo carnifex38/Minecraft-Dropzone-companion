@@ -169,11 +169,14 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.STRING);
     private static final EntityDataAccessor<String> DATA_GIFT_AFFINITIES =
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<String> DATA_PERSONALITY_BIO =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.STRING);
 
     public static final int MAX_NAME_LENGTH = 32;
     public static final int MAX_SKIN_ID_LENGTH = 64;
     public static final int MAX_SKIN_URL_LENGTH = 256;
     public static final int MAX_PERSONALITY_ID_LENGTH = 64;
+    public static final int MAX_BIO_LENGTH = 256;
 
     private static final EntityDataAccessor<Boolean> DATA_LANTERN_ENABLED =
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
@@ -340,6 +343,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         builder.define(DATA_AUTO_SKIN_ENABLED, false);
         builder.define(DATA_PERSONALITY_ID, "");
         builder.define(DATA_GIFT_AFFINITIES, "");
+        builder.define(DATA_PERSONALITY_BIO, "");
         builder.define(DATA_LANTERN_ENABLED, false);
         builder.define(DATA_ARMOR_HIDDEN_HEAD, false);
         builder.define(DATA_ARMOR_HIDDEN_CHEST, false);
@@ -465,7 +469,10 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.entityData.set(DATA_PERSONALITY_ID, personalityId.length() <= MAX_PERSONALITY_ID_LENGTH
                 ? personalityId
                 : personalityId.substring(0, MAX_PERSONALITY_ID_LENGTH));
-        this.resolvePersonality().ifPresentOrElse(this::syncGiftAffinities, () -> this.entityData.set(DATA_GIFT_AFFINITIES, ""));
+        this.resolvePersonality().ifPresentOrElse(this::syncPersonalityDerivedData, () -> {
+            this.entityData.set(DATA_GIFT_AFFINITIES, "");
+            this.entityData.set(DATA_PERSONALITY_BIO, "");
+        });
     }
 
     public Optional<PersonalityDefinition> resolvePersonality() {
@@ -475,6 +482,16 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         }
         ResourceLocation location = ResourceLocation.tryParse(id);
         return location == null ? Optional.empty() : PersonalityRegistry.get(location);
+    }
+
+    public String getBio() {
+        return this.entityData.get(DATA_PERSONALITY_BIO);
+    }
+
+    private void syncPersonalityDerivedData(PersonalityDefinition personality) {
+        this.syncGiftAffinities(personality);
+        String bio = personality.bio();
+        this.entityData.set(DATA_PERSONALITY_BIO, bio.length() <= MAX_BIO_LENGTH ? bio : bio.substring(0, MAX_BIO_LENGTH));
     }
 
     private void syncGiftAffinities(PersonalityDefinition personality) {

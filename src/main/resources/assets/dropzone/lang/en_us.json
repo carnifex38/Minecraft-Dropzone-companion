@@ -41,7 +41,6 @@
   "dropzone.equipment_slot.feet": "Boots",
   "dropzone.tooltip.armor_hidden": "%s: hidden (click to show)",
   "dropzone.tooltip.armor_shown": "%s: click to hide",
-  "dropzone.screen.inventory.gift_preference": "%s: %s",
   "dropzone.gift_category.weapons": "Weapons",
   "dropzone.gift_category.tools": "Tools",
   "dropzone.gift_category.food": "Food",
@@ -70,6 +69,7 @@
   "dropzone.screen.tab.home_base": "Home Base",
   "dropzone.screen.tab.work": "Work",
   "dropzone.screen.tab.customize": "Customize",
+  "dropzone.screen.tab.info": "Info",
 
   "dropzone.mode.follow": "Follow",
   "dropzone.mode.stay": "Stay",
@@ -100,6 +100,15 @@
   "dropzone.screen.behavior.retaliate_against_players": "Retaliate Against Players",
   "dropzone.screen.behavior.release_confirm": "Click again to confirm!",
   "dropzone.screen.behavior.release": "Release Companion",
+
+  "dropzone.screen.info.title": "Info",
+  "dropzone.screen.info.attack_strength": "Attack Strength",
+  "dropzone.screen.info.defense": "Defense",
+  "dropzone.screen.info.likes": "Likes",
+  "dropzone.screen.info.dislikes": "Dislikes",
+  "dropzone.screen.info.none": "Nothing in particular",
+  "dropzone.screen.info.bio": "Bio",
+  "dropzone.screen.info.no_bio": "This companion hasn't shared much about themselves yet.",
 
   "dropzone.screen.home_base.title": "Home Base",
   "dropzone.screen.home_base.home_label": "Home",
