@@ -38,11 +38,11 @@ public final class BlockAssignmentListener {
                 serverPlayer.getUUID(), serverPlayer.level().dimension(), serverPlayer.getServer().getTickCount()
         );
         if (lookup.status() == LookupStatus.EXPIRED) {
-            serverPlayer.displayClientMessage(Component.literal("Assignment expired. Start it again from Home Base."), true);
+            serverPlayer.displayClientMessage(Component.translatable("dropzone.message.assignment_expired"), true);
             return;
         }
         if (lookup.status() == LookupStatus.DIMENSION_CHANGED) {
-            serverPlayer.displayClientMessage(Component.literal("Assignment canceled because you changed dimensions."), true);
+            serverPlayer.displayClientMessage(Component.translatable("dropzone.message.assignment_canceled", Component.translatable("dropzone.reason.dimension_changed")), true);
             return;
         }
         if (lookup.status() != LookupStatus.ACTIVE) {
@@ -56,19 +56,19 @@ public final class BlockAssignmentListener {
         CompanionEntity companion = resolveCompanion(serverPlayer, assignment.companionId());
         if (companion == null) {
             PendingAssignmentState.cancel(serverPlayer.getUUID());
-            serverPlayer.displayClientMessage(Component.literal("Assignment canceled because the companion is unavailable."), true);
+            serverPlayer.displayClientMessage(Component.translatable("dropzone.message.assignment_canceled", Component.translatable("dropzone.reason.companion_unavailable")), true);
             return;
         }
         if (!companion.isOwnedBy(serverPlayer)) {
             PendingAssignmentState.cancel(serverPlayer.getUUID());
-            serverPlayer.displayClientMessage(Component.literal("Assignment canceled because you no longer own that companion."), true);
+            serverPlayer.displayClientMessage(Component.translatable("dropzone.message.assignment_canceled", Component.translatable("dropzone.reason.ownership_lost")), true);
             return;
         }
 
         BlockPos requestedPos = pos.relative(event.getHitVec().getDirection());
         Optional<BlockPos> standingPos = HomePositioning.resolveSafeStandingPos(level, companion, requestedPos);
         if (standingPos.isEmpty()) {
-            serverPlayer.displayClientMessage(Component.literal("That area has no safe standing space. Choose another block."), true);
+            serverPlayer.displayClientMessage(Component.translatable("dropzone.message.no_safe_standing_space"), true);
             return;
         }
         companion.setHomePos(standingPos.get(), level.dimension());
@@ -83,7 +83,7 @@ public final class BlockAssignmentListener {
             );
         }
         level.playSound(null, pos, SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 1.0F, 1.0F);
-        serverPlayer.displayClientMessage(Component.literal("Home set successfully!"), false);
+        serverPlayer.displayClientMessage(Component.translatable("dropzone.message.home_set"), false);
     }
 
     @SubscribeEvent
@@ -95,7 +95,7 @@ public final class BlockAssignmentListener {
     static void onPlayerChangedDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
         if (event.getEntity() instanceof ServerPlayer serverPlayer
                 && PendingAssignmentState.cancel(serverPlayer.getUUID()).isPresent()) {
-            serverPlayer.displayClientMessage(Component.literal("Assignment canceled because you changed dimensions."), true);
+            serverPlayer.displayClientMessage(Component.translatable("dropzone.message.assignment_canceled", Component.translatable("dropzone.reason.dimension_changed")), true);
         }
     }
 
@@ -108,7 +108,7 @@ public final class BlockAssignmentListener {
         PendingAssignmentLifecycle.cancelForCompanion(
                 serverLevel.getServer(),
                 companion.getUUID(),
-                Component.literal("Assignment canceled because the companion became unavailable.")
+                Component.translatable("dropzone.message.assignment_canceled", Component.translatable("dropzone.reason.companion_left_level"))
         );
     }
 
@@ -118,7 +118,7 @@ public final class BlockAssignmentListener {
         PendingAssignmentLifecycle.notifyPlayers(
                 event.getServer(),
                 PendingAssignmentState.cancelExpired(tick),
-                Component.literal("Assignment expired. Start it again from Home Base.")
+                Component.translatable("dropzone.message.assignment_expired")
         );
     }
 

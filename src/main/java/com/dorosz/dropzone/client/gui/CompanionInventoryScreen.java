@@ -44,7 +44,7 @@ public class CompanionInventoryScreen extends AbstractContainerScreen<CompanionM
     @Override
     protected void init() {
         super.init();
-        Button backButton = Button.builder(Component.literal("< Back"), b -> this.goBack())
+        Button backButton = Button.builder(Component.translatable("dropzone.screen.inventory.back"), b -> this.goBack())
                 .bounds(4, 4, 50, 14)
                 .build();
         this.addRenderableWidget(backButton);
@@ -58,7 +58,7 @@ public class CompanionInventoryScreen extends AbstractContainerScreen<CompanionM
             int dotX = slotX + 18 - VISIBILITY_DOT_SIZE / 2;
             int dotY = slotY - VISIBILITY_DOT_SIZE / 2;
             this.addRenderableWidget(new ArmorVisibilityDot(
-                    dotX, dotY, VISIBILITY_DOT_SIZE, Component.literal(armorPieceName(slot)),
+                    dotX, dotY, VISIBILITY_DOT_SIZE, armorPieceName(slot),
                     () -> companion.isArmorHidden(slot),
                     hidden -> {
                         companion.setArmorHidden(slot, hidden);
@@ -74,13 +74,13 @@ public class CompanionInventoryScreen extends AbstractContainerScreen<CompanionM
         CompanionScreen.open(companion);
     }
 
-    private static String armorPieceName(EquipmentSlot slot) {
+    private static Component armorPieceName(EquipmentSlot slot) {
         return switch (slot) {
-            case HEAD -> "Helmet";
-            case CHEST -> "Chestplate";
-            case LEGS -> "Leggings";
-            case FEET -> "Boots";
-            default -> slot.getName();
+            case HEAD -> Component.translatable("dropzone.equipment_slot.head");
+            case CHEST -> Component.translatable("dropzone.equipment_slot.chest");
+            case LEGS -> Component.translatable("dropzone.equipment_slot.legs");
+            case FEET -> Component.translatable("dropzone.equipment_slot.feet");
+            default -> Component.literal(slot.getName());
         };
     }
 
@@ -153,7 +153,7 @@ public class CompanionInventoryScreen extends AbstractContainerScreen<CompanionM
         int armorValue = companion.getArmorValue();
         graphics.blitSprite(ARMOR_ICON_SPRITE, panelX + STATS_X, panelY + STATS_ARMOR_ROW_Y, STATS_ICON_SIZE, STATS_ICON_SIZE);
         graphics.drawString(
-                this.font, "Armor: " + armorValue,
+                this.font, Component.translatable("dropzone.screen.inventory.armor_value", armorValue),
                 panelX + STATS_BAR_X, panelY + STATS_ARMOR_ROW_Y + 1, STATS_TEXT_COLOR, false
         );
     }
@@ -216,8 +216,8 @@ public class CompanionInventoryScreen extends AbstractContainerScreen<CompanionM
         protected void renderWidget(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
             boolean hidden = this.isHidden.getAsBoolean();
 
-            this.setTooltip(Tooltip.create(Component.literal(
-                    hidden ? this.getMessage().getString() + ": hidden (click to show)" : this.getMessage().getString() + ": click to hide"
+            this.setTooltip(Tooltip.create(Component.translatable(
+                    hidden ? "dropzone.tooltip.armor_hidden" : "dropzone.tooltip.armor_shown", this.getMessage()
             )));
             guiGraphics.fill(this.getX(), this.getY(), this.getX() + this.width, this.getY() + this.height, BORDER_COLOR);
             guiGraphics.fill(this.getX() + 1, this.getY() + 1, this.getX() + this.width - 1, this.getY() + this.height - 1, hidden ? HIDDEN_COLOR : SHOWN_COLOR);

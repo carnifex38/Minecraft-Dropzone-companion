@@ -30,7 +30,7 @@ final class ItemCandidateGrid extends AbstractWidget {
     private double scrollOffset;
 
     ItemCandidateGrid(int x, int y, int w, int h, List<Item> items, Consumer<Item> onPick) {
-        super(x, y, w, h, Component.literal("Items"));
+        super(x, y, w, h, Component.translatable("dropzone.widget.item_picker"));
         List<Entry> entries = new ArrayList<>(items.size());
         for (Item item : items) {
             ItemStack icon = new ItemStack(item);
@@ -80,7 +80,7 @@ final class ItemCandidateGrid extends AbstractWidget {
 
         Font font = Minecraft.getInstance().font;
         if (this.visible.isEmpty()) {
-            g.drawWordWrap(font, Component.literal("No matches"), this.getX() + 4, this.getY() + 4, this.width - 8, 0xAAAAAA);
+            g.drawWordWrap(font, Component.translatable("dropzone.screen.picker.no_matches"), this.getX() + 4, this.getY() + 4, this.width - 8, 0xAAAAAA);
             return;
         }
 
@@ -139,6 +139,6 @@ final class ItemCandidateGrid extends AbstractWidget {
 
     @Override
     protected void updateWidgetNarration(NarrationElementOutput narrationElementOutput) {
-        narrationElementOutput.add(NarratedElementType.TITLE, Component.literal("Item picker"));
+        narrationElementOutput.add(NarratedElementType.TITLE, Component.translatable("dropzone.widget.item_picker"));
     }
 }

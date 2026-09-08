@@ -1,6 +1,7 @@
 {
   "structures": [
-    { "structure": "dropzone:companion_house", "weight": 1 }
+    { "structure": "dropzone:companion_house", "weight": 1 },
+    { "structure": "dropzone:companion_camp", "weight": 1 }
   ],
   "placement": {
     "type": "minecraft:random_spread",
