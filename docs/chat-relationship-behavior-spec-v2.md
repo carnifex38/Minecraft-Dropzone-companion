@@ -115,9 +115,15 @@ bark. Needs a fallback for invalid states ("go home" with no home set).
 - Rate-limit chat-triggered interactions (points, barks, command execution) same as event barks.
 - Conversation state: short-lived "awaiting reply to X" tracking so a follow-up reads in context
   instead of a fresh match every time.
-- Multi-companion chat: match intent against all nearby companions, use compatibility/rivalry
-  data to decide who answers or chimes in — this is banter (§6) triggered by chat instead of
-  proximity.
+- Named addressing: if the message names one of the player's own companions — its current custom
+  name, matched the same normalized way as everything else in this list — that companion alone is
+  the addressee, and no other nearby companion responds. This is the primary way multiple
+  companions avoid answering the same line at once, and takes priority over the multi-companion
+  matching below. Two owned companions sharing the exact same name is a known edge case with no
+  chosen resolution yet (nearest-of-the-matching-name is the obvious default, not decided).
+- Multi-companion chat (no name given): match intent against all nearby companions, use
+  compatibility/rivalry data to decide who answers or chimes in — this is banter (§6) triggered by
+  chat instead of proximity.
 
 **Expandability note:** new intents are new trigger keys plus (for 5b/5c) a new handler function
 registered against that key — the matcher, normalization, rate-limiting, and conversation-state
@@ -280,7 +286,8 @@ gate — the config screen itself doesn't need new code per feature, only new en
 6. **Memory Callbacks** — timestamped log + periodic weighted surfacing. Death callback + death
    threshold comments belong here too.
 7. **Chat Input:**
-   - **7a** keyword/intent matcher with fallback pool.
+   - **7a** keyword/intent matcher with fallback pool, including named addressing to resolve which
+     companion is being spoken to before matching what was said.
    - **7b** route social intents into the existing dialogue system.
    - **7c** input normalization/minimal typo-tolerance.
    - **7d** world-state query layer (observation log + POI lookup, dialogue-wrapped).
