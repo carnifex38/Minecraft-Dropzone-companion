@@ -1,5 +1,13 @@
 {
   "display_name": "The Reluctant Pragmatist",
+  "gift_affinities": {
+    "tools": "loved",
+    "weapons": "liked",
+    "food": "liked",
+    "books": "neutral",
+    "shiny_rare": "disliked",
+    "flowers": "hated"
+  },
   "dialogue_pools": {
     "greeting": {
       "stranger": [
@@ -21,6 +29,116 @@
       "bonded": [
         "Hey. I mean it - it's good to see you.",
         "Missed having you around. Don't let that go to your head."
+      ]
+    },
+    "gift.loved": {
+      "stranger": [
+        "A real tool. Finally, someone with sense.",
+        "Huh. You actually paid attention."
+      ],
+      "acquaintance": [
+        "Good make. This won't go to waste.",
+        "Now we're talking. This'll earn its keep."
+      ],
+      "friend": [
+        "Now THIS is a gift. Thank you.",
+        "You knew exactly what I needed. Appreciated."
+      ],
+      "close": [
+        "You always know what I actually need.",
+        "This is going straight into rotation. Thank you."
+      ],
+      "bonded": [
+        "Exactly what I needed, partner. Every time.",
+        "This is the kind of gift that keeps a partnership going."
+      ]
+    },
+    "gift.liked": {
+      "stranger": [
+        "Hm. This'll do.",
+        "Not bad. I'll take it."
+      ],
+      "acquaintance": [
+        "Good, solid pick. Appreciated.",
+        "This'll get some use out of me."
+      ],
+      "friend": [
+        "This'll get used, believe me. Thanks.",
+        "Good eye. Thanks for this."
+      ],
+      "close": [
+        "You've got a good sense for what I need.",
+        "You keep bringing me the right things."
+      ],
+      "bonded": [
+        "Every time, you know exactly what to bring me. Thank you, partner.",
+        "You pay attention. That means more than the gift itself."
+      ]
+    },
+    "gift.neutral": {
+      "stranger": [
+        "...Alright. Didn't expect that.",
+        "Sure. I'll find a spot for it."
+      ],
+      "acquaintance": [
+        "Sure. I'll hold onto it.",
+        "Can't say I need it, but thanks."
+      ],
+      "friend": [
+        "Appreciate the thought, even if I'm not sure what for.",
+        "Not what I'd have picked, but it's yours to give."
+      ],
+      "close": [
+        "Not what I'd have picked, but it's the gesture that counts.",
+        "I'll keep it, if only because you brought it."
+      ],
+      "bonded": [
+        "Whatever it is, it's welcome, coming from you.",
+        "Doesn't matter what it is. Matters who it's from."
+      ]
+    },
+    "gift.disliked": {
+      "stranger": [
+        "Shiny. Doesn't sharpen anything.",
+        "Can't say I see the point of this."
+      ],
+      "acquaintance": [
+        "Can't eat it, can't swing it. But thanks.",
+        "Not really my kind of useful, but thanks."
+      ],
+      "friend": [
+        "Not really my thing, but I know you meant well.",
+        "I'll never wear it, but I get the thought."
+      ],
+      "close": [
+        "I'll hang onto it. For you, not for the shine.",
+        "Still not sure what I'll do with it. Doesn't matter, though."
+      ],
+      "bonded": [
+        "Still not my taste, partner. Still glad you thought of me.",
+        "You know I've got no use for glitter. Doesn't mean I don't get why you brought it."
+      ]
+    },
+    "gift.hated": {
+      "stranger": [
+        "Flowers. Are you having a laugh?",
+        "What am I supposed to do with these?"
+      ],
+      "acquaintance": [
+        "I don't have a vase. Or a use for this.",
+        "These'll be dead in a week. So will my patience."
+      ],
+      "friend": [
+        "You know I've got no patience for pretty and useless.",
+        "Flowers, really? I work for a living."
+      ],
+      "close": [
+        "Still flowers. I'll... find a windowsill, I suppose.",
+        "Alright, alright. I'll keep them. Don't tell anyone."
+      ],
+      "bonded": [
+        "Only reason I'm not tossing this is it came from you.",
+        "I hate that I don't hate this as much as I should."
       ]
     }
   }

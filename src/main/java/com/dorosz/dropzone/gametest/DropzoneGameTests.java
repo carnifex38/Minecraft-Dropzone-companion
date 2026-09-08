@@ -68,6 +68,9 @@ import com.dorosz.dropzone.homebase.PendingAssignmentState;
 import com.dorosz.dropzone.homebase.StandingSpots;
 import com.dorosz.dropzone.inventory.CompanionMenu;
 import com.dorosz.dropzone.network.CompanionPathDebugPayload;
+import com.dorosz.dropzone.social.GiftAffinity;
+import com.dorosz.dropzone.social.GiftCategory;
+import com.dorosz.dropzone.social.GiftCategoryResolver;
 import com.dorosz.dropzone.social.PersonalityDefinition;
 import com.dorosz.dropzone.social.PersonalityRegistry;
 import com.dorosz.dropzone.social.RelationshipData;
@@ -7499,6 +7502,76 @@ public final class DropzoneGameTests {
         InteractionResult plainResult = companion.mobInteract(player, InteractionHand.MAIN_HAND);
         helper.assertValueEqual(plainResult, InteractionResult.SUCCESS, "plain interact with an owned companion should succeed");
         helper.assertFalse(companion.getPersonalityId().isEmpty(), "plain interact should have triggered speech, auto-assigning a personality as a side effect");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void giftCategoryResolverResolvesKnownCategoriesAndFallsBackForUntaggedItems(GameTestHelper helper) {
+        helper.assertValueEqual(GiftCategoryResolver.resolve(new ItemStack(Items.DIAMOND_SWORD)).orElse(null), GiftCategory.WEAPONS, "a sword should resolve to the weapons category");
+        helper.assertValueEqual(GiftCategoryResolver.resolve(new ItemStack(Items.DIAMOND_PICKAXE)).orElse(null), GiftCategory.TOOLS, "a pickaxe should resolve to the tools category");
+        helper.assertValueEqual(GiftCategoryResolver.resolve(new ItemStack(Items.BREAD)).orElse(null), GiftCategory.FOOD, "bread should resolve to the food category via its food component");
+        helper.assertValueEqual(GiftCategoryResolver.resolve(new ItemStack(Items.POPPY)).orElse(null), GiftCategory.FLOWERS, "a poppy should resolve to the flowers category");
+        helper.assertValueEqual(GiftCategoryResolver.resolve(new ItemStack(Items.BOOK)).orElse(null), GiftCategory.BOOKS, "a book should resolve to the books category");
+        helper.assertValueEqual(GiftCategoryResolver.resolve(new ItemStack(Items.DIAMOND)).orElse(null), GiftCategory.SHINY_RARE, "a diamond should resolve to the shiny/rare category");
+        helper.assertTrue(GiftCategoryResolver.resolve(new ItemStack(Items.DIRT)).isEmpty(), "an untagged item like dirt should resolve to no category");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void personalityAffinityForFallsBackToNeutralForUnknownOrMissingCategories(GameTestHelper helper) {
+        ResourceLocation id = ResourceLocation.fromNamespaceAndPath(Dropzone.MODID, "reluctant_pragmatist");
+        PersonalityDefinition personality = PersonalityRegistry.get(id).orElseThrow();
+        helper.assertValueEqual(personality.affinityFor(GiftCategory.TOOLS), GiftAffinity.LOVED, "reluctant_pragmatist should love tool gifts per its data file");
+        helper.assertValueEqual(personality.affinityFor(GiftCategory.FLOWERS), GiftAffinity.HATED, "reluctant_pragmatist should hate flower gifts per its data file");
+
+        PersonalityDefinition blank = new PersonalityDefinition("Blank", Map.of(), Map.of());
+        helper.assertValueEqual(blank.affinityFor(GiftCategory.TOOLS), GiftAffinity.NEUTRAL, "a personality with no gift_affinities entry for a category must fall back to neutral");
+
+        PersonalityDefinition malformed = new PersonalityDefinition("Malformed", Map.of(), Map.of("tools", "not_a_real_affinity"));
+        helper.assertValueEqual(malformed.affinityFor(GiftCategory.TOOLS), GiftAffinity.NEUTRAL, "an unrecognized affinity string must fall back to neutral, not throw");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void givingAGiftConsumesOneItemAdjustsRelationshipAndSpeaksAReactionLine(GameTestHelper helper) {
+        ResourceLocation personalityId = ResourceLocation.fromNamespaceAndPath(Dropzone.MODID, "reluctant_pragmatist");
+        PersonalityDefinition personality = PersonalityRegistry.get(personalityId).orElseThrow();
+        helper.assertFalse(personality.linesFor("gift.loved", RelationshipTier.STRANGER).isEmpty(), "expected at least one gift.loved line at stranger tier");
+        helper.assertFalse(personality.linesFor("gift.hated", RelationshipTier.STRANGER).isEmpty(), "expected at least one gift.hated line at stranger tier");
+
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        companion.setPersonalityId(personalityId.toString());
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+        player.getAbilities().instabuild = false;
+
+        ItemStack lovedGift = new ItemStack(Items.DIAMOND_PICKAXE, 1);
+        player.setItemInHand(InteractionHand.MAIN_HAND, lovedGift);
+        InteractionResult result = companion.mobInteract(player, InteractionHand.MAIN_HAND);
+        helper.assertValueEqual(result, InteractionResult.SUCCESS, "gifting an owned companion should succeed");
+        helper.assertTrue(player.getItemInHand(InteractionHand.MAIN_HAND).isEmpty(), "the gifted item should be consumed from the player's hand");
+        helper.assertValueEqual(companion.getRelationship(player.getUUID()).points(), GiftAffinity.LOVED.pointDelta(), "a loved gift should apply the loved point delta");
+
+        player.getAbilities().instabuild = true;
+        ItemStack creativeGift = new ItemStack(Items.POPPY, 1);
+        player.setItemInHand(InteractionHand.MAIN_HAND, creativeGift);
+        companion.mobInteract(player, InteractionHand.MAIN_HAND);
+        helper.assertFalse(player.getItemInHand(InteractionHand.MAIN_HAND).isEmpty(), "creative mode must not consume the gifted item");
+        helper.assertValueEqual(companion.getRelationship(player.getUUID()).points(), GiftAffinity.LOVED.pointDelta() + GiftAffinity.HATED.pointDelta(), "a hated gift should apply the hated point delta on top of the prior loved gift");
+        player.getAbilities().instabuild = false;
+
+        ItemStack untaggedGift = new ItemStack(Items.DIRT, 1);
+        player.setItemInHand(InteractionHand.MAIN_HAND, untaggedGift);
+        companion.mobInteract(player, InteractionHand.MAIN_HAND);
+        helper.assertValueEqual(
+                companion.getRelationship(player.getUUID()).points(),
+                GiftAffinity.LOVED.pointDelta() + GiftAffinity.HATED.pointDelta() + GiftAffinity.NEUTRAL.pointDelta(),
+                "an untagged item should apply the neutral point delta fallback"
+        );
         helper.succeed();
     }
 

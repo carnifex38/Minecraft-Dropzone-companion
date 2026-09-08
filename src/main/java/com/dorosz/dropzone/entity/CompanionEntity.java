@@ -3,6 +3,7 @@ package com.dorosz.dropzone.entity;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -57,6 +58,9 @@ import com.dorosz.dropzone.homebase.AssignedStorage;
 import com.dorosz.dropzone.homebase.CompanionRegistry;
 import com.dorosz.dropzone.homebase.PendingAssignmentLifecycle;
 import com.dorosz.dropzone.inventory.CompanionMenu;
+import com.dorosz.dropzone.social.GiftAffinity;
+import com.dorosz.dropzone.social.GiftCategory;
+import com.dorosz.dropzone.social.GiftCategoryResolver;
 import com.dorosz.dropzone.social.PersonalityDefinition;
 import com.dorosz.dropzone.social.PersonalityRegistry;
 import com.dorosz.dropzone.social.RelationshipData;
@@ -489,6 +493,18 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         String line = lines.get(this.getRandom().nextInt(lines.size()));
         player.displayClientMessage(Component.literal(line), false);
         return Optional.of(line);
+    }
+
+    private void receiveGift(Player player, ItemStack stack) {
+        Optional<GiftCategory> category = GiftCategoryResolver.resolve(stack);
+        GiftAffinity affinity = category
+                .flatMap(c -> this.resolvePersonality().map(p -> p.affinityFor(c)))
+                .orElse(GiftAffinity.NEUTRAL);
+        if (!player.getAbilities().instabuild) {
+            stack.shrink(1);
+        }
+        this.adjustRelationshipPoints(player.getUUID(), affinity.pointDelta());
+        this.speakLine(player, "gift." + affinity.name().toLowerCase(Locale.ROOT));
     }
 
     public String getSkinUrl() {
@@ -1844,6 +1860,12 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     public InteractionResult mobInteract(Player player, InteractionHand hand) {
         ItemStack stack = player.getItemInHand(hand);
         if (!stack.isEmpty()) {
+            if (this.isTame() && this.isOwnedBy(player) && !player.isShiftKeyDown()) {
+                if (!this.level().isClientSide()) {
+                    this.receiveGift(player, stack);
+                }
+                return InteractionResult.SUCCESS;
+            }
             return super.mobInteract(player, hand);
         }
 

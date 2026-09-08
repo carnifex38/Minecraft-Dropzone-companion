@@ -472,8 +472,17 @@ Live-confirmed 2026-09-08: plain right-click speaks, sneak+right-click opens the
 - Plain empty-hand right-click your own tamed companion. Confirm it speaks a real line to chat (not a debug command) and does *not* open the Companion screen.
 - Sneak (shift) + empty-hand right-click the same companion. Confirm this opens the Companion screen exactly as before, and does not also speak a line.
 - Right-click an untamed companion (empty hand, no sneak) and confirm taming still works exactly as before - this milestone must not have touched that path.
-- Right-click while holding any item and confirm it still delegates to vanilla interaction (feeding, equipping, etc.), unaffected by either gesture change.
+- Right-click while holding any item and confirm it still delegates to vanilla interaction (feeding, equipping, etc.), unaffected by either gesture change. (As of milestone 4 below, plain right-click with an item in hand on your *own tamed* companion gives a gift instead - this vanilla-delegation check now applies to sneaking, an untamed companion, or a stranger's companion.)
 - Raise the companion's relationship tier with `/dropzone debugrelationship`, then plain-right-click it for real and confirm the spoken line matches the new tier - the same thing `/dropzone debugpersonality` already proved, now through the real gesture instead of a command.
+
+### Chat/Relationship/Behavior M11 - Gifting (milestone 4)
+
+- Plain right-click your own tamed companion while holding a tool (pickaxe/axe/shovel/hoe) or weapon (sword/bow/crossbow/trident/mace). Confirm the item is consumed one at a time from the stack, the companion speaks a reaction line, and `/dropzone debugpersonality` (or another gift) afterward reflects a higher relationship tier once enough gifts land.
+- Gift a flower to `reluctant_pragmatist` specifically and confirm a *dislike/hate*-flavored line comes back, not a positive one - this personality's own data hates flowers.
+- Gift an untagged item (dirt, a random block with no food/weapon/tool/flower/book/gem association) and confirm a neutral-flavored reaction still fires and the item is still consumed - the neutral fallback, not silence or a no-op.
+- Switch to Creative mode and gift an item. Confirm the reaction and point change still happen but the item is **not** consumed from your hand.
+- Sneak + right-click while holding an item on your own tamed companion. Confirm this still opens the Companion screen (sneak always wins), not a gift.
+- Try gifting a stranger's tamed companion (not yours) and an untamed companion. Confirm both fall through to ordinary vanilla item interaction, exactly as before this milestone - gifting is owner-only.
 
 ### Cross-player assist and retaliate
 
