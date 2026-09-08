@@ -1,6 +1,8 @@
 package com.dorosz.dropzone.entity;
 
 import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -53,6 +55,7 @@ import com.dorosz.dropzone.homebase.AssignedStorage;
 import com.dorosz.dropzone.homebase.CompanionRegistry;
 import com.dorosz.dropzone.homebase.PendingAssignmentLifecycle;
 import com.dorosz.dropzone.inventory.CompanionMenu;
+import com.dorosz.dropzone.social.RelationshipData;
 import com.dorosz.dropzone.worksite.ItemIdSets;
 import com.dorosz.dropzone.worksite.WorkSiteMarkerBlockEntity;
 
@@ -61,6 +64,7 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtUtils;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
@@ -130,6 +134,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     public static final int HOTBAR_SIZE = 9;
     public static final int MAIN_INV_SIZE = 27;
     private final SimpleContainer inventory = new SimpleContainer(MAIN_INV_SIZE + HOTBAR_SIZE);
+    private final Map<UUID, RelationshipData> relationships = new HashMap<>();
 
     private static final EntityDataAccessor<Integer> DATA_MODE =
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.INT);
@@ -1737,6 +1742,14 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         return this.inventory.removeItem(bestIndex, 1);
     }
 
+    public RelationshipData getRelationship(UUID playerId) {
+        return this.relationships.getOrDefault(playerId, RelationshipData.EMPTY);
+    }
+
+    public void setRelationship(UUID playerId, RelationshipData data) {
+        this.relationships.put(playerId, data);
+    }
+
     @Override
     public InteractionResult mobInteract(Player player, InteractionHand hand) {
         ItemStack stack = player.getItemInHand(hand);
@@ -1812,6 +1825,14 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         CompoundTag inventoryTag = new CompoundTag();
         ContainerHelper.saveAllItems(inventoryTag, this.inventory.getItems(), this.registryAccess());
         tag.put("CompanionInventory", inventoryTag);
+
+        ListTag relationshipsTag = new ListTag();
+        for (Map.Entry<UUID, RelationshipData> entry : this.relationships.entrySet()) {
+            CompoundTag relationshipTag = entry.getValue().save();
+            relationshipTag.putUUID("Player", entry.getKey());
+            relationshipsTag.add(relationshipTag);
+        }
+        tag.put("Relationships", relationshipsTag);
     }
 
     @Override
@@ -1876,6 +1897,16 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         }
         if (tag.contains("CompanionInventory")) {
             ContainerHelper.loadAllItems(tag.getCompound("CompanionInventory"), this.inventory.getItems(), this.registryAccess());
+        }
+        this.relationships.clear();
+        if (tag.contains("Relationships")) {
+            ListTag relationshipsTag = tag.getList("Relationships", 10);
+            for (int i = 0; i < relationshipsTag.size(); i++) {
+                CompoundTag relationshipTag = relationshipsTag.getCompound(i);
+                if (relationshipTag.hasUUID("Player")) {
+                    this.relationships.put(relationshipTag.getUUID("Player"), RelationshipData.load(relationshipTag));
+                }
+            }
         }
 
         NbtUtils.readBlockPos(tag, "HomePos").ifPresent(pos -> {

@@ -63,6 +63,9 @@ import com.dorosz.dropzone.homebase.PendingAssignmentState;
 import com.dorosz.dropzone.homebase.StandingSpots;
 import com.dorosz.dropzone.inventory.CompanionMenu;
 import com.dorosz.dropzone.network.CompanionPathDebugPayload;
+import com.dorosz.dropzone.social.RelationshipData;
+import com.dorosz.dropzone.social.RelationshipMemoryEntry;
+import com.dorosz.dropzone.social.RelationshipTier;
 import com.dorosz.dropzone.worksite.BranchGeometry;
 import com.dorosz.dropzone.worksite.ModWorkSiteBlocks;
 import com.dorosz.dropzone.worksite.QuarryGeometry;
@@ -171,6 +174,54 @@ public final class DropzoneGameTests {
         helper.assertValueEqual(loadedOlderSave.getSkinUrl(), "", "missing skin url default");
         helper.assertTrue(!loadedOlderSave.isSkinUrlSlim(), "missing skin url slim default");
         helper.assertValueEqual(loadedOlderSave.getMode(), CompanionMode.WANDER, "missing mode default");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void relationshipDataRoundTrips(GameTestHelper helper) {
+        UUID playerA = UUID.randomUUID();
+        UUID playerB = UUID.randomUUID();
+
+        CompanionEntity companion = createCompanion(helper);
+        helper.assertValueEqual(companion.getRelationship(playerA), RelationshipData.EMPTY, "unset relationship should read as EMPTY");
+        helper.assertValueEqual(companion.getRelationship(playerA).tier(), RelationshipTier.STRANGER, "unset relationship should be STRANGER tier");
+
+        RelationshipData dataA = RelationshipData.EMPTY
+                .withPoints(180)
+                .withMemoryEntryAdded(new RelationshipMemoryEntry("bark.ore_found", 100L))
+                .withMemoryEntryAdded(new RelationshipMemoryEntry("gift.liked", 250L));
+        companion.setRelationship(playerA, dataA);
+        companion.setRelationship(playerB, RelationshipData.EMPTY.withPoints(10));
+
+        CompanionEntity loaded = loadCopy(helper, companion);
+
+        RelationshipData loadedA = loaded.getRelationship(playerA);
+        helper.assertValueEqual(loadedA.points(), 180, "player A points did not round-trip");
+        helper.assertValueEqual(loadedA.tier(), RelationshipTier.FRIEND, "player A tier did not round-trip");
+        helper.assertValueEqual(loadedA.memoryLog().size(), 2, "player A memory log size did not round-trip");
+        helper.assertValueEqual(loadedA.memoryLog().get(0).triggerKey(), "bark.ore_found", "player A first memory entry did not round-trip");
+        helper.assertValueEqual(loadedA.memoryLog().get(1).gameTime(), 250L, "player A second memory entry timestamp did not round-trip");
+
+        RelationshipData loadedB = loaded.getRelationship(playerB);
+        helper.assertValueEqual(loadedB.points(), 10, "player B points did not round-trip");
+        helper.assertValueEqual(loadedB.tier(), RelationshipTier.STRANGER, "player B tier did not round-trip");
+
+        helper.assertValueEqual(loaded.getRelationship(UUID.randomUUID()), RelationshipData.EMPTY, "unrelated player should still read as EMPTY");
+
+        RelationshipData capped = RelationshipData.EMPTY;
+        for (int i = 0; i < RelationshipData.MAX_MEMORY_ENTRIES + 5; i++) {
+            capped = capped.withMemoryEntryAdded(new RelationshipMemoryEntry("bark.test." + i, i));
+        }
+        helper.assertValueEqual(capped.memoryLog().size(), RelationshipData.MAX_MEMORY_ENTRIES, "memory log did not cap at MAX_MEMORY_ENTRIES");
+        helper.assertValueEqual(capped.memoryLog().get(0).triggerKey(), "bark.test.5", "memory log did not evict oldest entries first");
+
+        CompoundTag olderSave = companion.saveWithoutId(new CompoundTag());
+        olderSave.remove("Relationships");
+        CompanionEntity loadedOlderSave = createCompanion(helper);
+        loadedOlderSave.load(olderSave);
+        helper.assertValueEqual(
+                loadedOlderSave.getRelationship(playerA), RelationshipData.EMPTY, "missing Relationships tag should degrade to EMPTY, not crash"
+        );
         helper.succeed();
     }
 
