@@ -453,7 +453,7 @@ Use `runClient` for behavior work and report exactly what was exercised.
 
 ### Chat/Relationship/Behavior M11 - Personality Data Schema (milestone 1)
 
-- Run `/dropzone debugpersonality` near your own tamed companion. Confirm a real line from `data/dropzone/personality/reluctant_pragmatist.json` appears in your chat, not an error - this command was validated by GameTest for the registry/resolve logic underneath it, but the command entry point itself (brigadier registration, actual chat output) was not separately live-tested.
+- Run `/dropzone debugpersonality` near your own tamed companion. Confirm a real line from `data/dropzone/personality/reluctant_pragmatist.json` appears in your chat, not an error. Live-confirmed 2026-09-08: exactly one line per invocation, as expected.
 - Run it with no owned companion nearby and confirm a clear failure message instead of a crash or silence.
 - Edit `reluctant_pragmatist.json`'s `greeting.stranger` list, `/reload`, and confirm the command picks up the edited content without a client restart - proving the reload listener actually re-fires, not just that it worked once at startup.
 
