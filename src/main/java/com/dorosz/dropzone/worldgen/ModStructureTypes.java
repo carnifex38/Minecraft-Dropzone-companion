@@ -4,6 +4,7 @@ import com.dorosz.dropzone.Dropzone;
 
 import com.mojang.serialization.MapCodec;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.levelgen.structure.StructureType;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
@@ -15,7 +16,10 @@ public class ModStructureTypes {
     public static final DeferredHolder<StructureType<?>, StructureType<CompanionHouseStructure>> COMPANION_HOUSE =
             STRUCTURE_TYPES.register("companion_house", () -> asType(CompanionHouseStructure.CODEC));
 
-    private static StructureType<CompanionHouseStructure> asType(MapCodec<CompanionHouseStructure> codec) {
+    public static final DeferredHolder<StructureType<?>, StructureType<CompanionCampStructure>> COMPANION_CAMP =
+            STRUCTURE_TYPES.register("companion_camp", () -> asType(CompanionCampStructure.CODEC));
+
+    private static <T extends Structure> StructureType<T> asType(MapCodec<T> codec) {
         return () -> codec;
     }
 }

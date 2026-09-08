@@ -15,4 +15,9 @@ public class ModStructurePieceTypes {
             "companion_house",
             () -> (StructurePieceType.StructureTemplateType) CompanionHousePiece::new
     );
+
+    public static final DeferredHolder<StructurePieceType, StructurePieceType> COMPANION_CAMP = STRUCTURE_PIECE_TYPES.register(
+            "companion_camp",
+            () -> (StructurePieceType.StructureTemplateType) CompanionCampPiece::new
+    );
 }
