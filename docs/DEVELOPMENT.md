@@ -451,6 +451,15 @@ Use `runClient` for behavior work and report exactly what was exercised.
 - With no eligible companions in range, confirm the picker shows "No companions in range" rather than an empty or broken list.
 - Confirm a companion already mid-combat or retreating does not get yanked into a forced assignment until that's resolved.
 
+### Cross-player assist and retaliate
+
+- Needs two players (or two clients) with their own separate companions. With Assist Strangers enabled on companion A and companion B's owner nowhere near, have a hostile mob target and attack companion B (or its owner). Confirm A joins in against the mob, not against B or B's owner, and confirm A leaves B/its owner alone if the "threat" is another player instead of a mob.
+- With Assist Strangers left off (the default), confirm A ignores B's fight entirely.
+- With Retaliate Against Players enabled on companion A, have another player or their companion attack A or A's owner; confirm A fights back against the specific attacker only - not every companion that player owns, and not that player's other companions if only one of them attacked.
+- With Retaliate Against Players left off (the default), confirm A never fights back against a player or another player's companion, even after being hit directly, while still fighting back against ordinary hostile mobs as normal.
+- Confirm a companion never attacks another companion sharing its own owner, or that owner, regardless of either toggle's state.
+- Both toggles are on the Behavior tab (not Home Base's Duties list), since they apply in every mode, not just Home.
+
 ### Rendering and skins
 
 - Test classic and slim presets, hidden armor, rename, changed pixels under the same filename, deterministic sanitized-name collisions, deleted files, and malformed local skin files.

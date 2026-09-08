@@ -14,6 +14,7 @@ import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.ai.CompanionFollowGoal;
 import com.dorosz.dropzone.ai.CompanionHomeWanderGoal;
 import com.dorosz.dropzone.ai.combat.CompanionAssistAllyGoal;
+import com.dorosz.dropzone.ai.combat.CompanionAssistStrangerGoal;
 import com.dorosz.dropzone.ai.combat.CompanionMeleeAttackGoal;
 import com.dorosz.dropzone.ai.combat.TargetCompanionGoal;
 import com.dorosz.dropzone.ai.furnace.FurnacePlanner;
@@ -43,6 +44,7 @@ import com.dorosz.dropzone.ai.work.CompanionBreakController;
 import com.dorosz.dropzone.ai.work.CompanionJobGoal;
 import com.dorosz.dropzone.ai.work.ControlLossReason;
 import com.dorosz.dropzone.ai.work.WorkJobBehavior;
+import com.dorosz.dropzone.entity.CombatDuty;
 import com.dorosz.dropzone.entity.CombatStance;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.CompanionMode;
@@ -149,6 +151,8 @@ public final class DropzoneGameTests {
         classic.setCustomName(Component.literal("Alpha"));
         classic.setCustomNameVisible(true);
         classic.setArmorHidden(EquipmentSlot.HEAD, true);
+        classic.setCombatDutyEnabled(CombatDuty.ASSIST_STRANGERS, true);
+        classic.setCombatDutyEnabled(CombatDuty.RETALIATE_AGAINST_PLAYERS, true);
 
         CompanionEntity loadedClassic = loadCopy(helper, classic);
         helper.assertValueEqual(loadedClassic.getSkinId(), "classic/alpha", "classic skin id");
@@ -157,6 +161,8 @@ public final class DropzoneGameTests {
         helper.assertValueEqual(loadedClassic.getMode(), CompanionMode.FOLLOW, "mode");
         helper.assertValueEqual(loadedClassic.getCustomName().getString(), "Alpha", "name");
         helper.assertTrue(loadedClassic.isArmorHidden(EquipmentSlot.HEAD), "armor visibility did not round-trip");
+        helper.assertTrue(loadedClassic.isCombatDutyEnabled(CombatDuty.ASSIST_STRANGERS), "assist strangers did not round-trip");
+        helper.assertTrue(loadedClassic.isCombatDutyEnabled(CombatDuty.RETALIATE_AGAINST_PLAYERS), "retaliate against players did not round-trip");
 
         CompanionEntity slim = createCompanion(helper);
         slim.setSkinId("slim/bravo");
@@ -7284,6 +7290,90 @@ public final class DropzoneGameTests {
 
         CompanionAssistAllyGoal assistGoal = new CompanionAssistAllyGoal(second);
         helper.assertFalse(assistGoal.canUse(), "a Passive companion must never join an ally's fight");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void companionAssistsAStrangerAgainstAHostileMobWhenEnabled(GameTestHelper helper) {
+        CompanionEntity helperCompanion = createCompanion(helper);
+        helperCompanion.setOwnerUUID(UUID.randomUUID());
+        helperCompanion.setTame(true, false);
+        helperCompanion.setCombatDutyEnabled(CombatDuty.ASSIST_STRANGERS, true);
+
+        CompanionEntity stranger = createCompanion(helper);
+        stranger.setOwnerUUID(UUID.randomUUID());
+        stranger.setTame(true, false);
+
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        helperCompanion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        stranger.setPos(pos.getX() + 3.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(helperCompanion);
+        helper.getLevel().addFreshEntity(stranger);
+
+        Mob zombie = EntityType.ZOMBIE.create(helper.getLevel());
+        helper.assertTrue(zombie != null, "zombie entity creation failed");
+        zombie.setPos(pos.getX() + 3.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(zombie);
+        zombie.setTarget(stranger);
+
+        CompanionAssistStrangerGoal assistStrangerGoal = new CompanionAssistStrangerGoal(helperCompanion);
+        helper.assertTrue(assistStrangerGoal.canUse(), "expected Assist Strangers to notice a stranger's companion being hunted by a hostile mob");
+        assistStrangerGoal.start();
+        helper.assertTrue(helperCompanion.getTarget() == zombie, "expected the helper to target the hostile mob, not the stranger");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void assistStrangersDisabledDoesNotJoinAStrangersFight(GameTestHelper helper) {
+        CompanionEntity helperCompanion = createCompanion(helper);
+        helperCompanion.setOwnerUUID(UUID.randomUUID());
+        helperCompanion.setTame(true, false);
+
+        CompanionEntity stranger = createCompanion(helper);
+        stranger.setOwnerUUID(UUID.randomUUID());
+        stranger.setTame(true, false);
+
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        helperCompanion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        stranger.setPos(pos.getX() + 3.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(helperCompanion);
+        helper.getLevel().addFreshEntity(stranger);
+
+        Mob zombie = EntityType.ZOMBIE.create(helper.getLevel());
+        helper.assertTrue(zombie != null, "zombie entity creation failed");
+        zombie.setPos(pos.getX() + 3.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(zombie);
+        zombie.setTarget(stranger);
+
+        CompanionAssistStrangerGoal assistStrangerGoal = new CompanionAssistStrangerGoal(helperCompanion);
+        helper.assertFalse(assistStrangerGoal.canUse(), "Assist Strangers must stay off by default");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void wantsToAttackGatesPlayersAndStrangersCompanionsBehindRetaliate(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(UUID.randomUUID());
+        companion.setTame(true, false);
+
+        CompanionEntity ally = createCompanion(helper);
+        ally.setOwnerUUID(companion.getOwnerUUID());
+        ally.setTame(true, false);
+
+        CompanionEntity stranger = createCompanion(helper);
+        stranger.setOwnerUUID(UUID.randomUUID());
+        stranger.setTame(true, false);
+
+        Player player = helper.makeMockPlayer(GameType.CREATIVE);
+
+        helper.assertFalse(companion.wantsToAttack(player, companion), "must not want to attack a player by default");
+        helper.assertFalse(companion.wantsToAttack(stranger, companion), "must not want to attack a stranger's companion by default");
+        helper.assertFalse(companion.wantsToAttack(ally, companion), "must never want to attack its own ally");
+
+        companion.setCombatDutyEnabled(CombatDuty.RETALIATE_AGAINST_PLAYERS, true);
+        helper.assertTrue(companion.wantsToAttack(player, companion), "expected retaliation to allow attacking a player once enabled");
+        helper.assertTrue(companion.wantsToAttack(stranger, companion), "expected retaliation to allow attacking a stranger's companion once enabled");
+        helper.assertFalse(companion.wantsToAttack(ally, companion), "must never want to attack its own ally even with retaliation enabled");
         helper.succeed();
     }
 

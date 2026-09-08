@@ -77,6 +77,7 @@ import com.dorosz.dropzone.network.SetCompanionSkinPayload;
 import com.dorosz.dropzone.network.SetCompanionSkinUrlPayload;
 import com.dorosz.dropzone.network.SetSkinUrlSlimPayload;
 import com.dorosz.dropzone.network.SetHomeDutyPayload;
+import com.dorosz.dropzone.network.SetCombatDutyPayload;
 import com.dorosz.dropzone.network.SetLanternEnabledPayload;
 import com.dorosz.dropzone.network.SetTetherDistancePayload;
 import com.dorosz.dropzone.network.SetWanderRadiusPayload;
@@ -334,6 +335,18 @@ public class Dropzone {
                             && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
                             && companion.isOwnedBy(serverPlayer)) {
                         companion.setDutyEnabled(payload.duty(), payload.enabled());
+                    }
+                }
+        );
+
+        event.registrar("1").playToServer(
+                SetCombatDutyPayload.TYPE,
+                SetCombatDutyPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
+                            && companion.isOwnedBy(serverPlayer)) {
+                        companion.setCombatDutyEnabled(payload.duty(), payload.enabled());
                     }
                 }
         );

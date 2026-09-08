@@ -27,6 +27,7 @@ import com.dorosz.dropzone.ai.woodcutting.CompanionWoodCuttingController;
 import com.dorosz.dropzone.client.debug.HomeRadiusDebugState;
 import com.dorosz.dropzone.client.debug.WorkRadiusDebugState;
 import com.dorosz.dropzone.client.skin.SkinLibrary;
+import com.dorosz.dropzone.entity.CombatDuty;
 import com.dorosz.dropzone.entity.CombatProfile;
 import com.dorosz.dropzone.entity.CombatStance;
 import com.dorosz.dropzone.entity.CompanionEntity;
@@ -39,6 +40,7 @@ import com.dorosz.dropzone.network.OpenCompanionInventoryPayload;
 import com.dorosz.dropzone.network.ReleaseCompanionPayload;
 import com.dorosz.dropzone.network.RequestDismissalPayload;
 import com.dorosz.dropzone.network.SetAllWorkJobsEnabledPayload;
+import com.dorosz.dropzone.network.SetCombatDutyPayload;
 import com.dorosz.dropzone.network.SetCombatProfilePayload;
 import com.dorosz.dropzone.network.SetCombatStancePayload;
 import com.dorosz.dropzone.network.SetCompanionModePayload;
@@ -686,6 +688,18 @@ public class CompanionScreen extends Screen {
         boolean lanternEnabled = this.companion.isLanternEnabled();
         y = this.addToggleRow(x, y, w, "dropzone.screen.behavior.use_lantern", lanternEnabled, this::toggleLantern);
 
+        boolean assistStrangers = this.companion.isCombatDutyEnabled(CombatDuty.ASSIST_STRANGERS);
+        y = this.addToggleRow(
+                x, y, w, "dropzone.screen.behavior.assist_strangers", assistStrangers,
+                enabled -> this.toggleCombatDuty(CombatDuty.ASSIST_STRANGERS, enabled)
+        );
+
+        boolean retaliate = this.companion.isCombatDutyEnabled(CombatDuty.RETALIATE_AGAINST_PLAYERS);
+        y = this.addToggleRow(
+                x, y, w, "dropzone.screen.behavior.retaliate_against_players", retaliate,
+                enabled -> this.toggleCombatDuty(CombatDuty.RETALIATE_AGAINST_PLAYERS, enabled)
+        );
+
         Component releaseLabel = Component.translatable(this.releaseArmed ? "dropzone.screen.behavior.release_confirm" : "dropzone.screen.behavior.release");
         this.addCardWidget(new ConfirmButton(x, y, w, ROW_HEIGHT, releaseLabel, this.releaseArmed, this::releaseCompanion));
         y += ROW_HEIGHT;
@@ -695,6 +709,12 @@ public class CompanionScreen extends Screen {
     private void toggleLantern(boolean enabled) {
         this.companion.setLanternEnabled(enabled);
         PacketDistributor.sendToServer(new SetLanternEnabledPayload(this.companion.getId(), enabled));
+        this.rebuild();
+    }
+
+    private void toggleCombatDuty(CombatDuty duty, boolean enabled) {
+        this.companion.setCombatDutyEnabled(duty, enabled);
+        PacketDistributor.sendToServer(new SetCombatDutyPayload(this.companion.getId(), duty, enabled));
         this.rebuild();
     }
 

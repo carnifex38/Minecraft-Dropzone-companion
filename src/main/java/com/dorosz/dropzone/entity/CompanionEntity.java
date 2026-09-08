@@ -34,6 +34,7 @@ import com.dorosz.dropzone.ai.work.WorkJobBehavior;
 import com.dorosz.dropzone.ai.work.WorkJobBehaviorRegistry;
 import com.dorosz.dropzone.ai.combat.CompanionActiveDefenseGoal;
 import com.dorosz.dropzone.ai.combat.CompanionAssistAllyGoal;
+import com.dorosz.dropzone.ai.combat.CompanionAssistStrangerGoal;
 import com.dorosz.dropzone.ai.combat.CompanionAssistOwnerGoal;
 import com.dorosz.dropzone.ai.combat.CompanionDefendOwnerGoal;
 import com.dorosz.dropzone.ai.combat.CompanionEmergencyRetreatGoal;
@@ -180,6 +181,10 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     private static final EntityDataAccessor<Boolean> DATA_CROP_FARMING =
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> DATA_ANIMAL_GATHERING =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Boolean> DATA_ASSIST_STRANGERS =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Boolean> DATA_RETALIATE_AGAINST_PLAYERS =
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
     public static final int MIN_HOME_RADIUS = 8;
     public static final int MAX_HOME_RADIUS = 64;
@@ -334,6 +339,8 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         builder.define(DATA_DEFEND_HOME, false);
         builder.define(DATA_CROP_FARMING, false);
         builder.define(DATA_ANIMAL_GATHERING, false);
+        builder.define(DATA_ASSIST_STRANGERS, false);
+        builder.define(DATA_RETALIATE_AGAINST_PLAYERS, false);
 
         builder.define(DATA_WORK_MINING_ENABLED, false);
         builder.define(DATA_WORK_FISHING_ENABLED, false);
@@ -638,6 +645,20 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             case DEFEND_HOME -> this.entityData.set(DATA_DEFEND_HOME, enabled);
             case CROP_FARMING -> this.entityData.set(DATA_CROP_FARMING, enabled);
             case ANIMAL_GATHERING -> this.entityData.set(DATA_ANIMAL_GATHERING, enabled);
+        }
+    }
+
+    public boolean isCombatDutyEnabled(CombatDuty duty) {
+        return switch (duty) {
+            case ASSIST_STRANGERS -> this.entityData.get(DATA_ASSIST_STRANGERS);
+            case RETALIATE_AGAINST_PLAYERS -> this.entityData.get(DATA_RETALIATE_AGAINST_PLAYERS);
+        };
+    }
+
+    public void setCombatDutyEnabled(CombatDuty duty, boolean enabled) {
+        switch (duty) {
+            case ASSIST_STRANGERS -> this.entityData.set(DATA_ASSIST_STRANGERS, enabled);
+            case RETALIATE_AGAINST_PLAYERS -> this.entityData.set(DATA_RETALIATE_AGAINST_PLAYERS, enabled);
         }
     }
 
@@ -1184,12 +1205,18 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.targetSelector.addGoal(4, new CompanionDefendHomeGoal(this));
         this.targetSelector.addGoal(5, new CompanionHuntHostilesGoal(this));
         this.targetSelector.addGoal(6, new CompanionAssistAllyGoal(this));
+        this.targetSelector.addGoal(7, new CompanionAssistStrangerGoal(this));
     }
 
     @Override
     public boolean wantsToAttack(LivingEntity target, LivingEntity owner) {
-
-        return !(target instanceof TamableAnimal tamed && tamed.isTame());
+        if (target instanceof Player) {
+            return this.isCombatDutyEnabled(CombatDuty.RETALIATE_AGAINST_PLAYERS);
+        }
+        if (target instanceof TamableAnimal tamed && tamed.isTame()) {
+            return !this.isAlliedTo(tamed) && this.isCombatDutyEnabled(CombatDuty.RETALIATE_AGAINST_PLAYERS);
+        }
+        return true;
     }
 
     @Override
@@ -1806,6 +1833,8 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         tag.putBoolean("DefendHome", this.isDutyEnabled(HomeDuty.DEFEND_HOME));
         tag.putBoolean("CropFarming", this.isDutyEnabled(HomeDuty.CROP_FARMING));
         tag.putBoolean("AnimalGathering", this.isDutyEnabled(HomeDuty.ANIMAL_GATHERING));
+        tag.putBoolean("AssistStrangers", this.isCombatDutyEnabled(CombatDuty.ASSIST_STRANGERS));
+        tag.putBoolean("RetaliateAgainstPlayers", this.isCombatDutyEnabled(CombatDuty.RETALIATE_AGAINST_PLAYERS));
 
         tag.putString("WorkJobTiers", this.entityData.get(DATA_WORK_JOB_TIERS));
         for (WorkJob job : WorkJob.values()) {
@@ -1946,6 +1975,12 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         }
         if (tag.contains("AnimalGathering")) {
             this.setDutyEnabled(HomeDuty.ANIMAL_GATHERING, tag.getBoolean("AnimalGathering"));
+        }
+        if (tag.contains("AssistStrangers")) {
+            this.setCombatDutyEnabled(CombatDuty.ASSIST_STRANGERS, tag.getBoolean("AssistStrangers"));
+        }
+        if (tag.contains("RetaliateAgainstPlayers")) {
+            this.setCombatDutyEnabled(CombatDuty.RETALIATE_AGAINST_PLAYERS, tag.getBoolean("RetaliateAgainstPlayers"));
         }
 
         if (tag.contains("WorkJobTiers")) {

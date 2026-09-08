@@ -84,6 +84,8 @@
   "dropzone.screen.behavior.wander_radius": "Wander Radius",
   "dropzone.screen.behavior.tether_distance": "Tether Distance",
   "dropzone.screen.behavior.use_lantern": "Use Lantern",
+  "dropzone.screen.behavior.assist_strangers": "Assist Strangers",
+  "dropzone.screen.behavior.retaliate_against_players": "Retaliate Against Players",
   "dropzone.screen.behavior.release_confirm": "Click again to confirm!",
   "dropzone.screen.behavior.release": "Release Companion",
 
