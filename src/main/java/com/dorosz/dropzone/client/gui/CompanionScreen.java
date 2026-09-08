@@ -89,17 +89,17 @@ import net.neoforged.neoforge.network.PacketDistributor;
 
 public class CompanionScreen extends Screen {
     private enum Tab {
-        BEHAVIOR("Behavior", Items.COMPASS),
-        INVENTORY("Inventory", Items.CHEST),
-        HOME_BASE("Home Base", Items.RED_BED),
-        WORK("Work", Items.CRAFTING_TABLE),
-        CUSTOMIZE("Customize", Items.NAME_TAG);
+        BEHAVIOR("dropzone.screen.tab.behavior", Items.COMPASS),
+        INVENTORY("dropzone.screen.tab.inventory", Items.CHEST),
+        HOME_BASE("dropzone.screen.tab.home_base", Items.RED_BED),
+        WORK("dropzone.screen.tab.work", Items.CRAFTING_TABLE),
+        CUSTOMIZE("dropzone.screen.tab.customize", Items.NAME_TAG);
 
         final Component label;
         final Item icon;
 
-        Tab(String label, Item icon) {
-            this.label = Component.literal(label);
+        Tab(String labelKey, Item icon) {
+            this.label = Component.translatable(labelKey);
             this.icon = icon;
         }
     }
@@ -115,33 +115,33 @@ public class CompanionScreen extends Screen {
     private record TetherDistanceOption(TetherDistance value, Component label) {}
 
     private static final List<ModeOption> MODE_OPTIONS = List.of(
-            new ModeOption(CompanionMode.FOLLOW, Component.literal("Follow")),
-            new ModeOption(CompanionMode.STAY, Component.literal("Stay")),
-            new ModeOption(CompanionMode.WANDER, Component.literal("Wander"))
+            new ModeOption(CompanionMode.FOLLOW, Component.translatable("dropzone.mode.follow")),
+            new ModeOption(CompanionMode.STAY, Component.translatable("dropzone.mode.stay")),
+            new ModeOption(CompanionMode.WANDER, Component.translatable("dropzone.mode.wander"))
     );
 
     private static final List<StanceOption> STANCE_OPTIONS = List.of(
-            new StanceOption(CombatStance.PASSIVE, Component.literal("Passive")),
-            new StanceOption(CombatStance.DEFENSIVE, Component.literal("Defensive")),
-            new StanceOption(CombatStance.REACTIVE, Component.literal("Reactive")),
-            new StanceOption(CombatStance.AGGRESSIVE, Component.literal("Aggressive"))
+            new StanceOption(CombatStance.PASSIVE, Component.translatable("dropzone.stance.passive")),
+            new StanceOption(CombatStance.DEFENSIVE, Component.translatable("dropzone.stance.defensive")),
+            new StanceOption(CombatStance.REACTIVE, Component.translatable("dropzone.stance.reactive")),
+            new StanceOption(CombatStance.AGGRESSIVE, Component.translatable("dropzone.stance.aggressive"))
     );
 
     private static final List<ProfileOption> PROFILE_OPTIONS = List.of(
-            new ProfileOption(CombatProfile.MELEE, Component.literal("Pure Melee")),
-            new ProfileOption(CombatProfile.RANGED, Component.literal("Pure Ranged")),
-            new ProfileOption(CombatProfile.ADAPTIVE, Component.literal("Adaptive")),
-            new ProfileOption(CombatProfile.MELEE_FIRST, Component.literal("Melee-First Hybrid"))
+            new ProfileOption(CombatProfile.MELEE, Component.translatable("dropzone.profile.melee")),
+            new ProfileOption(CombatProfile.RANGED, Component.translatable("dropzone.profile.ranged")),
+            new ProfileOption(CombatProfile.ADAPTIVE, Component.translatable("dropzone.profile.adaptive")),
+            new ProfileOption(CombatProfile.MELEE_FIRST, Component.translatable("dropzone.profile.melee_first"))
     );
 
     private static final List<DutyOption> DUTY_OPTIONS = List.of(
-            new DutyOption(HomeDuty.DEFEND_HOME, Component.literal("Defend Home"))
+            new DutyOption(HomeDuty.DEFEND_HOME, Component.translatable("dropzone.duty.defend_home"))
     );
 
     private static final List<TetherDistanceOption> TETHER_DISTANCE_OPTIONS = List.of(
-            new TetherDistanceOption(TetherDistance.DEFAULT, Component.literal("Default (12 blocks)")),
-            new TetherDistanceOption(TetherDistance.LARGE, Component.literal("Large (32 blocks)")),
-            new TetherDistanceOption(TetherDistance.MAX, Component.literal("Max (64 blocks)"))
+            new TetherDistanceOption(TetherDistance.DEFAULT, Component.translatable("dropzone.tether.default")),
+            new TetherDistanceOption(TetherDistance.LARGE, Component.translatable("dropzone.tether.large")),
+            new TetherDistanceOption(TetherDistance.MAX, Component.translatable("dropzone.tether.max"))
     );
 
     private record WorkFieldDef(String label, List<String> optionLabels) {}
@@ -187,65 +187,68 @@ public class CompanionScreen extends Screen {
         }
     }
 
-    private static final WorkFieldDef AUTO_MANUAL_FIELD = new WorkFieldDef("Mode", List.of("Auto", "Manual"));
+    private static final WorkFieldDef AUTO_MANUAL_FIELD = new WorkFieldDef(
+            "dropzone.screen.behavior.mode_label", List.of("dropzone.work_option.auto", "dropzone.work_option.manual")
+    );
 
     private static final List<WorkCategoryDef> WORK_CATEGORIES = List.of(
             new WorkCategoryDef(
-                    WorkJob.MINING, "Mining", Items.IRON_PICKAXE,
-                    new WorkFieldDef("Mining Type", List.of("Scout")),
-                    List.of(new WorkSliderDef("Search Radius", CompanionMiningController.SEARCH_RADIUS_STEPS, "blocks")),
-                    List.of(new WorkToggleDef("Free-Roam Mining", true)),
+                    WorkJob.MINING, "dropzone.job.mining", Items.IRON_PICKAXE,
+                    new WorkFieldDef("dropzone.work_field.mining_type", List.of("dropzone.work_option.scout")),
+                    List.of(new WorkSliderDef("dropzone.slider.search_radius", CompanionMiningController.SEARCH_RADIUS_STEPS, "dropzone.unit.blocks")),
+                    List.of(new WorkToggleDef("dropzone.work_toggle.free_roam_mining", true)),
                     List.of(
-                            new WorkChipGroupDef("White List Ores", ItemCategory.ORES, false, ACCENT_COLOR()),
-                            new WorkChipGroupDef("Black List Ores", ItemCategory.ORES, true, DANGER_COLOR())
+                            new WorkChipGroupDef("dropzone.chip_group.white_ores", ItemCategory.ORES, false, ACCENT_COLOR()),
+                            new WorkChipGroupDef("dropzone.chip_group.black_ores", ItemCategory.ORES, true, DANGER_COLOR())
                     ),
                     null
             ),
             new WorkCategoryDef(
-                    WorkJob.FISHING, "Fishing", Items.FISHING_ROD,
+                    WorkJob.FISHING, "dropzone.job.fishing", Items.FISHING_ROD,
                     AUTO_MANUAL_FIELD,
-                    List.of(new WorkSliderDef("Idle Radius", CompanionOpportunisticFishingGoal.IDLE_RADIUS_STEPS, "blocks")),
+                    List.of(new WorkSliderDef("dropzone.slider.idle_radius", CompanionOpportunisticFishingGoal.IDLE_RADIUS_STEPS, "dropzone.unit.blocks")),
                     List.of(),
                     List.of(),
-                    "Requires 3x3 open water, minimum"
+                    "dropzone.work_hint.fishing_water"
             ),
             new WorkCategoryDef(
-                    WorkJob.FARMING, "Farming", Items.WHEAT,
+                    WorkJob.FARMING, "dropzone.job.farming", Items.WHEAT,
                     AUTO_MANUAL_FIELD,
-                    List.of(new WorkSliderDef("Field Radius", new int[]{8, 16, 24, 32}, "blocks")),
+                    List.of(new WorkSliderDef("dropzone.slider.field_radius", new int[]{8, 16, 24, 32}, "dropzone.unit.blocks")),
                     List.of(),
                     List.of(
-                            new WorkChipGroupDef("White List Crops", ItemCategory.CROPS, false, ACCENT_COLOR()),
-                            new WorkChipGroupDef("Black List Crops", ItemCategory.CROPS, true, DANGER_COLOR())
+                            new WorkChipGroupDef("dropzone.chip_group.white_crops", ItemCategory.CROPS, false, ACCENT_COLOR()),
+                            new WorkChipGroupDef("dropzone.chip_group.black_crops", ItemCategory.CROPS, true, DANGER_COLOR())
                     ),
                     null
             ),
             new WorkCategoryDef(
-                    WorkJob.HUSBANDRY, "Husbandry", Items.EGG,
+                    WorkJob.HUSBANDRY, "dropzone.job.husbandry", Items.EGG,
                     AUTO_MANUAL_FIELD,
                     List.of(
-                            new WorkSliderDef("Slaughter Threshold", new int[]{4, 6, 8, 10, 12}, "adults")
+                            new WorkSliderDef("dropzone.slider.slaughter_threshold", new int[]{4, 6, 8, 10, 12}, "dropzone.unit.adults")
                     ),
                     List.of(
-                            new WorkToggleDef("Collect Milk", true), new WorkToggleDef("Shear Wool", true), new WorkToggleDef("Collect Eggs", true),
-                            new WorkToggleDef("Auto-Slaughter Surplus", true), new WorkToggleDef("Breed Animals", true)
+                            new WorkToggleDef("dropzone.work_toggle.collect_milk", true), new WorkToggleDef("dropzone.work_toggle.shear_wool", true),
+                            new WorkToggleDef("dropzone.work_toggle.collect_eggs", true),
+                            new WorkToggleDef("dropzone.work_toggle.auto_slaughter", true), new WorkToggleDef("dropzone.work_toggle.breed_animals", true)
                     ),
                     List.of(),
                     null
             ),
             new WorkCategoryDef(
-                    WorkJob.WOOD_CUTTING, "Wood Cutting", Items.IRON_AXE,
+                    WorkJob.WOOD_CUTTING, "dropzone.job.wood_cutting", Items.IRON_AXE,
                     AUTO_MANUAL_FIELD,
-                    List.of(new WorkSliderDef("Search Radius", CompanionWoodCuttingController.SEARCH_RADIUS_STEPS, "blocks")),
-                    List.of(new WorkToggleDef("Free-Roam Wood Cutting", false)),
+                    List.of(new WorkSliderDef("dropzone.slider.search_radius", CompanionWoodCuttingController.SEARCH_RADIUS_STEPS, "dropzone.unit.blocks")),
+                    List.of(new WorkToggleDef("dropzone.work_toggle.free_roam_wood_cutting", false)),
                     List.of(
-                            new WorkChipGroupDef("White List Trees", ItemCategory.LOGS, false, ACCENT_COLOR()),
-                            new WorkChipGroupDef("Black List Trees", ItemCategory.LOGS, true, DANGER_COLOR())
+                            new WorkChipGroupDef("dropzone.chip_group.white_trees", ItemCategory.LOGS, false, ACCENT_COLOR()),
+                            new WorkChipGroupDef("dropzone.chip_group.black_trees", ItemCategory.LOGS, true, DANGER_COLOR())
                     ),
                     null
             ),
             new WorkCategoryDef(
-                    WorkJob.COOKING, "Cooking", Items.SMOKER,
+                    WorkJob.COOKING, "dropzone.job.cooking", Items.SMOKER,
                     AUTO_MANUAL_FIELD,
                     List.of(),
                     List.of(),
@@ -253,7 +256,7 @@ public class CompanionScreen extends Screen {
                     null
             ),
             new WorkCategoryDef(
-                    WorkJob.SMELTING, "Smelting", Items.BLAST_FURNACE,
+                    WorkJob.SMELTING, "dropzone.job.smelting", Items.BLAST_FURNACE,
                     AUTO_MANUAL_FIELD,
                     List.of(),
                     List.of(),
@@ -261,7 +264,7 @@ public class CompanionScreen extends Screen {
                     null
             ),
             new WorkCategoryDef(
-                    WorkJob.CRAFTING, "Crafting", Items.CRAFTING_TABLE,
+                    WorkJob.CRAFTING, "dropzone.job.crafting", Items.CRAFTING_TABLE,
                     AUTO_MANUAL_FIELD,
                     List.of(),
                     List.of(),
@@ -269,12 +272,12 @@ public class CompanionScreen extends Screen {
                     null
             ),
             new WorkCategoryDef(
-                    WorkJob.COURIER, "Courier", Items.CHEST_MINECART,
+                    WorkJob.COURIER, "dropzone.job.courier", Items.CHEST_MINECART,
                     AUTO_MANUAL_FIELD,
                     List.of(),
-                    List.of(new WorkToggleDef("Collect Site Chests", true)),
+                    List.of(new WorkToggleDef("dropzone.work_toggle.collect_site_chests", true)),
                     List.of(),
-                    "Stocks each marker's chests to its Stock rules and hauls their output to the Storehouse"
+                    "dropzone.work_hint.courier"
             )
     );
 
@@ -411,7 +414,7 @@ public class CompanionScreen extends Screen {
     private int workListMaxScroll;
 
     public CompanionScreen(CompanionEntity companion) {
-        super(Component.literal("Companion"));
+        super(Component.translatable("dropzone.screen.companion.title"));
         this.companion = companion;
     }
 
@@ -607,18 +610,30 @@ public class CompanionScreen extends Screen {
         return widget;
     }
 
-    private int addFieldRow(int x, int y, int w, String label, Component value, Runnable onClick) {
-        this.addCardWidget(new FieldRow(x, y, w, ROW_HEIGHT, Component.literal(label), value, onClick));
+    private int addFieldRow(int x, int y, int w, String labelKey, Component value, Runnable onClick) {
+        return this.addFieldRow(x, y, w, Component.translatable(labelKey), value, onClick);
+    }
+
+    private int addFieldRow(int x, int y, int w, Component label, Component value, Runnable onClick) {
+        this.addCardWidget(new FieldRow(x, y, w, ROW_HEIGHT, label, value, onClick));
         return y + ROW_HEIGHT + ROW_GAP;
     }
 
-    private int addToggleRow(int x, int y, int w, String label, boolean on, Consumer<Boolean> onToggle) {
-        this.addCardWidget(new ToggleRow(x, y, w, ROW_HEIGHT, Component.literal(label), on, onToggle));
+    private int addToggleRow(int x, int y, int w, String labelKey, boolean on, Consumer<Boolean> onToggle) {
+        return this.addToggleRow(x, y, w, Component.translatable(labelKey), on, onToggle);
+    }
+
+    private int addToggleRow(int x, int y, int w, Component label, boolean on, Consumer<Boolean> onToggle) {
+        this.addCardWidget(new ToggleRow(x, y, w, ROW_HEIGHT, label, on, onToggle));
         return y + ROW_HEIGHT + ROW_GAP;
     }
 
-    private int addSectionLabel(int x, int y, int w, String text) {
-        this.addCardWidget(new SectionLabel(x, y, w, Component.literal(text)));
+    private int addSectionLabel(int x, int y, int w, String textKey) {
+        return this.addSectionLabel(x, y, w, Component.translatable(textKey));
+    }
+
+    private int addSectionLabel(int x, int y, int w, Component text) {
+        this.addCardWidget(new SectionLabel(x, y, w, text));
         return y + TITLE_ROW_HEIGHT;
     }
 
@@ -627,33 +642,33 @@ public class CompanionScreen extends Screen {
         int w = this.cardWidth() - CARD_PADDING * 2;
         int y = this.cardTop() + CARD_PADDING - (int) Math.round(this.cardScrollOffset);
 
-        y = this.addSectionLabel(x, y, w, "Behavior");
+        y = this.addSectionLabel(x, y, w, "dropzone.screen.behavior.title");
 
         CompanionMode mode = this.companion.getMode();
         int modeIndex = mode == CompanionMode.HOME ? -1 : indexOfCurrent(MODE_OPTIONS, o -> o.mode() == mode);
-        String modeLabel = mode == CompanionMode.HOME ? "Mode (Home)" : "Mode";
-        Component modeValue = mode == CompanionMode.HOME ? Component.literal("Home") : MODE_OPTIONS.get(modeIndex).label();
-        y = this.addFieldRow(x, y, w, modeLabel, modeValue, () -> this.openFieldPicker(
-                modeLabel, MODE_OPTIONS.stream().map(ModeOption::label).toList(), modeIndex,
+        String modeLabelKey = mode == CompanionMode.HOME ? "dropzone.screen.behavior.mode_home_label" : "dropzone.screen.behavior.mode_label";
+        Component modeValue = mode == CompanionMode.HOME ? Component.translatable("dropzone.mode.home") : MODE_OPTIONS.get(modeIndex).label();
+        y = this.addFieldRow(x, y, w, modeLabelKey, modeValue, () -> this.openFieldPicker(
+                modeLabelKey, MODE_OPTIONS.stream().map(ModeOption::label).toList(), modeIndex,
                 picked -> this.selectMode(MODE_OPTIONS.get(picked).mode())
         ));
 
         CombatStance stance = this.companion.getStance();
         int stanceIndex = indexOfCurrent(STANCE_OPTIONS, o -> o.stance() == stance);
-        y = this.addFieldRow(x, y, w, "Stance", STANCE_OPTIONS.get(stanceIndex).label(), () -> this.openFieldPicker(
-                "Stance", STANCE_OPTIONS.stream().map(StanceOption::label).toList(), stanceIndex,
+        y = this.addFieldRow(x, y, w, "dropzone.screen.behavior.stance_label", STANCE_OPTIONS.get(stanceIndex).label(), () -> this.openFieldPicker(
+                "dropzone.screen.behavior.stance_label", STANCE_OPTIONS.stream().map(StanceOption::label).toList(), stanceIndex,
                 picked -> this.selectStance(STANCE_OPTIONS.get(picked).stance())
         ));
 
         CombatProfile profile = this.companion.getProfile();
         int profileIndex = indexOfCurrent(PROFILE_OPTIONS, o -> o.profile() == profile);
-        y = this.addFieldRow(x, y, w, "Profile", PROFILE_OPTIONS.get(profileIndex).label(), () -> this.openFieldPicker(
-                "Profile", PROFILE_OPTIONS.stream().map(ProfileOption::label).toList(), profileIndex,
+        y = this.addFieldRow(x, y, w, "dropzone.screen.behavior.profile_label", PROFILE_OPTIONS.get(profileIndex).label(), () -> this.openFieldPicker(
+                "dropzone.screen.behavior.profile_label", PROFILE_OPTIONS.stream().map(ProfileOption::label).toList(), profileIndex,
                 picked -> this.selectProfile(PROFILE_OPTIONS.get(picked).profile())
         ));
 
         this.addCardWidget(new RadiusSlider(
-                x, y, w, SLIDER_HEIGHT, "Wander Radius",
+                x, y, w, SLIDER_HEIGHT, "dropzone.screen.behavior.wander_radius",
                 CompanionEntity.MIN_HOME_RADIUS, CompanionEntity.MAX_HOME_RADIUS,
                 this.companion.getWanderRadius(), this::setWanderRadius
         ));
@@ -661,7 +676,7 @@ public class CompanionScreen extends Screen {
 
         TetherDistance tether = this.companion.getTetherDistance();
         this.addCardWidget(new StepSlider<>(
-                x, y, w, SLIDER_HEIGHT, "Tether Distance",
+                x, y, w, SLIDER_HEIGHT, "dropzone.screen.behavior.tether_distance",
                 TETHER_DISTANCE_OPTIONS.stream().map(TetherDistanceOption::value).toList(),
                 TETHER_DISTANCE_OPTIONS.stream().map(TetherDistanceOption::label).toList(),
                 tether, this::selectTetherDistance
@@ -669,9 +684,9 @@ public class CompanionScreen extends Screen {
         y += SLIDER_HEIGHT + ROW_GAP;
 
         boolean lanternEnabled = this.companion.isLanternEnabled();
-        y = this.addToggleRow(x, y, w, "Use Lantern", lanternEnabled, this::toggleLantern);
+        y = this.addToggleRow(x, y, w, "dropzone.screen.behavior.use_lantern", lanternEnabled, this::toggleLantern);
 
-        Component releaseLabel = Component.literal(this.releaseArmed ? "Click again to confirm!" : "Release Companion");
+        Component releaseLabel = Component.translatable(this.releaseArmed ? "dropzone.screen.behavior.release_confirm" : "dropzone.screen.behavior.release");
         this.addCardWidget(new ConfirmButton(x, y, w, ROW_HEIGHT, releaseLabel, this.releaseArmed, this::releaseCompanion));
         y += ROW_HEIGHT;
         return y;
@@ -698,44 +713,46 @@ public class CompanionScreen extends Screen {
         int w = this.cardWidth() - CARD_PADDING * 2;
         int y = this.cardTop() + CARD_PADDING - (int) Math.round(this.cardScrollOffset);
 
-        y = this.addSectionLabel(x, y, w, "Home Base");
+        y = this.addSectionLabel(x, y, w, "dropzone.screen.home_base.title");
 
-        this.addCardWidget(new SectionLabel(x, y, w, positionStatus("Home", this.companion.getHomePos())));
+        this.addCardWidget(new SectionLabel(x, y, w, positionStatus(
+                Component.translatable("dropzone.screen.home_base.home_label"), this.companion.getHomePos()
+        )));
         y += 12;
-        Button setHomeButton = Button.builder(Component.literal("Set Home"), b -> this.setHome())
+        Button setHomeButton = Button.builder(Component.translatable("dropzone.screen.home_base.set_home"), b -> this.setHome())
                 .bounds(x, y, w, ROW_HEIGHT)
                 .build();
         this.addCardWidget(setHomeButton);
         y += ROW_HEIGHT + ROW_GAP;
 
         this.addCardWidget(new RadiusSlider(
-                x, y, w, SLIDER_HEIGHT, "Home Radius",
+                x, y, w, SLIDER_HEIGHT, "dropzone.screen.home_base.home_radius",
                 CompanionEntity.MIN_HOME_RADIUS, CompanionEntity.MAX_HOME_RADIUS,
                 this.companion.getHomeRadius(), this::setRadius
         ));
         y += SLIDER_HEIGHT + ROW_GAP;
 
         this.addCardWidget(new RadiusSlider(
-                x, y, w, SLIDER_HEIGHT, "Work Radius",
+                x, y, w, SLIDER_HEIGHT, "dropzone.screen.home_base.work_radius",
                 CompanionEntity.MIN_WORK_RADIUS, CompanionEntity.MAX_WORK_RADIUS,
                 this.companion.getWorkRadius(), this::setWorkRadius
         ));
         y += SLIDER_HEIGHT + ROW_GAP;
 
         boolean showingRadius = HomeRadiusDebugState.isVisible(this.companion.getId());
-        y = this.addToggleRow(x, y, w, "Show Home Radius", showingRadius, enabled -> this.toggleRadiusVisibility());
+        y = this.addToggleRow(x, y, w, "dropzone.screen.home_base.show_home_radius", showingRadius, enabled -> this.toggleRadiusVisibility());
 
         boolean showingWorkRadius = WorkRadiusDebugState.isVisible(this.companion.getId());
-        y = this.addToggleRow(x, y, w, "Show Work Radius", showingWorkRadius, enabled -> this.toggleWorkRadiusVisibility());
+        y = this.addToggleRow(x, y, w, "dropzone.screen.home_base.show_work_radius", showingWorkRadius, enabled -> this.toggleWorkRadiusVisibility());
 
-        y = this.addSectionLabel(x, y, w, "Duties");
+        y = this.addSectionLabel(x, y, w, "dropzone.screen.home_base.duties_title");
         for (DutyOption option : DUTY_OPTIONS) {
             boolean enabled = this.companion.isDutyEnabled(option.duty());
-            y = this.addToggleRow(x, y, w, option.label().getString(), enabled, on -> this.toggleDuty(option.duty(), on));
+            y = this.addToggleRow(x, y, w, option.label(), enabled, on -> this.toggleDuty(option.duty(), on));
         }
 
         boolean hasHome = this.companion.getHomePos().isPresent();
-        Button returnHomeButton = Button.builder(Component.literal("Return to Home"), b -> this.returnHome())
+        Button returnHomeButton = Button.builder(Component.translatable("dropzone.screen.home_base.return_home"), b -> this.returnHome())
                 .bounds(x, y, w, ROW_HEIGHT)
                 .build();
         returnHomeButton.active = hasHome;
@@ -754,7 +771,7 @@ public class CompanionScreen extends Screen {
         int naturalStartY = this.cardTop() + WORK_LIST_TOP_PADDING;
 
         this.addWorkListWidget(new SectionLabel(
-                x, naturalStartY - (int) Math.round(this.workListScrollOffset), w, Component.literal("Job Priorities")
+                x, naturalStartY - (int) Math.round(this.workListScrollOffset), w, Component.translatable("dropzone.screen.work.job_priorities")
         ));
         int y = this.workListRowsTop();
 
@@ -763,7 +780,7 @@ public class CompanionScreen extends Screen {
             boolean enabled = this.companion.isJobEnabled(job);
             boolean active = job == this.selectedWorkJob;
             this.addWorkListWidget(new WorkJobRow(
-                    x, y, w, WORK_ROW_HEIGHT, Component.literal(def.label()), def.icon(), enabled, active,
+                    x, y, w, WORK_ROW_HEIGHT, Component.translatable(def.label()), def.icon(), enabled, active,
                     this.companion.getJobTier(job),
                     on -> this.toggleWorkJobEnabled(job, on),
                     tier -> this.setWorkJobTier(job, tier),
@@ -773,11 +790,11 @@ public class CompanionScreen extends Screen {
         }
 
         int buttonWidth = (w - ROW_GAP) / 2;
-        Button enableAllButton = Button.builder(Component.literal("Enable All"), b -> this.setAllJobsEnabled(true))
+        Button enableAllButton = Button.builder(Component.translatable("dropzone.screen.work.enable_all"), b -> this.setAllJobsEnabled(true))
                 .bounds(x, y, buttonWidth, ROW_HEIGHT)
                 .build();
         this.addWorkListWidget(enableAllButton);
-        Button disableAllButton = Button.builder(Component.literal("Disable All"), b -> this.setAllJobsEnabled(false))
+        Button disableAllButton = Button.builder(Component.translatable("dropzone.screen.work.disable_all"), b -> this.setAllJobsEnabled(false))
                 .bounds(x + buttonWidth + ROW_GAP, y, buttonWidth, ROW_HEIGHT)
                 .build();
         this.addWorkListWidget(disableAllButton);
@@ -787,7 +804,7 @@ public class CompanionScreen extends Screen {
         y += BREAK_STATUS_HEIGHT + ROW_GAP;
 
         this.addWorkListWidget(new ToggleRow(
-                x, y, w, ROW_HEIGHT, Component.literal("Take Breaks"),
+                x, y, w, ROW_HEIGHT, Component.translatable("dropzone.screen.work.take_breaks"),
                 this.companion.isBreaksEnabled(), this::setBreaksEnabled
         ));
         y += ROW_HEIGHT + ROW_GAP;
@@ -796,9 +813,9 @@ public class CompanionScreen extends Screen {
         for (int ticks = CompanionEntity.MIN_BREAK_DURATION_TICKS; ticks <= CompanionEntity.MAX_BREAK_DURATION_TICKS; ticks += CompanionEntity.BREAK_DURATION_STEP_TICKS) {
             breakSteps.add(ticks);
         }
-        List<Component> breakStepLabels = breakSteps.stream().<Component>map(t -> Component.literal(formatBreakDuration(t))).toList();
+        List<Component> breakStepLabels = breakSteps.stream().map(CompanionScreen::formatBreakDuration).toList();
         this.addWorkListWidget(new StepSlider<>(
-                x, y, w, SLIDER_HEIGHT, "Break Duration", breakSteps, breakStepLabels,
+                x, y, w, SLIDER_HEIGHT, "dropzone.screen.work.break_duration", breakSteps, breakStepLabels,
                 this.companion.getBreakDurationTicks(), this::setBreakDurationTicks
         ));
         y += SLIDER_HEIGHT + ROW_GAP;
@@ -807,9 +824,9 @@ public class CompanionScreen extends Screen {
         for (int ticks : CompanionEntity.JOB_TIMER_STEP_TICKS) {
             jobTimerSteps.add(ticks);
         }
-        List<Component> jobTimerLabels = jobTimerSteps.stream().<Component>map(t -> Component.literal(formatJobTimer(t))).toList();
+        List<Component> jobTimerLabels = jobTimerSteps.stream().map(CompanionScreen::formatJobTimer).toList();
         this.addWorkListWidget(new StepSlider<>(
-                x, y, w, SLIDER_HEIGHT, "Job Timer", jobTimerSteps, jobTimerLabels,
+                x, y, w, SLIDER_HEIGHT, "dropzone.screen.work.job_timer", jobTimerSteps, jobTimerLabels,
                 this.companion.getJobTimerTicks(), this::setJobTimerTicks
         ));
         y += SLIDER_HEIGHT;
@@ -830,8 +847,8 @@ public class CompanionScreen extends Screen {
         this.workListScrollOffset = Mth.clamp(this.workListScrollOffset, 0, this.workListMaxScroll);
     }
 
-    private static String formatJobTimer(int ticks) {
-        return (ticks / 1200) + " min";
+    private static Component formatJobTimer(int ticks) {
+        return Component.translatable("dropzone.unit.minutes_short", ticks / 1200);
     }
 
     private void setJobTimerTicks(int ticks) {
@@ -841,17 +858,17 @@ public class CompanionScreen extends Screen {
 
     private static final int BREAK_STATUS_HEIGHT = 10;
 
-    private static String formatBreakDuration(int ticks) {
+    private static Component formatBreakDuration(int ticks) {
         int totalSeconds = ticks / 20;
         int minutes = totalSeconds / 60;
         int seconds = totalSeconds % 60;
         if (minutes == 0) {
-            return seconds + "s";
+            return Component.translatable("dropzone.unit.seconds_short", seconds);
         }
         if (seconds == 0) {
-            return minutes + " min";
+            return Component.translatable("dropzone.unit.minutes_short", minutes);
         }
-        return minutes + " min " + seconds + "s";
+        return Component.translatable("dropzone.unit.minutes_seconds_short", minutes, seconds);
     }
 
     private void setBreaksEnabled(boolean enabled) {
@@ -880,7 +897,7 @@ public class CompanionScreen extends Screen {
             }
             long remainingTicks = this.companion.getBreakEndsAtTick() - this.companion.level().getGameTime();
             int remainingSeconds = (int) Math.max(0, Math.ceil(remainingTicks / 20.0));
-            Component text = Component.literal("On break - " + formatBreakDuration(remainingSeconds * 20) + " remaining");
+            Component text = Component.translatable("dropzone.status.on_break", formatBreakDuration(remainingSeconds * 20));
             g.drawString(Minecraft.getInstance().font, text, this.getX(), this.getY(), ACCENT_COLOR(), false);
         }
 
@@ -961,7 +978,7 @@ public class CompanionScreen extends Screen {
         int w = this.cardWidth() - CARD_PADDING * 2;
         int y = this.cardTop() + CARD_PADDING - (int) Math.round(this.cardScrollOffset);
 
-        y = this.addSectionLabel(x, y, w, "Select " + context.title());
+        y = this.addSectionLabel(x, y, w, Component.translatable("dropzone.screen.field_picker.select_title", Component.translatable(context.title())));
 
         for (int i = 0; i < context.optionLabels().size(); i++) {
             boolean current = i == context.currentIndex();
@@ -973,7 +990,7 @@ public class CompanionScreen extends Screen {
             y += ROW_HEIGHT + ROW_GAP;
         }
 
-        Button cancelButton = Button.builder(Component.literal("Cancel"), b -> this.closeFieldPicker())
+        Button cancelButton = Button.builder(Component.translatable("gui.cancel"), b -> this.closeFieldPicker())
                 .bounds(x, y, w, ROW_HEIGHT)
                 .build();
         this.addCardWidget(cancelButton);
@@ -1043,23 +1060,23 @@ public class CompanionScreen extends Screen {
         int w = this.cardWidth() - CARD_PADDING * 2;
         int y = this.cardTop() + CARD_PADDING - (int) Math.round(this.cardScrollOffset);
 
-        y = this.addSectionLabel(x, y, w, "Work · " + def.label());
+        y = this.addSectionLabel(x, y, w, Component.translatable("dropzone.screen.work.category_title", Component.translatable(def.label())));
         if (def.job() == WorkJob.CRAFTING) {
-            y = this.addSectionLabel(x, y, w, "Bills are set on the Workshop marker.");
-            return this.addSectionLabel(x, y, w, "Right-click it to add or edit bills.");
+            y = this.addSectionLabel(x, y, w, "dropzone.screen.work.crafting_bills_1");
+            return this.addSectionLabel(x, y, w, "dropzone.screen.work.crafting_bills_2");
         }
         if (def.job() == WorkJob.COOKING) {
-            y = this.addSectionLabel(x, y, w, "Bills and fuel are set on the Kitchen marker.");
-            return this.addSectionLabel(x, y, w, "Right-click it to add or edit them.");
+            y = this.addSectionLabel(x, y, w, "dropzone.screen.work.cooking_bills_1");
+            return this.addSectionLabel(x, y, w, "dropzone.screen.work.station_bills_2");
         }
         if (def.job() == WorkJob.SMELTING) {
-            y = this.addSectionLabel(x, y, w, "Bills and fuel are set on the Smelter marker.");
-            return this.addSectionLabel(x, y, w, "Right-click it to add or edit them.");
+            y = this.addSectionLabel(x, y, w, "dropzone.screen.work.smelting_bills_1");
+            return this.addSectionLabel(x, y, w, "dropzone.screen.work.station_bills_2");
         }
 
         List<String> fieldLabels = def.field().optionLabels();
-        Component fieldValue = Component.literal(fieldLabels.get(state.fieldOptionIndex));
-        List<Component> fieldOptionComponents = fieldLabels.stream().<Component>map(Component::literal).toList();
+        Component fieldValue = Component.translatable(fieldLabels.get(state.fieldOptionIndex));
+        List<Component> fieldOptionComponents = fieldLabels.stream().<Component>map(Component::translatable).toList();
         y = this.addFieldRow(x, y, w, def.field().label(), fieldValue, () -> this.openFieldPicker(
                 def.field().label(), fieldOptionComponents, state.fieldOptionIndex, picked -> this.setWorkField(def, state, picked)
         ));
@@ -1074,7 +1091,7 @@ public class CompanionScreen extends Screen {
             for (int step : sliderDef.steps()) {
                 steps.add(step);
             }
-            List<Component> stepLabels = steps.stream().<Component>map(v -> Component.literal(v + " " + sliderDef.unit())).toList();
+            List<Component> stepLabels = steps.stream().<Component>map(v -> Component.translatable(sliderDef.unit(), v)).toList();
             int currentSliderIndex = sliderIndex;
             this.addCardWidget(new StepSlider<>(
                     x, y, w, SLIDER_HEIGHT, sliderDef.label(), steps, stepLabels,
@@ -1085,10 +1102,10 @@ public class CompanionScreen extends Screen {
         }
 
         for (int toggleIndex = 0; toggleIndex < def.taskToggles().size(); toggleIndex++) {
-            String label = def.taskToggles().get(toggleIndex).label();
+            String labelKey = def.taskToggles().get(toggleIndex).label();
             boolean on = state.taskToggleStates[toggleIndex];
             int currentToggleIndex = toggleIndex;
-            y = this.addToggleRow(x, y, w, label, on, value -> this.setWorkTaskToggle(def, state, currentToggleIndex, value));
+            y = this.addToggleRow(x, y, w, labelKey, on, value -> this.setWorkTaskToggle(def, state, currentToggleIndex, value));
         }
 
         for (int groupIndex = 0; groupIndex < def.chipGroups().size(); groupIndex++) {
@@ -1142,7 +1159,7 @@ public class CompanionScreen extends Screen {
         int w = this.cardWidth() - CARD_PADDING * 2;
         int y = this.cardTop() + CARD_PADDING - (int) Math.round(this.cardScrollOffset);
 
-        y = this.addSectionLabel(x, y, w, "Add to " + group.label());
+        y = this.addSectionLabel(x, y, w, Component.translatable("dropzone.screen.work.add_to_group", Component.translatable(group.label())));
         y = this.addItemSearchBox(x, y, w);
 
         Set<ResourceLocation> selected = group.blacklist() ? this.companion.getWorkJobBlacklist(job) : this.companion.getWorkJobWhitelist(job);
@@ -1160,7 +1177,7 @@ public class CompanionScreen extends Screen {
         this.addCardWidget(this.itemCandidateGrid);
         y += gridHeight + ROW_GAP;
 
-        Button cancelButton = Button.builder(Component.literal("Cancel"), b -> this.closeItemPicker())
+        Button cancelButton = Button.builder(Component.translatable("gui.cancel"), b -> this.closeItemPicker())
                 .bounds(x, y, w, ROW_HEIGHT)
                 .build();
         this.addCardWidget(cancelButton);
@@ -1169,9 +1186,9 @@ public class CompanionScreen extends Screen {
     }
 
     private int addItemSearchBox(int x, int y, int w) {
-        EditBox search = new EditBox(this.font, x, y, w, SEARCH_HEIGHT, Component.literal("Search"));
+        EditBox search = new EditBox(this.font, x, y, w, SEARCH_HEIGHT, Component.translatable("dropzone.screen.item_picker.search"));
         search.setMaxLength(64);
-        search.setHint(Component.literal("Search items..."));
+        search.setHint(Component.translatable("dropzone.screen.item_picker.search_hint"));
         search.setValue(this.itemPickerFilter);
         search.setResponder(query -> {
             this.itemPickerFilter = query;
@@ -1202,11 +1219,11 @@ public class CompanionScreen extends Screen {
         int rightX = this.customizeRightX();
         int searchWidth = CUSTOMIZE_LEFT_WIDTH - REFRESH_BUTTON_WIDTH - ROW_GAP;
 
-        this.addRenderableWidget(new SectionLabel(leftX, top - 12, CUSTOMIZE_LEFT_WIDTH, Component.literal("Skins")));
+        this.addRenderableWidget(new SectionLabel(leftX, top - 12, CUSTOMIZE_LEFT_WIDTH, Component.translatable("dropzone.screen.customize.skins_title")));
 
-        EditBox searchBox = new EditBox(this.font, leftX, top, searchWidth, SEARCH_HEIGHT, Component.literal("Search"));
+        EditBox searchBox = new EditBox(this.font, leftX, top, searchWidth, SEARCH_HEIGHT, Component.translatable("dropzone.screen.item_picker.search"));
         searchBox.setMaxLength(64);
-        searchBox.setHint(Component.literal("Search skins..."));
+        searchBox.setHint(Component.translatable("dropzone.screen.skin_picker.search_hint"));
         searchBox.setResponder(query -> {
             if (this.skinPickerGrid != null) {
                 this.skinPickerGrid.setFilter(query);
@@ -1214,7 +1231,7 @@ public class CompanionScreen extends Screen {
         });
         this.addRenderableWidget(searchBox);
 
-        Button refreshButton = Button.builder(Component.literal("Refresh"), b -> this.refreshSkins())
+        Button refreshButton = Button.builder(Component.translatable("dropzone.screen.customize.refresh"), b -> this.refreshSkins())
                 .bounds(leftX + searchWidth + ROW_GAP, top, REFRESH_BUTTON_WIDTH, SEARCH_HEIGHT)
                 .build();
         this.addRenderableWidget(refreshButton);
@@ -1232,29 +1249,29 @@ public class CompanionScreen extends Screen {
         this.addRenderableWidget(new EntityPreviewPanel(previewX, top, previewSize, this.companion));
 
         int renameTop = top + previewSize + ROW_GAP + TITLE_ROW_HEIGHT;
-        this.addRenderableWidget(new SectionLabel(rightX, renameTop - TITLE_ROW_HEIGHT, CUSTOMIZE_RIGHT_WIDTH, Component.literal("Name")));
-        this.renameBox = new EditBox(this.font, rightX, renameTop, CUSTOMIZE_RIGHT_WIDTH, ROW_HEIGHT, Component.literal("Name"));
+        this.addRenderableWidget(new SectionLabel(rightX, renameTop - TITLE_ROW_HEIGHT, CUSTOMIZE_RIGHT_WIDTH, Component.translatable("dropzone.screen.customize.name_title")));
+        this.renameBox = new EditBox(this.font, rightX, renameTop, CUSTOMIZE_RIGHT_WIDTH, ROW_HEIGHT, Component.translatable("dropzone.screen.customize.name_title"));
         this.renameBox.setMaxLength(CompanionEntity.MAX_NAME_LENGTH);
         Component existingName = this.companion.getCustomName();
         this.renameBox.setValue(existingName != null ? existingName.getString() : "");
-        this.renameBox.setHint(Component.literal("Companion name"));
+        this.renameBox.setHint(Component.translatable("dropzone.screen.customize.name_hint"));
         this.addRenderableWidget(this.renameBox);
 
-        Button renameButton = Button.builder(Component.literal("Rename"), b -> this.renameCompanion())
+        Button renameButton = Button.builder(Component.translatable("dropzone.screen.customize.rename"), b -> this.renameCompanion())
                 .bounds(rightX, renameTop + ROW_HEIGHT + ROW_GAP, CUSTOMIZE_RIGHT_WIDTH, ROW_HEIGHT)
                 .build();
         this.addRenderableWidget(renameButton);
 
         int urlTop = renameTop + ROW_HEIGHT + ROW_GAP + ROW_HEIGHT + ROW_GAP + TITLE_ROW_HEIGHT;
-        this.addRenderableWidget(new SectionLabel(rightX, urlTop - TITLE_ROW_HEIGHT, CUSTOMIZE_RIGHT_WIDTH, Component.literal("Custom Skin URL")));
-        this.skinUrlBox = new EditBox(this.font, rightX, urlTop, CUSTOMIZE_RIGHT_WIDTH, ROW_HEIGHT, Component.literal("Skin URL"));
+        this.addRenderableWidget(new SectionLabel(rightX, urlTop - TITLE_ROW_HEIGHT, CUSTOMIZE_RIGHT_WIDTH, Component.translatable("dropzone.screen.customize.skin_url_title")));
+        this.skinUrlBox = new EditBox(this.font, rightX, urlTop, CUSTOMIZE_RIGHT_WIDTH, ROW_HEIGHT, Component.translatable("dropzone.screen.customize.skin_url_title"));
         this.skinUrlBox.setMaxLength(CompanionEntity.MAX_SKIN_URL_LENGTH);
         this.skinUrlBox.setValue(this.companion.getSkinUrl());
-        this.skinUrlBox.setHint(Component.literal("https://.../skin.png"));
+        this.skinUrlBox.setHint(Component.translatable("dropzone.screen.customize.skin_url_hint"));
         this.addRenderableWidget(this.skinUrlBox);
 
         int urlControlsTop = urlTop + ROW_HEIGHT + ROW_GAP;
-        Checkbox slimCheckbox = Checkbox.builder(Component.literal("Slim"), this.font)
+        Checkbox slimCheckbox = Checkbox.builder(Component.translatable("dropzone.screen.customize.slim"), this.font)
                 .pos(rightX, urlControlsTop)
                 .selected(this.companion.isSkinUrlSlim())
                 .maxWidth(SKIN_URL_CHECKBOX_WIDTH)
@@ -1262,7 +1279,7 @@ public class CompanionScreen extends Screen {
                 .build();
         this.addRenderableWidget(slimCheckbox);
 
-        Button applySkinUrlButton = Button.builder(Component.literal("Apply"), b -> this.applySkinUrl())
+        Button applySkinUrlButton = Button.builder(Component.translatable("dropzone.screen.customize.apply"), b -> this.applySkinUrl())
                 .bounds(
                         rightX + SKIN_URL_CHECKBOX_WIDTH + ROW_GAP, urlControlsTop,
                         CUSTOMIZE_RIGHT_WIDTH - SKIN_URL_CHECKBOX_WIDTH - ROW_GAP, ROW_HEIGHT
@@ -1298,12 +1315,12 @@ public class CompanionScreen extends Screen {
         SkinLibrary.scan();
     }
 
-    private static Component positionStatus(String label, Optional<BlockPos> pos) {
+    private static Component positionStatus(Component label, Optional<BlockPos> pos) {
         if (pos.isEmpty()) {
-            return Component.literal(label + ": not set");
+            return Component.translatable("dropzone.status.position_unset", label);
         }
         BlockPos p = pos.get();
-        return Component.literal(label + ": " + p.getX() + ", " + p.getY() + ", " + p.getZ());
+        return Component.translatable("dropzone.status.position_set", label, p.getX(), p.getY(), p.getZ());
     }
 
     private int customizePreviewSize() {
@@ -1615,9 +1632,9 @@ public class CompanionScreen extends Screen {
 
         List<Component> tierTooltip() {
             return List.of(
-                    Component.literal("Priority tier " + this.tier + " (1 runs first, 4 last)"),
-                    Component.literal("Left click: more urgent. Right click: less urgent."),
-                    Component.literal("Equal tiers take turns, longest-waiting job first.")
+                    Component.translatable("dropzone.tooltip.tier_value", this.tier),
+                    Component.translatable("dropzone.tooltip.tier_click_hint"),
+                    Component.translatable("dropzone.tooltip.tier_order_hint")
             );
         }
 
@@ -1728,7 +1745,7 @@ public class CompanionScreen extends Screen {
         private float rotation;
 
         EntityPreviewPanel(int x, int y, int size, CompanionEntity companion) {
-            super(x, y, size, size, Component.literal("Preview"));
+            super(x, y, size, size, Component.translatable("dropzone.widget.preview"));
             this.companion = companion;
         }
 
@@ -1779,7 +1796,9 @@ public class CompanionScreen extends Screen {
 
         @Override
         protected void updateMessage() {
-            this.setMessage(Component.literal(this.title + ": " + this.currentRadius() + " blocks"));
+            this.setMessage(Component.translatable(
+                    "dropzone.slider.value", Component.translatable(this.title), Component.translatable("dropzone.unit.blocks", this.currentRadius())
+            ));
         }
 
         @Override
@@ -1829,7 +1848,7 @@ public class CompanionScreen extends Screen {
 
         @Override
         protected void updateMessage() {
-            this.setMessage(Component.literal(this.title + ": ").append(this.stepLabels.get(this.currentIndex())));
+            this.setMessage(Component.translatable("dropzone.slider.value", Component.translatable(this.title), this.stepLabels.get(this.currentIndex())));
         }
 
         @Override
