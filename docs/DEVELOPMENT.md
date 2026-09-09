@@ -560,6 +560,12 @@ Live-confirmed 2026-09-08: plain right-click speaks, sneak+right-click opens the
 - Send two chat-triggered messages back to back within about a second. Confirm the second one is rate-limited (passes through as ordinary chat, no double response) rather than getting a second reply immediately.
 - With two owned companions nearby, mention one by name and confirm only that one responds, not both.
 
+### Chat/Relationship/Behavior M11 - dialogue hearing range (live follow-up)
+
+- Needs two players. Have player A stand within ~30 blocks of an owned companion and trigger any dialogue (right-click greeting is simplest); confirm player B, also within range, sees the same line even though it isn't their companion and they did nothing to trigger it.
+- Move player B beyond 30 blocks and repeat; confirm B no longer sees it while A (still close) does.
+- Send an owned companion off on an unsupervised Work job far from its owner and let it bark (mining is easiest to trigger repeatedly). Confirm the owner, if far away, does **not** see the bark - this is an intentional behavior change from before, not a bug.
+
 ### Cross-player assist and retaliate
 
 - Needs two players (or two clients) with their own separate companions. With Assist Strangers enabled on companion A and companion B's owner nowhere near, have a hostile mob target and attack companion B (or its owner). Confirm A joins in against the mob, not against B or B's owner, and confirm A leaves B/its owner alone if the "threat" is another player instead of a mob.

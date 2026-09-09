@@ -587,8 +587,26 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         if (!detail.isEmpty()) {
             line = String.format(line, detail.toLowerCase(Locale.ROOT));
         }
-        player.displayClientMessage(Component.literal(line), false);
+        this.broadcastDialogueToNearbyPlayers(line);
         return Optional.of(line);
+    }
+
+    private static final double DIALOGUE_HEARING_RANGE = 30.0;
+
+    public boolean isWithinDialogueHearingRange(Entity other) {
+        return this.distanceToSqr(other) <= DIALOGUE_HEARING_RANGE * DIALOGUE_HEARING_RANGE;
+    }
+
+    private void broadcastDialogueToNearbyPlayers(String line) {
+        if (!(this.level() instanceof ServerLevel serverLevel)) {
+            return;
+        }
+        Component message = Component.literal(line);
+        for (ServerPlayer nearbyPlayer : serverLevel.players()) {
+            if (this.isWithinDialogueHearingRange(nearbyPlayer)) {
+                nearbyPlayer.displayClientMessage(message, false);
+            }
+        }
     }
 
     private static final int GOLDEN_FOOD_GIFT_BONUS_POINTS = 35;

@@ -7910,6 +7910,26 @@ public final class DropzoneGameTests {
     }
 
     @GameTest(template = "empty")
+    public static void dialogueHearingRangeIncludesNearbyPlayersAndExcludesDistantOnes(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        ServerPlayer nearPlayer = helper.makeMockServerPlayerInLevel();
+        nearPlayer.setPos(pos.getX() + 10.0, pos.getY(), pos.getZ() + 0.5);
+        ServerPlayer farPlayer = helper.makeMockServerPlayerInLevel();
+        farPlayer.setPos(pos.getX() + 50.0, pos.getY(), pos.getZ() + 0.5);
+        ServerPlayer boundaryPlayer = helper.makeMockServerPlayerInLevel();
+        boundaryPlayer.setPos(pos.getX() + 30.0, pos.getY(), pos.getZ() + 0.5);
+
+        helper.assertTrue(companion.isWithinDialogueHearingRange(nearPlayer), "a player well within the hearing range should hear the companion");
+        helper.assertFalse(companion.isWithinDialogueHearingRange(farPlayer), "a player well outside the hearing range should not hear the companion");
+        helper.assertTrue(companion.isWithinDialogueHearingRange(boundaryPlayer), "a player exactly at the hearing range boundary should still hear the companion");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void tryBarkSpeaksOnFirstAttemptAndRespectsCooldown(GameTestHelper helper) {
         ServerPlayer player = helper.makeMockServerPlayerInLevel();
         CompanionEntity companion = createCompanion(helper);
