@@ -137,6 +137,28 @@ Proximity or chat-triggered; checks each personality's compatibility matrix (fri
 neutral); reuses the existing dialogue-pool/tier pipeline. Cooldown-gated; never an all-pairs
 distance check every tick (see §8).
 
+**Concrete trigger conditions** (added post-roadmap, once the proximity dialogue-broadcast work in
+§4/§7's own delivery mechanism made "another companion can hear this" a real, working concept
+rather than a hypothetical - see IMPLEMENTATION.md's dialogue-broadcast section):
+
+- **Combat reaction**: when a fight breaks out nearby, other owned companions in range react -
+  some or most of them getting verbally (and, per existing combat AI, physically) involved, not
+  just the one directly under attack.
+- **Witnessed defeat/recovery**: today, only the companion that was defeated comments on its own
+  recovery (`event.respawn`, milestone 5). A nearby companion-mate that *witnesses* another
+  companion get defeated and recover should get its own reaction - and the reaction should
+  distinguish "recovered right here in the field" from "got sent all the way back home," since
+  those are different outcomes worth different reactions, not the same line either way.
+- **Small talk between two companions**: two companions belonging to the same player, both
+  nearby (e.g. both in Follow mode), can have a short back-and-forth exchange with *each other*
+  rather than with the player - the banter case §6 already names, now with an explicit trigger
+  (mutual proximity while both following) rather than left abstract.
+
+All three ride the same foundation: a compatibility matrix between personalities (not built yet -
+nothing in this codebase currently models how one personality feels about another) gates whether/
+how two companions react to each other at all, and the existing dialogue-pool/tier pipeline
+delivers the actual lines once that gate passes, per this section's own opening principle.
+
 ---
 
 ## 7. Speech Bubble UI
