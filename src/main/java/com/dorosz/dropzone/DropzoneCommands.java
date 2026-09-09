@@ -2,6 +2,7 @@ package com.dorosz.dropzone;
 
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
+import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 
 import com.dorosz.dropzone.entity.CompanionEntity;
@@ -47,6 +48,14 @@ public class DropzoneCommands {
                                 Commands.literal("debugbark")
                                         .requires(source -> source.isPlayer() && source.hasPermission(2))
                                         .executes(DropzoneCommands::toggleDebugBark)
+                        )
+                        .then(
+                                Commands.literal("debugbarkforce")
+                                        .requires(source -> source.isPlayer() && source.hasPermission(2))
+                                        .then(
+                                                Commands.argument("trigger", StringArgumentType.word())
+                                                        .executes(DropzoneCommands::debugBarkForce)
+                                        )
                         )
                         .then(
                                 Commands.literal("debugpersonality")
@@ -137,6 +146,24 @@ public class DropzoneCommands {
 
         if (companion.speakLine(player, "greeting").isEmpty()) {
             context.getSource().sendFailure(Component.literal("No personality data loaded, or no greeting line for this companion's current tier."));
+            return 0;
+        }
+        return 1;
+    }
+
+    private static int debugBarkForce(com.mojang.brigadier.context.CommandContext<CommandSourceStack> context)
+            throws CommandSyntaxException {
+        ServerPlayer player = context.getSource().getPlayerOrException();
+        CompanionEntity companion = findNearestOwnedCompanion(player);
+        if (companion == null) {
+            context.getSource().sendFailure(Component.literal("No owned companion nearby."));
+            return 0;
+        }
+
+        String trigger = StringArgumentType.getString(context, "trigger");
+        if (companion.speakLine(player, trigger).isEmpty()) {
+            context.getSource().sendFailure(Component.literal(
+                    "No personality data loaded, or no '" + trigger + "' line for this companion's current tier."));
             return 0;
         }
         return 1;

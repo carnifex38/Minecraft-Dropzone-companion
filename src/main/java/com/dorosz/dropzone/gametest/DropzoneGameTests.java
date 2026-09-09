@@ -7958,6 +7958,42 @@ public final class DropzoneGameTests {
     }
 
     @GameTest(template = "empty")
+    public static void defeatingAHostileMobTriggersABark(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        Mob zombie = EntityType.ZOMBIE.create(helper.getLevel());
+        helper.assertTrue(zombie != null, "zombie entity creation failed");
+        zombie.setPos(pos.getX() + 1.0, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(zombie);
+
+        helper.assertTrue(companion.getPersonalityId().isEmpty(), "companion should start with no personality assigned");
+        zombie.hurt(companion.damageSources().mobAttack(companion), 1000.0F);
+        helper.assertTrue(zombie.isDeadOrDying(), "the zombie should have died from the companion's attack");
+        helper.assertFalse(companion.getPersonalityId().isEmpty(), "defeating a hostile mob should trigger a bark, auto-assigning a personality as a side effect");
+
+        CompanionEntity other = createCompanion(helper);
+        other.setOwnerUUID(player.getUUID());
+        other.setTame(true, false);
+        other.setPos(pos.getX() + 5.5, pos.getY(), pos.getZ() + 5.5);
+        helper.getLevel().addFreshEntity(other);
+
+        Mob cow = EntityType.COW.create(helper.getLevel());
+        helper.assertTrue(cow != null, "cow entity creation failed");
+        cow.setPos(pos.getX() + 6.0, pos.getY(), pos.getZ() + 5.5);
+        helper.getLevel().addFreshEntity(cow);
+        cow.hurt(other.damageSources().mobAttack(other), 1000.0F);
+        helper.assertTrue(cow.isDeadOrDying(), "the cow should have died from the companion's attack");
+        helper.assertTrue(other.getPersonalityId().isEmpty(), "defeating a non-hostile animal must never trigger a mob-defeated bark");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void dayNightBarkGoalTransitionTriggerKeyIsCorrect(GameTestHelper helper) {
         helper.assertTrue(CompanionBarkGoal.transitionTriggerKey(true, true).isEmpty(), "no transition (day to day) should produce no trigger");
         helper.assertTrue(CompanionBarkGoal.transitionTriggerKey(false, false).isEmpty(), "no transition (night to night) should produce no trigger");
