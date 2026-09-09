@@ -393,6 +393,8 @@ public class CompanionScreen extends Screen {
     private EditBox renameBox;
     private EditBox skinUrlBox;
     private EditBox bioBox;
+    private ScrollableTextBox bioDisplay;
+    private boolean bioEditing;
     private boolean skinsScanned;
 
     private WorkJob selectedWorkJob = WorkJob.MINING;
@@ -443,6 +445,7 @@ public class CompanionScreen extends Screen {
         this.renameBox = null;
         this.skinUrlBox = null;
         this.bioBox = null;
+        this.bioDisplay = null;
         this.recomputeLayout();
         this.buildNavRail();
 
@@ -591,6 +594,7 @@ public class CompanionScreen extends Screen {
         this.cardScrollOffset = 0;
         this.itemPicker = null;
         this.fieldPicker = null;
+        this.bioEditing = false;
         this.rebuild();
     }
 
@@ -1338,6 +1342,7 @@ public class CompanionScreen extends Screen {
     private static final int LIKES_HEADER_COLOR = GuiTheme.ACCENT_COLOR();
     private static final int DISLIKES_HEADER_COLOR = GuiTheme.DANGER_COLOR();
     private static final int GIFT_ROW_HEIGHT = 24;
+    private static final int BIO_DISPLAY_HEIGHT = 42;
 
     private int buildInfoCard() {
         int x = this.cardX() + CARD_PADDING;
@@ -1373,18 +1378,32 @@ public class CompanionScreen extends Screen {
         y = this.addGiftPreferenceRow(x, y, w, dislikes, affinities);
 
         y = this.addSectionLabel(x, y, w, "dropzone.screen.info.bio");
-        this.bioBox = new EditBox(this.font, x, y, w, ROW_HEIGHT, Component.translatable("dropzone.screen.info.bio"));
-        this.bioBox.setMaxLength(CompanionEntity.MAX_BIO_LENGTH);
-        this.bioBox.setValue(this.companion.getBio());
-        this.bioBox.setHint(Component.translatable("dropzone.screen.info.bio_hint"));
-        this.addCardWidget(this.bioBox);
-        y += ROW_HEIGHT + ROW_GAP;
+        if (this.bioEditing) {
+            this.bioBox = new EditBox(this.font, x, y, w, ROW_HEIGHT, Component.translatable("dropzone.screen.info.bio"));
+            this.bioBox.setMaxLength(CompanionEntity.MAX_BIO_LENGTH);
+            this.bioBox.setValue(this.companion.getBio());
+            this.bioBox.setHint(Component.translatable("dropzone.screen.info.bio_hint"));
+            this.addCardWidget(this.bioBox);
+            y += ROW_HEIGHT + ROW_GAP;
 
-        Button saveBioButton = Button.builder(Component.translatable("dropzone.screen.info.save_bio"), b -> this.saveBio())
-                .bounds(x, y, w, ROW_HEIGHT)
-                .build();
-        this.addCardWidget(saveBioButton);
-        y += ROW_HEIGHT + ROW_GAP;
+            Button saveBioButton = Button.builder(Component.translatable("dropzone.screen.info.save_bio"), b -> this.saveBio())
+                    .bounds(x, y, w, ROW_HEIGHT)
+                    .build();
+            this.addCardWidget(saveBioButton);
+            y += ROW_HEIGHT + ROW_GAP;
+        } else {
+            String bio = this.companion.getBio();
+            Component bioText = bio.isEmpty() ? Component.translatable("dropzone.screen.info.bio_hint") : Component.literal(bio);
+            this.bioDisplay = new ScrollableTextBox(x, y, w, BIO_DISPLAY_HEIGHT, bioText);
+            this.addCardWidget(this.bioDisplay);
+            y += BIO_DISPLAY_HEIGHT + ROW_GAP;
+
+            Button editBioButton = Button.builder(Component.translatable("dropzone.screen.info.edit_bio"), b -> this.startEditingBio())
+                    .bounds(x, y, w, ROW_HEIGHT)
+                    .build();
+            this.addCardWidget(editBioButton);
+            y += ROW_HEIGHT + ROW_GAP;
+        }
 
         CompanionInfoPanelEvent event = new CompanionInfoPanelEvent(this.companion);
         NeoForge.EVENT_BUS.post(event);
@@ -1395,10 +1414,17 @@ public class CompanionScreen extends Screen {
         return y;
     }
 
+    private void startEditingBio() {
+        this.bioEditing = true;
+        this.rebuild();
+    }
+
     private void saveBio() {
         String bio = this.bioBox.getValue().trim();
         this.companion.setCustomBio(bio);
         PacketDistributor.sendToServer(new SetCompanionBioPayload(this.companion.getId(), bio));
+        this.bioEditing = false;
+        this.rebuild();
     }
 
     private int addGiftPreferenceRow(int x, int y, int w, List<GiftCategory> categories, Map<GiftCategory, GiftAffinity> affinities) {
@@ -1532,6 +1558,9 @@ public class CompanionScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        if (this.bioDisplay != null && this.bioDisplay.mouseScrolled(mouseX, mouseY, scrollX, scrollY)) {
+            return true;
+        }
         if (!this.cardWidgets.isEmpty() && this.cardMaxScroll > 0 && this.isOverCard(mouseX, mouseY)) {
             this.cardScrollOffset = Mth.clamp(this.cardScrollOffset - scrollY * SCROLL_STEP, 0, this.cardMaxScroll);
             this.rebuild();

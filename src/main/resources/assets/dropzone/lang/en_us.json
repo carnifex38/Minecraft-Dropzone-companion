@@ -102,6 +102,7 @@
   "dropzone.screen.info.bio": "Bio",
   "dropzone.screen.info.bio_hint": "This companion hasn't shared much about themselves yet.",
   "dropzone.screen.info.save_bio": "Save Bio",
+  "dropzone.screen.info.edit_bio": "Edit Bio",
 
   "dropzone.screen.home_base.title": "Home Base",
   "dropzone.screen.home_base.home_label": "Home",
