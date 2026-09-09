@@ -7987,6 +7987,7 @@ public final class DropzoneGameTests {
         CompanionEntity companion = createCompanion(helper);
         companion.setOwnerUUID(player.getUUID());
         companion.setTame(true, false);
+        companion.setPersonalityId("dropzone:reluctant_pragmatist");
         BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
         companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
         helper.getLevel().addFreshEntity(companion);
@@ -8150,7 +8151,8 @@ public final class DropzoneGameTests {
         helper.assertTrue(companion.getPersonalityId().isEmpty(), "companion should start with no personality assigned");
         Optional<String> first = companion.tryBark("event.ore_found", "diamond ore");
         helper.assertTrue(first.isPresent(), "a fresh companion's first bark attempt should speak a line (chattiness defaults to 1.0 before any personality is resolved)");
-        helper.assertValueEqual(first.get(), "Found some diamond ore. Good, that's worth the trip.", "expected the real stranger-tier event.ore_found line, with the detail substituted, for the auto-assigned reluctant_pragmatist personality");
+        helper.assertTrue(first.get().toLowerCase(Locale.ROOT).contains("diamond ore"), "the auto-assigned personality's event.ore_found line should have the real detail substituted in, whichever of the full roster got picked");
+        helper.assertFalse(companion.getPersonalityId().isEmpty(), "the first bark should have auto-assigned some real personality from the roster");
 
         Optional<String> second = companion.tryBark("event.ore_found", "diamond ore");
         helper.assertTrue(second.isEmpty(), "a second bark attempt immediately after the first must be blocked by the shared cooldown");

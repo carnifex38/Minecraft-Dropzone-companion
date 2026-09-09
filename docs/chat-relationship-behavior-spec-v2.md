@@ -387,7 +387,18 @@ gate — the config screen itself doesn't need new code per feature, only new en
     toggles, frequency sliders, client/server value split per §8. Deliberately last among the
     "systems" milestones, same reasoning as the bubble — gate real triggers, not stubs, and every
     trigger point this needs to hook already exists by now.
-12. **Scale to Full Roster** — remaining personality JSON files. Content work, not engineering.
+12. ✅ **Scale to Full Roster** — remaining personality JSON files. Content work, not engineering.
+
+    Shipped out of the roadmap's own suggested order - 12 before 11 - at the user's explicit choice
+    ("let's make these, we can always add more later"), since it was lower-risk pure content next to
+    11's real engineering. All nine remaining archetypes from this section's own roster were written
+    against the exact schema `reluctant_pragmatist` already established - same 86 trigger keys, same
+    five tiers each - with real, distinct axis values so the compatibility system this section
+    describes (§1's "derive plausible banter from mismatches") finally has more than one data point to
+    work with. See IMPLEMENTATION.md's "milestone 12" section for the full build, including two
+    pre-existing GameTests that had been silently relying on there being only one personality to
+    auto-assign, caught and fixed in the same pass. "Content work, not engineering" mostly held - the
+    one real engineering surprise is documented there too.
 
 **Sequencing principle:** one personality fully vertical through the whole pipeline before
 adding more; the speech bubble and config screen go in once there's real dialogue/trigger traffic

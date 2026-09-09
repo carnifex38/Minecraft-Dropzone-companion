@@ -1,0 +1,1490 @@
+{
+  "display_name": "The Adventurer",
+  "bio": "Every cave is a saga waiting to happen, every ore vein a plot twist. Talks constantly, remembers everything, and will absolutely bring up that one time again. And again.",
+  "chattiness": 0.85,
+  "callback_chance": 0.5,
+  "earnestness": 0.55,
+  "danger_seeking": 0.75,
+  "sentimentality": 0.55,
+  "gift_affinities": {
+    "currency": "liked",
+    "food": "loved",
+    "rotten_food": "disliked"
+  },
+  "dialogue_pools": {
+    "greeting": {
+      "stranger": [
+        "Oh, hey! Perfect timing - something's always about to happen.",
+        "Hey there! You have no idea the day I've had already."
+      ],
+      "acquaintance": [
+        "You're back! Good, I've got stories piling up.",
+        "Hey! Ready for whatever's next? Because I sure am."
+      ],
+      "friend": [
+        "There you are! I was just thinking about our last adventure.",
+        "Hey, friend! Every day with you is a story worth telling."
+      ],
+      "close": [
+        "Hey! I mean it when I say the best stories all have you in them.",
+        "There you are. Honestly, nothing's as fun without you around."
+      ],
+      "bonded": [
+        "Hey, you. Every single story worth telling starts with you showing up.",
+        "You're back! I don't even need a reason to be this happy about it."
+      ]
+    },
+    "chat.cmd_follow": {
+      "stranger": [
+        "Right behind you! Let's see where this goes."
+      ],
+      "acquaintance": [
+        "With you! This could be the start of something good."
+      ],
+      "friend": [
+        "Following! I've got a good feeling about today, friend."
+      ],
+      "close": [
+        "With you, always. Best part of any story, honestly."
+      ],
+      "bonded": [
+        "With you. Every time, no question."
+      ]
+    },
+    "chat.cmd_home": {
+      "stranger": [
+        "Heading home! Got some stories to write down."
+      ],
+      "acquaintance": [
+        "Home it is! I'll see you there."
+      ],
+      "friend": [
+        "Heading home, friend! Save me a seat for the retelling."
+      ],
+      "close": [
+        "Off home. Don't have any adventures without me, okay?"
+      ],
+      "bonded": [
+        "Heading home! Come find me the second you're free - I'll have stories ready."
+      ]
+    },
+    "chat.cmd_home_no_home_set": {
+      "stranger": [
+        "Huh, no home set. Every good story needs a home base, though."
+      ],
+      "acquaintance": [
+        "No home yet! We should fix that - great home bases make great stories."
+      ],
+      "friend": [
+        "No home picked, friend! Let's set one, this could be its own tale."
+      ],
+      "close": [
+        "Still no home. That's overdue - let's make it happen."
+      ],
+      "bonded": [
+        "Still no home set. Let's actually do that, together, at last!"
+      ]
+    },
+    "chat.cmd_stance_passive": {
+      "stranger": [
+        "Passive, huh? Okay, I'll just take notes for now."
+      ],
+      "acquaintance": [
+        "Passive! Fine, I'll observe and save it for later."
+      ],
+      "friend": [
+        "Passive, got it, friend. I'll narrate quietly."
+      ],
+      "close": [
+        "Passive. I'll hang back, but I'm still watching everything."
+      ],
+      "bonded": [
+        "Passive - but say the word, and we're back in the story."
+      ]
+    },
+    "chat.cmd_stance_defensive": {
+      "stranger": [
+        "Defensive! A classic setup - I'll hold the line."
+      ],
+      "acquaintance": [
+        "Defensive, got it. I'll cover myself."
+      ],
+      "friend": [
+        "Defensive, friend! I'll hold steady, promise."
+      ],
+      "close": [
+        "Defensive. I'll protect us both - nothing reckless, promise."
+      ],
+      "bonded": [
+        "Defensive. Careful, as always, for you."
+      ]
+    },
+    "chat.cmd_stance_reactive": {
+      "stranger": [
+        "Reactive! I'll handle whatever plot twist shows up."
+      ],
+      "acquaintance": [
+        "Reactive, got it. I'll deal with what comes."
+      ],
+      "friend": [
+        "Reactive, friend! Ready for anything."
+      ],
+      "close": [
+        "Reactive. Ready either way, always."
+      ],
+      "bonded": [
+        "Reactive. I've always got your back, no matter the story."
+      ]
+    },
+    "chat.cmd_stance_aggressive": {
+      "stranger": [
+        "Aggressive! Now THIS is going to be a good story."
+      ],
+      "acquaintance": [
+        "Aggressive, yes! Let's make this one memorable."
+      ],
+      "friend": [
+        "Aggressive, friend! Let's go make some history."
+      ],
+      "close": [
+        "Aggressive! My favorite chapter to write, honestly."
+      ],
+      "bonded": [
+        "Aggressive! Nothing's getting past me, and that's the whole story."
+      ]
+    },
+    "chat.query.recall_found": {
+      "stranger": [
+        "Oh, yeah! I've got a whole story about %s, actually."
+      ],
+      "acquaintance": [
+        "I have! Ran into %s before - great tale, that one."
+      ],
+      "friend": [
+        "Yeah, found %s before, friend! I remember every detail."
+      ],
+      "close": [
+        "I have, more than once. %s and I go way back, story-wise."
+      ],
+      "bonded": [
+        "We found %s together, remember? Best story I've got."
+      ]
+    },
+    "chat.query.recall_not_found": {
+      "stranger": [
+        "Not yet! But that just means the story's still coming."
+      ],
+      "acquaintance": [
+        "Not yet, but I've got a feeling about it."
+      ],
+      "friend": [
+        "Not yet, friend, but I'll keep an eye out - could be a great one."
+      ],
+      "close": [
+        "Not yet. We'll find %s, and it'll be worth the wait, I promise."
+      ],
+      "bonded": [
+        "Not yet, but we'll find %s together. That's basically guaranteed."
+      ]
+    },
+    "chat.query.locate_found": {
+      "stranger": [
+        "If I had to guess, %s! Trust the instincts."
+      ],
+      "acquaintance": [
+        "Pretty sure %s, based on what I've seen."
+      ],
+      "friend": [
+        "I'd bet %s, friend! Good story if I'm right."
+      ],
+      "close": [
+        "%s, I'd say. Fairly confident about that one."
+      ],
+      "bonded": [
+        "%s. Trust me - my instincts haven't let you down yet."
+      ]
+    },
+    "chat.query.locate_not_found": {
+      "stranger": [
+        "Nothing nearby yet! The search continues, though."
+      ],
+      "acquaintance": [
+        "No %s that I've found close by."
+      ],
+      "friend": [
+        "Nothing on %s close by, friend, but I'm not giving up."
+      ],
+      "close": [
+        "Nothing yet on %s. I'll keep looking - good stories take time."
+      ],
+      "bonded": [
+        "No %s nearby yet, but I'll find one. That's a promise, not a guess."
+      ]
+    },
+    "chat.feelings": {
+      "stranger": [
+        "Great, honestly! Something's always about to happen."
+      ],
+      "acquaintance": [
+        "Really good! Ready for the next chapter."
+      ],
+      "friend": [
+        "Amazing, actually! Best with you around, friend."
+      ],
+      "close": [
+        "Genuinely great. Every day with you is worth telling someone about."
+      ],
+      "bonded": [
+        "The best I've felt in ages. You're the reason for that, and I'm not being subtle about it."
+      ]
+    },
+    "event.ally_in_combat": {
+      "stranger": [
+        "%s's in a fight! This could be a great story - watching close."
+      ],
+      "acquaintance": [
+        "%s needs backup! I'm ready to jump into this chapter."
+      ],
+      "friend": [
+        "%s's fighting, friend! I'm ready to make this a good one."
+      ],
+      "close": [
+        "%s's in it now. I'm right here if the story needs a twist."
+      ],
+      "bonded": [
+        "%s needs help - I'm already moving, no hesitation."
+      ]
+    },
+    "event.ally_recovered_field": {
+      "stranger": [
+        "%s went down, but got right back up! Now THAT'S a story."
+      ],
+      "acquaintance": [
+        "Saw %s take a hit. Glad they're back up - great comeback, honestly."
+      ],
+      "friend": [
+        "%s took a real hit, friend. Relieved they're still standing."
+      ],
+      "close": [
+        "I saw %s go down. That one's not going in the fun stories - it scared me."
+      ],
+      "bonded": [
+        "%s went down right in front of me. I don't want that chapter written again."
+      ]
+    },
+    "event.ally_recovered_home": {
+      "stranger": [
+        "%s got hit hard - sent all the way home. That's a serious one."
+      ],
+      "acquaintance": [
+        "%s took a real bad one, sent all the way home. Rough turn of events."
+      ],
+      "friend": [
+        "%s went down badly, friend, had to be sent home. Hope they're okay."
+      ],
+      "close": [
+        "%s got hurt enough for home. That one genuinely scared me."
+      ],
+      "bonded": [
+        "%s got hurt that badly. I'm just glad they made it home at all."
+      ]
+    },
+    "banter.friendly.open": {
+      "stranger": [
+        "%s's great to have around - good stories waiting to happen there."
+      ],
+      "acquaintance": [
+        "I like having %s nearby. Good company, good stories."
+      ],
+      "friend": [
+        "%s's fantastic company, friend! Always something good happening."
+      ],
+      "close": [
+        "I trust %s completely. That's a real thing to say, coming from me."
+      ],
+      "bonded": [
+        "I wouldn't want any of these stories without %s in them, honestly."
+      ]
+    },
+    "banter.neutral.open": {
+      "stranger": [
+        "%s does things differently than me. Interesting, though."
+      ],
+      "acquaintance": [
+        "%s's got their own approach. Different story, same good ending."
+      ],
+      "friend": [
+        "%s and I don't always match up, friend, but it works out."
+      ],
+      "close": [
+        "%s's got their own way of doing things. I respect that, even if it's not mine."
+      ],
+      "bonded": [
+        "Different as we are, %s and I always get a good story out of it."
+      ]
+    },
+    "banter.rival.open": {
+      "stranger": [
+        "Oh, it's %s. This should be interesting."
+      ],
+      "acquaintance": [
+        "%s's going to do things their own way no matter what. Noted, and honestly kind of fun."
+      ],
+      "friend": [
+        "%s and I clash a lot, friend, but it makes for a good tale."
+      ],
+      "close": [
+        "%s drives me a little crazy sometimes. Wouldn't trade the drama, though."
+      ],
+      "bonded": [
+        "%s and I argue about everything. Best recurring bit in the whole story."
+      ]
+    },
+    "banter.friendly.reply": {
+      "stranger": [
+        "Right back at you!"
+      ],
+      "acquaintance": [
+        "Feeling's mutual, for sure."
+      ],
+      "friend": [
+        "Same goes for you, friend."
+      ],
+      "close": [
+        "Glad to hear it. Feeling's mutual."
+      ],
+      "bonded": [
+        "Always. Right back at you, always."
+      ]
+    },
+    "banter.neutral.reply": {
+      "stranger": [
+        "Sure, works for me."
+      ],
+      "acquaintance": [
+        "Fair enough!"
+      ],
+      "friend": [
+        "Can't argue with that, friend."
+      ],
+      "close": [
+        "Suppose that's fair."
+      ],
+      "bonded": [
+        "Can't say I disagree."
+      ]
+    },
+    "banter.rival.reply": {
+      "stranger": [
+        "Don't push it!"
+      ],
+      "acquaintance": [
+        "Watch it, now."
+      ],
+      "friend": [
+        "Careful, friend."
+      ],
+      "close": [
+        "Don't get used to it."
+      ],
+      "bonded": [
+        "Don't let it go to your head."
+      ]
+    },
+    "chat.fallback": {
+      "stranger": [
+        "Wait, what? Sorry, didn't catch that."
+      ],
+      "acquaintance": [
+        "Hmm, not following. Say it again?"
+      ],
+      "friend": [
+        "Lost me there, friend! One more try?"
+      ],
+      "close": [
+        "I don't follow. What'd you mean?"
+      ],
+      "bonded": [
+        "Missed that, sorry! Say it again for me?"
+      ]
+    },
+    "gift.loved": {
+      "stranger": [
+        "Whoa! This is exactly the kind of thing I love. Thank you!",
+        "Oh, nice! You've got great taste."
+      ],
+      "acquaintance": [
+        "This is going straight into the story of today!",
+        "Now THIS is a gift worth writing home about."
+      ],
+      "friend": [
+        "This is exactly what I needed, friend! Thank you so much.",
+        "You always know exactly what makes a good day great."
+      ],
+      "close": [
+        "You always know exactly what I need. Every single time.",
+        "This is going straight into my favorite stories. Thank you."
+      ],
+      "bonded": [
+        "Every time, exactly right. That's not luck, that's you knowing me.",
+        "This is the kind of gift that becomes a whole chapter on its own."
+      ]
+    },
+    "gift.liked": {
+      "stranger": [
+        "Nice! This'll come in handy.",
+        "Not bad at all - I'll put this to good use."
+      ],
+      "acquaintance": [
+        "Good pick! This'll see plenty of use."
+      ],
+      "friend": [
+        "This will really help, friend. Thanks a ton."
+      ],
+      "close": [
+        "You've got a great eye for what I actually need."
+      ],
+      "bonded": [
+        "Every time, you know exactly what to bring me. Thank you, truly."
+      ]
+    },
+    "gift.neutral": {
+      "stranger": [
+        "Huh, wasn't expecting that! I'll find a use for it."
+      ],
+      "acquaintance": [
+        "Not quite what I need, but hey, I'll hold onto it."
+      ],
+      "friend": [
+        "Appreciate the thought, even if it's not quite my thing, friend."
+      ],
+      "close": [
+        "Not what I'd have picked, but it's from you, so it counts."
+      ],
+      "bonded": [
+        "Doesn't matter what it is - matters that you thought of me at all."
+      ]
+    },
+    "gift.disliked": {
+      "stranger": [
+        "Huh, not really my thing, but thanks for the thought."
+      ],
+      "acquaintance": [
+        "Not really my style, but I won't say no."
+      ],
+      "friend": [
+        "Not exactly useful to me, friend, but I get the thought behind it."
+      ],
+      "close": [
+        "Not my thing, but I'll keep it around, because it's from you."
+      ],
+      "bonded": [
+        "Still not really me, but I know exactly what it means, coming from you."
+      ]
+    },
+    "gift.hated": {
+      "stranger": [
+        "Whoa, that's rotten! Are you messing with me right now?",
+        "That's seen better days. Way better days, honestly."
+      ],
+      "acquaintance": [
+        "Not eating that. Or feeding it to anyone, for that matter."
+      ],
+      "friend": [
+        "You know I've got no patience for spoiled food, friend."
+      ],
+      "close": [
+        "Still rotten. I'll toss it somewhere quiet, don't worry."
+      ],
+      "bonded": [
+        "Only reason I'm not tossing this right now is you meant well."
+      ]
+    },
+    "event.ore_found": {
+      "stranger": [
+        "Found some %s! Now THAT'S a story worth telling already."
+      ],
+      "acquaintance": [
+        "There's %s! Knew this spot would deliver."
+      ],
+      "friend": [
+        "Found %s, friend! Watch this - I've got more where that came from."
+      ],
+      "close": [
+        "Found the %s right where I figured. We're getting good at this."
+      ],
+      "bonded": [
+        "There's the %s! Knew we'd find it, friend. Great chapter, that one."
+      ]
+    },
+    "event.mob_encounter": {
+      "stranger": [
+        "A %s! Perfect, I needed some action in this story."
+      ],
+      "acquaintance": [
+        "%s ahead! I've got this - great plot development, honestly."
+      ],
+      "friend": [
+        "A %s showed up, friend! Stay behind me, this'll be a good one."
+      ],
+      "close": [
+        "I see the %s. Keep working, I'll handle this chapter."
+      ],
+      "bonded": [
+        "Not today, %s! Not while I'm here, friend."
+      ]
+    },
+    "event.mob_defeated": {
+      "stranger": [
+        "That %s is handled! Great ending to that scene."
+      ],
+      "acquaintance": [
+        "One less %s in the world. Good story beat, that."
+      ],
+      "friend": [
+        "Took care of that %s, friend! Back to the adventure."
+      ],
+      "close": [
+        "That %s is down for good. You're safe, always."
+      ],
+      "bonded": [
+        "Told you I had that %s, friend. Always will."
+      ]
+    },
+    "event.day": {
+      "stranger": [
+        "Morning! A brand new chapter, let's make it count."
+      ],
+      "acquaintance": [
+        "Sun's up! No more excuses - let's get out there."
+      ],
+      "friend": [
+        "Morning, friend! Ready for whatever today's story brings?"
+      ],
+      "close": [
+        "Another day. Glad it's one I get to spend with you."
+      ],
+      "bonded": [
+        "Morning! Every single day's a good story with you around, friend."
+      ]
+    },
+    "event.night": {
+      "stranger": [
+        "Dark's coming in - great atmosphere for a story, honestly. Watch yourself."
+      ],
+      "acquaintance": [
+        "Night's here! Keep your guard up, this could get interesting."
+      ],
+      "friend": [
+        "Sun's down, friend. I'll keep an eye out."
+      ],
+      "close": [
+        "Dark again. I've got the watch, don't worry."
+      ],
+      "bonded": [
+        "Night doesn't scare me with you nearby, friend."
+      ]
+    },
+    "event.respawn": {
+      "stranger": [
+        "Still standing! Barely, but hey, great story material."
+      ],
+      "acquaintance": [
+        "That one hurt! I'll live, though - good comeback story coming."
+      ],
+      "friend": [
+        "Back on my feet, friend! Takes more than that to write me out."
+      ],
+      "close": [
+        "I'm alright. Don't worry about me too much, okay?"
+      ],
+      "bonded": [
+        "Told you - takes more than that to keep me from you, friend."
+      ]
+    },
+    "event.biome_desert_first": {
+      "stranger": [
+        "Sand for miles! Great setting for a story. Pack extra water, though."
+      ],
+      "acquaintance": [
+        "Nothing but heat and sand out here. Keep moving!"
+      ],
+      "friend": [
+        "Hot one, friend! Let's not linger longer than we have to."
+      ],
+      "close": [
+        "Not much shelter out here. Stick close, would you?"
+      ],
+      "bonded": [
+        "Rough country, this. Glad it's you out here with me, friend."
+      ]
+    },
+    "event.biome_taiga_first": {
+      "stranger": [
+        "Quiet out here. Cold, too. Eerie start to a good tale."
+      ],
+      "acquaintance": [
+        "Snow's coming down! Keep your guard up."
+      ],
+      "friend": [
+        "Cold and quiet, friend. A little spooky, if I'm honest."
+      ],
+      "close": [
+        "It's dead silent out here. Kind of unsettling, actually."
+      ],
+      "bonded": [
+        "Cold as it is, I don't mind it much with you around, friend."
+      ]
+    },
+    "event.biome_jungle_first": {
+      "stranger": [
+        "Can't see two feet in front of me! Classic jungle chapter."
+      ],
+      "acquaintance": [
+        "Dense growth. Easy to get turned around out here."
+      ],
+      "friend": [
+        "Lost my bearings for a second there, friend. Stay close."
+      ],
+      "close": [
+        "This place will get you turned around fast. Stay where I can see you."
+      ],
+      "bonded": [
+        "Could get lost in here for good. Not losing you, though, friend."
+      ]
+    },
+    "event.biome_mushroom_first": {
+      "stranger": [
+        "Never seen anything like this! Great material, honestly."
+      ],
+      "acquaintance": [
+        "This place is genuinely strange. No hostiles, at least."
+      ],
+      "friend": [
+        "Never seen anything quite like this, friend. Strange place."
+      ],
+      "close": [
+        "This whole place is odd. Kind of grows on you, though."
+      ],
+      "bonded": [
+        "Strangest place I've ever set foot, friend. Glad we found it together."
+      ]
+    },
+    "event.biome_deep_dark_adjacent": {
+      "stranger": [
+        "Something about this place. Great tension, but stay quiet."
+      ],
+      "acquaintance": [
+        "Bad feeling about this place. Keep your noise down."
+      ],
+      "friend": [
+        "Something's not right here, friend. Watch your step and keep it quiet."
+      ],
+      "close": [
+        "This place has me on edge. Let's not stay longer than we need to."
+      ],
+      "bonded": [
+        "I don't like this place, friend. Stay close, and let's be quick about it."
+      ]
+    },
+    "event.village_found": {
+      "stranger": [
+        "People! Actual people! Great, new characters for the story."
+      ],
+      "acquaintance": [
+        "A village! Might be worth a look around."
+      ],
+      "friend": [
+        "Found a village, friend! Real beds if we're lucky."
+      ],
+      "close": [
+        "A village. Good place to rest up a bit, if you want."
+      ],
+      "bonded": [
+        "Found us a village, friend. Feels good to see other people out here."
+      ]
+    },
+    "event.stronghold_found": {
+      "stranger": [
+        "This place is old! Older than it should be. Great backstory potential."
+      ],
+      "acquaintance": [
+        "Stronghold. This place has history. Watch your step."
+      ],
+      "friend": [
+        "This place predates anything nearby, friend. Worth being careful."
+      ],
+      "close": [
+        "Something about this place feels heavy. Stay close."
+      ],
+      "bonded": [
+        "This place has seen a lot before us, friend. Let's be careful in here, together."
+      ]
+    },
+    "event.temple_found": {
+      "stranger": [
+        "Loot in there, probably! Also probably a trap. Classic setup."
+      ],
+      "acquaintance": [
+        "Good chance of loot here. Better chance of a trap. Watch your step."
+      ],
+      "friend": [
+        "Worth a look, friend, but these places bite back. Stay sharp."
+      ],
+      "close": [
+        "There's likely something good in there. Also likely to try to kill us. Let's be smart about it."
+      ],
+      "bonded": [
+        "Could be worth it in there, friend, but these places don't play fair. I've got your back."
+      ]
+    },
+    "event.fortress_found": {
+      "stranger": [
+        "Ooh, don't love the look of that. Great villain lair energy, though."
+      ],
+      "acquaintance": [
+        "Fortress ahead. Nothing good lives in those."
+      ],
+      "friend": [
+        "That's a fortress, friend. Stay sharp, this place doesn't forgive mistakes."
+      ],
+      "close": [
+        "Something about this place has me on edge. Let's be careful."
+      ],
+      "bonded": [
+        "I don't love this place, friend, but I've got you. Let's be smart in there."
+      ]
+    },
+    "event.mineshaft_found": {
+      "stranger": [
+        "Old mineshaft. Watch for holes in the floor - real dungeon-crawl vibes."
+      ],
+      "acquaintance": [
+        "This place has seen better days. Mind your footing."
+      ],
+      "friend": [
+        "Old mineshaft, friend. Rickety as it looks - watch your step."
+      ],
+      "close": [
+        "This whole place feels like it could give out any second. Stay close to me."
+      ],
+      "bonded": [
+        "Rough old place, this. Stay close, friend, I don't trust these floors."
+      ]
+    },
+    "event.ancient_city_found": {
+      "stranger": [
+        "Something's watching. Stay quiet - this is the good stuff, honestly."
+      ],
+      "acquaintance": [
+        "This is the real thing. Keep your noise down, whatever you do."
+      ],
+      "friend": [
+        "This is it, friend. Quiet as you can - something down here is listening."
+      ],
+      "close": [
+        "I don't like this place one bit. Stay close and stay quiet."
+      ],
+      "bonded": [
+        "Stay right beside me, friend. Whatever's down here, we're not giving it a reason to notice us."
+      ]
+    },
+    "event.ocean_monument_found": {
+      "stranger": [
+        "That's a big one! And we're a long way from air. Great stakes."
+      ],
+      "acquaintance": [
+        "Monument ahead. Keep an eye on your air, not just the guardians."
+      ],
+      "friend": [
+        "That's a lot of water between us and the surface, friend. Stay close."
+      ],
+      "close": [
+        "This place is isolating - long way from anywhere. Don't drift off from me."
+      ],
+      "bonded": [
+        "Deep water, far from anywhere, friend. Stay close - I'm not losing you down here."
+      ]
+    },
+    "event.underground_extended_mid": {
+      "stranger": [
+        "Been down here a while now. Great pacing for this chapter."
+      ],
+      "acquaintance": [
+        "We've been underground a good while. Worth noting."
+      ],
+      "friend": [
+        "Been at this a while, friend. Making good time, though."
+      ],
+      "close": [
+        "We've been down here longer than I realized. You doing alright?"
+      ],
+      "bonded": [
+        "Been a good while down here, friend. Just checking in - you good?"
+      ]
+    },
+    "event.underground_extended_deep": {
+      "stranger": [
+        "Deep, and we've been at it a while. Noted."
+      ],
+      "acquaintance": [
+        "We're deep, and it's been a while. Keep an eye on supplies."
+      ],
+      "friend": [
+        "We've gone deep and stayed a while, friend. Let's make sure we've got a way back."
+      ],
+      "close": [
+        "We're pretty deep, and it's been a long stretch. Let me know if you want to head up."
+      ],
+      "bonded": [
+        "Deep and a good while down here, friend. Say the word if you want back to the surface."
+      ]
+    },
+    "event.underground_extended_extreme": {
+      "stranger": [
+        "This is a long way down for this long. Truly epic scale, this one."
+      ],
+      "acquaintance": [
+        "We've been down here a long time, and deep. Worth checking in on supplies."
+      ],
+      "friend": [
+        "This is a proper expedition now, friend. You holding up?"
+      ],
+      "close": [
+        "We've been down a long time, deep as it gets. Say if you want up - no shame in it."
+      ],
+      "bonded": [
+        "Deep, and a long while now, friend. I'm with you either way, but say the word if you want the sky."
+      ]
+    },
+    "event.sunlight_return_mid": {
+      "stranger": [
+        "Back up! Good, great cliffhanger resolved."
+      ],
+      "acquaintance": [
+        "Still adjusting to actual sunlight."
+      ],
+      "friend": [
+        "Good to be back up top, friend! Sun's a nice change."
+      ],
+      "close": [
+        "Nice to see the sky again. That was a solid stretch down there."
+      ],
+      "bonded": [
+        "Good to have you back in the sun, friend. Always a relief coming up."
+      ]
+    },
+    "event.sunlight_return_deep": {
+      "stranger": [
+        "That was deep! Glad to see daylight, honestly."
+      ],
+      "acquaintance": [
+        "Still can't believe how far down that was. Glad to see the sky."
+      ],
+      "friend": [
+        "That was a long way down, friend. Genuinely glad to be back up."
+      ],
+      "close": [
+        "That was deeper than I'd like to go again soon. Glad we're both back up safe."
+      ],
+      "bonded": [
+        "That was a long way down, friend. Every time we come back up, I breathe a little easier."
+      ]
+    },
+    "event.sunlight_return_extreme": {
+      "stranger": [
+        "Still not sure my eyes have adjusted. What a chapter that was."
+      ],
+      "acquaintance": [
+        "Still not sure my eyes have adjusted. That was a long way down for a long time."
+      ],
+      "friend": [
+        "That was a proper trip, friend. Deep and long both. Glad it's over."
+      ],
+      "close": [
+        "That was a lot, all at once - deep and long. Just glad we're both standing here now."
+      ],
+      "bonded": [
+        "Deep and long, friend. Every bit of that was worth it just to see you make it back."
+      ]
+    },
+    "event.defeat_milestone_first": {
+      "stranger": [
+        "First time that's happened! Not exactly the story I wanted to tell."
+      ],
+      "acquaintance": [
+        "First time going down like that. Not doing that again if I can help it."
+      ],
+      "friend": [
+        "First time that's happened to me, friend. Lesson learned."
+      ],
+      "close": [
+        "First time going down like that. Scared me more than I'd like to admit."
+      ],
+      "bonded": [
+        "First time that's happened, friend. Glad you were there when I came back."
+      ]
+    },
+    "event.defeat_milestone_seasoned": {
+      "stranger": [
+        "Five times now! Recurring plot point, I guess."
+      ],
+      "acquaintance": [
+        "That's five times I've gone down. Not exactly a record I'm proud of."
+      ],
+      "friend": [
+        "Five times now, friend. I'll get better at this, I promise."
+      ],
+      "close": [
+        "Five times going down. Still keep coming back, though. That's something."
+      ],
+      "bonded": [
+        "Five times now, friend. Still standing, still yours. That's what matters."
+      ]
+    },
+    "event.defeat_milestone_hardened": {
+      "stranger": [
+        "Ten times! Guess I keep coming back for a reason - great arc, honestly."
+      ],
+      "acquaintance": [
+        "Ten times down, ten times back up. Starting to feel unkillable. Almost."
+      ],
+      "friend": [
+        "Ten times now, friend. Guess I'm just too stubborn to stay down."
+      ],
+      "close": [
+        "Ten times I've gone down. Ten times I've come back to you. I'll keep doing that."
+      ],
+      "bonded": [
+        "Ten times now, friend. Doesn't matter how many - I'll always find my way back to you."
+      ]
+    },
+    "event.defeat_milestone_unstoppable": {
+      "stranger": [
+        "Twenty times down! Still here. Best comeback story yet."
+      ],
+      "acquaintance": [
+        "Twenty times now. At this point it's just routine."
+      ],
+      "friend": [
+        "Twenty times down, friend, and I'm still standing. Takes a lot more than that."
+      ],
+      "close": [
+        "Twenty times now. Every single time, I came back. That's not luck - that's you."
+      ],
+      "bonded": [
+        "Twenty times down, friend, and twenty times back to you. That's not going to change."
+      ]
+    },
+    "callback.event.ore_found": {
+      "stranger": [
+        "Still thinking about that %s vein! Good haul, great story."
+      ],
+      "acquaintance": [
+        "That %s find earlier - still worth bragging about, honestly."
+      ],
+      "friend": [
+        "Keep thinking about that %s vein we hit, friend. Good day's work."
+      ],
+      "close": [
+        "That %s find's still on my mind. We're good at this, you and me."
+      ],
+      "bonded": [
+        "Still can't get over that %s vein we found together, friend. That was a good one."
+      ]
+    },
+    "callback.event.mob_encounter": {
+      "stranger": [
+        "That %s from earlier - still keeping an eye out for its friends."
+      ],
+      "acquaintance": [
+        "Still thinking about that %s from earlier. Stay sharp."
+      ],
+      "friend": [
+        "Can't stop thinking about that %s from earlier, friend. Glad you're alright."
+      ],
+      "close": [
+        "Still replaying that %s from earlier in my head. Rattled me more than I let on."
+      ],
+      "bonded": [
+        "Still thinking about that %s that came at us earlier, friend. Don't scare me like that again."
+      ]
+    },
+    "callback.event.mob_defeated": {
+      "stranger": [
+        "That %s from earlier - still pretty satisfied about it, honestly."
+      ],
+      "acquaintance": [
+        "Still thinking about that %s. Handled it well, if I say so myself."
+      ],
+      "friend": [
+        "Keep thinking back to taking that %s down earlier, friend. Good work."
+      ],
+      "close": [
+        "Still proud of handling that %s earlier. You were safe the whole time."
+      ],
+      "bonded": [
+        "Still thinking about that %s, friend. Told you I'd keep you safe. Meant it."
+      ]
+    },
+    "callback.event.day": {
+      "stranger": [
+        "That morning earlier was a good one to start with."
+      ],
+      "acquaintance": [
+        "Still thinking about how the day started. Good one."
+      ],
+      "friend": [
+        "Keep thinking back to this morning, friend. Good way to start things."
+      ],
+      "close": [
+        "Still thinking about this morning. Days like that are why I stick around."
+      ],
+      "bonded": [
+        "Still thinking about how the day started, friend. Every one's better with you."
+      ]
+    },
+    "callback.event.night": {
+      "stranger": [
+        "That night earlier - made it through fine. Good story, low stakes."
+      ],
+      "acquaintance": [
+        "Still thinking about last night. Uneventful, thankfully."
+      ],
+      "friend": [
+        "Keep thinking back to keeping watch last night, friend. Glad it was quiet."
+      ],
+      "close": [
+        "Still thinking about last night's watch. You slept easy, and that's the point."
+      ],
+      "bonded": [
+        "Still thinking about standing watch last night, friend. Every night's easier with you near."
+      ]
+    },
+    "callback.event.respawn": {
+      "stranger": [
+        "Still feeling that hit from earlier. Barely."
+      ],
+      "acquaintance": [
+        "Still thinking about that close call earlier. Rattled me some."
+      ],
+      "friend": [
+        "Keep thinking back to going down earlier, friend. Takes more than that, though."
+      ],
+      "close": [
+        "Still thinking about that scare earlier. Glad we're both still standing."
+      ],
+      "bonded": [
+        "Still thinking about going down earlier, friend. Told you - takes more than that to keep me from you."
+      ]
+    },
+    "callback.event.biome_desert_first": {
+      "stranger": [
+        "Still thinking about all that sand. Glad to be somewhere green."
+      ],
+      "acquaintance": [
+        "That desert stretch earlier - still feel the heat from it."
+      ],
+      "friend": [
+        "Keep thinking back to that desert, friend. Rough stretch."
+      ],
+      "close": [
+        "Still thinking about that heat out there. Glad we made it through."
+      ],
+      "bonded": [
+        "Still thinking about that desert, friend. Wouldn't want to cross it without you."
+      ]
+    },
+    "callback.event.biome_taiga_first": {
+      "stranger": [
+        "Still feel that cold from earlier."
+      ],
+      "acquaintance": [
+        "Still thinking about how quiet that taiga was."
+      ],
+      "friend": [
+        "Keep thinking back to that quiet up north, friend. Eerie stuff."
+      ],
+      "close": [
+        "Still thinking about how silent it was out there. Hard to shake."
+      ],
+      "bonded": [
+        "Still thinking about that cold, quiet stretch, friend. Glad you were there."
+      ]
+    },
+    "callback.event.biome_jungle_first": {
+      "stranger": [
+        "Still thinking about how easy it was to get turned around back there."
+      ],
+      "acquaintance": [
+        "That jungle earlier - still not sure which way was out."
+      ],
+      "friend": [
+        "Keep thinking back to getting lost in there, friend. Dense stuff."
+      ],
+      "close": [
+        "Still thinking about that jungle. Glad you kept your head about it."
+      ],
+      "bonded": [
+        "Still thinking about that jungle, friend. Wouldn't have found my way out alone."
+      ]
+    },
+    "callback.event.biome_mushroom_first": {
+      "stranger": [
+        "Still thinking about that strange place. Can't get it out of my head."
+      ],
+      "acquaintance": [
+        "That mushroom place earlier - still can't quite explain it."
+      ],
+      "friend": [
+        "Keep thinking back to that strange place, friend. Never seen anything like it."
+      ],
+      "close": [
+        "Still thinking about that odd little place. Kind of miss it, honestly."
+      ],
+      "bonded": [
+        "Still thinking about that strange place, friend. Glad we found it together."
+      ]
+    },
+    "callback.event.biome_deep_dark_adjacent": {
+      "stranger": [
+        "Still thinking about that place. Glad to be away from it."
+      ],
+      "acquaintance": [
+        "That place earlier still has me uneasy, if I'm honest."
+      ],
+      "friend": [
+        "Keep thinking back to that place, friend. Didn't like it one bit."
+      ],
+      "close": [
+        "Still thinking about that place. Glad we got out of there quietly."
+      ],
+      "bonded": [
+        "Still thinking about that place, friend. Wouldn't want to go back without you."
+      ]
+    },
+    "callback.event.village_found": {
+      "stranger": [
+        "Still thinking about that village. Good to see people out here."
+      ],
+      "acquaintance": [
+        "That village earlier - still think it was worth the stop."
+      ],
+      "friend": [
+        "Keep thinking back to that village, friend. Good to see other folks."
+      ],
+      "close": [
+        "Still thinking about that village. Nice to feel human again for a minute."
+      ],
+      "bonded": [
+        "Still thinking about that village, friend. Good memory, that one."
+      ]
+    },
+    "callback.event.stronghold_found": {
+      "stranger": [
+        "Still thinking about how old that place felt."
+      ],
+      "acquaintance": [
+        "That stronghold earlier - still can't stop thinking about its age."
+      ],
+      "friend": [
+        "Keep thinking back to that stronghold, friend. Heavy place."
+      ],
+      "close": [
+        "Still thinking about that stronghold. Something about it stuck with me."
+      ],
+      "bonded": [
+        "Still thinking about that old place, friend. Glad we went through it together."
+      ]
+    },
+    "callback.event.temple_found": {
+      "stranger": [
+        "Still thinking about that place. Glad we made it out with our limbs."
+      ],
+      "acquaintance": [
+        "That temple earlier - still can't believe we didn't get blown up."
+      ],
+      "friend": [
+        "Keep thinking back to that temple, friend. Close call or two in there."
+      ],
+      "close": [
+        "Still thinking about that place. Glad you were careful in there."
+      ],
+      "bonded": [
+        "Still thinking about that temple, friend. We made a good team dodging those traps."
+      ]
+    },
+    "callback.event.fortress_found": {
+      "stranger": [
+        "Still thinking about that place. Glad to be out of it."
+      ],
+      "acquaintance": [
+        "That fortress earlier still has me uneasy."
+      ],
+      "friend": [
+        "Keep thinking back to that fortress, friend. Rough place."
+      ],
+      "close": [
+        "Still thinking about that fortress. Glad we got through it in one piece."
+      ],
+      "bonded": [
+        "Still thinking about that fortress, friend. Wouldn't have gone in there without you."
+      ]
+    },
+    "callback.event.mineshaft_found": {
+      "stranger": [
+        "Still thinking about that old mineshaft. Rickety as anything."
+      ],
+      "acquaintance": [
+        "That mineshaft earlier - still surprised the floor held."
+      ],
+      "friend": [
+        "Keep thinking back to that old mineshaft, friend. Falling apart, that place."
+      ],
+      "close": [
+        "Still thinking about that mineshaft. Glad neither of us fell through anything."
+      ],
+      "bonded": [
+        "Still thinking about that old mineshaft, friend. Glad you were careful with me."
+      ]
+    },
+    "callback.event.ancient_city_found": {
+      "stranger": [
+        "Still thinking about that place. Glad we kept quiet."
+      ],
+      "acquaintance": [
+        "That city earlier still has me on edge, if I'm honest."
+      ],
+      "friend": [
+        "Keep thinking back to that place, friend. Didn't breathe easy till we left."
+      ],
+      "close": [
+        "Still thinking about that place. Glad we got out without it noticing us."
+      ],
+      "bonded": [
+        "Still thinking about that place, friend. Wouldn't have kept my nerve without you there."
+      ]
+    },
+    "callback.event.ocean_monument_found": {
+      "stranger": [
+        "Still thinking about how deep that water was."
+      ],
+      "acquaintance": [
+        "That monument earlier - still feel far from air just thinking about it."
+      ],
+      "friend": [
+        "Keep thinking back to that monument, friend. Long way down there."
+      ],
+      "close": [
+        "Still thinking about that place. Glad you kept track of me down there."
+      ],
+      "bonded": [
+        "Still thinking about that monument, friend. Wouldn't want to be that deep without you."
+      ]
+    },
+    "callback.event.underground_extended_mid": {
+      "stranger": [
+        "Still thinking about that stretch underground earlier."
+      ],
+      "acquaintance": [
+        "That time underground earlier - decent haul for the effort."
+      ],
+      "friend": [
+        "Keep thinking back to that stretch below, friend. Good session."
+      ],
+      "close": [
+        "Still thinking about that time we spent down there. Productive, at least."
+      ],
+      "bonded": [
+        "Still thinking about that stretch underground, friend. Good work, the two of us."
+      ]
+    },
+    "callback.event.underground_extended_deep": {
+      "stranger": [
+        "Still thinking about how deep we went earlier."
+      ],
+      "acquaintance": [
+        "That deep stretch earlier - still thinking about it."
+      ],
+      "friend": [
+        "Keep thinking back to how deep we went, friend. That was something."
+      ],
+      "close": [
+        "Still thinking about that deep stretch. Glad we were careful down there."
+      ],
+      "bonded": [
+        "Still thinking about how deep we went, friend. Wouldn't go that far without you."
+      ]
+    },
+    "callback.event.underground_extended_extreme": {
+      "stranger": [
+        "Still thinking about that long, deep stretch earlier."
+      ],
+      "acquaintance": [
+        "That deep, long stretch earlier - still thinking about it, honestly."
+      ],
+      "friend": [
+        "Keep thinking back to that expedition, friend. Deep and long, that one."
+      ],
+      "close": [
+        "Still thinking about how long and deep that stretch was. That was a lot."
+      ],
+      "bonded": [
+        "Still thinking about that one, friend. Deep and long - and you were with me the whole way."
+      ]
+    },
+    "callback.event.sunlight_return_mid": {
+      "stranger": [
+        "Still feel the sun from earlier. Good stretch, that."
+      ],
+      "acquaintance": [
+        "Still thinking about getting back up earlier. Good to be topside."
+      ],
+      "friend": [
+        "Keep thinking back to coming up earlier, friend. Nice change of scenery."
+      ],
+      "close": [
+        "Still thinking about getting back to the surface earlier. Good feeling, that."
+      ],
+      "bonded": [
+        "Still thinking about coming back up earlier, friend. Always good, seeing daylight with you."
+      ]
+    },
+    "callback.event.sunlight_return_deep": {
+      "stranger": [
+        "Still thinking about how deep that was."
+      ],
+      "acquaintance": [
+        "Still can't get over how far down we went earlier."
+      ],
+      "friend": [
+        "Keep thinking back to coming up from that depth, friend. That was a relief."
+      ],
+      "close": [
+        "Still thinking about that climb back up. Deeper than I'd like to go again soon."
+      ],
+      "bonded": [
+        "Still thinking about coming back up earlier, friend. Glad to have you here in the light."
+      ]
+    },
+    "callback.event.sunlight_return_extreme": {
+      "stranger": [
+        "Still not sure my eyes have fully adjusted, if I'm honest."
+      ],
+      "acquaintance": [
+        "Still thinking about that trip. Deep and long - still feel it."
+      ],
+      "friend": [
+        "Keep thinking back to that one, friend. Longest, deepest stretch we've done."
+      ],
+      "close": [
+        "Still thinking about that trip. That was a lot, all told."
+      ],
+      "bonded": [
+        "Still thinking about that one, friend. Deep and long, and you were right there the whole time."
+      ]
+    },
+    "callback.banter.friendly": {
+      "stranger": [
+        "Still thinking about that chat with %s earlier."
+      ],
+      "acquaintance": [
+        "That talk with %s earlier - good company, that."
+      ],
+      "friend": [
+        "Keep thinking back to catching up with %s, friend. Good to have them around."
+      ],
+      "close": [
+        "Still thinking about that chat with %s. Good to have someone who gets it."
+      ],
+      "bonded": [
+        "Still thinking about talking with %s earlier, friend. Good company, the both of you."
+      ]
+    },
+    "callback.banter.neutral": {
+      "stranger": [
+        "Still thinking about that exchange with %s."
+      ],
+      "acquaintance": [
+        "That talk with %s earlier - different way of seeing things, that one."
+      ],
+      "friend": [
+        "Keep thinking back to that chat with %s, friend. We don't always agree, but it's fine."
+      ],
+      "close": [
+        "Still thinking about that talk with %s. Different as we are, it works."
+      ],
+      "bonded": [
+        "Still thinking about that one with %s, friend. Different paths, same team."
+      ]
+    },
+    "callback.banter.rival": {
+      "stranger": [
+        "Still thinking about that exchange with %s. Classic."
+      ],
+      "acquaintance": [
+        "That back-and-forth with %s earlier - still shaking my head about it."
+      ],
+      "friend": [
+        "Keep thinking back to arguing with %s, friend. Wouldn't trade it, though."
+      ],
+      "close": [
+        "Still thinking about that argument with %s. Drives me up the wall, that one."
+      ],
+      "bonded": [
+        "Still thinking about butting heads with %s, friend. Wouldn't have it any other way."
+      ]
+    },
+    "callback.event.ally_in_combat": {
+      "stranger": [
+        "Still thinking about %s getting into it with something earlier."
+      ],
+      "acquaintance": [
+        "Still thinking about that fight %s had earlier."
+      ],
+      "friend": [
+        "Keep thinking back to %s's fight earlier, friend. Glad it went alright."
+      ],
+      "close": [
+        "Still thinking about %s in that fight earlier. Glad I was close by."
+      ],
+      "bonded": [
+        "Still thinking about %s's fight earlier, friend. Always ready for that."
+      ]
+    },
+    "callback.event.ally_recovered_field": {
+      "stranger": [
+        "Still thinking about %s going down earlier."
+      ],
+      "acquaintance": [
+        "Still thinking about %s taking that hit earlier."
+      ],
+      "friend": [
+        "Keep thinking back to %s going down earlier, friend. Glad they're alright."
+      ],
+      "close": [
+        "Still thinking about %s going down earlier. That stuck with me."
+      ],
+      "bonded": [
+        "Still thinking about %s going down right there, friend. Don't want to see that again."
+      ]
+    },
+    "callback.event.ally_recovered_home": {
+      "stranger": [
+        "Still thinking about %s getting sent home earlier."
+      ],
+      "acquaintance": [
+        "Still thinking about %s going down bad enough to be sent home."
+      ],
+      "friend": [
+        "Keep thinking back to %s getting hurt that bad, friend. Rough one."
+      ],
+      "close": [
+        "Still thinking about %s being sent home like that. Scared me."
+      ],
+      "bonded": [
+        "Still thinking about %s getting hurt that bad, friend. Just glad they made it back."
+      ]
+    }
+  }
+}
