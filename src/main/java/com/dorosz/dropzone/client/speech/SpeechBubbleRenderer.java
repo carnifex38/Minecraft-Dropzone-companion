@@ -154,20 +154,26 @@ public final class SpeechBubbleRenderer {
         PoseStack poseStack = event.getPoseStack();
         MultiBufferSource.BufferSource bufferSource = minecraft.renderBuffers().bufferSource();
         Font font = minecraft.font;
+        // Entities (and everything vanilla renders alongside them, name tags included) are drawn at an
+        // interpolated position blended between their last tick and their current one, which is what
+        // makes movement look smooth at any framerate despite the entity itself only actually moving 20
+        // times a second - Entity.getPosition(partialTick) is the same lerp LevelRenderer's own entity
+        // loop uses. Reading entity.getX()/getY()/getZ() directly here would snap once per tick instead.
+        float partialTick = event.getPartialTick().getGameTimeDeltaPartialTick(true);
 
         ClientSpeechBubbleCache.forEachActive((entityId, line, alpha) -> {
             Entity entity = level.getEntity(entityId);
             if (entity == null || alpha <= 0.0F) {
                 return;
             }
-            renderBubble(poseStack, bufferSource, font, camera, entity, line, alpha);
+            renderBubble(poseStack, bufferSource, font, camera, entity, line, alpha, partialTick);
         });
         bufferSource.endBatch();
     }
 
     private static void renderBubble(
             PoseStack poseStack, MultiBufferSource.BufferSource bufferSource, Font font,
-            Camera camera, Entity entity, String line, float alpha
+            Camera camera, Entity entity, String line, float alpha, float partialTick
     ) {
         List<FormattedCharSequence> lines = font.split(FormattedText.of(line), MAX_LINE_WIDTH);
         int lineWidth = 0;
@@ -178,9 +184,10 @@ public final class SpeechBubbleRenderer {
         int boxWidth = lineWidth + PAD_X * 2;
         int boxHeight = textHeight + PAD_Y * 2;
 
-        double worldX = entity.getX();
-        double worldY = entity.getY() + entity.getBbHeight() + HEIGHT_OFFSET;
-        double worldZ = entity.getZ();
+        Vec3 entityPos = entity.getPosition(partialTick);
+        double worldX = entityPos.x;
+        double worldY = entityPos.y + entity.getBbHeight() + HEIGHT_OFFSET;
+        double worldZ = entityPos.z;
         Vec3 camPos = camera.getPosition();
 
         // Proven-correct positioning/orientation, live-tested across the original 5 rounds plus this
@@ -244,10 +251,15 @@ public final class SpeechBubbleRenderer {
                 left - BORDER_INSET, top - BORDER_INSET, right + BORDER_INSET, bottom + BORDER_INSET,
                 style.borderShadowColor(), alpha
         );
+        // A flat width margin (the same trick the ring border/shadow use) doesn't translate cleanly to a
+        // triangle: adding it to the half-width without also extending the triangle's own height span
+        // widens it far more than it lengthens it, reading as a fatter, flatter wedge instead of a scaled
+        // copy of the same point. A true drop shadow is the same shape, just offset - same half-width and
+        // height as the main tail, shifted down by SHADOW_INSET so it still peeks out past the tip.
         triangle(
                 opaqueBackQuads, pose,
-                -TAIL_HALF_WIDTH - SHADOW_INSET, bottom + SHADOW_INSET,
-                TAIL_HALF_WIDTH + SHADOW_INSET, bottom + SHADOW_INSET,
+                -TAIL_HALF_WIDTH, bottom + SHADOW_INSET,
+                TAIL_HALF_WIDTH, bottom + SHADOW_INSET,
                 0.0F, bottom + TAIL_HEIGHT + SHADOW_INSET,
                 style.tailShadowColor(), alpha
         );
