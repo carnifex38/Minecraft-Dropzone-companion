@@ -41,6 +41,7 @@ import com.dorosz.dropzone.ai.mining.CompanionMiningController;
 import com.dorosz.dropzone.ai.mining.FailedTargetTracker;
 import com.dorosz.dropzone.ai.mining.QuarryDigState;
 import com.dorosz.dropzone.ai.pathfinding.CompanionFenceGateGoal;
+import com.dorosz.dropzone.ai.social.CompanionBarkGoal;
 import com.dorosz.dropzone.ai.farming.CompanionFarmingController;
 import com.dorosz.dropzone.ai.woodcutting.CompanionWoodCuttingController;
 import com.dorosz.dropzone.ai.work.CompanionBreakController;
@@ -7526,10 +7527,10 @@ public final class DropzoneGameTests {
         helper.assertValueEqual(personality.affinityFor(GiftCategory.CURRENCY), GiftAffinity.LIKED, "reluctant_pragmatist should like currency gifts per its data file");
         helper.assertValueEqual(personality.affinityFor(GiftCategory.ROTTEN_FOOD), GiftAffinity.HATED, "reluctant_pragmatist should hate rotten food gifts per its data file");
 
-        PersonalityDefinition blank = new PersonalityDefinition("Blank", "", Map.of(), Map.of());
+        PersonalityDefinition blank = new PersonalityDefinition("Blank", "", Map.of(), Map.of(), 1.0);
         helper.assertValueEqual(blank.affinityFor(GiftCategory.FOOD), GiftAffinity.NEUTRAL, "a personality with no gift_affinities entry for a category must fall back to neutral");
 
-        PersonalityDefinition malformed = new PersonalityDefinition("Malformed", "", Map.of(), Map.of("food", "not_a_real_affinity"));
+        PersonalityDefinition malformed = new PersonalityDefinition("Malformed", "", Map.of(), Map.of("food", "not_a_real_affinity"), 1.0);
         helper.assertValueEqual(malformed.affinityFor(GiftCategory.FOOD), GiftAffinity.NEUTRAL, "an unrecognized affinity string must fall back to neutral, not throw");
         helper.succeed();
     }
@@ -7881,6 +7882,88 @@ public final class DropzoneGameTests {
                 "Work Site marker at " + pos + " is gone (found " + helper.getLevel().getBlockState(pos)
                         + ") - a neighboring test's structure overwrote it in the shared GameTest world, not a mod defect"
         );
+    }
+
+    @GameTest(template = "empty")
+    public static void personalityDefinitionParsesChattinessFromRealData(GameTestHelper helper) {
+        ResourceLocation id = ResourceLocation.fromNamespaceAndPath(Dropzone.MODID, "reluctant_pragmatist");
+        PersonalityDefinition personality = PersonalityRegistry.get(id).orElseThrow();
+        helper.assertValueEqual(personality.chattiness(), 0.4, "reluctant_pragmatist should load its own low chattiness value");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void tryBarkSpeaksOnFirstAttemptAndRespectsCooldown(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        helper.assertTrue(companion.getPersonalityId().isEmpty(), "companion should start with no personality assigned");
+        Optional<String> first = companion.tryBark("event.ore_found");
+        helper.assertTrue(first.isPresent(), "a fresh companion's first bark attempt should speak a line (chattiness defaults to 1.0 before any personality is resolved)");
+        helper.assertValueEqual(first.get(), "Ore. Good, that's worth the trip.", "expected the real stranger-tier event.ore_found line for the auto-assigned reluctant_pragmatist personality");
+
+        Optional<String> second = companion.tryBark("event.ore_found");
+        helper.assertTrue(second.isEmpty(), "a second bark attempt immediately after the first must be blocked by the shared cooldown");
+
+        Optional<String> untamed = createCompanion(helper).tryBark("event.ore_found");
+        helper.assertTrue(untamed.isEmpty(), "an untamed companion must never bark");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void mobEncounterTriggersABarkOnlyForHostileTargets(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        Mob zombie = EntityType.ZOMBIE.create(helper.getLevel());
+        helper.assertTrue(zombie != null, "zombie entity creation failed");
+        zombie.setPos(pos.getX() + 1.0, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(zombie);
+
+        helper.assertTrue(companion.getPersonalityId().isEmpty(), "companion should start with no personality assigned");
+        companion.setTarget(zombie);
+        helper.assertFalse(companion.getPersonalityId().isEmpty(), "acquiring a hostile target should trigger a bark, auto-assigning a personality as a side effect");
+
+        CompanionEntity other = createCompanion(helper);
+        other.setOwnerUUID(player.getUUID());
+        other.setTame(true, false);
+        other.setPos(pos.getX() + 5.5, pos.getY(), pos.getZ() + 5.5);
+        helper.getLevel().addFreshEntity(other);
+        other.setTarget(player);
+        helper.assertTrue(other.getPersonalityId().isEmpty(), "targeting a non-hostile entity (a player) must never trigger a mob-encounter bark");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void defeatCountIncrementsAndRoundTripsThroughNbt(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        helper.assertValueEqual(companion.getDefeatCount(), 0, "a fresh companion should start with zero defeats");
+        companion.incrementDefeatCount();
+        companion.incrementDefeatCount();
+        helper.assertValueEqual(companion.getDefeatCount(), 2, "incrementDefeatCount should accumulate");
+
+        CompanionEntity copy = loadCopy(helper, companion);
+        helper.assertValueEqual(copy.getDefeatCount(), 2, "defeat count must persist through an NBT save/load round trip");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void dayNightBarkGoalTransitionTriggerKeyIsCorrect(GameTestHelper helper) {
+        helper.assertTrue(CompanionBarkGoal.transitionTriggerKey(true, true).isEmpty(), "no transition (day to day) should produce no trigger");
+        helper.assertTrue(CompanionBarkGoal.transitionTriggerKey(false, false).isEmpty(), "no transition (night to night) should produce no trigger");
+        helper.assertValueEqual(CompanionBarkGoal.transitionTriggerKey(false, true).orElse(null), "event.day", "night-to-day should trigger event.day");
+        helper.assertValueEqual(CompanionBarkGoal.transitionTriggerKey(true, false).orElse(null), "event.night", "day-to-night should trigger event.night");
+        helper.succeed();
     }
 
     private static CompanionEntity createCompanion(GameTestHelper helper) {

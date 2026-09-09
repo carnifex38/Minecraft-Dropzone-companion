@@ -54,10 +54,12 @@ import com.dorosz.dropzone.ai.combat.CompanionWeaponSelectionGoal;
 import com.dorosz.dropzone.ai.pathfinding.CompanionFenceGateGoal;
 import com.dorosz.dropzone.ai.pathfinding.CompanionMoveControl;
 import com.dorosz.dropzone.ai.pathfinding.CompanionPathNavigation;
+import com.dorosz.dropzone.ai.social.CompanionBarkGoal;
 import com.dorosz.dropzone.homebase.AssignedStorage;
 import com.dorosz.dropzone.homebase.CompanionRegistry;
 import com.dorosz.dropzone.homebase.PendingAssignmentLifecycle;
 import com.dorosz.dropzone.inventory.CompanionMenu;
+import com.dorosz.dropzone.ai.work.TickThrottle;
 import com.dorosz.dropzone.social.GiftAffinity;
 import com.dorosz.dropzone.social.GiftCategory;
 import com.dorosz.dropzone.social.GiftCategoryResolver;
@@ -115,6 +117,7 @@ import net.minecraft.world.entity.ai.goal.SitWhenOrderedToGoal;
 import net.minecraft.world.entity.ai.goal.WrappedGoal;
 import net.minecraft.world.entity.ai.navigation.PathNavigation;
 import net.minecraft.world.entity.decoration.ArmorStand;
+import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.monster.RangedAttackMob;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -180,6 +183,10 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     public static final int MAX_SKIN_URL_LENGTH = 256;
     public static final int MAX_PERSONALITY_ID_LENGTH = 64;
     public static final int MAX_BIO_LENGTH = 256;
+    private static final int BARK_COOLDOWN_TICKS = 3000;
+
+    private final TickThrottle barkThrottle;
+    private int defeatCount;
 
     private static final EntityDataAccessor<Boolean> DATA_LANTERN_ENABLED =
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
@@ -312,6 +319,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     public CompanionEntity(EntityType<? extends TamableAnimal> type, Level level) {
         super(type, level);
         this.moveControl = new CompanionMoveControl(this);
+        this.barkThrottle = new TickThrottle(this.getId() % BARK_COOLDOWN_TICKS);
     }
 
     public SimpleContainer getInventory() {
@@ -605,6 +613,31 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             }
         }
         Containers.dropItemStack(this.level(), this.getX(), this.getY(), this.getZ(), singleUnit);
+    }
+
+    public Optional<String> tryBark(String triggerKey) {
+        if (!this.isTame() || this.level().isClientSide()) {
+            return Optional.empty();
+        }
+        if (!(this.getOwner() instanceof Player owner)) {
+            return Optional.empty();
+        }
+        if (!this.barkThrottle.ready(this.level().getGameTime(), BARK_COOLDOWN_TICKS)) {
+            return Optional.empty();
+        }
+        double chattiness = this.resolvePersonality().map(PersonalityDefinition::chattiness).orElse(1.0);
+        if (this.getRandom().nextDouble() >= chattiness) {
+            return Optional.empty();
+        }
+        return this.speakLine(owner, triggerKey);
+    }
+
+    public int getDefeatCount() {
+        return this.defeatCount;
+    }
+
+    public void incrementDefeatCount() {
+        this.defeatCount++;
     }
 
     public String getSkinUrl() {
@@ -1338,6 +1371,8 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
         this.goalSelector.addGoal(2, new CompanionLanternGoal(this));
 
+        this.goalSelector.addGoal(2, new CompanionBarkGoal(this));
+
         this.goalSelector.addGoal(2, new OpenDoorGoal(this, true));
 
         this.goalSelector.addGoal(2, new CompanionFenceGateGoal(this));
@@ -1523,6 +1558,9 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
                     "[dropzone] combat target changed: {} -> {} (stance={})",
                     this.getTarget(), target, this.getStance()
             );
+        }
+        if (target instanceof Monster && target != this.getTarget()) {
+            this.tryBark("event.mob_encounter");
         }
         super.setTarget(target);
     }
@@ -2004,6 +2042,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         tag.putString("SkinId", this.getSkinId());
         tag.putString("PersonalityId", this.getPersonalityId());
         tag.putString("CustomBio", this.entityData.get(DATA_CUSTOM_BIO));
+        tag.putInt("DefeatCount", this.defeatCount);
         tag.putString("SkinUrl", this.getSkinUrl());
         tag.putBoolean("SkinUrlSlim", this.isSkinUrlSlim());
         tag.putBoolean("AutoSkinEnabled", this.isAutoSkinEnabled());
@@ -2100,6 +2139,9 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         }
         if (tag.contains("CustomBio")) {
             this.setCustomBio(tag.getString("CustomBio"));
+        }
+        if (tag.contains("DefeatCount")) {
+            this.defeatCount = tag.getInt("DefeatCount");
         }
         if (tag.contains("SkinUrl")) {
             this.setSkinUrl(tag.getString("SkinUrl"));

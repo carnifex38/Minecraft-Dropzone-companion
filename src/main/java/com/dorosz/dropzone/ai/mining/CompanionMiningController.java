@@ -96,6 +96,7 @@ public final class CompanionMiningController {
         if (found.isPresent()) {
             if (!found.get().equals(state.targetPos())) {
                 state.setTarget(found.get());
+                companion.tryBark("event.ore_found");
             }
             return true;
         }
@@ -211,6 +212,7 @@ public final class CompanionMiningController {
         Optional<BlockPos> next = findTarget(companion, serverLevel);
         if (next.isPresent() && !next.get().equals(state.targetPos())) {
             state.setTarget(next.get());
+            companion.tryBark("event.ore_found");
         }
     }
 

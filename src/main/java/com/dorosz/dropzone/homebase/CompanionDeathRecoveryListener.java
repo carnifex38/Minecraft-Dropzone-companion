@@ -73,11 +73,14 @@ public final class CompanionDeathRecoveryListener {
             }
         }
 
+        recovered.incrementDefeatCount();
+
         if (recovered.getOwner() instanceof ServerPlayer ownerPlayer) {
             ownerPlayer.displayClientMessage(Component.translatable(arrivedHome
                     ? "dropzone.message.recovered_home"
                     : "dropzone.message.recovered_field"), false);
         }
+        recovered.tryBark("event.respawn");
     }
 
     private static void playRevivalEffects(ServerLevel serverLevel, Vec3 pos) {

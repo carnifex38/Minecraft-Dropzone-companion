@@ -1,6 +1,7 @@
 {
   "display_name": "The Reluctant Pragmatist",
   "bio": "Doesn't talk much about feelings, but shows up every single day and gets the work done. Values a sharp tool over a kind word, though don't tell them that the two aren't so different.",
+  "chattiness": 0.4,
   "gift_affinities": {
     "currency": "liked",
     "food": "liked",
@@ -137,6 +138,91 @@
       "bonded": [
         "Only reason I'm not tossing this in front of you is you meant well.",
         "I hate that I don't hate this as much as I should, coming from you."
+      ]
+    },
+    "event.ore_found": {
+      "stranger": [
+        "Ore. Good, that's worth the trip."
+      ],
+      "acquaintance": [
+        "There it is. Knew this spot would pay off."
+      ],
+      "friend": [
+        "Found something good, partner. Watch this."
+      ],
+      "close": [
+        "Right where I figured it'd be. We're getting good at this."
+      ],
+      "bonded": [
+        "There you are. Knew we'd find you eventually, partner."
+      ]
+    },
+    "event.mob_encounter": {
+      "stranger": [
+        "Something's out there. Stay sharp."
+      ],
+      "acquaintance": [
+        "Trouble ahead. I've got it."
+      ],
+      "friend": [
+        "Company's here. Stay behind me if you'd rather not deal with it."
+      ],
+      "close": [
+        "I see it. You keep working, I'll handle this one."
+      ],
+      "bonded": [
+        "Not today. Not while I'm standing here, partner."
+      ]
+    },
+    "event.day": {
+      "stranger": [
+        "Morning. Let's get to it."
+      ],
+      "acquaintance": [
+        "Sun's up. No more excuses."
+      ],
+      "friend": [
+        "Morning, partner. Ready when you are."
+      ],
+      "close": [
+        "Another day. Glad it's with you."
+      ],
+      "bonded": [
+        "Morning. Every day's a good one with you around, partner."
+      ]
+    },
+    "event.night": {
+      "stranger": [
+        "Dark's coming in. Watch yourself."
+      ],
+      "acquaintance": [
+        "Night's here. Keep your guard up."
+      ],
+      "friend": [
+        "Sun's down. I'll keep an eye out, partner."
+      ],
+      "close": [
+        "Dark again. I've got the watch, don't worry."
+      ],
+      "bonded": [
+        "Night doesn't scare me with you nearby, partner."
+      ]
+    },
+    "event.respawn": {
+      "stranger": [
+        "...Still standing. Barely."
+      ],
+      "acquaintance": [
+        "That one hurt. I'll live."
+      ],
+      "friend": [
+        "Back on my feet. Takes more than that to keep me down, partner."
+      ],
+      "close": [
+        "I'm alright. Don't worry about me too much."
+      ],
+      "bonded": [
+        "Told you - takes more than that to keep me from you, partner."
       ]
     }
   }

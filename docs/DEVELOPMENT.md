@@ -507,6 +507,15 @@ Live-confirmed 2026-09-08: plain right-click speaks, sneak+right-click opens the
 - Click "Edit Bio", then switch to a different tab and back to Info without saving. Confirm it returns to the read-only display (any unsaved typing is discarded) rather than staying in edit mode.
 - Assign a companion no personality (or an invalid one) and confirm the tab still opens without error - empty Likes/Dislikes sections and a placeholder "hasn't shared much about themselves yet" Bio line, not a crash or blank screen.
 
+### Chat/Relationship/Behavior M11 - Event Barks (milestone 5)
+
+- Send an owned companion mining (Mining job or a claimed Work Site) and confirm it occasionally speaks a short line on its own the moment it finds a new ore target - not every single time (cooldown-gated), and not identical wording every time across a longer session (tier-appropriate, and content varies as relationship grows).
+- Let a hostile mob notice/be noticed by an owned companion (or send it to fight one). Confirm it occasionally barks a line right as it acquires the target, and confirm targeting a player or another companion never produces this specific bark.
+- Stay near an owned, chatty-enough companion through a full day/night cycle (or use `/time set day` / `/time set night` to force the transition) and confirm it occasionally comments right as the sky changes, not continuously and not only once ever.
+- Get an owned companion "defeated" (let its health hit zero) and confirm both the existing "Your companion was defeated, but recovered!" message and a short spoken line arrive together.
+- With the same companion, verify it does not bark on *every single* one of the events above back-to-back - the shared cooldown (roughly 2.5 minutes) should visibly space consecutive barks apart even when multiple trigger opportunities happen in quick succession.
+- `reluctant_pragmatist`'s own `chattiness` (0.4) is deliberately low - if barks feel too rare to notice in a short test session, that is the intended "terse, doesn't talk much" characterization working as designed, not a bug; a future, chattier personality should visibly bark more often under the same conditions once one exists.
+
 ### Cross-player assist and retaliate
 
 - Needs two players (or two clients) with their own separate companions. With Assist Strangers enabled on companion A and companion B's owner nowhere near, have a hostile mob target and attack companion B (or its owner). Confirm A joins in against the mob, not against B or B's owner, and confirm A leaves B/its owner alone if the "threat" is another player instead of a mob.
