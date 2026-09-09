@@ -78,6 +78,7 @@ import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Checkbox;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.MultiLineEditBox;
 import net.minecraft.client.gui.narration.NarratedElementType;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.screens.Screen;
@@ -392,7 +393,7 @@ public class CompanionScreen extends Screen {
     private SkinPickerGrid skinPickerGrid;
     private EditBox renameBox;
     private EditBox skinUrlBox;
-    private EditBox bioBox;
+    private MultiLineEditBox bioEditBox;
     private ScrollableTextBox bioDisplay;
     private boolean bioEditing;
     private boolean skinsScanned;
@@ -444,7 +445,7 @@ public class CompanionScreen extends Screen {
         this.itemCandidateGrid = null;
         this.renameBox = null;
         this.skinUrlBox = null;
-        this.bioBox = null;
+        this.bioEditBox = null;
         this.bioDisplay = null;
         this.recomputeLayout();
         this.buildNavRail();
@@ -1379,11 +1380,13 @@ public class CompanionScreen extends Screen {
 
         y = this.addSectionLabel(x, y, w, "dropzone.screen.info.bio");
         if (this.bioEditing) {
-            this.bioBox = new EditBox(this.font, x, y, w, BIO_DISPLAY_HEIGHT, Component.translatable("dropzone.screen.info.bio"));
-            this.bioBox.setMaxLength(CompanionEntity.MAX_BIO_LENGTH);
-            this.bioBox.setValue(this.companion.getBio());
-            this.bioBox.setHint(Component.translatable("dropzone.screen.info.bio_hint"));
-            this.addCardWidget(this.bioBox);
+            this.bioEditBox = new MultiLineEditBox(
+                    this.font, x, y, w, BIO_DISPLAY_HEIGHT,
+                    Component.translatable("dropzone.screen.info.bio_hint"), Component.translatable("dropzone.screen.info.bio")
+            );
+            this.bioEditBox.setCharacterLimit(CompanionEntity.MAX_BIO_LENGTH);
+            this.bioEditBox.setValue(this.companion.getBio());
+            this.addCardWidget(this.bioEditBox);
             y += BIO_DISPLAY_HEIGHT + ROW_GAP;
 
             Button saveBioButton = Button.builder(Component.translatable("dropzone.screen.info.save_bio"), b -> this.saveBio())
@@ -1420,7 +1423,7 @@ public class CompanionScreen extends Screen {
     }
 
     private void saveBio() {
-        String bio = this.bioBox.getValue().trim();
+        String bio = this.bioEditBox.getValue().trim();
         this.companion.setCustomBio(bio);
         PacketDistributor.sendToServer(new SetCompanionBioPayload(this.companion.getId(), bio));
         this.bioEditing = false;
@@ -1558,6 +1561,9 @@ public class CompanionScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        if (this.bioEditBox != null && this.bioEditBox.isMouseOver(mouseX, mouseY) && this.bioEditBox.mouseScrolled(mouseX, mouseY, scrollX, scrollY)) {
+            return true;
+        }
         if (this.bioDisplay != null && this.bioDisplay.mouseScrolled(mouseX, mouseY, scrollX, scrollY)) {
             return true;
         }
