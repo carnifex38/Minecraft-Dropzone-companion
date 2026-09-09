@@ -53,7 +53,7 @@ public final class SpeechBubbleRenderer {
     private SpeechBubbleRenderer() {}
 
     public static void onRenderLevelStage(RenderLevelStageEvent event) {
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_LEVEL) {
+        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES) {
             return;
         }
         Minecraft minecraft = Minecraft.getInstance();
