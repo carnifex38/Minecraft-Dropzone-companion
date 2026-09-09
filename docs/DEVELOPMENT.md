@@ -525,6 +525,7 @@ Live-confirmed 2026-09-08: plain right-click speaks, sneak+right-click opens the
 - Once a callback fires for a given event, confirm the *same* event is never called back a second time (it's removed from the memory log the moment it's surfaced) - only genuinely new events should produce new callbacks going forward.
 - Get an owned, fresh companion defeated for the very first time and confirm a distinct "first time that's happened" line arrives alongside the existing recovery message and respawn bark. Get the same companion defeated a total of 5 times and confirm a second, different milestone comment arrives exactly on the 5th defeat, not before or after - `/dropzone debugbarkforce event.defeat_milestone_first` / `_seasoned` / `_hardened` / `_unstoppable` can preview each level's content directly without needing to actually rack up that many defeats.
 - Confirm defeats 2-4 (and 6-9, etc.) produce only the ordinary respawn bark, no extra milestone line - the milestone comment is one-time-per-threshold, not repeated on every defeat within a tier.
+- Mine two different ore types back to back and confirm the ore-found bark and its later callback both name the *specific* ore each time (e.g. "Found some diamond ore" vs. "Found some iron ore"), not a generic "ore" every time. Same for mob encounters and mob-defeated barks against two different mob types (e.g. a zombie, then a skeleton) - confirm both the immediate bark and the later callback name the actual mob involved.
 
 ### Cross-player assist and retaliate
 

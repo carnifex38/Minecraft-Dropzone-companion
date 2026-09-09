@@ -548,6 +548,10 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     }
 
     public Optional<String> speakLine(Player player, String triggerKey) {
+        return this.speakLine(player, triggerKey, "");
+    }
+
+    public Optional<String> speakLine(Player player, String triggerKey, String detail) {
         PersonalityDefinition personality = this.resolvePersonality().orElseGet(() -> {
             Map.Entry<ResourceLocation, PersonalityDefinition> any = PersonalityRegistry.all().entrySet().stream().findFirst().orElse(null);
             if (any == null) {
@@ -565,6 +569,9 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             return Optional.empty();
         }
         String line = lines.get(this.getRandom().nextInt(lines.size()));
+        if (!detail.isEmpty()) {
+            line = String.format(line, detail.toLowerCase(Locale.ROOT));
+        }
         player.displayClientMessage(Component.literal(line), false);
         return Optional.of(line);
     }
@@ -624,6 +631,10 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     }
 
     public Optional<String> tryBark(String triggerKey) {
+        return this.tryBark(triggerKey, "");
+    }
+
+    public Optional<String> tryBark(String triggerKey, String detail) {
         if (!this.isTame() || this.level().isClientSide()) {
             return Optional.empty();
         }
@@ -637,14 +648,14 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         if (!this.barkThrottle.ready(this.level().getGameTime(), BARK_COOLDOWN_TICKS)) {
             return Optional.empty();
         }
-        Optional<String> spoken = this.speakLine(owner, triggerKey);
-        spoken.ifPresent(line -> this.rememberEvent(owner, triggerKey));
+        Optional<String> spoken = this.speakLine(owner, triggerKey, detail);
+        spoken.ifPresent(line -> this.rememberEvent(owner, triggerKey, detail));
         return spoken;
     }
 
-    private void rememberEvent(Player owner, String triggerKey) {
+    private void rememberEvent(Player owner, String triggerKey, String detail) {
         RelationshipData current = this.getRelationship(owner.getUUID());
-        RelationshipMemoryEntry entry = new RelationshipMemoryEntry(triggerKey, this.level().getGameTime());
+        RelationshipMemoryEntry entry = new RelationshipMemoryEntry(triggerKey, this.level().getGameTime(), detail);
         this.setRelationship(owner.getUUID(), current.withMemoryEntryAdded(entry));
     }
 
@@ -679,7 +690,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         }
 
         this.setRelationship(owner.getUUID(), data.withMemoryEntryRemoved(chosen));
-        return this.speakLine(owner, "callback." + chosen.triggerKey());
+        return this.speakLine(owner, "callback." + chosen.triggerKey(), chosen.detail());
     }
 
     public int getDefeatCount() {
@@ -1625,7 +1636,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             );
         }
         if (target instanceof Monster && target != this.getTarget()) {
-            this.tryBark("event.mob_encounter");
+            this.tryBark("event.mob_encounter", target.getType().getDescription().getString());
         }
         super.setTarget(target);
     }

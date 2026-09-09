@@ -14,11 +14,11 @@ public final class CompanionKillBarkListener {
 
     @SubscribeEvent
     static void onLivingDeath(LivingDeathEvent event) {
-        if (!(event.getEntity() instanceof Monster)) {
+        if (!(event.getEntity() instanceof Monster monster)) {
             return;
         }
         if (event.getSource().getEntity() instanceof CompanionEntity companion) {
-            companion.tryBark("event.mob_defeated");
+            companion.tryBark("event.mob_defeated", monster.getType().getDescription().getString());
         }
     }
 }

@@ -212,8 +212,8 @@ public final class DropzoneGameTests {
 
         RelationshipData dataA = RelationshipData.EMPTY
                 .withPoints(180)
-                .withMemoryEntryAdded(new RelationshipMemoryEntry("bark.ore_found", 100L))
-                .withMemoryEntryAdded(new RelationshipMemoryEntry("gift.liked", 250L));
+                .withMemoryEntryAdded(new RelationshipMemoryEntry("bark.ore_found", 100L, "diamond ore"))
+                .withMemoryEntryAdded(new RelationshipMemoryEntry("gift.liked", 250L, ""));
         companion.setRelationship(playerA, dataA);
         companion.setRelationship(playerB, RelationshipData.EMPTY.withPoints(10));
 
@@ -224,6 +224,7 @@ public final class DropzoneGameTests {
         helper.assertValueEqual(loadedA.tier(), RelationshipTier.FRIEND, "player A tier did not round-trip");
         helper.assertValueEqual(loadedA.memoryLog().size(), 2, "player A memory log size did not round-trip");
         helper.assertValueEqual(loadedA.memoryLog().get(0).triggerKey(), "bark.ore_found", "player A first memory entry did not round-trip");
+        helper.assertValueEqual(loadedA.memoryLog().get(0).detail(), "diamond ore", "player A first memory entry's detail did not round-trip");
         helper.assertValueEqual(loadedA.memoryLog().get(1).gameTime(), 250L, "player A second memory entry timestamp did not round-trip");
 
         RelationshipData loadedB = loaded.getRelationship(playerB);
@@ -234,7 +235,7 @@ public final class DropzoneGameTests {
 
         RelationshipData capped = RelationshipData.EMPTY;
         for (int i = 0; i < RelationshipData.MAX_MEMORY_ENTRIES + 5; i++) {
-            capped = capped.withMemoryEntryAdded(new RelationshipMemoryEntry("bark.test." + i, i));
+            capped = capped.withMemoryEntryAdded(new RelationshipMemoryEntry("bark.test." + i, i, ""));
         }
         helper.assertValueEqual(capped.memoryLog().size(), RelationshipData.MAX_MEMORY_ENTRIES, "memory log did not cap at MAX_MEMORY_ENTRIES");
         helper.assertValueEqual(capped.memoryLog().get(0).triggerKey(), "bark.test.5", "memory log did not evict oldest entries first");
@@ -7904,14 +7905,14 @@ public final class DropzoneGameTests {
         helper.getLevel().addFreshEntity(companion);
 
         helper.assertTrue(companion.getPersonalityId().isEmpty(), "companion should start with no personality assigned");
-        Optional<String> first = companion.tryBark("event.ore_found");
+        Optional<String> first = companion.tryBark("event.ore_found", "diamond ore");
         helper.assertTrue(first.isPresent(), "a fresh companion's first bark attempt should speak a line (chattiness defaults to 1.0 before any personality is resolved)");
-        helper.assertValueEqual(first.get(), "Ore. Good, that's worth the trip.", "expected the real stranger-tier event.ore_found line for the auto-assigned reluctant_pragmatist personality");
+        helper.assertValueEqual(first.get(), "Found some diamond ore. Good, that's worth the trip.", "expected the real stranger-tier event.ore_found line, with the detail substituted, for the auto-assigned reluctant_pragmatist personality");
 
-        Optional<String> second = companion.tryBark("event.ore_found");
+        Optional<String> second = companion.tryBark("event.ore_found", "diamond ore");
         helper.assertTrue(second.isEmpty(), "a second bark attempt immediately after the first must be blocked by the shared cooldown");
 
-        Optional<String> untamed = createCompanion(helper).tryBark("event.ore_found");
+        Optional<String> untamed = createCompanion(helper).tryBark("event.ore_found", "diamond ore");
         helper.assertTrue(untamed.isEmpty(), "an untamed companion must never bark");
         helper.succeed();
     }
@@ -8013,12 +8014,13 @@ public final class DropzoneGameTests {
         helper.getLevel().addFreshEntity(companion);
 
         helper.assertTrue(companion.getRelationship(player.getUUID()).memoryLog().isEmpty(), "a fresh companion should start with no memory entries");
-        Optional<String> first = companion.tryBark("event.ore_found");
+        Optional<String> first = companion.tryBark("event.ore_found", "diamond ore");
         helper.assertTrue(first.isPresent(), "a fresh companion's first bark attempt should speak a line");
 
         List<RelationshipMemoryEntry> memoryLog = companion.getRelationship(player.getUUID()).memoryLog();
         helper.assertValueEqual(memoryLog.size(), 1, "a successful bark should record exactly one memory entry");
         helper.assertValueEqual(memoryLog.get(0).triggerKey(), "event.ore_found", "the recorded memory entry should carry the bark's own trigger key");
+        helper.assertValueEqual(memoryLog.get(0).detail(), "diamond ore", "the recorded memory entry should carry the bark's own detail");
         helper.succeed();
     }
 
@@ -8036,11 +8038,11 @@ public final class DropzoneGameTests {
 
         long now = helper.getLevel().getGameTime();
         companion.setRelationship(player.getUUID(),
-                RelationshipData.EMPTY.withMemoryEntryAdded(new RelationshipMemoryEntry("event.ore_found", now - 500L)));
+                RelationshipData.EMPTY.withMemoryEntryAdded(new RelationshipMemoryEntry("event.ore_found", now - 500L, "diamond ore")));
         helper.assertTrue(companion.tryMemoryCallback().isEmpty(), "a memory entry younger than the minimum callback age must not be surfaced");
 
         companion.setRelationship(player.getUUID(),
-                RelationshipData.EMPTY.withMemoryEntryAdded(new RelationshipMemoryEntry("event.ore_found", now - 30000L)));
+                RelationshipData.EMPTY.withMemoryEntryAdded(new RelationshipMemoryEntry("event.ore_found", now - 30000L, "diamond ore")));
         helper.assertTrue(companion.tryMemoryCallback().isEmpty(), "a memory entry older than the maximum callback age must not be surfaced");
 
         helper.assertTrue(createCompanion(helper).tryMemoryCallback().isEmpty(), "an untamed companion must never produce a callback");
@@ -8064,11 +8066,12 @@ public final class DropzoneGameTests {
 
             long now = helper.getLevel().getGameTime();
             companion.setRelationship(player.getUUID(),
-                    RelationshipData.EMPTY.withMemoryEntryAdded(new RelationshipMemoryEntry("event.ore_found", now - 2000L)));
+                    RelationshipData.EMPTY.withMemoryEntryAdded(new RelationshipMemoryEntry("event.ore_found", now - 2000L, "diamond ore")));
 
             Optional<String> callback = companion.tryMemoryCallback();
             if (callback.isPresent()) {
                 succeededAtLeastOnce = true;
+                helper.assertTrue(callback.get().contains("diamond ore"), "the surfaced callback line should have the memory's own detail substituted in");
                 helper.assertTrue(companion.getRelationship(player.getUUID()).memoryLog().isEmpty(),
                         "a surfaced memory entry should be removed from the log once the callback speaks");
             } else {

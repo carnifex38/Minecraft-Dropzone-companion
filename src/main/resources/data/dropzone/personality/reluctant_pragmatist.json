@@ -143,53 +143,53 @@
     },
     "event.ore_found": {
       "stranger": [
-        "Ore. Good, that's worth the trip."
+        "Found some %s. Good, that's worth the trip."
       ],
       "acquaintance": [
-        "There it is. Knew this spot would pay off."
+        "There's some %s. Knew this spot would pay off."
       ],
       "friend": [
-        "Found something good, partner. Watch this."
+        "Found some %s, partner. Watch this."
       ],
       "close": [
-        "Right where I figured it'd be. We're getting good at this."
+        "Found the %s right where I figured. We're getting good at this."
       ],
       "bonded": [
-        "There you are. Knew we'd find you eventually, partner."
+        "There's the %s. Knew we'd find you eventually, partner."
       ]
     },
     "event.mob_encounter": {
       "stranger": [
-        "Something's out there. Stay sharp."
+        "Something's out there - a %s. Stay sharp."
       ],
       "acquaintance": [
-        "Trouble ahead. I've got it."
+        "Trouble ahead - a %s. I've got it."
       ],
       "friend": [
-        "Company's here. Stay behind me if you'd rather not deal with it."
+        "A %s showed up. Stay behind me if you'd rather not deal with it."
       ],
       "close": [
-        "I see it. You keep working, I'll handle this one."
+        "I see the %s. You keep working, I'll handle this one."
       ],
       "bonded": [
-        "Not today. Not while I'm standing here, partner."
+        "Not today, %s. Not while I'm standing here, partner."
       ]
     },
     "event.mob_defeated": {
       "stranger": [
-        "That's handled."
+        "That %s is handled."
       ],
       "acquaintance": [
-        "One less problem out here."
+        "One less %s out here."
       ],
       "friend": [
-        "Took care of it, partner. Back to work."
+        "Took care of that %s, partner. Back to work."
       ],
       "close": [
-        "Down for good. You're safe."
+        "That %s is down for good. You're safe."
       ],
       "bonded": [
-        "Told you I had it, partner. Always will."
+        "Told you I had that %s, partner. Always will."
       ]
     },
     "event.day": {
@@ -313,53 +313,53 @@
     },
     "callback.event.ore_found": {
       "stranger": [
-        "Still thinking about that vein we found. Good haul."
+        "Still thinking about that %s vein we found. Good haul."
       ],
       "acquaintance": [
-        "That ore find earlier - still worth bragging about, honestly."
+        "That %s find earlier - still worth bragging about, honestly."
       ],
       "friend": [
-        "Keep thinking back to that vein we hit. Good day's work, partner."
+        "Keep thinking back to that %s vein we hit. Good day's work, partner."
       ],
       "close": [
-        "That find earlier's still on my mind. We're good at this, you and me."
+        "That %s find earlier's still on my mind. We're good at this, you and me."
       ],
       "bonded": [
-        "Still can't get over that vein we found together, partner. That was a good one."
+        "Still can't get over that %s vein we found together, partner. That was a good one."
       ]
     },
     "callback.event.mob_encounter": {
       "stranger": [
-        "That thing from earlier - still keeping an eye out for its friends."
+        "That %s from earlier - still keeping an eye out for its friends."
       ],
       "acquaintance": [
-        "Still thinking about that close call earlier. Stay sharp."
+        "Still thinking about that %s from earlier. Stay sharp."
       ],
       "friend": [
-        "Can't stop thinking about that fight earlier, partner. Glad you're alright."
+        "Can't stop thinking about that %s from earlier, partner. Glad you're alright."
       ],
       "close": [
-        "Still replaying that encounter earlier in my head. Rattled me more than I let on."
+        "Still replaying that %s from earlier in my head. Rattled me more than I let on."
       ],
       "bonded": [
-        "Still thinking about that thing that came at us earlier, partner. Don't scare me like that again."
+        "Still thinking about that %s that came at us earlier, partner. Don't scare me like that again."
       ]
     },
     "callback.event.mob_defeated": {
       "stranger": [
-        "That kill from earlier - still satisfied about it."
+        "That %s from earlier - still satisfied about it."
       ],
       "acquaintance": [
-        "Still thinking about that fight. Handled it well, if I say so myself."
+        "Still thinking about that %s. Handled it well, if I say so myself."
       ],
       "friend": [
-        "Keep thinking back to taking that thing down earlier, partner. Good work."
+        "Keep thinking back to taking that %s down earlier, partner. Good work."
       ],
       "close": [
-        "Still proud of handling that earlier. You were safe the whole time."
+        "Still proud of handling that %s earlier. You were safe the whole time."
       ],
       "bonded": [
-        "Still thinking about that fight, partner. Told you I'd keep you safe. Meant it."
+        "Still thinking about that %s, partner. Told you I'd keep you safe. Meant it."
       ]
     },
     "callback.event.day": {
