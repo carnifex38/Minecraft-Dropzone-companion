@@ -550,6 +550,16 @@ Live-confirmed 2026-09-08: plain right-click speaks, sneak+right-click opens the
 - Somewhere later (1-20 minutes after resurfacing), confirm a callback surfaces referencing that same underground stretch.
 - This tracks one continuous stretch at a time - going back underground shortly after resurfacing starts a brand new trip with its own fresh depth/duration tracking, not a continuation of the last one.
 
+### Chat/Relationship/Behavior M11 - Chat Input (milestone 7, slices 7a-7c)
+
+- Name your companion (if it isn't already), stand near it, and type its name plus a greeting in normal chat, e.g. `hey rex` or `hello rex`. Confirm it responds with a real greeting line (same content the existing right-click greeting uses) and that your message does **not** appear in chat to other players (or to yourself, beyond the companion's own response).
+- Type its name with a typo, e.g. `hey rxe` or `helo rex`. Confirm it still responds correctly - this is the fuzzy matching working, not exact-match luck. Try a badly-typo'd *name* that's very short (3 letters or fewer) and confirm that one does **not** fuzzy-match - short names intentionally require exact spelling.
+- Type its name with something unrecognized after it, e.g. `rex do a backflip`. Confirm you get the "didn't understand" fallback line, not silence.
+- Type a message with no name near it, but a recognized greeting/feelings word, e.g. just `hello` or `how are you feeling`. Confirm the nearest owned companion answers.
+- Type an ordinary, unrelated chat message near it, e.g. `anyone selling diamonds`. Confirm it is left completely alone - broadcasts normally, no companion response, no fallback line either. Only addressed or recognized messages should ever be intercepted.
+- Send two chat-triggered messages back to back within about a second. Confirm the second one is rate-limited (passes through as ordinary chat, no double response) rather than getting a second reply immediately.
+- With two owned companions nearby, mention one by name and confirm only that one responds, not both.
+
 ### Cross-player assist and retaliate
 
 - Needs two players (or two clients) with their own separate companions. With Assist Strangers enabled on companion A and companion B's owner nowhere near, have a hostile mob target and attack companion B (or its owner). Confirm A joins in against the mob, not against B or B's owner, and confirm A leaves B/its owner alone if the "threat" is another player instead of a mob.

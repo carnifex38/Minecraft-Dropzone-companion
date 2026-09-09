@@ -286,13 +286,23 @@ gate — the config screen itself doesn't need new code per feature, only new en
 6. **Memory Callbacks** — timestamped log + periodic weighted surfacing. Death callback + death
    threshold comments belong here too.
 7. **Chat Input:**
-   - **7a** keyword/intent matcher with fallback pool, including named addressing to resolve which
+   - **7a** ✅ keyword/intent matcher with fallback pool, including named addressing to resolve which
      companion is being spoken to before matching what was said.
-   - **7b** route social intents into the existing dialogue system.
-   - **7c** input normalization/minimal typo-tolerance.
+   - **7b** ✅ route social intents into the existing dialogue system.
+   - **7c** ✅ input normalization/minimal typo-tolerance.
    - **7d** world-state query layer (observation log + POI lookup, dialogue-wrapped).
    - **7e** action/command intents routed to the existing AI goal system, paired acknowledgment
      bark, invalid-state fallback.
+
+   7a-7c shipped together as one pass (see IMPLEMENTATION.md's "milestone 7 (partial)" section):
+   a new `chat/` package hooks NeoForge's `ServerChatEvent`, resolves named addressing (fuzzy,
+   nearest-of-matching-name as the tie-break for the §5 amendment's own previously-open question),
+   and routes two initial social intents (greeting, feelings) into the existing dialogue pools via
+   `speakLine` directly. Fuzzy matching (a hand-written Levenshtein utility, tolerance scaling with
+   word length) was pulled forward into this same pass at direct user request rather than left for
+   later, so 7c shipped alongside 7a/7b rather than after. 7d and 7e remain unbuilt - both are real
+   engineering (an observation log, POI lookup, and the AI-goal-system command routing), not content
+   additions on top of what exists now.
 8. **Conversation State** — short-lived "awaiting reply" tracking.
 9. **Companion-to-Companion Banter** — proximity/chat trigger + compatibility matrix.
 10. **Speech Bubble UI** — world-space billboard renderer, text wrap/timing/queueing, base pixel

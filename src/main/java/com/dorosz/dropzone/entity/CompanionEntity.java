@@ -197,9 +197,11 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     private static final long CALLBACK_MIN_MEMORY_AGE_TICKS = 1200L;
     private static final long CALLBACK_MAX_MEMORY_AGE_TICKS = 24000L;
     private static final long UNDERGROUND_EXTENDED_MIN_TICKS = 3000L;
+    private static final long CHAT_COOLDOWN_TICKS = 20L;
 
     private final TickThrottle barkThrottle;
     private final TickThrottle callbackThrottle;
+    private final TickThrottle chatThrottle;
     private int defeatCount;
     private int seenBiomesMask;
     private int foundStructuresMask;
@@ -340,6 +342,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.moveControl = new CompanionMoveControl(this);
         this.barkThrottle = new TickThrottle(this.getId() % BARK_COOLDOWN_TICKS);
         this.callbackThrottle = new TickThrottle(this.getId() % CALLBACK_COOLDOWN_TICKS);
+        this.chatThrottle = new TickThrottle(this.getId() % CHAT_COOLDOWN_TICKS);
     }
 
     public SimpleContainer getInventory() {
@@ -790,6 +793,10 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
                 this.tryBark("event.sunlight_return_" + band.name().toLowerCase(Locale.ROOT));
             }
         }
+    }
+
+    public boolean tryConsumeChatCooldown() {
+        return this.chatThrottle.ready(this.level().getGameTime(), CHAT_COOLDOWN_TICKS);
     }
 
     public int getBarkCooldownSecondsRemaining() {

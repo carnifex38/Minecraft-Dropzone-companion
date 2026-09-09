@@ -74,6 +74,10 @@ import com.dorosz.dropzone.social.DefeatMilestone;
 import com.dorosz.dropzone.social.NotableBiome;
 import com.dorosz.dropzone.social.NotableStructure;
 import com.dorosz.dropzone.social.UndergroundDepthBand;
+import com.dorosz.dropzone.chat.ChatIntent;
+import com.dorosz.dropzone.chat.ChatNormalizer;
+import com.dorosz.dropzone.chat.FuzzyMatch;
+import com.dorosz.dropzone.chat.NearbyCompanionResolver;
 import com.dorosz.dropzone.social.GiftAffinity;
 import com.dorosz.dropzone.social.GiftCategory;
 import com.dorosz.dropzone.social.GiftCategoryResolver;
@@ -159,6 +163,7 @@ import net.minecraft.world.level.pathfinder.Node;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.ServerChatEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -8239,6 +8244,97 @@ public final class DropzoneGameTests {
 
         CompanionEntity untamed = createCompanion(helper);
         untamed.tickUndergroundTracking();
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void fuzzyMatchToleratesTyposScaledToWordLength(GameTestHelper helper) {
+        helper.assertValueEqual(FuzzyMatch.levenshteinDistance("kitten", "sitting"), 3, "levenshteinDistance should compute the standard textbook example correctly");
+
+        helper.assertTrue(FuzzyMatch.matches("hi", "hi"), "an exact match should always succeed regardless of word length");
+        helper.assertFalse(FuzzyMatch.matches("ho", "hi"), "a short (<=3 char) keyword should require an exact match, no fuzz tolerance");
+
+        helper.assertTrue(FuzzyMatch.matches("helo", "hello"), "a medium-length keyword should tolerate a single-character typo (one deleted letter)");
+        helper.assertFalse(FuzzyMatch.matches("hxxlo", "hello"), "a medium-length keyword should not tolerate two typos");
+
+        helper.assertTrue(FuzzyMatch.matches("feelinvz", "feelings"), "a long keyword should tolerate two-character typos");
+        helper.assertFalse(FuzzyMatch.matches("xyzlings", "feelings"), "a long keyword should not tolerate three-character typos");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void chatNormalizerLowercasesStripsPunctuationAndSplitsOnWhitespace(GameTestHelper helper) {
+        helper.assertValueEqual(ChatNormalizer.words("Hello, Rex!!  How ARE you?"), List.of("hello", "rex", "how", "are", "you"), "normalization should lowercase, strip punctuation, and split on whitespace");
+        helper.assertTrue(ChatNormalizer.words("   ").isEmpty(), "whitespace-only input should normalize to no words");
+        helper.assertTrue(ChatNormalizer.words("").isEmpty(), "empty input should normalize to no words");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void chatIntentMatchesGreetingAndFeelingsKeywordsIncludingFuzzyVariants(GameTestHelper helper) {
+        helper.assertValueEqual(ChatIntent.match(List.of("hello")), Optional.of(ChatIntent.GREETING), "an exact greeting keyword should match GREETING");
+        helper.assertValueEqual(ChatIntent.match(List.of("helo")), Optional.of(ChatIntent.GREETING), "a typo'd greeting keyword should still fuzzy-match GREETING");
+        helper.assertValueEqual(ChatIntent.match(List.of("feelings")), Optional.of(ChatIntent.FEELINGS), "an exact feelings keyword should match FEELINGS");
+        helper.assertTrue(ChatIntent.match(List.of("banana")).isEmpty(), "an unrelated word should not match any intent");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void nearbyCompanionResolverFindsOwnedCompanionsByFuzzyNameAndFallsBackToNearest(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        BlockPos origin = helper.absolutePos(new BlockPos(2, 2, 2));
+        player.setPos(origin.getX() + 0.5, origin.getY(), origin.getZ() + 0.5);
+
+        CompanionEntity buddy = createCompanion(helper);
+        buddy.setOwnerUUID(player.getUUID());
+        buddy.setTame(true, false);
+        buddy.setCustomName(Component.literal("Buddy"));
+        buddy.setPos(origin.getX() + 6.0, origin.getY(), origin.getZ());
+        helper.getLevel().addFreshEntity(buddy);
+
+        CompanionEntity nameless = createCompanion(helper);
+        nameless.setOwnerUUID(player.getUUID());
+        nameless.setTame(true, false);
+        nameless.setPos(origin.getX() + 1.0, origin.getY(), origin.getZ());
+        helper.getLevel().addFreshEntity(nameless);
+
+        CompanionEntity strangersCompanion = createCompanion(helper);
+        strangersCompanion.setOwnerUUID(UUID.randomUUID());
+        strangersCompanion.setTame(true, false);
+        strangersCompanion.setCustomName(Component.literal("Buddy"));
+        strangersCompanion.setPos(origin.getX() + 0.5, origin.getY(), origin.getZ());
+        helper.getLevel().addFreshEntity(strangersCompanion);
+
+        helper.assertValueEqual(NearbyCompanionResolver.resolveNamedAddressee(player, List.of("hey", "buddy")), Optional.of(buddy), "an exact name mention should resolve to the owned companion with that name");
+        helper.assertValueEqual(NearbyCompanionResolver.resolveNamedAddressee(player, List.of("hey", "budy")), Optional.of(buddy), "a typo'd name mention should still fuzzy-resolve to the owned companion");
+        helper.assertTrue(NearbyCompanionResolver.resolveNamedAddressee(player, List.of("hello", "there")).isEmpty(), "a message naming no companion should not resolve an addressee");
+        helper.assertValueEqual(NearbyCompanionResolver.nearest(player), Optional.of(nameless), "with no name given, the nearest owned companion should be the fallback");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void chatInputListenerRespondsToNamedGreetingCancelsTheEventAndRespectsItsCooldown(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        companion.setCustomName(Component.literal("Rex"));
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        player.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        ServerChatEvent first = new ServerChatEvent(player, "hey rex", Component.literal("hey rex"));
+        NeoForge.EVENT_BUS.post(first);
+        helper.assertTrue(first.isCanceled(), "a chat message naming and greeting an owned companion should be recognized and canceled so it does not broadcast");
+
+        ServerChatEvent second = new ServerChatEvent(player, "hey rex", Component.literal("hey rex"));
+        NeoForge.EVENT_BUS.post(second);
+        helper.assertFalse(second.isCanceled(), "a second chat-triggered response within the cooldown window must be rate-limited, not canceled");
+
+        ServerChatEvent unrelated = new ServerChatEvent(player, "anyone want to trade diamonds", Component.literal("anyone want to trade diamonds"));
+        NeoForge.EVENT_BUS.post(unrelated);
+        helper.assertFalse(unrelated.isCanceled(), "ordinary chat naming no companion and matching no known intent must pass through unmodified");
         helper.succeed();
     }
 

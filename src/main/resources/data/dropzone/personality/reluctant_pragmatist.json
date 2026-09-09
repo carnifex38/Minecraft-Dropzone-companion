@@ -31,6 +31,40 @@
         "Missed having you around. Don't let that go to your head."
       ]
     },
+    "chat.feelings": {
+      "stranger": [
+        "Fine. Working."
+      ],
+      "acquaintance": [
+        "Can't complain. Staying busy."
+      ],
+      "friend": [
+        "Doing alright, partner. Better with you around."
+      ],
+      "close": [
+        "Good, actually. Things have been good lately."
+      ],
+      "bonded": [
+        "Really good, partner. Especially with you here."
+      ]
+    },
+    "chat.fallback": {
+      "stranger": [
+        "...Not sure what you mean by that."
+      ],
+      "acquaintance": [
+        "Not following you there."
+      ],
+      "friend": [
+        "Not sure what you're getting at, partner. Try again?"
+      ],
+      "close": [
+        "I don't follow. What do you mean?"
+      ],
+      "bonded": [
+        "Didn't quite catch that, partner. Say it again?"
+      ]
+    },
     "gift.loved": {
       "stranger": [
         "Well now. That's a good bit of food.",
