@@ -428,12 +428,28 @@ per-companion "currently underground since tick X, deepest Y seen so far" state,
 periodically while below some sky-visibility or Y-level threshold, cleared and evaluated the
 moment the companion surfaces. New state, not a reuse of anything that exists today.
 
-**Status:** design captured here per direct user request. **Biome and structure triggers are now
-both implemented** (see IMPLEMENTATION.md's "Extended Environmental Triggers" sections) - biomes
-first, structures ("places") second, both per direct user request. Only the underground
-depth/duration pair remains design-only, still scoped as its own future pass, consistent with this
-document's own "one milestone per session" discipline even though these sit outside the numbered
-roadmap.
+**Status:** design captured here per direct user request. **All three trigger families are now
+implemented** (see IMPLEMENTATION.md's "Extended Environmental Triggers" sections) - biomes,
+structures ("places"), and the underground depth/duration pair, all shipped in the same session,
+each per direct user request as the previous one landed.
+
+**Underground implementation notes, decided during implementation:** "underground" is detected via
+vanilla's own `Level.canSeeSky(BlockPos)` (a real sky-light check, not a Y-level guess) rather than
+a bare Y-level threshold - this correctly handles a mountain tunnel well above sea level (still
+"underground," no sky access) and a shallow surface depression at a low Y (still "outdoors," sky
+visible), which a Y-level-only heuristic would get wrong in both directions. Exact band cutoffs,
+left provisional in this appendix, were grounded at implementation time against real vanilla
+world-height facts: `SHALLOW` is Y ≥ 40, `MID` is 0 ≤ Y < 40 ("standard mining range"), `DEEP` is
+Y < 0 (below the deepslate transition, "approaching the world's lowest layers" per this appendix's
+own phrasing), and the `DEEP`→`EXTREME` escalation requires 12,000 ticks (10 minutes) of continuous
+duration - a `DEEP` trip that stays quick never escalates, matching the appendix's own "duration
+alone shouldn't escalate a shallow trip" reasoning applied symmetrically. `SHALLOW` never produces
+a bark at all (for either trigger) - the appendix's own "a shallow trip should produce little to no
+immediate bark at all" taken literally, rather than just toning down shallow content. The
+`RelationshipMemoryEntry.detail` question this appendix flagged didn't end up applying here after
+all - depth/duration is baked directly into the *trigger key itself*
+(`event.sunlight_return_mid`/`_deep`/`_extreme`), the same per-type-trigger-not-parameter principle
+this whole appendix is built on, rather than a detail string on a single shared trigger.
 
 **Structure implementation notes, decided during implementation:** "Temple" maps to *either* a
 desert pyramid or a jungle temple (both share the appendix's own "loot-tempting but trap-wary"

@@ -447,6 +447,108 @@
         "Deep water, far from anywhere, partner. Stay close - I'm not losing you down here."
       ]
     },
+    "event.underground_extended_mid": {
+      "stranger": [
+        "Been down here a while now."
+      ],
+      "acquaintance": [
+        "We've been underground a good while. Worth noting."
+      ],
+      "friend": [
+        "Been at this a while, partner. Making good time, though."
+      ],
+      "close": [
+        "We've been down here longer than I realized. You doing alright?"
+      ],
+      "bonded": [
+        "Been a good while down here, partner. Just checking in - you good?"
+      ]
+    },
+    "event.underground_extended_deep": {
+      "stranger": [
+        "Deep, and we've been at it a while. Noted."
+      ],
+      "acquaintance": [
+        "We're deep, and it's been a while. Keep an eye on supplies."
+      ],
+      "friend": [
+        "We've gone deep and stayed a while, partner. Let's make sure we've got a way back."
+      ],
+      "close": [
+        "We're pretty deep, and it's been a long stretch. Let me know if you want to head up."
+      ],
+      "bonded": [
+        "Deep and a long while down here, partner. Say the word if you want back to the surface."
+      ]
+    },
+    "event.underground_extended_extreme": {
+      "stranger": [
+        "This is a long way down for this long. Just saying."
+      ],
+      "acquaintance": [
+        "We've been down here a long time, and deep. Worth checking in on supplies."
+      ],
+      "friend": [
+        "This is a proper expedition now, partner. Deep and long. You holding up?"
+      ],
+      "close": [
+        "We've been down a long time, deep as it gets. Say if you want up - no shame in it."
+      ],
+      "bonded": [
+        "Deep, and a long while now, partner. I'm with you either way, but say the word if you want the sky."
+      ]
+    },
+    "event.sunlight_return_mid": {
+      "stranger": [
+        "Back up. Good."
+      ],
+      "acquaintance": [
+        "Still adjusting to actual sunlight."
+      ],
+      "friend": [
+        "Good to be back up top, partner. Sun's a nice change."
+      ],
+      "close": [
+        "Nice to see the sky again. That was a solid stretch down there."
+      ],
+      "bonded": [
+        "Good to have you back in the sun, partner. Always a relief coming up."
+      ]
+    },
+    "event.sunlight_return_deep": {
+      "stranger": [
+        "...That was deep. Glad to see daylight."
+      ],
+      "acquaintance": [
+        "Still can't believe how far down that was. Glad to see the sky."
+      ],
+      "friend": [
+        "That was a long way down, partner. Genuinely glad to be back up."
+      ],
+      "close": [
+        "That was deeper than I'd like to go again soon. Glad we're both back up safe."
+      ],
+      "bonded": [
+        "That was a long way down, partner. Every time we come back up, I breathe a little easier."
+      ]
+    },
+    "event.sunlight_return_extreme": {
+      "stranger": [
+        "...Still not sure my eyes have adjusted."
+      ],
+      "acquaintance": [
+        "Still not sure my eyes have adjusted. That was a long way down for a long time."
+      ],
+      "friend": [
+        "That was a proper trip, partner. Deep and long both. Glad it's over."
+      ],
+      "close": [
+        "That was a lot, all at once - deep and long. Just glad we're both standing here now."
+      ],
+      "bonded": [
+        "Deep and long, partner. Every bit of that was worth it just to see you make it back up."
+      ]
+    },
     "event.defeat_milestone_first": {
       "stranger": [
         "...That's the first time that's happened. Won't make a habit of it."
@@ -819,6 +921,108 @@
       ],
       "bonded": [
         "Still thinking about that monument, partner. Wouldn't want to be that deep without you."
+      ]
+    },
+    "callback.event.underground_extended_mid": {
+      "stranger": [
+        "Still thinking about that stretch underground earlier."
+      ],
+      "acquaintance": [
+        "That time underground earlier - decent haul for the effort."
+      ],
+      "friend": [
+        "Keep thinking back to that stretch below, partner. Good session."
+      ],
+      "close": [
+        "Still thinking about that time we spent down there. Productive, at least."
+      ],
+      "bonded": [
+        "Still thinking about that stretch underground, partner. Good work, the two of us."
+      ]
+    },
+    "callback.event.underground_extended_deep": {
+      "stranger": [
+        "Still thinking about how deep we went earlier."
+      ],
+      "acquaintance": [
+        "That deep stretch earlier - still thinking about it."
+      ],
+      "friend": [
+        "Keep thinking back to how deep we went, partner. That was something."
+      ],
+      "close": [
+        "Still thinking about that deep stretch. Glad we were careful down there."
+      ],
+      "bonded": [
+        "Still thinking about how deep we went, partner. Wouldn't go that far without you."
+      ]
+    },
+    "callback.event.underground_extended_extreme": {
+      "stranger": [
+        "Still thinking about that long, deep stretch earlier."
+      ],
+      "acquaintance": [
+        "That deep, long stretch earlier - still thinking about it, honestly."
+      ],
+      "friend": [
+        "Keep thinking back to that expedition, partner. Deep and long, that one."
+      ],
+      "close": [
+        "Still thinking about how long and deep that stretch was. That was a lot."
+      ],
+      "bonded": [
+        "Still thinking about that one, partner. Deep and long - and you were with me the whole way."
+      ]
+    },
+    "callback.event.sunlight_return_mid": {
+      "stranger": [
+        "Still feel the sun from earlier. Good stretch, that."
+      ],
+      "acquaintance": [
+        "Still thinking about getting back up earlier. Good to be topside."
+      ],
+      "friend": [
+        "Keep thinking back to coming up earlier, partner. Nice change of scenery."
+      ],
+      "close": [
+        "Still thinking about getting back to the surface earlier. Good feeling, that."
+      ],
+      "bonded": [
+        "Still thinking about coming back up earlier, partner. Always good, seeing daylight with you."
+      ]
+    },
+    "callback.event.sunlight_return_deep": {
+      "stranger": [
+        "Still thinking about how deep that was."
+      ],
+      "acquaintance": [
+        "Still can't get over how far down we went earlier."
+      ],
+      "friend": [
+        "Keep thinking back to coming up from that depth, partner. That was a relief."
+      ],
+      "close": [
+        "Still thinking about that climb back up. Deeper than I'd like to go again soon."
+      ],
+      "bonded": [
+        "Still thinking about coming back up from that, partner. Glad to have you here in the light."
+      ]
+    },
+    "callback.event.sunlight_return_extreme": {
+      "stranger": [
+        "Still not sure my eyes have fully adjusted, if I'm honest."
+      ],
+      "acquaintance": [
+        "Still thinking about that trip. Deep and long - still feel it."
+      ],
+      "friend": [
+        "Keep thinking back to that one, partner. Longest, deepest stretch we've done."
+      ],
+      "close": [
+        "Still thinking about that trip. That was a lot, all told."
+      ],
+      "bonded": [
+        "Still thinking about that one, partner. Deep and long, and you were right there the whole time."
       ]
     }
   }

@@ -73,6 +73,7 @@ import com.dorosz.dropzone.network.CompanionPathDebugPayload;
 import com.dorosz.dropzone.social.DefeatMilestone;
 import com.dorosz.dropzone.social.NotableBiome;
 import com.dorosz.dropzone.social.NotableStructure;
+import com.dorosz.dropzone.social.UndergroundDepthBand;
 import com.dorosz.dropzone.social.GiftAffinity;
 import com.dorosz.dropzone.social.GiftCategory;
 import com.dorosz.dropzone.social.GiftCategoryResolver;
@@ -8207,6 +8208,37 @@ public final class DropzoneGameTests {
         helper.assertTrue(companion.tryDiscoverStructure().isEmpty(), "the empty GameTest world has no generated structures, so nothing should fire");
 
         helper.assertTrue(createCompanion(helper).tryDiscoverStructure().isEmpty(), "an untamed companion must never discover a structure");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void undergroundDepthBandClassifiesByDepthAndDurationTogether(GameTestHelper helper) {
+        helper.assertValueEqual(UndergroundDepthBand.classify(64, 0L), UndergroundDepthBand.SHALLOW, "surface-level depth should classify as SHALLOW regardless of duration");
+        helper.assertValueEqual(UndergroundDepthBand.classify(40, 999999L), UndergroundDepthBand.SHALLOW, "the shallow threshold boundary (Y=40) should still classify as SHALLOW even with a very long duration");
+        helper.assertValueEqual(UndergroundDepthBand.classify(39, 0L), UndergroundDepthBand.MID, "just below the shallow threshold should classify as MID");
+        helper.assertValueEqual(UndergroundDepthBand.classify(20, 999999L), UndergroundDepthBand.MID, "mid-range depth should classify as MID regardless of duration - duration alone should never escalate a mid-depth trip");
+        helper.assertValueEqual(UndergroundDepthBand.classify(0, 0L), UndergroundDepthBand.MID, "the deep threshold boundary (Y=0) should still classify as MID");
+        helper.assertValueEqual(UndergroundDepthBand.classify(-1, 0L), UndergroundDepthBand.DEEP, "just below the deep threshold with a short duration should classify as DEEP, not EXTREME");
+        helper.assertValueEqual(UndergroundDepthBand.classify(-60, 11999L), UndergroundDepthBand.DEEP, "deep with a duration just under the long-duration threshold should stay DEEP");
+        helper.assertValueEqual(UndergroundDepthBand.classify(-60, 12000L), UndergroundDepthBand.EXTREME, "deep with a duration at or over the long-duration threshold should escalate to EXTREME");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void tickUndergroundTrackingRunsWithoutErrorForTamedAndUntamedCompanions(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        companion.tickUndergroundTracking();
+        companion.tickUndergroundTracking();
+
+        CompanionEntity untamed = createCompanion(helper);
+        untamed.tickUndergroundTracking();
         helper.succeed();
     }
 

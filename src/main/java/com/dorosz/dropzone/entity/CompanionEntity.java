@@ -58,6 +58,7 @@ import com.dorosz.dropzone.ai.social.CompanionBarkGoal;
 import com.dorosz.dropzone.ai.social.CompanionBiomeDiscoveryGoal;
 import com.dorosz.dropzone.ai.social.CompanionMemoryCallbackGoal;
 import com.dorosz.dropzone.ai.social.CompanionStructureDiscoveryGoal;
+import com.dorosz.dropzone.ai.social.CompanionUndergroundTrackingGoal;
 import com.dorosz.dropzone.homebase.AssignedStorage;
 import com.dorosz.dropzone.homebase.CompanionRegistry;
 import com.dorosz.dropzone.homebase.PendingAssignmentLifecycle;
@@ -71,6 +72,7 @@ import com.dorosz.dropzone.social.GiftRewardPool;
 import com.dorosz.dropzone.social.NotableBiome;
 import com.dorosz.dropzone.social.NotableStructure;
 import com.dorosz.dropzone.social.PersonalityDefinition;
+import com.dorosz.dropzone.social.UndergroundDepthBand;
 import com.dorosz.dropzone.social.PersonalityRegistry;
 import com.dorosz.dropzone.social.RelationshipData;
 import com.dorosz.dropzone.social.RelationshipMemoryEntry;
@@ -194,12 +196,16 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     private static final int CALLBACK_COOLDOWN_TICKS = 6000;
     private static final long CALLBACK_MIN_MEMORY_AGE_TICKS = 1200L;
     private static final long CALLBACK_MAX_MEMORY_AGE_TICKS = 24000L;
+    private static final long UNDERGROUND_EXTENDED_MIN_TICKS = 3000L;
 
     private final TickThrottle barkThrottle;
     private final TickThrottle callbackThrottle;
     private int defeatCount;
     private int seenBiomesMask;
     private int foundStructuresMask;
+    private long undergroundSinceTick = -1L;
+    private int deepestYThisTrip;
+    private boolean undergroundExtendedBarked;
 
     private static final EntityDataAccessor<Boolean> DATA_LANTERN_ENABLED =
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
@@ -750,6 +756,40 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         Optional<String> spoken = this.tryBark(notable.get().triggerKey());
         spoken.ifPresent(line -> this.markStructureFound(notable.get()));
         return spoken;
+    }
+
+    public void tickUndergroundTracking() {
+        if (!this.isTame() || this.level().isClientSide()) {
+            return;
+        }
+        boolean underground = !this.level().canSeeSky(this.blockPosition());
+        long now = this.level().getGameTime();
+        if (underground) {
+            if (this.undergroundSinceTick < 0) {
+                this.undergroundSinceTick = now;
+                this.deepestYThisTrip = this.getBlockY();
+                this.undergroundExtendedBarked = false;
+                return;
+            }
+            this.deepestYThisTrip = Math.min(this.deepestYThisTrip, this.getBlockY());
+            long duration = now - this.undergroundSinceTick;
+            if (!this.undergroundExtendedBarked && duration >= UNDERGROUND_EXTENDED_MIN_TICKS) {
+                UndergroundDepthBand band = UndergroundDepthBand.classify(this.deepestYThisTrip, duration);
+                if (band != UndergroundDepthBand.SHALLOW) {
+                    Optional<String> spoken = this.tryBark("event.underground_extended_" + band.name().toLowerCase(Locale.ROOT));
+                    if (spoken.isPresent()) {
+                        this.undergroundExtendedBarked = true;
+                    }
+                }
+            }
+        } else if (this.undergroundSinceTick >= 0) {
+            long duration = now - this.undergroundSinceTick;
+            UndergroundDepthBand band = UndergroundDepthBand.classify(this.deepestYThisTrip, duration);
+            this.undergroundSinceTick = -1L;
+            if (band != UndergroundDepthBand.SHALLOW) {
+                this.tryBark("event.sunlight_return_" + band.name().toLowerCase(Locale.ROOT));
+            }
+        }
     }
 
     public int getBarkCooldownSecondsRemaining() {
@@ -1500,6 +1540,8 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.goalSelector.addGoal(2, new CompanionBiomeDiscoveryGoal(this));
 
         this.goalSelector.addGoal(2, new CompanionStructureDiscoveryGoal(this));
+
+        this.goalSelector.addGoal(2, new CompanionUndergroundTrackingGoal(this));
 
         this.goalSelector.addGoal(2, new OpenDoorGoal(this, true));
 

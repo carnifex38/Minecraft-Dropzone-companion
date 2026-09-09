@@ -541,6 +541,15 @@ Live-confirmed 2026-09-08: plain right-click speaks, sneak+right-click opens the
 - A desert pyramid and a jungle temple should produce the *same* `event.temple_found` line style (they share one trigger) - this is intentional, not a bug.
 - Somewhere later (1-20 minutes), confirm a callback surfaces referencing that structure, same mechanism as every other bark/callback pair in this system.
 
+### Chat/Relationship/Behavior M11 - Extended Environmental Triggers: Underground Depth/Duration (Appendix A)
+
+- Take an owned companion into a shallow, near-surface cave (roughly Y 40+) and stay a few minutes. Confirm it stays quiet - no mid-trip check-in, no "back to the surface" line either, even after resurfacing. Shallow trips are deliberately silent.
+- Take it down into the standard mining range (roughly Y 0-39) for at least 2.5 minutes. Confirm a mid-trip "been down here a while" line eventually fires (subject to the normal chattiness odds and bark cooldown), and confirm a "back in the sunlight" line fires on resurfacing - and only once each, not repeating every check.
+- Take it below Y 0 for a shorter stretch (under ~10 minutes) and confirm both lines read heavier/more serious than the mid-depth ones, but not the most dramatic tier.
+- Take it below Y 0 for a longer stretch (10+ minutes) and confirm both lines escalate further still ("that was a long way down for a long time") - this is the only case where duration changes which line plays; staying shallow or mid-depth for a long time should never escalate on its own.
+- Somewhere later (1-20 minutes after resurfacing), confirm a callback surfaces referencing that same underground stretch.
+- This tracks one continuous stretch at a time - going back underground shortly after resurfacing starts a brand new trip with its own fresh depth/duration tracking, not a continuation of the last one.
+
 ### Cross-player assist and retaliate
 
 - Needs two players (or two clients) with their own separate companions. With Assist Strangers enabled on companion A and companion B's owner nowhere near, have a hostile mob target and attack companion B (or its owner). Confirm A joins in against the mob, not against B or B's owner, and confirm A leaves B/its owner alone if the "threat" is another player instead of a mob.
