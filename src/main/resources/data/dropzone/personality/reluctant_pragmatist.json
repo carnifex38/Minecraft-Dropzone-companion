@@ -2,6 +2,7 @@
   "display_name": "The Reluctant Pragmatist",
   "bio": "Doesn't talk much about feelings, but shows up every single day and gets the work done. Values a sharp tool over a kind word, though don't tell them that the two aren't so different.",
   "chattiness": 0.4,
+  "callback_chance": 0.25,
   "gift_affinities": {
     "currency": "liked",
     "food": "liked",
@@ -240,6 +241,176 @@
       ],
       "bonded": [
         "Told you - takes more than that to keep me from you, partner."
+      ]
+    },
+    "event.defeat_milestone_first": {
+      "stranger": [
+        "...That's the first time that's happened. Won't make a habit of it."
+      ],
+      "acquaintance": [
+        "First time going down like that. Not doing that again if I can help it."
+      ],
+      "friend": [
+        "First time that's happened to me, partner. Lesson learned."
+      ],
+      "close": [
+        "First time going down like that. Scared me more than I'd like to admit."
+      ],
+      "bonded": [
+        "First time that's happened, partner. Glad you were there when I came back."
+      ]
+    },
+    "event.defeat_milestone_seasoned": {
+      "stranger": [
+        "Five times now. Starting to notice a pattern."
+      ],
+      "acquaintance": [
+        "That's five times I've gone down. Not exactly a record I'm proud of."
+      ],
+      "friend": [
+        "Five times now, partner. I'll get better at this, I promise."
+      ],
+      "close": [
+        "Five times going down. Still keep coming back, though. That's something."
+      ],
+      "bonded": [
+        "Five times now, partner. Still standing, still yours. That's what matters."
+      ]
+    },
+    "event.defeat_milestone_hardened": {
+      "stranger": [
+        "Ten times. Guess I keep coming back for a reason."
+      ],
+      "acquaintance": [
+        "Ten times down, ten times back up. Starting to feel unkillable. Almost."
+      ],
+      "friend": [
+        "Ten times now, partner. Guess I'm just too stubborn to stay down."
+      ],
+      "close": [
+        "Ten times I've gone down. Ten times I've come back to you. I'll keep doing that."
+      ],
+      "bonded": [
+        "Ten times now, partner. Doesn't matter how many - I'll always find my way back to you."
+      ]
+    },
+    "event.defeat_milestone_unstoppable": {
+      "stranger": [
+        "Twenty times down. Still here. Draw your own conclusions."
+      ],
+      "acquaintance": [
+        "Twenty times now. At this point it's just routine."
+      ],
+      "friend": [
+        "Twenty times down, partner, and I'm still standing. Takes a lot more than that."
+      ],
+      "close": [
+        "Twenty times now. Every single time, I came back. That's not luck - that's you."
+      ],
+      "bonded": [
+        "Twenty times down, partner, and twenty times back to you. That's not going to change."
+      ]
+    },
+    "callback.event.ore_found": {
+      "stranger": [
+        "Still thinking about that vein we found. Good haul."
+      ],
+      "acquaintance": [
+        "That ore find earlier - still worth bragging about, honestly."
+      ],
+      "friend": [
+        "Keep thinking back to that vein we hit. Good day's work, partner."
+      ],
+      "close": [
+        "That find earlier's still on my mind. We're good at this, you and me."
+      ],
+      "bonded": [
+        "Still can't get over that vein we found together, partner. That was a good one."
+      ]
+    },
+    "callback.event.mob_encounter": {
+      "stranger": [
+        "That thing from earlier - still keeping an eye out for its friends."
+      ],
+      "acquaintance": [
+        "Still thinking about that close call earlier. Stay sharp."
+      ],
+      "friend": [
+        "Can't stop thinking about that fight earlier, partner. Glad you're alright."
+      ],
+      "close": [
+        "Still replaying that encounter earlier in my head. Rattled me more than I let on."
+      ],
+      "bonded": [
+        "Still thinking about that thing that came at us earlier, partner. Don't scare me like that again."
+      ]
+    },
+    "callback.event.mob_defeated": {
+      "stranger": [
+        "That kill from earlier - still satisfied about it."
+      ],
+      "acquaintance": [
+        "Still thinking about that fight. Handled it well, if I say so myself."
+      ],
+      "friend": [
+        "Keep thinking back to taking that thing down earlier, partner. Good work."
+      ],
+      "close": [
+        "Still proud of handling that earlier. You were safe the whole time."
+      ],
+      "bonded": [
+        "Still thinking about that fight, partner. Told you I'd keep you safe. Meant it."
+      ]
+    },
+    "callback.event.day": {
+      "stranger": [
+        "That morning earlier was a good one to start with."
+      ],
+      "acquaintance": [
+        "Still thinking about how the day started. Good one."
+      ],
+      "friend": [
+        "Keep thinking back to this morning, partner. Good way to start things."
+      ],
+      "close": [
+        "Still thinking about this morning. Days like that are why I stick around."
+      ],
+      "bonded": [
+        "Still thinking about how the day started, partner. Every one's better with you."
+      ]
+    },
+    "callback.event.night": {
+      "stranger": [
+        "That night earlier - made it through fine."
+      ],
+      "acquaintance": [
+        "Still thinking about last night. Uneventful, thankfully."
+      ],
+      "friend": [
+        "Keep thinking back to keeping watch last night, partner. Glad it was quiet."
+      ],
+      "close": [
+        "Still thinking about last night's watch. You slept easy, and that's the point."
+      ],
+      "bonded": [
+        "Still thinking about standing watch last night, partner. Every night's easier with you near."
+      ]
+    },
+    "callback.event.respawn": {
+      "stranger": [
+        "Still feeling that hit from earlier. Barely."
+      ],
+      "acquaintance": [
+        "Still thinking about that close call earlier. Rattled me some."
+      ],
+      "friend": [
+        "Keep thinking back to going down earlier, partner. Takes more than that, though."
+      ],
+      "close": [
+        "Still thinking about that scare earlier. Glad we're both still standing."
+      ],
+      "bonded": [
+        "Still thinking about going down earlier, partner. Told you - takes more than that to keep me from you."
       ]
     }
   }

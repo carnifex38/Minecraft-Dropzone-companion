@@ -5,6 +5,7 @@ import java.util.Optional;
 import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.CompanionMode;
+import com.dorosz.dropzone.social.DefeatMilestone;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
@@ -73,12 +74,15 @@ public final class CompanionDeathRecoveryListener {
             }
         }
 
-        recovered.incrementDefeatCount();
+        Optional<DefeatMilestone> milestone = recovered.incrementDefeatCount();
 
         if (recovered.getOwner() instanceof ServerPlayer ownerPlayer) {
             ownerPlayer.displayClientMessage(Component.translatable(arrivedHome
                     ? "dropzone.message.recovered_home"
                     : "dropzone.message.recovered_field"), false);
+            if (milestone.isPresent()) {
+                recovered.speakLine(ownerPlayer, milestone.get().triggerKey());
+            }
         }
         recovered.tryBark("event.respawn");
     }

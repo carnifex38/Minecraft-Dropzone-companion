@@ -31,6 +31,12 @@ public record RelationshipData(int points, List<RelationshipMemoryEntry> memoryL
         return new RelationshipData(this.points, updated);
     }
 
+    public RelationshipData withMemoryEntryRemoved(RelationshipMemoryEntry entry) {
+        List<RelationshipMemoryEntry> updated = new ArrayList<>(this.memoryLog);
+        updated.remove(entry);
+        return new RelationshipData(this.points, updated);
+    }
+
     public CompoundTag save() {
         CompoundTag tag = new CompoundTag();
         tag.putInt("Points", this.points);

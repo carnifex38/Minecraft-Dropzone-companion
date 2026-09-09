@@ -70,6 +70,7 @@ import com.dorosz.dropzone.homebase.PendingAssignmentState;
 import com.dorosz.dropzone.homebase.StandingSpots;
 import com.dorosz.dropzone.inventory.CompanionMenu;
 import com.dorosz.dropzone.network.CompanionPathDebugPayload;
+import com.dorosz.dropzone.social.DefeatMilestone;
 import com.dorosz.dropzone.social.GiftAffinity;
 import com.dorosz.dropzone.social.GiftCategory;
 import com.dorosz.dropzone.social.GiftCategoryResolver;
@@ -7527,10 +7528,10 @@ public final class DropzoneGameTests {
         helper.assertValueEqual(personality.affinityFor(GiftCategory.CURRENCY), GiftAffinity.LIKED, "reluctant_pragmatist should like currency gifts per its data file");
         helper.assertValueEqual(personality.affinityFor(GiftCategory.ROTTEN_FOOD), GiftAffinity.HATED, "reluctant_pragmatist should hate rotten food gifts per its data file");
 
-        PersonalityDefinition blank = new PersonalityDefinition("Blank", "", Map.of(), Map.of(), 1.0);
+        PersonalityDefinition blank = new PersonalityDefinition("Blank", "", Map.of(), Map.of(), 1.0, 0.3);
         helper.assertValueEqual(blank.affinityFor(GiftCategory.FOOD), GiftAffinity.NEUTRAL, "a personality with no gift_affinities entry for a category must fall back to neutral");
 
-        PersonalityDefinition malformed = new PersonalityDefinition("Malformed", "", Map.of(), Map.of("food", "not_a_real_affinity"), 1.0);
+        PersonalityDefinition malformed = new PersonalityDefinition("Malformed", "", Map.of(), Map.of("food", "not_a_real_affinity"), 1.0, 0.3);
         helper.assertValueEqual(malformed.affinityFor(GiftCategory.FOOD), GiftAffinity.NEUTRAL, "an unrecognized affinity string must fall back to neutral, not throw");
         helper.succeed();
     }
@@ -7990,6 +7991,109 @@ public final class DropzoneGameTests {
         cow.hurt(other.damageSources().mobAttack(other), 1000.0F);
         helper.assertTrue(cow.isDeadOrDying(), "the cow should have died from the companion's attack");
         helper.assertTrue(other.getPersonalityId().isEmpty(), "defeating a non-hostile animal must never trigger a mob-defeated bark");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void personalityDefinitionParsesCallbackChanceFromRealData(GameTestHelper helper) {
+        ResourceLocation id = ResourceLocation.fromNamespaceAndPath(Dropzone.MODID, "reluctant_pragmatist");
+        PersonalityDefinition personality = PersonalityRegistry.get(id).orElseThrow();
+        helper.assertValueEqual(personality.callbackChance(), 0.25, "reluctant_pragmatist should load its own callback_chance value");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void tryBarkRecordsASuccessfulBarkIntoTheMemoryLog(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        helper.assertTrue(companion.getRelationship(player.getUUID()).memoryLog().isEmpty(), "a fresh companion should start with no memory entries");
+        Optional<String> first = companion.tryBark("event.ore_found");
+        helper.assertTrue(first.isPresent(), "a fresh companion's first bark attempt should speak a line");
+
+        List<RelationshipMemoryEntry> memoryLog = companion.getRelationship(player.getUUID()).memoryLog();
+        helper.assertValueEqual(memoryLog.size(), 1, "a successful bark should record exactly one memory entry");
+        helper.assertValueEqual(memoryLog.get(0).triggerKey(), "event.ore_found", "the recorded memory entry should carry the bark's own trigger key");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void tryMemoryCallbackIgnoresMemoriesOutsideTheEligibleAgeWindow(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        helper.assertTrue(companion.tryMemoryCallback().isEmpty(), "a companion with no memory entries must never produce a callback");
+
+        long now = helper.getLevel().getGameTime();
+        companion.setRelationship(player.getUUID(),
+                RelationshipData.EMPTY.withMemoryEntryAdded(new RelationshipMemoryEntry("event.ore_found", now - 500L)));
+        helper.assertTrue(companion.tryMemoryCallback().isEmpty(), "a memory entry younger than the minimum callback age must not be surfaced");
+
+        companion.setRelationship(player.getUUID(),
+                RelationshipData.EMPTY.withMemoryEntryAdded(new RelationshipMemoryEntry("event.ore_found", now - 30000L)));
+        helper.assertTrue(companion.tryMemoryCallback().isEmpty(), "a memory entry older than the maximum callback age must not be surfaced");
+
+        helper.assertTrue(createCompanion(helper).tryMemoryCallback().isEmpty(), "an untamed companion must never produce a callback");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void tryMemoryCallbackEventuallySpeaksAndRetiresTheMemoryEntry(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        String personalityId = ResourceLocation.fromNamespaceAndPath(Dropzone.MODID, "reluctant_pragmatist").toString();
+        boolean succeededAtLeastOnce = false;
+
+        for (int i = 0; i < 100; i++) {
+            CompanionEntity companion = createCompanion(helper);
+            companion.setOwnerUUID(player.getUUID());
+            companion.setTame(true, false);
+            companion.setPersonalityId(personalityId);
+            BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+            companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+            helper.getLevel().addFreshEntity(companion);
+
+            long now = helper.getLevel().getGameTime();
+            companion.setRelationship(player.getUUID(),
+                    RelationshipData.EMPTY.withMemoryEntryAdded(new RelationshipMemoryEntry("event.ore_found", now - 2000L)));
+
+            Optional<String> callback = companion.tryMemoryCallback();
+            if (callback.isPresent()) {
+                succeededAtLeastOnce = true;
+                helper.assertTrue(companion.getRelationship(player.getUUID()).memoryLog().isEmpty(),
+                        "a surfaced memory entry should be removed from the log once the callback speaks");
+            } else {
+                helper.assertValueEqual(companion.getRelationship(player.getUUID()).memoryLog().size(), 1,
+                        "a failed callback attempt must not consume the memory entry");
+            }
+        }
+        helper.assertTrue(succeededAtLeastOnce, "reluctant_pragmatist's 0.25 callback_chance should succeed at least once across 100 independent attempts");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void incrementDefeatCountReturnsTheNewlyReachedMilestoneOnlyOnCrossing(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+
+        Optional<DefeatMilestone> first = companion.incrementDefeatCount();
+        helper.assertTrue(first.isPresent() && first.get() == DefeatMilestone.FIRST, "the very first defeat should cross into the FIRST milestone");
+
+        for (int i = 0; i < 3; i++) {
+            helper.assertTrue(companion.incrementDefeatCount().isEmpty(), "defeats 2-4 stay within the FIRST milestone, no new threshold crossed");
+        }
+
+        Optional<DefeatMilestone> fifth = companion.incrementDefeatCount();
+        helper.assertTrue(fifth.isPresent() && fifth.get() == DefeatMilestone.SEASONED, "the fifth defeat should cross into the SEASONED milestone");
+        helper.assertValueEqual(companion.getDefeatCount(), 5, "defeat count should have accumulated to 5");
         helper.succeed();
     }
 

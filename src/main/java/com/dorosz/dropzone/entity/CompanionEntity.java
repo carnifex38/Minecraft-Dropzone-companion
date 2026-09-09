@@ -55,11 +55,13 @@ import com.dorosz.dropzone.ai.pathfinding.CompanionFenceGateGoal;
 import com.dorosz.dropzone.ai.pathfinding.CompanionMoveControl;
 import com.dorosz.dropzone.ai.pathfinding.CompanionPathNavigation;
 import com.dorosz.dropzone.ai.social.CompanionBarkGoal;
+import com.dorosz.dropzone.ai.social.CompanionMemoryCallbackGoal;
 import com.dorosz.dropzone.homebase.AssignedStorage;
 import com.dorosz.dropzone.homebase.CompanionRegistry;
 import com.dorosz.dropzone.homebase.PendingAssignmentLifecycle;
 import com.dorosz.dropzone.inventory.CompanionMenu;
 import com.dorosz.dropzone.ai.work.TickThrottle;
+import com.dorosz.dropzone.social.DefeatMilestone;
 import com.dorosz.dropzone.social.GiftAffinity;
 import com.dorosz.dropzone.social.GiftCategory;
 import com.dorosz.dropzone.social.GiftCategoryResolver;
@@ -67,6 +69,7 @@ import com.dorosz.dropzone.social.GiftRewardPool;
 import com.dorosz.dropzone.social.PersonalityDefinition;
 import com.dorosz.dropzone.social.PersonalityRegistry;
 import com.dorosz.dropzone.social.RelationshipData;
+import com.dorosz.dropzone.social.RelationshipMemoryEntry;
 import com.dorosz.dropzone.social.RelationshipTier;
 import com.dorosz.dropzone.social.RelationshipTierChangeEvent;
 import com.dorosz.dropzone.worksite.ItemIdSets;
@@ -184,8 +187,12 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     public static final int MAX_PERSONALITY_ID_LENGTH = 64;
     public static final int MAX_BIO_LENGTH = 256;
     private static final int BARK_COOLDOWN_TICKS = 3000;
+    private static final int CALLBACK_COOLDOWN_TICKS = 6000;
+    private static final long CALLBACK_MIN_MEMORY_AGE_TICKS = 1200L;
+    private static final long CALLBACK_MAX_MEMORY_AGE_TICKS = 24000L;
 
     private final TickThrottle barkThrottle;
+    private final TickThrottle callbackThrottle;
     private int defeatCount;
 
     private static final EntityDataAccessor<Boolean> DATA_LANTERN_ENABLED =
@@ -320,6 +327,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         super(type, level);
         this.moveControl = new CompanionMoveControl(this);
         this.barkThrottle = new TickThrottle(this.getId() % BARK_COOLDOWN_TICKS);
+        this.callbackThrottle = new TickThrottle(this.getId() % CALLBACK_COOLDOWN_TICKS);
     }
 
     public SimpleContainer getInventory() {
@@ -629,15 +637,60 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         if (!this.barkThrottle.ready(this.level().getGameTime(), BARK_COOLDOWN_TICKS)) {
             return Optional.empty();
         }
-        return this.speakLine(owner, triggerKey);
+        Optional<String> spoken = this.speakLine(owner, triggerKey);
+        spoken.ifPresent(line -> this.rememberEvent(owner, triggerKey));
+        return spoken;
+    }
+
+    private void rememberEvent(Player owner, String triggerKey) {
+        RelationshipData current = this.getRelationship(owner.getUUID());
+        RelationshipMemoryEntry entry = new RelationshipMemoryEntry(triggerKey, this.level().getGameTime());
+        this.setRelationship(owner.getUUID(), current.withMemoryEntryAdded(entry));
+    }
+
+    public Optional<String> tryMemoryCallback() {
+        if (!this.isTame() || this.level().isClientSide()) {
+            return Optional.empty();
+        }
+        if (!(this.getOwner() instanceof Player owner)) {
+            return Optional.empty();
+        }
+
+        RelationshipData data = this.getRelationship(owner.getUUID());
+        long now = this.level().getGameTime();
+        RelationshipMemoryEntry chosen = null;
+        for (RelationshipMemoryEntry entry : data.memoryLog()) {
+            long age = now - entry.gameTime();
+            if (age >= CALLBACK_MIN_MEMORY_AGE_TICKS && age <= CALLBACK_MAX_MEMORY_AGE_TICKS) {
+                chosen = entry;
+                break;
+            }
+        }
+        if (chosen == null) {
+            return Optional.empty();
+        }
+
+        double callbackChance = this.resolvePersonality().map(PersonalityDefinition::callbackChance).orElse(0.3);
+        if (this.getRandom().nextDouble() >= callbackChance) {
+            return Optional.empty();
+        }
+        if (!this.callbackThrottle.ready(now, CALLBACK_COOLDOWN_TICKS)) {
+            return Optional.empty();
+        }
+
+        this.setRelationship(owner.getUUID(), data.withMemoryEntryRemoved(chosen));
+        return this.speakLine(owner, "callback." + chosen.triggerKey());
     }
 
     public int getDefeatCount() {
         return this.defeatCount;
     }
 
-    public void incrementDefeatCount() {
+    public Optional<DefeatMilestone> incrementDefeatCount() {
+        DefeatMilestone before = DefeatMilestone.fromCount(this.defeatCount);
         this.defeatCount++;
+        DefeatMilestone after = DefeatMilestone.fromCount(this.defeatCount);
+        return after != before ? Optional.of(after) : Optional.empty();
     }
 
     public int getBarkCooldownSecondsRemaining() {
@@ -1382,6 +1435,8 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.goalSelector.addGoal(2, new CompanionLanternGoal(this));
 
         this.goalSelector.addGoal(2, new CompanionBarkGoal(this));
+
+        this.goalSelector.addGoal(2, new CompanionMemoryCallbackGoal(this));
 
         this.goalSelector.addGoal(2, new OpenDoorGoal(this, true));
 

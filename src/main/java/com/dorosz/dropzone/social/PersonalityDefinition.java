@@ -12,7 +12,8 @@ public record PersonalityDefinition(
         String bio,
         Map<String, Map<String, List<String>>> dialoguePools,
         Map<String, String> giftAffinities,
-        double chattiness
+        double chattiness,
+        double callbackChance
 ) {
     public static final Codec<PersonalityDefinition> CODEC = RecordCodecBuilder.create(instance -> instance.group(
             Codec.STRING.fieldOf("display_name").forGetter(PersonalityDefinition::displayName),
@@ -23,7 +24,8 @@ public record PersonalityDefinition(
             Codec.unboundedMap(Codec.STRING, Codec.STRING)
                     .optionalFieldOf("gift_affinities", Map.of())
                     .forGetter(PersonalityDefinition::giftAffinities),
-            Codec.doubleRange(0.0, 1.0).optionalFieldOf("chattiness", 1.0).forGetter(PersonalityDefinition::chattiness)
+            Codec.doubleRange(0.0, 1.0).optionalFieldOf("chattiness", 1.0).forGetter(PersonalityDefinition::chattiness),
+            Codec.doubleRange(0.0, 1.0).optionalFieldOf("callback_chance", 0.3).forGetter(PersonalityDefinition::callbackChance)
     ).apply(instance, PersonalityDefinition::new));
 
     public List<String> linesFor(String triggerKey, RelationshipTier tier) {
