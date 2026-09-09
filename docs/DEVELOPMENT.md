@@ -609,6 +609,18 @@ Live-confirmed 2026-09-08: plain right-click speaks, sneak+right-click opens the
 - Address one companion, then explicitly name a *different* companion in the next message. Confirm the newly-named one answers, not the sticky one - explicit naming should always win.
 - Send a message that matches no command/query/intent at all, with a companion nearby and no prior sticky state. Confirm it's still left completely alone (not intercepted) - this milestone should not make ordinary unrelated chat any more likely to be swallowed.
 
+### Chat/Relationship/Behavior M11 - Speech Bubble UI (milestone 10)
+
+This one has never been seen running - it's new rendering code with no GameTest coverage (client-only, can't run in the dedicated-server test harness), so this pass is the first real check. Expect to need a tuning round after actually looking at it, the same way the Bio box and chip-row widgets each did.
+
+- Trigger any line (a plain greeting, a gift reaction, an ore bark, a chat command acknowledgment) near an owned companion. Confirm a bordered dialogue bubble actually appears above its head - dark panel, gold border, small corner accents, a tail pointing down at the companion - not just the existing plain chat-log line.
+- Walk in a circle around the companion while it's mid-bubble. Confirm the bubble stays facing you (billboards) rather than looking edge-on or flipped from any angle, the same way its name tag already does.
+- Say something that produces a long line (a locate query with a real distance/direction is a good one). Confirm the box visibly grows to fit the wrapped text - multiple lines, not text overflowing past the border - and stays up longer than a short line does, within a few seconds either way.
+- Trigger two lines from the same companion back to back, faster than one bubble's full fade-in/hold/fade-out cycle. Confirm the second waits its turn instead of overlapping or cutting the first one off mid-display.
+- Have two companions speak near each other (banter is the easiest trigger) and confirm each gets its own independent bubble, not sharing one or interfering with the other's timing.
+- Walk far enough away (or have another player stand outside `DIALOGUE_HEARING_RANGE`, 30 blocks) that the plain chat line wouldn't reach you either. Confirm no bubble appears for a line you were never meant to hear - the bubble and the chat message should always agree on audience.
+- Multiplayer, if available: confirm a bubble triggered near one player is visible to any other nearby player too (both should see the same bubble on the same companion, not just the one who "caused" it).
+
 ### Cross-player assist and retaliate
 
 - Needs two players (or two clients) with their own separate companions. With Assist Strangers enabled on companion A and companion B's owner nowhere near, have a hostile mob target and attack companion B (or its owner). Confirm A joins in against the mob, not against B or B's owner, and confirm A leaves B/its owner alone if the "threat" is another player instead of a mob.

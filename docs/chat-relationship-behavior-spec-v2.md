@@ -359,10 +359,26 @@ gate — the config screen itself doesn't need new code per feature, only new en
    moment someone else is standing closer. Explicit naming always overrides it, and a sticky
    companion that's wandered out of the ordinary 16-block nearby range stops being eligible - it
    doesn't keep silently answering from off-screen.
-9. **Companion-to-Companion Banter** — proximity/chat trigger + compatibility matrix.
-10. **Speech Bubble UI** — world-space billboard renderer, text wrap/timing/queueing, base pixel
+9. ✅ **Companion-to-Companion Banter** — proximity/chat trigger + compatibility matrix.
+10. ✅ **Speech Bubble UI** — world-space billboard renderer, text wrap/timing/queueing, base pixel
     style, swappable style config. Deliberately after chat/barks are working, since the bubble
     just needs a text source to render — build it against real output, not stubs.
+
+    Shipped after the user supplied a reference screenshot ("Stardew-style") and confirmed a gold/tan
+    palette direction from two mocked-up options (see IMPLEMENTATION.md's "milestone 10" section for
+    the full build). `client/speech/SpeechBubbleRenderer` extends this codebase's own existing
+    world-space-billboard precedent (the `debugbark` overlay) with a real bordered panel - dark fill,
+    a two-tone gold border, small corner accents, a tail pointing at the companion's head - drawn as
+    plain colored quads (`RenderType.debugQuads()`), not a texture, so the "swappable... not hardcoded"
+    requirement is met by a small `BubbleStyle` data record the draw code reads from, not by needing a
+    real texture asset. Text wraps via vanilla's own `Font.split`, box auto-sizes to the wrapped
+    result, and a new `chat/ConversationState`-adjacent client cache (`ClientSpeechBubbleCache`)
+    tracks per-companion fade-in/hold/fade-out timing (hold scaled to text length, clamped) and a
+    small bounded queue so a fast run of lines never overlaps, matching the bark-cooldown discipline
+    the spec asked for. Delivered over a new dedicated payload alongside (not replacing) the existing
+    chat-message broadcast, sent to the exact same nearby-player audience via the companion's own
+    `isWithinDialogueHearingRange` check, so the bubble and the chat line always agree on who sees
+    them. Purely a client-side render of server-decided content, per §7's own multiplayer rule.
 11. **Player Config Screen** — central config-gate check wired into every existing trigger point
     (barks, callbacks, banter, chat responses, command acks, bubble), master on/off, per-category
     toggles, frequency sliders, client/server value split per §8. Deliberately last among the

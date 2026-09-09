@@ -17,6 +17,7 @@ import com.dorosz.dropzone.client.debug.WorkSitePreviewState;
 import com.dorosz.dropzone.client.gui.CompanionListScreen;
 import com.dorosz.dropzone.client.gui.CompanionScreen;
 import com.dorosz.dropzone.client.gui.WorkSiteScreen;
+import com.dorosz.dropzone.client.speech.SpeechBubbleRenderer;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.network.CompanionListSink;
 import com.dorosz.dropzone.network.WorkSiteCompanionCandidatesSink;
@@ -58,6 +59,7 @@ public class DropzoneClient {
         WorkRadiusDebugRenderer.onRenderLevelStage(event);
         WorkSitePreviewRenderer.onRenderLevelStage(event);
         FishingLineRenderer.onRenderLevelStage(event);
+        SpeechBubbleRenderer.onRenderLevelStage(event);
     }
 
     @SubscribeEvent

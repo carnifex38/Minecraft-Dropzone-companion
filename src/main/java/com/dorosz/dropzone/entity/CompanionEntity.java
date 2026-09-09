@@ -67,6 +67,7 @@ import com.dorosz.dropzone.homebase.AssignedStorage;
 import com.dorosz.dropzone.homebase.CompanionRegistry;
 import com.dorosz.dropzone.homebase.PendingAssignmentLifecycle;
 import com.dorosz.dropzone.inventory.CompanionMenu;
+import com.dorosz.dropzone.network.CompanionSpeechPayload;
 import com.dorosz.dropzone.ai.work.TickThrottle;
 import com.dorosz.dropzone.social.DefeatMilestone;
 import com.dorosz.dropzone.social.GiftAffinity;
@@ -158,6 +159,7 @@ import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.AABB;
 import net.neoforged.neoforge.common.ItemAbilities;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.network.PacketDistributor;
 
 public class CompanionEntity extends TamableAnimal implements MenuProvider, RangedAttackMob {
 
@@ -623,9 +625,13 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             return;
         }
         Component message = Component.literal(line);
+        CompanionSpeechPayload speechPayload = new CompanionSpeechPayload(this.getId(), line);
         for (ServerPlayer nearbyPlayer : serverLevel.players()) {
             if (this.isWithinDialogueHearingRange(nearbyPlayer)) {
                 nearbyPlayer.displayClientMessage(message, false);
+                if (nearbyPlayer.connection.hasChannel(CompanionSpeechPayload.TYPE)) {
+                    PacketDistributor.sendToPlayer(nearbyPlayer, speechPayload);
+                }
             }
         }
     }

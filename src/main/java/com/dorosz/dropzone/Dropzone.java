@@ -42,6 +42,8 @@ import com.dorosz.dropzone.network.CompanionMiningDebugSink;
 import com.dorosz.dropzone.network.CompanionPathDebugPayload;
 import com.dorosz.dropzone.network.CompanionPathDebugClearPayload;
 import com.dorosz.dropzone.network.CompanionPathDebugSink;
+import com.dorosz.dropzone.network.CompanionSpeechPayload;
+import com.dorosz.dropzone.network.CompanionSpeechSink;
 import com.dorosz.dropzone.worksite.ModWorkSiteBlockEntities;
 import com.dorosz.dropzone.worksite.ModWorkSiteBlocks;
 import com.dorosz.dropzone.worksite.ModWorkSiteItems;
@@ -185,6 +187,11 @@ public class Dropzone {
                 CompanionBarkDebugPayload.TYPE,
                 CompanionBarkDebugPayload.STREAM_CODEC,
                 (payload, context) -> CompanionBarkDebugSink.handle(payload)
+        );
+        event.registrar("1").playToClient(
+                CompanionSpeechPayload.TYPE,
+                CompanionSpeechPayload.STREAM_CODEC,
+                (payload, context) -> CompanionSpeechSink.handle(payload)
         );
         event.registrar("1").playToClient(
                 CompanionMiningDebugClearPayload.TYPE,
