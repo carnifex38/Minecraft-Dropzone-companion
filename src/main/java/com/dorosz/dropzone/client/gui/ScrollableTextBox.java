@@ -34,13 +34,13 @@ public final class ScrollableTextBox extends AbstractWidget {
         g.fill(this.getX(), this.getY() + this.height - 1, this.getX() + this.width, this.getY() + this.height, BORDER_COLOR);
 
         Font font = Minecraft.getInstance().font;
+        g.enableScissor(this.getX() + 1, this.getY() + 1, this.getX() + this.width - 1, this.getY() + this.height - 1);
         int lineY = this.getY() + PADDING - this.scrollOffset;
         for (FormattedCharSequence line : this.lines) {
-            if (lineY + font.lineHeight > this.getY() && lineY < this.getY() + this.height) {
-                g.drawString(font, line, this.getX() + PADDING, lineY, 0xD9FFFFFF, true);
-            }
+            g.drawString(font, line, this.getX() + PADDING, lineY, 0xD9FFFFFF, true);
             lineY += font.lineHeight;
         }
+        g.disableScissor();
 
         int maxScroll = this.maxScroll();
         if (maxScroll > 0) {

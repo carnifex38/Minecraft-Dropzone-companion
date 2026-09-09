@@ -1342,7 +1342,7 @@ public class CompanionScreen extends Screen {
     private static final int LIKES_HEADER_COLOR = GuiTheme.ACCENT_COLOR();
     private static final int DISLIKES_HEADER_COLOR = GuiTheme.DANGER_COLOR();
     private static final int GIFT_ROW_HEIGHT = 24;
-    private static final int BIO_DISPLAY_HEIGHT = 42;
+    private static final int BIO_DISPLAY_HEIGHT = 64;
 
     private int buildInfoCard() {
         int x = this.cardX() + CARD_PADDING;
@@ -1379,12 +1379,12 @@ public class CompanionScreen extends Screen {
 
         y = this.addSectionLabel(x, y, w, "dropzone.screen.info.bio");
         if (this.bioEditing) {
-            this.bioBox = new EditBox(this.font, x, y, w, ROW_HEIGHT, Component.translatable("dropzone.screen.info.bio"));
+            this.bioBox = new EditBox(this.font, x, y, w, BIO_DISPLAY_HEIGHT, Component.translatable("dropzone.screen.info.bio"));
             this.bioBox.setMaxLength(CompanionEntity.MAX_BIO_LENGTH);
             this.bioBox.setValue(this.companion.getBio());
             this.bioBox.setHint(Component.translatable("dropzone.screen.info.bio_hint"));
             this.addCardWidget(this.bioBox);
-            y += ROW_HEIGHT + ROW_GAP;
+            y += BIO_DISPLAY_HEIGHT + ROW_GAP;
 
             Button saveBioButton = Button.builder(Component.translatable("dropzone.screen.info.save_bio"), b -> this.saveBio())
                     .bounds(x, y, w, ROW_HEIGHT)
