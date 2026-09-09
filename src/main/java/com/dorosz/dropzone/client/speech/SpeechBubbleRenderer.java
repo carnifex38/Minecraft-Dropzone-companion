@@ -41,7 +41,7 @@ public final class SpeechBubbleRenderer {
             VertexFormat.Mode.QUADS,
             256,
             false,
-            true,
+            false,
             RenderType.CompositeState.builder()
                     .setShaderState(RenderStateShard.POSITION_COLOR_SHADER)
                     .setTransparencyState(RenderStateShard.TRANSLUCENT_TRANSPARENCY)

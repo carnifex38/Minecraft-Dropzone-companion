@@ -10,7 +10,7 @@ public record BubbleStyle(
         int textColor) {
 
     public static final BubbleStyle DEFAULT = new BubbleStyle(
-            0xF0141D2B,
+            0xFF141D2B,
             0xFFC9A86A,
             0xFF7A6338,
             0xFFC9A86A,
