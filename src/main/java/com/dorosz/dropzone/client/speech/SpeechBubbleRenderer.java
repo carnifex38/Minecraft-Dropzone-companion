@@ -2,8 +2,10 @@ package com.dorosz.dropzone.client.speech;
 
 import java.util.List;
 
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.blaze3d.vertex.VertexFormat;
 
 import org.joml.Matrix4f;
 
@@ -12,6 +14,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderStateShard;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.network.chat.FormattedText;
 import net.minecraft.util.FormattedCharSequence;
@@ -32,12 +35,20 @@ public final class SpeechBubbleRenderer {
     private static final float HEIGHT_OFFSET = 0.5F;
     private static final int FULL_BRIGHT = 15728880;
 
-    private static final float CORNER_Z = 0.05F;
-    private static final float PANEL_Z = 0.1F;
-    private static final float TAIL_Z = 0.1F;
-    private static final float BORDER_Z = 0.2F;
-    private static final float TAIL_SHADOW_Z = 0.25F;
-    private static final float SHADOW_Z = 0.3F;
+    private static final RenderType SPEECH_BUBBLE_QUADS = RenderType.create(
+            "dropzone_speech_bubble_quads",
+            DefaultVertexFormat.POSITION_COLOR,
+            VertexFormat.Mode.QUADS,
+            256,
+            false,
+            true,
+            RenderType.CompositeState.builder()
+                    .setShaderState(RenderStateShard.POSITION_COLOR_SHADER)
+                    .setTransparencyState(RenderStateShard.TRANSLUCENT_TRANSPARENCY)
+                    .setCullState(RenderStateShard.NO_CULL)
+                    .setWriteMaskState(RenderStateShard.COLOR_WRITE)
+                    .createCompositeState(false)
+    );
 
     private SpeechBubbleRenderer() {}
 
@@ -90,35 +101,35 @@ public final class SpeechBubbleRenderer {
 
         Matrix4f pose = poseStack.last().pose();
         BubbleStyle style = BubbleStyle.DEFAULT;
-        VertexConsumer quads = bufferSource.getBuffer(RenderType.debugQuads());
+        VertexConsumer quads = bufferSource.getBuffer(SPEECH_BUBBLE_QUADS);
 
         float top = -boxHeight;
         float bottom = 0.0F;
         float left = -boxWidth / 2.0F;
         float right = boxWidth / 2.0F;
 
-        quad(quads, pose, left - SHADOW_INSET, top - SHADOW_INSET, right + SHADOW_INSET, bottom + SHADOW_INSET, SHADOW_Z, style.borderShadowColor(), alpha);
-        quad(quads, pose, left - BORDER_INSET, top - BORDER_INSET, right + BORDER_INSET, bottom + BORDER_INSET, BORDER_Z, style.borderColor(), alpha);
-        quad(quads, pose, left, top, right, bottom, PANEL_Z, style.panelColor(), alpha);
+        quad(quads, pose, left - SHADOW_INSET, top - SHADOW_INSET, right + SHADOW_INSET, bottom + SHADOW_INSET, style.borderShadowColor(), alpha);
+        quad(quads, pose, left - BORDER_INSET, top - BORDER_INSET, right + BORDER_INSET, bottom + BORDER_INSET, style.borderColor(), alpha);
+        quad(quads, pose, left, top, right, bottom, style.panelColor(), alpha);
 
-        corner(quads, pose, left - BORDER_INSET, top - BORDER_INSET, CORNER_Z, style.cornerAccentColor(), alpha);
-        corner(quads, pose, right + BORDER_INSET, top - BORDER_INSET, CORNER_Z, style.cornerAccentColor(), alpha);
-        corner(quads, pose, left - BORDER_INSET, bottom + BORDER_INSET, CORNER_Z, style.cornerAccentColor(), alpha);
-        corner(quads, pose, right + BORDER_INSET, bottom + BORDER_INSET, CORNER_Z, style.cornerAccentColor(), alpha);
+        corner(quads, pose, left - BORDER_INSET, top - BORDER_INSET, style.cornerAccentColor(), alpha);
+        corner(quads, pose, right + BORDER_INSET, top - BORDER_INSET, style.cornerAccentColor(), alpha);
+        corner(quads, pose, left - BORDER_INSET, bottom + BORDER_INSET, style.cornerAccentColor(), alpha);
+        corner(quads, pose, right + BORDER_INSET, bottom + BORDER_INSET, style.cornerAccentColor(), alpha);
 
         triangle(
                 quads, pose,
                 -TAIL_HALF_WIDTH - SHADOW_INSET, bottom + SHADOW_INSET,
                 TAIL_HALF_WIDTH + SHADOW_INSET, bottom + SHADOW_INSET,
                 0.0F, bottom + TAIL_HEIGHT + SHADOW_INSET,
-                TAIL_SHADOW_Z, style.tailShadowColor(), alpha
+                style.tailShadowColor(), alpha
         );
         triangle(
                 quads, pose,
                 -TAIL_HALF_WIDTH, bottom,
                 TAIL_HALF_WIDTH, bottom,
                 0.0F, bottom + TAIL_HEIGHT,
-                TAIL_Z, style.tailColor(), alpha
+                style.tailColor(), alpha
         );
 
         float textY = top + PAD_Y;
@@ -131,33 +142,33 @@ public final class SpeechBubbleRenderer {
         poseStack.popPose();
     }
 
-    private static void quad(VertexConsumer buffer, Matrix4f pose, float x0, float y0, float x1, float y1, float z, int color, float alpha) {
+    private static void quad(VertexConsumer buffer, Matrix4f pose, float x0, float y0, float x1, float y1, int color, float alpha) {
         float r = red(color);
         float g = green(color);
         float b = blue(color);
         float a = alphaOf(color) * alpha;
-        buffer.addVertex(pose, x0, y0, z).setColor(r, g, b, a);
-        buffer.addVertex(pose, x0, y1, z).setColor(r, g, b, a);
-        buffer.addVertex(pose, x1, y1, z).setColor(r, g, b, a);
-        buffer.addVertex(pose, x1, y0, z).setColor(r, g, b, a);
+        buffer.addVertex(pose, x0, y0, 0.0F).setColor(r, g, b, a);
+        buffer.addVertex(pose, x0, y1, 0.0F).setColor(r, g, b, a);
+        buffer.addVertex(pose, x1, y1, 0.0F).setColor(r, g, b, a);
+        buffer.addVertex(pose, x1, y0, 0.0F).setColor(r, g, b, a);
     }
 
-    private static void corner(VertexConsumer buffer, Matrix4f pose, float centerX, float centerY, float z, int color, float alpha) {
+    private static void corner(VertexConsumer buffer, Matrix4f pose, float centerX, float centerY, int color, float alpha) {
         float half = CORNER_ACCENT_SIZE / 2.0F;
-        quad(buffer, pose, centerX - half, centerY - half, centerX + half, centerY + half, z, color, alpha);
+        quad(buffer, pose, centerX - half, centerY - half, centerX + half, centerY + half, color, alpha);
     }
 
     private static void triangle(
-            VertexConsumer buffer, Matrix4f pose, float x0, float y0, float x1, float y1, float x2, float y2, float z, int color, float alpha
+            VertexConsumer buffer, Matrix4f pose, float x0, float y0, float x1, float y1, float x2, float y2, int color, float alpha
     ) {
         float r = red(color);
         float g = green(color);
         float b = blue(color);
         float a = alphaOf(color) * alpha;
-        buffer.addVertex(pose, x0, y0, z).setColor(r, g, b, a);
-        buffer.addVertex(pose, x1, y1, z).setColor(r, g, b, a);
-        buffer.addVertex(pose, x2, y2, z).setColor(r, g, b, a);
-        buffer.addVertex(pose, x2, y2, z).setColor(r, g, b, a);
+        buffer.addVertex(pose, x0, y0, 0.0F).setColor(r, g, b, a);
+        buffer.addVertex(pose, x1, y1, 0.0F).setColor(r, g, b, a);
+        buffer.addVertex(pose, x2, y2, 0.0F).setColor(r, g, b, a);
+        buffer.addVertex(pose, x2, y2, 0.0F).setColor(r, g, b, a);
     }
 
     private static float red(int argb) {
