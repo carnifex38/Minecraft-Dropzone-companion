@@ -25,6 +25,7 @@ public final class ChatInputListener {
             return;
         }
 
+        Optional<ChatCommand> command = ChatCommand.match(words);
         Optional<ChatIntent> intent = ChatIntent.match(words);
         Optional<CompanionEntity> named = NearbyCompanionResolver.resolveNamedAddressee(player, words);
 
@@ -33,10 +34,25 @@ public final class ChatInputListener {
             if (!companion.tryConsumeChatCooldown()) {
                 return;
             }
-            companion.speakLine(player, intent.map(ChatIntent::triggerKey).orElse(FALLBACK_TRIGGER_KEY));
+            if (command.isPresent()) {
+                ChatCommandHandler.handle(companion, player, command.get());
+            } else {
+                companion.speakLine(player, intent.map(ChatIntent::triggerKey).orElse(FALLBACK_TRIGGER_KEY));
+            }
             event.setCanceled(true);
             return;
         }
+
+        if (command.isPresent()) {
+            NearbyCompanionResolver.nearest(player).ifPresent(companion -> {
+                if (companion.tryConsumeChatCooldown()) {
+                    ChatCommandHandler.handle(companion, player, command.get());
+                    event.setCanceled(true);
+                }
+            });
+            return;
+        }
+
 
         if (intent.isPresent()) {
             NearbyCompanionResolver.nearest(player).ifPresent(companion -> {

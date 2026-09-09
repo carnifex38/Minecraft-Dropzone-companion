@@ -321,8 +321,17 @@ gate — the config screen itself doesn't need new code per feature, only new en
    - **7b** ✅ route social intents into the existing dialogue system.
    - **7c** ✅ input normalization/minimal typo-tolerance.
    - **7d** world-state query layer (observation log + POI lookup, dialogue-wrapped).
-   - **7e** action/command intents routed to the existing AI goal system, paired acknowledgment
+   - **7e** ✅ action/command intents routed to the existing AI goal system, paired acknowledgment
      bark, invalid-state fallback.
+
+   7e shipped on its own (see IMPLEMENTATION.md's "milestone 7 slice 7e" section), after 9:
+   `chat/ChatCommand` mirrors `ChatIntent`'s shape for follow/go-home/stance-change intents, each
+   routed through an already-existing mechanism (`setMode`, `PendingCompanionCommandQueue`,
+   `setStance`) plus a personality-voiced acknowledgment - almost no new engineering, since the
+   real state changes already existed for the GUI and `/dropzone` commands. The invalid-state
+   fallback ("go home," no home set) is resolved synchronously before touching the async command
+   queue, so it can speak in personality voice instead of the queue's own plain system message.
+   Only 7d (world-state queries) remains - it needs a genuinely new observation-log subsystem.
 
    7a-7c shipped together as one pass (see IMPLEMENTATION.md's "milestone 7 (partial)" section):
    a new `chat/` package hooks NeoForge's `ServerChatEvent`, resolves named addressing (fuzzy,

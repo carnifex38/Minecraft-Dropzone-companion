@@ -582,6 +582,14 @@ Live-confirmed 2026-09-08: plain right-click speaks, sneak+right-click opens the
 - With two owned companions nearby each other, get one of them "defeated" (let its health hit zero). Confirm the *other* companion reacts to witnessing it, not just the defeated one's own existing respawn bark - and confirm the wording differs depending on whether the defeated companion recovered right there or was sent all the way home (needs a stored home to test the "sent home" case).
 - Somewhere later, confirm callbacks eventually surface referencing both of these, same mechanism as every other trigger in this system.
 
+### Chat/Relationship/Behavior M11 - Chat Input (milestone 7, slice 7e: action commands)
+
+- Type `follow me` near an owned companion (or `<name> follow me`). Confirm it actually switches into Follow mode (check the Behavior tab, or just walk away and see if it follows) *and* speaks a personality-voiced acknowledgment - not just one or the other.
+- Type `go home` near an owned companion that has no home set yet. Confirm it responds with an in-character "I don't have a home set" line, not the plain existing system message, and confirms nothing gets stuck trying to travel anywhere.
+- Set a home for that companion, then type `go home` again. Confirm it gives a different, real "heading home" acknowledgment *and* actually travels to its home (same behavior as using the GUI's own Home button/command).
+- Type each combat-stance word near an owned companion - `passive`, `defensive`, `reactive`/`neutral`, `aggressive` (or `defend`/`attack` as the synonyms) - and confirm the Behavior tab's own stance selector updates to match, alongside a stance-appropriate acknowledgment line.
+- Try a couple of typo'd versions (`agressive`, `folow`) and confirm they still work via fuzzy matching, same as the social intents already do.
+
 ### Cross-player assist and retaliate
 
 - Needs two players (or two clients) with their own separate companions. With Assist Strangers enabled on companion A and companion B's owner nowhere near, have a hostile mob target and attack companion B (or its owner). Confirm A joins in against the mob, not against B or B's owner, and confirm A leaves B/its owner alone if the "threat" is another player instead of a mob.

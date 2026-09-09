@@ -34,6 +34,125 @@
         "Missed having you around. Don't let that go to your head."
       ]
     },
+    "chat.cmd_follow": {
+      "stranger": [
+        "Fine. Sticking close."
+      ],
+      "acquaintance": [
+        "Alright, I'm with you."
+      ],
+      "friend": [
+        "You got it, partner. Right behind you."
+      ],
+      "close": [
+        "Course. Lead the way."
+      ],
+      "bonded": [
+        "Always, partner. Not going anywhere."
+      ]
+    },
+    "chat.cmd_home": {
+      "stranger": [
+        "Heading back, then."
+      ],
+      "acquaintance": [
+        "Alright, home it is."
+      ],
+      "friend": [
+        "On my way home, partner. See you there."
+      ],
+      "close": [
+        "Heading home. Don't take too long yourself."
+      ],
+      "bonded": [
+        "Heading home, partner. Come find me when you're ready."
+      ]
+    },
+    "chat.cmd_home_no_home_set": {
+      "stranger": [
+        "Don't have a home set. Nowhere to go."
+      ],
+      "acquaintance": [
+        "No home set yet. Can't exactly head there."
+      ],
+      "friend": [
+        "Haven't got a home picked out, partner. Set one first."
+      ],
+      "close": [
+        "No home to go to yet. We should fix that."
+      ],
+      "bonded": [
+        "Still don't have a home set, partner. Let's take care of that."
+      ]
+    },
+    "chat.cmd_stance_passive": {
+      "stranger": [
+        "Passive it is. Staying out of it."
+      ],
+      "acquaintance": [
+        "Alright, passive. I'll hold back."
+      ],
+      "friend": [
+        "Going passive, partner. I'll stay out of trouble."
+      ],
+      "close": [
+        "Passive, got it. I'll keep clear unless you need me."
+      ],
+      "bonded": [
+        "Passive it is, partner. Just say the word if that changes."
+      ]
+    },
+    "chat.cmd_stance_defensive": {
+      "stranger": [
+        "Defensive. I'll hold my ground."
+      ],
+      "acquaintance": [
+        "Alright, defensive. I'll cover myself."
+      ],
+      "friend": [
+        "Going defensive, partner. I'll hold the line."
+      ],
+      "close": [
+        "Defensive, got it. I'll protect us both, nothing reckless."
+      ],
+      "bonded": [
+        "Defensive it is, partner. Careful, like always."
+      ]
+    },
+    "chat.cmd_stance_reactive": {
+      "stranger": [
+        "Reactive. I'll handle what comes."
+      ],
+      "acquaintance": [
+        "Alright, reactive. I'll deal with what shows up."
+      ],
+      "friend": [
+        "Going reactive, partner. I'll take care of trouble as it comes."
+      ],
+      "close": [
+        "Reactive, got it. I'll be ready either way."
+      ],
+      "bonded": [
+        "Reactive it is, partner. I've always got your back."
+      ]
+    },
+    "chat.cmd_stance_aggressive": {
+      "stranger": [
+        "Aggressive. I'll take the fight to them."
+      ],
+      "acquaintance": [
+        "Alright, aggressive. I'm not holding back."
+      ],
+      "friend": [
+        "Going aggressive, partner. Let's finish this quick."
+      ],
+      "close": [
+        "Aggressive, got it. I'll take the lead in a fight."
+      ],
+      "bonded": [
+        "Aggressive it is, partner. Nothing's getting past me."
+      ]
+    },
     "chat.feelings": {
       "stranger": [
         "Fine. Working."

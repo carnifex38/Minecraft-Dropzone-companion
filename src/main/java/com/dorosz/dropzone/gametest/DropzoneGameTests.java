@@ -60,6 +60,7 @@ import com.dorosz.dropzone.entity.WorkSiteJobType;
 import com.dorosz.dropzone.homebase.AssignedStorage;
 import com.dorosz.dropzone.homebase.ChestTripController;
 import com.dorosz.dropzone.homebase.CompanionDeathRecoveryListener;
+import com.dorosz.dropzone.homebase.PendingCompanionCommandQueue;
 import com.dorosz.dropzone.homebase.ChestVisit;
 import com.dorosz.dropzone.homebase.CompanionDimensionTravel;
 import com.dorosz.dropzone.homebase.StorageNetwork;
@@ -76,6 +77,8 @@ import com.dorosz.dropzone.social.NotableBiome;
 import com.dorosz.dropzone.social.NotableStructure;
 import com.dorosz.dropzone.social.PersonalityCompatibility;
 import com.dorosz.dropzone.social.UndergroundDepthBand;
+import com.dorosz.dropzone.chat.ChatCommand;
+import com.dorosz.dropzone.chat.ChatCommandHandler;
 import com.dorosz.dropzone.chat.ChatIntent;
 import com.dorosz.dropzone.chat.ChatNormalizer;
 import com.dorosz.dropzone.chat.FuzzyMatch;
@@ -8536,6 +8539,83 @@ public final class DropzoneGameTests {
         ServerChatEvent unrelated = new ServerChatEvent(player, "anyone want to trade diamonds", Component.literal("anyone want to trade diamonds"));
         NeoForge.EVENT_BUS.post(unrelated);
         helper.assertFalse(unrelated.isCanceled(), "ordinary chat naming no companion and matching no known intent must pass through unmodified");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void chatCommandMatchesFollowHomeAndStanceKeywordsIncludingFuzzyVariants(GameTestHelper helper) {
+        helper.assertValueEqual(ChatCommand.match(List.of("follow")), Optional.of(ChatCommand.FOLLOW), "an exact follow keyword should match FOLLOW");
+        helper.assertValueEqual(ChatCommand.match(List.of("home")), Optional.of(ChatCommand.GO_HOME), "an exact home keyword should match GO_HOME");
+        helper.assertValueEqual(ChatCommand.match(List.of("aggressive")), Optional.of(ChatCommand.STANCE_AGGRESSIVE), "an exact aggressive keyword should match STANCE_AGGRESSIVE");
+        helper.assertValueEqual(ChatCommand.match(List.of("defend")), Optional.of(ChatCommand.STANCE_DEFENSIVE), "the defend synonym should also match STANCE_DEFENSIVE");
+        helper.assertValueEqual(ChatCommand.match(List.of("agressive")), Optional.of(ChatCommand.STANCE_AGGRESSIVE), "a typo'd stance keyword should still fuzzy-match");
+        helper.assertTrue(ChatCommand.match(List.of("banana")).isEmpty(), "an unrelated word should not match any command");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void chatCommandHandlerAppliesFollowAndStanceChanges(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        companion.setMode(CompanionMode.STAY);
+        Optional<String> followResult = ChatCommandHandler.handle(companion, player, ChatCommand.FOLLOW);
+        helper.assertValueEqual(companion.getMode(), CompanionMode.FOLLOW, "the follow command should switch the companion into Follow mode");
+        helper.assertTrue(followResult.isPresent(), "the follow command should give a spoken acknowledgment");
+
+        Optional<String> stanceResult = ChatCommandHandler.handle(companion, player, ChatCommand.STANCE_AGGRESSIVE);
+        helper.assertValueEqual(companion.getStance(), CombatStance.AGGRESSIVE, "the aggressive stance command should apply the real stance change");
+        helper.assertTrue(stanceResult.isPresent(), "the stance command should give a spoken acknowledgment");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void chatCommandHandlerGoHomeAcknowledgesDifferentlyBasedOnWhetherAHomeIsSet(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        try {
+            helper.assertTrue(companion.getHomePos().isEmpty(), "a fresh companion should start with no home set");
+            Optional<String> noHomeResult = ChatCommandHandler.handle(companion, player, ChatCommand.GO_HOME);
+            helper.assertTrue(noHomeResult.isPresent(), "the go-home command should still give a spoken acknowledgment when no home is set");
+
+            companion.setHomePos(pos, helper.getLevel().dimension());
+            helper.assertTrue(companion.getHomePos().isPresent(), "the companion should now have a home set");
+            Optional<String> homeSetResult = ChatCommandHandler.handle(companion, player, ChatCommand.GO_HOME);
+            helper.assertTrue(homeSetResult.isPresent(), "the go-home command should give a spoken acknowledgment once a home is set");
+            helper.assertFalse(noHomeResult.equals(homeSetResult), "the no-home-set fallback and the real acknowledgment must be genuinely different lines");
+        } finally {
+            PendingCompanionCommandQueue.clear();
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void chatInputListenerRoutesACommandThroughToARealBehaviorChange(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        companion.setMode(CompanionMode.STAY);
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        player.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        ServerChatEvent event = new ServerChatEvent(player, "follow me", Component.literal("follow me"));
+        NeoForge.EVENT_BUS.post(event);
+        helper.assertTrue(event.isCanceled(), "a recognized command near an owned companion should be canceled so it does not broadcast");
+        helper.assertValueEqual(companion.getMode(), CompanionMode.FOLLOW, "the follow command typed in chat should apply the real mode change, not just speak a line");
         helper.succeed();
     }
 
