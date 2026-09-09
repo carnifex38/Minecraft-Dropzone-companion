@@ -576,6 +576,12 @@ Live-confirmed 2026-09-08: plain right-click speaks, sneak+right-click opens the
 - Let an owned companion go to sleep at night in Home mode (needs a free bed within its home radius). Confirm it produces **no** ambient barks, banter, or callbacks while sleeping - not for mining/mob-encounter/day-night/biome/structure/underground triggers, not for small talk with another nearby companion. Waking it (combat threat, morning, or a direct interaction) should restore normal chatter.
 - Get an owned companion into combat (let a hostile mob attack it or attack it yourself in creative) while another of the same owner's companions is standing nearby. Confirm the two do **not** start unrelated small talk while the fight is ongoing - the mob-encounter bark about the actual threat should still fire normally, just not banter layered on top of it. Confirm banter resumes normally once combat ends (the target clears).
 
+### Chat/Relationship/Behavior M11 - Companion-to-Companion Banter (milestone 9, completing it)
+
+- Have one owned companion get into a fight (hostile mob attacks it, or it attacks one) while a second of the same owner's companions stands within about 12 blocks, not itself fighting anything. Confirm the second companion reacts, naming the one that's fighting. Confirm a companion that's *already* fighting its own target does not also react to a companion-mate's separate fight.
+- With two owned companions nearby each other, get one of them "defeated" (let its health hit zero). Confirm the *other* companion reacts to witnessing it, not just the defeated one's own existing respawn bark - and confirm the wording differs depending on whether the defeated companion recovered right there or was sent all the way home (needs a stored home to test the "sent home" case).
+- Somewhere later, confirm callbacks eventually surface referencing both of these, same mechanism as every other trigger in this system.
+
 ### Cross-player assist and retaliate
 
 - Needs two players (or two clients) with their own separate companions. With Assist Strangers enabled on companion A and companion B's owner nowhere near, have a hostile mob target and attack companion B (or its owner). Confirm A joins in against the mob, not against B or B's owner, and confirm A leaves B/its owner alone if the "threat" is another player instead of a mob.

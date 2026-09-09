@@ -51,6 +51,57 @@
         "Really good, partner. Especially with you here."
       ]
     },
+    "event.ally_in_combat": {
+      "stranger": [
+        "%s's got trouble. Keeping an eye out."
+      ],
+      "acquaintance": [
+        "%s needs a hand. Watching close."
+      ],
+      "friend": [
+        "%s's in it now, partner. Ready if they need me."
+      ],
+      "close": [
+        "%s's fighting something. I'm not far if it goes wrong."
+      ],
+      "bonded": [
+        "%s's in trouble, partner. I'm right here if they need me."
+      ]
+    },
+    "event.ally_recovered_field": {
+      "stranger": [
+        "%s went down. Back up, though. Tough one."
+      ],
+      "acquaintance": [
+        "Saw %s go down right there. Good to see them back up."
+      ],
+      "friend": [
+        "Watched %s take a real hit, partner. Glad they're still standing."
+      ],
+      "close": [
+        "Saw that happen to %s. Scared me more than I'd like to admit."
+      ],
+      "bonded": [
+        "Saw %s go down right in front of me, partner. Never want to see that again."
+      ]
+    },
+    "event.ally_recovered_home": {
+      "stranger": [
+        "%s went down hard. Had to go home for that one."
+      ],
+      "acquaintance": [
+        "%s took a bad one - sent all the way home. Rough."
+      ],
+      "friend": [
+        "Watched %s go down bad, partner. Had to send them all the way home."
+      ],
+      "close": [
+        "Saw %s go down hard enough to be sent home. That was a scary one."
+      ],
+      "bonded": [
+        "Watched %s get hurt bad enough to be sent home, partner. Glad they made it back at all."
+      ]
+    },
     "banter.friendly": {
       "stranger": [
         "Not bad having %s around."
@@ -1162,6 +1213,57 @@
       ],
       "bonded": [
         "Still thinking about butting heads with %s, partner. Wouldn't have it any other way."
+      ]
+    },
+    "callback.event.ally_in_combat": {
+      "stranger": [
+        "Still thinking about %s getting into it with something earlier."
+      ],
+      "acquaintance": [
+        "Still thinking about that fight %s had earlier."
+      ],
+      "friend": [
+        "Keep thinking back to %s's fight earlier, partner. Glad it went alright."
+      ],
+      "close": [
+        "Still thinking about %s in that fight earlier. Glad I was close by."
+      ],
+      "bonded": [
+        "Still thinking about %s's fight earlier, partner. Always ready for that."
+      ]
+    },
+    "callback.event.ally_recovered_field": {
+      "stranger": [
+        "Still thinking about %s going down earlier."
+      ],
+      "acquaintance": [
+        "Still thinking about %s taking that hit earlier."
+      ],
+      "friend": [
+        "Keep thinking back to %s going down earlier, partner. Glad they're alright."
+      ],
+      "close": [
+        "Still thinking about %s going down earlier. That stuck with me."
+      ],
+      "bonded": [
+        "Still thinking about %s going down right there, partner. Don't want to see that again."
+      ]
+    },
+    "callback.event.ally_recovered_home": {
+      "stranger": [
+        "Still thinking about %s getting sent home earlier."
+      ],
+      "acquaintance": [
+        "Still thinking about %s going down bad enough to be sent home."
+      ],
+      "friend": [
+        "Keep thinking back to %s getting hurt that bad, partner. Rough one."
+      ],
+      "close": [
+        "Still thinking about %s being sent home like that. Scared me."
+      ],
+      "bonded": [
+        "Still thinking about %s getting hurt that bad, partner. Just glad they made it back."
       ]
     }
   }

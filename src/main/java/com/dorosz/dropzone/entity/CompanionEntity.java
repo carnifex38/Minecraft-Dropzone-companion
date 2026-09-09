@@ -57,6 +57,7 @@ import com.dorosz.dropzone.ai.pathfinding.CompanionMoveControl;
 import com.dorosz.dropzone.ai.pathfinding.CompanionPathNavigation;
 import com.dorosz.dropzone.ai.social.CompanionBanterGoal;
 import com.dorosz.dropzone.ai.social.CompanionBarkGoal;
+import com.dorosz.dropzone.ai.social.CompanionCombatReactionGoal;
 import com.dorosz.dropzone.ai.social.CompanionBiomeDiscoveryGoal;
 import com.dorosz.dropzone.ai.social.CompanionMemoryCallbackGoal;
 import com.dorosz.dropzone.ai.social.CompanionStructureDiscoveryGoal;
@@ -204,6 +205,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     private static final long CHAT_COOLDOWN_TICKS = 20L;
     private static final long BANTER_COOLDOWN_TICKS = 4800L;
     private static final double BANTER_RANGE = 8.0;
+    private static final double COMBAT_REACTION_RANGE = 12.0;
 
     private final TickThrottle barkThrottle;
     private final TickThrottle callbackThrottle;
@@ -764,6 +766,34 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         Optional<String> spoken = this.tryBanter(triggerKey, partnerName);
         spoken.ifPresent(line -> partner.speakLine(owner, triggerKey, this.getName().getString()));
         return spoken;
+    }
+
+    public Optional<String> tryReactToNearbyCombat() {
+        if (!this.isTame() || !(this.level() instanceof ServerLevel serverLevel)) {
+            return Optional.empty();
+        }
+        if (this.getTarget() != null) {
+            return Optional.empty();
+        }
+        if (!(this.getOwner() instanceof Player owner)) {
+            return Optional.empty();
+        }
+        CompanionEntity fightingAlly = this.findFightingAlly(serverLevel, owner);
+        if (fightingAlly == null) {
+            return Optional.empty();
+        }
+        return this.tryBark("event.ally_in_combat", fightingAlly.getName().getString());
+    }
+
+    @Nullable
+    private CompanionEntity findFightingAlly(ServerLevel level, Player owner) {
+        AABB area = this.getBoundingBox().inflate(COMBAT_REACTION_RANGE);
+        return level.getEntitiesOfClass(CompanionEntity.class, area).stream()
+                .filter(other -> other != this)
+                .filter(other -> other.isOwnedBy(owner))
+                .filter(other -> other.getTarget() instanceof Monster)
+                .min(Comparator.comparingDouble(this::distanceToSqr))
+                .orElse(null);
     }
 
     @Nullable
@@ -1621,6 +1651,8 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.goalSelector.addGoal(2, new CompanionUndergroundTrackingGoal(this));
 
         this.goalSelector.addGoal(2, new CompanionBanterGoal(this));
+
+        this.goalSelector.addGoal(2, new CompanionCombatReactionGoal(this));
 
         this.goalSelector.addGoal(2, new OpenDoorGoal(this, true));
 

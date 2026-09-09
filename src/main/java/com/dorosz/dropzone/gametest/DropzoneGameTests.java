@@ -59,6 +59,7 @@ import com.dorosz.dropzone.entity.WorkJobSettings;
 import com.dorosz.dropzone.entity.WorkSiteJobType;
 import com.dorosz.dropzone.homebase.AssignedStorage;
 import com.dorosz.dropzone.homebase.ChestTripController;
+import com.dorosz.dropzone.homebase.CompanionDeathRecoveryListener;
 import com.dorosz.dropzone.homebase.ChestVisit;
 import com.dorosz.dropzone.homebase.CompanionDimensionTravel;
 import com.dorosz.dropzone.homebase.StorageNetwork;
@@ -8026,6 +8027,66 @@ public final class DropzoneGameTests {
         helper.getLevel().addFreshEntity(zombie);
         candidate.setTarget(zombie);
         helper.assertTrue(seeker.findBanterPartner(serverLevel, player) == null, "a companion currently targeting a hostile mob must never be found as a banter partner");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void tryReactToNearbyCombatFindsAFightingAllyUnlessAlreadyFighting(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity reactor = createCompanion(helper);
+        reactor.setOwnerUUID(player.getUUID());
+        reactor.setTame(true, false);
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        reactor.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(reactor);
+
+        helper.assertTrue(reactor.tryReactToNearbyCombat().isEmpty(), "no nearby fighting ally yet, nothing to react to");
+
+        CompanionEntity fighter = createCompanion(helper);
+        fighter.setOwnerUUID(player.getUUID());
+        fighter.setTame(true, false);
+        fighter.setPos(pos.getX() + 2.0, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(fighter);
+
+        Mob zombie = EntityType.ZOMBIE.create(helper.getLevel());
+        helper.assertTrue(zombie != null, "zombie entity creation failed");
+        zombie.setPos(pos.getX() + 5.0, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(zombie);
+        fighter.setTarget(zombie);
+
+        helper.assertTrue(reactor.tryReactToNearbyCombat().isPresent(), "a companion should react to a nearby ally that just entered combat");
+
+        reactor.setTarget(zombie);
+        helper.assertTrue(reactor.tryReactToNearbyCombat().isEmpty(), "a companion already fighting something itself should not react to another ally's fight");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void findNearbyWitnessesExcludesTheDefeatedCompanionAndStrangersCompanions(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity defeated = createCompanion(helper);
+        defeated.setOwnerUUID(player.getUUID());
+        defeated.setTame(true, false);
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        defeated.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(defeated);
+
+        CompanionEntity witness = createCompanion(helper);
+        witness.setOwnerUUID(player.getUUID());
+        witness.setTame(true, false);
+        witness.setPos(pos.getX() + 3.0, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(witness);
+
+        CompanionEntity strangersCompanion = createCompanion(helper);
+        strangersCompanion.setOwnerUUID(UUID.randomUUID());
+        strangersCompanion.setTame(true, false);
+        strangersCompanion.setPos(pos.getX() + 1.0, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(strangersCompanion);
+
+        List<CompanionEntity> witnesses = CompanionDeathRecoveryListener.findNearbyWitnesses((ServerLevel) helper.getLevel(), pos, defeated, player);
+        helper.assertTrue(witnesses.contains(witness), "a nearby same-owner companion should be found as a witness");
+        helper.assertFalse(witnesses.contains(defeated), "the defeated companion itself must never be its own witness");
+        helper.assertFalse(witnesses.contains(strangersCompanion), "a stranger's companion must never be counted as a witness");
         helper.succeed();
     }
 

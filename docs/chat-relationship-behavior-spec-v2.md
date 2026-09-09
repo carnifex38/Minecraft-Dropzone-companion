@@ -158,10 +158,14 @@ All three ride the same foundation: a compatibility matrix between personalities
 two companions react to each other at all, and the existing dialogue-pool/tier pipeline delivers
 the actual lines once that gate passes, per this section's own opening principle.
 
-**Status: the compatibility matrix and the small-talk trigger are both implemented** (see
-IMPLEMENTATION.md's "milestone 9 (partial)" section) - derived from three per-personality axes
-(earnestness/danger-seeking/sentimentality) exactly as §1 specifies, not a hand-authored pairwise
-list. Combat reaction and witnessed defeat/recovery remain design-only on the same foundation.
+**Status: milestone 9 is complete - all three trigger conditions are implemented** (see
+IMPLEMENTATION.md's two "milestone 9" sections) - the compatibility matrix (derived from three
+per-personality axes, earnestness/danger-seeking/sentimentality, exactly as §1 specifies, not a
+hand-authored pairwise list) backs small talk between two nearby companions; combat reaction lets
+an idle companion react when a nearby companion-mate enters combat; witnessed defeat/recovery lets
+nearby companion-mates react to seeing another companion go down and come back, distinguishing
+"recovered in the field" from "sent home." Live testing of small talk also surfaced two real bugs,
+both fixed: sleeping companions still chattering, and banter firing during active combat.
 
 ---
 
