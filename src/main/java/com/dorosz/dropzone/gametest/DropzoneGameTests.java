@@ -72,6 +72,7 @@ import com.dorosz.dropzone.inventory.CompanionMenu;
 import com.dorosz.dropzone.network.CompanionPathDebugPayload;
 import com.dorosz.dropzone.social.DefeatMilestone;
 import com.dorosz.dropzone.social.NotableBiome;
+import com.dorosz.dropzone.social.NotableStructure;
 import com.dorosz.dropzone.social.GiftAffinity;
 import com.dorosz.dropzone.social.GiftCategory;
 import com.dorosz.dropzone.social.GiftCategoryResolver;
@@ -105,6 +106,8 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.Biomes;
+import net.minecraft.world.level.levelgen.structure.BuiltinStructures;
+import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -8152,6 +8155,58 @@ public final class DropzoneGameTests {
         helper.assertTrue(companion.tryDiscoverBiome().isEmpty(), "the GameTest world's own biome is not one of the tracked notable biomes, so nothing should fire");
 
         helper.assertTrue(createCompanion(helper).tryDiscoverBiome().isEmpty(), "an untamed companion must never discover a biome");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void notableStructureFromStructureResolvesEachTrackedStructureAndIgnoresOthers(GameTestHelper helper) {
+        Registry<Structure> structures = helper.getLevel().registryAccess().registryOrThrow(Registries.STRUCTURE);
+
+        helper.assertValueEqual(NotableStructure.fromStructure(structures.getHolderOrThrow(BuiltinStructures.VILLAGE_PLAINS)), Optional.of(NotableStructure.VILLAGE), "a plains village should resolve to VILLAGE via #minecraft:village");
+        helper.assertValueEqual(NotableStructure.fromStructure(structures.getHolderOrThrow(BuiltinStructures.VILLAGE_TAIGA)), Optional.of(NotableStructure.VILLAGE), "a taiga village should also resolve to VILLAGE via the same tag");
+        helper.assertValueEqual(NotableStructure.fromStructure(structures.getHolderOrThrow(BuiltinStructures.STRONGHOLD)), Optional.of(NotableStructure.STRONGHOLD), "a stronghold should resolve to STRONGHOLD");
+        helper.assertValueEqual(NotableStructure.fromStructure(structures.getHolderOrThrow(BuiltinStructures.DESERT_PYRAMID)), Optional.of(NotableStructure.TEMPLE), "a desert pyramid should resolve to TEMPLE");
+        helper.assertValueEqual(NotableStructure.fromStructure(structures.getHolderOrThrow(BuiltinStructures.JUNGLE_TEMPLE)), Optional.of(NotableStructure.TEMPLE), "a jungle temple should also resolve to TEMPLE");
+        helper.assertValueEqual(NotableStructure.fromStructure(structures.getHolderOrThrow(BuiltinStructures.FORTRESS)), Optional.of(NotableStructure.FORTRESS), "a nether fortress should resolve to FORTRESS");
+        helper.assertValueEqual(NotableStructure.fromStructure(structures.getHolderOrThrow(BuiltinStructures.MINESHAFT)), Optional.of(NotableStructure.MINESHAFT), "a mineshaft should resolve to MINESHAFT via #minecraft:mineshaft");
+        helper.assertValueEqual(NotableStructure.fromStructure(structures.getHolderOrThrow(BuiltinStructures.MINESHAFT_MESA)), Optional.of(NotableStructure.MINESHAFT), "a mesa mineshaft should also resolve to MINESHAFT via the same tag");
+        helper.assertValueEqual(NotableStructure.fromStructure(structures.getHolderOrThrow(BuiltinStructures.ANCIENT_CITY)), Optional.of(NotableStructure.ANCIENT_CITY), "an ancient city should resolve to ANCIENT_CITY");
+        helper.assertValueEqual(NotableStructure.fromStructure(structures.getHolderOrThrow(BuiltinStructures.OCEAN_MONUMENT)), Optional.of(NotableStructure.OCEAN_MONUMENT), "an ocean monument should resolve to OCEAN_MONUMENT");
+        helper.assertTrue(NotableStructure.fromStructure(structures.getHolderOrThrow(BuiltinStructures.PILLAGER_OUTPOST)).isEmpty(), "an untracked structure like a pillager outpost should not resolve to any notable structure");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void foundStructuresRoundTripThroughNbt(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        helper.assertFalse(companion.hasFoundStructure(NotableStructure.VILLAGE), "a fresh companion should not have found any notable structure yet");
+
+        companion.markStructureFound(NotableStructure.VILLAGE);
+        companion.markStructureFound(NotableStructure.ANCIENT_CITY);
+        helper.assertTrue(companion.hasFoundStructure(NotableStructure.VILLAGE), "marking a structure found should be reflected immediately");
+        helper.assertTrue(companion.hasFoundStructure(NotableStructure.ANCIENT_CITY), "marking a second structure found should not clear the first");
+        helper.assertFalse(companion.hasFoundStructure(NotableStructure.FORTRESS), "marking two structures found must not affect an unrelated third one");
+
+        CompanionEntity copy = loadCopy(helper, companion);
+        helper.assertTrue(copy.hasFoundStructure(NotableStructure.VILLAGE), "found-structure state must persist through an NBT save/load round trip");
+        helper.assertTrue(copy.hasFoundStructure(NotableStructure.ANCIENT_CITY), "found-structure state must persist through an NBT save/load round trip");
+        helper.assertFalse(copy.hasFoundStructure(NotableStructure.TEMPLE), "an unmarked structure must still read as unfound after a round trip");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void tryDiscoverStructureDoesNothingWhenNoStructureIsPresentOrWhenUntamed(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        helper.assertTrue(companion.tryDiscoverStructure().isEmpty(), "the empty GameTest world has no generated structures, so nothing should fire");
+
+        helper.assertTrue(createCompanion(helper).tryDiscoverStructure().isEmpty(), "an untamed companion must never discover a structure");
         helper.succeed();
     }
 

@@ -428,12 +428,22 @@ per-companion "currently underground since tick X, deepest Y seen so far" state,
 periodically while below some sky-visibility or Y-level threshold, cleared and evaluated the
 moment the companion surfaces. New state, not a reuse of anything that exists today.
 
-**Status:** design captured here per direct user request. **Biome triggers are now implemented**
-(see IMPLEMENTATION.md's "Extended Environmental Triggers - Biomes" section) - the user picked
-biomes as the first of the three families to build. Structure triggers and the underground
-depth/duration pair remain design-only, each still scoped as its own future pass, consistent with
-this document's own "one milestone per session" discipline even though these sit outside the
-numbered roadmap.
+**Status:** design captured here per direct user request. **Biome and structure triggers are now
+both implemented** (see IMPLEMENTATION.md's "Extended Environmental Triggers" sections) - biomes
+first, structures ("places") second, both per direct user request. Only the underground
+depth/duration pair remains design-only, still scoped as its own future pass, consistent with this
+document's own "one milestone per session" discipline even though these sit outside the numbered
+roadmap.
+
+**Structure implementation notes, decided during implementation:** "Temple" maps to *either* a
+desert pyramid or a jungle temple (both share the appendix's own "loot-tempting but trap-wary"
+identity, and vanilla has no single structure or tag for "temple" covering both) - vanilla's
+`#minecraft:village` and `#minecraft:mineshaft` structure tags already exist and cover every
+biome/mesa variant of each, so those two triggers needed no similar either-or handling. Detection
+is per-companion, matching the biome triggers' own resolution of the same open question. "Found"
+means the companion is standing on an actual generated *piece* of the structure (`StructureManager
+.getStructureWithPieceAt`), not merely inside the structure's overall bounding box - meaningful for
+something like a village, whose bounding rectangle can span a lot of empty terrain between houses.
 
 **Biome implementation deviated from the appendix's open question in one place, decided during
 implementation rather than left open:** seen-biomes tracking ended up per-companion, not

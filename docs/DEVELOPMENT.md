@@ -534,6 +534,13 @@ Live-confirmed 2026-09-08: plain right-click speaks, sneak+right-click opens the
 - Since this reuses the ordinary bark cooldown/chattiness gate, don't expect an instant reaction on stepping across a biome border - it may take a couple of the ~10-second checks (and a successful chattiness roll) before it fires, especially right after another bark has just used up the shared cooldown.
 - Somewhere later (1-20 minutes), confirm a callback surfaces referencing that same biome ("Still thinking about all that sand...") - same delayed-callback mechanism as everything else in this system.
 
+### Chat/Relationship/Behavior M11 - Extended Environmental Triggers: Structures (Appendix A)
+
+- Send an owned companion into (or onto an actual building/piece of) a village, a stronghold, a desert pyramid or jungle temple, a nether fortress, a mineshaft, an ancient city, and an ocean monument, one at a time. Confirm each produces its own distinct first-visit line - and confirm walking near a structure without actually being on one of its generated pieces does not fire it (e.g. standing in the empty terrain inside a village's overall bounding area, away from any actual house, should not count).
+- Confirm each structure only barks once per companion, ever - revisiting later (or a second nearby structure of the exact same kind) should stay silent.
+- A desert pyramid and a jungle temple should produce the *same* `event.temple_found` line style (they share one trigger) - this is intentional, not a bug.
+- Somewhere later (1-20 minutes), confirm a callback surfaces referencing that structure, same mechanism as every other bark/callback pair in this system.
+
 ### Cross-player assist and retaliate
 
 - Needs two players (or two clients) with their own separate companions. With Assist Strangers enabled on companion A and companion B's owner nowhere near, have a hostile mob target and attack companion B (or its owner). Confirm A joins in against the mob, not against B or B's owner, and confirm A leaves B/its owner alone if the "threat" is another player instead of a mob.

@@ -328,6 +328,125 @@
         "I don't like this place, partner. Stay close, and let's be quick about it."
       ]
     },
+    "event.village_found": {
+      "stranger": [
+        "People. Actual people. Good."
+      ],
+      "acquaintance": [
+        "A village. Might be worth a look around."
+      ],
+      "friend": [
+        "Found a village, partner. Real beds if we're lucky."
+      ],
+      "close": [
+        "A village. Good place to rest up a bit, if you want."
+      ],
+      "bonded": [
+        "Found us a village, partner. Feels good to see other people out here."
+      ]
+    },
+    "event.stronghold_found": {
+      "stranger": [
+        "...This place is old. Older than it should be."
+      ],
+      "acquaintance": [
+        "Stronghold. This place has history. Watch your step."
+      ],
+      "friend": [
+        "This place predates anything nearby, partner. Worth being careful."
+      ],
+      "close": [
+        "Something about this place feels heavy. Stay close."
+      ],
+      "bonded": [
+        "This place has seen a lot before us, partner. Let's be careful in here, together."
+      ]
+    },
+    "event.temple_found": {
+      "stranger": [
+        "Loot in there, probably. Also probably a trap. Careful."
+      ],
+      "acquaintance": [
+        "Good chance of loot here. Better chance of a trap. Watch your step."
+      ],
+      "friend": [
+        "Worth a look, partner, but these places bite back. Stay sharp."
+      ],
+      "close": [
+        "There's likely something good in there. Also likely to try to kill us. Let's be smart about it."
+      ],
+      "bonded": [
+        "Could be worth it in there, partner, but these places don't play fair. I've got your back."
+      ]
+    },
+    "event.fortress_found": {
+      "stranger": [
+        "...I don't like the look of that."
+      ],
+      "acquaintance": [
+        "Fortress ahead. Nothing good lives in those."
+      ],
+      "friend": [
+        "That's a fortress, partner. Stay sharp, this place doesn't forgive mistakes."
+      ],
+      "close": [
+        "Something about this place has me on edge. Let's be careful."
+      ],
+      "bonded": [
+        "I don't love this place, partner, but I've got you. Let's be smart in there."
+      ]
+    },
+    "event.mineshaft_found": {
+      "stranger": [
+        "Old mineshaft. Watch for holes in the floor."
+      ],
+      "acquaintance": [
+        "This place has seen better days. Mind your footing."
+      ],
+      "friend": [
+        "Old mineshaft, partner. Rickety as it looks - watch your step."
+      ],
+      "close": [
+        "This whole place feels like it could give out any second. Stay close to me."
+      ],
+      "bonded": [
+        "Rough old place, this. Stay close, partner, I don't trust these floors."
+      ]
+    },
+    "event.ancient_city_found": {
+      "stranger": [
+        "...Something's watching. Stay quiet."
+      ],
+      "acquaintance": [
+        "This is the real thing. Keep your noise down, whatever you do."
+      ],
+      "friend": [
+        "This is it, partner. Quiet as you can - something down here is listening."
+      ],
+      "close": [
+        "I don't like this place one bit. Stay close and stay quiet."
+      ],
+      "bonded": [
+        "Stay right beside me, partner. Whatever's down here, we're not giving it a reason to notice us."
+      ]
+    },
+    "event.ocean_monument_found": {
+      "stranger": [
+        "...That's a big one. And we're a long way from air."
+      ],
+      "acquaintance": [
+        "Monument ahead. Keep an eye on your air, not just the guardians."
+      ],
+      "friend": [
+        "That's a lot of water between us and the surface, partner. Stay close."
+      ],
+      "close": [
+        "This place is isolating - long way from anywhere. Don't drift off from me."
+      ],
+      "bonded": [
+        "Deep water, far from anywhere, partner. Stay close - I'm not losing you down here."
+      ]
+    },
     "event.defeat_milestone_first": {
       "stranger": [
         "...That's the first time that's happened. Won't make a habit of it."
@@ -581,6 +700,125 @@
       ],
       "bonded": [
         "Still thinking about that place, partner. Wouldn't want to go back without you."
+      ]
+    },
+    "callback.event.village_found": {
+      "stranger": [
+        "Still thinking about that village. Good to see people out here."
+      ],
+      "acquaintance": [
+        "That village earlier - still think it was worth the stop."
+      ],
+      "friend": [
+        "Keep thinking back to that village, partner. Good to see other folks."
+      ],
+      "close": [
+        "Still thinking about that village. Nice to feel human again for a minute."
+      ],
+      "bonded": [
+        "Still thinking about that village, partner. Good memory, that one."
+      ]
+    },
+    "callback.event.stronghold_found": {
+      "stranger": [
+        "Still thinking about how old that place felt."
+      ],
+      "acquaintance": [
+        "That stronghold earlier - still can't stop thinking about its age."
+      ],
+      "friend": [
+        "Keep thinking back to that stronghold, partner. Heavy place."
+      ],
+      "close": [
+        "Still thinking about that stronghold. Something about it stuck with me."
+      ],
+      "bonded": [
+        "Still thinking about that old place, partner. Glad we went through it together."
+      ]
+    },
+    "callback.event.temple_found": {
+      "stranger": [
+        "Still thinking about that place. Glad we made it out with our limbs."
+      ],
+      "acquaintance": [
+        "That temple earlier - still can't believe we didn't get blown up."
+      ],
+      "friend": [
+        "Keep thinking back to that temple, partner. Close call or two in there."
+      ],
+      "close": [
+        "Still thinking about that place. Glad you were careful in there."
+      ],
+      "bonded": [
+        "Still thinking about that temple, partner. We made a good team dodging those traps."
+      ]
+    },
+    "callback.event.fortress_found": {
+      "stranger": [
+        "Still thinking about that place. Glad to be out of it."
+      ],
+      "acquaintance": [
+        "That fortress earlier still has me uneasy."
+      ],
+      "friend": [
+        "Keep thinking back to that fortress, partner. Rough place."
+      ],
+      "close": [
+        "Still thinking about that fortress. Glad we got through it in one piece."
+      ],
+      "bonded": [
+        "Still thinking about that fortress, partner. Wouldn't have gone in there without you."
+      ]
+    },
+    "callback.event.mineshaft_found": {
+      "stranger": [
+        "Still thinking about that old mineshaft. Rickety as anything."
+      ],
+      "acquaintance": [
+        "That mineshaft earlier - still surprised the floor held."
+      ],
+      "friend": [
+        "Keep thinking back to that old mineshaft, partner. Falling apart, that place."
+      ],
+      "close": [
+        "Still thinking about that mineshaft. Glad neither of us fell through anything."
+      ],
+      "bonded": [
+        "Still thinking about that old mineshaft, partner. Glad you were careful with me."
+      ]
+    },
+    "callback.event.ancient_city_found": {
+      "stranger": [
+        "Still thinking about that place. Glad we kept quiet."
+      ],
+      "acquaintance": [
+        "That city earlier still has me on edge, if I'm honest."
+      ],
+      "friend": [
+        "Keep thinking back to that place, partner. Didn't breathe easy till we left."
+      ],
+      "close": [
+        "Still thinking about that place. Glad we got out without it noticing us."
+      ],
+      "bonded": [
+        "Still thinking about that place, partner. Wouldn't have kept my nerve without you there."
+      ]
+    },
+    "callback.event.ocean_monument_found": {
+      "stranger": [
+        "Still thinking about how deep that water was."
+      ],
+      "acquaintance": [
+        "That monument earlier - still feel far from air just thinking about it."
+      ],
+      "friend": [
+        "Keep thinking back to that monument, partner. Long way down there."
+      ],
+      "close": [
+        "Still thinking about that place. Glad you kept track of me down there."
+      ],
+      "bonded": [
+        "Still thinking about that monument, partner. Wouldn't want to be that deep without you."
       ]
     }
   }
