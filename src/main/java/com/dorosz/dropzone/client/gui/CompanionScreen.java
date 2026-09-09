@@ -41,7 +41,10 @@ import com.dorosz.dropzone.entity.WorkJobSettings;
 import com.dorosz.dropzone.social.GiftAffinity;
 import com.dorosz.dropzone.social.GiftCategory;
 import com.dorosz.dropzone.network.OpenCompanionInventoryPayload;
+import com.dorosz.dropzone.network.PersonalityRosterPayload;
+import com.dorosz.dropzone.network.PersonalityRosterSink;
 import com.dorosz.dropzone.network.SetCompanionBioPayload;
+import com.dorosz.dropzone.network.SetCompanionPersonalityPayload;
 import com.dorosz.dropzone.network.ReleaseCompanionPayload;
 import com.dorosz.dropzone.network.RequestDismissalPayload;
 import com.dorosz.dropzone.network.SetAllWorkJobsEnabledPayload;
@@ -91,6 +94,7 @@ import net.minecraft.tags.TagKey;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -1352,6 +1356,8 @@ public class CompanionScreen extends Screen {
 
         y = this.addSectionLabel(x, y, w, "dropzone.screen.info.title");
 
+        y = this.buildPersonalityRow(x, y, w);
+
         double attackStrength = this.companion.getAttributeValue(Attributes.ATTACK_DAMAGE);
         y = this.addInfoRow(x, y, w, "dropzone.screen.info.attack_strength", Component.literal(String.format("%.1f", attackStrength)));
 
@@ -1427,6 +1433,51 @@ public class CompanionScreen extends Screen {
         this.companion.setCustomBio(bio);
         PacketDistributor.sendToServer(new SetCompanionBioPayload(this.companion.getId(), bio));
         this.bioEditing = false;
+        this.rebuild();
+    }
+
+    private int buildPersonalityRow(int x, int y, int w) {
+        Component displayName = this.personalityDisplayName(this.companion.getPersonalityId());
+        Player viewer = Minecraft.getInstance().player;
+        if (viewer != null && viewer.isCreative() && !PersonalityRosterSink.get().isEmpty()) {
+            this.addCardWidget(new FieldRow(x, y, w, ROW_HEIGHT, Component.translatable("dropzone.screen.info.personality"), displayName, this::openPersonalityPicker));
+            return y + ROW_HEIGHT + ROW_GAP;
+        }
+        return this.addInfoRow(x, y, w, "dropzone.screen.info.personality", displayName);
+    }
+
+    private Component personalityDisplayName(String personalityId) {
+        if (personalityId.isEmpty()) {
+            return Component.translatable("dropzone.screen.info.personality_undecided");
+        }
+        for (PersonalityRosterPayload.Entry entry : PersonalityRosterSink.get()) {
+            if (entry.id().equals(personalityId)) {
+                return Component.literal(entry.displayName());
+            }
+        }
+        return Component.literal(personalityId);
+    }
+
+    private void openPersonalityPicker() {
+        List<PersonalityRosterPayload.Entry> roster = PersonalityRosterSink.get();
+        if (roster.isEmpty()) {
+            return;
+        }
+        List<Component> optionLabels = roster.stream().<Component>map(entry -> Component.literal(entry.displayName())).toList();
+        String currentId = this.companion.getPersonalityId();
+        int currentIndex = 0;
+        for (int i = 0; i < roster.size(); i++) {
+            if (roster.get(i).id().equals(currentId)) {
+                currentIndex = i;
+                break;
+            }
+        }
+        this.openFieldPicker("dropzone.screen.info.personality", optionLabels, currentIndex, picked -> this.setPersonality(roster.get(picked).id()));
+    }
+
+    private void setPersonality(String personalityId) {
+        this.companion.setPersonalityId(personalityId);
+        PacketDistributor.sendToServer(new SetCompanionPersonalityPayload(this.companion.getId(), personalityId));
         this.rebuild();
     }
 

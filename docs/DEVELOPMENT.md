@@ -650,6 +650,15 @@ Live-tested across five rounds already (see IMPLEMENTATION.md's "milestone 10 li
 - Trigger an ordinary ambient bark (mine some ore, wait for day/night) and confirm those are also still instant - only conversational replies (chat responses, command acks, banter) should have gained a delay.
 - Get a companion to sleep, then immediately trigger a delayed line from it right before it falls asleep (tight timing, may take a couple of tries) and confirm it never speaks the queued line after falling asleep - it should just go quiet, not deliver a late line once asleep.
 
+### Chat/Relationship/Behavior M11 - creative-mode personality override
+
+- In survival mode, open an owned companion's Info tab. Confirm "Personality" shows as a plain label (its current personality's display name, or "Not yet decided" if none has been assigned yet) with no way to click or change it.
+- Switch to creative mode and reopen the same Info tab. Confirm "Personality" now renders like the Work tab's other option rows (a `>` arrow, tappable) and clicking it opens a picker listing all ten personalities in alphabetical order, with the companion's current one pre-highlighted.
+- Pick a different personality. Confirm the Info tab immediately reflects the change (display name, bio, gift affinities, likes/dislikes) without needing to close and reopen the screen, and confirm the companion's dialogue voice actually changed (trigger a bark or greeting and check the wording matches the newly-picked personality).
+- Close the game entirely and relaunch (or just walk away and back). Confirm the changed personality persisted, not just a client-side visual change.
+- Switch back to survival mode and confirm the row goes back to plain, unclickable text - the picker should never be reachable outside creative mode.
+- If a second player is available: have them open the *same* companion's Info tab while in creative mode too (needs the companion re-owned or a shared test setup) and confirm changing personality from one player's screen is reflected correctly - this exercises the server-side ownership check, not just the client-side creative check.
+
 ### Cross-player assist and retaliate
 
 - Needs two players (or two clients) with their own separate companions. With Assist Strangers enabled on companion A and companion B's owner nowhere near, have a hostile mob target and attack companion B (or its owner). Confirm A joins in against the mob, not against B or B's owner, and confirm A leaves B/its owner alone if the "threat" is another player instead of a mob.

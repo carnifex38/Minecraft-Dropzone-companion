@@ -94,6 +94,8 @@
   "dropzone.screen.behavior.release": "Release Companion",
 
   "dropzone.screen.info.title": "Info",
+  "dropzone.screen.info.personality": "Personality",
+  "dropzone.screen.info.personality_undecided": "Not yet decided",
   "dropzone.screen.info.attack_strength": "Attack Strength",
   "dropzone.screen.info.defense": "Defense",
   "dropzone.screen.info.likes": "Likes",

@@ -73,6 +73,7 @@ import com.dorosz.dropzone.homebase.PendingAssignmentState;
 import com.dorosz.dropzone.homebase.StandingSpots;
 import com.dorosz.dropzone.inventory.CompanionMenu;
 import com.dorosz.dropzone.network.CompanionPathDebugPayload;
+import com.dorosz.dropzone.network.PersonalityRosterPayload;
 import com.dorosz.dropzone.social.DefeatMilestone;
 import com.dorosz.dropzone.social.NotableBiome;
 import com.dorosz.dropzone.social.NotableStructure;
@@ -9031,6 +9032,20 @@ public final class DropzoneGameTests {
         companion.tickPendingSpeech(now + 100L);
         helper.assertValueEqual(companion.pendingSpeechCount(), 0,
                 "a companion that fell asleep during the delay window must drop the pending line rather than speaking while asleep");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void personalityRosterEntriesCoverTheWholeRegistrySortedByDisplayName(GameTestHelper helper) {
+        List<PersonalityRosterPayload.Entry> roster = PersonalityRegistry.rosterEntries();
+        helper.assertValueEqual(roster.size(), PersonalityRegistry.all().size(), "the roster sent to clients must cover every registered personality, none dropped or duplicated");
+
+        for (int i = 1; i < roster.size(); i++) {
+            helper.assertTrue(
+                    roster.get(i - 1).displayName().compareTo(roster.get(i).displayName()) <= 0,
+                    "the roster must be sorted alphabetically by display name, so a client's picker order is stable and deterministic run to run - unlike the auto-assign fallback's own Map-iteration-order bug this session already hit once"
+            );
+        }
         helper.succeed();
     }
 

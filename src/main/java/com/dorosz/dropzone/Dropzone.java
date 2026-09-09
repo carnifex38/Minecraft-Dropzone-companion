@@ -32,6 +32,7 @@ import com.dorosz.dropzone.entity.WorkJobSettings;
 import com.dorosz.dropzone.homebase.CompanionRegistry;
 import com.dorosz.dropzone.homebase.PendingAssignmentState;
 import com.dorosz.dropzone.homebase.PendingCompanionCommandQueue;
+import com.dorosz.dropzone.social.PersonalityRegistry;
 import com.dorosz.dropzone.inventory.ModMenuTypes;
 import com.dorosz.dropzone.network.CompanionFishingHookClearPayload;
 import com.dorosz.dropzone.network.CompanionFishingHookPayload;
@@ -57,6 +58,8 @@ import com.dorosz.dropzone.worksite.WorkSiteKind;
 import com.dorosz.dropzone.worksite.WorkSiteMarkerBlockEntity;
 import com.dorosz.dropzone.network.CompanionListPayload;
 import com.dorosz.dropzone.network.CompanionListSink;
+import com.dorosz.dropzone.network.PersonalityRosterPayload;
+import com.dorosz.dropzone.network.PersonalityRosterSink;
 import com.dorosz.dropzone.network.ForceAssignCompanionPayload;
 import com.dorosz.dropzone.network.OpenCompanionInventoryPayload;
 import com.dorosz.dropzone.network.ReleaseCompanionPayload;
@@ -79,6 +82,7 @@ import com.dorosz.dropzone.network.SetCombatProfilePayload;
 import com.dorosz.dropzone.network.SetCombatStancePayload;
 import com.dorosz.dropzone.network.SetCompanionModePayload;
 import com.dorosz.dropzone.network.SetCompanionBioPayload;
+import com.dorosz.dropzone.network.SetCompanionPersonalityPayload;
 import com.dorosz.dropzone.network.SetCompanionNamePayload;
 import com.dorosz.dropzone.network.SetCompanionSkinPayload;
 import com.dorosz.dropzone.network.SetCompanionSkinUrlPayload;
@@ -223,6 +227,11 @@ public class Dropzone {
                 CompanionListPayload.TYPE,
                 CompanionListPayload.STREAM_CODEC,
                 (payload, context) -> CompanionListSink.handle(payload)
+        );
+        event.registrar("1").playToClient(
+                PersonalityRosterPayload.TYPE,
+                PersonalityRosterPayload.STREAM_CODEC,
+                (payload, context) -> PersonalityRosterSink.handle(payload)
         );
         event.registrar("1").playToServer(
                 SetCompanionModePayload.TYPE,
@@ -532,6 +541,22 @@ public class Dropzone {
                             && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
                             && companion.isOwnedBy(serverPlayer)) {
                         companion.setCustomBio(payload.bio().trim());
+                    }
+                }
+        );
+
+        event.registrar("1").playToServer(
+                SetCompanionPersonalityPayload.TYPE,
+                SetCompanionPersonalityPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.isCreative()
+                            && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
+                            && companion.isOwnedBy(serverPlayer)) {
+                        ResourceLocation personalityId = ResourceLocation.tryParse(payload.personalityId());
+                        if (personalityId != null && PersonalityRegistry.get(personalityId).isPresent()) {
+                            companion.setPersonalityId(payload.personalityId());
+                        }
                     }
                 }
         );
