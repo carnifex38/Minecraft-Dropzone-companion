@@ -2,6 +2,7 @@ package com.dorosz.dropzone.ai.work;
 
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -44,5 +45,31 @@ class TickThrottleTest {
         assertTrue(first.ready(1_000_040L, 40L), "zero-offset throttle should fire on a multiple of its interval");
         assertFalse(second.ready(1_000_040L, 40L), "offset throttle fired on the zero-offset phase instead of its own");
         assertTrue(second.ready(1_000_060L, 40L), "offset throttle did not fire on its next phase tick");
+    }
+
+    @Test
+    void ticksUntilReadyIsZeroBeforeTheFirstCheck() {
+        TickThrottle throttle = new TickThrottle();
+
+        assertEquals(0L, throttle.ticksUntilReady(1_000_000L, 40L), "a throttle that has never fired should report zero ticks remaining");
+    }
+
+    @Test
+    void ticksUntilReadyCountsDownAfterAReadyCheckAndReachesZeroExactlyWhenReadyWould() {
+        TickThrottle throttle = new TickThrottle();
+
+        assertTrue(throttle.ready(0L, 40L));
+        assertEquals(40L, throttle.ticksUntilReady(0L, 40L), "immediately after firing, the full interval should remain");
+        assertEquals(20L, throttle.ticksUntilReady(20L, 40L), "halfway through the interval, half should remain");
+        assertEquals(0L, throttle.ticksUntilReady(40L, 40L), "ticksUntilReady should reach zero exactly when ready() would next return true");
+        assertTrue(throttle.ready(40L, 40L), "ready() should agree with ticksUntilReady reaching zero");
+    }
+
+    @Test
+    void ticksUntilReadyNeverGoesNegative() {
+        TickThrottle throttle = new TickThrottle();
+
+        assertTrue(throttle.ready(100L, 40L));
+        assertEquals(0L, throttle.ticksUntilReady(1_000L, 40L), "long after the interval has elapsed, remaining ticks should clamp at zero, not go negative");
     }
 }

@@ -1,6 +1,16 @@
 package com.dorosz.dropzone.entity;
 
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.EnumMap;
+import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.IllegalFormatException;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -11,6 +21,8 @@ import javax.annotation.Nullable;
 
 import com.dorosz.dropzone.DebugSettings;
 import com.dorosz.dropzone.Dropzone;
+import com.dorosz.dropzone.chat.ChatConfigRegistry;
+import com.dorosz.dropzone.chat.DialogueCategory;
 import com.dorosz.dropzone.ai.CompanionBedSleepGoal;
 import com.dorosz.dropzone.ai.CompanionDismissalGoal;
 import com.dorosz.dropzone.ai.CompanionFollowGoal;
@@ -32,6 +44,7 @@ import com.dorosz.dropzone.ai.work.WorkJobBehavior;
 import com.dorosz.dropzone.ai.work.WorkJobBehaviorRegistry;
 import com.dorosz.dropzone.ai.combat.CompanionActiveDefenseGoal;
 import com.dorosz.dropzone.ai.combat.CompanionAssistAllyGoal;
+import com.dorosz.dropzone.ai.combat.CompanionAssistStrangerGoal;
 import com.dorosz.dropzone.ai.combat.CompanionAssistOwnerGoal;
 import com.dorosz.dropzone.ai.combat.CompanionDefendOwnerGoal;
 import com.dorosz.dropzone.ai.combat.CompanionEmergencyRetreatGoal;
@@ -49,19 +62,42 @@ import com.dorosz.dropzone.ai.combat.CompanionWeaponSelectionGoal;
 import com.dorosz.dropzone.ai.pathfinding.CompanionFenceGateGoal;
 import com.dorosz.dropzone.ai.pathfinding.CompanionMoveControl;
 import com.dorosz.dropzone.ai.pathfinding.CompanionPathNavigation;
+import com.dorosz.dropzone.ai.social.CompanionBarkGoal;
+import com.dorosz.dropzone.ai.social.CompanionPendingSpeechGoal;
+import com.dorosz.dropzone.ai.social.CompanionPeriodicSocialGoal;
 import com.dorosz.dropzone.homebase.AssignedStorage;
 import com.dorosz.dropzone.homebase.CompanionRegistry;
 import com.dorosz.dropzone.homebase.PendingAssignmentLifecycle;
 import com.dorosz.dropzone.inventory.CompanionMenu;
+import com.dorosz.dropzone.network.CompanionSpeechPayload;
+import com.dorosz.dropzone.ai.work.TickThrottle;
+import com.dorosz.dropzone.social.DefeatMilestone;
+import com.dorosz.dropzone.social.GiftAffinity;
+import com.dorosz.dropzone.social.GiftCategory;
+import com.dorosz.dropzone.social.GiftCategoryResolver;
+import com.dorosz.dropzone.social.GiftRewardPool;
+import com.dorosz.dropzone.social.NotableBiome;
+import com.dorosz.dropzone.social.NotableStructure;
+import com.dorosz.dropzone.social.PersonalityCompatibility;
+import com.dorosz.dropzone.social.PersonalityDefinition;
+import com.dorosz.dropzone.social.UndergroundDepthBand;
+import com.dorosz.dropzone.social.PersonalityRegistry;
+import com.dorosz.dropzone.social.RelationshipData;
+import com.dorosz.dropzone.social.RelationshipMemoryEntry;
+import com.dorosz.dropzone.social.RelationshipTier;
+import com.dorosz.dropzone.social.RelationshipTierChangeEvent;
 import com.dorosz.dropzone.worksite.ItemIdSets;
 import com.dorosz.dropzone.worksite.WorkSiteMarkerBlockEntity;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtUtils;
+import net.minecraft.nbt.StringTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
@@ -100,6 +136,7 @@ import net.minecraft.world.entity.ai.goal.SitWhenOrderedToGoal;
 import net.minecraft.world.entity.ai.goal.WrappedGoal;
 import net.minecraft.world.entity.ai.navigation.PathNavigation;
 import net.minecraft.world.entity.decoration.ArmorStand;
+import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.monster.RangedAttackMob;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -121,7 +158,10 @@ import net.minecraft.world.food.FoodProperties;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.pathfinder.Path;
+import net.minecraft.world.phys.AABB;
 import net.neoforged.neoforge.common.ItemAbilities;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.network.PacketDistributor;
 
 public class CompanionEntity extends TamableAnimal implements MenuProvider, RangedAttackMob {
 
@@ -130,6 +170,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     public static final int HOTBAR_SIZE = 9;
     public static final int MAIN_INV_SIZE = 27;
     private final SimpleContainer inventory = new SimpleContainer(MAIN_INV_SIZE + HOTBAR_SIZE);
+    private final Map<UUID, RelationshipData> relationships = new HashMap<>();
 
     private static final EntityDataAccessor<Integer> DATA_MODE =
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.INT);
@@ -149,10 +190,52 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> DATA_AUTO_SKIN_ENABLED =
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<String> DATA_PERSONALITY_ID =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<String> DATA_GIFT_AFFINITIES =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<String> DATA_PERSONALITY_BIO =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<String> DATA_CUSTOM_BIO =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<Integer> DATA_OWNER_RELATIONSHIP_TIER =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.INT);
 
     public static final int MAX_NAME_LENGTH = 32;
     public static final int MAX_SKIN_ID_LENGTH = 64;
     public static final int MAX_SKIN_URL_LENGTH = 256;
+    public static final int MAX_PERSONALITY_ID_LENGTH = 64;
+    public static final int MAX_BIO_LENGTH = 256;
+    private static final int BARK_COOLDOWN_TICKS = 3000;
+    private static final int CALLBACK_COOLDOWN_TICKS = 6000;
+    private static final long CALLBACK_MIN_MEMORY_AGE_TICKS = 1200L;
+    private static final long CALLBACK_MAX_MEMORY_AGE_TICKS = 24000L;
+    private static final long UNDERGROUND_EXTENDED_MIN_TICKS = 3000L;
+    private static final long CHAT_COOLDOWN_TICKS = 20L;
+    private static final long BANTER_COOLDOWN_TICKS = 4800L;
+    private static final long WORLD_QUERY_COOLDOWN_TICKS = 600L;
+    private static final double BANTER_RANGE = 8.0;
+    private static final double COMBAT_REACTION_RANGE = 12.0;
+    private static final int RESPONSE_DELAY_MIN_TICKS = 10;
+    private static final int RESPONSE_DELAY_MAX_TICKS = 25;
+    private static final int BANTER_REPLY_DELAY_MIN_TICKS = 30;
+    private static final int BANTER_REPLY_DELAY_MAX_TICKS = 50;
+
+    private final TickThrottle barkThrottle;
+    private final TickThrottle callbackThrottle;
+    private final TickThrottle chatThrottle;
+    private final TickThrottle banterThrottle;
+    private final TickThrottle worldQueryThrottle;
+    private int defeatCount;
+    private final Set<NotableBiome> seenBiomes = EnumSet.noneOf(NotableBiome.class);
+    private final Set<NotableStructure> foundStructures = EnumSet.noneOf(NotableStructure.class);
+    private final Set<ResourceLocation> discoveredOres = new HashSet<>();
+    private long undergroundSinceTick = -1L;
+    private int deepestYThisTrip;
+    private boolean undergroundExtendedBarked;
+    private final List<PendingSpeech> pendingSpeeches = new ArrayList<>(2);
+
+    private record PendingSpeech(DialogueCategory category, String line, long fireAtTick) {}
 
     private static final EntityDataAccessor<Boolean> DATA_LANTERN_ENABLED =
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
@@ -175,6 +258,10 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     private static final EntityDataAccessor<Boolean> DATA_CROP_FARMING =
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> DATA_ANIMAL_GATHERING =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Boolean> DATA_ASSIST_STRANGERS =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Boolean> DATA_RETALIATE_AGAINST_PLAYERS =
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
     public static final int MIN_HOME_RADIUS = 8;
     public static final int MAX_HOME_RADIUS = 64;
@@ -281,6 +368,11 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     public CompanionEntity(EntityType<? extends TamableAnimal> type, Level level) {
         super(type, level);
         this.moveControl = new CompanionMoveControl(this);
+        this.barkThrottle = new TickThrottle(this.getId() % BARK_COOLDOWN_TICKS);
+        this.callbackThrottle = new TickThrottle(this.getId() % CALLBACK_COOLDOWN_TICKS);
+        this.chatThrottle = new TickThrottle(this.getId() % CHAT_COOLDOWN_TICKS);
+        this.banterThrottle = new TickThrottle(this.getId() % BANTER_COOLDOWN_TICKS);
+        this.worldQueryThrottle = new TickThrottle(this.getId() % WORLD_QUERY_COOLDOWN_TICKS);
     }
 
     public SimpleContainer getInventory() {
@@ -313,6 +405,11 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         builder.define(DATA_SKIN_URL, "");
         builder.define(DATA_SKIN_URL_SLIM, false);
         builder.define(DATA_AUTO_SKIN_ENABLED, false);
+        builder.define(DATA_PERSONALITY_ID, "");
+        builder.define(DATA_GIFT_AFFINITIES, "");
+        builder.define(DATA_PERSONALITY_BIO, "");
+        builder.define(DATA_CUSTOM_BIO, "");
+        builder.define(DATA_OWNER_RELATIONSHIP_TIER, RelationshipTier.STRANGER.ordinal());
         builder.define(DATA_LANTERN_ENABLED, false);
         builder.define(DATA_ARMOR_HIDDEN_HEAD, false);
         builder.define(DATA_ARMOR_HIDDEN_CHEST, false);
@@ -329,6 +426,8 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         builder.define(DATA_DEFEND_HOME, false);
         builder.define(DATA_CROP_FARMING, false);
         builder.define(DATA_ANIMAL_GATHERING, false);
+        builder.define(DATA_ASSIST_STRANGERS, false);
+        builder.define(DATA_RETALIATE_AGAINST_PLAYERS, true);
 
         builder.define(DATA_WORK_MINING_ENABLED, false);
         builder.define(DATA_WORK_FISHING_ENABLED, false);
@@ -382,6 +481,12 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         return ordinal >= 0 && ordinal < stances.length ? stances[ordinal] : CombatStance.REACTIVE;
     }
 
+    public RelationshipTier getDisplayedRelationshipTier() {
+        int ordinal = this.entityData.get(DATA_OWNER_RELATIONSHIP_TIER);
+        RelationshipTier[] tiers = RelationshipTier.values();
+        return ordinal >= 0 && ordinal < tiers.length ? tiers[ordinal] : RelationshipTier.STRANGER;
+    }
+
     public void setStance(CombatStance stance) {
         this.entityData.set(DATA_STANCE, stance.ordinal());
         if (stance == CombatStance.PASSIVE) {
@@ -426,6 +531,487 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.entityData.set(DATA_SKIN_ID, skinId.length() <= MAX_SKIN_ID_LENGTH
                 ? skinId
                 : skinId.substring(0, MAX_SKIN_ID_LENGTH));
+    }
+
+    public String getPersonalityId() {
+        return this.entityData.get(DATA_PERSONALITY_ID);
+    }
+
+    public void setPersonalityId(String personalityId) {
+        this.setPersonalityIdForDisplay(personalityId);
+        this.resolvePersonality().ifPresentOrElse(this::syncPersonalityDerivedData, () -> {
+            this.entityData.set(DATA_GIFT_AFFINITIES, "");
+            this.entityData.set(DATA_PERSONALITY_BIO, "");
+        });
+    }
+
+    public void setPersonalityIdForDisplay(String personalityId) {
+        this.entityData.set(DATA_PERSONALITY_ID, personalityId.length() <= MAX_PERSONALITY_ID_LENGTH
+                ? personalityId
+                : personalityId.substring(0, MAX_PERSONALITY_ID_LENGTH));
+    }
+
+    public Optional<PersonalityDefinition> resolvePersonality() {
+        String id = this.getPersonalityId();
+        if (id.isEmpty()) {
+            return Optional.empty();
+        }
+        ResourceLocation location = ResourceLocation.tryParse(id);
+        return location == null ? Optional.empty() : PersonalityRegistry.get(location);
+    }
+
+    public String getBio() {
+        String custom = this.entityData.get(DATA_CUSTOM_BIO);
+        return !custom.isEmpty() ? custom : this.entityData.get(DATA_PERSONALITY_BIO);
+    }
+
+    public void setCustomBio(String bio) {
+        this.entityData.set(DATA_CUSTOM_BIO, bio.length() <= MAX_BIO_LENGTH ? bio : bio.substring(0, MAX_BIO_LENGTH));
+    }
+
+    private void syncPersonalityDerivedData(PersonalityDefinition personality) {
+        this.syncGiftAffinities(personality);
+        String bio = personality.bio();
+        this.entityData.set(DATA_PERSONALITY_BIO, bio.length() <= MAX_BIO_LENGTH ? bio : bio.substring(0, MAX_BIO_LENGTH));
+    }
+
+    private void syncGiftAffinities(PersonalityDefinition personality) {
+        StringBuilder encoded = new StringBuilder();
+        for (GiftCategory category : GiftCategory.values()) {
+            if (encoded.length() > 0) {
+                encoded.append(',');
+            }
+            encoded.append(category.name()).append(':').append(personality.affinityFor(category).name());
+        }
+        this.entityData.set(DATA_GIFT_AFFINITIES, encoded.toString());
+    }
+
+    public Map<GiftCategory, GiftAffinity> getDisplayableGiftAffinities() {
+        Map<GiftCategory, GiftAffinity> result = new EnumMap<>(GiftCategory.class);
+        for (String entry : this.entityData.get(DATA_GIFT_AFFINITIES).split(",")) {
+            int separator = entry.indexOf(':');
+            if (separator < 0) {
+                continue;
+            }
+            try {
+                GiftCategory category = GiftCategory.valueOf(entry.substring(0, separator));
+                GiftAffinity affinity = GiftAffinity.valueOf(entry.substring(separator + 1));
+                result.put(category, affinity);
+            } catch (IllegalArgumentException ignored) {
+            }
+        }
+        return result;
+    }
+
+    public Optional<String> speakLine(Player player, DialogueCategory category, String triggerKey) {
+        return this.speakLine(player, category, triggerKey, "");
+    }
+
+    public Optional<String> speakLine(Player player, DialogueCategory category, String triggerKey, String detail) {
+        RelationshipTier tier = this.getRelationship(player.getUUID()).tier();
+        return this.speakLineAtTier(category, triggerKey, detail, tier);
+    }
+
+    public Optional<String> speakLineAtTier(DialogueCategory category, String triggerKey, String detail, RelationshipTier tier) {
+        return this.speakLineAtTier(category, triggerKey, detail, tier, -1L);
+    }
+
+    private Optional<String> speakLineAtTier(DialogueCategory category, String triggerKey, String detail, RelationshipTier tier, long explicitDelayTicks) {
+        PersonalityDefinition personality = this.resolvePersonality().orElseGet(() -> {
+            List<Map.Entry<ResourceLocation, PersonalityDefinition>> candidates = List.copyOf(PersonalityRegistry.all().entrySet());
+            if (candidates.isEmpty()) {
+                return null;
+            }
+            Map.Entry<ResourceLocation, PersonalityDefinition> chosen = candidates.get(this.getRandom().nextInt(candidates.size()));
+            this.setPersonalityId(chosen.getKey().toString());
+            return chosen.getValue();
+        });
+        if (personality == null) {
+            return Optional.empty();
+        }
+        List<String> lines = personality.linesFor(triggerKey, tier);
+        if (lines.isEmpty()) {
+            return Optional.empty();
+        }
+        String line = lines.get(this.getRandom().nextInt(lines.size()));
+        if (!detail.isEmpty()) {
+            try {
+                line = String.format(line, detail.toLowerCase(Locale.ROOT));
+            } catch (IllegalFormatException e) {
+                Dropzone.LOGGER.warn("Personality dialogue line for trigger '{}' is not a valid format string for detail '{}', speaking it unsubstituted: {}", triggerKey, detail, line);
+            }
+        }
+        long delayTicks = explicitDelayTicks >= 0 ? explicitDelayTicks : this.defaultResponseDelayTicks(category);
+        this.scheduleOrSpeak(category, line, delayTicks);
+        return Optional.of(line);
+    }
+
+    private long defaultResponseDelayTicks(DialogueCategory category) {
+        return switch (category) {
+            case CHAT_RESPONSE, COMMAND_ACKNOWLEDGMENT, BANTER ->
+                    RESPONSE_DELAY_MIN_TICKS + this.getRandom().nextInt(RESPONSE_DELAY_MAX_TICKS - RESPONSE_DELAY_MIN_TICKS + 1);
+            case EVENT_BARK, MEMORY_CALLBACK, UNGATED -> 0L;
+        };
+    }
+
+    private void scheduleOrSpeak(DialogueCategory category, String line, long delayTicks) {
+        if (delayTicks <= 0) {
+            this.broadcastDialogueToNearbyPlayers(category, line);
+            return;
+        }
+        this.pendingSpeeches.add(new PendingSpeech(category, line, this.level().getGameTime() + delayTicks));
+    }
+
+    public int pendingSpeechCount() {
+        return this.pendingSpeeches.size();
+    }
+
+    public void tickPendingSpeech(long gameTime) {
+        if (this.pendingSpeeches.isEmpty() || this.isSleeping()) {
+            return;
+        }
+        Iterator<PendingSpeech> iterator = this.pendingSpeeches.iterator();
+        while (iterator.hasNext()) {
+            PendingSpeech pending = iterator.next();
+            if (gameTime < pending.fireAtTick()) {
+                continue;
+            }
+            this.broadcastDialogueToNearbyPlayers(pending.category(), pending.line());
+            iterator.remove();
+        }
+    }
+
+    private static final double DIALOGUE_HEARING_RANGE = 30.0;
+
+    public boolean isWithinDialogueHearingRange(Entity other) {
+        return this.distanceToSqr(other) <= DIALOGUE_HEARING_RANGE * DIALOGUE_HEARING_RANGE;
+    }
+
+    private void broadcastDialogueToNearbyPlayers(DialogueCategory category, String line) {
+        if (!(this.level() instanceof ServerLevel serverLevel)) {
+            return;
+        }
+        Component message = Component.literal(line);
+        CompanionSpeechPayload speechPayload = new CompanionSpeechPayload(this.getId(), line);
+        for (ServerPlayer nearbyPlayer : serverLevel.players()) {
+            if (!this.isWithinDialogueHearingRange(nearbyPlayer)) {
+                continue;
+            }
+            if (!ChatConfigRegistry.allows(nearbyPlayer.getUUID(), category, this.getRandom())) {
+                continue;
+            }
+            nearbyPlayer.displayClientMessage(message, false);
+            if (ChatConfigRegistry.allowsBubble(nearbyPlayer.getUUID()) && nearbyPlayer.connection.hasChannel(CompanionSpeechPayload.TYPE)) {
+                PacketDistributor.sendToPlayer(nearbyPlayer, speechPayload);
+            }
+        }
+    }
+
+    private static final int GOLDEN_FOOD_GIFT_BONUS_POINTS = 35;
+    private static final float CURRENCY_REWARD_ITEM_CHANCE = 0.33F;
+
+    private void receiveGift(Player player, ItemStack stack, GiftCategory category) {
+        GiftAffinity affinity;
+        int points;
+        boolean bankAsHealingFood;
+
+        if (GiftCategoryResolver.isGoldenFood(stack)) {
+            affinity = GiftAffinity.LOVED;
+            points = GOLDEN_FOOD_GIFT_BONUS_POINTS;
+            bankAsHealingFood = true;
+        } else {
+            affinity = this.resolvePersonality().map(p -> p.affinityFor(category)).orElse(GiftAffinity.NEUTRAL);
+            points = affinity.pointDelta();
+            bankAsHealingFood = category == GiftCategory.FOOD && points > 0;
+        }
+
+        ItemStack singleUnit = stack.copyWithCount(1);
+        if (!player.getAbilities().instabuild) {
+            stack.shrink(1);
+        }
+        if (bankAsHealingFood) {
+            this.tryBankItemInHotbar(singleUnit);
+        }
+        if (category == GiftCategory.CURRENCY && (affinity == GiftAffinity.LIKED || affinity == GiftAffinity.LOVED)) {
+            this.maybeGrantRandomRewardItem();
+        }
+        this.adjustRelationshipPoints(player.getUUID(), points);
+        this.speakLine(player, DialogueCategory.UNGATED, "gift." + affinity.name().toLowerCase(Locale.ROOT));
+    }
+
+    private void maybeGrantRandomRewardItem() {
+        if (this.getRandom().nextFloat() >= CURRENCY_REWARD_ITEM_CHANCE) {
+            return;
+        }
+        GiftRewardPool.randomRewardItem(this.getRandom()).ifPresent(item -> this.tryBankItemInHotbar(new ItemStack(item)));
+    }
+
+    private void tryBankItemInHotbar(ItemStack singleUnit) {
+        for (int i = 0; i < HOTBAR_SIZE; i++) {
+            ItemStack existing = this.inventory.getItem(i);
+            if (existing.isEmpty()) {
+                this.inventory.setItem(i, singleUnit);
+                return;
+            }
+            if (ItemStack.isSameItemSameComponents(existing, singleUnit) && existing.getCount() < existing.getMaxStackSize()) {
+                existing.grow(1);
+                return;
+            }
+        }
+        Containers.dropItemStack(this.level(), this.getX(), this.getY(), this.getZ(), singleUnit);
+    }
+
+    public Optional<String> tryBark(String triggerKey) {
+        return this.tryBark(triggerKey, "");
+    }
+
+    public Optional<String> tryBark(String triggerKey, String detail) {
+        return this.tryAmbientLine(DialogueCategory.EVENT_BARK, triggerKey, triggerKey, detail, this.barkThrottle, BARK_COOLDOWN_TICKS);
+    }
+
+    public Optional<String> tryBanter(String rememberKey, String speakKey, String detail) {
+        return this.tryAmbientLine(DialogueCategory.BANTER, rememberKey, speakKey, detail, this.banterThrottle, BANTER_COOLDOWN_TICKS);
+    }
+
+    private Optional<String> tryAmbientLine(
+            DialogueCategory category, String rememberKey, String speakKey, String detail, TickThrottle throttle, long cooldownTicks
+    ) {
+        if (!this.isTame() || this.level().isClientSide() || this.isSleeping()) {
+            return Optional.empty();
+        }
+        if (!(this.getOwner() instanceof Player owner)) {
+            return Optional.empty();
+        }
+        double chattiness = this.resolvePersonality().map(PersonalityDefinition::chattiness).orElse(1.0);
+        if (this.getRandom().nextDouble() >= chattiness) {
+            return Optional.empty();
+        }
+        if (!throttle.ready(this.level().getGameTime(), cooldownTicks)) {
+            return Optional.empty();
+        }
+        Optional<String> spoken = this.speakLine(owner, category, speakKey, detail);
+        spoken.ifPresent(line -> this.rememberEvent(owner, rememberKey, detail));
+        return spoken;
+    }
+
+    private void rememberEvent(Player owner, String triggerKey, String detail) {
+        RelationshipData current = this.getRelationship(owner.getUUID());
+        RelationshipMemoryEntry entry = new RelationshipMemoryEntry(triggerKey, this.level().getGameTime(), detail);
+        this.setRelationship(owner.getUUID(), current.withMemoryEntryAdded(entry));
+    }
+
+    public Optional<String> tryMemoryCallback() {
+        if (!this.isTame() || this.level().isClientSide() || this.isSleeping()) {
+            return Optional.empty();
+        }
+        if (!(this.getOwner() instanceof Player owner)) {
+            return Optional.empty();
+        }
+
+        RelationshipData data = this.getRelationship(owner.getUUID());
+        long now = this.level().getGameTime();
+        RelationshipMemoryEntry chosen = null;
+        for (RelationshipMemoryEntry entry : data.memoryLog()) {
+            long age = now - entry.gameTime();
+            if (age >= CALLBACK_MIN_MEMORY_AGE_TICKS && age <= CALLBACK_MAX_MEMORY_AGE_TICKS) {
+                chosen = entry;
+                break;
+            }
+        }
+        if (chosen == null) {
+            return Optional.empty();
+        }
+
+        double callbackChance = this.resolvePersonality().map(PersonalityDefinition::callbackChance).orElse(0.3);
+        if (this.getRandom().nextDouble() >= callbackChance) {
+            return Optional.empty();
+        }
+        if (!this.callbackThrottle.ready(now, CALLBACK_COOLDOWN_TICKS)) {
+            return Optional.empty();
+        }
+
+        this.setRelationship(owner.getUUID(), data.withMemoryEntryRemoved(chosen));
+        return this.speakLine(owner, DialogueCategory.MEMORY_CALLBACK, "callback." + chosen.triggerKey(), chosen.detail());
+    }
+
+    public Optional<String> tryInitiateBanter() {
+        if (!this.isTame() || !(this.level() instanceof ServerLevel serverLevel)) {
+            return Optional.empty();
+        }
+        if (this.getTarget() != null) {
+            return Optional.empty();
+        }
+        if (!(this.getOwner() instanceof Player owner)) {
+            return Optional.empty();
+        }
+        CompanionEntity partner = this.findBanterPartner(serverLevel, owner);
+        if (partner == null) {
+            return Optional.empty();
+        }
+        PersonalityCompatibility compatibility = this.resolvePersonality()
+                .flatMap(mine -> partner.resolvePersonality().map(theirs -> PersonalityCompatibility.between(mine, theirs)))
+                .orElse(PersonalityCompatibility.NEUTRAL);
+        String baseKey = "banter." + compatibility.name().toLowerCase(Locale.ROOT);
+        String partnerName = partner.getName().getString();
+        Optional<String> spoken = this.tryBanter(baseKey, baseKey + ".open", partnerName);
+        spoken.ifPresent(line -> {
+            RelationshipTier sharedTier = this.getRelationship(owner.getUUID()).tier();
+            long replyDelayTicks = BANTER_REPLY_DELAY_MIN_TICKS
+                    + this.getRandom().nextInt(BANTER_REPLY_DELAY_MAX_TICKS - BANTER_REPLY_DELAY_MIN_TICKS + 1);
+            partner.speakLineAtTier(DialogueCategory.BANTER, baseKey + ".reply", this.getName().getString(), sharedTier, replyDelayTicks);
+        });
+        return spoken;
+    }
+
+    public Optional<String> tryReactToNearbyCombat() {
+        if (!this.isTame() || !(this.level() instanceof ServerLevel serverLevel)) {
+            return Optional.empty();
+        }
+        if (this.getTarget() != null) {
+            return Optional.empty();
+        }
+        if (!(this.getOwner() instanceof Player owner)) {
+            return Optional.empty();
+        }
+        CompanionEntity fightingAlly = this.findFightingAlly(serverLevel, owner);
+        if (fightingAlly == null) {
+            return Optional.empty();
+        }
+        return this.tryBark("event.ally_in_combat", fightingAlly.getName().getString());
+    }
+
+    @Nullable
+    private CompanionEntity findFightingAlly(ServerLevel level, Player owner) {
+        AABB area = this.getBoundingBox().inflate(COMBAT_REACTION_RANGE);
+        return level.getEntitiesOfClass(CompanionEntity.class, area).stream()
+                .filter(other -> other != this)
+                .filter(other -> other.isOwnedBy(owner))
+                .filter(other -> other.getTarget() instanceof Monster)
+                .min(Comparator.comparingDouble(this::distanceToSqr))
+                .orElse(null);
+    }
+
+    @Nullable
+    public CompanionEntity findBanterPartner(ServerLevel level, Player owner) {
+        AABB area = this.getBoundingBox().inflate(BANTER_RANGE);
+        return level.getEntitiesOfClass(CompanionEntity.class, area).stream()
+                .filter(other -> other != this)
+                .filter(other -> other.isOwnedBy(owner))
+                .filter(other -> !other.isSleeping() && other.getTarget() == null)
+                .filter(other -> this.getUUID().compareTo(other.getUUID()) < 0)
+                .min(Comparator.comparingDouble(this::distanceToSqr))
+                .orElse(null);
+    }
+
+    public int getDefeatCount() {
+        return this.defeatCount;
+    }
+
+    public Optional<DefeatMilestone> incrementDefeatCount() {
+        DefeatMilestone before = DefeatMilestone.fromCount(this.defeatCount);
+        this.defeatCount++;
+        DefeatMilestone after = DefeatMilestone.fromCount(this.defeatCount);
+        return after != before ? Optional.of(after) : Optional.empty();
+    }
+
+    public boolean hasSeenBiome(NotableBiome biome) {
+        return this.seenBiomes.contains(biome);
+    }
+
+    public void markBiomeSeen(NotableBiome biome) {
+        this.seenBiomes.add(biome);
+    }
+
+    public Optional<String> tryDiscoverBiome() {
+        if (!this.isTame() || this.level().isClientSide()) {
+            return Optional.empty();
+        }
+        Optional<NotableBiome> notable = NotableBiome.fromBiome(this.level().getBiome(this.blockPosition()));
+        if (notable.isEmpty() || this.hasSeenBiome(notable.get())) {
+            return Optional.empty();
+        }
+        this.markBiomeSeen(notable.get());
+        return this.tryBark(notable.get().triggerKey());
+    }
+
+    public boolean hasFoundStructure(NotableStructure structure) {
+        return this.foundStructures.contains(structure);
+    }
+
+    public void markStructureFound(NotableStructure structure) {
+        this.foundStructures.add(structure);
+    }
+
+    public Optional<String> tryDiscoverStructure() {
+        if (!this.isTame() || !(this.level() instanceof ServerLevel serverLevel)) {
+            return Optional.empty();
+        }
+        Optional<NotableStructure> notable = NotableStructure.fromPosition(serverLevel.structureManager(), this.blockPosition());
+        if (notable.isEmpty() || this.hasFoundStructure(notable.get())) {
+            return Optional.empty();
+        }
+        this.markStructureFound(notable.get());
+        return this.tryBark(notable.get().triggerKey());
+    }
+
+    public void recordOreDiscovered(BlockState oreState) {
+        this.discoveredOres.add(BuiltInRegistries.BLOCK.getKey(oreState.getBlock()));
+    }
+
+    public Set<ResourceLocation> discoveredOres() {
+        return Set.copyOf(this.discoveredOres);
+    }
+
+    public boolean tryConsumeWorldQueryCooldown() {
+        return this.worldQueryThrottle.ready(this.level().getGameTime(), WORLD_QUERY_COOLDOWN_TICKS);
+    }
+
+    public void tickUndergroundTracking() {
+        if (!this.isTame() || this.level().isClientSide()) {
+            return;
+        }
+        boolean underground = !this.level().canSeeSky(this.blockPosition());
+        long now = this.level().getGameTime();
+        if (underground) {
+            if (this.undergroundSinceTick < 0) {
+                this.undergroundSinceTick = now;
+                this.deepestYThisTrip = this.getBlockY();
+                this.undergroundExtendedBarked = false;
+                return;
+            }
+            this.deepestYThisTrip = Math.min(this.deepestYThisTrip, this.getBlockY());
+            long duration = now - this.undergroundSinceTick;
+            if (!this.undergroundExtendedBarked && duration >= UNDERGROUND_EXTENDED_MIN_TICKS) {
+                UndergroundDepthBand band = UndergroundDepthBand.classify(this.deepestYThisTrip, duration);
+                if (band != UndergroundDepthBand.SHALLOW) {
+                    Optional<String> spoken = this.tryBark("event.underground_extended_" + band.name().toLowerCase(Locale.ROOT));
+                    if (spoken.isPresent()) {
+                        this.undergroundExtendedBarked = true;
+                    }
+                }
+            }
+        } else if (this.undergroundSinceTick >= 0) {
+            long duration = now - this.undergroundSinceTick;
+            UndergroundDepthBand band = UndergroundDepthBand.classify(this.deepestYThisTrip, duration);
+            this.undergroundSinceTick = -1L;
+            if (band != UndergroundDepthBand.SHALLOW) {
+                this.tryBark("event.sunlight_return_" + band.name().toLowerCase(Locale.ROOT));
+            }
+        }
+    }
+
+    public boolean tryConsumeChatCooldown() {
+        return this.chatThrottle.ready(this.level().getGameTime(), CHAT_COOLDOWN_TICKS);
+    }
+
+    public int getBarkCooldownSecondsRemaining() {
+        long ticks = this.barkThrottle.ticksUntilReady(this.level().getGameTime(), BARK_COOLDOWN_TICKS);
+        return (int) (ticks / 20L);
+    }
+
+    public int getChattinessPercent() {
+        double chattiness = this.resolvePersonality().map(PersonalityDefinition::chattiness).orElse(1.0);
+        return (int) Math.round(chattiness * 100.0);
     }
 
     public String getSkinUrl() {
@@ -633,6 +1219,20 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             case DEFEND_HOME -> this.entityData.set(DATA_DEFEND_HOME, enabled);
             case CROP_FARMING -> this.entityData.set(DATA_CROP_FARMING, enabled);
             case ANIMAL_GATHERING -> this.entityData.set(DATA_ANIMAL_GATHERING, enabled);
+        }
+    }
+
+    public boolean isCombatDutyEnabled(CombatDuty duty) {
+        return switch (duty) {
+            case ASSIST_STRANGERS -> this.entityData.get(DATA_ASSIST_STRANGERS);
+            case RETALIATE_AGAINST_PLAYERS -> this.entityData.get(DATA_RETALIATE_AGAINST_PLAYERS);
+        };
+    }
+
+    public void setCombatDutyEnabled(CombatDuty duty, boolean enabled) {
+        switch (duty) {
+            case ASSIST_STRANGERS -> this.entityData.set(DATA_ASSIST_STRANGERS, enabled);
+            case RETALIATE_AGAINST_PLAYERS -> this.entityData.set(DATA_RETALIATE_AGAINST_PLAYERS, enabled);
         }
     }
 
@@ -1145,6 +1745,22 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
         this.goalSelector.addGoal(2, new CompanionLanternGoal(this));
 
+        this.goalSelector.addGoal(2, new CompanionBarkGoal(this));
+
+        this.goalSelector.addGoal(2, new CompanionPeriodicSocialGoal(this, CompanionEntity::tryMemoryCallback));
+
+        this.goalSelector.addGoal(2, new CompanionPeriodicSocialGoal(this, CompanionEntity::tryDiscoverBiome));
+
+        this.goalSelector.addGoal(2, new CompanionPeriodicSocialGoal(this, CompanionEntity::tryDiscoverStructure));
+
+        this.goalSelector.addGoal(2, new CompanionPeriodicSocialGoal(this, CompanionEntity::tickUndergroundTracking));
+
+        this.goalSelector.addGoal(2, new CompanionPeriodicSocialGoal(this, CompanionEntity::tryInitiateBanter));
+
+        this.goalSelector.addGoal(2, new CompanionPeriodicSocialGoal(this, CompanionEntity::tryReactToNearbyCombat));
+
+        this.goalSelector.addGoal(2, new CompanionPendingSpeechGoal(this));
+
         this.goalSelector.addGoal(2, new OpenDoorGoal(this, true));
 
         this.goalSelector.addGoal(2, new CompanionFenceGateGoal(this));
@@ -1179,12 +1795,18 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.targetSelector.addGoal(4, new CompanionDefendHomeGoal(this));
         this.targetSelector.addGoal(5, new CompanionHuntHostilesGoal(this));
         this.targetSelector.addGoal(6, new CompanionAssistAllyGoal(this));
+        this.targetSelector.addGoal(7, new CompanionAssistStrangerGoal(this));
     }
 
     @Override
     public boolean wantsToAttack(LivingEntity target, LivingEntity owner) {
-
-        return !(target instanceof TamableAnimal tamed && tamed.isTame());
+        if (target instanceof Player) {
+            return this.isCombatDutyEnabled(CombatDuty.RETALIATE_AGAINST_PLAYERS);
+        }
+        if (target instanceof TamableAnimal tamed && tamed.isTame()) {
+            return !this.isAlliedTo(tamed) && this.isCombatDutyEnabled(CombatDuty.RETALIATE_AGAINST_PLAYERS);
+        }
+        return true;
     }
 
     @Override
@@ -1230,6 +1852,8 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         for (HomeDuty duty : HomeDuty.values()) {
             this.setDutyEnabled(duty, false);
         }
+        this.setCombatDutyEnabled(CombatDuty.ASSIST_STRANGERS, false);
+        this.setCombatDutyEnabled(CombatDuty.RETALIATE_AGAINST_PLAYERS, true);
         this.setAllJobsEnabled(false);
         this.resetJobTiers();
         this.lastServedTicks.clear();
@@ -1260,6 +1884,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     public void setOwnerUUID(@Nullable UUID ownerId) {
         UUID previousOwnerId = this.getOwnerUUID();
         super.setOwnerUUID(ownerId);
+        this.refreshOwnerRelationshipTierSync();
         if (previousOwnerId != null
                 && !previousOwnerId.equals(ownerId)
                 && this.level() instanceof ServerLevel serverLevel) {
@@ -1324,6 +1949,9 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
                     "[dropzone] combat target changed: {} -> {} (stance={})",
                     this.getTarget(), target, this.getStance()
             );
+        }
+        if (target instanceof Monster && target != this.getTarget()) {
+            this.tryBark("event.mob_encounter", target.getType().getDescription().getString());
         }
         super.setTarget(target);
     }
@@ -1737,10 +2365,51 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         return this.inventory.removeItem(bestIndex, 1);
     }
 
+    public RelationshipData getRelationship(UUID playerId) {
+        return this.relationships.getOrDefault(playerId, RelationshipData.EMPTY);
+    }
+
+    public void setRelationship(UUID playerId, RelationshipData data) {
+        this.relationships.put(playerId, data);
+    }
+
+    public RelationshipTier adjustRelationshipPoints(UUID playerId, int delta) {
+        RelationshipData current = this.getRelationship(playerId);
+        RelationshipTier oldTier = current.tier();
+        RelationshipData updated = current.withPoints(Math.max(0, current.points() + delta));
+        this.setRelationship(playerId, updated);
+        RelationshipTier newTier = updated.tier();
+        this.refreshOwnerRelationshipTierSync();
+        if (newTier != oldTier && !this.level().isClientSide()) {
+            NeoForge.EVENT_BUS.post(new RelationshipTierChangeEvent(this, playerId, oldTier, newTier));
+        }
+        return newTier;
+    }
+
+    private void refreshOwnerRelationshipTierSync() {
+        if (this.level().isClientSide()) {
+            return;
+        }
+        UUID ownerId = this.getOwnerUUID();
+        RelationshipTier tier = ownerId != null ? this.getRelationship(ownerId).tier() : RelationshipTier.STRANGER;
+        this.entityData.set(DATA_OWNER_RELATIONSHIP_TIER, tier.ordinal());
+    }
+
     @Override
     public InteractionResult mobInteract(Player player, InteractionHand hand) {
         ItemStack stack = player.getItemInHand(hand);
         if (!stack.isEmpty()) {
+            if (this.isTame() && this.isOwnedBy(player) && !player.isShiftKeyDown()) {
+                Optional<GiftCategory> category = GiftCategoryResolver.resolve(stack);
+                if (!this.level().isClientSide()) {
+                    if (category.isPresent()) {
+                        this.receiveGift(player, stack, category.get());
+                    } else {
+                        this.speakLine(player, DialogueCategory.UNGATED, "greeting");
+                    }
+                }
+                return InteractionResult.SUCCESS;
+            }
             return super.mobInteract(player, hand);
         }
 
@@ -1754,6 +2423,9 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         }
 
         if (this.isOwnedBy(player)) {
+            if (!player.isShiftKeyDown() && !this.level().isClientSide()) {
+                this.speakLine(player, DialogueCategory.UNGATED, "greeting");
+            }
             return InteractionResult.SUCCESS;
         }
 
@@ -1769,6 +2441,24 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         tag.putString("TetherDistance", this.getTetherDistance().name());
 
         tag.putString("SkinId", this.getSkinId());
+        tag.putString("PersonalityId", this.getPersonalityId());
+        tag.putString("CustomBio", this.entityData.get(DATA_CUSTOM_BIO));
+        tag.putInt("DefeatCount", this.defeatCount);
+        ListTag seenBiomesTag = new ListTag();
+        for (NotableBiome biome : this.seenBiomes) {
+            seenBiomesTag.add(StringTag.valueOf(biome.name()));
+        }
+        tag.put("SeenBiomes", seenBiomesTag);
+        ListTag foundStructuresTag = new ListTag();
+        for (NotableStructure structure : this.foundStructures) {
+            foundStructuresTag.add(StringTag.valueOf(structure.name()));
+        }
+        tag.put("FoundStructures", foundStructuresTag);
+        ListTag discoveredOresTag = new ListTag();
+        for (ResourceLocation oreId : this.discoveredOres) {
+            discoveredOresTag.add(StringTag.valueOf(oreId.toString()));
+        }
+        tag.put("DiscoveredOres", discoveredOresTag);
         tag.putString("SkinUrl", this.getSkinUrl());
         tag.putBoolean("SkinUrlSlim", this.isSkinUrlSlim());
         tag.putBoolean("AutoSkinEnabled", this.isAutoSkinEnabled());
@@ -1793,6 +2483,8 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         tag.putBoolean("DefendHome", this.isDutyEnabled(HomeDuty.DEFEND_HOME));
         tag.putBoolean("CropFarming", this.isDutyEnabled(HomeDuty.CROP_FARMING));
         tag.putBoolean("AnimalGathering", this.isDutyEnabled(HomeDuty.ANIMAL_GATHERING));
+        tag.putBoolean("AssistStrangers", this.isCombatDutyEnabled(CombatDuty.ASSIST_STRANGERS));
+        tag.putBoolean("RetaliateAgainstPlayers", this.isCombatDutyEnabled(CombatDuty.RETALIATE_AGAINST_PLAYERS));
 
         tag.putString("WorkJobTiers", this.entityData.get(DATA_WORK_JOB_TIERS));
         for (WorkJob job : WorkJob.values()) {
@@ -1812,6 +2504,14 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         CompoundTag inventoryTag = new CompoundTag();
         ContainerHelper.saveAllItems(inventoryTag, this.inventory.getItems(), this.registryAccess());
         tag.put("CompanionInventory", inventoryTag);
+
+        ListTag relationshipsTag = new ListTag();
+        for (Map.Entry<UUID, RelationshipData> entry : this.relationships.entrySet()) {
+            CompoundTag relationshipTag = entry.getValue().save();
+            relationshipTag.putUUID("Player", entry.getKey());
+            relationshipsTag.add(relationshipTag);
+        }
+        tag.put("Relationships", relationshipsTag);
     }
 
     @Override
@@ -1850,6 +2550,40 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         if (tag.contains("SkinId")) {
             this.setSkinId(tag.getString("SkinId"));
         }
+        if (tag.contains("PersonalityId")) {
+            this.setPersonalityId(tag.getString("PersonalityId"));
+        }
+        if (tag.contains("CustomBio")) {
+            this.setCustomBio(tag.getString("CustomBio"));
+        }
+        if (tag.contains("DefeatCount")) {
+            this.defeatCount = tag.getInt("DefeatCount");
+        }
+        this.seenBiomes.clear();
+        ListTag seenBiomesTag = tag.getList("SeenBiomes", 8);
+        for (int i = 0; i < seenBiomesTag.size(); i++) {
+            try {
+                this.seenBiomes.add(NotableBiome.valueOf(seenBiomesTag.getString(i)));
+            } catch (IllegalArgumentException ignoredUnknownBiomeName) {
+                continue;
+            }
+        }
+        this.foundStructures.clear();
+        ListTag foundStructuresTag = tag.getList("FoundStructures", 8);
+        for (int i = 0; i < foundStructuresTag.size(); i++) {
+            try {
+                this.foundStructures.add(NotableStructure.valueOf(foundStructuresTag.getString(i)));
+            } catch (IllegalArgumentException ignoredUnknownStructureName) {
+                continue;
+            }
+        }
+        if (tag.contains("DiscoveredOres")) {
+            this.discoveredOres.clear();
+            ListTag discoveredOresTag = tag.getList("DiscoveredOres", 8);
+            for (int i = 0; i < discoveredOresTag.size(); i++) {
+                this.discoveredOres.add(ResourceLocation.parse(discoveredOresTag.getString(i)));
+            }
+        }
         if (tag.contains("SkinUrl")) {
             this.setSkinUrl(tag.getString("SkinUrl"));
         }
@@ -1877,6 +2611,17 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         if (tag.contains("CompanionInventory")) {
             ContainerHelper.loadAllItems(tag.getCompound("CompanionInventory"), this.inventory.getItems(), this.registryAccess());
         }
+        this.relationships.clear();
+        if (tag.contains("Relationships")) {
+            ListTag relationshipsTag = tag.getList("Relationships", 10);
+            for (int i = 0; i < relationshipsTag.size(); i++) {
+                CompoundTag relationshipTag = relationshipsTag.getCompound(i);
+                if (relationshipTag.hasUUID("Player")) {
+                    this.relationships.put(relationshipTag.getUUID("Player"), RelationshipData.load(relationshipTag));
+                }
+            }
+        }
+        this.refreshOwnerRelationshipTierSync();
 
         NbtUtils.readBlockPos(tag, "HomePos").ifPresent(pos -> {
             this.entityData.set(DATA_HOME_POS, Optional.of(pos));
@@ -1915,6 +2660,12 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         }
         if (tag.contains("AnimalGathering")) {
             this.setDutyEnabled(HomeDuty.ANIMAL_GATHERING, tag.getBoolean("AnimalGathering"));
+        }
+        if (tag.contains("AssistStrangers")) {
+            this.setCombatDutyEnabled(CombatDuty.ASSIST_STRANGERS, tag.getBoolean("AssistStrangers"));
+        }
+        if (tag.contains("RetaliateAgainstPlayers")) {
+            this.setCombatDutyEnabled(CombatDuty.RETALIATE_AGAINST_PLAYERS, tag.getBoolean("RetaliateAgainstPlayers"));
         }
 
         if (tag.contains("WorkJobTiers")) {

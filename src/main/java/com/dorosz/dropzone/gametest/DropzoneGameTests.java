@@ -4,16 +4,22 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.NavigableMap;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 
+import com.dorosz.dropzone.DebugSettings;
 import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.ai.CompanionFollowGoal;
 import com.dorosz.dropzone.ai.CompanionHomeWanderGoal;
 import com.dorosz.dropzone.ai.combat.CompanionAssistAllyGoal;
+import com.dorosz.dropzone.ai.combat.CompanionAssistStrangerGoal;
 import com.dorosz.dropzone.ai.combat.CompanionMeleeAttackGoal;
 import com.dorosz.dropzone.ai.combat.TargetCompanionGoal;
 import com.dorosz.dropzone.ai.furnace.FurnacePlanner;
@@ -37,14 +43,17 @@ import com.dorosz.dropzone.ai.mining.CompanionMiningController;
 import com.dorosz.dropzone.ai.mining.FailedTargetTracker;
 import com.dorosz.dropzone.ai.mining.QuarryDigState;
 import com.dorosz.dropzone.ai.pathfinding.CompanionFenceGateGoal;
+import com.dorosz.dropzone.ai.social.CompanionBarkGoal;
 import com.dorosz.dropzone.ai.farming.CompanionFarmingController;
 import com.dorosz.dropzone.ai.woodcutting.CompanionWoodCuttingController;
 import com.dorosz.dropzone.ai.work.CompanionBreakController;
 import com.dorosz.dropzone.ai.work.CompanionJobGoal;
 import com.dorosz.dropzone.ai.work.ControlLossReason;
 import com.dorosz.dropzone.ai.work.WorkJobBehavior;
+import com.dorosz.dropzone.entity.CombatDuty;
 import com.dorosz.dropzone.entity.CombatStance;
 import com.dorosz.dropzone.entity.CompanionEntity;
+import com.dorosz.dropzone.entity.CompanionInfoPanelEvent;
 import com.dorosz.dropzone.entity.CompanionMode;
 import com.dorosz.dropzone.entity.ModEntityTypes;
 import com.dorosz.dropzone.entity.WorkJob;
@@ -52,6 +61,8 @@ import com.dorosz.dropzone.entity.WorkJobSettings;
 import com.dorosz.dropzone.entity.WorkSiteJobType;
 import com.dorosz.dropzone.homebase.AssignedStorage;
 import com.dorosz.dropzone.homebase.ChestTripController;
+import com.dorosz.dropzone.homebase.CompanionDeathRecoveryListener;
+import com.dorosz.dropzone.homebase.PendingCompanionCommandQueue;
 import com.dorosz.dropzone.homebase.ChestVisit;
 import com.dorosz.dropzone.homebase.CompanionDimensionTravel;
 import com.dorosz.dropzone.homebase.StorageNetwork;
@@ -63,6 +74,36 @@ import com.dorosz.dropzone.homebase.PendingAssignmentState;
 import com.dorosz.dropzone.homebase.StandingSpots;
 import com.dorosz.dropzone.inventory.CompanionMenu;
 import com.dorosz.dropzone.network.CompanionPathDebugPayload;
+import com.dorosz.dropzone.network.PersonalityRosterPayload;
+import com.dorosz.dropzone.social.DefeatMilestone;
+import com.dorosz.dropzone.social.NotableBiome;
+import com.dorosz.dropzone.social.NotableStructure;
+import com.dorosz.dropzone.social.PersonalityCompatibility;
+import com.dorosz.dropzone.social.UndergroundDepthBand;
+import com.dorosz.dropzone.social.WorldQueryLocator;
+import com.dorosz.dropzone.chat.ChatCommand;
+import com.dorosz.dropzone.chat.ChatCommandHandler;
+import com.dorosz.dropzone.chat.ChatIntent;
+import com.dorosz.dropzone.chat.ChatNormalizer;
+import com.dorosz.dropzone.chat.ChatQuery;
+import com.dorosz.dropzone.chat.ChatQueryHandler;
+import com.dorosz.dropzone.chat.ChatConfigRegistry;
+import com.dorosz.dropzone.chat.ChatConfigSnapshot;
+import com.dorosz.dropzone.chat.ConversationState;
+import com.dorosz.dropzone.chat.DialogueCategory;
+import com.dorosz.dropzone.chat.FuzzyMatch;
+import com.dorosz.dropzone.chat.NearbyCompanionResolver;
+import com.dorosz.dropzone.social.GiftAffinity;
+import com.dorosz.dropzone.social.GiftCategory;
+import com.dorosz.dropzone.social.GiftCategoryResolver;
+import com.dorosz.dropzone.social.PersonalityDefinition;
+import com.dorosz.dropzone.social.PersonalityRegistry;
+import com.dorosz.dropzone.social.RelationshipData;
+import com.dorosz.dropzone.social.RelationshipTierChangeBarkListener;
+import com.dorosz.dropzone.social.RelationshipTierChangeEvent;
+import com.dorosz.dropzone.social.ThresholdLevels;
+import com.dorosz.dropzone.social.RelationshipMemoryEntry;
+import com.dorosz.dropzone.social.RelationshipTier;
 import com.dorosz.dropzone.worksite.BranchGeometry;
 import com.dorosz.dropzone.worksite.ModWorkSiteBlocks;
 import com.dorosz.dropzone.worksite.QuarryGeometry;
@@ -80,15 +121,26 @@ import com.dorosz.dropzone.worksite.StationKind;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.Holder;
+import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.biome.Biomes;
+import net.minecraft.world.level.levelgen.structure.BuiltinStructures;
+import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -128,6 +180,9 @@ import net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity;
 import net.minecraft.world.level.pathfinder.Node;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.ServerChatEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -146,6 +201,9 @@ public final class DropzoneGameTests {
         classic.setCustomName(Component.literal("Alpha"));
         classic.setCustomNameVisible(true);
         classic.setArmorHidden(EquipmentSlot.HEAD, true);
+        classic.setCombatDutyEnabled(CombatDuty.ASSIST_STRANGERS, true);
+        classic.setCombatDutyEnabled(CombatDuty.RETALIATE_AGAINST_PLAYERS, true);
+        classic.setPersonalityId("dropzone:reluctant_pragmatist");
 
         CompanionEntity loadedClassic = loadCopy(helper, classic);
         helper.assertValueEqual(loadedClassic.getSkinId(), "classic/alpha", "classic skin id");
@@ -154,6 +212,9 @@ public final class DropzoneGameTests {
         helper.assertValueEqual(loadedClassic.getMode(), CompanionMode.FOLLOW, "mode");
         helper.assertValueEqual(loadedClassic.getCustomName().getString(), "Alpha", "name");
         helper.assertTrue(loadedClassic.isArmorHidden(EquipmentSlot.HEAD), "armor visibility did not round-trip");
+        helper.assertTrue(loadedClassic.isCombatDutyEnabled(CombatDuty.ASSIST_STRANGERS), "assist strangers did not round-trip");
+        helper.assertTrue(loadedClassic.isCombatDutyEnabled(CombatDuty.RETALIATE_AGAINST_PLAYERS), "retaliate against players did not round-trip");
+        helper.assertValueEqual(loadedClassic.getPersonalityId(), "dropzone:reluctant_pragmatist", "personality id did not round-trip");
 
         CompanionEntity slim = createCompanion(helper);
         slim.setSkinId("slim/bravo");
@@ -171,6 +232,55 @@ public final class DropzoneGameTests {
         helper.assertValueEqual(loadedOlderSave.getSkinUrl(), "", "missing skin url default");
         helper.assertTrue(!loadedOlderSave.isSkinUrlSlim(), "missing skin url slim default");
         helper.assertValueEqual(loadedOlderSave.getMode(), CompanionMode.WANDER, "missing mode default");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void relationshipDataRoundTrips(GameTestHelper helper) {
+        UUID playerA = UUID.randomUUID();
+        UUID playerB = UUID.randomUUID();
+
+        CompanionEntity companion = createCompanion(helper);
+        helper.assertValueEqual(companion.getRelationship(playerA), RelationshipData.EMPTY, "unset relationship should read as EMPTY");
+        helper.assertValueEqual(companion.getRelationship(playerA).tier(), RelationshipTier.STRANGER, "unset relationship should be STRANGER tier");
+
+        RelationshipData dataA = RelationshipData.EMPTY
+                .withPoints(180)
+                .withMemoryEntryAdded(new RelationshipMemoryEntry("bark.ore_found", 100L, "diamond ore"))
+                .withMemoryEntryAdded(new RelationshipMemoryEntry("gift.liked", 250L, ""));
+        companion.setRelationship(playerA, dataA);
+        companion.setRelationship(playerB, RelationshipData.EMPTY.withPoints(10));
+
+        CompanionEntity loaded = loadCopy(helper, companion);
+
+        RelationshipData loadedA = loaded.getRelationship(playerA);
+        helper.assertValueEqual(loadedA.points(), 180, "player A points did not round-trip");
+        helper.assertValueEqual(loadedA.tier(), RelationshipTier.FRIEND, "player A tier did not round-trip");
+        helper.assertValueEqual(loadedA.memoryLog().size(), 2, "player A memory log size did not round-trip");
+        helper.assertValueEqual(loadedA.memoryLog().get(0).triggerKey(), "bark.ore_found", "player A first memory entry did not round-trip");
+        helper.assertValueEqual(loadedA.memoryLog().get(0).detail(), "diamond ore", "player A first memory entry's detail did not round-trip");
+        helper.assertValueEqual(loadedA.memoryLog().get(1).gameTime(), 250L, "player A second memory entry timestamp did not round-trip");
+
+        RelationshipData loadedB = loaded.getRelationship(playerB);
+        helper.assertValueEqual(loadedB.points(), 10, "player B points did not round-trip");
+        helper.assertValueEqual(loadedB.tier(), RelationshipTier.STRANGER, "player B tier did not round-trip");
+
+        helper.assertValueEqual(loaded.getRelationship(UUID.randomUUID()), RelationshipData.EMPTY, "unrelated player should still read as EMPTY");
+
+        RelationshipData capped = RelationshipData.EMPTY;
+        for (int i = 0; i < RelationshipData.MAX_MEMORY_ENTRIES + 5; i++) {
+            capped = capped.withMemoryEntryAdded(new RelationshipMemoryEntry("bark.test." + i, i, ""));
+        }
+        helper.assertValueEqual(capped.memoryLog().size(), RelationshipData.MAX_MEMORY_ENTRIES, "memory log did not cap at MAX_MEMORY_ENTRIES");
+        helper.assertValueEqual(capped.memoryLog().get(0).triggerKey(), "bark.test.5", "memory log did not evict oldest entries first");
+
+        CompoundTag olderSave = companion.saveWithoutId(new CompoundTag());
+        olderSave.remove("Relationships");
+        CompanionEntity loadedOlderSave = createCompanion(helper);
+        loadedOlderSave.load(olderSave);
+        helper.assertValueEqual(
+                loadedOlderSave.getRelationship(playerA), RelationshipData.EMPTY, "missing Relationships tag should degrade to EMPTY, not crash"
+        );
         helper.succeed();
     }
 
@@ -7237,6 +7347,517 @@ public final class DropzoneGameTests {
     }
 
     @GameTest(template = "empty")
+    public static void companionAssistsAStrangerAgainstAHostileMobWhenEnabled(GameTestHelper helper) {
+        CompanionEntity helperCompanion = createCompanion(helper);
+        helperCompanion.setOwnerUUID(UUID.randomUUID());
+        helperCompanion.setTame(true, false);
+        helperCompanion.setCombatDutyEnabled(CombatDuty.ASSIST_STRANGERS, true);
+
+        CompanionEntity stranger = createCompanion(helper);
+        stranger.setOwnerUUID(UUID.randomUUID());
+        stranger.setTame(true, false);
+
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        helperCompanion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        stranger.setPos(pos.getX() + 3.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(helperCompanion);
+        helper.getLevel().addFreshEntity(stranger);
+
+        Mob zombie = EntityType.ZOMBIE.create(helper.getLevel());
+        helper.assertTrue(zombie != null, "zombie entity creation failed");
+        zombie.setPos(pos.getX() + 3.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(zombie);
+        zombie.setTarget(stranger);
+
+        CompanionAssistStrangerGoal assistStrangerGoal = new CompanionAssistStrangerGoal(helperCompanion);
+        helper.assertTrue(assistStrangerGoal.canUse(), "expected Assist Strangers to notice a stranger's companion being hunted by a hostile mob");
+        assistStrangerGoal.start();
+        helper.assertTrue(helperCompanion.getTarget() == zombie, "expected the helper to target the hostile mob, not the stranger");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void assistStrangersDisabledDoesNotJoinAStrangersFight(GameTestHelper helper) {
+        CompanionEntity helperCompanion = createCompanion(helper);
+        helperCompanion.setOwnerUUID(UUID.randomUUID());
+        helperCompanion.setTame(true, false);
+
+        CompanionEntity stranger = createCompanion(helper);
+        stranger.setOwnerUUID(UUID.randomUUID());
+        stranger.setTame(true, false);
+
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        helperCompanion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        stranger.setPos(pos.getX() + 3.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(helperCompanion);
+        helper.getLevel().addFreshEntity(stranger);
+
+        Mob zombie = EntityType.ZOMBIE.create(helper.getLevel());
+        helper.assertTrue(zombie != null, "zombie entity creation failed");
+        zombie.setPos(pos.getX() + 3.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(zombie);
+        zombie.setTarget(stranger);
+
+        CompanionAssistStrangerGoal assistStrangerGoal = new CompanionAssistStrangerGoal(helperCompanion);
+        helper.assertFalse(assistStrangerGoal.canUse(), "Assist Strangers must stay off by default");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void companionAssistStrangerGoalThrottlesRepeatedScans(GameTestHelper helper) {
+        CompanionEntity helperCompanion = createCompanion(helper);
+        helperCompanion.setOwnerUUID(UUID.randomUUID());
+        helperCompanion.setTame(true, false);
+        helperCompanion.setCombatDutyEnabled(CombatDuty.ASSIST_STRANGERS, true);
+
+        CompanionEntity stranger = createCompanion(helper);
+        stranger.setOwnerUUID(UUID.randomUUID());
+        stranger.setTame(true, false);
+
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        helperCompanion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        stranger.setPos(pos.getX() + 3.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(helperCompanion);
+        helper.getLevel().addFreshEntity(stranger);
+
+        Mob zombie = EntityType.ZOMBIE.create(helper.getLevel());
+        helper.assertTrue(zombie != null, "zombie entity creation failed");
+        zombie.setPos(pos.getX() + 3.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(zombie);
+        zombie.setTarget(stranger);
+
+        CompanionAssistStrangerGoal assistStrangerGoal = new CompanionAssistStrangerGoal(helperCompanion);
+        helper.assertTrue(assistStrangerGoal.canUse(), "the first call, on a fresh throttle, must still scan and find the fight");
+        helper.assertFalse(assistStrangerGoal.canUse(),
+                "an immediately-repeated call within the same throttle window must be skipped without re-scanning, even though the underlying fight is still there to find - this is what actually makes the throttle effective, not just present");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void wantsToAttackGatesPlayersAndStrangersCompanionsBehindRetaliate(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(UUID.randomUUID());
+        companion.setTame(true, false);
+
+        CompanionEntity ally = createCompanion(helper);
+        ally.setOwnerUUID(companion.getOwnerUUID());
+        ally.setTame(true, false);
+
+        CompanionEntity stranger = createCompanion(helper);
+        stranger.setOwnerUUID(UUID.randomUUID());
+        stranger.setTame(true, false);
+
+        Player player = helper.makeMockPlayer(GameType.CREATIVE);
+
+        helper.assertTrue(companion.wantsToAttack(player, companion), "must retaliate against a player by default, matching pre-existing self-defense behavior");
+        helper.assertTrue(companion.wantsToAttack(stranger, companion), "must retaliate against a stranger's companion by default");
+        helper.assertFalse(companion.wantsToAttack(ally, companion), "must never want to attack its own ally");
+
+        companion.setCombatDutyEnabled(CombatDuty.RETALIATE_AGAINST_PLAYERS, false);
+        helper.assertFalse(companion.wantsToAttack(player, companion), "expected disabling retaliation to stop attacking a player");
+        helper.assertFalse(companion.wantsToAttack(stranger, companion), "expected disabling retaliation to stop attacking a stranger's companion");
+        helper.assertFalse(companion.wantsToAttack(ally, companion), "must never want to attack its own ally even with retaliation disabled");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void thresholdLevelsResolvesBoundariesCorrectly(GameTestHelper helper) {
+        NavigableMap<Integer, String> thresholds = new TreeMap<>();
+        thresholds.put(0, "low");
+        thresholds.put(10, "mid");
+        thresholds.put(20, "high");
+        helper.assertValueEqual(ThresholdLevels.levelFor(-5, thresholds, "baseline"), "baseline", "below the lowest threshold should return the baseline");
+        helper.assertValueEqual(ThresholdLevels.levelFor(0, thresholds, "baseline"), "low", "exact match on the lowest threshold");
+        helper.assertValueEqual(ThresholdLevels.levelFor(9, thresholds, "baseline"), "low", "just below the next threshold");
+        helper.assertValueEqual(ThresholdLevels.levelFor(10, thresholds, "baseline"), "mid", "exact match on the middle threshold");
+        helper.assertValueEqual(ThresholdLevels.levelFor(1000, thresholds, "baseline"), "high", "well above the highest threshold");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void relationshipTierFromPointsMatchesExpectedBoundaries(GameTestHelper helper) {
+        helper.assertValueEqual(RelationshipTier.fromPoints(0), RelationshipTier.STRANGER, "0 points");
+        helper.assertValueEqual(RelationshipTier.fromPoints(49), RelationshipTier.STRANGER, "49 points, just below Acquaintance");
+        helper.assertValueEqual(RelationshipTier.fromPoints(50), RelationshipTier.ACQUAINTANCE, "50 points, exact Acquaintance boundary");
+        helper.assertValueEqual(RelationshipTier.fromPoints(150), RelationshipTier.FRIEND, "150 points, exact Friend boundary");
+        helper.assertValueEqual(RelationshipTier.fromPoints(349), RelationshipTier.FRIEND, "349 points, just below Close");
+        helper.assertValueEqual(RelationshipTier.fromPoints(350), RelationshipTier.CLOSE, "350 points, exact Close boundary");
+        helper.assertValueEqual(RelationshipTier.fromPoints(700), RelationshipTier.BONDED, "700 points, exact Bonded boundary");
+        helper.assertValueEqual(RelationshipTier.fromPoints(10000), RelationshipTier.BONDED, "well above Bonded stays Bonded");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void adjustRelationshipPointsClampsAtZeroAndFiresTierChangeEvent(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        UUID playerId = UUID.randomUUID();
+
+        List<RelationshipTierChangeEvent> firedEvents = new ArrayList<>();
+        Consumer<RelationshipTierChangeEvent> listener = firedEvents::add;
+        NeoForge.EVENT_BUS.addListener(RelationshipTierChangeEvent.class, listener);
+        try {
+            RelationshipTier afterSmallGain = companion.adjustRelationshipPoints(playerId, 10);
+            helper.assertValueEqual(afterSmallGain, RelationshipTier.STRANGER, "10 points should still be Stranger");
+            helper.assertValueEqual(companion.getRelationship(playerId).points(), 10, "points did not accumulate");
+            helper.assertTrue(firedEvents.isEmpty(), "no tier-change event should fire while staying in the same tier");
+
+            RelationshipTier afterCrossing = companion.adjustRelationshipPoints(playerId, 45);
+            helper.assertValueEqual(afterCrossing, RelationshipTier.ACQUAINTANCE, "55 total points should cross into Acquaintance");
+            helper.assertValueEqual(firedEvents.size(), 1, "expected exactly one tier-change event when crossing a threshold");
+            helper.assertValueEqual(firedEvents.get(0).oldTier(), RelationshipTier.STRANGER, "event old tier");
+            helper.assertValueEqual(firedEvents.get(0).newTier(), RelationshipTier.ACQUAINTANCE, "event new tier");
+            helper.assertTrue(firedEvents.get(0).companion() == companion, "event should carry the same companion instance");
+            helper.assertValueEqual(firedEvents.get(0).playerId(), playerId, "event should carry the correct player id");
+
+            RelationshipTier afterLargeLoss = companion.adjustRelationshipPoints(playerId, -1000);
+            helper.assertValueEqual(companion.getRelationship(playerId).points(), 0, "points must clamp at zero, never go negative");
+            helper.assertValueEqual(afterLargeLoss, RelationshipTier.STRANGER, "clamped-to-zero points should be back to Stranger");
+            helper.assertValueEqual(firedEvents.size(), 2, "dropping back to Stranger should fire a second tier-change event");
+            helper.assertValueEqual(firedEvents.get(1).oldTier(), RelationshipTier.ACQUAINTANCE, "second event old tier");
+            helper.assertValueEqual(firedEvents.get(1).newTier(), RelationshipTier.STRANGER, "second event new tier");
+        } finally {
+            NeoForge.EVENT_BUS.unregister(listener);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void relationshipTierChangeBarkListenerChoosesTheCorrectDirectionForTierChanges(GameTestHelper helper) {
+        helper.assertValueEqual(
+                RelationshipTierChangeBarkListener.triggerKeyFor(RelationshipTier.STRANGER, RelationshipTier.ACQUAINTANCE),
+                "event.relationship_tier_up", "crossing upward should pick the tier-up trigger");
+        helper.assertValueEqual(
+                RelationshipTierChangeBarkListener.triggerKeyFor(RelationshipTier.ACQUAINTANCE, RelationshipTier.BONDED),
+                "event.relationship_tier_up", "jumping multiple tiers upward should still pick the tier-up trigger");
+        helper.assertValueEqual(
+                RelationshipTierChangeBarkListener.triggerKeyFor(RelationshipTier.BONDED, RelationshipTier.FRIEND),
+                "event.relationship_tier_down", "dropping downward should pick the tier-down trigger");
+        helper.assertValueEqual(
+                RelationshipTierChangeBarkListener.triggerKeyFor(RelationshipTier.FRIEND, RelationshipTier.STRANGER),
+                "event.relationship_tier_down", "dropping all the way to Stranger should still pick the tier-down trigger");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void personalityRelationshipTierChangeDialogueExistsForEveryReachableTier(GameTestHelper helper) {
+        RelationshipTier[] upTiers = {RelationshipTier.ACQUAINTANCE, RelationshipTier.FRIEND, RelationshipTier.CLOSE, RelationshipTier.BONDED};
+        RelationshipTier[] downTiers = {RelationshipTier.STRANGER, RelationshipTier.ACQUAINTANCE, RelationshipTier.FRIEND, RelationshipTier.CLOSE};
+        for (Map.Entry<ResourceLocation, PersonalityDefinition> entry : PersonalityRegistry.all().entrySet()) {
+            PersonalityDefinition personality = entry.getValue();
+            for (RelationshipTier tier : upTiers) {
+                helper.assertFalse(personality.linesFor("event.relationship_tier_up", tier).isEmpty(),
+                        entry.getKey() + " is missing an event.relationship_tier_up line for " + tier);
+            }
+            for (RelationshipTier tier : downTiers) {
+                helper.assertFalse(personality.linesFor("event.relationship_tier_down", tier).isEmpty(),
+                        entry.getKey() + " is missing an event.relationship_tier_down line for " + tier);
+            }
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void ownerRelationshipTierSyncTracksOnlyTheOwnersRelationshipAndSurvivesReload(GameTestHelper helper) {
+        ServerPlayer owner = helper.makeMockServerPlayerInLevel();
+        UUID otherPlayerId = UUID.randomUUID();
+        CompanionEntity companion = createCompanion(helper);
+        helper.assertValueEqual(companion.getDisplayedRelationshipTier(), RelationshipTier.STRANGER,
+                "a freshly created companion should default to Stranger");
+
+        companion.adjustRelationshipPoints(owner.getUUID(), 200);
+        helper.assertValueEqual(companion.getDisplayedRelationshipTier(), RelationshipTier.STRANGER,
+                "no owner is set yet, so the displayed tier must not reflect this player's relationship");
+
+        companion.setOwnerUUID(owner.getUUID());
+        helper.assertValueEqual(companion.getDisplayedRelationshipTier(), RelationshipTier.FRIEND,
+                "setting the owner should immediately refresh the displayed tier to that owner's existing relationship");
+
+        companion.adjustRelationshipPoints(otherPlayerId, 1000);
+        helper.assertValueEqual(companion.getDisplayedRelationshipTier(), RelationshipTier.FRIEND,
+                "a non-owner's relationship changing must not affect the displayed tier");
+
+        companion.adjustRelationshipPoints(owner.getUUID(), -1000);
+        helper.assertValueEqual(companion.getDisplayedRelationshipTier(), RelationshipTier.STRANGER,
+                "the displayed tier should track the owner's relationship dropping back to Stranger");
+
+        companion.adjustRelationshipPoints(owner.getUUID(), 60);
+        CompanionEntity reloaded = loadCopy(helper, companion);
+        helper.assertValueEqual(reloaded.getDisplayedRelationshipTier(), RelationshipTier.ACQUAINTANCE,
+                "the displayed tier must be recomputed from persisted data on load, not just on live changes");
+
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void relationshipTierChangeEventReachesTheBarkListenerForOnlineAndOfflinePlayers(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        companion.setPersonalityId("dropzone:reluctant_pragmatist");
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        player.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        companion.adjustRelationshipPoints(player.getUUID(), 60);
+        companion.adjustRelationshipPoints(player.getUUID(), -1000);
+
+        UUID offlinePlayerId = UUID.randomUUID();
+        companion.adjustRelationshipPoints(offlinePlayerId, 60);
+        companion.adjustRelationshipPoints(offlinePlayerId, -1000);
+
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void personalityRegistryLoadsRealDataAndResolvesAGreetingLine(GameTestHelper helper) {
+        ResourceLocation id = ResourceLocation.fromNamespaceAndPath(Dropzone.MODID, "reluctant_pragmatist");
+        Optional<PersonalityDefinition> personality = PersonalityRegistry.get(id);
+        helper.assertTrue(personality.isPresent(), "expected the reluctant_pragmatist personality to be loaded from data/dropzone/personality");
+        helper.assertValueEqual(personality.get().displayName(), "The Reluctant Pragmatist", "loaded display name");
+
+        List<String> strangerLines = personality.get().linesFor("greeting", RelationshipTier.STRANGER);
+        helper.assertFalse(strangerLines.isEmpty(), "expected at least one stranger-tier greeting line");
+
+        List<String> madeUpTriggerLines = personality.get().linesFor("no_such_trigger", RelationshipTier.STRANGER);
+        helper.assertTrue(madeUpTriggerLines.isEmpty(), "an unknown trigger key should resolve to no lines, not crash");
+
+        CompanionEntity companion = createCompanion(helper);
+        companion.setPersonalityId(id.toString());
+        Optional<PersonalityDefinition> resolved = companion.resolvePersonality();
+        helper.assertTrue(resolved.isPresent(), "expected the companion to resolve its personality by id");
+        helper.assertValueEqual(resolved.get().displayName(), "The Reluctant Pragmatist", "resolved display name");
+
+        CompanionEntity blank = createCompanion(helper);
+        helper.assertTrue(blank.resolvePersonality().isEmpty(), "a companion with no personality id must resolve to empty, not crash");
+
+        CompanionEntity garbage = createCompanion(helper);
+        garbage.setPersonalityId("not a valid resource location!!");
+        helper.assertTrue(garbage.resolvePersonality().isEmpty(), "an invalid personality id must resolve to empty, not throw");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void plainInteractSpeaksButSneakInteractDoesNotForAnOwnedCompanion(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        helper.assertTrue(companion.getPersonalityId().isEmpty(), "companion should start with no personality assigned");
+
+        player.setShiftKeyDown(true);
+        InteractionResult sneakResult = companion.mobInteract(player, InteractionHand.MAIN_HAND);
+        helper.assertValueEqual(sneakResult, InteractionResult.SUCCESS, "sneak-interact with an owned companion should still succeed");
+        helper.assertTrue(companion.getPersonalityId().isEmpty(), "sneak-interact must not trigger speech - that gesture opens the GUI instead");
+
+        player.setShiftKeyDown(false);
+        InteractionResult plainResult = companion.mobInteract(player, InteractionHand.MAIN_HAND);
+        helper.assertValueEqual(plainResult, InteractionResult.SUCCESS, "plain interact with an owned companion should succeed");
+        helper.assertFalse(companion.getPersonalityId().isEmpty(), "plain interact should have triggered speech, auto-assigning a personality as a side effect");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void giftCategoryResolverResolvesKnownCategoriesAndFallsBackForUntaggedItems(GameTestHelper helper) {
+        helper.assertValueEqual(GiftCategoryResolver.resolve(new ItemStack(Items.BREAD)).orElse(null), GiftCategory.FOOD, "bread should resolve to the food category via its food component");
+        helper.assertValueEqual(GiftCategoryResolver.resolve(new ItemStack(Items.ROTTEN_FLESH)).orElse(null), GiftCategory.ROTTEN_FOOD, "rotten flesh should resolve to the rotten food category, not plain food");
+        helper.assertValueEqual(GiftCategoryResolver.resolve(new ItemStack(Items.EMERALD)).orElse(null), GiftCategory.CURRENCY, "an emerald should resolve to the currency category");
+        helper.assertTrue(GiftCategoryResolver.resolve(new ItemStack(Items.DIAMOND_PICKAXE)).isEmpty(), "a tool is no longer a recognized gift category");
+        helper.assertTrue(GiftCategoryResolver.resolve(new ItemStack(Items.DIRT)).isEmpty(), "an untagged item like dirt should resolve to no category");
+        helper.assertTrue(GiftCategoryResolver.isGoldenFood(new ItemStack(Items.GOLDEN_APPLE)), "a golden apple should be recognized as golden food");
+        helper.assertFalse(GiftCategoryResolver.isGoldenFood(new ItemStack(Items.APPLE)), "a plain apple is not golden food");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void personalityAffinityForFallsBackToNeutralForUnknownOrMissingCategories(GameTestHelper helper) {
+        ResourceLocation id = ResourceLocation.fromNamespaceAndPath(Dropzone.MODID, "reluctant_pragmatist");
+        PersonalityDefinition personality = PersonalityRegistry.get(id).orElseThrow();
+        helper.assertValueEqual(personality.affinityFor(GiftCategory.FOOD), GiftAffinity.LIKED, "reluctant_pragmatist should like food gifts per its data file");
+        helper.assertValueEqual(personality.affinityFor(GiftCategory.CURRENCY), GiftAffinity.LIKED, "reluctant_pragmatist should like currency gifts per its data file");
+        helper.assertValueEqual(personality.affinityFor(GiftCategory.ROTTEN_FOOD), GiftAffinity.HATED, "reluctant_pragmatist should hate rotten food gifts per its data file");
+
+        PersonalityDefinition blank = new PersonalityDefinition("Blank", "", Map.of(), Map.of(), 1.0, 0.3, 0.5, 0.5, 0.5);
+        helper.assertValueEqual(blank.affinityFor(GiftCategory.FOOD), GiftAffinity.NEUTRAL, "a personality with no gift_affinities entry for a category must fall back to neutral");
+
+        PersonalityDefinition malformed = new PersonalityDefinition("Malformed", "", Map.of(), Map.of("food", "not_a_real_affinity"), 1.0, 0.3, 0.5, 0.5, 0.5);
+        helper.assertValueEqual(malformed.affinityFor(GiftCategory.FOOD), GiftAffinity.NEUTRAL, "an unrecognized affinity string must fall back to neutral, not throw");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void givingAGiftConsumesOneItemAdjustsRelationshipAndSpeaksAReactionLine(GameTestHelper helper) {
+        ResourceLocation personalityId = ResourceLocation.fromNamespaceAndPath(Dropzone.MODID, "reluctant_pragmatist");
+        PersonalityDefinition personality = PersonalityRegistry.get(personalityId).orElseThrow();
+        helper.assertFalse(personality.linesFor("gift.liked", RelationshipTier.STRANGER).isEmpty(), "expected at least one gift.liked line at stranger tier");
+        helper.assertFalse(personality.linesFor("gift.hated", RelationshipTier.STRANGER).isEmpty(), "expected at least one gift.hated line at stranger tier");
+
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        companion.setPersonalityId(personalityId.toString());
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+        player.getAbilities().instabuild = false;
+
+        ItemStack likedGift = new ItemStack(Items.BREAD, 1);
+        player.setItemInHand(InteractionHand.MAIN_HAND, likedGift);
+        InteractionResult result = companion.mobInteract(player, InteractionHand.MAIN_HAND);
+        helper.assertValueEqual(result, InteractionResult.SUCCESS, "gifting an owned companion should succeed");
+        helper.assertTrue(player.getItemInHand(InteractionHand.MAIN_HAND).isEmpty(), "the gifted item should be consumed from the player's hand");
+        helper.assertValueEqual(companion.getRelationship(player.getUUID()).points(), GiftAffinity.LIKED.pointDelta(), "a liked gift should apply the liked point delta");
+
+        player.getAbilities().instabuild = true;
+        ItemStack creativeGift = new ItemStack(Items.ROTTEN_FLESH, 1);
+        player.setItemInHand(InteractionHand.MAIN_HAND, creativeGift);
+        companion.mobInteract(player, InteractionHand.MAIN_HAND);
+        helper.assertFalse(player.getItemInHand(InteractionHand.MAIN_HAND).isEmpty(), "creative mode must not consume the gifted item");
+        helper.assertValueEqual(companion.getRelationship(player.getUUID()).points(), Math.max(0, GiftAffinity.LIKED.pointDelta() + GiftAffinity.HATED.pointDelta()), "a hated gift should apply the hated point delta on top of the prior liked gift, clamped at zero");
+        player.getAbilities().instabuild = false;
+
+        int pointsBeforeUntaggedItem = companion.getRelationship(player.getUUID()).points();
+        ItemStack untaggedItem = new ItemStack(Items.DIRT, 1);
+        player.setItemInHand(InteractionHand.MAIN_HAND, untaggedItem);
+        InteractionResult untaggedResult = companion.mobInteract(player, InteractionHand.MAIN_HAND);
+        helper.assertValueEqual(untaggedResult, InteractionResult.SUCCESS, "holding an unrecognized item should still succeed as a talk interaction");
+        helper.assertFalse(player.getItemInHand(InteractionHand.MAIN_HAND).isEmpty(), "an item with no recognized gift category must not be consumed - it falls through to ordinary conversation instead");
+        helper.assertValueEqual(companion.getRelationship(player.getUUID()).points(), pointsBeforeUntaggedItem, "an unrecognized item must not change relationship points - it is not treated as a gift at all");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void goldenFoodAlwaysOverridesToLovedAndBanksAsHealingFood(GameTestHelper helper) {
+        ResourceLocation personalityId = ResourceLocation.fromNamespaceAndPath(Dropzone.MODID, "reluctant_pragmatist");
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        player.getAbilities().instabuild = false;
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        companion.setPersonalityId(personalityId.toString());
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.GOLDEN_APPLE, 1));
+        companion.mobInteract(player, InteractionHand.MAIN_HAND);
+        helper.assertValueEqual(companion.getRelationship(player.getUUID()).points(), 35, "golden food should always grant its fixed, elevated bonus regardless of personality");
+        helper.assertTrue(containsItem(companion, Items.GOLDEN_APPLE), "a liked/loved food gift (golden food included) should be banked into the companion's own inventory as a healing item");
+
+        int pointsBeforeRottenGift = companion.getRelationship(player.getUUID()).points();
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.ROTTEN_FLESH, 1));
+        companion.mobInteract(player, InteractionHand.MAIN_HAND);
+        helper.assertValueEqual(companion.getRelationship(player.getUUID()).points(), pointsBeforeRottenGift + GiftAffinity.HATED.pointDelta(), "rotten food should be hated per this personality's own data");
+        helper.assertFalse(containsItem(companion, Items.ROTTEN_FLESH), "hated food must not be banked as a healing item");
+
+        int pointsBeforeEmeraldGift = companion.getRelationship(player.getUUID()).points();
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.EMERALD, 1));
+        companion.mobInteract(player, InteractionHand.MAIN_HAND);
+        helper.assertValueEqual(companion.getRelationship(player.getUUID()).points(), pointsBeforeEmeraldGift + GiftAffinity.LIKED.pointDelta(), "a currency gift now applies the same personality-driven affinity as any other category, not a fixed override");
+        helper.assertFalse(containsItem(companion, Items.EMERALD), "a currency gift disappears rather than being banked - it is not food");
+
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BREAD, 1));
+        companion.mobInteract(player, InteractionHand.MAIN_HAND);
+        helper.assertTrue(containsItem(companion, Items.BREAD), "an ordinary liked food gift (not golden) should also be banked as a healing item, not just golden food");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void likedCurrencyGiftsCanRandomlyGrantAToolWeaponOrArmorReward(GameTestHelper helper) {
+        ResourceLocation personalityId = ResourceLocation.fromNamespaceAndPath(Dropzone.MODID, "reluctant_pragmatist");
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        player.getAbilities().instabuild = true;
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        companion.setPersonalityId(personalityId.toString());
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        boolean rewardSeen = false;
+        for (int i = 0; i < 100 && !rewardSeen; i++) {
+            player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.EMERALD, 1));
+            companion.mobInteract(player, InteractionHand.MAIN_HAND);
+            for (int slot = 0; slot < CompanionEntity.HOTBAR_SIZE + CompanionEntity.MAIN_INV_SIZE; slot++) {
+                if (!companion.getInventory().getItem(slot).isEmpty() && !companion.getInventory().getItem(slot).is(Items.EMERALD)) {
+                    rewardSeen = true;
+                    break;
+                }
+            }
+        }
+        helper.assertTrue(rewardSeen, "gifting currency repeatedly should eventually grant a random tool/weapon/armor reward item (33% chance per gift, 100 attempts)");
+        helper.succeed();
+    }
+
+    private static boolean containsItem(CompanionEntity companion, Item item) {
+        for (int i = 0; i < CompanionEntity.HOTBAR_SIZE + CompanionEntity.MAIN_INV_SIZE; i++) {
+            if (companion.getInventory().getItem(i).is(item)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @GameTest(template = "empty")
+    public static void companionSyncsDisplayableGiftAffinitiesWhenPersonalityIsSet(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        helper.assertTrue(companion.getDisplayableGiftAffinities().isEmpty(), "a companion with no personality should have no displayable gift affinities");
+        helper.assertTrue(companion.getBio().isEmpty(), "a companion with no personality should have no bio");
+
+        ResourceLocation id = ResourceLocation.fromNamespaceAndPath(Dropzone.MODID, "reluctant_pragmatist");
+        companion.setPersonalityId(id.toString());
+        Map<GiftCategory, GiftAffinity> affinities = companion.getDisplayableGiftAffinities();
+        helper.assertValueEqual(affinities.get(GiftCategory.FOOD), GiftAffinity.LIKED, "synced affinities should reflect the real personality data for food");
+        helper.assertValueEqual(affinities.get(GiftCategory.ROTTEN_FOOD), GiftAffinity.HATED, "synced affinities should reflect the real personality data for rotten food");
+        helper.assertValueEqual(affinities.size(), GiftCategory.values().length, "every gift category should have a synced entry once a personality is resolved");
+        helper.assertFalse(companion.getBio().isEmpty(), "a resolved personality with real bio text should sync a non-empty bio");
+
+        companion.setPersonalityId("not a valid resource location!!");
+        helper.assertTrue(companion.getDisplayableGiftAffinities().isEmpty(), "an invalid personality id must clear the synced affinities rather than keep stale data");
+        helper.assertTrue(companion.getBio().isEmpty(), "an invalid personality id must clear the synced bio rather than keep stale data");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void setPersonalityIdForDisplayLeavesAffinitiesAndBioUntouched(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        ResourceLocation id = ResourceLocation.fromNamespaceAndPath(Dropzone.MODID, "reluctant_pragmatist");
+        companion.setPersonalityId(id.toString());
+        Map<GiftCategory, GiftAffinity> affinitiesBefore = companion.getDisplayableGiftAffinities();
+        String bioBefore = companion.getBio();
+        helper.assertFalse(affinitiesBefore.isEmpty(), "the setup personality should have real affinities to compare against");
+        helper.assertFalse(bioBefore.isEmpty(), "the setup personality should have a real bio to compare against");
+
+        companion.setPersonalityIdForDisplay("dropzone:this_personality_does_not_exist");
+        helper.assertValueEqual(companion.getPersonalityId(), "dropzone:this_personality_does_not_exist", "the display-only setter must still update the id itself, so the client-side picker and name label reflect the pick immediately");
+        helper.assertValueEqual(companion.getDisplayableGiftAffinities(), affinitiesBefore,
+                "the display-only setter must never resolve a PersonalityDefinition to derive affinities - on a real multiplayer client PersonalityRegistry is never populated, so doing so here would always wipe them to blank instead of waiting for the server's authoritative sync");
+        helper.assertValueEqual(companion.getBio(), bioBefore, "the display-only setter must leave the bio untouched for the same reason");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void companionInfoPanelEventLetsListenersAppendEntries(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        CompanionInfoPanelEvent event = new CompanionInfoPanelEvent(companion);
+        helper.assertTrue(event.getEntries().isEmpty(), "a freshly created event should start with no entries");
+        helper.assertTrue(event.getCompanion() == companion, "the event should expose the companion it was built for");
+
+        event.addEntry(Component.literal("Mana"), Component.literal("42"));
+        helper.assertValueEqual(event.getEntries().size(), 1, "addEntry should record the appended entry");
+        helper.assertValueEqual(event.getEntries().get(0).label().getString(), "Mana", "the appended entry should keep its label");
+        helper.assertValueEqual(event.getEntries().get(0).value().getString(), "42", "the appended entry should keep its value");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void meleeAttackGoalCanStartWhileLookAtThreatGoalIsAlsoEligible(GameTestHelper helper) {
         CompanionEntity companion = createCompanion(helper);
         BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
@@ -7434,6 +8055,1218 @@ public final class DropzoneGameTests {
                 "Work Site marker at " + pos + " is gone (found " + helper.getLevel().getBlockState(pos)
                         + ") - a neighboring test's structure overwrote it in the shared GameTest world, not a mod defect"
         );
+    }
+
+    @GameTest(template = "empty")
+    public static void personalityDefinitionParsesChattinessFromRealData(GameTestHelper helper) {
+        ResourceLocation id = ResourceLocation.fromNamespaceAndPath(Dropzone.MODID, "reluctant_pragmatist");
+        PersonalityDefinition personality = PersonalityRegistry.get(id).orElseThrow();
+        helper.assertValueEqual(personality.chattiness(), 0.4, "reluctant_pragmatist should load its own low chattiness value");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void personalityCompatibilityClassifiesFriendlyNeutralAndRivalByAxisDifference(GameTestHelper helper) {
+        PersonalityDefinition base = new PersonalityDefinition("Base", "", Map.of(), Map.of(), 1.0, 0.3, 0.5, 0.5, 0.5);
+        PersonalityDefinition identical = new PersonalityDefinition("Identical", "", Map.of(), Map.of(), 1.0, 0.3, 0.5, 0.5, 0.5);
+        PersonalityDefinition slightlyDifferent = new PersonalityDefinition("SlightlyDifferent", "", Map.of(), Map.of(), 1.0, 0.3, 0.6, 0.6, 0.6);
+        PersonalityDefinition moderatelyDifferent = new PersonalityDefinition("ModeratelyDifferent", "", Map.of(), Map.of(), 1.0, 0.3, 1.0, 1.0, 0.5);
+        PersonalityDefinition opposite = new PersonalityDefinition("Opposite", "", Map.of(), Map.of(), 1.0, 0.3, 1.0, 1.0, 0.0);
+
+        helper.assertValueEqual(PersonalityCompatibility.between(base, identical), PersonalityCompatibility.FRIENDLY, "identical axis values should classify as FRIENDLY");
+        helper.assertValueEqual(PersonalityCompatibility.between(base, slightlyDifferent), PersonalityCompatibility.FRIENDLY, "small axis differences should still classify as FRIENDLY");
+        helper.assertValueEqual(PersonalityCompatibility.between(base, moderatelyDifferent), PersonalityCompatibility.NEUTRAL, "a moderate axis difference should classify as NEUTRAL");
+        helper.assertValueEqual(PersonalityCompatibility.between(base, opposite), PersonalityCompatibility.RIVAL, "large, opposite axis differences should classify as RIVAL");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void tryInitiateBanterRequiresATamedNearbyCompanionSharingTheSameOwner(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        helper.assertTrue(companion.tryInitiateBanter().isEmpty(), "a companion with no nearby companion partner must not initiate banter");
+
+        CompanionEntity untamed = createCompanion(helper);
+        helper.assertTrue(untamed.tryInitiateBanter().isEmpty(), "an untamed companion must never initiate banter");
+
+        CompanionEntity strangersCompanion = createCompanion(helper);
+        strangersCompanion.setOwnerUUID(UUID.randomUUID());
+        strangersCompanion.setTame(true, false);
+        strangersCompanion.setPos(pos.getX() + 1.0, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(strangersCompanion);
+        helper.assertTrue(companion.tryInitiateBanter().isEmpty(), "a nearby companion belonging to a different owner must never be a banter partner");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void tryInitiateBanterOnlyLetsTheLowerUuidCompanionOfAPairInitiate(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companionA = createCompanion(helper);
+        companionA.setOwnerUUID(player.getUUID());
+        companionA.setTame(true, false);
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companionA.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companionA);
+
+        CompanionEntity companionB = createCompanion(helper);
+        companionB.setOwnerUUID(player.getUUID());
+        companionB.setTame(true, false);
+        companionB.setPos(pos.getX() + 2.0, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companionB);
+
+        Optional<String> resultA = companionA.tryInitiateBanter();
+        Optional<String> resultB = companionB.tryInitiateBanter();
+        helper.assertTrue(resultA.isPresent() != resultB.isPresent(), "exactly one companion of a pair (the lower-UUID one) should ever initiate banter, never both and never neither");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void speakLineAtTierUsesTheProvidedTierRegardlessOfTheCompanionsOwnRelationship(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        companion.setPersonalityId("dropzone:reluctant_pragmatist");
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        companion.adjustRelationshipPoints(player.getUUID(), 1000);
+        helper.assertValueEqual(companion.getRelationship(player.getUUID()).tier(), RelationshipTier.BONDED, "the companion's own relationship should now genuinely be BONDED");
+
+        Optional<String> strangerLine = companion.speakLineAtTier(DialogueCategory.BANTER, "banter.friendly.open", "", RelationshipTier.STRANGER);
+        helper.assertValueEqual(strangerLine, Optional.of("Not bad having %s around."),
+                "speakLineAtTier should use the explicitly provided STRANGER tier, not the companion's own actual BONDED relationship tier - this is what keeps a banter exchange's opener and reply at one consistent warmth level");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void ambientLinesAndCallbacksAreSuppressedWhileSleeping(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        companion.startSleeping(pos);
+        helper.assertTrue(companion.isSleeping(), "companion should now be marked as sleeping");
+        helper.assertTrue(companion.tryBark("event.ore_found", "diamond ore").isEmpty(), "a sleeping companion must not bark");
+
+        RelationshipMemoryEntry entry = new RelationshipMemoryEntry("event.ore_found", helper.getLevel().getGameTime() - 2000L, "diamond ore");
+        companion.setRelationship(player.getUUID(), RelationshipData.EMPTY.withMemoryEntryAdded(entry));
+        helper.assertTrue(companion.tryMemoryCallback().isEmpty(), "a sleeping companion must not surface a memory callback");
+
+        companion.stopSleeping();
+        helper.assertFalse(companion.isSleeping(), "companion should no longer be marked as sleeping after waking");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void banterPartnerSelectionExcludesSleepingOrCombatEngagedCompanions(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity seeker = createCompanion(helper);
+        seeker.setUUID(new UUID(0L, 1L));
+        seeker.setOwnerUUID(player.getUUID());
+        seeker.setTame(true, false);
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        seeker.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(seeker);
+
+        CompanionEntity candidate = createCompanion(helper);
+        candidate.setUUID(new UUID(0L, 2L));
+        candidate.setOwnerUUID(player.getUUID());
+        candidate.setTame(true, false);
+        candidate.setPos(pos.getX() + 2.0, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(candidate);
+
+        ServerLevel serverLevel = (ServerLevel) helper.getLevel();
+        helper.assertValueEqual(seeker.findBanterPartner(serverLevel, player), candidate, "with neither sleeping nor fighting, the lower-UUID companion should find the other as a valid partner - confirms the deterministic setup itself works before testing exclusions");
+
+        candidate.startSleeping(pos);
+        helper.assertTrue(seeker.findBanterPartner(serverLevel, player) == null, "a sleeping companion must never be found as a banter partner");
+        candidate.stopSleeping();
+
+        Mob zombie = EntityType.ZOMBIE.create(helper.getLevel());
+        helper.assertTrue(zombie != null, "zombie entity creation failed");
+        zombie.setPos(pos.getX() + 10.0, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(zombie);
+        candidate.setTarget(zombie);
+        helper.assertTrue(seeker.findBanterPartner(serverLevel, player) == null, "a companion currently targeting a hostile mob must never be found as a banter partner");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void tryReactToNearbyCombatFindsAFightingAllyUnlessAlreadyFighting(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity reactor = createCompanion(helper);
+        reactor.setOwnerUUID(player.getUUID());
+        reactor.setTame(true, false);
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        reactor.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(reactor);
+
+        helper.assertTrue(reactor.tryReactToNearbyCombat().isEmpty(), "no nearby fighting ally yet, nothing to react to");
+
+        CompanionEntity fighter = createCompanion(helper);
+        fighter.setOwnerUUID(player.getUUID());
+        fighter.setTame(true, false);
+        fighter.setPos(pos.getX() + 2.0, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(fighter);
+
+        Mob zombie = EntityType.ZOMBIE.create(helper.getLevel());
+        helper.assertTrue(zombie != null, "zombie entity creation failed");
+        zombie.setPos(pos.getX() + 5.0, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(zombie);
+        fighter.setTarget(zombie);
+
+        helper.assertTrue(reactor.tryReactToNearbyCombat().isPresent(), "a companion should react to a nearby ally that just entered combat");
+
+        reactor.setTarget(zombie);
+        helper.assertTrue(reactor.tryReactToNearbyCombat().isEmpty(), "a companion already fighting something itself should not react to another ally's fight");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void findNearbyWitnessesExcludesTheDefeatedCompanionAndStrangersCompanions(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity defeated = createCompanion(helper);
+        defeated.setOwnerUUID(player.getUUID());
+        defeated.setTame(true, false);
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        defeated.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(defeated);
+
+        CompanionEntity witness = createCompanion(helper);
+        witness.setOwnerUUID(player.getUUID());
+        witness.setTame(true, false);
+        witness.setPos(pos.getX() + 3.0, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(witness);
+
+        CompanionEntity strangersCompanion = createCompanion(helper);
+        strangersCompanion.setOwnerUUID(UUID.randomUUID());
+        strangersCompanion.setTame(true, false);
+        strangersCompanion.setPos(pos.getX() + 1.0, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(strangersCompanion);
+
+        List<CompanionEntity> witnesses = CompanionDeathRecoveryListener.findNearbyWitnesses((ServerLevel) helper.getLevel(), pos, defeated, player);
+        helper.assertTrue(witnesses.contains(witness), "a nearby same-owner companion should be found as a witness");
+        helper.assertFalse(witnesses.contains(defeated), "the defeated companion itself must never be its own witness");
+        helper.assertFalse(witnesses.contains(strangersCompanion), "a stranger's companion must never be counted as a witness");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void dialogueHearingRangeIncludesNearbyPlayersAndExcludesDistantOnes(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        ServerPlayer nearPlayer = helper.makeMockServerPlayerInLevel();
+        nearPlayer.setPos(pos.getX() + 10.0, pos.getY(), pos.getZ() + 0.5);
+        ServerPlayer farPlayer = helper.makeMockServerPlayerInLevel();
+        farPlayer.setPos(pos.getX() + 50.0, pos.getY(), pos.getZ() + 0.5);
+        ServerPlayer boundaryPlayer = helper.makeMockServerPlayerInLevel();
+        boundaryPlayer.setPos(pos.getX() + 30.0, pos.getY(), pos.getZ() + 0.5);
+
+        helper.assertTrue(companion.isWithinDialogueHearingRange(nearPlayer), "a player well within the hearing range should hear the companion");
+        helper.assertFalse(companion.isWithinDialogueHearingRange(farPlayer), "a player well outside the hearing range should not hear the companion");
+        helper.assertTrue(companion.isWithinDialogueHearingRange(boundaryPlayer), "a player exactly at the hearing range boundary should still hear the companion");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void tryBarkSpeaksOnFirstAttemptAndRespectsCooldown(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        helper.assertTrue(companion.getPersonalityId().isEmpty(), "companion should start with no personality assigned");
+        Optional<String> first = companion.tryBark("event.ore_found", "diamond ore");
+        helper.assertTrue(first.isPresent(), "a fresh companion's first bark attempt should speak a line (chattiness defaults to 1.0 before any personality is resolved)");
+        helper.assertTrue(first.get().toLowerCase(Locale.ROOT).contains("diamond ore"), "the auto-assigned personality's event.ore_found line should have the real detail substituted in, whichever of the full roster got picked");
+        helper.assertFalse(companion.getPersonalityId().isEmpty(), "the first bark should have auto-assigned some real personality from the roster");
+
+        Optional<String> second = companion.tryBark("event.ore_found", "diamond ore");
+        helper.assertTrue(second.isEmpty(), "a second bark attempt immediately after the first must be blocked by the shared cooldown");
+
+        Optional<String> untamed = createCompanion(helper).tryBark("event.ore_found", "diamond ore");
+        helper.assertTrue(untamed.isEmpty(), "an untamed companion must never bark");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void mobEncounterTriggersABarkOnlyForHostileTargets(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        Mob zombie = EntityType.ZOMBIE.create(helper.getLevel());
+        helper.assertTrue(zombie != null, "zombie entity creation failed");
+        zombie.setPos(pos.getX() + 1.0, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(zombie);
+
+        helper.assertTrue(companion.getPersonalityId().isEmpty(), "companion should start with no personality assigned");
+        companion.setTarget(zombie);
+        helper.assertFalse(companion.getPersonalityId().isEmpty(), "acquiring a hostile target should trigger a bark, auto-assigning a personality as a side effect");
+
+        CompanionEntity other = createCompanion(helper);
+        other.setOwnerUUID(player.getUUID());
+        other.setTame(true, false);
+        other.setPos(pos.getX() + 5.5, pos.getY(), pos.getZ() + 5.5);
+        helper.getLevel().addFreshEntity(other);
+        other.setTarget(player);
+        helper.assertTrue(other.getPersonalityId().isEmpty(), "targeting a non-hostile entity (a player) must never trigger a mob-encounter bark");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void defeatCountIncrementsAndRoundTripsThroughNbt(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        helper.assertValueEqual(companion.getDefeatCount(), 0, "a fresh companion should start with zero defeats");
+        companion.incrementDefeatCount();
+        companion.incrementDefeatCount();
+        helper.assertValueEqual(companion.getDefeatCount(), 2, "incrementDefeatCount should accumulate");
+
+        CompanionEntity copy = loadCopy(helper, companion);
+        helper.assertValueEqual(copy.getDefeatCount(), 2, "defeat count must persist through an NBT save/load round trip");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void defeatingAHostileMobTriggersABark(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        Mob zombie = EntityType.ZOMBIE.create(helper.getLevel());
+        helper.assertTrue(zombie != null, "zombie entity creation failed");
+        zombie.setPos(pos.getX() + 1.0, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(zombie);
+
+        helper.assertTrue(companion.getPersonalityId().isEmpty(), "companion should start with no personality assigned");
+        zombie.hurt(companion.damageSources().mobAttack(companion), 1000.0F);
+        helper.assertTrue(zombie.isDeadOrDying(), "the zombie should have died from the companion's attack");
+        helper.assertFalse(companion.getPersonalityId().isEmpty(), "defeating a hostile mob should trigger a bark, auto-assigning a personality as a side effect");
+
+        CompanionEntity other = createCompanion(helper);
+        other.setOwnerUUID(player.getUUID());
+        other.setTame(true, false);
+        other.setPos(pos.getX() + 5.5, pos.getY(), pos.getZ() + 5.5);
+        helper.getLevel().addFreshEntity(other);
+
+        Mob cow = EntityType.COW.create(helper.getLevel());
+        helper.assertTrue(cow != null, "cow entity creation failed");
+        cow.setPos(pos.getX() + 6.0, pos.getY(), pos.getZ() + 5.5);
+        helper.getLevel().addFreshEntity(cow);
+        cow.hurt(other.damageSources().mobAttack(other), 1000.0F);
+        helper.assertTrue(cow.isDeadOrDying(), "the cow should have died from the companion's attack");
+        helper.assertTrue(other.getPersonalityId().isEmpty(), "defeating a non-hostile animal must never trigger a mob-defeated bark");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void personalityDefinitionParsesCallbackChanceFromRealData(GameTestHelper helper) {
+        ResourceLocation id = ResourceLocation.fromNamespaceAndPath(Dropzone.MODID, "reluctant_pragmatist");
+        PersonalityDefinition personality = PersonalityRegistry.get(id).orElseThrow();
+        helper.assertValueEqual(personality.callbackChance(), 0.25, "reluctant_pragmatist should load its own callback_chance value");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void tryBarkRecordsASuccessfulBarkIntoTheMemoryLog(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        helper.assertTrue(companion.getRelationship(player.getUUID()).memoryLog().isEmpty(), "a fresh companion should start with no memory entries");
+        Optional<String> first = companion.tryBark("event.ore_found", "diamond ore");
+        helper.assertTrue(first.isPresent(), "a fresh companion's first bark attempt should speak a line");
+
+        List<RelationshipMemoryEntry> memoryLog = companion.getRelationship(player.getUUID()).memoryLog();
+        helper.assertValueEqual(memoryLog.size(), 1, "a successful bark should record exactly one memory entry");
+        helper.assertValueEqual(memoryLog.get(0).triggerKey(), "event.ore_found", "the recorded memory entry should carry the bark's own trigger key");
+        helper.assertValueEqual(memoryLog.get(0).detail(), "diamond ore", "the recorded memory entry should carry the bark's own detail");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void tryMemoryCallbackIgnoresMemoriesOutsideTheEligibleAgeWindow(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        helper.assertTrue(companion.tryMemoryCallback().isEmpty(), "a companion with no memory entries must never produce a callback");
+
+        long now = helper.getLevel().getGameTime();
+        companion.setRelationship(player.getUUID(),
+                RelationshipData.EMPTY.withMemoryEntryAdded(new RelationshipMemoryEntry("event.ore_found", now - 500L, "diamond ore")));
+        helper.assertTrue(companion.tryMemoryCallback().isEmpty(), "a memory entry younger than the minimum callback age must not be surfaced");
+
+        companion.setRelationship(player.getUUID(),
+                RelationshipData.EMPTY.withMemoryEntryAdded(new RelationshipMemoryEntry("event.ore_found", now - 30000L, "diamond ore")));
+        helper.assertTrue(companion.tryMemoryCallback().isEmpty(), "a memory entry older than the maximum callback age must not be surfaced");
+
+        helper.assertTrue(createCompanion(helper).tryMemoryCallback().isEmpty(), "an untamed companion must never produce a callback");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void tryMemoryCallbackEventuallySpeaksAndRetiresTheMemoryEntry(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        String personalityId = ResourceLocation.fromNamespaceAndPath(Dropzone.MODID, "reluctant_pragmatist").toString();
+        boolean succeededAtLeastOnce = false;
+
+        for (int i = 0; i < 100; i++) {
+            CompanionEntity companion = createCompanion(helper);
+            companion.setOwnerUUID(player.getUUID());
+            companion.setTame(true, false);
+            companion.setPersonalityId(personalityId);
+            BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+            companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+            helper.getLevel().addFreshEntity(companion);
+
+            long now = helper.getLevel().getGameTime();
+            companion.setRelationship(player.getUUID(),
+                    RelationshipData.EMPTY.withMemoryEntryAdded(new RelationshipMemoryEntry("event.ore_found", now - 2000L, "diamond ore")));
+
+            Optional<String> callback = companion.tryMemoryCallback();
+            if (callback.isPresent()) {
+                succeededAtLeastOnce = true;
+                helper.assertTrue(callback.get().contains("diamond ore"), "the surfaced callback line should have the memory's own detail substituted in");
+                helper.assertTrue(companion.getRelationship(player.getUUID()).memoryLog().isEmpty(),
+                        "a surfaced memory entry should be removed from the log once the callback speaks");
+            } else {
+                helper.assertValueEqual(companion.getRelationship(player.getUUID()).memoryLog().size(), 1,
+                        "a failed callback attempt must not consume the memory entry");
+            }
+        }
+        helper.assertTrue(succeededAtLeastOnce, "reluctant_pragmatist's 0.25 callback_chance should succeed at least once across 100 independent attempts");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void incrementDefeatCountReturnsTheNewlyReachedMilestoneOnlyOnCrossing(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+
+        Optional<DefeatMilestone> first = companion.incrementDefeatCount();
+        helper.assertTrue(first.isPresent() && first.get() == DefeatMilestone.FIRST, "the very first defeat should cross into the FIRST milestone");
+
+        for (int i = 0; i < 3; i++) {
+            helper.assertTrue(companion.incrementDefeatCount().isEmpty(), "defeats 2-4 stay within the FIRST milestone, no new threshold crossed");
+        }
+
+        Optional<DefeatMilestone> fifth = companion.incrementDefeatCount();
+        helper.assertTrue(fifth.isPresent() && fifth.get() == DefeatMilestone.SEASONED, "the fifth defeat should cross into the SEASONED milestone");
+        helper.assertValueEqual(companion.getDefeatCount(), 5, "defeat count should have accumulated to 5");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void notableBiomeFromBiomeResolvesEachTrackedBiomeAndIgnoresOthers(GameTestHelper helper) {
+        Registry<Biome> biomes = helper.getLevel().registryAccess().registryOrThrow(Registries.BIOME);
+
+        helper.assertValueEqual(NotableBiome.fromBiome(biomes.getHolderOrThrow(Biomes.DESERT)), Optional.of(NotableBiome.DESERT), "desert should resolve to the DESERT notable biome");
+        helper.assertValueEqual(NotableBiome.fromBiome(biomes.getHolderOrThrow(Biomes.TAIGA)), Optional.of(NotableBiome.TAIGA), "taiga should resolve to the TAIGA notable biome via #minecraft:is_taiga");
+        helper.assertValueEqual(NotableBiome.fromBiome(biomes.getHolderOrThrow(Biomes.SNOWY_TAIGA)), Optional.of(NotableBiome.TAIGA), "snowy taiga should also resolve to TAIGA via the same tag");
+        helper.assertValueEqual(NotableBiome.fromBiome(biomes.getHolderOrThrow(Biomes.JUNGLE)), Optional.of(NotableBiome.JUNGLE), "jungle should resolve to the JUNGLE notable biome via #minecraft:is_jungle");
+        helper.assertValueEqual(NotableBiome.fromBiome(biomes.getHolderOrThrow(Biomes.BAMBOO_JUNGLE)), Optional.of(NotableBiome.JUNGLE), "bamboo jungle should also resolve to JUNGLE via the same tag");
+        helper.assertValueEqual(NotableBiome.fromBiome(biomes.getHolderOrThrow(Biomes.MUSHROOM_FIELDS)), Optional.of(NotableBiome.MUSHROOM), "mushroom fields should resolve to the MUSHROOM notable biome");
+        helper.assertValueEqual(NotableBiome.fromBiome(biomes.getHolderOrThrow(Biomes.DEEP_DARK)), Optional.of(NotableBiome.DEEP_DARK), "deep dark should resolve to the DEEP_DARK notable biome");
+        helper.assertTrue(NotableBiome.fromBiome(biomes.getHolderOrThrow(Biomes.PLAINS)).isEmpty(), "an ordinary biome like plains should not resolve to any notable biome");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void seenBiomesRoundTripThroughNbt(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        helper.assertFalse(companion.hasSeenBiome(NotableBiome.DESERT), "a fresh companion should not have seen any notable biome yet");
+
+        companion.markBiomeSeen(NotableBiome.DESERT);
+        companion.markBiomeSeen(NotableBiome.DEEP_DARK);
+        helper.assertTrue(companion.hasSeenBiome(NotableBiome.DESERT), "marking a biome seen should be reflected immediately");
+        helper.assertTrue(companion.hasSeenBiome(NotableBiome.DEEP_DARK), "marking a second biome seen should not clear the first");
+        helper.assertFalse(companion.hasSeenBiome(NotableBiome.TAIGA), "marking two biomes seen must not affect an unrelated third one");
+
+        CompanionEntity copy = loadCopy(helper, companion);
+        helper.assertTrue(copy.hasSeenBiome(NotableBiome.DESERT), "seen-biome state must persist through an NBT save/load round trip");
+        helper.assertTrue(copy.hasSeenBiome(NotableBiome.DEEP_DARK), "seen-biome state must persist through an NBT save/load round trip");
+        helper.assertFalse(copy.hasSeenBiome(NotableBiome.JUNGLE), "an unmarked biome must still read as unseen after a round trip");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void tryDiscoverBiomeDoesNothingInAnOrdinaryBiomeOrWhenUntamed(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        helper.assertTrue(companion.tryDiscoverBiome().isEmpty(), "the GameTest world's own biome is not one of the tracked notable biomes, so nothing should fire");
+
+        helper.assertTrue(createCompanion(helper).tryDiscoverBiome().isEmpty(), "an untamed companion must never discover a biome");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void notableStructureFromStructureResolvesEachTrackedStructureAndIgnoresOthers(GameTestHelper helper) {
+        Registry<Structure> structures = helper.getLevel().registryAccess().registryOrThrow(Registries.STRUCTURE);
+
+        helper.assertValueEqual(NotableStructure.fromStructure(structures.getHolderOrThrow(BuiltinStructures.VILLAGE_PLAINS)), Optional.of(NotableStructure.VILLAGE), "a plains village should resolve to VILLAGE via #minecraft:village");
+        helper.assertValueEqual(NotableStructure.fromStructure(structures.getHolderOrThrow(BuiltinStructures.VILLAGE_TAIGA)), Optional.of(NotableStructure.VILLAGE), "a taiga village should also resolve to VILLAGE via the same tag");
+        helper.assertValueEqual(NotableStructure.fromStructure(structures.getHolderOrThrow(BuiltinStructures.STRONGHOLD)), Optional.of(NotableStructure.STRONGHOLD), "a stronghold should resolve to STRONGHOLD");
+        helper.assertValueEqual(NotableStructure.fromStructure(structures.getHolderOrThrow(BuiltinStructures.DESERT_PYRAMID)), Optional.of(NotableStructure.TEMPLE), "a desert pyramid should resolve to TEMPLE");
+        helper.assertValueEqual(NotableStructure.fromStructure(structures.getHolderOrThrow(BuiltinStructures.JUNGLE_TEMPLE)), Optional.of(NotableStructure.TEMPLE), "a jungle temple should also resolve to TEMPLE");
+        helper.assertValueEqual(NotableStructure.fromStructure(structures.getHolderOrThrow(BuiltinStructures.FORTRESS)), Optional.of(NotableStructure.FORTRESS), "a nether fortress should resolve to FORTRESS");
+        helper.assertValueEqual(NotableStructure.fromStructure(structures.getHolderOrThrow(BuiltinStructures.MINESHAFT)), Optional.of(NotableStructure.MINESHAFT), "a mineshaft should resolve to MINESHAFT via #minecraft:mineshaft");
+        helper.assertValueEqual(NotableStructure.fromStructure(structures.getHolderOrThrow(BuiltinStructures.MINESHAFT_MESA)), Optional.of(NotableStructure.MINESHAFT), "a mesa mineshaft should also resolve to MINESHAFT via the same tag");
+        helper.assertValueEqual(NotableStructure.fromStructure(structures.getHolderOrThrow(BuiltinStructures.ANCIENT_CITY)), Optional.of(NotableStructure.ANCIENT_CITY), "an ancient city should resolve to ANCIENT_CITY");
+        helper.assertValueEqual(NotableStructure.fromStructure(structures.getHolderOrThrow(BuiltinStructures.OCEAN_MONUMENT)), Optional.of(NotableStructure.OCEAN_MONUMENT), "an ocean monument should resolve to OCEAN_MONUMENT");
+        helper.assertTrue(NotableStructure.fromStructure(structures.getHolderOrThrow(BuiltinStructures.PILLAGER_OUTPOST)).isEmpty(), "an untracked structure like a pillager outpost should not resolve to any notable structure");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void foundStructuresRoundTripThroughNbt(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        helper.assertFalse(companion.hasFoundStructure(NotableStructure.VILLAGE), "a fresh companion should not have found any notable structure yet");
+
+        companion.markStructureFound(NotableStructure.VILLAGE);
+        companion.markStructureFound(NotableStructure.ANCIENT_CITY);
+        helper.assertTrue(companion.hasFoundStructure(NotableStructure.VILLAGE), "marking a structure found should be reflected immediately");
+        helper.assertTrue(companion.hasFoundStructure(NotableStructure.ANCIENT_CITY), "marking a second structure found should not clear the first");
+        helper.assertFalse(companion.hasFoundStructure(NotableStructure.FORTRESS), "marking two structures found must not affect an unrelated third one");
+
+        CompanionEntity copy = loadCopy(helper, companion);
+        helper.assertTrue(copy.hasFoundStructure(NotableStructure.VILLAGE), "found-structure state must persist through an NBT save/load round trip");
+        helper.assertTrue(copy.hasFoundStructure(NotableStructure.ANCIENT_CITY), "found-structure state must persist through an NBT save/load round trip");
+        helper.assertFalse(copy.hasFoundStructure(NotableStructure.TEMPLE), "an unmarked structure must still read as unfound after a round trip");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void tryDiscoverStructureDoesNothingWhenNoStructureIsPresentOrWhenUntamed(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        helper.assertTrue(companion.tryDiscoverStructure().isEmpty(), "the empty GameTest world has no generated structures, so nothing should fire");
+
+        helper.assertTrue(createCompanion(helper).tryDiscoverStructure().isEmpty(), "an untamed companion must never discover a structure");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void undergroundDepthBandClassifiesByDepthAndDurationTogether(GameTestHelper helper) {
+        helper.assertValueEqual(UndergroundDepthBand.classify(64, 0L), UndergroundDepthBand.SHALLOW, "surface-level depth should classify as SHALLOW regardless of duration");
+        helper.assertValueEqual(UndergroundDepthBand.classify(40, 999999L), UndergroundDepthBand.SHALLOW, "the shallow threshold boundary (Y=40) should still classify as SHALLOW even with a very long duration");
+        helper.assertValueEqual(UndergroundDepthBand.classify(39, 0L), UndergroundDepthBand.MID, "just below the shallow threshold should classify as MID");
+        helper.assertValueEqual(UndergroundDepthBand.classify(20, 999999L), UndergroundDepthBand.MID, "mid-range depth should classify as MID regardless of duration - duration alone should never escalate a mid-depth trip");
+        helper.assertValueEqual(UndergroundDepthBand.classify(0, 0L), UndergroundDepthBand.MID, "the deep threshold boundary (Y=0) should still classify as MID");
+        helper.assertValueEqual(UndergroundDepthBand.classify(-1, 0L), UndergroundDepthBand.DEEP, "just below the deep threshold with a short duration should classify as DEEP, not EXTREME");
+        helper.assertValueEqual(UndergroundDepthBand.classify(-60, 11999L), UndergroundDepthBand.DEEP, "deep with a duration just under the long-duration threshold should stay DEEP");
+        helper.assertValueEqual(UndergroundDepthBand.classify(-60, 12000L), UndergroundDepthBand.EXTREME, "deep with a duration at or over the long-duration threshold should escalate to EXTREME");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void tickUndergroundTrackingRunsWithoutErrorForTamedAndUntamedCompanions(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        companion.tickUndergroundTracking();
+        companion.tickUndergroundTracking();
+
+        CompanionEntity untamed = createCompanion(helper);
+        untamed.tickUndergroundTracking();
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void fuzzyMatchToleratesTyposScaledToWordLength(GameTestHelper helper) {
+        helper.assertValueEqual(FuzzyMatch.levenshteinDistance("kitten", "sitting"), 3, "levenshteinDistance should compute the standard textbook example correctly");
+
+        helper.assertTrue(FuzzyMatch.matches("hi", "hi"), "an exact match should always succeed regardless of word length");
+        helper.assertFalse(FuzzyMatch.matches("ho", "hi"), "a short (<=3 char) keyword should require an exact match, no fuzz tolerance");
+
+        helper.assertTrue(FuzzyMatch.matches("helo", "hello"), "a medium-length keyword should tolerate a single-character typo (one deleted letter)");
+        helper.assertFalse(FuzzyMatch.matches("hxxlo", "hello"), "a medium-length keyword should not tolerate two typos");
+
+        helper.assertTrue(FuzzyMatch.matches("feelinvz", "feelings"), "a long keyword should tolerate two-character typos");
+        helper.assertFalse(FuzzyMatch.matches("xyzlings", "feelings"), "a long keyword should not tolerate three-character typos");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void chatNormalizerLowercasesStripsPunctuationAndSplitsOnWhitespace(GameTestHelper helper) {
+        helper.assertValueEqual(ChatNormalizer.words("Hello, Rex!!  How ARE you?"), List.of("hello", "rex", "how", "are", "you"), "normalization should lowercase, strip punctuation, and split on whitespace");
+        helper.assertTrue(ChatNormalizer.words("   ").isEmpty(), "whitespace-only input should normalize to no words");
+        helper.assertTrue(ChatNormalizer.words("").isEmpty(), "empty input should normalize to no words");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void chatIntentMatchesGreetingAndFeelingsKeywordsIncludingFuzzyVariants(GameTestHelper helper) {
+        helper.assertValueEqual(ChatIntent.match(List.of("hello")), Optional.of(ChatIntent.GREETING), "an exact greeting keyword should match GREETING");
+        helper.assertValueEqual(ChatIntent.match(List.of("helo")), Optional.of(ChatIntent.GREETING), "a typo'd greeting keyword should still fuzzy-match GREETING");
+        helper.assertValueEqual(ChatIntent.match(List.of("feelings")), Optional.of(ChatIntent.FEELINGS), "an exact feelings keyword should match FEELINGS");
+        helper.assertTrue(ChatIntent.match(List.of("banana")).isEmpty(), "an unrelated word should not match any intent");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void nearbyCompanionResolverFindsOwnedCompanionsByFuzzyNameAndFallsBackToNearest(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        BlockPos origin = helper.absolutePos(new BlockPos(2, 2, 2));
+        player.setPos(origin.getX() + 0.5, origin.getY(), origin.getZ() + 0.5);
+
+        CompanionEntity buddy = createCompanion(helper);
+        buddy.setOwnerUUID(player.getUUID());
+        buddy.setTame(true, false);
+        buddy.setCustomName(Component.literal("Buddy"));
+        buddy.setPos(origin.getX() + 6.0, origin.getY(), origin.getZ());
+        helper.getLevel().addFreshEntity(buddy);
+
+        CompanionEntity nameless = createCompanion(helper);
+        nameless.setOwnerUUID(player.getUUID());
+        nameless.setTame(true, false);
+        nameless.setPos(origin.getX() + 1.0, origin.getY(), origin.getZ());
+        helper.getLevel().addFreshEntity(nameless);
+
+        CompanionEntity strangersCompanion = createCompanion(helper);
+        strangersCompanion.setOwnerUUID(UUID.randomUUID());
+        strangersCompanion.setTame(true, false);
+        strangersCompanion.setCustomName(Component.literal("Buddy"));
+        strangersCompanion.setPos(origin.getX() + 0.5, origin.getY(), origin.getZ());
+        helper.getLevel().addFreshEntity(strangersCompanion);
+
+        helper.assertValueEqual(NearbyCompanionResolver.resolveNamedAddressee(player, List.of("hey", "buddy")), Optional.of(buddy), "an exact name mention should resolve to the owned companion with that name");
+        helper.assertValueEqual(NearbyCompanionResolver.resolveNamedAddressee(player, List.of("hey", "budy")), Optional.of(buddy), "a typo'd name mention should still fuzzy-resolve to the owned companion");
+        helper.assertTrue(NearbyCompanionResolver.resolveNamedAddressee(player, List.of("hello", "there")).isEmpty(), "a message naming no companion should not resolve an addressee");
+        helper.assertValueEqual(NearbyCompanionResolver.nearest(player), Optional.of(nameless), "with no name given, the nearest owned companion should be the fallback");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void chatInputListenerRespondsToNamedGreetingCancelsTheEventAndRespectsItsCooldown(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        companion.setCustomName(Component.literal("Rex"));
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        player.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        ServerChatEvent first = new ServerChatEvent(player, "hey rex", Component.literal("hey rex"));
+        NeoForge.EVENT_BUS.post(first);
+        helper.assertTrue(first.isCanceled(), "a chat message naming and greeting an owned companion should be recognized and canceled so it does not broadcast");
+
+        ServerChatEvent second = new ServerChatEvent(player, "hey rex", Component.literal("hey rex"));
+        NeoForge.EVENT_BUS.post(second);
+        helper.assertFalse(second.isCanceled(), "a second chat-triggered response within the cooldown window must be rate-limited, not canceled");
+
+        ServerChatEvent unrelated = new ServerChatEvent(player, "anyone want to trade diamonds", Component.literal("anyone want to trade diamonds"));
+        NeoForge.EVENT_BUS.post(unrelated);
+        helper.assertFalse(unrelated.isCanceled(), "ordinary chat naming no companion and matching no known intent must pass through unmodified");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void chatCommandMatchesFollowHomeAndStanceKeywordsIncludingFuzzyVariants(GameTestHelper helper) {
+        helper.assertValueEqual(ChatCommand.match(List.of("follow")), Optional.of(ChatCommand.FOLLOW), "an exact follow keyword should match FOLLOW");
+        helper.assertValueEqual(ChatCommand.match(List.of("home")), Optional.of(ChatCommand.GO_HOME), "an exact home keyword should match GO_HOME");
+        helper.assertValueEqual(ChatCommand.match(List.of("aggressive")), Optional.of(ChatCommand.STANCE_AGGRESSIVE), "an exact aggressive keyword should match STANCE_AGGRESSIVE");
+        helper.assertValueEqual(ChatCommand.match(List.of("defend")), Optional.of(ChatCommand.STANCE_DEFENSIVE), "the defend synonym should also match STANCE_DEFENSIVE");
+        helper.assertValueEqual(ChatCommand.match(List.of("agressive")), Optional.of(ChatCommand.STANCE_AGGRESSIVE), "a typo'd stance keyword should still fuzzy-match");
+        helper.assertTrue(ChatCommand.match(List.of("banana")).isEmpty(), "an unrelated word should not match any command");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void chatCommandHandlerAppliesFollowAndStanceChanges(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        companion.setMode(CompanionMode.STAY);
+        Optional<String> followResult = ChatCommandHandler.handle(companion, player, ChatCommand.FOLLOW);
+        helper.assertValueEqual(companion.getMode(), CompanionMode.FOLLOW, "the follow command should switch the companion into Follow mode");
+        helper.assertTrue(followResult.isPresent(), "the follow command should give a spoken acknowledgment");
+
+        Optional<String> stanceResult = ChatCommandHandler.handle(companion, player, ChatCommand.STANCE_AGGRESSIVE);
+        helper.assertValueEqual(companion.getStance(), CombatStance.AGGRESSIVE, "the aggressive stance command should apply the real stance change");
+        helper.assertTrue(stanceResult.isPresent(), "the stance command should give a spoken acknowledgment");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void chatCommandHandlerGoHomeAcknowledgesDifferentlyBasedOnWhetherAHomeIsSet(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        try {
+            helper.assertTrue(companion.getHomePos().isEmpty(), "a fresh companion should start with no home set");
+            Optional<String> noHomeResult = ChatCommandHandler.handle(companion, player, ChatCommand.GO_HOME);
+            helper.assertTrue(noHomeResult.isPresent(), "the go-home command should still give a spoken acknowledgment when no home is set");
+
+            companion.setHomePos(pos, helper.getLevel().dimension());
+            helper.assertTrue(companion.getHomePos().isPresent(), "the companion should now have a home set");
+            Optional<String> homeSetResult = ChatCommandHandler.handle(companion, player, ChatCommand.GO_HOME);
+            helper.assertTrue(homeSetResult.isPresent(), "the go-home command should give a spoken acknowledgment once a home is set");
+            helper.assertFalse(noHomeResult.equals(homeSetResult), "the no-home-set fallback and the real acknowledgment must be genuinely different lines");
+        } finally {
+            PendingCompanionCommandQueue.clear();
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void chatCommandHandlerStillAppliesTheCommandWhenAcknowledgmentsAreMuted(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        try {
+            ChatConfigRegistry.update(player.getUUID(), new ChatConfigSnapshot(
+                    true, true,
+                    Map.of(DialogueCategory.COMMAND_ACKNOWLEDGMENT, false),
+                    Map.of()
+            ));
+            helper.assertFalse(ChatConfigRegistry.allows(player.getUUID(), DialogueCategory.COMMAND_ACKNOWLEDGMENT, player.getRandom()),
+                    "test setup sanity check: this player's command acknowledgments must actually be muted");
+
+            companion.setMode(CompanionMode.STAY);
+            ChatCommandHandler.handle(companion, player, ChatCommand.FOLLOW);
+            helper.assertValueEqual(companion.getMode(), CompanionMode.FOLLOW,
+                    "the command's real effect must still apply even when this player has muted the in-character acknowledgment for it - "
+                            + "muting is a personal chat preference, not a way to make commands silently fail");
+
+            companion.setHomePos(pos, helper.getLevel().dimension());
+            Optional<String> homeResult = ChatCommandHandler.handle(companion, player, ChatCommand.GO_HOME);
+            helper.assertTrue(homeResult.isPresent(),
+                    "the go-home command must still run to completion (choosing and returning a line, and enqueuing the real action) when acknowledgments are muted for this player - only this player's own delivery is suppressed, not the command itself");
+        } finally {
+            ChatConfigRegistry.clear(player.getUUID());
+            PendingCompanionCommandQueue.clear();
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void chatInputListenerRoutesACommandThroughToARealBehaviorChange(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        companion.setMode(CompanionMode.STAY);
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        player.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        ServerChatEvent event = new ServerChatEvent(player, "follow me", Component.literal("follow me"));
+        NeoForge.EVENT_BUS.post(event);
+        helper.assertTrue(event.isCanceled(), "a recognized command near an owned companion should be canceled so it does not broadcast");
+        helper.assertValueEqual(companion.getMode(), CompanionMode.FOLLOW, "the follow command typed in chat should apply the real mode change, not just speak a line");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void worldQueryLocatorDirectionResolvesAllEightCompassPointsAndTheSamePositionCase(GameTestHelper helper) {
+        BlockPos from = new BlockPos(0, 64, 0);
+        helper.assertValueEqual(WorldQueryLocator.direction(from, new BlockPos(0, 64, -10)), "north", "due negative-Z should read as north");
+        helper.assertValueEqual(WorldQueryLocator.direction(from, new BlockPos(10, 64, -10)), "north-east", "positive X and negative Z should read as north-east");
+        helper.assertValueEqual(WorldQueryLocator.direction(from, new BlockPos(10, 64, 0)), "east", "due positive-X should read as east");
+        helper.assertValueEqual(WorldQueryLocator.direction(from, new BlockPos(10, 64, 10)), "south-east", "positive X and positive Z should read as south-east");
+        helper.assertValueEqual(WorldQueryLocator.direction(from, new BlockPos(0, 64, 10)), "south", "due positive-Z should read as south");
+        helper.assertValueEqual(WorldQueryLocator.direction(from, new BlockPos(-10, 64, 10)), "south-west", "negative X and positive Z should read as south-west");
+        helper.assertValueEqual(WorldQueryLocator.direction(from, new BlockPos(-10, 64, 0)), "west", "due negative-X should read as west");
+        helper.assertValueEqual(WorldQueryLocator.direction(from, new BlockPos(-10, 64, -10)), "north-west", "negative X and negative Z should read as north-west");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void worldQueryLocatorDescribeReportsRoundedDistanceAndHandlesTheSamePositionCase(GameTestHelper helper) {
+        BlockPos from = new BlockPos(0, 64, 0);
+        helper.assertValueEqual(WorldQueryLocator.describe(from, new BlockPos(30, 90, 40)), "50 blocks to the south-east", "distance should be the real horizontal-equivalent 3D distance, rounded, with the correct direction");
+        helper.assertValueEqual(WorldQueryLocator.describe(from, from), "right here", "the exact same column position must not be reported as a fabricated direction");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void recordOreDiscoveredTracksDistinctOresAndPersistsThroughASaveLoadRoundTrip(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        helper.assertTrue(companion.discoveredOres().isEmpty(), "a fresh companion should not have discovered any ore yet");
+
+        companion.recordOreDiscovered(Blocks.IRON_ORE.defaultBlockState());
+        companion.recordOreDiscovered(Blocks.COAL_ORE.defaultBlockState());
+        companion.recordOreDiscovered(Blocks.IRON_ORE.defaultBlockState());
+        helper.assertValueEqual(companion.discoveredOres().size(), 2, "recording the same ore twice must not create a duplicate entry");
+
+        CompanionEntity copy = loadCopy(helper, companion);
+        helper.assertValueEqual(copy.discoveredOres().size(), 2, "discovered-ore state must persist through an NBT save/load round trip");
+        helper.assertTrue(copy.discoveredOres().contains(BuiltInRegistries.BLOCK.getKey(Blocks.IRON_ORE)), "iron ore must still be recorded after a round trip");
+        helper.assertTrue(copy.discoveredOres().contains(BuiltInRegistries.BLOCK.getKey(Blocks.COAL_ORE)), "coal ore must still be recorded after a round trip");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void chatQueryMatchesTopicKeywordsAndFuzzyVariantsAndDistinguishesLocateFromRecallPhrasing(GameTestHelper helper) {
+        helper.assertValueEqual(ChatQuery.match(List.of("seen", "any", "ore")), Optional.of(ChatQuery.ORE), "the word ore should match the ORE query");
+        helper.assertValueEqual(ChatQuery.match(List.of("where's", "the", "nearest", "village")), Optional.of(ChatQuery.VILLAGE), "the word village should match the VILLAGE query");
+        helper.assertValueEqual(ChatQuery.match(List.of("found", "a", "dessert")), Optional.of(ChatQuery.DESERT), "a typo'd biome keyword should still fuzzy-match DESERT");
+        helper.assertTrue(ChatQuery.match(List.of("hello", "there")).isEmpty(), "an unrelated greeting should not match any query topic");
+
+        helper.assertTrue(ChatQuery.wantsNearestLookup(List.of("where's", "the", "nearest", "village")), "a message containing nearest/where should request a locate-style lookup");
+        helper.assertTrue(ChatQuery.wantsNearestLookup(List.of("what's", "the", "closest", "desert")), "closest should also request a locate-style lookup");
+        helper.assertFalse(ChatQuery.wantsNearestLookup(List.of("have", "you", "seen", "any", "ore")), "a plain recall-style question must not be treated as a locate request");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void chatQueryHandlerAnswersOreAndStructureRecallTruthfully(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        Optional<String> oreNotFound = ChatQueryHandler.handle(companion, player, ChatQuery.ORE, false);
+        helper.assertTrue(oreNotFound.isPresent(), "an ore recall query should always give a spoken answer");
+
+        companion.recordOreDiscovered(Blocks.IRON_ORE.defaultBlockState());
+        Optional<String> oreFound = ChatQueryHandler.handle(companion, player, ChatQuery.ORE, false);
+        helper.assertTrue(oreFound.isPresent(), "an ore recall query should always give a spoken answer");
+        helper.assertFalse(oreNotFound.equals(oreFound), "once ore has actually been found, the answer must genuinely change, never invent a find before it happened");
+        helper.assertTrue(oreFound.get().toLowerCase(Locale.ROOT).contains("iron"), "the truthful answer should name the real ore that was found");
+
+        helper.assertFalse(companion.hasFoundStructure(NotableStructure.VILLAGE), "a fresh companion should not have found a village yet");
+        Optional<String> villageNotFound = ChatQueryHandler.handle(companion, player, ChatQuery.VILLAGE, false);
+        companion.markStructureFound(NotableStructure.VILLAGE);
+        Optional<String> villageFound = ChatQueryHandler.handle(companion, player, ChatQuery.VILLAGE, false);
+        helper.assertFalse(villageNotFound.equals(villageFound), "the village recall answer must change once the companion has actually found one");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void chatQueryHandlerLocateGivesAnHonestNotFoundAnswerAndConsumesItsOwnCooldown(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        Optional<String> first = ChatQueryHandler.handle(companion, player, ChatQuery.VILLAGE, true);
+        helper.assertTrue(first.isPresent(), "a locate query must always give a spoken answer, whether or not a village was actually found nearby");
+
+        Optional<String> second = ChatQueryHandler.handle(companion, player, ChatQuery.VILLAGE, true);
+        helper.assertTrue(second.isEmpty(), "a second locate query within the world-query cooldown window must be suppressed, since a real search is not free");
+
+        Optional<String> oreLocateFallsBackToRecall = ChatQueryHandler.handle(companion, player, ChatQuery.ORE, true);
+        helper.assertTrue(oreLocateFallsBackToRecall.isPresent(), "asking to locate ore has no positional answer, so it must gracefully fall back to the truthful recall answer instead of failing silently");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void chatInputListenerRoutesAQueryThroughToATruthfulAnswer(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        player.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        ServerChatEvent event = new ServerChatEvent(player, "have you seen any ore", Component.literal("have you seen any ore"));
+        NeoForge.EVENT_BUS.post(event);
+        helper.assertTrue(event.isCanceled(), "a recognized world-state query near an owned companion should be canceled so it does not broadcast");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void conversationStateRemembersTheAddresseeAndExpiresAfterTheStickyWindow(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        player.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        try {
+            helper.assertTrue(ConversationState.resolveSticky(player, 0L).isEmpty(), "a player who has never been remembered should have no sticky addressee");
+
+            ConversationState.remember(player, companion, 100L);
+            helper.assertValueEqual(ConversationState.resolveSticky(player, 100L).orElse(null), companion, "the just-addressed companion should be sticky immediately");
+            helper.assertValueEqual(ConversationState.resolveSticky(player, 400L).orElse(null), companion, "the sticky addressee should still resolve well within the short window");
+            helper.assertTrue(ConversationState.resolveSticky(player, 800L).isEmpty(), "the sticky addressee must expire once the short window has genuinely elapsed");
+        } finally {
+            ConversationState.clearAll();
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void conversationStateResolveStickyRequiresTheCompanionToStillBeNearby(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        player.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        try {
+            ConversationState.remember(player, companion, 100L);
+            helper.assertTrue(ConversationState.resolveSticky(player, 100L).isPresent(), "the sticky addressee should resolve while still nearby");
+
+            companion.setPos(pos.getX() + 0.5, pos.getY() + 40, pos.getZ() + 0.5);
+            helper.assertTrue(ConversationState.resolveSticky(player, 100L).isEmpty(), "a sticky addressee that has wandered far away must not keep silently answering for it");
+        } finally {
+            ConversationState.clearAll();
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void conversationStateResolveAddresseePrefersTheStickyCompanionOverAPhysicallyCloserOne(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity sticky = createCompanion(helper);
+        sticky.setOwnerUUID(player.getUUID());
+        sticky.setTame(true, false);
+        CompanionEntity closer = createCompanion(helper);
+        closer.setOwnerUUID(player.getUUID());
+        closer.setTame(true, false);
+
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        player.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        sticky.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 4.5);
+        closer.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 1.5);
+        helper.getLevel().addFreshEntity(sticky);
+        helper.getLevel().addFreshEntity(closer);
+
+        try {
+            helper.assertValueEqual(ConversationState.resolveAddressee(player, 100L).orElse(null), closer, "with no sticky addressee yet, resolution should fall back to whichever companion is physically nearest");
+
+            ConversationState.remember(player, sticky, 100L);
+            helper.assertValueEqual(ConversationState.resolveAddressee(player, 150L).orElse(null), sticky, "once a companion is the sticky addressee, a follow-up should keep going to it, not to a different companion that merely happens to be closer");
+        } finally {
+            ConversationState.clearAll();
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void conversationStateClearsOnPlayerLogout(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        player.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        try {
+            ConversationState.remember(player, companion, 100L);
+            helper.assertTrue(ConversationState.resolveSticky(player, 100L).isPresent(), "the addressee should be remembered before logout fires");
+
+            NeoForge.EVENT_BUS.post(new PlayerEvent.PlayerLoggedOutEvent(player));
+            helper.assertTrue(ConversationState.resolveSticky(player, 100L).isEmpty(), "a real PlayerLoggedOutEvent must clear the departed player's sticky addressee, not just leak it for the life of the server");
+        } finally {
+            ConversationState.clearAll();
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void debugLifecycleListenerClearsBarkDebugOnPlayerLogout(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+
+        try {
+            DebugSettings.toggleBarkDebug(player.getUUID());
+            helper.assertTrue(DebugSettings.isBarkDebugEnabled(player.getUUID()), "bark debug should be enabled before logout fires");
+
+            NeoForge.EVENT_BUS.post(new PlayerEvent.PlayerLoggedOutEvent(player));
+            helper.assertFalse(DebugSettings.isBarkDebugEnabled(player.getUUID()), "a real PlayerLoggedOutEvent must disable bark debug for the departed player, not leave it enabled forever");
+        } finally {
+            DebugSettings.disableBarkDebug(player.getUUID());
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void chatInputListenerRemembersTheAddresseeAfterATypedExchange(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        companion.setCustomName(Component.literal("Rex"));
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        player.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        try {
+            ServerChatEvent event = new ServerChatEvent(player, "hey rex", Component.literal("hey rex"));
+            NeoForge.EVENT_BUS.post(event);
+            helper.assertTrue(event.isCanceled(), "greeting a named companion should be answered and canceled");
+            helper.assertValueEqual(
+                    ConversationState.resolveSticky(player, companion.level().getGameTime()).orElse(null),
+                    companion,
+                    "a real typed exchange through the actual listener must remember its addressee, not just the direct-call test of ConversationState itself");
+        } finally {
+            ConversationState.clearAll();
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void dayNightBarkGoalTransitionTriggerKeyIsCorrect(GameTestHelper helper) {
+        helper.assertTrue(CompanionBarkGoal.transitionTriggerKey(true, true).isEmpty(), "no transition (day to day) should produce no trigger");
+        helper.assertTrue(CompanionBarkGoal.transitionTriggerKey(false, false).isEmpty(), "no transition (night to night) should produce no trigger");
+        helper.assertValueEqual(CompanionBarkGoal.transitionTriggerKey(false, true).orElse(null), "event.day", "night-to-day should trigger event.day");
+        helper.assertValueEqual(CompanionBarkGoal.transitionTriggerKey(true, false).orElse(null), "event.night", "day-to-night should trigger event.night");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void chatConfigSnapshotDefaultAllowsEveryGatedCategoryAndUngated(GameTestHelper helper) {
+        for (DialogueCategory category : ChatConfigSnapshot.GATED_CATEGORIES) {
+            helper.assertTrue(ChatConfigSnapshot.DEFAULT.allows(category), "the default snapshot should allow " + category);
+        }
+        helper.assertTrue(ChatConfigSnapshot.DEFAULT.allows(DialogueCategory.UNGATED), "UNGATED must always be allowed regardless of configuration");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void chatConfigSnapshotMasterSwitchOverridesEveryGatedCategoryButNotUngated(GameTestHelper helper) {
+        ChatConfigSnapshot allOff = new ChatConfigSnapshot(false, true, Map.of(), Map.of());
+        for (DialogueCategory category : ChatConfigSnapshot.GATED_CATEGORIES) {
+            helper.assertFalse(allOff.allows(category), "the master switch being off should short-circuit " + category + " even though its own category flag defaulted to true");
+        }
+        helper.assertTrue(allOff.allows(DialogueCategory.UNGATED), "the master switch must never silence a direct response like a greeting or a gift reaction");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void chatConfigSnapshotPerCategoryToggleOnlyAffectsThatCategory(GameTestHelper helper) {
+        ChatConfigSnapshot snapshot = new ChatConfigSnapshot(true, true, Map.of(DialogueCategory.BANTER, false), Map.of());
+        helper.assertFalse(snapshot.allows(DialogueCategory.BANTER), "a muted category must be blocked");
+        helper.assertTrue(snapshot.allows(DialogueCategory.EVENT_BARK), "an unrelated category must be unaffected by another category's mute");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void chatConfigSnapshotFrequencyIsSeparateFromTheOnOffToggle(GameTestHelper helper) {
+        ChatConfigSnapshot snapshot = new ChatConfigSnapshot(true, true, Map.of(), Map.of(DialogueCategory.EVENT_BARK, 0.25));
+        helper.assertTrue(snapshot.allows(DialogueCategory.EVENT_BARK), "allows() only reflects the on/off state - frequency thinning is applied separately, by the registry");
+        helper.assertValueEqual(snapshot.frequencyFor(DialogueCategory.EVENT_BARK), 0.25, "a configured frequency must round-trip exactly");
+        helper.assertValueEqual(snapshot.frequencyFor(DialogueCategory.BANTER), 1.0, "a category with no configured frequency must default to full frequency, not zero");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void chatConfigRegistryDefaultsToFullyPermissiveForAPlayerWhoNeverSyncedSettings(GameTestHelper helper) {
+        UUID unknownPlayer = UUID.randomUUID();
+        RandomSource random = RandomSource.create();
+        try {
+            for (DialogueCategory category : ChatConfigSnapshot.GATED_CATEGORIES) {
+                helper.assertTrue(ChatConfigRegistry.allows(unknownPlayer, category, random),
+                        "a player who has never synced a config must default to fully permissive, matching behavior from before milestone 11 existed");
+            }
+            helper.assertTrue(ChatConfigRegistry.allowsBubble(unknownPlayer), "bubble display must also default to on");
+        } finally {
+            ChatConfigRegistry.clear(unknownPlayer);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void chatConfigRegistryUpdateAndClearRoundTrip(GameTestHelper helper) {
+        UUID playerId = UUID.randomUUID();
+        RandomSource random = RandomSource.create();
+        try {
+            ChatConfigSnapshot muted = new ChatConfigSnapshot(false, false, Map.of(), Map.of());
+            ChatConfigRegistry.update(playerId, muted);
+            helper.assertFalse(ChatConfigRegistry.allows(playerId, DialogueCategory.EVENT_BARK, random), "an updated snapshot must actually take effect");
+            helper.assertFalse(ChatConfigRegistry.allowsBubble(playerId), "the bubble flag must also take effect");
+
+            ChatConfigRegistry.clear(playerId);
+            helper.assertTrue(ChatConfigRegistry.allows(playerId, DialogueCategory.EVENT_BARK, random),
+                    "clearing a player's entry (e.g. on logout) must fall back to the permissive default, not stay stuck muted");
+        } finally {
+            ChatConfigRegistry.clear(playerId);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void mutingAPlayersEventBarksDoesNotStopTheCompanionFromHavingSpoken(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        companion.setPersonalityId("dropzone:reluctant_pragmatist");
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        player.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        try {
+            ChatConfigRegistry.update(player.getUUID(), new ChatConfigSnapshot(false, true, Map.of(), Map.of()));
+            Optional<String> spoken = companion.speakLine(player, DialogueCategory.EVENT_BARK, "event.ore_found", "diamond ore");
+            helper.assertTrue(spoken.isPresent(),
+                    "muting a nearby player's dialogue must not stop the companion itself from choosing and returning a line - "
+                            + "only that specific player's own delivery is filtered, since a different nearby player might still want to hear it");
+        } finally {
+            ChatConfigRegistry.clear(player.getUUID());
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void speakLineAtTierDefersDelayedCategoriesInsteadOfBroadcastingImmediately(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        companion.setPersonalityId("dropzone:reluctant_pragmatist");
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        long now = companion.level().getGameTime();
+        Optional<String> spoken = companion.speakLineAtTier(DialogueCategory.CHAT_RESPONSE, "greeting", "", RelationshipTier.STRANGER);
+        helper.assertTrue(spoken.isPresent(), "a line should still be chosen and returned immediately, even though delivery is deferred");
+        helper.assertValueEqual(companion.pendingSpeechCount(), 1, "a delayed category must queue a pending speech rather than broadcasting on the spot");
+
+        companion.tickPendingSpeech(now);
+        helper.assertValueEqual(companion.pendingSpeechCount(), 1, "ticking before the delay has elapsed must not fire it early");
+
+        companion.tickPendingSpeech(now + 100L);
+        helper.assertValueEqual(companion.pendingSpeechCount(), 0, "ticking well past the delay must fire and clear the pending speech");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void speakLineAtTierBroadcastsInstantCategoriesImmediately(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        companion.setPersonalityId("dropzone:reluctant_pragmatist");
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        companion.speakLineAtTier(DialogueCategory.EVENT_BARK, "greeting", "", RelationshipTier.STRANGER);
+        helper.assertValueEqual(companion.pendingSpeechCount(), 0,
+                "event barks (which include combat-reaction/witnessed-recovery lines) must stay instant, never queued - helping out in combat should never wait on a conversational pause");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void pendingSpeechWaitsForTheCompanionToWakeUpInsteadOfBeingDropped(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        companion.setPersonalityId("dropzone:reluctant_pragmatist");
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        long now = companion.level().getGameTime();
+        companion.speakLineAtTier(DialogueCategory.COMMAND_ACKNOWLEDGMENT, "greeting", "", RelationshipTier.STRANGER);
+        helper.assertValueEqual(companion.pendingSpeechCount(), 1, "a pending speech should be queued before the sleep check matters");
+
+        companion.startSleeping(pos);
+        companion.tickPendingSpeech(now + 100L);
+        helper.assertValueEqual(companion.pendingSpeechCount(), 1,
+                "a companion that fell asleep during the delay window must keep the pending line queued rather than dropping it - the player is still owed a response");
+
+        companion.stopSleeping();
+        companion.tickPendingSpeech(now + 100L);
+        helper.assertValueEqual(companion.pendingSpeechCount(), 0,
+                "once the companion wakes back up, the queued line must still fire rather than having been lost while asleep");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void personalityRosterEntriesCoverTheWholeRegistrySortedByDisplayName(GameTestHelper helper) {
+        List<PersonalityRosterPayload.Entry> roster = PersonalityRegistry.rosterEntries();
+        helper.assertValueEqual(roster.size(), PersonalityRegistry.all().size(), "the roster sent to clients must cover every registered personality, none dropped or duplicated");
+
+        for (int i = 1; i < roster.size(); i++) {
+            helper.assertTrue(
+                    roster.get(i - 1).displayName().compareTo(roster.get(i).displayName()) <= 0,
+                    "the roster must be sorted alphabetically by display name, so a client's picker order is stable and deterministic run to run - unlike the auto-assign fallback's own Map-iteration-order bug this session already hit once"
+            );
+        }
+        helper.succeed();
     }
 
     private static CompanionEntity createCompanion(GameTestHelper helper) {

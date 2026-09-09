@@ -25,4 +25,22 @@ class DebugSettingsTest {
             DebugSettings.disablePathDebug(second);
         }
     }
+
+    @Test
+    void scopesBarkDebugToIndividualPlayers() {
+        UUID first = UUID.randomUUID();
+        UUID second = UUID.randomUUID();
+
+        try {
+            assertTrue(DebugSettings.toggleBarkDebug(first));
+            assertTrue(DebugSettings.isBarkDebugEnabled(first));
+            assertFalse(DebugSettings.isBarkDebugEnabled(second));
+            assertTrue(DebugSettings.hasBarkDebugViewers());
+            assertFalse(DebugSettings.toggleBarkDebug(first));
+            assertFalse(DebugSettings.hasBarkDebugViewers());
+        } finally {
+            DebugSettings.disableBarkDebug(first);
+            DebugSettings.disableBarkDebug(second);
+        }
+    }
 }

@@ -451,12 +451,245 @@ Use `runClient` for behavior work and report exactly what was exercised.
 - With no eligible companions in range, confirm the picker shows "No companions in range" rather than an empty or broken list.
 - Confirm a companion already mid-combat or retreating does not get yanked into a forced assignment until that's resolved.
 
+### Chat/Relationship/Behavior M11 - Personality Data Schema (milestone 1)
+
+- Run `/dropzone debugpersonality` near your own tamed companion. Confirm a real line from `data/dropzone/personality/reluctant_pragmatist.json` appears in your chat, not an error. Live-confirmed 2026-09-08: exactly one line per invocation, as expected.
+- Run it with no owned companion nearby and confirm a clear failure message instead of a crash or silence.
+- Edit `reluctant_pragmatist.json`'s `greeting.stranger` list, `/reload`, and confirm the command picks up the edited content without a client restart - proving the reload listener actually re-fires, not just that it worked once at startup.
+
+### Chat/Relationship/Behavior M11 - Relationship Core (milestone 2)
+
+Live-confirmed 2026-09-08: climbing points across all four boundaries in one session (Stranger to Acquaintance at 120, to Friend at 180, to Close at 360) correctly reported "changed from" only on the actual crossings (not on the 240-to-300 step that stayed in Friend), and `/dropzone debugpersonality` delivered a genuinely different, tier-appropriate line at each stop - including the Close-tier line matching the original reference screenshot.
+
+- Run `/dropzone debugrelationship 60` near your own companion, then `/dropzone debugpersonality`. Confirm the reported tier moves from `STRANGER` to `ACQUAINTANCE` (the 50-point boundary) and the greeting line actually changes to one of the acquaintance-tier lines - not just the reported tier, the real delivered content.
+- Run `/dropzone debugrelationship -1000` afterward and confirm points clamp at 0 and the tier drops back to `STRANGER`, rather than going negative or erroring.
+- Run `/dropzone debugrelationship 5` a few times in a row while staying under the next threshold and confirm the command's own reported tier never claims a change when one didn't happen.
+
+### Chat/Relationship/Behavior M11 - Canned Interactions (milestone 3)
+
+Live-confirmed 2026-09-08: plain right-click speaks, sneak+right-click opens the Companion screen, exactly the swap the user asked for.
+
+- Plain empty-hand right-click your own tamed companion. Confirm it speaks a real line to chat (not a debug command) and does *not* open the Companion screen.
+- Sneak (shift) + empty-hand right-click the same companion. Confirm this opens the Companion screen exactly as before, and does not also speak a line.
+- Right-click an untamed companion (empty hand, no sneak) and confirm taming still works exactly as before - this milestone must not have touched that path.
+- Right-click while holding any item and confirm it still delegates to vanilla interaction (feeding, equipping, etc.), unaffected by either gesture change. (As of milestone 4 below, plain right-click with an item in hand on your *own tamed* companion gives a gift instead - this vanilla-delegation check now applies to sneaking, an untamed companion, or a stranger's companion.)
+- Raise the companion's relationship tier with `/dropzone debugrelationship`, then plain-right-click it for real and confirm the spoken line matches the new tier - the same thing `/dropzone debugpersonality` already proved, now through the real gesture instead of a command.
+
+### Chat/Relationship/Behavior M11 - Gifting (milestone 4)
+
+- Plain right-click your own tamed companion while holding a tool (pickaxe/axe/shovel/hoe) or weapon (sword/bow/crossbow/trident/mace). Confirm the item is consumed one at a time from the stack, the companion speaks a reaction line, and `/dropzone debugpersonality` (or another gift) afterward reflects a higher relationship tier once enough gifts land.
+- Gift a flower to `reluctant_pragmatist` specifically and confirm a *dislike/hate*-flavored line comes back, not a positive one - this personality's own data hates flowers.
+- Hold an untagged item (dirt, a random block with no food/weapon/tool/flower/book/gem association) and plain-right-click your own tamed companion. Confirm it just talks (a normal greeting line) and the item is **not** consumed and relationship points do **not** change - holding an arbitrary item must never be silently treated as a gift.
+- Switch to Creative mode and gift an item. Confirm the reaction and point change still happen but the item is **not** consumed from your hand.
+- Sneak + right-click while holding an item on your own tamed companion. Confirm this still opens the Companion screen (sneak always wins), not a gift.
+- Try gifting a stranger's tamed companion (not yours) and an untamed companion. Confirm both fall through to ordinary vanilla item interaction, exactly as before this milestone - gifting is owner-only.
+
+### Chat/Relationship/Behavior M11 - Gifting follow-up: preset refinements
+
+- Gift a golden apple, golden carrot, or enchanted golden apple. Confirm a `gift.loved`-style reaction fires and the relationship point gain is noticeably larger than an ordinary liked gift (35 points) - regardless of which personality the companion has, even one that is only neutral or disliking toward food generally.
+- Gift a liked or loved food item (not golden). Open the companion's Info tab or Inventory screen and confirm the exact item you gifted (one unit) is now sitting somewhere in its hotbar row. Then gift rotten food and confirm nothing gets added to inventory.
+- Deplete the companion's health (or wait for it to take damage) with gifted healing food sitting in its hotbar and confirm it actually eats the banked food to heal - the existing self-heal behavior, now fed by gifts instead of only whatever the companion already had.
+- Fill all 9 of the companion's hotbar slots, then gift another liked food item. Confirm it drops on the ground at the companion's feet instead of being lost.
+
+### Chat/Relationship/Behavior M11 - gift categories cut to three, currency rewards, editable Bio
+
+- Gift a tool or weapon (a pickaxe, a sword). Confirm this is no longer a recognized gift at all - the companion just talks (a normal greeting), the item is not consumed, and points do not change. Tools/weapons are no longer gift categories.
+- Gift rotten flesh, a poisonous potato, a spider eye, a pufferfish, or raw chicken. Confirm a hated-flavored reaction fires and points drop - this is now the personality's own configured dislike, not a hardcoded universal rule (still hated for `reluctant_pragmatist` specifically).
+- Gift an emerald. Confirm a liked-flavored reaction fires with the same point gain an ordinary liked food gift would give (no more oversized fixed bonus), and that the emerald disappears (not banked into inventory - it isn't food).
+- Gift several emeralds in a row (one per interaction). Confirm that, at some point within a handful of gifts, the companion's inventory gains a tool, weapon, or piece of armor it didn't have before - the random reward chance (roughly 1 in 3 per liked currency gift). Confirm the reward is never a diamond/netherite/gold-tier item.
+- Open an owned companion's screen and confirm a sixth "Info" entry appears in the nav rail, right after Customize. Click into it - it should render in the same dark card style as every other tab, scrolling with the mouse wheel if content overflows.
+- Confirm Attack Strength and Defense show real numbers matching the companion's actual combat stats.
+- Confirm Likes shows Currency and Food as a row of chips (icon, name, a green heart each) under a colored "LIKES" header with a rule line, and Dislikes shows Rotten Food alone the same way under a red/orange "DISLIKES" header with a small cross mark instead of a heart - matching the reference screenshot's style (icon + name + heart/cross, chips in one row with dividers when more than one).
+- Confirm Bio shows by default as a read-only, grey-background box (the same tone as Attack Strength/Defense's rows) with an "Edit Bio" button beneath it, not an open text field. Write a long bio via the debug/edit flow and confirm the box wraps it across multiple lines and shows a scrollbar you can mouse-wheel through when hovering it directly, without the whole Info tab card also scrolling at the same time.
+- Click "Edit Bio". Confirm the box swaps to a real multi-line editable text field (vanilla's dark input styling) pre-filled with the current bio, with a "Save Bio" button beneath it. Type text long enough to wrap and confirm it actually wraps across multiple lines while you type, rather than scrolling sideways as one long line. Press Enter and confirm it inserts an actual line break. Type a new bio and click Save - confirm it returns to the read-only grey box showing the new text, and that closing/reopening the screen (or the whole game) keeps the custom bio instead of reverting to the personality default.
+- While editing, type or paste enough text to exceed the box's visible height and confirm you can mouse-wheel scroll within the edit box itself (its own scrollbar should appear) without the rest of the Info tab card also scrolling at the same time.
+- Clear the bio field to empty text and Save. Confirm it reverts to showing the personality's own default bio again in the read-only box, rather than staying blank - matching how clearing the name field already restores the default mob name.
+- Click "Edit Bio", then switch to a different tab and back to Info without saving. Confirm it returns to the read-only display (any unsaved typing is discarded) rather than staying in edit mode.
+- Assign a companion no personality (or an invalid one) and confirm the tab still opens without error - empty Likes/Dislikes sections and a placeholder "hasn't shared much about themselves yet" Bio line, not a crash or blank screen.
+
+### Chat/Relationship/Behavior M11 - Event Barks (milestone 5)
+
+- Send an owned companion mining (Mining job or a claimed Work Site) and confirm it occasionally speaks a short line on its own the moment it finds a new ore target - not every single time (cooldown-gated), and not identical wording every time across a longer session (tier-appropriate, and content varies as relationship grows).
+- Let a hostile mob notice/be noticed by an owned companion (or send it to fight one). Confirm it occasionally barks a line right as it acquires the target, and confirm targeting a player or another companion never produces this specific bark.
+- Stay near an owned, chatty-enough companion through a full day/night cycle (or use `/time set day` / `/time set night` to force the transition) and confirm it occasionally comments right as the sky changes, not continuously and not only once ever.
+- Get an owned companion "defeated" (let its health hit zero) and confirm both the existing "Your companion was defeated, but recovered!" message and a short spoken line arrive together.
+- With the same companion, verify it does not bark on *every single* one of the events above back-to-back - the shared cooldown (roughly 2.5 minutes) should visibly space consecutive barks apart even when multiple trigger opportunities happen in quick succession.
+- `reluctant_pragmatist`'s own `chattiness` (0.4) is deliberately low, so expect real gaps between barks even during active play - but a fresh companion actively mining or fighting should produce *something* within the first minute or two in most sessions (a failed chattiness roll no longer burns the whole cooldown window - see the live-caught ordering bug below). Total silence past 3-4 minutes of continuous trigger opportunities (steady mining, repeated mob encounters) is worth reporting again, not assumed to be the personality just being quiet.
+- **Live-caught bug, fixed:** the cooldown check originally ran *before* the personality chattiness roll, so a failed roll (60% of the time for `reluctant_pragmatist`) silently consumed the entire 2.5-minute cooldown window with nothing said, compounding into real multi-minute silent stretches. Fixed by rolling chattiness first - a failed roll now costs nothing, and the cooldown only ever gates actual successful speech.
+- Have an owned companion kill a hostile mob outright (melee or ranged) and confirm it occasionally barks a distinct "handled it" line right as the mob dies - separate content from the mob-encounter bark. Confirm killing a passive animal (e.g. via a Husbandry slaughter task) never produces this bark.
+
+### Chat/Relationship/Behavior M11 - Memory Callbacks (milestone 6)
+
+- Trigger a few different barks on an owned companion (mine some ore, provoke a mob encounter, kill a hostile mob) so its memory log has something in it, then keep playing near it. Somewhere between roughly 1 and 20 minutes after each of those events, confirm it occasionally says a distinct "still thinking about..." callback line referencing that earlier event - separate content from the original bark, and separate from the milestone 5 bark cooldown (both can happen independently in the same session).
+- Callbacks should be noticeably rarer than ordinary barks (`reluctant_pragmatist`'s callback chance, 0.25, is lower than its 0.4 chattiness, and its cooldown, 5 minutes, is double the bark cooldown) - don't expect one every time an eligible memory exists.
+- Once a callback fires for a given event, confirm the *same* event is never called back a second time (it's removed from the memory log the moment it's surfaced) - only genuinely new events should produce new callbacks going forward.
+- Get an owned, fresh companion defeated for the very first time and confirm a distinct "first time that's happened" line arrives alongside the existing recovery message and respawn bark. Get the same companion defeated a total of 5 times and confirm a second, different milestone comment arrives exactly on the 5th defeat, not before or after - `/dropzone debugbarkforce event.defeat_milestone_first` / `_seasoned` / `_hardened` / `_unstoppable` can preview each level's content directly without needing to actually rack up that many defeats.
+- Confirm defeats 2-4 (and 6-9, etc.) produce only the ordinary respawn bark, no extra milestone line - the milestone comment is one-time-per-threshold, not repeated on every defeat within a tier.
+- Mine two different ore types back to back and confirm the ore-found bark and its later callback both name the *specific* ore each time (e.g. "Found some diamond ore" vs. "Found some iron ore"), not a generic "ore" every time. Same for mob encounters and mob-defeated barks against two different mob types (e.g. a zombie, then a skeleton) - confirm both the immediate bark and the later callback name the actual mob involved.
+
+### Chat/Relationship/Behavior M11 - Extended Environmental Triggers: Biomes (Appendix A)
+
+- Take an owned companion into a desert, a taiga (or snowy taiga), a jungle (or bamboo jungle), a mushroom fields island, and near/into a deep dark biome, one at a time. Confirm each produces its own distinct, tonally-different first-visit line the first time the companion enters that biome type (not the same line reused across biomes) - and confirm it does **not** repeat on a second visit to the same biome type, even much later.
+- Confirm a companion that has already seen a given biome (from a prior session, if you have a save with one) does not re-bark about it after reloading - seen-biome state persists across a restart.
+- Since this reuses the ordinary bark cooldown/chattiness gate, don't expect an instant reaction on stepping across a biome border - it may take a couple of the ~10-second checks (and a successful chattiness roll) before it fires, especially right after another bark has just used up the shared cooldown.
+- Somewhere later (1-20 minutes), confirm a callback surfaces referencing that same biome ("Still thinking about all that sand...") - same delayed-callback mechanism as everything else in this system.
+
+### Chat/Relationship/Behavior M11 - Extended Environmental Triggers: Structures (Appendix A)
+
+- Send an owned companion into (or onto an actual building/piece of) a village, a stronghold, a desert pyramid or jungle temple, a nether fortress, a mineshaft, an ancient city, and an ocean monument, one at a time. Confirm each produces its own distinct first-visit line - and confirm walking near a structure without actually being on one of its generated pieces does not fire it (e.g. standing in the empty terrain inside a village's overall bounding area, away from any actual house, should not count).
+- Confirm each structure only barks once per companion, ever - revisiting later (or a second nearby structure of the exact same kind) should stay silent.
+- A desert pyramid and a jungle temple should produce the *same* `event.temple_found` line style (they share one trigger) - this is intentional, not a bug.
+- Somewhere later (1-20 minutes), confirm a callback surfaces referencing that structure, same mechanism as every other bark/callback pair in this system.
+
+### Chat/Relationship/Behavior M11 - Extended Environmental Triggers: Underground Depth/Duration (Appendix A)
+
+- Take an owned companion into a shallow, near-surface cave (roughly Y 40+) and stay a few minutes. Confirm it stays quiet - no mid-trip check-in, no "back to the surface" line either, even after resurfacing. Shallow trips are deliberately silent.
+- Take it down into the standard mining range (roughly Y 0-39) for at least 2.5 minutes. Confirm a mid-trip "been down here a while" line eventually fires (subject to the normal chattiness odds and bark cooldown), and confirm a "back in the sunlight" line fires on resurfacing - and only once each, not repeating every check.
+- Take it below Y 0 for a shorter stretch (under ~10 minutes) and confirm both lines read heavier/more serious than the mid-depth ones, but not the most dramatic tier.
+- Take it below Y 0 for a longer stretch (10+ minutes) and confirm both lines escalate further still ("that was a long way down for a long time") - this is the only case where duration changes which line plays; staying shallow or mid-depth for a long time should never escalate on its own.
+- Somewhere later (1-20 minutes after resurfacing), confirm a callback surfaces referencing that same underground stretch.
+- This tracks one continuous stretch at a time - going back underground shortly after resurfacing starts a brand new trip with its own fresh depth/duration tracking, not a continuation of the last one.
+
+### Chat/Relationship/Behavior M11 - Chat Input (milestone 7, slices 7a-7c)
+
+- Name your companion (if it isn't already), stand near it, and type its name plus a greeting in normal chat, e.g. `hey rex` or `hello rex`. Confirm it responds with a real greeting line (same content the existing right-click greeting uses) and that your message does **not** appear in chat to other players (or to yourself, beyond the companion's own response).
+- Type its name with a typo, e.g. `hey rxe` or `helo rex`. Confirm it still responds correctly - this is the fuzzy matching working, not exact-match luck. Try a badly-typo'd *name* that's very short (3 letters or fewer) and confirm that one does **not** fuzzy-match - short names intentionally require exact spelling.
+- Type its name with something unrecognized after it, e.g. `rex do a backflip`. Confirm you get the "didn't understand" fallback line, not silence.
+- Type a message with no name near it, but a recognized greeting/feelings word, e.g. just `hello` or `how are you feeling`. Confirm the nearest owned companion answers.
+- Type an ordinary, unrelated chat message near it, e.g. `anyone selling diamonds`. Confirm it is left completely alone - broadcasts normally, no companion response, no fallback line either. Only addressed or recognized messages should ever be intercepted.
+- Send two chat-triggered messages back to back within about a second. Confirm the second one is rate-limited (passes through as ordinary chat, no double response) rather than getting a second reply immediately.
+- With two owned companions nearby, mention one by name and confirm only that one responds, not both.
+
+### Chat/Relationship/Behavior M11 - dialogue hearing range (live follow-up)
+
+- Needs two players. Have player A stand within ~30 blocks of an owned companion and trigger any dialogue (right-click greeting is simplest); confirm player B, also within range, sees the same line even though it isn't their companion and they did nothing to trigger it.
+- Move player B beyond 30 blocks and repeat; confirm B no longer sees it while A (still close) does.
+- Send an owned companion off on an unsupervised Work job far from its owner and let it bark (mining is easiest to trigger repeatedly). Confirm the owner, if far away, does **not** see the bark - this is an intentional behavior change from before, not a bug.
+
+### Chat/Relationship/Behavior M11 - Companion-to-Companion Banter (milestone 9, small talk)
+
+- Have two owned companions from the same player stand within about 8 blocks of each other and wait. Confirm they occasionally exchange a short back-and-forth (one speaks about the other by name, the other replies) - not every check, since it's cooldown- and chattiness-gated like everything else.
+- **Exchange tone should now genuinely vary** - with the full ten-personality roster in place (milestone 12), two companions of similar archetype (e.g. two duty-coded ones) should read as `FRIENDLY`, a middling pair as `NEUTRAL`, and a sharply mismatched pair (e.g. Fierce Guardian and Bashful Bloomer) as `RIVAL`. If every exchange still reads as friendly regardless of which two companions are talking, that's a regression worth reporting, not the expected baseline anymore.
+
+### Chat/Relationship/Behavior M11 - Scale to Full Roster (milestone 12)
+
+- Tame ten fresh companions (or reuse `/dropzone debugpersonality` liberally) and confirm each of the ten personalities is actually reachable and distinct - `reluctant_pragmatist`, `fierce_guardian`, `bashful_bloomer`, `the_rational_one`, `zealous_crusader`, `arcane_prodigy`, `quiet_devotee`, `knight`, `adventurer`, `drill_instructor`. A quick way: right-click several fresh (personality-less) companions in a row and confirm you see more than one voice show up via auto-assignment, not the same one every time.
+- Specifically check Bashful Bloomer and Knight's growth arcs - talk to one at STRANGER tier, confirm the hedging/stammering (Bloomer) or formal oath-language (Knight), then push the relationship to BONDED (`/dropzone debugrelationship`) and confirm the voice genuinely loosens - confident and joking for Bloomer, casual and warm for Knight - not just a slightly-warmer version of the same phrasing.
+- Put two companions with clearly different archetypes near each other (e.g. Fierce Guardian and The Rational One) and trigger banter. Confirm the compatibility tier is no longer always `FRIENDLY` - try a few different pairings and confirm you see `NEUTRAL` and `RIVAL` exchanges too, each with their own tonal flavor (rival banter should read as friction, not just a re-skinned friendly line).
+- Confirm gift reactions differ meaningfully by personality - the same gift (say, an emerald) might be `LOVED` for The Rational One but only `NEUTRAL` for Zealous Crusader, per their different `gift_affinities`.
+- Confirm world-state queries, chat commands, and memory callbacks all still work correctly for every personality, not just `reluctant_pragmatist` - these were mechanically identical across the roster in this pass, so a failure here would point at the shared machinery, not the content.
+- Move the two companions more than 8 blocks apart and confirm the exchange stops happening.
+- With two owned companions from *different players* standing near each other, confirm they never banter with each other - only same-owner pairs qualify right now.
+- Somewhere later, confirm a callback surfaces referencing the exchange, same as every other trigger in this system.
+- Let an owned companion go to sleep at night in Home mode (needs a free bed within its home radius). Confirm it produces **no** ambient barks, banter, or callbacks while sleeping - not for mining/mob-encounter/day-night/biome/structure/underground triggers, not for small talk with another nearby companion. Waking it (combat threat, morning, or a direct interaction) should restore normal chatter.
+- Get an owned companion into combat (let a hostile mob attack it or attack it yourself in creative) while another of the same owner's companions is standing nearby. Confirm the two do **not** start unrelated small talk while the fight is ongoing - the mob-encounter bark about the actual threat should still fire normally, just not banter layered on top of it. Confirm banter resumes normally once combat ends (the target clears).
+
+### Chat/Relationship/Behavior M11 - Companion-to-Companion Banter (milestone 9, completing it)
+
+- Have one owned companion get into a fight (hostile mob attacks it, or it attacks one) while a second of the same owner's companions stands within about 12 blocks, not itself fighting anything. Confirm the second companion reacts, naming the one that's fighting. Confirm a companion that's *already* fighting its own target does not also react to a companion-mate's separate fight.
+- With two owned companions nearby each other, get one of them "defeated" (let its health hit zero). Confirm the *other* companion reacts to witnessing it, not just the defeated one's own existing respawn bark - and confirm the wording differs depending on whether the defeated companion recovered right there or was sent all the way home (needs a stored home to test the "sent home" case).
+- Watch a small-talk exchange closely: the second line should read as an actual response to the first ("Right back at you," "Feeling's mutual," etc.), not a second unrelated observation - and both lines should feel like they're coming from the same conversation, not one clipped/distant and the other warm.
+- Somewhere later, confirm callbacks eventually surface referencing both of these, same mechanism as every other trigger in this system.
+
+### Chat/Relationship/Behavior M11 - Chat Input (milestone 7, slice 7e: action commands)
+
+- Type `follow me` near an owned companion (or `<name> follow me`). Confirm it actually switches into Follow mode (check the Behavior tab, or just walk away and see if it follows) *and* speaks a personality-voiced acknowledgment - not just one or the other.
+- Type `go home` near an owned companion that has no home set yet. Confirm it responds with an in-character "I don't have a home set" line, not the plain existing system message, and confirms nothing gets stuck trying to travel anywhere.
+- Set a home for that companion, then type `go home` again. Confirm it gives a different, real "heading home" acknowledgment *and* actually travels to its home (same behavior as using the GUI's own Home button/command).
+- Type each combat-stance word near an owned companion - `passive`, `defensive`, `reactive`/`neutral`, `aggressive` (or `defend`/`attack` as the synonyms) - and confirm the Behavior tab's own stance selector updates to match, alongside a stance-appropriate acknowledgment line.
+- Try a couple of typo'd versions (`agressive`, `folow`) and confirm they still work via fuzzy matching, same as the social intents already do.
+
+### Chat/Relationship/Behavior M11 - Chat Input (milestone 7, slice 7d: world-state queries - milestone 7 complete)
+
+- Before mining any ore this life, ask an owned companion `have you seen any ore`. Confirm an honest "no" answer. Mine one real ore block (let the companion's own Mining job find it, or stand near one it targets), then ask again - confirm the answer now genuinely changes and names the real ore found, not a generic restatement of the question.
+- Walk into a real village, stronghold, or any other tracked structure with an owned companion, then ask it `have you found a village` (or the matching structure name). Confirm it answers truthfully based on whether it actually personally walked through one - this is also the fix to check most carefully: a companion should register "found" the moment it's actually standing in the structure, not only if it happened to comment out loud about it at the time (which depends on a chattiness roll and a multi-minute cooldown, so re-test by walking through a second, different structure shortly after the first without waiting for a bark).
+- Ask `where's the nearest village` (or stronghold/desert/jungle/etc.) both somewhere no such thing exists nearby and somewhere one is known to be closer. Confirm the "not found" case gives an honest, in-character "can't find one nearby" answer rather than silence or a made-up location, and the "found" case gives a real distance and compass direction that actually points toward it (verify with F3's own coordinates) - this is the mod's own small "Nature's Compass" moment, so the number should be genuinely useful, not just flavor text.
+- Immediately ask a second "where's the nearest X" question right after the first. Confirm the companion doesn't answer (the world-query cooldown, ~30 seconds, separate from and longer than the ordinary chat cooldown) rather than running a second real search back to back.
+- Ask `where's the nearest ore`. Confirm it doesn't error or go silent - ore has no tracked position, so this should gracefully fall back to the same "have you seen any ore" recall answer instead.
+- Try typo'd/loose phrasing (`dessert` for desert, `whats the closest mineshaft`) and confirm fuzzy matching still resolves the right topic and the right recall-vs-locate mode.
+
+### Chat/Relationship/Behavior M11 - Chat Input (milestone 8: Conversation State, "sticky addressee")
+
+- With one owned companion nearby, name it and greet it (`hey <name>`), then immediately send a follow-up with no name at all (`follow me`, or a query like `where's the nearest village`). Confirm the same companion answers and applies the real behavior change, without needing its name repeated.
+- With two owned companions nearby, name one specifically and talk to it, then walk so the *other* one becomes physically closer to you than the one you just addressed. Send an unnamed follow-up. Confirm the one you were actually just talking to still answers - not whichever one is now nearest. This is the whole point of the feature, so it's the one case worth testing carefully.
+- Send an unnamed follow-up more than ~30 seconds after the last exchange. Confirm it now falls back to whichever companion is actually nearest, same as before this milestone - stickiness should not last indefinitely.
+- Address a companion, then walk far enough away that it's no longer nearby (or have it wander off on its own), and send an unnamed follow-up. Confirm it does *not* keep answering from off-screen - it should fall back to nearest (or go unanswered if nothing else is nearby), not silently reach across the map.
+- Address one companion, then explicitly name a *different* companion in the next message. Confirm the newly-named one answers, not the sticky one - explicit naming should always win.
+- Send a message that matches no command/query/intent at all, with a companion nearby and no prior sticky state. Confirm it's still left completely alone (not intercepted) - this milestone should not make ordinary unrelated chat any more likely to be swallowed.
+
+### Chat/Relationship/Behavior M11 - Speech Bubble UI (milestone 10)
+
+Live-tested across five original rounds plus three further live-testing passes (see IMPLEMENTATION.md's "milestone 10 live fixes" sections - continued, round 3, and round 4) - panel layering, flicker, nametag clearance, billboard position/orientation, real panel transparency, see-through-walls, cloud occlusion, motion smoothness, and the tail's drop shadow are all confirmed correct as of round 4. Both previously-accepted gaps (clouds painting over the bubble/border, no see-through-walls) are resolved - the render hook moved from `AFTER_PARTICLES` to `AFTER_ENTITIES` (the same point in the frame vanilla's own name tag renders from, before Fabulous graphics rebinds anything), which is what made both fixes possible.
+
+- Trigger any line (a plain greeting, a gift reaction, an ore bark, a chat command acknowledgment) near an owned companion. Confirm a bordered dialogue bubble actually appears above its head - a translucent dark panel, gold border, small corner accents, a tail pointing down at the companion - not just the existing plain chat-log line. Confirm the panel holds one solid color throughout (no flicker between the border and fill colors, and no flicker on the corner accents or the tail specifically), and confirm there's a clear vertical gap between the bubble's bottom edge and the companion's own name tag - they should never visibly clip into each other. Confirm the tail's own shadow tracks its width, not flaring out wider than the gold tail sitting in front of it - it should read as a shadow peeking out past the tip, not a separate, fatter wedge.
+- Confirm the panel is genuinely translucent, not just a different shade - you should be able to make out whatever's actually behind the companion (sky, terrain, a wall) softly through the navy panel, at roughly the same subtlety as the companion's own name tag background box. Confirm the border, shadow, and tail stay solid gold/brown even when clouds pass behind the bubble - they should not get painted over.
+- Walk in a circle around the companion while it's mid-bubble. Confirm the bubble stays facing you (billboards) rather than looking edge-on or flipped from any angle, the same way its name tag already does, and confirm it stays correctly anchored over the companion's head as you move rather than drifting or detaching. Confirm the bubble glides smoothly with the companion's own model at any framerate rather than visibly snapping once per tick - it reads the same interpolated position vanilla uses for the model and name tag, not the entity's raw tick-quantized position.
+- Trigger a line, then walk behind a wall or other block so the companion (and its name tag) are no longer visible. Confirm the bubble stays faintly visible through the block, matching how the companion's own name tag looks when occluded - dimmer than normal, not gone entirely. Standing right next to a wall or narrow gap, confirm the shadow band around the border has no visible gaps at the sides (a manual-position-nudge attempt at fixing corner/tail flicker caused exactly this regression once, live-caught and replaced with a GPU polygon-offset approach instead).
+- Say something that produces a long line (a locate query with a real distance/direction is a good one). Confirm the box visibly grows to fit the wrapped text - multiple lines, not text overflowing past the border - and stays up longer than a short line does, within a few seconds either way.
+- Trigger two lines from the same companion back to back, faster than one bubble's full fade-in/hold/fade-out cycle. Confirm the second waits its turn instead of overlapping or cutting the first one off mid-display.
+- Have two companions speak near each other (banter is the easiest trigger) and confirm each gets its own independent bubble, not sharing one or interfering with the other's timing.
+- Walk far enough away (or have another player stand outside `DIALOGUE_HEARING_RANGE`, 30 blocks) that the plain chat line wouldn't reach you either. Confirm no bubble appears for a line you were never meant to hear - the bubble and the chat message should always agree on audience.
+- Multiplayer, if available: confirm a bubble triggered near one player is visible to any other nearby player too (both should see the same bubble on the same companion, not just the one who "caused" it), and confirm each player's own client billboards the bubble to face them specifically, independent of where the other player is standing.
+
+### Chat/Relationship/Behavior M11 - Player Config Screen (milestone 11, roadmap complete)
+
+- Press Esc, click **Mods**, find **Dropzone Companion** in the list, and click **Config**. Confirm a custom-styled screen opens (matching this mod's own UI, not NeoForge's plain default config screen) - this is the entry point the whole milestone is built around, so it's worth checking first and literally, exactly as described.
+- Confirm the screen shows: a master switch, a speech-bubble toggle, three category toggles each with a frequency slider under them (Event Barks, Memory Callbacks, Companion Banter), and two more toggles with no slider (Chat Responses, Command Acknowledgments). Toggling a category off should make its frequency slider disappear; toggling it back on should bring it back at whatever percentage it was last left at.
+- Turn the master switch off, click Done, then trigger several different kinds of dialogue near an owned companion (an ore bark, a gift reaction, a chat question, a follow command). Confirm ambient chatter (barks/callbacks/banter/chat responses/command acks) all stop, but a plain greeting (right-click empty-handed) and a gift reaction still speak - those are intentionally ungated, since they're a direct response to your own action, not ambient chatter.
+- Turn the master switch back on, then turn off just one category (Companion Banter is easy to test - stand two owned companions near each other). Confirm banter stops while everything else (barks, callbacks, chat responses) keeps working normally.
+- Turn off the Speech Bubble toggle only (master and every category left on). Confirm dialogue still appears in the chat log as normal, but the floating bubble above the companion's head stops appearing - the two are independent, exactly as the screen implies.
+- Drag a frequency slider most of the way down (Event Barks is easiest - mine near an ore-rich area) and confirm barks noticeably thin out over several minutes rather than stopping outright or staying at full rate - this is inherently probabilistic, so don't expect an exact count, just a clear reduction.
+- Close the game entirely and relaunch. Reopen the config screen and confirm every value you set is still there - this is a real `config/dropzone-client.toml` file, not a session-only setting.
+- Multiplayer, if available: mute a category on one player's client only. Confirm a *different*, unmuted nearby player still sees/hears that category normally from the same companion - muting is genuinely per-player, not a shared server-wide switch, since the companion has no idea in advance who's listening.
+- With a fresh player who has never opened this screen at all, confirm every existing chat/bark/banter/bubble behavior is completely unchanged from before this milestone - the whole system should stay exactly as noisy as it always was until someone actually turns something down.
+
+### Chat/Relationship/Behavior M11 - response delay (natural pacing)
+
+- Type something a companion recognizes (a greeting, "how are you," a query) and confirm it no longer replies the instant your message sends - there should be a short, clearly-noticeable pause (roughly half a second to a second and a half) before the line appears, not an instant response and not an awkwardly long wait.
+- Give a chat command (`follow me`, `go home`, a stance word) and confirm the *behavior change itself* is still instant (it starts following/heads home right away) while the spoken acknowledgment lands a beat later - the delay should only affect the flavor text, never the actual command taking effect.
+- Trigger banter between two owned companions and confirm the reply clearly comes *after* the opener, never before it and never essentially simultaneously - watch a few exchanges, since both halves are randomized within their own windows.
+- Get a companion-mate into a fight while another of the same owner's companions is nearby (the existing combat-reaction case) and confirm that reaction is still instant, same as before this change - this is the one case explicitly meant to stay fast.
+- Trigger an ordinary ambient bark (mine some ore, wait for day/night) and confirm those are also still instant - only conversational replies (chat responses, command acks, banter) should have gained a delay.
+- Get a companion to sleep, then immediately trigger a delayed line from it right before it falls asleep (tight timing, may take a couple of tries) and confirm it never speaks the queued line after falling asleep - it should just go quiet, not deliver a late line once asleep.
+
+### Chat/Relationship/Behavior M11 - creative-mode personality override
+
+- In survival mode, open an owned companion's Info tab. Confirm "Personality" shows as a plain label (its current personality's display name, or "Not yet decided" if none has been assigned yet) with no way to click or change it.
+- Switch to creative mode and reopen the same Info tab. Confirm "Personality" now renders like the Work tab's other option rows (a `>` arrow, tappable) and clicking it opens a picker listing all ten personalities in alphabetical order, with the companion's current one pre-highlighted.
+- Pick a different personality. Confirm the Info tab immediately reflects the change (display name, bio, gift affinities, likes/dislikes) without needing to close and reopen the screen, and confirm the companion's dialogue voice actually changed (trigger a bark or greeting and check the wording matches the newly-picked personality).
+- Close the game entirely and relaunch (or just walk away and back). Confirm the changed personality persisted, not just a client-side visual change.
+- Switch back to survival mode and confirm the row goes back to plain, unclickable text - the picker should never be reachable outside creative mode.
+- If a second player is available: have them open the *same* companion's Info tab while in creative mode too (needs the companion re-owned or a shared test setup) and confirm changing personality from one player's screen is reflected correctly - this exercises the server-side ownership check, not just the client-side creative check.
+
+### Chat/Relationship/Behavior M11 - relationship tier change comments and Info tab display
+
+- Raise a companion's relationship with its owner enough to cross a tier boundary (repeated liked/loved gifts are the only way currently reachable in survival) and confirm it speaks an unprompted, in-character line about the change the moment the tier crosses - not the next time you greet it.
+- Open that companion's Info tab and confirm a "Relationship" row now appears just under Personality, showing the correct current tier name (Stranger/Acquaintance/Friend/Close/Bonded), and that it's plain, unclickable text (no picker, unlike the creative-mode Personality row above).
+- Use `/dropzone debugrelationship` to push a companion's tier down (the only way to reach a tier *drop* right now) and confirm it also speaks an in-character line, clearly reading as a different, cooler-toned line than the tier-up case for the same personality - not the same phrasing reused for both directions.
+- Cross more than one tier boundary in a single change (a large `/dropzone debugrelationship` delta) and confirm only one line is spoken, for the tier actually landed on - not one line per tier skipped over.
+- Confirm the line is audible to any nearby player within normal dialogue range, not just the owner (same proximity-broadcast behavior as every other bark), and that a nearby player who has muted Event Barks in their own Chat Config screen simply doesn't hear it, while everyone else still does.
+- Try this with a few different personalities and confirm each one's tier-change line actually sounds like that personality (compare against its ordinary greeting-line voice) rather than generic placeholder text.
+
+### Cross-player assist and retaliate
+
+- Needs two players (or two clients) with their own separate companions. With Assist Strangers enabled on companion A and companion B's owner nowhere near, have a hostile mob target and attack companion B (or its owner). Confirm A joins in against the mob, not against B or B's owner, and confirm A leaves B/its owner alone if the "threat" is another player instead of a mob.
+- With Assist Strangers left off (the default), confirm A ignores B's fight entirely.
+- **Retaliate Against Players now defaults ON** (fixed after a code review caught it silently defaulting off, which broke plain self-defense against a player attacker for every companion, not just cross-player assist - a real regression from pre-existing behavior). With it left on (the default), have another player or a stranger's companion attack A or A's owner directly; confirm A fights back against the specific attacker only - not every companion that player owns, and not that player's other companions if only one of them attacked.
+- With Retaliate Against Players explicitly turned off, confirm A never fights back against a player or another player's companion, even after being hit directly, while still fighting back against ordinary hostile mobs as normal.
+- Confirm a companion never attacks another companion sharing its own owner, or that owner, regardless of either toggle's state.
+- Both toggles are on the Behavior tab (not Home Base's Duties list), since they apply in every mode, not just Home.
+- Release a companion with both toggles in a non-default state (Assist Strangers on, Retaliate Against Players off), then have a different player tame it. Confirm the newly-tamed companion starts with Assist Strangers off and Retaliate Against Players on - its own factory defaults, not whatever the previous owner left them at (a real bug found and fixed in the same review pass: `release()` reset every Home Base duty but not these two).
+
 ### Rendering and skins
 
 - Test classic and slim presets, hidden armor, rename, changed pixels under the same filename, deterministic sanitized-name collisions, deleted files, and malformed local skin files.
 - Verify a missing selected PNG falls back to Steve without crashing.
 
-Use `/dropzone debugcombat` for target/combat logging, and `/dropzone debugmining` to highlight Mining's current target block (green while approaching normally, red once it has taken longer than expected to reach) with a floating status label. All three debug commands require permission level 2 and reset on restart. Path and mining rendering are scoped to each invoking player; combat logging remains server-wide. The Home Base Home Radius and Work Radius overlays are both client-local.
+Use `/dropzone debugcombat` for target/combat logging, and `/dropzone debugmining` to highlight Mining's current target block (green while approaching normally, red once it has taken longer than expected to reach) with a floating status label. All debug commands require permission level 2 and reset on restart. Path and mining rendering are scoped to each invoking player; combat logging remains server-wide. The Home Base Home Radius and Work Radius overlays are both client-local.
+
+`/dropzone debugbark` toggles a floating countdown above each owned companion tracked by the invoking player - "Bark in: Ns (P% chance)" while on cooldown, "Bark: READY (P% chance)" once the cooldown has elapsed - so a "reached zero and nothing was said" observation still needs a trigger event (mining, a mob encounter, a kill, day/night, a defeat) *and* a successful chattiness roll before it actually speaks; the label reaching zero only means an eligible attempt could now succeed. Scoped per-player like mining debug, same permission/reset rules. This was added specifically to debug the milestone 5 Event Barks cooldown/chattiness interaction live and is expected to be removed once that system is confirmed working as intended - treat it as temporary scaffolding, not a shipped feature, when deciding whether it still needs to exist.
+
+`/dropzone debugbarkforce <trigger>` speaks a given trigger key's line on the nearest owned companion immediately, bypassing both the chattiness roll and the cooldown entirely (it calls `speakLine` directly, not `tryBark`) - e.g. `/dropzone debugbarkforce event.mob_defeated` to check that pool's content without needing to land a kill and win a roll first. Unlike `debugbark`, this is a permanent tool (same family as `debugpersonality`/`debugrelationship`), not milestone-5-specific scaffolding.
 
 ## Documentation and Git hygiene
 

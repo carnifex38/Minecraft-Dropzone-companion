@@ -6,6 +6,7 @@ import com.dorosz.dropzone.client.debug.ClientMiningDebugCache;
 import com.dorosz.dropzone.client.debug.ClientPathDebugCache;
 import com.dorosz.dropzone.client.debug.HomeRadiusDebugRenderer;
 import com.dorosz.dropzone.client.debug.HomeRadiusDebugState;
+import com.dorosz.dropzone.client.debug.BarkDebugRenderer;
 import com.dorosz.dropzone.client.debug.MiningDebugRenderer;
 import com.dorosz.dropzone.client.debug.PathDebugRenderer;
 import com.dorosz.dropzone.client.render.FishingLineRenderer;
@@ -16,6 +17,7 @@ import com.dorosz.dropzone.client.debug.WorkSitePreviewState;
 import com.dorosz.dropzone.client.gui.CompanionListScreen;
 import com.dorosz.dropzone.client.gui.CompanionScreen;
 import com.dorosz.dropzone.client.gui.WorkSiteScreen;
+import com.dorosz.dropzone.client.speech.SpeechBubbleRenderer;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.network.CompanionListSink;
 import com.dorosz.dropzone.network.WorkSiteCompanionCandidatesSink;
@@ -52,10 +54,12 @@ public class DropzoneClient {
     static void onRenderLevelStage(RenderLevelStageEvent event) {
         PathDebugRenderer.onRenderLevelStage(event);
         MiningDebugRenderer.onRenderLevelStage(event);
+        BarkDebugRenderer.onRenderLevelStage(event);
         HomeRadiusDebugRenderer.onRenderLevelStage(event);
         WorkRadiusDebugRenderer.onRenderLevelStage(event);
         WorkSitePreviewRenderer.onRenderLevelStage(event);
         FishingLineRenderer.onRenderLevelStage(event);
+        SpeechBubbleRenderer.onRenderLevelStage(event);
     }
 
     @SubscribeEvent
@@ -69,7 +73,8 @@ public class DropzoneClient {
                 || !event.getItemStack().isEmpty()
                 || !(event.getTarget() instanceof CompanionEntity companion)
                 || !companion.isTame()
-                || !companion.isOwnedBy(event.getEntity())) {
+                || !companion.isOwnedBy(event.getEntity())
+                || !event.getEntity().isShiftKeyDown()) {
             return;
         }
         CompanionScreen.open(companion);
@@ -102,6 +107,7 @@ public class DropzoneClient {
     @SubscribeEvent
     static void onClientLoggingIn(ClientPlayerNetworkEvent.LoggingIn event) {
         clearDebugState();
+        ChatDisplayConfig.sendToServer();
     }
 
     @SubscribeEvent

@@ -1,10 +1,16 @@
 package com.dorosz.dropzone;
 
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
+import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 
+import com.dorosz.dropzone.chat.DialogueCategory;
+import com.dorosz.dropzone.chat.NearbyCompanionResolver;
+import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.network.CompanionMiningDebugClearPayload;
 import com.dorosz.dropzone.network.CompanionPathDebugClearPayload;
+import com.dorosz.dropzone.social.RelationshipTier;
 
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -17,7 +23,6 @@ import net.neoforged.neoforge.network.PacketDistributor;
 
 @EventBusSubscriber(modid = Dropzone.MODID)
 public class DropzoneCommands {
-
     @SubscribeEvent
     static void onRegisterCommands(RegisterCommandsEvent event) {
         CommandDispatcher<CommandSourceStack> dispatcher = event.getDispatcher();
@@ -37,6 +42,32 @@ public class DropzoneCommands {
                                 Commands.literal("debugmining")
                                         .requires(source -> source.isPlayer() && source.hasPermission(2))
                                         .executes(DropzoneCommands::toggleDebugMining)
+                        )
+                        .then(
+                                Commands.literal("debugbark")
+                                        .requires(source -> source.isPlayer() && source.hasPermission(2))
+                                        .executes(DropzoneCommands::toggleDebugBark)
+                        )
+                        .then(
+                                Commands.literal("debugbarkforce")
+                                        .requires(source -> source.isPlayer() && source.hasPermission(2))
+                                        .then(
+                                                Commands.argument("trigger", StringArgumentType.word())
+                                                        .executes(DropzoneCommands::debugBarkForce)
+                                        )
+                        )
+                        .then(
+                                Commands.literal("debugpersonality")
+                                        .requires(source -> source.isPlayer() && source.hasPermission(2))
+                                        .executes(DropzoneCommands::debugPersonalityGreeting)
+                        )
+                        .then(
+                                Commands.literal("debugrelationship")
+                                        .requires(source -> source.isPlayer() && source.hasPermission(2))
+                                        .then(
+                                                Commands.argument("points", IntegerArgumentType.integer())
+                                                        .executes(DropzoneCommands::debugRelationshipAdjust)
+                                        )
                         )
         );
     }
@@ -79,6 +110,72 @@ public class DropzoneCommands {
         }
         context.getSource().sendSuccess(
                 () -> Component.literal("Dropzone mining debug rendering: " + (enabled ? "ON" : "OFF")),
+                false
+        );
+        return 1;
+    }
+
+    private static int toggleDebugBark(com.mojang.brigadier.context.CommandContext<CommandSourceStack> context)
+            throws CommandSyntaxException {
+        ServerPlayer player = context.getSource().getPlayerOrException();
+        boolean enabled = DebugSettings.toggleBarkDebug(player.getUUID());
+        context.getSource().sendSuccess(
+                () -> Component.literal("Dropzone bark debug rendering: " + (enabled ? "ON" : "OFF")),
+                false
+        );
+        return 1;
+    }
+
+    private static int debugPersonalityGreeting(com.mojang.brigadier.context.CommandContext<CommandSourceStack> context)
+            throws CommandSyntaxException {
+        ServerPlayer player = context.getSource().getPlayerOrException();
+        CompanionEntity companion = NearbyCompanionResolver.nearest(player).orElse(null);
+        if (companion == null) {
+            context.getSource().sendFailure(Component.literal("No owned companion nearby."));
+            return 0;
+        }
+
+        if (companion.speakLine(player, DialogueCategory.UNGATED, "greeting").isEmpty()) {
+            context.getSource().sendFailure(Component.literal("No personality data loaded, or no greeting line for this companion's current tier."));
+            return 0;
+        }
+        return 1;
+    }
+
+    private static int debugBarkForce(com.mojang.brigadier.context.CommandContext<CommandSourceStack> context)
+            throws CommandSyntaxException {
+        ServerPlayer player = context.getSource().getPlayerOrException();
+        CompanionEntity companion = NearbyCompanionResolver.nearest(player).orElse(null);
+        if (companion == null) {
+            context.getSource().sendFailure(Component.literal("No owned companion nearby."));
+            return 0;
+        }
+
+        String trigger = StringArgumentType.getString(context, "trigger");
+        if (companion.speakLine(player, DialogueCategory.UNGATED, trigger).isEmpty()) {
+            context.getSource().sendFailure(Component.literal(
+                    "No personality data loaded, or no '" + trigger + "' line for this companion's current tier."));
+            return 0;
+        }
+        return 1;
+    }
+
+    private static int debugRelationshipAdjust(com.mojang.brigadier.context.CommandContext<CommandSourceStack> context)
+            throws CommandSyntaxException {
+        ServerPlayer player = context.getSource().getPlayerOrException();
+        CompanionEntity companion = NearbyCompanionResolver.nearest(player).orElse(null);
+        if (companion == null) {
+            context.getSource().sendFailure(Component.literal("No owned companion nearby."));
+            return 0;
+        }
+
+        int delta = IntegerArgumentType.getInteger(context, "points");
+        RelationshipTier before = companion.getRelationship(player.getUUID()).tier();
+        RelationshipTier after = companion.adjustRelationshipPoints(player.getUUID(), delta);
+        int points = companion.getRelationship(player.getUUID()).points();
+        context.getSource().sendSuccess(
+                () -> Component.literal("Relationship points: " + points + " (tier: " + after.name()
+                        + (after != before ? ", changed from " + before.name() : "") + ")"),
                 false
         );
         return 1;

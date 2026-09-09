@@ -21,6 +21,8 @@ import com.dorosz.dropzone.ai.husbandry.HusbandryJobBehavior;
 import com.dorosz.dropzone.ai.mining.MiningJobBehavior;
 import com.dorosz.dropzone.ai.woodcutting.WoodCuttingJobBehavior;
 import com.dorosz.dropzone.ai.work.WorkJobBehaviorRegistry;
+import com.dorosz.dropzone.chat.ChatConfigRegistry;
+import com.dorosz.dropzone.client.ChatDisplayConfig;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.CompanionMode;
 import com.dorosz.dropzone.entity.ModEntityAttributes;
@@ -30,16 +32,21 @@ import com.dorosz.dropzone.entity.WorkJobSettings;
 import com.dorosz.dropzone.homebase.CompanionRegistry;
 import com.dorosz.dropzone.homebase.PendingAssignmentState;
 import com.dorosz.dropzone.homebase.PendingCompanionCommandQueue;
+import com.dorosz.dropzone.social.PersonalityRegistry;
 import com.dorosz.dropzone.inventory.ModMenuTypes;
 import com.dorosz.dropzone.network.CompanionFishingHookClearPayload;
 import com.dorosz.dropzone.network.CompanionFishingHookPayload;
 import com.dorosz.dropzone.network.CompanionFishingHookSink;
+import com.dorosz.dropzone.network.CompanionBarkDebugPayload;
+import com.dorosz.dropzone.network.CompanionBarkDebugSink;
 import com.dorosz.dropzone.network.CompanionMiningDebugClearPayload;
 import com.dorosz.dropzone.network.CompanionMiningDebugPayload;
 import com.dorosz.dropzone.network.CompanionMiningDebugSink;
 import com.dorosz.dropzone.network.CompanionPathDebugPayload;
 import com.dorosz.dropzone.network.CompanionPathDebugClearPayload;
 import com.dorosz.dropzone.network.CompanionPathDebugSink;
+import com.dorosz.dropzone.network.CompanionSpeechPayload;
+import com.dorosz.dropzone.network.CompanionSpeechSink;
 import com.dorosz.dropzone.worksite.ModWorkSiteBlockEntities;
 import com.dorosz.dropzone.worksite.ModWorkSiteBlocks;
 import com.dorosz.dropzone.worksite.ModWorkSiteItems;
@@ -51,6 +58,8 @@ import com.dorosz.dropzone.worksite.WorkSiteKind;
 import com.dorosz.dropzone.worksite.WorkSiteMarkerBlockEntity;
 import com.dorosz.dropzone.network.CompanionListPayload;
 import com.dorosz.dropzone.network.CompanionListSink;
+import com.dorosz.dropzone.network.PersonalityRosterPayload;
+import com.dorosz.dropzone.network.PersonalityRosterSink;
 import com.dorosz.dropzone.network.ForceAssignCompanionPayload;
 import com.dorosz.dropzone.network.OpenCompanionInventoryPayload;
 import com.dorosz.dropzone.network.ReleaseCompanionPayload;
@@ -72,11 +81,14 @@ import com.dorosz.dropzone.network.RequestDismissalPayload;
 import com.dorosz.dropzone.network.SetCombatProfilePayload;
 import com.dorosz.dropzone.network.SetCombatStancePayload;
 import com.dorosz.dropzone.network.SetCompanionModePayload;
+import com.dorosz.dropzone.network.SetCompanionBioPayload;
+import com.dorosz.dropzone.network.SetCompanionPersonalityPayload;
 import com.dorosz.dropzone.network.SetCompanionNamePayload;
 import com.dorosz.dropzone.network.SetCompanionSkinPayload;
 import com.dorosz.dropzone.network.SetCompanionSkinUrlPayload;
 import com.dorosz.dropzone.network.SetSkinUrlSlimPayload;
 import com.dorosz.dropzone.network.SetHomeDutyPayload;
+import com.dorosz.dropzone.network.SetCombatDutyPayload;
 import com.dorosz.dropzone.network.SetLanternEnabledPayload;
 import com.dorosz.dropzone.network.SetTetherDistancePayload;
 import com.dorosz.dropzone.network.SetWanderRadiusPayload;
@@ -93,6 +105,7 @@ import com.dorosz.dropzone.network.SetWorkJobItemPayload;
 import com.dorosz.dropzone.network.SetWorkJobSliderPayload;
 import com.dorosz.dropzone.network.SetWorkJobTaskTogglePayload;
 import com.dorosz.dropzone.network.StartHomeAssignmentPayload;
+import com.dorosz.dropzone.network.SyncChatConfigPayload;
 import com.dorosz.dropzone.network.WorkSiteCompanionCandidatesPayload;
 import com.dorosz.dropzone.network.WorkSiteCompanionCandidatesSink;
 
@@ -112,6 +125,7 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.config.ModConfig;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
@@ -153,6 +167,8 @@ public class Dropzone {
 
         modEventBus.addListener(this::registerPayloads);
         modEventBus.addListener(this::addCreativeTabItems);
+
+        modContainer.registerConfig(ModConfig.Type.CLIENT, ChatDisplayConfig.SPEC);
     }
 
     private void addCreativeTabItems(BuildCreativeModeTabContentsEvent event) {
@@ -178,6 +194,16 @@ public class Dropzone {
                 (payload, context) -> CompanionMiningDebugSink.handle(payload)
         );
         event.registrar("1").playToClient(
+                CompanionBarkDebugPayload.TYPE,
+                CompanionBarkDebugPayload.STREAM_CODEC,
+                (payload, context) -> CompanionBarkDebugSink.handle(payload)
+        );
+        event.registrar("1").playToClient(
+                CompanionSpeechPayload.TYPE,
+                CompanionSpeechPayload.STREAM_CODEC,
+                (payload, context) -> CompanionSpeechSink.handle(payload)
+        );
+        event.registrar("1").playToClient(
                 CompanionMiningDebugClearPayload.TYPE,
                 CompanionMiningDebugClearPayload.STREAM_CODEC,
                 (payload, context) -> CompanionMiningDebugSink.clear(payload)
@@ -201,6 +227,11 @@ public class Dropzone {
                 CompanionListPayload.TYPE,
                 CompanionListPayload.STREAM_CODEC,
                 (payload, context) -> CompanionListSink.handle(payload)
+        );
+        event.registrar("1").playToClient(
+                PersonalityRosterPayload.TYPE,
+                PersonalityRosterPayload.STREAM_CODEC,
+                (payload, context) -> PersonalityRosterSink.handle(payload)
         );
         event.registrar("1").playToServer(
                 SetCompanionModePayload.TYPE,
@@ -334,6 +365,18 @@ public class Dropzone {
                             && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
                             && companion.isOwnedBy(serverPlayer)) {
                         companion.setDutyEnabled(payload.duty(), payload.enabled());
+                    }
+                }
+        );
+
+        event.registrar("1").playToServer(
+                SetCombatDutyPayload.TYPE,
+                SetCombatDutyPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
+                            && companion.isOwnedBy(serverPlayer)) {
+                        companion.setCombatDutyEnabled(payload.duty(), payload.enabled());
                     }
                 }
         );
@@ -485,6 +528,34 @@ public class Dropzone {
                         } else {
                             companion.setCustomName(Component.literal(trimmed));
                             companion.setCustomNameVisible(true);
+                        }
+                    }
+                }
+        );
+
+        event.registrar("1").playToServer(
+                SetCompanionBioPayload.TYPE,
+                SetCompanionBioPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
+                            && companion.isOwnedBy(serverPlayer)) {
+                        companion.setCustomBio(payload.bio().trim());
+                    }
+                }
+        );
+
+        event.registrar("1").playToServer(
+                SetCompanionPersonalityPayload.TYPE,
+                SetCompanionPersonalityPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.isCreative()
+                            && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
+                            && companion.isOwnedBy(serverPlayer)) {
+                        ResourceLocation personalityId = ResourceLocation.tryParse(payload.personalityId());
+                        if (personalityId != null && PersonalityRegistry.get(personalityId).isPresent()) {
+                            companion.setPersonalityId(payload.personalityId());
                         }
                     }
                 }
@@ -821,6 +892,16 @@ public class Dropzone {
                     companion.setMode(CompanionMode.HOME);
                     companion.setBreakEndsAtTick(0L);
                     companion.requestForcedJob(site.category());
+                }
+        );
+
+        event.registrar("1").playToServer(
+                SyncChatConfigPayload.TYPE,
+                SyncChatConfigPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer) {
+                        ChatConfigRegistry.update(serverPlayer.getUUID(), payload.snapshot());
+                    }
                 }
         );
     }

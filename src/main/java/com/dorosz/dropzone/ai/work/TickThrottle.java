@@ -19,4 +19,11 @@ public final class TickThrottle {
         this.lastReadyTick = now - Math.floorMod(now + this.phaseOffsetTicks, intervalTicks);
         return true;
     }
+
+    public long ticksUntilReady(long now, long intervalTicks) {
+        if (this.lastReadyTick == Long.MIN_VALUE) {
+            return 0L;
+        }
+        return Math.max(0L, intervalTicks - (now - this.lastReadyTick));
+    }
 }

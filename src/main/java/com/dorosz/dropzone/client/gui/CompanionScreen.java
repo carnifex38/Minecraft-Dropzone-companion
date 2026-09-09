@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -27,18 +28,28 @@ import com.dorosz.dropzone.ai.woodcutting.CompanionWoodCuttingController;
 import com.dorosz.dropzone.client.debug.HomeRadiusDebugState;
 import com.dorosz.dropzone.client.debug.WorkRadiusDebugState;
 import com.dorosz.dropzone.client.skin.SkinLibrary;
+import com.dorosz.dropzone.entity.CombatDuty;
 import com.dorosz.dropzone.entity.CombatProfile;
 import com.dorosz.dropzone.entity.CombatStance;
 import com.dorosz.dropzone.entity.CompanionEntity;
+import com.dorosz.dropzone.entity.CompanionInfoPanelEvent;
 import com.dorosz.dropzone.entity.CompanionMode;
 import com.dorosz.dropzone.entity.HomeDuty;
 import com.dorosz.dropzone.entity.TetherDistance;
 import com.dorosz.dropzone.entity.WorkJob;
 import com.dorosz.dropzone.entity.WorkJobSettings;
+import com.dorosz.dropzone.social.GiftAffinity;
+import com.dorosz.dropzone.social.GiftCategory;
+import com.dorosz.dropzone.social.RelationshipTier;
 import com.dorosz.dropzone.network.OpenCompanionInventoryPayload;
+import com.dorosz.dropzone.network.PersonalityRosterPayload;
+import com.dorosz.dropzone.network.PersonalityRosterSink;
+import com.dorosz.dropzone.network.SetCompanionBioPayload;
+import com.dorosz.dropzone.network.SetCompanionPersonalityPayload;
 import com.dorosz.dropzone.network.ReleaseCompanionPayload;
 import com.dorosz.dropzone.network.RequestDismissalPayload;
 import com.dorosz.dropzone.network.SetAllWorkJobsEnabledPayload;
+import com.dorosz.dropzone.network.SetCombatDutyPayload;
 import com.dorosz.dropzone.network.SetCombatProfilePayload;
 import com.dorosz.dropzone.network.SetCombatStancePayload;
 import com.dorosz.dropzone.network.SetCompanionModePayload;
@@ -71,6 +82,7 @@ import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Checkbox;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.MultiLineEditBox;
 import net.minecraft.client.gui.narration.NarratedElementType;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.screens.Screen;
@@ -82,9 +94,12 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.TagKey;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 public class CompanionScreen extends Screen {
@@ -93,7 +108,8 @@ public class CompanionScreen extends Screen {
         INVENTORY("dropzone.screen.tab.inventory", Items.CHEST),
         HOME_BASE("dropzone.screen.tab.home_base", Items.RED_BED),
         WORK("dropzone.screen.tab.work", Items.CRAFTING_TABLE),
-        CUSTOMIZE("dropzone.screen.tab.customize", Items.NAME_TAG);
+        CUSTOMIZE("dropzone.screen.tab.customize", Items.NAME_TAG),
+        INFO("dropzone.screen.tab.info", Items.WRITTEN_BOOK);
 
         final Component label;
         final Item icon;
@@ -382,6 +398,9 @@ public class CompanionScreen extends Screen {
     private SkinPickerGrid skinPickerGrid;
     private EditBox renameBox;
     private EditBox skinUrlBox;
+    private MultiLineEditBox bioEditBox;
+    private ScrollableTextBox bioDisplay;
+    private boolean bioEditing;
     private boolean skinsScanned;
 
     private WorkJob selectedWorkJob = WorkJob.MINING;
@@ -431,6 +450,8 @@ public class CompanionScreen extends Screen {
         this.itemCandidateGrid = null;
         this.renameBox = null;
         this.skinUrlBox = null;
+        this.bioEditBox = null;
+        this.bioDisplay = null;
         this.recomputeLayout();
         this.buildNavRail();
 
@@ -450,6 +471,8 @@ public class CompanionScreen extends Screen {
             finalY = this.buildWorkCard();
         } else if (this.activeTab == Tab.CUSTOMIZE) {
             this.buildCustomizeCard();
+        } else if (this.activeTab == Tab.INFO) {
+            finalY = this.buildInfoCard();
         }
         this.finalizeCardScrolling(naturalStartY, finalY);
     }
@@ -577,6 +600,7 @@ public class CompanionScreen extends Screen {
         this.cardScrollOffset = 0;
         this.itemPicker = null;
         this.fieldPicker = null;
+        this.bioEditing = false;
         this.rebuild();
     }
 
@@ -637,6 +661,21 @@ public class CompanionScreen extends Screen {
         return y + TITLE_ROW_HEIGHT;
     }
 
+    private int addInfoRow(int x, int y, int w, String labelKey, Component value) {
+        return this.addInfoRow(x, y, w, Component.translatable(labelKey), value, 0xFFFFFFFF);
+    }
+
+    private int addInfoRow(int x, int y, int w, Component label, Component value, int valueColor) {
+        this.addCardWidget(new InfoRow(x, y, w, ROW_HEIGHT, label, value, valueColor));
+        return y + ROW_HEIGHT + ROW_GAP;
+    }
+
+    private int addWrappedTextRow(int x, int y, int w, Component text) {
+        WrappedTextRow row = new WrappedTextRow(x, y, w, text);
+        this.addCardWidget(row);
+        return y + row.getHeight() + ROW_GAP;
+    }
+
     private int buildBehaviorCard() {
         int x = this.cardX() + CARD_PADDING;
         int w = this.cardWidth() - CARD_PADDING * 2;
@@ -686,6 +725,18 @@ public class CompanionScreen extends Screen {
         boolean lanternEnabled = this.companion.isLanternEnabled();
         y = this.addToggleRow(x, y, w, "dropzone.screen.behavior.use_lantern", lanternEnabled, this::toggleLantern);
 
+        boolean assistStrangers = this.companion.isCombatDutyEnabled(CombatDuty.ASSIST_STRANGERS);
+        y = this.addToggleRow(
+                x, y, w, "dropzone.screen.behavior.assist_strangers", assistStrangers,
+                enabled -> this.toggleCombatDuty(CombatDuty.ASSIST_STRANGERS, enabled)
+        );
+
+        boolean retaliate = this.companion.isCombatDutyEnabled(CombatDuty.RETALIATE_AGAINST_PLAYERS);
+        y = this.addToggleRow(
+                x, y, w, "dropzone.screen.behavior.retaliate_against_players", retaliate,
+                enabled -> this.toggleCombatDuty(CombatDuty.RETALIATE_AGAINST_PLAYERS, enabled)
+        );
+
         Component releaseLabel = Component.translatable(this.releaseArmed ? "dropzone.screen.behavior.release_confirm" : "dropzone.screen.behavior.release");
         this.addCardWidget(new ConfirmButton(x, y, w, ROW_HEIGHT, releaseLabel, this.releaseArmed, this::releaseCompanion));
         y += ROW_HEIGHT;
@@ -695,6 +746,12 @@ public class CompanionScreen extends Screen {
     private void toggleLantern(boolean enabled) {
         this.companion.setLanternEnabled(enabled);
         PacketDistributor.sendToServer(new SetLanternEnabledPayload(this.companion.getId(), enabled));
+        this.rebuild();
+    }
+
+    private void toggleCombatDuty(CombatDuty duty, boolean enabled) {
+        this.companion.setCombatDutyEnabled(duty, enabled);
+        PacketDistributor.sendToServer(new SetCombatDutyPayload(this.companion.getId(), duty, enabled));
         this.rebuild();
     }
 
@@ -1288,6 +1345,178 @@ public class CompanionScreen extends Screen {
         this.addRenderableWidget(applySkinUrlButton);
     }
 
+    private static final int LIKES_HEADER_COLOR = GuiTheme.ACCENT_COLOR();
+    private static final int DISLIKES_HEADER_COLOR = GuiTheme.DANGER_COLOR();
+    private static final int GIFT_ROW_HEIGHT = 24;
+    private static final int BIO_DISPLAY_HEIGHT = 64;
+
+    private int buildInfoCard() {
+        int x = this.cardX() + CARD_PADDING;
+        int w = this.cardWidth() - CARD_PADDING * 2;
+        int y = this.cardTop() + CARD_PADDING - (int) Math.round(this.cardScrollOffset);
+
+        y = this.addSectionLabel(x, y, w, "dropzone.screen.info.title");
+
+        y = this.buildPersonalityRow(x, y, w);
+
+        y = this.addInfoRow(x, y, w, "dropzone.screen.info.relationship", relationshipTierDisplayName(this.companion.getDisplayedRelationshipTier()));
+
+        double attackStrength = this.companion.getAttributeValue(Attributes.ATTACK_DAMAGE);
+        y = this.addInfoRow(x, y, w, "dropzone.screen.info.attack_strength", Component.literal(String.format("%.1f", attackStrength)));
+
+        int defense = this.companion.getArmorValue();
+        y = this.addInfoRow(x, y, w, "dropzone.screen.info.defense", Component.literal(Integer.toString(defense)));
+
+        Map<GiftCategory, GiftAffinity> affinities = this.companion.getDisplayableGiftAffinities();
+        List<GiftCategory> likes = new ArrayList<>();
+        List<GiftCategory> dislikes = new ArrayList<>();
+        for (GiftCategory category : GiftCategory.values()) {
+            GiftAffinity affinity = affinities.get(category);
+            if (affinity == GiftAffinity.LOVED || affinity == GiftAffinity.LIKED) {
+                likes.add(category);
+            } else if (affinity == GiftAffinity.DISLIKED || affinity == GiftAffinity.HATED) {
+                dislikes.add(category);
+            }
+        }
+
+        this.addCardWidget(new TintedSectionHeader(x, y, w, Component.translatable("dropzone.screen.info.likes"), LIKES_HEADER_COLOR));
+        y += TITLE_ROW_HEIGHT;
+        y = this.addGiftPreferenceRow(x, y, w, likes, affinities);
+
+        this.addCardWidget(new TintedSectionHeader(x, y, w, Component.translatable("dropzone.screen.info.dislikes"), DISLIKES_HEADER_COLOR));
+        y += TITLE_ROW_HEIGHT;
+        y = this.addGiftPreferenceRow(x, y, w, dislikes, affinities);
+
+        y = this.addSectionLabel(x, y, w, "dropzone.screen.info.bio");
+        if (this.bioEditing) {
+            this.bioEditBox = new MultiLineEditBox(
+                    this.font, x, y, w, BIO_DISPLAY_HEIGHT,
+                    Component.translatable("dropzone.screen.info.bio_hint"), Component.translatable("dropzone.screen.info.bio")
+            );
+            this.bioEditBox.setCharacterLimit(CompanionEntity.MAX_BIO_LENGTH);
+            this.bioEditBox.setValue(this.companion.getBio());
+            this.addCardWidget(this.bioEditBox);
+            y += BIO_DISPLAY_HEIGHT + ROW_GAP;
+
+            Button saveBioButton = Button.builder(Component.translatable("dropzone.screen.info.save_bio"), b -> this.saveBio())
+                    .bounds(x, y, w, ROW_HEIGHT)
+                    .build();
+            this.addCardWidget(saveBioButton);
+            y += ROW_HEIGHT + ROW_GAP;
+        } else {
+            String bio = this.companion.getBio();
+            Component bioText = bio.isEmpty() ? Component.translatable("dropzone.screen.info.bio_hint") : Component.literal(bio);
+            this.bioDisplay = new ScrollableTextBox(x, y, w, BIO_DISPLAY_HEIGHT, bioText);
+            this.addCardWidget(this.bioDisplay);
+            y += BIO_DISPLAY_HEIGHT + ROW_GAP;
+
+            Button editBioButton = Button.builder(Component.translatable("dropzone.screen.info.edit_bio"), b -> this.startEditingBio())
+                    .bounds(x, y, w, ROW_HEIGHT)
+                    .build();
+            this.addCardWidget(editBioButton);
+            y += ROW_HEIGHT + ROW_GAP;
+        }
+
+        CompanionInfoPanelEvent event = new CompanionInfoPanelEvent(this.companion);
+        NeoForge.EVENT_BUS.post(event);
+        for (CompanionInfoPanelEvent.Entry entry : event.getEntries()) {
+            y = this.addInfoRow(x, y, w, entry.label(), entry.value(), 0xFFFFFFFF);
+        }
+
+        return y;
+    }
+
+    private void startEditingBio() {
+        this.bioEditing = true;
+        this.rebuild();
+    }
+
+    private void saveBio() {
+        String bio = this.bioEditBox.getValue().trim();
+        this.companion.setCustomBio(bio);
+        PacketDistributor.sendToServer(new SetCompanionBioPayload(this.companion.getId(), bio));
+        this.bioEditing = false;
+        this.rebuild();
+    }
+
+    private int buildPersonalityRow(int x, int y, int w) {
+        Component displayName = this.personalityDisplayName(this.companion.getPersonalityId());
+        Player viewer = Minecraft.getInstance().player;
+        if (viewer != null && viewer.isCreative() && !PersonalityRosterSink.get().isEmpty()) {
+            this.addCardWidget(new FieldRow(x, y, w, ROW_HEIGHT, Component.translatable("dropzone.screen.info.personality"), displayName, this::openPersonalityPicker));
+            return y + ROW_HEIGHT + ROW_GAP;
+        }
+        return this.addInfoRow(x, y, w, "dropzone.screen.info.personality", displayName);
+    }
+
+    private static Component relationshipTierDisplayName(RelationshipTier tier) {
+        return switch (tier) {
+            case STRANGER -> Component.translatable("dropzone.relationship_tier.stranger");
+            case ACQUAINTANCE -> Component.translatable("dropzone.relationship_tier.acquaintance");
+            case FRIEND -> Component.translatable("dropzone.relationship_tier.friend");
+            case CLOSE -> Component.translatable("dropzone.relationship_tier.close");
+            case BONDED -> Component.translatable("dropzone.relationship_tier.bonded");
+        };
+    }
+
+    private Component personalityDisplayName(String personalityId) {
+        if (personalityId.isEmpty()) {
+            return Component.translatable("dropzone.screen.info.personality_undecided");
+        }
+        for (PersonalityRosterPayload.Entry entry : PersonalityRosterSink.get()) {
+            if (entry.id().equals(personalityId)) {
+                return Component.literal(entry.displayName());
+            }
+        }
+        return Component.literal(personalityId);
+    }
+
+    private void openPersonalityPicker() {
+        List<PersonalityRosterPayload.Entry> roster = PersonalityRosterSink.get();
+        if (roster.isEmpty()) {
+            return;
+        }
+        List<Component> optionLabels = roster.stream().<Component>map(entry -> Component.literal(entry.displayName())).toList();
+        String currentId = this.companion.getPersonalityId();
+        int currentIndex = 0;
+        for (int i = 0; i < roster.size(); i++) {
+            if (roster.get(i).id().equals(currentId)) {
+                currentIndex = i;
+                break;
+            }
+        }
+        this.openFieldPicker("dropzone.screen.info.personality", optionLabels, currentIndex, picked -> this.setPersonality(roster.get(picked).id()));
+    }
+
+    private void setPersonality(String personalityId) {
+        this.companion.setPersonalityIdForDisplay(personalityId);
+        PacketDistributor.sendToServer(new SetCompanionPersonalityPayload(this.companion.getId(), personalityId));
+        this.rebuild();
+    }
+
+    private int addGiftPreferenceRow(int x, int y, int w, List<GiftCategory> categories, Map<GiftCategory, GiftAffinity> affinities) {
+        if (categories.isEmpty()) {
+            return this.addWrappedTextRow(x, y, w, Component.translatable("dropzone.screen.info.none"));
+        }
+        List<GiftPreferenceRow.Chip> chips = new ArrayList<>();
+        boolean positive = false;
+        for (GiftCategory category : categories) {
+            GiftAffinity affinity = affinities.get(category);
+            positive = affinity == GiftAffinity.LOVED || affinity == GiftAffinity.LIKED;
+            chips.add(new GiftPreferenceRow.Chip(giftCategoryIcon(category), Component.translatable(category.labelKey())));
+        }
+        this.addCardWidget(new GiftPreferenceRow(x, y, w, GIFT_ROW_HEIGHT, chips, positive));
+        return y + GIFT_ROW_HEIGHT + ROW_GAP;
+    }
+
+    private static Item giftCategoryIcon(GiftCategory category) {
+        return switch (category) {
+            case FOOD -> Items.BREAD;
+            case ROTTEN_FOOD -> Items.ROTTEN_FLESH;
+            case CURRENCY -> Items.EMERALD;
+        };
+    }
+
     private void pickSkin(String skinId) {
         this.companion.setSkinId(skinId);
         PacketDistributor.sendToServer(new SetCompanionSkinPayload(this.companion.getId(), skinId));
@@ -1396,6 +1625,12 @@ public class CompanionScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        if (this.bioEditBox != null && this.bioEditBox.isMouseOver(mouseX, mouseY) && this.bioEditBox.mouseScrolled(mouseX, mouseY, scrollX, scrollY)) {
+            return true;
+        }
+        if (this.bioDisplay != null && this.bioDisplay.mouseScrolled(mouseX, mouseY, scrollX, scrollY)) {
+            return true;
+        }
         if (!this.cardWidgets.isEmpty() && this.cardMaxScroll > 0 && this.isOverCard(mouseX, mouseY)) {
             this.cardScrollOffset = Mth.clamp(this.cardScrollOffset - scrollY * SCROLL_STEP, 0, this.cardMaxScroll);
             this.rebuild();

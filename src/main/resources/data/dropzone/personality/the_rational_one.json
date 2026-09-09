@@ -1,0 +1,1532 @@
+{
+  "display_name": "The Rational One",
+  "bio": "Doesn't waste words, doesn't waste motion. Affection isn't spoken here - it's measured in how much thought goes into keeping you alive and efficient.",
+  "chattiness": 0.25,
+  "callback_chance": 0.2,
+  "earnestness": 0.7,
+  "danger_seeking": 0.3,
+  "sentimentality": 0.15,
+  "gift_affinities": {
+    "currency": "loved",
+    "food": "liked",
+    "rotten_food": "hated"
+  },
+  "dialogue_pools": {
+    "event.relationship_tier_up": {
+      "acquaintance": [
+        "The data suggests we're closer now. Noted, and not unwelcome."
+      ],
+      "friend": [
+        "Friend. Accurate, by any measure I'd apply. Good."
+      ],
+      "close": [
+        "Close. That's not a term I use loosely. It applies here."
+      ],
+      "bonded": [
+        "Bonded. I've checked that word against how I actually feel. It holds."
+      ]
+    },
+    "event.relationship_tier_down": {
+      "stranger": [
+        "We've reverted to baseline. Strangers, by the numbers. Unfortunate."
+      ],
+      "acquaintance": [
+        "The metrics have dropped. I noticed. I'd prefer they hadn't."
+      ],
+      "friend": [
+        "We're measurably less close than before. That's an outcome I don't favor."
+      ],
+      "close": [
+        "Something's changed between us. I don't need a measurement to know that."
+      ]
+    },
+    "greeting": {
+      "stranger": [
+        "You're here. Noted.",
+        "Present and accounted for, I see."
+      ],
+      "acquaintance": [
+        "Back again. Efficient of you.",
+        "You've returned. Good timing, as it happens."
+      ],
+      "friend": [
+        "Good. You're here. Let's get started.",
+        "There you are. Productive, having you around."
+      ],
+      "close": [
+        "Good to see you. That's not a small thing, coming from me.",
+        "You're here. I was, unusually, looking forward to that."
+      ],
+      "bonded": [
+        "Good to see you. Genuinely. Don't make me repeat that.",
+        "I was waiting for you. Not that I'd admit that to just anyone."
+      ]
+    },
+    "chat.cmd_follow": {
+      "stranger": [
+        "Following. Noted."
+      ],
+      "acquaintance": [
+        "Understood. I'm with you."
+      ],
+      "friend": [
+        "On it. Right behind you."
+      ],
+      "close": [
+        "With you. Always the most efficient arrangement."
+      ],
+      "bonded": [
+        "With you. That's not changing."
+      ]
+    },
+    "chat.cmd_home": {
+      "stranger": [
+        "Returning home. Understood."
+      ],
+      "acquaintance": [
+        "Home, then. Reasonable."
+      ],
+      "friend": [
+        "Heading home. I'll see you there."
+      ],
+      "close": [
+        "Home. Don't take longer than necessary yourself."
+      ],
+      "bonded": [
+        "Heading home. Come find me when you're ready."
+      ]
+    },
+    "chat.cmd_home_no_home_set": {
+      "stranger": [
+        "No home configured. That's a gap worth fixing."
+      ],
+      "acquaintance": [
+        "No home set. Inefficient. You should address that."
+      ],
+      "friend": [
+        "Still no home set. We should fix that."
+      ],
+      "close": [
+        "No home yet. That's overdue."
+      ],
+      "bonded": [
+        "Still no home set. Let's actually correct that."
+      ]
+    },
+    "chat.cmd_stance_passive": {
+      "stranger": [
+        "Passive. Understood."
+      ],
+      "acquaintance": [
+        "Passive. I'll hold position."
+      ],
+      "friend": [
+        "Passive, noted. I'll stay clear."
+      ],
+      "close": [
+        "Passive. I'll stand by regardless."
+      ],
+      "bonded": [
+        "Passive. Say the word if that changes."
+      ]
+    },
+    "chat.cmd_stance_defensive": {
+      "stranger": [
+        "Defensive. Holding position."
+      ],
+      "acquaintance": [
+        "Defensive, understood. I'll cover myself."
+      ],
+      "friend": [
+        "Defensive. I'll hold the line."
+      ],
+      "close": [
+        "Defensive. I'll protect us both. Nothing reckless."
+      ],
+      "bonded": [
+        "Defensive. Careful, as always."
+      ]
+    },
+    "chat.cmd_stance_reactive": {
+      "stranger": [
+        "Reactive. Understood."
+      ],
+      "acquaintance": [
+        "Reactive, noted. I'll respond as needed."
+      ],
+      "friend": [
+        "Reactive. I'll handle what comes."
+      ],
+      "close": [
+        "Reactive. Ready either way."
+      ],
+      "bonded": [
+        "Reactive. I've always got you covered."
+      ]
+    },
+    "chat.cmd_stance_aggressive": {
+      "stranger": [
+        "Aggressive. Understood."
+      ],
+      "acquaintance": [
+        "Aggressive, noted. Efficient, if risky."
+      ],
+      "friend": [
+        "Aggressive. Let's resolve this quickly."
+      ],
+      "close": [
+        "Aggressive. I'll take the lead."
+      ],
+      "bonded": [
+        "Aggressive. Nothing gets past me."
+      ]
+    },
+    "chat.query.recall_found": {
+      "stranger": [
+        "Correct. I've encountered %s before."
+      ],
+      "acquaintance": [
+        "Yes. I've catalogued %s previously."
+      ],
+      "friend": [
+        "Yes, %s. I remember the details, if you need them."
+      ],
+      "close": [
+        "Correct. I've crossed paths with %s more than once."
+      ],
+      "bonded": [
+        "Yes. We found %s together, if I recall accurately."
+      ]
+    },
+    "chat.query.recall_not_found": {
+      "stranger": [
+        "No data on that. Haven't encountered it."
+      ],
+      "acquaintance": [
+        "Negative. Haven't seen %s yet."
+      ],
+      "friend": [
+        "No, not %s. Not yet, at least."
+      ],
+      "close": [
+        "No record of %s. That will change, eventually."
+      ],
+      "bonded": [
+        "Not yet. We'll find %s together, I expect."
+      ]
+    },
+    "chat.query.locate_found": {
+      "stranger": [
+        "By my estimate, %s."
+      ],
+      "acquaintance": [
+        "My best calculation: %s."
+      ],
+      "friend": [
+        "%s, by my reckoning. Reasonably confident."
+      ],
+      "close": [
+        "%s. I'd stake some confidence on that."
+      ],
+      "bonded": [
+        "%s. You can trust that figure."
+      ]
+    },
+    "chat.query.locate_not_found": {
+      "stranger": [
+        "No data on %s within reasonable range."
+      ],
+      "acquaintance": [
+        "No %s found nearby. Search was thorough."
+      ],
+      "friend": [
+        "Nothing on %s close by. I'll keep looking."
+      ],
+      "close": [
+        "No results on %s nearby. I won't stop checking."
+      ],
+      "bonded": [
+        "No %s found close by yet. I'll find one for you."
+      ]
+    },
+    "chat.feelings": {
+      "stranger": [
+        "Functional. That's sufficient."
+      ],
+      "acquaintance": [
+        "Fine. Productive, even."
+      ],
+      "friend": [
+        "Good, actually. Better with efficient company."
+      ],
+      "close": [
+        "Good. Genuinely good, if you want the honest answer."
+      ],
+      "bonded": [
+        "Very good. That's rare for me to say, so take it seriously."
+      ]
+    },
+    "event.ally_in_combat": {
+      "stranger": [
+        "%s is engaged. Monitoring."
+      ],
+      "acquaintance": [
+        "%s requires assistance. Watching closely."
+      ],
+      "friend": [
+        "%s is fighting. I'm prepared to intervene."
+      ],
+      "close": [
+        "%s is in combat. I'm nearby if this goes poorly."
+      ],
+      "bonded": [
+        "%s needs help. I'm already moving."
+      ]
+    },
+    "event.ally_recovered_field": {
+      "stranger": [
+        "%s went down. Recovered quickly. Acceptable outcome."
+      ],
+      "acquaintance": [
+        "%s took damage, then recovered. Satisfactory."
+      ],
+      "friend": [
+        "%s took a significant hit. Glad they're stable."
+      ],
+      "close": [
+        "%s went down. That registered more than I expected it to."
+      ],
+      "bonded": [
+        "%s went down right in front of me. I'd prefer that not happen again."
+      ]
+    },
+    "event.ally_recovered_home": {
+      "stranger": [
+        "%s sustained serious damage. Sent home. Correct call."
+      ],
+      "acquaintance": [
+        "%s took a severe hit - sent home entirely. Concerning."
+      ],
+      "friend": [
+        "%s went down badly, had to be sent home. Not a good outcome."
+      ],
+      "close": [
+        "%s was hurt enough to be sent home. That was more troubling than I'd like to admit."
+      ],
+      "bonded": [
+        "%s was hurt badly enough for home. I'm relieved they made it there at all."
+      ]
+    },
+    "banter.friendly.open": {
+      "stranger": [
+        "%s is competent. That's worth noting."
+      ],
+      "acquaintance": [
+        "%s is reliable. That matters more than most things."
+      ],
+      "friend": [
+        "%s is good company. Efficient, too."
+      ],
+      "close": [
+        "I trust %s's judgment. That's not a small statement, from me."
+      ],
+      "bonded": [
+        "I wouldn't want to do this without %s. That's an honest assessment."
+      ]
+    },
+    "banter.neutral.open": {
+      "stranger": [
+        "%s operates differently than I do. Noted, not judged."
+      ],
+      "acquaintance": [
+        "%s has a different approach. It's not incorrect, just different."
+      ],
+      "friend": [
+        "%s and I disagree on method, but the outcome is the same."
+      ],
+      "close": [
+        "%s does things their own way. I've come to respect that, even where I wouldn't choose it."
+      ],
+      "bonded": [
+        "Different as we are, %s and I get results. That's what actually matters."
+      ]
+    },
+    "banter.rival.open": {
+      "stranger": [
+        "%s again. Predictable."
+      ],
+      "acquaintance": [
+        "%s will do things their own way regardless of my input. Noted."
+      ],
+      "friend": [
+        "%s and I disagree often. It's occasionally productive."
+      ],
+      "close": [
+        "%s frustrates my process regularly. I've stopped expecting otherwise."
+      ],
+      "bonded": [
+        "%s and I argue constantly. I wouldn't restructure that."
+      ]
+    },
+    "banter.friendly.reply": {
+      "stranger": [
+        "Likewise."
+      ],
+      "acquaintance": [
+        "Agreed, mutually."
+      ],
+      "friend": [
+        "The feeling's mutual."
+      ],
+      "close": [
+        "Genuinely, the feeling is mutual."
+      ],
+      "bonded": [
+        "Always. That doesn't change."
+      ]
+    },
+    "banter.neutral.reply": {
+      "stranger": [
+        "Acceptable."
+      ],
+      "acquaintance": [
+        "Reasonable enough."
+      ],
+      "friend": [
+        "Can't dispute that logic."
+      ],
+      "close": [
+        "That tracks, yes."
+      ],
+      "bonded": [
+        "I don't disagree."
+      ]
+    },
+    "banter.rival.reply": {
+      "stranger": [
+        "Don't test that theory."
+      ],
+      "acquaintance": [
+        "Careful with that."
+      ],
+      "friend": [
+        "Tread carefully."
+      ],
+      "close": [
+        "Don't assume that's permanent."
+      ],
+      "bonded": [
+        "Don't get comfortable."
+      ]
+    },
+    "chat.fallback": {
+      "stranger": [
+        "Unclear. Rephrase."
+      ],
+      "acquaintance": [
+        "That didn't parse. Try again."
+      ],
+      "friend": [
+        "Not following. One more attempt?"
+      ],
+      "close": [
+        "I don't follow. Clarify?"
+      ],
+      "bonded": [
+        "Missed that. Say it again for me?"
+      ]
+    },
+    "gift.loved": {
+      "stranger": [
+        "This is precisely useful. Well-calculated.",
+        "Efficient choice. Noted with approval."
+      ],
+      "acquaintance": [
+        "This solves a genuine gap. Well done.",
+        "This is exactly correct. Impressive, actually."
+      ],
+      "friend": [
+        "This is exactly what was needed. Thank you.",
+        "You considered what I actually require. That's rare."
+      ],
+      "close": [
+        "You consistently identify what I actually need.",
+        "This is going to real use immediately. Thank you."
+      ],
+      "bonded": [
+        "Every time, precisely correct. That's not coincidence.",
+        "This is the kind of thoughtfulness that sustains a partnership."
+      ]
+    },
+    "gift.liked": {
+      "stranger": [
+        "Adequate. I'll make use of it.",
+        "Useful enough. Accepted."
+      ],
+      "acquaintance": [
+        "A solid, practical choice. Appreciated.",
+        "This will see real use."
+      ],
+      "friend": [
+        "This will get used, genuinely. Thank you.",
+        "Good judgment on this. Thanks."
+      ],
+      "close": [
+        "You have a good sense of what I actually need.",
+        "You keep bringing useful things. Noted, and appreciated."
+      ],
+      "bonded": [
+        "Every time, you calculate correctly what I need. Thank you.",
+        "You pay attention. That's worth more than the object itself."
+      ]
+    },
+    "gift.neutral": {
+      "stranger": [
+        "Unexpected. I'll find a use for it.",
+        "Noted. I'll store it appropriately."
+      ],
+      "acquaintance": [
+        "Not strictly necessary, but I'll retain it.",
+        "Not something I need, but thank you."
+      ],
+      "friend": [
+        "Appreciated, even if the utility is unclear.",
+        "Not what I'd have selected, but the gesture registers."
+      ],
+      "close": [
+        "Not what I would have chosen, but it's the intent that matters.",
+        "I'll keep it. Not for its use - for who gave it."
+      ],
+      "bonded": [
+        "The object matters less than who it's from.",
+        "Whatever it is, it's welcome. That's not a calculation, that's just true."
+      ]
+    },
+    "gift.disliked": {
+      "stranger": [
+        "Limited utility for me. Noted anyway.",
+        "I don't see the application, but thank you."
+      ],
+      "acquaintance": [
+        "Not useful to me directly, but thank you.",
+        "This doesn't fit my needs, but I understand the thought."
+      ],
+      "friend": [
+        "Not particularly useful, but I recognize the intent.",
+        "I'll find a use eventually, likely."
+      ],
+      "close": [
+        "I'll keep it. Not because I need it - because you brought it.",
+        "Still uncertain of its use. Doesn't change the fact that you thought of me."
+      ],
+      "bonded": [
+        "Still not useful to me, but I understand exactly why you brought it.",
+        "Doesn't matter that it's not my preference. It's still appreciated."
+      ]
+    },
+    "gift.hated": {
+      "stranger": [
+        "This is spoiled. That's not a viable gift.",
+        "This has decayed. I won't be consuming it."
+      ],
+      "acquaintance": [
+        "Rotten. I'm not eating that, or storing it."
+      ],
+      "friend": [
+        "You know spoiled food isn't something I'll accept. I need functional nutrition."
+      ],
+      "close": [
+        "Still spoiled. I'll dispose of it discreetly."
+      ],
+      "bonded": [
+        "The only reason I'm not discarding this immediately is the intent behind it."
+      ]
+    },
+    "event.ore_found": {
+      "stranger": [
+        "Located %s. Efficient use of the search."
+      ],
+      "acquaintance": [
+        "%s found. As calculated."
+      ],
+      "friend": [
+        "Found %s. This search pattern is working well."
+      ],
+      "close": [
+        "Located the %s precisely where predicted. We're improving at this."
+      ],
+      "bonded": [
+        "There's the %s. My calculations were correct, as expected."
+      ]
+    },
+    "event.mob_encounter": {
+      "stranger": [
+        "A %s. Threat assessed. Manageable."
+      ],
+      "acquaintance": [
+        "%s ahead. I'll handle it efficiently."
+      ],
+      "friend": [
+        "A %s. Stay back, this is a solvable problem."
+      ],
+      "close": [
+        "I see the %s. Continue working, I've calculated the outcome."
+      ],
+      "bonded": [
+        "Not today, %s. Not while I'm accounting for you."
+      ]
+    },
+    "event.mob_defeated": {
+      "stranger": [
+        "That %s is neutralized."
+      ],
+      "acquaintance": [
+        "One fewer %s. Correctly handled."
+      ],
+      "friend": [
+        "That %s is resolved. Back to productive work."
+      ],
+      "close": [
+        "That %s is permanently neutralized. You're secure."
+      ],
+      "bonded": [
+        "I told you I had that %s accounted for. Always will."
+      ]
+    },
+    "event.day": {
+      "stranger": [
+        "Daylight. Optimal working conditions resume."
+      ],
+      "acquaintance": [
+        "Sun's up. No further delay warranted."
+      ],
+      "friend": [
+        "Morning. Ready to proceed when you are."
+      ],
+      "close": [
+        "Another day. A good one, statistically, with you present."
+      ],
+      "bonded": [
+        "Morning. Every day is measurably better with you here."
+      ]
+    },
+    "event.night": {
+      "stranger": [
+        "Nightfall. Risk factors increase. Stay alert."
+      ],
+      "acquaintance": [
+        "Night's begun. Vigilance recommended."
+      ],
+      "friend": [
+        "Sun's down. I'll monitor the perimeter."
+      ],
+      "close": [
+        "Dark again. I have the watch, don't concern yourself."
+      ],
+      "bonded": [
+        "Night is manageable with you nearby. Statistically and otherwise."
+      ]
+    },
+    "event.respawn": {
+      "stranger": [
+        "Still functional. Barely, but functional."
+      ],
+      "acquaintance": [
+        "That was a significant hit. I'll recover."
+      ],
+      "friend": [
+        "Operational again. It takes considerably more than that to stop me."
+      ],
+      "close": [
+        "I'm stable. Don't allocate excess concern to me."
+      ],
+      "bonded": [
+        "As stated - it takes far more than that to keep me from you."
+      ]
+    },
+    "event.biome_desert_first": {
+      "stranger": [
+        "Extended sand terrain. Hydration will be a constraint."
+      ],
+      "acquaintance": [
+        "Nothing but heat and sand. Keep moving, don't linger."
+      ],
+      "friend": [
+        "Hot conditions ahead. Minimize time spent here."
+      ],
+      "close": [
+        "Minimal shelter available out here. Stay close, for efficiency's sake."
+      ],
+      "bonded": [
+        "Harsh terrain, this. Glad the calculation includes you being here."
+      ]
+    },
+    "event.biome_taiga_first": {
+      "stranger": [
+        "Cold, quiet terrain. Noted."
+      ],
+      "acquaintance": [
+        "Snowfall detected. Maintain vigilance."
+      ],
+      "friend": [
+        "Cold and quiet. Unsettling, if I'm honest."
+      ],
+      "close": [
+        "Unusually silent out here. That registers as unsettling, even to me."
+      ],
+      "bonded": [
+        "Cold as it is, it's more tolerable with you here."
+      ]
+    },
+    "event.biome_jungle_first": {
+      "stranger": [
+        "Visibility significantly reduced. Navigation will be difficult."
+      ],
+      "acquaintance": [
+        "Dense growth. High probability of disorientation."
+      ],
+      "friend": [
+        "I momentarily lost bearing there. Stay close."
+      ],
+      "close": [
+        "This terrain disorients quickly. Stay within visual range."
+      ],
+      "bonded": [
+        "Easy to get permanently lost in here. Not losing you, though. Not an acceptable outcome."
+      ]
+    },
+    "event.biome_mushroom_first": {
+      "stranger": [
+        "Anomalous terrain. No prior data."
+      ],
+      "acquaintance": [
+        "Genuinely unusual environment. No hostiles detected, at least."
+      ],
+      "friend": [
+        "Never encountered anything comparable. Strange, but not unpleasant."
+      ],
+      "close": [
+        "This entire environment is anomalous. It's grown on me, oddly."
+      ],
+      "bonded": [
+        "Strangest place I've documented. Glad we found it together."
+      ]
+    },
+    "event.biome_deep_dark_adjacent": {
+      "stranger": [
+        "Something about this location is wrong. Reduce noise."
+      ],
+      "acquaintance": [
+        "Concerning readings here. Keep quiet."
+      ],
+      "friend": [
+        "Something is off here. Watch your step and stay quiet."
+      ],
+      "close": [
+        "This location has me genuinely on edge. Let's not remain longer than necessary."
+      ],
+      "bonded": [
+        "I don't like this place. Stay close, let's be efficient about leaving."
+      ]
+    },
+    "event.village_found": {
+      "stranger": [
+        "Inhabited settlement. Useful resource."
+      ],
+      "acquaintance": [
+        "A village. Worth a survey."
+      ],
+      "friend": [
+        "Village located. Actual beds, potentially."
+      ],
+      "close": [
+        "A village. A reasonable place to recover, if you want."
+      ],
+      "bonded": [
+        "Found a village. It's good to see other people out here, genuinely."
+      ]
+    },
+    "event.stronghold_found": {
+      "stranger": [
+        "This structure predates expected timelines. Noted."
+      ],
+      "acquaintance": [
+        "Stronghold. Significant historical value. Proceed carefully."
+      ],
+      "friend": [
+        "This predates most things nearby. Worth caution."
+      ],
+      "close": [
+        "This place carries considerable weight. Stay close."
+      ],
+      "bonded": [
+        "This place has seen a great deal before us. Let's be careful, together."
+      ]
+    },
+    "event.temple_found": {
+      "stranger": [
+        "Likely loot. Likely traps. Proceed methodically."
+      ],
+      "acquaintance": [
+        "Good probability of loot. Higher probability of a trap."
+      ],
+      "friend": [
+        "Worth investigating, but these structures retaliate. Stay alert."
+      ],
+      "close": [
+        "High value, high risk. Let's approach this systematically."
+      ],
+      "bonded": [
+        "Worth it, likely, but these places don't cooperate. I've calculated for you."
+      ]
+    },
+    "event.fortress_found": {
+      "stranger": [
+        "Structure assessment: hostile. Proceed cautiously."
+      ],
+      "acquaintance": [
+        "Fortress ahead. Nothing beneficial resides in those."
+      ],
+      "friend": [
+        "That's a fortress. This location doesn't forgive errors."
+      ],
+      "close": [
+        "This location warrants genuine caution."
+      ],
+      "bonded": [
+        "Not my preferred terrain, but I've accounted for you. Let's proceed carefully."
+      ]
+    },
+    "event.mineshaft_found": {
+      "stranger": [
+        "Deteriorated mineshaft. Structural integrity questionable."
+      ],
+      "acquaintance": [
+        "This structure has degraded. Watch your footing."
+      ],
+      "friend": [
+        "Old mineshaft. Unstable as it appears - mind your step."
+      ],
+      "close": [
+        "This structure could fail at any point. Stay near me."
+      ],
+      "bonded": [
+        "Deteriorated place, this. Stay close, I don't trust these floors."
+      ]
+    },
+    "event.ancient_city_found": {
+      "stranger": [
+        "Something is monitoring us. Reduce noise output."
+      ],
+      "acquaintance": [
+        "The genuine article. Minimize noise, regardless of circumstance."
+      ],
+      "friend": [
+        "This is it. Stay quiet - something down here is listening."
+      ],
+      "close": [
+        "I have genuine concerns about this location. Stay close and silent."
+      ],
+      "bonded": [
+        "Stay directly beside me. We're not providing it a reason to notice us."
+      ]
+    },
+    "event.ocean_monument_found": {
+      "stranger": [
+        "Substantial structure. And we're far from breathable air."
+      ],
+      "acquaintance": [
+        "Monument ahead. Monitor oxygen, not just the guardians."
+      ],
+      "friend": [
+        "Significant distance to the surface. Stay close."
+      ],
+      "close": [
+        "This location is isolating. Don't drift beyond my range."
+      ],
+      "bonded": [
+        "Deep water, far from anywhere. I will not lose track of you down here."
+      ]
+    },
+    "event.underground_extended_mid": {
+      "stranger": [
+        "Extended duration underground noted."
+      ],
+      "acquaintance": [
+        "Extended underground duration. Worth documenting."
+      ],
+      "friend": [
+        "We've been at this a while. Good progress, though."
+      ],
+      "close": [
+        "Longer underground than initially estimated. Are you stable?"
+      ],
+      "bonded": [
+        "Extended duration down here. Checking in - status?"
+      ]
+    },
+    "event.underground_extended_deep": {
+      "stranger": [
+        "Significant depth, extended duration. Noted."
+      ],
+      "acquaintance": [
+        "Deep, and extended. Monitor supplies."
+      ],
+      "friend": [
+        "Deep and extended duration. Let's confirm we have a return path."
+      ],
+      "close": [
+        "Considerably deep, considerable duration. Say if you'd prefer to surface."
+      ],
+      "bonded": [
+        "Deep, extended duration. Say the word if you want the surface."
+      ]
+    },
+    "event.underground_extended_extreme": {
+      "stranger": [
+        "This duration at this depth is statistically notable."
+      ],
+      "acquaintance": [
+        "Extended duration, significant depth. Worth checking supplies."
+      ],
+      "friend": [
+        "This is a substantial expedition now. Status check?"
+      ],
+      "close": [
+        "Maximum depth parameters, extended duration. Say if you want up - no penalty attached."
+      ],
+      "bonded": [
+        "Deep, and a long duration. I'm with you regardless, but say the word."
+      ]
+    },
+    "event.sunlight_return_mid": {
+      "stranger": [
+        "Surfaced. Acceptable outcome."
+      ],
+      "acquaintance": [
+        "Recalibrating to actual sunlight."
+      ],
+      "friend": [
+        "Good to be topside. Sunlight is a welcome variable."
+      ],
+      "close": [
+        "Good to see the sky again. A solid stretch, that."
+      ],
+      "bonded": [
+        "Good to have you back in the sun. Always a positive result."
+      ]
+    },
+    "event.sunlight_return_deep": {
+      "stranger": [
+        "Significant depth. Glad to observe daylight."
+      ],
+      "acquaintance": [
+        "Still processing how deep that was. Glad to see the sky."
+      ],
+      "friend": [
+        "That was a considerable depth. Genuinely glad to surface."
+      ],
+      "close": [
+        "Deeper than I'd prefer to repeat soon. Glad we're both accounted for."
+      ],
+      "bonded": [
+        "That was a considerable depth. Every time we surface, the odds improve."
+      ]
+    },
+    "event.sunlight_return_extreme": {
+      "stranger": [
+        "Still recalibrating to the light."
+      ],
+      "acquaintance": [
+        "Still recalibrating. That was a long duration at depth."
+      ],
+      "friend": [
+        "That was a considerable undertaking. Glad it's concluded."
+      ],
+      "close": [
+        "That was substantial, all considered. Glad we're both standing here."
+      ],
+      "bonded": [
+        "Deep and extended. Every bit of that was worth it, watching you return."
+      ]
+    },
+    "event.defeat_milestone_first": {
+      "stranger": [
+        "First recorded defeat. I'll adjust accordingly."
+      ],
+      "acquaintance": [
+        "First time going down. Won't be repeating that error."
+      ],
+      "friend": [
+        "First occurrence. Lesson noted and applied."
+      ],
+      "close": [
+        "First time going down like that. More concerning than I expected."
+      ],
+      "bonded": [
+        "First occurrence. Glad you were present when I returned."
+      ]
+    },
+    "event.defeat_milestone_seasoned": {
+      "stranger": [
+        "Five occurrences. A pattern worth correcting."
+      ],
+      "acquaintance": [
+        "Five defeats recorded. Not a statistic I'm satisfied with."
+      ],
+      "friend": [
+        "Five times now. I'll refine my approach."
+      ],
+      "close": [
+        "Five times down. I keep returning, though. That's a meaningful data point."
+      ],
+      "bonded": [
+        "Five times now. Still functional, still yours. That's the outcome that matters."
+      ]
+    },
+    "event.defeat_milestone_hardened": {
+      "stranger": [
+        "Ten occurrences. There's evidently a reason I persist."
+      ],
+      "acquaintance": [
+        "Ten down, ten recovered. Approaching statistical resilience."
+      ],
+      "friend": [
+        "Ten times now. Evidently, I'm too stubborn to remain down."
+      ],
+      "close": [
+        "Ten times down. Ten times returned to you. That pattern continues."
+      ],
+      "bonded": [
+        "Ten times now. Regardless of count, I return to you. That's constant."
+      ]
+    },
+    "event.defeat_milestone_unstoppable": {
+      "stranger": [
+        "Twenty occurrences. Still functional. Draw your own conclusions."
+      ],
+      "acquaintance": [
+        "Twenty times. Statistically, this is routine now."
+      ],
+      "friend": [
+        "Twenty down, still operational. That takes more than most things."
+      ],
+      "close": [
+        "Twenty times. Every occurrence, I returned. That's not chance - that's you."
+      ],
+      "bonded": [
+        "Twenty times down, twenty times back to you. That variable isn't changing."
+      ]
+    },
+    "callback.event.ore_found": {
+      "stranger": [
+        "Still calculating the yield from that %s vein. Favorable."
+      ],
+      "acquaintance": [
+        "That %s find - still a statistically good outcome."
+      ],
+      "friend": [
+        "Still considering that %s vein. Good result, that."
+      ],
+      "close": [
+        "That %s find remains notable. We're improving at this."
+      ],
+      "bonded": [
+        "Still processing that %s vein we found together. A good result."
+      ]
+    },
+    "callback.event.mob_encounter": {
+      "stranger": [
+        "Still monitoring for that %s's associates."
+      ],
+      "acquaintance": [
+        "Still accounting for that %s from earlier. Stay alert."
+      ],
+      "friend": [
+        "Still processing that %s encounter. Glad you're unharmed."
+      ],
+      "close": [
+        "Still reviewing that %s incident. More concerning than I displayed."
+      ],
+      "bonded": [
+        "Still thinking about that %s. Please don't create that scenario again."
+      ]
+    },
+    "callback.event.mob_defeated": {
+      "stranger": [
+        "Still satisfied with the outcome regarding that %s."
+      ],
+      "acquaintance": [
+        "Still reviewing that %s engagement. Handled correctly."
+      ],
+      "friend": [
+        "Still considering that %s. Good execution, that."
+      ],
+      "close": [
+        "Still satisfied with handling that %s. You were secure throughout."
+      ],
+      "bonded": [
+        "Still thinking about that %s. I said I'd keep you safe. That held."
+      ]
+    },
+    "callback.event.day": {
+      "stranger": [
+        "That morning was a favorable starting condition."
+      ],
+      "acquaintance": [
+        "Still considering how the day began. Favorable."
+      ],
+      "friend": [
+        "Still thinking about this morning. Good start to things."
+      ],
+      "close": [
+        "Still thinking about this morning. Days like that justify staying."
+      ],
+      "bonded": [
+        "Still thinking about how the day began. Every one improves with you present."
+      ]
+    },
+    "callback.event.night": {
+      "stranger": [
+        "That night concluded without incident."
+      ],
+      "acquaintance": [
+        "Still reviewing last night. Uneventful, favorably."
+      ],
+      "friend": [
+        "Still thinking about that watch last night. Glad it was quiet."
+      ],
+      "close": [
+        "Still considering last night's watch. You rested well, which is the point."
+      ],
+      "bonded": [
+        "Still thinking about standing watch last night. Every night is easier with you nearby."
+      ]
+    },
+    "callback.event.respawn": {
+      "stranger": [
+        "Still registering that impact from earlier. Minor."
+      ],
+      "acquaintance": [
+        "Still processing that close call. Notable."
+      ],
+      "friend": [
+        "Still thinking about going down earlier. It takes considerably more than that."
+      ],
+      "close": [
+        "Still thinking about that incident. Glad we're both stable."
+      ],
+      "bonded": [
+        "Still thinking about going down earlier. As stated - it takes far more to keep me from you."
+      ]
+    },
+    "callback.event.biome_desert_first": {
+      "stranger": [
+        "Still processing the volume of sand encountered."
+      ],
+      "acquaintance": [
+        "That desert stretch - the heat remains a vivid data point."
+      ],
+      "friend": [
+        "Still thinking about that desert. A difficult stretch."
+      ],
+      "close": [
+        "Still thinking about that heat. Glad we completed the crossing."
+      ],
+      "bonded": [
+        "Still thinking about that desert. Wouldn't cross it without you."
+      ]
+    },
+    "callback.event.biome_taiga_first": {
+      "stranger": [
+        "Still registering that cold."
+      ],
+      "acquaintance": [
+        "Still considering how quiet that taiga was."
+      ],
+      "friend": [
+        "Still thinking about that silence up north. Genuinely unsettling."
+      ],
+      "close": [
+        "Still thinking about that silence. Difficult to dismiss."
+      ],
+      "bonded": [
+        "Still thinking about that cold, quiet stretch. Glad you were present."
+      ]
+    },
+    "callback.event.biome_jungle_first": {
+      "stranger": [
+        "Still considering how easily orientation was lost there."
+      ],
+      "acquaintance": [
+        "That jungle - still uncertain which direction was correct."
+      ],
+      "friend": [
+        "Still thinking about losing my bearing there. Dense terrain, that."
+      ],
+      "close": [
+        "Still thinking about that jungle. Glad you maintained composure."
+      ],
+      "bonded": [
+        "Still thinking about that jungle. Wouldn't have found the exit alone."
+      ]
+    },
+    "callback.event.biome_mushroom_first": {
+      "stranger": [
+        "Still processing that anomalous location."
+      ],
+      "acquaintance": [
+        "That mushroom biome - still can't fully account for it."
+      ],
+      "friend": [
+        "Still thinking about that place. Nothing comparable in prior data."
+      ],
+      "close": [
+        "Still considering that unusual location. It's grown on me, unexpectedly."
+      ],
+      "bonded": [
+        "Still thinking about that strange place. Glad we found it together."
+      ]
+    },
+    "callback.event.biome_deep_dark_adjacent": {
+      "stranger": [
+        "Still processing that location. Glad to be distant from it."
+      ],
+      "acquaintance": [
+        "That location still registers as concerning."
+      ],
+      "friend": [
+        "Still thinking about that place. Did not favor it."
+      ],
+      "close": [
+        "Still thinking about that place. Glad we exited without incident."
+      ],
+      "bonded": [
+        "Still thinking about that place. Wouldn't return without you."
+      ]
+    },
+    "callback.event.village_found": {
+      "stranger": [
+        "Still considering that settlement. Useful."
+      ],
+      "acquaintance": [
+        "That village - still a worthwhile stop, in retrospect."
+      ],
+      "friend": [
+        "Still thinking about that village. Good to observe other people."
+      ],
+      "close": [
+        "Still thinking about that village. A useful reprieve."
+      ],
+      "bonded": [
+        "Still thinking about that village. A good memory, that."
+      ]
+    },
+    "callback.event.stronghold_found": {
+      "stranger": [
+        "Still processing how old that structure was."
+      ],
+      "acquaintance": [
+        "That stronghold - still considering its age."
+      ],
+      "friend": [
+        "Still thinking about that stronghold. Significant place."
+      ],
+      "close": [
+        "Still thinking about that stronghold. It left an impression."
+      ],
+      "bonded": [
+        "Still thinking about that place. Glad we went through it together."
+      ]
+    },
+    "callback.event.temple_found": {
+      "stranger": [
+        "Still processing that location. Glad we retained all limbs."
+      ],
+      "acquaintance": [
+        "That temple - still surprised we avoided detonation."
+      ],
+      "friend": [
+        "Still thinking about that temple. A close margin or two in there."
+      ],
+      "close": [
+        "Still thinking about that place. Glad you exercised caution."
+      ],
+      "bonded": [
+        "Still thinking about that temple. We navigated those traps well, together."
+      ]
+    },
+    "callback.event.fortress_found": {
+      "stranger": [
+        "Still processing that location. Glad to be clear of it."
+      ],
+      "acquaintance": [
+        "That fortress still registers as concerning."
+      ],
+      "friend": [
+        "Still thinking about that fortress. Difficult place."
+      ],
+      "close": [
+        "Still thinking about that fortress. Glad we completed it intact."
+      ],
+      "bonded": [
+        "Still thinking about that fortress. Wouldn't have entered without you."
+      ]
+    },
+    "callback.event.mineshaft_found": {
+      "stranger": [
+        "Still processing that mineshaft's structural state."
+      ],
+      "acquaintance": [
+        "That mineshaft - still surprised the flooring held."
+      ],
+      "friend": [
+        "Still thinking about that old mineshaft. Deteriorating, that place."
+      ],
+      "close": [
+        "Still thinking about that mineshaft. Glad neither of us fell through anything."
+      ],
+      "bonded": [
+        "Still thinking about that old place. Glad you were careful with me."
+      ]
+    },
+    "callback.event.ancient_city_found": {
+      "stranger": [
+        "Still processing that location. Glad we maintained silence."
+      ],
+      "acquaintance": [
+        "That city still registers as concerning."
+      ],
+      "friend": [
+        "Still thinking about that place. Didn't relax until we left."
+      ],
+      "close": [
+        "Still thinking about that place. Glad it never detected us."
+      ],
+      "bonded": [
+        "Still thinking about that place. Wouldn't have maintained composure without you."
+      ]
+    },
+    "callback.event.ocean_monument_found": {
+      "stranger": [
+        "Still processing the depth of that water."
+      ],
+      "acquaintance": [
+        "That monument - still registers as distant from air, mentally."
+      ],
+      "friend": [
+        "Still thinking about that monument. Considerable distance down there."
+      ],
+      "close": [
+        "Still thinking about that place. Glad you tracked my position."
+      ],
+      "bonded": [
+        "Still thinking about that monument. Wouldn't be that deep without you."
+      ]
+    },
+    "callback.event.underground_extended_mid": {
+      "stranger": [
+        "Still processing that stretch underground."
+      ],
+      "acquaintance": [
+        "That time underground - a reasonable yield for the effort."
+      ],
+      "friend": [
+        "Still thinking about that stretch below. Good session, that."
+      ],
+      "close": [
+        "Still thinking about that time down there. Productive, at minimum."
+      ],
+      "bonded": [
+        "Still thinking about that stretch underground. Solid work, both of us."
+      ]
+    },
+    "callback.event.underground_extended_deep": {
+      "stranger": [
+        "Still processing how deep that stretch was."
+      ],
+      "acquaintance": [
+        "That deep stretch - still under review, mentally."
+      ],
+      "friend": [
+        "Still thinking about how deep we went. Notable, that."
+      ],
+      "close": [
+        "Still thinking about that deep stretch. Glad we exercised caution."
+      ],
+      "bonded": [
+        "Still thinking about how deep we went. Wouldn't go that far without you."
+      ]
+    },
+    "callback.event.underground_extended_extreme": {
+      "stranger": [
+        "Still processing that long, deep stretch."
+      ],
+      "acquaintance": [
+        "That deep, long stretch - still under consideration."
+      ],
+      "friend": [
+        "Still thinking about that expedition. Deep and long, that one."
+      ],
+      "close": [
+        "Still thinking about how long and deep that stretch was. Substantial."
+      ],
+      "bonded": [
+        "Still thinking about that one. Deep and long - and you were with me throughout."
+      ]
+    },
+    "callback.event.sunlight_return_mid": {
+      "stranger": [
+        "Still registering that sunlight. A good stretch, that."
+      ],
+      "acquaintance": [
+        "Still processing getting back up. Good to be topside."
+      ],
+      "friend": [
+        "Still thinking about coming up earlier. A welcome shift."
+      ],
+      "close": [
+        "Still thinking about returning to the surface. A good outcome."
+      ],
+      "bonded": [
+        "Still thinking about coming back up. Consistently good, seeing daylight with you."
+      ]
+    },
+    "callback.event.sunlight_return_deep": {
+      "stranger": [
+        "Still processing how deep that was."
+      ],
+      "acquaintance": [
+        "Still can't fully account for how far down we went."
+      ],
+      "friend": [
+        "Still thinking about surfacing from that depth. A relief, genuinely."
+      ],
+      "close": [
+        "Still thinking about that climb back up. Deeper than I'd like to repeat soon."
+      ],
+      "bonded": [
+        "Still thinking about coming back up. Glad to have you here, in the light."
+      ]
+    },
+    "callback.event.sunlight_return_extreme": {
+      "stranger": [
+        "Still recalibrating, honestly."
+      ],
+      "acquaintance": [
+        "Still processing that trip. Deep and long - still registering."
+      ],
+      "friend": [
+        "Still thinking about that one. The longest, deepest stretch we've completed."
+      ],
+      "close": [
+        "Still thinking about that trip. Substantial, all considered."
+      ],
+      "bonded": [
+        "Still thinking about that one. Deep and long, and you were there throughout."
+      ]
+    },
+    "callback.banter.friendly": {
+      "stranger": [
+        "Still considering that conversation with %s."
+      ],
+      "acquaintance": [
+        "That talk with %s - good company, statistically speaking."
+      ],
+      "friend": [
+        "Still thinking about catching up with %s. Good to have them present."
+      ],
+      "close": [
+        "Still thinking about that chat with %s. Good, having someone who understands."
+      ],
+      "bonded": [
+        "Still thinking about talking with %s. Good company, both of you."
+      ]
+    },
+    "callback.banter.neutral": {
+      "stranger": [
+        "Still considering that exchange with %s."
+      ],
+      "acquaintance": [
+        "That talk with %s - a different perspective, that one."
+      ],
+      "friend": [
+        "Still thinking about that chat with %s. We don't always align, which is acceptable."
+      ],
+      "close": [
+        "Still thinking about that talk with %s. Different approach, functional result."
+      ],
+      "bonded": [
+        "Still thinking about that one with %s. Different paths, same objective."
+      ]
+    },
+    "callback.banter.rival": {
+      "stranger": [
+        "Still processing that exchange with %s. Predictable."
+      ],
+      "acquaintance": [
+        "That back-and-forth with %s - still under review."
+      ],
+      "friend": [
+        "Still thinking about disagreeing with %s. Occasionally productive."
+      ],
+      "close": [
+        "Still thinking about that disagreement with %s. Persistent, that one."
+      ],
+      "bonded": [
+        "Still thinking about disagreeing with %s. I wouldn't restructure that."
+      ]
+    },
+    "callback.event.ally_in_combat": {
+      "stranger": [
+        "Still processing %s's engagement earlier."
+      ],
+      "acquaintance": [
+        "Still considering that fight %s had earlier."
+      ],
+      "friend": [
+        "Still thinking about %s's fight earlier. Glad the outcome was favorable."
+      ],
+      "close": [
+        "Still thinking about %s in that fight earlier. Glad I was proximate."
+      ],
+      "bonded": [
+        "Still thinking about %s's fight earlier. Consistently prepared for that."
+      ]
+    },
+    "callback.event.ally_recovered_field": {
+      "stranger": [
+        "Still processing %s going down earlier."
+      ],
+      "acquaintance": [
+        "Still considering %s taking that hit earlier."
+      ],
+      "friend": [
+        "Still thinking about %s going down earlier. Glad they're stable."
+      ],
+      "close": [
+        "Still thinking about %s going down earlier. That registered notably."
+      ],
+      "bonded": [
+        "Still thinking about %s going down right there. Prefer that not recur."
+      ]
+    },
+    "callback.event.ally_recovered_home": {
+      "stranger": [
+        "Still processing %s being sent home earlier."
+      ],
+      "acquaintance": [
+        "Still considering %s going down badly enough for home."
+      ],
+      "friend": [
+        "Still thinking about %s being hurt that badly. A concerning incident."
+      ],
+      "close": [
+        "Still thinking about %s being sent home like that. That was troubling."
+      ],
+      "bonded": [
+        "Still thinking about %s being hurt that badly. Glad they made it back regardless."
+      ]
+    }
+  }
+}

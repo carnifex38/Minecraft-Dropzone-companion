@@ -1,10 +1,13 @@
 package com.dorosz.dropzone.homebase;
 
+import java.util.List;
 import java.util.Optional;
 
 import com.dorosz.dropzone.Dropzone;
+import com.dorosz.dropzone.chat.DialogueCategory;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.CompanionMode;
+import com.dorosz.dropzone.social.DefeatMilestone;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
@@ -15,7 +18,9 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -47,6 +52,10 @@ public final class CompanionDeathRecoveryListener {
             return;
         }
 
+        BlockPos originalPos = companion.blockPosition();
+        String defeatedName = companion.getName().getString();
+        Player witnessOwner = companion.getOwner() instanceof Player player ? player : null;
+
         event.setCanceled(true);
         companion.setHealth(companion.getMaxHealth());
 
@@ -73,11 +82,34 @@ public final class CompanionDeathRecoveryListener {
             }
         }
 
+        Optional<DefeatMilestone> milestone = recovered.incrementDefeatCount();
+
         if (recovered.getOwner() instanceof ServerPlayer ownerPlayer) {
             ownerPlayer.displayClientMessage(Component.translatable(arrivedHome
                     ? "dropzone.message.recovered_home"
                     : "dropzone.message.recovered_field"), false);
+            if (milestone.isPresent()) {
+                recovered.speakLine(ownerPlayer, DialogueCategory.EVENT_BARK, milestone.get().triggerKey());
+            }
         }
+        recovered.tryBark("event.respawn");
+
+        if (witnessOwner != null) {
+            String triggerKey = arrivedHome ? "event.ally_recovered_home" : "event.ally_recovered_field";
+            for (CompanionEntity witness : findNearbyWitnesses(serverLevel, originalPos, companion, witnessOwner)) {
+                witness.tryBark(triggerKey, defeatedName);
+            }
+        }
+    }
+
+    private static final double WITNESS_RANGE = 16.0;
+
+    public static List<CompanionEntity> findNearbyWitnesses(ServerLevel level, BlockPos pos, CompanionEntity defeated, Player owner) {
+        AABB area = new AABB(pos).inflate(WITNESS_RANGE);
+        return level.getEntitiesOfClass(CompanionEntity.class, area).stream()
+                .filter(other -> other != defeated)
+                .filter(other -> other.isOwnedBy(owner))
+                .toList();
     }
 
     private static void playRevivalEffects(ServerLevel serverLevel, Vec3 pos) {

@@ -21,6 +21,7 @@ public final class DebugLifecycleListener {
     static void onPlayerLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
         DebugSettings.disablePathDebug(event.getEntity().getUUID());
         DebugSettings.disableMiningDebug(event.getEntity().getUUID());
+        DebugSettings.disableBarkDebug(event.getEntity().getUUID());
     }
 
     @SubscribeEvent
@@ -52,11 +53,18 @@ public final class DebugLifecycleListener {
                 );
             }
         }
+        for (UUID playerId : DebugSettings.barkDebugViewers()) {
+            ServerPlayer player = event.getServer().getPlayerList().getPlayer(playerId);
+            if (player == null || !player.createCommandSourceStack().hasPermission(2)) {
+                DebugSettings.disableBarkDebug(playerId);
+            }
+        }
     }
 
     @SubscribeEvent
     static void onServerStopped(ServerStoppedEvent event) {
         DebugSettings.clearPathDebugViewers();
         DebugSettings.clearMiningDebugViewers();
+        DebugSettings.clearBarkDebugViewers();
     }
 }
