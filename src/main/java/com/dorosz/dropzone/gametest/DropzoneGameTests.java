@@ -71,6 +71,7 @@ import com.dorosz.dropzone.homebase.StandingSpots;
 import com.dorosz.dropzone.inventory.CompanionMenu;
 import com.dorosz.dropzone.network.CompanionPathDebugPayload;
 import com.dorosz.dropzone.social.DefeatMilestone;
+import com.dorosz.dropzone.social.NotableBiome;
 import com.dorosz.dropzone.social.GiftAffinity;
 import com.dorosz.dropzone.social.GiftCategory;
 import com.dorosz.dropzone.social.GiftCategoryResolver;
@@ -98,7 +99,12 @@ import com.dorosz.dropzone.worksite.StationKind;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.Holder;
+import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -8097,6 +8103,55 @@ public final class DropzoneGameTests {
         Optional<DefeatMilestone> fifth = companion.incrementDefeatCount();
         helper.assertTrue(fifth.isPresent() && fifth.get() == DefeatMilestone.SEASONED, "the fifth defeat should cross into the SEASONED milestone");
         helper.assertValueEqual(companion.getDefeatCount(), 5, "defeat count should have accumulated to 5");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void notableBiomeFromBiomeResolvesEachTrackedBiomeAndIgnoresOthers(GameTestHelper helper) {
+        Registry<Biome> biomes = helper.getLevel().registryAccess().registryOrThrow(Registries.BIOME);
+
+        helper.assertValueEqual(NotableBiome.fromBiome(biomes.getHolderOrThrow(Biomes.DESERT)), Optional.of(NotableBiome.DESERT), "desert should resolve to the DESERT notable biome");
+        helper.assertValueEqual(NotableBiome.fromBiome(biomes.getHolderOrThrow(Biomes.TAIGA)), Optional.of(NotableBiome.TAIGA), "taiga should resolve to the TAIGA notable biome via #minecraft:is_taiga");
+        helper.assertValueEqual(NotableBiome.fromBiome(biomes.getHolderOrThrow(Biomes.SNOWY_TAIGA)), Optional.of(NotableBiome.TAIGA), "snowy taiga should also resolve to TAIGA via the same tag");
+        helper.assertValueEqual(NotableBiome.fromBiome(biomes.getHolderOrThrow(Biomes.JUNGLE)), Optional.of(NotableBiome.JUNGLE), "jungle should resolve to the JUNGLE notable biome via #minecraft:is_jungle");
+        helper.assertValueEqual(NotableBiome.fromBiome(biomes.getHolderOrThrow(Biomes.BAMBOO_JUNGLE)), Optional.of(NotableBiome.JUNGLE), "bamboo jungle should also resolve to JUNGLE via the same tag");
+        helper.assertValueEqual(NotableBiome.fromBiome(biomes.getHolderOrThrow(Biomes.MUSHROOM_FIELDS)), Optional.of(NotableBiome.MUSHROOM), "mushroom fields should resolve to the MUSHROOM notable biome");
+        helper.assertValueEqual(NotableBiome.fromBiome(biomes.getHolderOrThrow(Biomes.DEEP_DARK)), Optional.of(NotableBiome.DEEP_DARK), "deep dark should resolve to the DEEP_DARK notable biome");
+        helper.assertTrue(NotableBiome.fromBiome(biomes.getHolderOrThrow(Biomes.PLAINS)).isEmpty(), "an ordinary biome like plains should not resolve to any notable biome");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void seenBiomesRoundTripThroughNbt(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        helper.assertFalse(companion.hasSeenBiome(NotableBiome.DESERT), "a fresh companion should not have seen any notable biome yet");
+
+        companion.markBiomeSeen(NotableBiome.DESERT);
+        companion.markBiomeSeen(NotableBiome.DEEP_DARK);
+        helper.assertTrue(companion.hasSeenBiome(NotableBiome.DESERT), "marking a biome seen should be reflected immediately");
+        helper.assertTrue(companion.hasSeenBiome(NotableBiome.DEEP_DARK), "marking a second biome seen should not clear the first");
+        helper.assertFalse(companion.hasSeenBiome(NotableBiome.TAIGA), "marking two biomes seen must not affect an unrelated third one");
+
+        CompanionEntity copy = loadCopy(helper, companion);
+        helper.assertTrue(copy.hasSeenBiome(NotableBiome.DESERT), "seen-biome state must persist through an NBT save/load round trip");
+        helper.assertTrue(copy.hasSeenBiome(NotableBiome.DEEP_DARK), "seen-biome state must persist through an NBT save/load round trip");
+        helper.assertFalse(copy.hasSeenBiome(NotableBiome.JUNGLE), "an unmarked biome must still read as unseen after a round trip");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void tryDiscoverBiomeDoesNothingInAnOrdinaryBiomeOrWhenUntamed(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        helper.assertTrue(companion.tryDiscoverBiome().isEmpty(), "the GameTest world's own biome is not one of the tracked notable biomes, so nothing should fire");
+
+        helper.assertTrue(createCompanion(helper).tryDiscoverBiome().isEmpty(), "an untamed companion must never discover a biome");
         helper.succeed();
     }
 

@@ -428,7 +428,20 @@ per-companion "currently underground since tick X, deepest Y seen so far" state,
 periodically while below some sky-visibility or Y-level threshold, cleared and evaluated the
 moment the companion surfaces. New state, not a reuse of anything that exists today.
 
-**Status:** design captured here per direct user request; none of the three trigger families
-above are implemented yet. Each is scoped as its own pass (detection engineering plus that
-family's content), not one combined session, consistent with this document's own "one milestone
-per session" discipline even though these sit outside the numbered roadmap.
+**Status:** design captured here per direct user request. **Biome triggers are now implemented**
+(see IMPLEMENTATION.md's "Extended Environmental Triggers - Biomes" section) - the user picked
+biomes as the first of the three families to build. Structure triggers and the underground
+depth/duration pair remain design-only, each still scoped as its own future pass, consistent with
+this document's own "one milestone per session" discipline even though these sit outside the
+numbered roadmap.
+
+**Biome implementation deviated from the appendix's open question in one place, decided during
+implementation rather than left open:** seen-biomes tracking ended up per-companion, not
+per-player - matching the entity-owned-state pattern every other piece of this system already
+uses (relationships, personality, gift affinities, defeat count all live on `CompanionEntity`,
+none on the player), rather than inventing a new player-attached-data mechanism this codebase has
+no precedent for. The "multiple companions might each independently bark about the same first-time
+biome" quirk this raised as a concern already exists identically for every other bark trigger
+(two companions following one player into a fresh area can already both bark `event.day` at dawn
+independently) - nothing in this system suppresses cross-companion redundancy anywhere today, so
+biomes firing the same way is consistency, not a new gap.

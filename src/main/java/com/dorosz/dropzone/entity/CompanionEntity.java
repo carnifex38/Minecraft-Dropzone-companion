@@ -55,6 +55,7 @@ import com.dorosz.dropzone.ai.pathfinding.CompanionFenceGateGoal;
 import com.dorosz.dropzone.ai.pathfinding.CompanionMoveControl;
 import com.dorosz.dropzone.ai.pathfinding.CompanionPathNavigation;
 import com.dorosz.dropzone.ai.social.CompanionBarkGoal;
+import com.dorosz.dropzone.ai.social.CompanionBiomeDiscoveryGoal;
 import com.dorosz.dropzone.ai.social.CompanionMemoryCallbackGoal;
 import com.dorosz.dropzone.homebase.AssignedStorage;
 import com.dorosz.dropzone.homebase.CompanionRegistry;
@@ -66,6 +67,7 @@ import com.dorosz.dropzone.social.GiftAffinity;
 import com.dorosz.dropzone.social.GiftCategory;
 import com.dorosz.dropzone.social.GiftCategoryResolver;
 import com.dorosz.dropzone.social.GiftRewardPool;
+import com.dorosz.dropzone.social.NotableBiome;
 import com.dorosz.dropzone.social.PersonalityDefinition;
 import com.dorosz.dropzone.social.PersonalityRegistry;
 import com.dorosz.dropzone.social.RelationshipData;
@@ -194,6 +196,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     private final TickThrottle barkThrottle;
     private final TickThrottle callbackThrottle;
     private int defeatCount;
+    private int seenBiomesMask;
 
     private static final EntityDataAccessor<Boolean> DATA_LANTERN_ENABLED =
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
@@ -702,6 +705,27 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.defeatCount++;
         DefeatMilestone after = DefeatMilestone.fromCount(this.defeatCount);
         return after != before ? Optional.of(after) : Optional.empty();
+    }
+
+    public boolean hasSeenBiome(NotableBiome biome) {
+        return (this.seenBiomesMask & (1 << biome.ordinal())) != 0;
+    }
+
+    public void markBiomeSeen(NotableBiome biome) {
+        this.seenBiomesMask |= 1 << biome.ordinal();
+    }
+
+    public Optional<String> tryDiscoverBiome() {
+        if (!this.isTame() || this.level().isClientSide()) {
+            return Optional.empty();
+        }
+        Optional<NotableBiome> notable = NotableBiome.fromBiome(this.level().getBiome(this.blockPosition()));
+        if (notable.isEmpty() || this.hasSeenBiome(notable.get())) {
+            return Optional.empty();
+        }
+        Optional<String> spoken = this.tryBark(notable.get().triggerKey());
+        spoken.ifPresent(line -> this.markBiomeSeen(notable.get()));
+        return spoken;
     }
 
     public int getBarkCooldownSecondsRemaining() {
@@ -1449,6 +1473,8 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
         this.goalSelector.addGoal(2, new CompanionMemoryCallbackGoal(this));
 
+        this.goalSelector.addGoal(2, new CompanionBiomeDiscoveryGoal(this));
+
         this.goalSelector.addGoal(2, new OpenDoorGoal(this, true));
 
         this.goalSelector.addGoal(2, new CompanionFenceGateGoal(this));
@@ -2119,6 +2145,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         tag.putString("PersonalityId", this.getPersonalityId());
         tag.putString("CustomBio", this.entityData.get(DATA_CUSTOM_BIO));
         tag.putInt("DefeatCount", this.defeatCount);
+        tag.putInt("SeenBiomes", this.seenBiomesMask);
         tag.putString("SkinUrl", this.getSkinUrl());
         tag.putBoolean("SkinUrlSlim", this.isSkinUrlSlim());
         tag.putBoolean("AutoSkinEnabled", this.isAutoSkinEnabled());
@@ -2218,6 +2245,9 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         }
         if (tag.contains("DefeatCount")) {
             this.defeatCount = tag.getInt("DefeatCount");
+        }
+        if (tag.contains("SeenBiomes")) {
+            this.seenBiomesMask = tag.getInt("SeenBiomes");
         }
         if (tag.contains("SkinUrl")) {
             this.setSkinUrl(tag.getString("SkinUrl"));

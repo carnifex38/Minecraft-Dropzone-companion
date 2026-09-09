@@ -527,6 +527,13 @@ Live-confirmed 2026-09-08: plain right-click speaks, sneak+right-click opens the
 - Confirm defeats 2-4 (and 6-9, etc.) produce only the ordinary respawn bark, no extra milestone line - the milestone comment is one-time-per-threshold, not repeated on every defeat within a tier.
 - Mine two different ore types back to back and confirm the ore-found bark and its later callback both name the *specific* ore each time (e.g. "Found some diamond ore" vs. "Found some iron ore"), not a generic "ore" every time. Same for mob encounters and mob-defeated barks against two different mob types (e.g. a zombie, then a skeleton) - confirm both the immediate bark and the later callback name the actual mob involved.
 
+### Chat/Relationship/Behavior M11 - Extended Environmental Triggers: Biomes (Appendix A)
+
+- Take an owned companion into a desert, a taiga (or snowy taiga), a jungle (or bamboo jungle), a mushroom fields island, and near/into a deep dark biome, one at a time. Confirm each produces its own distinct, tonally-different first-visit line the first time the companion enters that biome type (not the same line reused across biomes) - and confirm it does **not** repeat on a second visit to the same biome type, even much later.
+- Confirm a companion that has already seen a given biome (from a prior session, if you have a save with one) does not re-bark about it after reloading - seen-biome state persists across a restart.
+- Since this reuses the ordinary bark cooldown/chattiness gate, don't expect an instant reaction on stepping across a biome border - it may take a couple of the ~10-second checks (and a successful chattiness roll) before it fires, especially right after another bark has just used up the shared cooldown.
+- Somewhere later (1-20 minutes), confirm a callback surfaces referencing that same biome ("Still thinking about all that sand...") - same delayed-callback mechanism as everything else in this system.
+
 ### Cross-player assist and retaliate
 
 - Needs two players (or two clients) with their own separate companions. With Assist Strangers enabled on companion A and companion B's owner nowhere near, have a hostile mob target and attack companion B (or its owner). Confirm A joins in against the mob, not against B or B's owner, and confirm A leaves B/its owner alone if the "threat" is another player instead of a mob.

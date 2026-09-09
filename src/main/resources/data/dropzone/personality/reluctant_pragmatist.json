@@ -243,6 +243,91 @@
         "Told you - takes more than that to keep me from you, partner."
       ]
     },
+    "event.biome_desert_first": {
+      "stranger": [
+        "Sand for miles. Pack extra water next time."
+      ],
+      "acquaintance": [
+        "Nothing but heat and sand out here. Keep moving."
+      ],
+      "friend": [
+        "Hot one, partner. Let's not linger longer than we have to."
+      ],
+      "close": [
+        "Not much shelter out here. Stick close, would you?"
+      ],
+      "bonded": [
+        "Rough country, this. Glad it's you out here with me, partner."
+      ]
+    },
+    "event.biome_taiga_first": {
+      "stranger": [
+        "Quiet out here. Cold, too."
+      ],
+      "acquaintance": [
+        "Snow's coming down. Keep your guard up."
+      ],
+      "friend": [
+        "Cold and quiet, partner. Eerie, if I'm honest."
+      ],
+      "close": [
+        "It's dead silent out here. Kind of unsettling, actually."
+      ],
+      "bonded": [
+        "Cold as it is, I don't mind it much with you around, partner."
+      ]
+    },
+    "event.biome_jungle_first": {
+      "stranger": [
+        "Can't see two feet in front of me in here."
+      ],
+      "acquaintance": [
+        "Dense growth. Easy to get turned around out here."
+      ],
+      "friend": [
+        "Lost my bearings for a second there, partner. Stay close."
+      ],
+      "close": [
+        "This place will get you turned around fast. Stay where I can see you."
+      ],
+      "bonded": [
+        "Could get lost in here for good. Not losing you, though, partner."
+      ]
+    },
+    "event.biome_mushroom_first": {
+      "stranger": [
+        "...Never seen anything like this."
+      ],
+      "acquaintance": [
+        "This place is genuinely strange. No hostiles, at least."
+      ],
+      "friend": [
+        "Never seen anything quite like this, partner. Strange place."
+      ],
+      "close": [
+        "This whole place is odd. Kind of grows on you, though."
+      ],
+      "bonded": [
+        "Strangest place I've ever set foot, partner. Glad we found it together."
+      ]
+    },
+    "event.biome_deep_dark_adjacent": {
+      "stranger": [
+        "...Something about this place. Stay quiet."
+      ],
+      "acquaintance": [
+        "Bad feeling about this place. Keep your noise down."
+      ],
+      "friend": [
+        "Something's not right here, partner. Watch your step and keep it quiet."
+      ],
+      "close": [
+        "This place has me on edge. Let's not stay longer than we need to."
+      ],
+      "bonded": [
+        "I don't like this place, partner. Stay close, and let's be quick about it."
+      ]
+    },
     "event.defeat_milestone_first": {
       "stranger": [
         "...That's the first time that's happened. Won't make a habit of it."
@@ -411,6 +496,91 @@
       ],
       "bonded": [
         "Still thinking about going down earlier, partner. Told you - takes more than that to keep me from you."
+      ]
+    },
+    "callback.event.biome_desert_first": {
+      "stranger": [
+        "Still thinking about all that sand. Glad to be somewhere green."
+      ],
+      "acquaintance": [
+        "That desert stretch earlier - still feel the heat from it."
+      ],
+      "friend": [
+        "Keep thinking back to that desert, partner. Rough stretch."
+      ],
+      "close": [
+        "Still thinking about that heat out there. Glad we made it through."
+      ],
+      "bonded": [
+        "Still thinking about that desert, partner. Wouldn't want to cross it without you."
+      ]
+    },
+    "callback.event.biome_taiga_first": {
+      "stranger": [
+        "Still feel that cold from earlier."
+      ],
+      "acquaintance": [
+        "Still thinking about how quiet that taiga was."
+      ],
+      "friend": [
+        "Keep thinking back to that quiet up north, partner. Eerie stuff."
+      ],
+      "close": [
+        "Still thinking about how silent it was out there. Hard to shake."
+      ],
+      "bonded": [
+        "Still thinking about that cold, quiet stretch, partner. Glad you were there."
+      ]
+    },
+    "callback.event.biome_jungle_first": {
+      "stranger": [
+        "Still thinking about how easy it was to get turned around back there."
+      ],
+      "acquaintance": [
+        "That jungle earlier - still not sure which way was out."
+      ],
+      "friend": [
+        "Keep thinking back to getting lost in there, partner. Dense stuff."
+      ],
+      "close": [
+        "Still thinking about that jungle. Glad you kept your head about it."
+      ],
+      "bonded": [
+        "Still thinking about that jungle, partner. Wouldn't have found my way out alone."
+      ]
+    },
+    "callback.event.biome_mushroom_first": {
+      "stranger": [
+        "Still thinking about that strange place. Can't get it out of my head."
+      ],
+      "acquaintance": [
+        "That mushroom place earlier - still can't quite explain it."
+      ],
+      "friend": [
+        "Keep thinking back to that strange place, partner. Never seen anything like it."
+      ],
+      "close": [
+        "Still thinking about that odd little place. Kind of miss it, honestly."
+      ],
+      "bonded": [
+        "Still thinking about that strange place, partner. Glad we found it together."
+      ]
+    },
+    "callback.event.biome_deep_dark_adjacent": {
+      "stranger": [
+        "Still thinking about that place. Glad to be away from it."
+      ],
+      "acquaintance": [
+        "That place earlier still has me uneasy, if I'm honest."
+      ],
+      "friend": [
+        "Keep thinking back to that place, partner. Didn't like it one bit."
+      ],
+      "close": [
+        "Still thinking about that place. Glad we got out of there quietly."
+      ],
+      "bonded": [
+        "Still thinking about that place, partner. Wouldn't want to go back without you."
       ]
     }
   }
