@@ -308,3 +308,127 @@ gate — the config screen itself doesn't need new code per feature, only new en
 **Sequencing principle:** one personality fully vertical through the whole pipeline before
 adding more; the speech bubble and config screen go in once there's real dialogue/trigger traffic
 for them to attach to; milestone 12 is pure writing once the pipeline is proven.
+
+---
+
+## Appendix A: Extended Environmental Triggers (structures, biomes, underground depth)
+
+Added post-roadmap, by direct user request, once milestone 6 (Memory Callbacks) was live and it
+became clear the same trigger → bark → memory-log → callback pipeline from §4 generalizes well
+beyond the original four events. Not numbered into the milestone list above since it isn't part of
+the original 12 - it's an open-ended extension, implemented one trigger family at a time, same as
+the mob-defeated trigger and ore/mob recalled-detail work that came before it.
+
+**Guiding principle, restated from the trigger-splitting decision itself:** a notable structure or
+biome is its own namespaced trigger (`event.village_found`, `event.biome_desert_first`, etc.), not
+a parameter on one generic trigger (`event.structure_found` + a `structure_type` field). A shared
+template flattens personality flavor - the whole point of a Fierce Guardian reacting to a
+stronghold differently in *kind*, not just in noun, from a Rational One is lost if both draw from
+one interchangeable sentence shape. This is exactly the `event.ore_found`-vs-`event.item_found`
+distinction already established.
+
+### Structure triggers
+
+One trigger per notable structure, each with its own tonal angle for content-writers to lean into:
+
+| Trigger | Tone/angle |
+|---|---|
+| `event.village_found` | Warm, social - a place with people in it |
+| `event.stronghold_found` | Ancient, ominous, weight of history |
+| `event.temple_found` | Loot-tempting but trap-wary |
+| `event.fortress_found` | Dread, nether-specific danger |
+| `event.mineshaft_found` | Claustrophobic, decayed, cave-sound-adjacent |
+| `event.ancient_city_found` | Hushed, tense, deep-dark-specific |
+| `event.ocean_monument_found` | Isolating, underwater-specific |
+
+**Engineering note (not yet built):** nothing in this codebase currently detects a nearby or
+entered vanilla structure - this needs new detection logic, most likely a periodic, staggered
+per-companion check against `StructureManager` (already used elsewhere in this mod, but only for
+its own worldgen - `CompanionHousePiece`/`CompanionCampPiece` - never for reacting to vanilla
+structures). This is genuinely new engineering, not just new content, unlike the trigger-splitting
+decision itself which is content-only once detection exists.
+
+### Biome triggers
+
+Same principle applied to first-time biome entry - the personality's *reaction* is where the
+character shows up, not the biome name:
+
+- `event.biome_desert_first` - heat/isolation angle
+- `event.biome_taiga_first` - cold/quiet angle
+- `event.biome_jungle_first` - dense/disorienting angle
+- `event.biome_mushroom_first` - "this is genuinely strange" angle
+- `event.biome_deep_dark_adjacent` - dread angle
+
+**Decided: `event.biome_deep_dark_adjacent` and `event.ancient_city_found` stay separate
+triggers, not one collapsed into the other.** They're genuinely different moments in real play -
+Deep Dark is a real, separate biome you can wander into well before (or without ever) stumbling on
+an actual Ancient City structure generated within it. Biome-entry should read as ambient,
+building dread ("it's gotten quiet"); structure-found should read as a bigger, rarer discovery
+moment ("we found the city itself"). Revisit only if playtesting shows the two firing close
+enough together to feel redundant.
+
+**Engineering note (not yet built):** first-time-per-biome detection needs a small persisted "seen
+biomes" set per companion (or per player - undecided, see open question below), checked
+periodically against `Level.getBiome(pos)` the same staggered way every other bark check already
+works.
+
+**Open question:** seen-biomes tracking per companion or per player? A player with several
+companions arguably shouldn't get the same "first jungle" bark from every one of them
+independently - leaning toward per-player, mirroring how relationship data is already
+per-player-per-companion, but the *seen-biome set itself* might make more sense shared across a
+player's whole roster rather than duplicated per companion. Decide during implementation.
+
+### Underground depth-and-duration triggers
+
+A paired pair of triggers riding the existing memory-log pipeline: `event.underground_extended`
+(fires while underground, on a real trip) and `event.sunlight_return` (fires on return to the
+surface), both keyed off two values tracked for the duration of one continuous underground stretch
+- **time spent underground** and **deepest Y-level reached** during that stretch.
+
+**Band the two values together; don't pick a line from each independently.** Two independent axes
+produce incoherent combinations - a short, shallow trip could accidentally read as an "exhausted,
+relief" line just because duration alone crossed some threshold, even though nothing about the
+trip actually justified that tone. Banding considers both together as one reaction tier:
+
+| Depth band | Tone | Example (surface-return line) |
+|---|---|---|
+| Shallow (near-surface, well-lit-adjacent) | Casual, barely worth remarking on | "Back up already? Barely felt like we left." |
+| Mid-depth (standard mining range) | Normal underground-callback baseline | "Still adjusting to actual sunlight." |
+| Deep (approaching the world's lowest layers) | Heavier - exhaustion, relief, unease | "Still can't believe how far down that was. Glad to see the sky." |
+| Extreme depth + long duration together | Top-tier reaction, both variables pushed | "Still not sure my eyes have adjusted. That was a long way down for a long time." |
+
+Personality still does the same voicing work it does everywhere else in this system - the band
+picks *which pool*, personality picks *how that pool gets voiced* (Zealous Crusader treats
+bottoming out near bedrock as a badge of honor; Bashful Bloomer treats the same band as
+unsettling; Rational One just states the Y-level) - identical separation of concerns to
+tier-vs-personality throughout §2.
+
+`event.sunlight_return`'s immediate bark should fire off the same band the eventual callback later
+draws from - a shallow trip should produce little to no immediate bark at all (not everything
+needs a reaction), a deep one a genuine "finally" - one depth-banded value feeding both the
+immediate bark and the later callback, no duplicated banding logic between the two.
+
+**Exact band cutoffs (Y-levels, tick durations) are deliberately left provisional, not locked in
+here** - this codebase has no existing depth-band precedent to anchor against (`ai/mining` has no
+Y-level constants of its own; it operates on whatever a Work Site's geometry defines), so real
+numbers should be grounded against vanilla's own world-height conventions (build limit, sea level,
+where ore generation actually thins out) at implementation time, not guessed at design time.
+
+**Data-model note:** `RelationshipMemoryEntry.detail` (added for the ore/mob recall work) is a
+single opaque string, not a general multi-field context payload. The simplest path for this
+trigger is to resolve the band into an already-appropriate display string once, at record time
+(the same pattern ore/mob names already use) rather than storing the two raw numbers and
+re-deriving a band later - cheaper, and consistent with existing precedent. The trade-off: if band
+boundaries are retuned after a memory is already recorded, that memory keeps whatever band it was
+given at the time, not the new boundaries. Acceptable given how short-lived callback-eligible
+memories already are (evicted or surfaced well within the existing 20-minute "not stale" window).
+
+**Engineering note (not yet built):** needs a small continuous-tracking mechanism - most likely a
+per-companion "currently underground since tick X, deepest Y seen so far" state, updated
+periodically while below some sky-visibility or Y-level threshold, cleared and evaluated the
+moment the companion surfaces. New state, not a reuse of anything that exists today.
+
+**Status:** design captured here per direct user request; none of the three trigger families
+above are implemented yet. Each is scoped as its own pass (detection engineering plus that
+family's content), not one combined session, consistent with this document's own "one milestone
+per session" discipline even though these sit outside the numbered roadmap.
