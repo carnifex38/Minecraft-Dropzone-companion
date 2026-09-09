@@ -12,6 +12,34 @@
     "rotten_food": "hated"
   },
   "dialogue_pools": {
+    "event.relationship_tier_up": {
+      "acquaintance": [
+        "Our bond grows! A worthy development, and I welcome it gladly."
+      ],
+      "friend": [
+        "Friend! I name you so with full sincerity, and no small joy."
+      ],
+      "close": [
+        "Close, now, truly! Few honors mean more to me than this one."
+      ],
+      "bonded": [
+        "Bonded! I have no grander word to offer - only that it is true, and I am glad of it."
+      ]
+    },
+    "event.relationship_tier_down": {
+      "stranger": [
+        "We begin anew, as strangers. A grim turn, but not one I'll dwell on."
+      ],
+      "acquaintance": [
+        "Our bond has faltered. I feel it keenly, and it troubles me."
+      ],
+      "friend": [
+        "We stand less close than before. A loss I do not take lightly."
+      ],
+      "close": [
+        "Something has come between us. I will not pretend it hasn't."
+      ]
+    },
     "greeting": {
       "stranger": [
         "Hail, traveler! Well met, on this fine and dangerous day.",

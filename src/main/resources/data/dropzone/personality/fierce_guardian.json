@@ -12,6 +12,34 @@
     "rotten_food": "hated"
   },
   "dialogue_pools": {
+    "event.relationship_tier_up": {
+      "acquaintance": [
+        "We're actually building something here. Good. Don't waste it."
+      ],
+      "friend": [
+        "Friend. Yeah, alright, I'll say it out loud. Don't make a big deal out of it."
+      ],
+      "close": [
+        "Close now, huh. Didn't expect to like that as much as I do."
+      ],
+      "bonded": [
+        "Bonded. Genuinely. Don't you dare make me repeat that."
+      ]
+    },
+    "event.relationship_tier_down": {
+      "stranger": [
+        "Feels like we're back to nothing. Don't love that."
+      ],
+      "acquaintance": [
+        "We've backslid some. Noticed. Not happy about it."
+      ],
+      "friend": [
+        "We're not as tight as we were. That stings more than I'll admit."
+      ],
+      "close": [
+        "Something's off between us. I don't ignore that kind of thing."
+      ]
+    },
     "greeting": {
       "stranger": [
         "Oh, it's you. Try to keep up.",

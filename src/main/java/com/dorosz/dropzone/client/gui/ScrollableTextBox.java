@@ -5,22 +5,24 @@ import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.AbstractScrollWidget;
 import net.minecraft.client.gui.narration.NarratedElementType;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
-import net.minecraft.util.Mth;
 
-public final class ScrollableTextBox extends AbstractWidget {
+public final class ScrollableTextBox extends AbstractScrollWidget {
     private static final int PADDING = 6;
     private static final int BACKGROUND_COLOR = 0x14FFFFFF;
     private static final int BORDER_COLOR = 0x40FFFFFF;
     private static final int SCROLLBAR_TRACK_COLOR = 0x20FFFFFF;
     private static final int SCROLLBAR_THUMB_COLOR = 0x80FFFFFF;
+    private static final int SCROLLBAR_WIDTH = 2;
+    private static final int SCROLLBAR_RIGHT_INSET = 4;
+    private static final int SCROLLBAR_VERTICAL_INSET = 2;
 
     private final List<FormattedCharSequence> lines;
-    private int scrollOffset;
+    private boolean draggingThumb;
 
     public ScrollableTextBox(int x, int y, int w, int h, Component text) {
         super(x, y, w, h, text);
@@ -28,53 +30,98 @@ public final class ScrollableTextBox extends AbstractWidget {
     }
 
     @Override
-    protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        g.fill(this.getX(), this.getY(), this.getX() + this.width, this.getY() + this.height, BACKGROUND_COLOR);
-        g.fill(this.getX(), this.getY(), this.getX() + this.width, this.getY() + 1, BORDER_COLOR);
-        g.fill(this.getX(), this.getY() + this.height - 1, this.getX() + this.width, this.getY() + this.height, BORDER_COLOR);
+    protected int getInnerHeight() {
+        return this.lines.size() * Minecraft.getInstance().font.lineHeight + PADDING * 2;
+    }
 
+    @Override
+    protected double scrollRate() {
+        return Minecraft.getInstance().font.lineHeight;
+    }
+
+    @Override
+    protected void renderContents(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         Font font = Minecraft.getInstance().font;
-        g.enableScissor(this.getX() + 1, this.getY() + 1, this.getX() + this.width - 1, this.getY() + this.height - 1);
-        int lineY = this.getY() + PADDING - this.scrollOffset;
+        int lineY = this.getY() + PADDING;
         for (FormattedCharSequence line : this.lines) {
             g.drawString(font, line, this.getX() + PADDING, lineY, 0xD9FFFFFF, true);
             lineY += font.lineHeight;
         }
-        g.disableScissor();
-
-        int maxScroll = this.maxScroll();
-        if (maxScroll > 0) {
-            int trackX = this.getX() + this.width - 4;
-            int trackTop = this.getY() + 2;
-            int trackHeight = this.height - 4;
-            int thumbHeight = Math.max(8, trackHeight * this.height / this.contentHeight());
-            int thumbY = trackTop + (trackHeight - thumbHeight) * this.scrollOffset / maxScroll;
-            g.fill(trackX, trackTop, trackX + 2, trackTop + trackHeight, SCROLLBAR_TRACK_COLOR);
-            g.fill(trackX, thumbY, trackX + 2, thumbY + thumbHeight, SCROLLBAR_THUMB_COLOR);
-        }
-    }
-
-    private int contentHeight() {
-        return this.lines.size() * Minecraft.getInstance().font.lineHeight + PADDING * 2;
-    }
-
-    private int maxScroll() {
-        return Math.max(0, this.contentHeight() - this.height);
     }
 
     @Override
-    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-        int maxScroll = this.maxScroll();
-        if (!this.isMouseOver(mouseX, mouseY) || maxScroll <= 0) {
-            return false;
+    protected void renderBackground(GuiGraphics g) {
+        g.fill(this.getX(), this.getY(), this.getX() + this.width, this.getY() + this.height, BACKGROUND_COLOR);
+        g.fill(this.getX(), this.getY(), this.getX() + this.width, this.getY() + 1, BORDER_COLOR);
+        g.fill(this.getX(), this.getY() + this.height - 1, this.getX() + this.width, this.getY() + this.height, BORDER_COLOR);
+    }
+
+    @Override
+    protected void renderDecorations(GuiGraphics g) {
+        if (!this.scrollbarVisible()) {
+            return;
         }
-        this.scrollOffset = Mth.clamp(this.scrollOffset - (int) (scrollY * Minecraft.getInstance().font.lineHeight), 0, maxScroll);
-        return true;
+        int trackLeft = this.scrollbarLeft();
+        int trackTop = this.getY() + SCROLLBAR_VERTICAL_INSET;
+        int trackHeight = this.height - SCROLLBAR_VERTICAL_INSET * 2;
+        int thumbHeight = this.thumbHeight(trackHeight);
+        int thumbY = trackTop + (trackHeight - thumbHeight) * (int) this.scrollAmount() / this.getMaxScrollAmount();
+        g.fill(trackLeft, trackTop, trackLeft + SCROLLBAR_WIDTH, trackTop + trackHeight, SCROLLBAR_TRACK_COLOR);
+        g.fill(trackLeft, thumbY, trackLeft + SCROLLBAR_WIDTH, thumbY + thumbHeight, SCROLLBAR_THUMB_COLOR);
+    }
+
+    private int scrollbarLeft() {
+        return this.getX() + this.width - SCROLLBAR_RIGHT_INSET;
+    }
+
+    private int thumbHeight(int trackHeight) {
+        return Math.max(8, trackHeight * this.height / this.getInnerHeight());
+    }
+
+    private boolean withinThumbColumn(double mouseX, double mouseY) {
+        int left = this.scrollbarLeft();
+        return mouseX >= left && mouseX < left + SCROLLBAR_WIDTH
+                && mouseY >= this.getY() && mouseY < this.getY() + this.height;
     }
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        return false;
+        if (!this.visible) {
+            return false;
+        }
+        boolean overContent = this.withinContentAreaPoint(mouseX, mouseY);
+        boolean overThumb = this.scrollbarVisible() && button == 0 && this.withinThumbColumn(mouseX, mouseY);
+        if (overThumb) {
+            this.draggingThumb = true;
+            return true;
+        }
+        return overContent;
+    }
+
+    @Override
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (button == 0) {
+            this.draggingThumb = false;
+        }
+        return super.mouseReleased(mouseX, mouseY, button);
+    }
+
+    @Override
+    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        if (!this.visible || !this.isFocused() || !this.draggingThumb) {
+            return false;
+        }
+        if (mouseY < this.getY()) {
+            this.setScrollAmount(0.0);
+        } else if (mouseY > this.getY() + this.height) {
+            this.setScrollAmount(this.getMaxScrollAmount());
+        } else {
+            int trackHeight = this.height - SCROLLBAR_VERTICAL_INSET * 2;
+            int thumbHeight = this.thumbHeight(trackHeight);
+            double dragScale = Math.max(1, this.getMaxScrollAmount() / Math.max(1, trackHeight - thumbHeight));
+            this.setScrollAmount(this.scrollAmount() + dragY * dragScale);
+        }
+        return true;
     }
 
     @Override

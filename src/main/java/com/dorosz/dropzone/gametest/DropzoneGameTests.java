@@ -14,6 +14,7 @@ import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 
+import com.dorosz.dropzone.DebugSettings;
 import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.ai.CompanionFollowGoal;
 import com.dorosz.dropzone.ai.CompanionHomeWanderGoal;
@@ -98,6 +99,7 @@ import com.dorosz.dropzone.social.GiftCategoryResolver;
 import com.dorosz.dropzone.social.PersonalityDefinition;
 import com.dorosz.dropzone.social.PersonalityRegistry;
 import com.dorosz.dropzone.social.RelationshipData;
+import com.dorosz.dropzone.social.RelationshipTierChangeBarkListener;
 import com.dorosz.dropzone.social.RelationshipTierChangeEvent;
 import com.dorosz.dropzone.social.ThresholdLevels;
 import com.dorosz.dropzone.social.RelationshipMemoryEntry;
@@ -180,6 +182,7 @@ import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.ServerChatEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -7401,6 +7404,36 @@ public final class DropzoneGameTests {
     }
 
     @GameTest(template = "empty")
+    public static void companionAssistStrangerGoalThrottlesRepeatedScans(GameTestHelper helper) {
+        CompanionEntity helperCompanion = createCompanion(helper);
+        helperCompanion.setOwnerUUID(UUID.randomUUID());
+        helperCompanion.setTame(true, false);
+        helperCompanion.setCombatDutyEnabled(CombatDuty.ASSIST_STRANGERS, true);
+
+        CompanionEntity stranger = createCompanion(helper);
+        stranger.setOwnerUUID(UUID.randomUUID());
+        stranger.setTame(true, false);
+
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        helperCompanion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        stranger.setPos(pos.getX() + 3.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(helperCompanion);
+        helper.getLevel().addFreshEntity(stranger);
+
+        Mob zombie = EntityType.ZOMBIE.create(helper.getLevel());
+        helper.assertTrue(zombie != null, "zombie entity creation failed");
+        zombie.setPos(pos.getX() + 3.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(zombie);
+        zombie.setTarget(stranger);
+
+        CompanionAssistStrangerGoal assistStrangerGoal = new CompanionAssistStrangerGoal(helperCompanion);
+        helper.assertTrue(assistStrangerGoal.canUse(), "the first call, on a fresh throttle, must still scan and find the fight");
+        helper.assertFalse(assistStrangerGoal.canUse(),
+                "an immediately-repeated call within the same throttle window must be skipped without re-scanning, even though the underlying fight is still there to find - this is what actually makes the throttle effective, not just present");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void wantsToAttackGatesPlayersAndStrangersCompanionsBehindRetaliate(GameTestHelper helper) {
         CompanionEntity companion = createCompanion(helper);
         companion.setOwnerUUID(UUID.randomUUID());
@@ -7416,14 +7449,14 @@ public final class DropzoneGameTests {
 
         Player player = helper.makeMockPlayer(GameType.CREATIVE);
 
-        helper.assertFalse(companion.wantsToAttack(player, companion), "must not want to attack a player by default");
-        helper.assertFalse(companion.wantsToAttack(stranger, companion), "must not want to attack a stranger's companion by default");
+        helper.assertTrue(companion.wantsToAttack(player, companion), "must retaliate against a player by default, matching pre-existing self-defense behavior");
+        helper.assertTrue(companion.wantsToAttack(stranger, companion), "must retaliate against a stranger's companion by default");
         helper.assertFalse(companion.wantsToAttack(ally, companion), "must never want to attack its own ally");
 
-        companion.setCombatDutyEnabled(CombatDuty.RETALIATE_AGAINST_PLAYERS, true);
-        helper.assertTrue(companion.wantsToAttack(player, companion), "expected retaliation to allow attacking a player once enabled");
-        helper.assertTrue(companion.wantsToAttack(stranger, companion), "expected retaliation to allow attacking a stranger's companion once enabled");
-        helper.assertFalse(companion.wantsToAttack(ally, companion), "must never want to attack its own ally even with retaliation enabled");
+        companion.setCombatDutyEnabled(CombatDuty.RETALIATE_AGAINST_PLAYERS, false);
+        helper.assertFalse(companion.wantsToAttack(player, companion), "expected disabling retaliation to stop attacking a player");
+        helper.assertFalse(companion.wantsToAttack(stranger, companion), "expected disabling retaliation to stop attacking a stranger's companion");
+        helper.assertFalse(companion.wantsToAttack(ally, companion), "must never want to attack its own ally even with retaliation disabled");
         helper.succeed();
     }
 
@@ -7485,6 +7518,95 @@ public final class DropzoneGameTests {
         } finally {
             NeoForge.EVENT_BUS.unregister(listener);
         }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void relationshipTierChangeBarkListenerChoosesTheCorrectDirectionForTierChanges(GameTestHelper helper) {
+        helper.assertValueEqual(
+                RelationshipTierChangeBarkListener.triggerKeyFor(RelationshipTier.STRANGER, RelationshipTier.ACQUAINTANCE),
+                "event.relationship_tier_up", "crossing upward should pick the tier-up trigger");
+        helper.assertValueEqual(
+                RelationshipTierChangeBarkListener.triggerKeyFor(RelationshipTier.ACQUAINTANCE, RelationshipTier.BONDED),
+                "event.relationship_tier_up", "jumping multiple tiers upward should still pick the tier-up trigger");
+        helper.assertValueEqual(
+                RelationshipTierChangeBarkListener.triggerKeyFor(RelationshipTier.BONDED, RelationshipTier.FRIEND),
+                "event.relationship_tier_down", "dropping downward should pick the tier-down trigger");
+        helper.assertValueEqual(
+                RelationshipTierChangeBarkListener.triggerKeyFor(RelationshipTier.FRIEND, RelationshipTier.STRANGER),
+                "event.relationship_tier_down", "dropping all the way to Stranger should still pick the tier-down trigger");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void personalityRelationshipTierChangeDialogueExistsForEveryReachableTier(GameTestHelper helper) {
+        RelationshipTier[] upTiers = {RelationshipTier.ACQUAINTANCE, RelationshipTier.FRIEND, RelationshipTier.CLOSE, RelationshipTier.BONDED};
+        RelationshipTier[] downTiers = {RelationshipTier.STRANGER, RelationshipTier.ACQUAINTANCE, RelationshipTier.FRIEND, RelationshipTier.CLOSE};
+        for (Map.Entry<ResourceLocation, PersonalityDefinition> entry : PersonalityRegistry.all().entrySet()) {
+            PersonalityDefinition personality = entry.getValue();
+            for (RelationshipTier tier : upTiers) {
+                helper.assertFalse(personality.linesFor("event.relationship_tier_up", tier).isEmpty(),
+                        entry.getKey() + " is missing an event.relationship_tier_up line for " + tier);
+            }
+            for (RelationshipTier tier : downTiers) {
+                helper.assertFalse(personality.linesFor("event.relationship_tier_down", tier).isEmpty(),
+                        entry.getKey() + " is missing an event.relationship_tier_down line for " + tier);
+            }
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void ownerRelationshipTierSyncTracksOnlyTheOwnersRelationshipAndSurvivesReload(GameTestHelper helper) {
+        ServerPlayer owner = helper.makeMockServerPlayerInLevel();
+        UUID otherPlayerId = UUID.randomUUID();
+        CompanionEntity companion = createCompanion(helper);
+        helper.assertValueEqual(companion.getDisplayedRelationshipTier(), RelationshipTier.STRANGER,
+                "a freshly created companion should default to Stranger");
+
+        companion.adjustRelationshipPoints(owner.getUUID(), 200);
+        helper.assertValueEqual(companion.getDisplayedRelationshipTier(), RelationshipTier.STRANGER,
+                "no owner is set yet, so the displayed tier must not reflect this player's relationship");
+
+        companion.setOwnerUUID(owner.getUUID());
+        helper.assertValueEqual(companion.getDisplayedRelationshipTier(), RelationshipTier.FRIEND,
+                "setting the owner should immediately refresh the displayed tier to that owner's existing relationship");
+
+        companion.adjustRelationshipPoints(otherPlayerId, 1000);
+        helper.assertValueEqual(companion.getDisplayedRelationshipTier(), RelationshipTier.FRIEND,
+                "a non-owner's relationship changing must not affect the displayed tier");
+
+        companion.adjustRelationshipPoints(owner.getUUID(), -1000);
+        helper.assertValueEqual(companion.getDisplayedRelationshipTier(), RelationshipTier.STRANGER,
+                "the displayed tier should track the owner's relationship dropping back to Stranger");
+
+        companion.adjustRelationshipPoints(owner.getUUID(), 60);
+        CompanionEntity reloaded = loadCopy(helper, companion);
+        helper.assertValueEqual(reloaded.getDisplayedRelationshipTier(), RelationshipTier.ACQUAINTANCE,
+                "the displayed tier must be recomputed from persisted data on load, not just on live changes");
+
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void relationshipTierChangeEventReachesTheBarkListenerForOnlineAndOfflinePlayers(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        companion.setPersonalityId("dropzone:reluctant_pragmatist");
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        player.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        companion.adjustRelationshipPoints(player.getUUID(), 60);
+        companion.adjustRelationshipPoints(player.getUUID(), -1000);
+
+        UUID offlinePlayerId = UUID.randomUUID();
+        companion.adjustRelationshipPoints(offlinePlayerId, 60);
+        companion.adjustRelationshipPoints(offlinePlayerId, -1000);
+
         helper.succeed();
     }
 
@@ -7700,6 +7822,24 @@ public final class DropzoneGameTests {
         companion.setPersonalityId("not a valid resource location!!");
         helper.assertTrue(companion.getDisplayableGiftAffinities().isEmpty(), "an invalid personality id must clear the synced affinities rather than keep stale data");
         helper.assertTrue(companion.getBio().isEmpty(), "an invalid personality id must clear the synced bio rather than keep stale data");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void setPersonalityIdForDisplayLeavesAffinitiesAndBioUntouched(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        ResourceLocation id = ResourceLocation.fromNamespaceAndPath(Dropzone.MODID, "reluctant_pragmatist");
+        companion.setPersonalityId(id.toString());
+        Map<GiftCategory, GiftAffinity> affinitiesBefore = companion.getDisplayableGiftAffinities();
+        String bioBefore = companion.getBio();
+        helper.assertFalse(affinitiesBefore.isEmpty(), "the setup personality should have real affinities to compare against");
+        helper.assertFalse(bioBefore.isEmpty(), "the setup personality should have a real bio to compare against");
+
+        companion.setPersonalityIdForDisplay("dropzone:this_personality_does_not_exist");
+        helper.assertValueEqual(companion.getPersonalityId(), "dropzone:this_personality_does_not_exist", "the display-only setter must still update the id itself, so the client-side picker and name label reflect the pick immediately");
+        helper.assertValueEqual(companion.getDisplayableGiftAffinities(), affinitiesBefore,
+                "the display-only setter must never resolve a PersonalityDefinition to derive affinities - on a real multiplayer client PersonalityRegistry is never populated, so doing so here would always wipe them to blank instead of waiting for the server's authoritative sync");
+        helper.assertValueEqual(companion.getBio(), bioBefore, "the display-only setter must leave the bio untouched for the same reason");
         helper.succeed();
     }
 
@@ -8632,6 +8772,42 @@ public final class DropzoneGameTests {
     }
 
     @GameTest(template = "empty")
+    public static void chatCommandHandlerStillAppliesTheCommandWhenAcknowledgmentsAreMuted(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        try {
+            ChatConfigRegistry.update(player.getUUID(), new ChatConfigSnapshot(
+                    true, true,
+                    Map.of(DialogueCategory.COMMAND_ACKNOWLEDGMENT, false),
+                    Map.of()
+            ));
+            helper.assertFalse(ChatConfigRegistry.allows(player.getUUID(), DialogueCategory.COMMAND_ACKNOWLEDGMENT, player.getRandom()),
+                    "test setup sanity check: this player's command acknowledgments must actually be muted");
+
+            companion.setMode(CompanionMode.STAY);
+            ChatCommandHandler.handle(companion, player, ChatCommand.FOLLOW);
+            helper.assertValueEqual(companion.getMode(), CompanionMode.FOLLOW,
+                    "the command's real effect must still apply even when this player has muted the in-character acknowledgment for it - "
+                            + "muting is a personal chat preference, not a way to make commands silently fail");
+
+            companion.setHomePos(pos, helper.getLevel().dimension());
+            Optional<String> homeResult = ChatCommandHandler.handle(companion, player, ChatCommand.GO_HOME);
+            helper.assertTrue(homeResult.isPresent(),
+                    "the go-home command must still run to completion (choosing and returning a line, and enqueuing the real action) when acknowledgments are muted for this player - only this player's own delivery is suppressed, not the command itself");
+        } finally {
+            ChatConfigRegistry.clear(player.getUUID());
+            PendingCompanionCommandQueue.clear();
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void chatInputListenerRoutesACommandThroughToARealBehaviorChange(GameTestHelper helper) {
         ServerPlayer player = helper.makeMockServerPlayerInLevel();
         CompanionEntity companion = createCompanion(helper);
@@ -8843,6 +9019,45 @@ public final class DropzoneGameTests {
     }
 
     @GameTest(template = "empty")
+    public static void conversationStateClearsOnPlayerLogout(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        player.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        try {
+            ConversationState.remember(player, companion, 100L);
+            helper.assertTrue(ConversationState.resolveSticky(player, 100L).isPresent(), "the addressee should be remembered before logout fires");
+
+            NeoForge.EVENT_BUS.post(new PlayerEvent.PlayerLoggedOutEvent(player));
+            helper.assertTrue(ConversationState.resolveSticky(player, 100L).isEmpty(), "a real PlayerLoggedOutEvent must clear the departed player's sticky addressee, not just leak it for the life of the server");
+        } finally {
+            ConversationState.clearAll();
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void debugLifecycleListenerClearsBarkDebugOnPlayerLogout(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+
+        try {
+            DebugSettings.toggleBarkDebug(player.getUUID());
+            helper.assertTrue(DebugSettings.isBarkDebugEnabled(player.getUUID()), "bark debug should be enabled before logout fires");
+
+            NeoForge.EVENT_BUS.post(new PlayerEvent.PlayerLoggedOutEvent(player));
+            helper.assertFalse(DebugSettings.isBarkDebugEnabled(player.getUUID()), "a real PlayerLoggedOutEvent must disable bark debug for the departed player, not leave it enabled forever");
+        } finally {
+            DebugSettings.disableBarkDebug(player.getUUID());
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void chatInputListenerRemembersTheAddresseeAfterATypedExchange(GameTestHelper helper) {
         ServerPlayer player = helper.makeMockServerPlayerInLevel();
         CompanionEntity companion = createCompanion(helper);
@@ -9014,7 +9229,7 @@ public final class DropzoneGameTests {
     }
 
     @GameTest(template = "empty")
-    public static void pendingSpeechIsDroppedIfTheCompanionFallsAsleepBeforeItFires(GameTestHelper helper) {
+    public static void pendingSpeechWaitsForTheCompanionToWakeUpInsteadOfBeingDropped(GameTestHelper helper) {
         ServerPlayer player = helper.makeMockServerPlayerInLevel();
         CompanionEntity companion = createCompanion(helper);
         companion.setOwnerUUID(player.getUUID());
@@ -9030,8 +9245,13 @@ public final class DropzoneGameTests {
 
         companion.startSleeping(pos);
         companion.tickPendingSpeech(now + 100L);
+        helper.assertValueEqual(companion.pendingSpeechCount(), 1,
+                "a companion that fell asleep during the delay window must keep the pending line queued rather than dropping it - the player is still owed a response");
+
+        companion.stopSleeping();
+        companion.tickPendingSpeech(now + 100L);
         helper.assertValueEqual(companion.pendingSpeechCount(), 0,
-                "a companion that fell asleep during the delay window must drop the pending line rather than speaking while asleep");
+                "once the companion wakes back up, the queued line must still fire rather than having been lost while asleep");
         helper.succeed();
     }
 

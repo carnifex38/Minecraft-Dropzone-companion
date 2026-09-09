@@ -661,14 +661,24 @@ Live-tested across five original rounds plus three further live-testing passes (
 - Switch back to survival mode and confirm the row goes back to plain, unclickable text - the picker should never be reachable outside creative mode.
 - If a second player is available: have them open the *same* companion's Info tab while in creative mode too (needs the companion re-owned or a shared test setup) and confirm changing personality from one player's screen is reflected correctly - this exercises the server-side ownership check, not just the client-side creative check.
 
+### Chat/Relationship/Behavior M11 - relationship tier change comments and Info tab display
+
+- Raise a companion's relationship with its owner enough to cross a tier boundary (repeated liked/loved gifts are the only way currently reachable in survival) and confirm it speaks an unprompted, in-character line about the change the moment the tier crosses - not the next time you greet it.
+- Open that companion's Info tab and confirm a "Relationship" row now appears just under Personality, showing the correct current tier name (Stranger/Acquaintance/Friend/Close/Bonded), and that it's plain, unclickable text (no picker, unlike the creative-mode Personality row above).
+- Use `/dropzone debugrelationship` to push a companion's tier down (the only way to reach a tier *drop* right now) and confirm it also speaks an in-character line, clearly reading as a different, cooler-toned line than the tier-up case for the same personality - not the same phrasing reused for both directions.
+- Cross more than one tier boundary in a single change (a large `/dropzone debugrelationship` delta) and confirm only one line is spoken, for the tier actually landed on - not one line per tier skipped over.
+- Confirm the line is audible to any nearby player within normal dialogue range, not just the owner (same proximity-broadcast behavior as every other bark), and that a nearby player who has muted Event Barks in their own Chat Config screen simply doesn't hear it, while everyone else still does.
+- Try this with a few different personalities and confirm each one's tier-change line actually sounds like that personality (compare against its ordinary greeting-line voice) rather than generic placeholder text.
+
 ### Cross-player assist and retaliate
 
 - Needs two players (or two clients) with their own separate companions. With Assist Strangers enabled on companion A and companion B's owner nowhere near, have a hostile mob target and attack companion B (or its owner). Confirm A joins in against the mob, not against B or B's owner, and confirm A leaves B/its owner alone if the "threat" is another player instead of a mob.
 - With Assist Strangers left off (the default), confirm A ignores B's fight entirely.
-- With Retaliate Against Players enabled on companion A, have another player or their companion attack A or A's owner; confirm A fights back against the specific attacker only - not every companion that player owns, and not that player's other companions if only one of them attacked.
-- With Retaliate Against Players left off (the default), confirm A never fights back against a player or another player's companion, even after being hit directly, while still fighting back against ordinary hostile mobs as normal.
+- **Retaliate Against Players now defaults ON** (fixed after a code review caught it silently defaulting off, which broke plain self-defense against a player attacker for every companion, not just cross-player assist - a real regression from pre-existing behavior). With it left on (the default), have another player or a stranger's companion attack A or A's owner directly; confirm A fights back against the specific attacker only - not every companion that player owns, and not that player's other companions if only one of them attacked.
+- With Retaliate Against Players explicitly turned off, confirm A never fights back against a player or another player's companion, even after being hit directly, while still fighting back against ordinary hostile mobs as normal.
 - Confirm a companion never attacks another companion sharing its own owner, or that owner, regardless of either toggle's state.
 - Both toggles are on the Behavior tab (not Home Base's Duties list), since they apply in every mode, not just Home.
+- Release a companion with both toggles in a non-default state (Assist Strangers on, Retaliate Against Players off), then have a different player tame it. Confirm the newly-tamed companion starts with Assist Strangers off and Retaliate Against Players on - its own factory defaults, not whatever the previous owner left them at (a real bug found and fixed in the same review pass: `release()` reset every Home Base duty but not these two).
 
 ### Rendering and skins
 

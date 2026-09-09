@@ -12,6 +12,34 @@
     "rotten_food": "hated"
   },
   "dialogue_pools": {
+    "event.relationship_tier_up": {
+      "acquaintance": [
+        "I think... we're getting closer. I like that, even if I don't say it much."
+      ],
+      "friend": [
+        "Friend. That's- that means more than I probably let on."
+      ],
+      "close": [
+        "Close. I don't say that lightly. I mean it, though."
+      ],
+      "bonded": [
+        "Bonded. I don't have better words than that, but I mean them completely."
+      ]
+    },
+    "event.relationship_tier_down": {
+      "stranger": [
+        "Feels like we're strangers again. I don't like that, for what it's worth."
+      ],
+      "acquaintance": [
+        "Something's cooled between us. I noticed. I just don't know what to say."
+      ],
+      "friend": [
+        "We're not as close as before. That's harder to sit with than I expected."
+      ],
+      "close": [
+        "Something's changed between us. I felt it, even if I didn't mention it."
+      ]
+    },
     "greeting": {
       "stranger": [
         "Oh - hello. I didn't do anything special, if that's what you're checking on.",

@@ -1,20 +1,24 @@
 package com.dorosz.dropzone.ai.social;
 
+import java.util.function.Consumer;
+
 import com.dorosz.dropzone.ai.work.TickThrottle;
 import com.dorosz.dropzone.entity.CompanionEntity;
 
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.ai.goal.Goal;
 
-public class CompanionStructureDiscoveryGoal extends Goal {
+public class CompanionPeriodicSocialGoal extends Goal {
     private static final int CHECK_INTERVAL_TICKS = 200;
 
     private final CompanionEntity companion;
     private final TickThrottle throttle;
+    private final Consumer<CompanionEntity> action;
 
-    public CompanionStructureDiscoveryGoal(CompanionEntity companion) {
+    public CompanionPeriodicSocialGoal(CompanionEntity companion, Consumer<CompanionEntity> action) {
         this.companion = companion;
         this.throttle = new TickThrottle(companion.getId() % CHECK_INTERVAL_TICKS);
+        this.action = action;
     }
 
     @Override
@@ -35,6 +39,6 @@ public class CompanionStructureDiscoveryGoal extends Goal {
         if (!this.throttle.ready(serverLevel.getGameTime(), CHECK_INTERVAL_TICKS)) {
             return;
         }
-        this.companion.tryDiscoverStructure();
+        this.action.accept(this.companion);
     }
 }

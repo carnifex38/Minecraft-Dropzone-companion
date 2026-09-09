@@ -12,6 +12,34 @@
     "rotten_food": "hated"
   },
   "dialogue_pools": {
+    "event.relationship_tier_up": {
+      "acquaintance": [
+        "We're getting somewhere, you and me. Don't let it go to your head."
+      ],
+      "friend": [
+        "Friend. Fine. I said it. Don't make this weird."
+      ],
+      "close": [
+        "Close, are we. Huh. Didn't see that coming, but I'll take it."
+      ],
+      "bonded": [
+        "Bonded. Yeah. I mean that, and I'm only going to say it the once."
+      ]
+    },
+    "event.relationship_tier_down": {
+      "stranger": [
+        "Back to square one, apparently. Disappointing. Fix it."
+      ],
+      "acquaintance": [
+        "We've slipped. Noticed. Not thrilled about it."
+      ],
+      "friend": [
+        "Not as close as we were. That's on both of us, probably."
+      ],
+      "close": [
+        "Something's off between us. I don't like it, for the record."
+      ]
+    },
     "greeting": {
       "stranger": [
         "You're late. Don't let it become a habit.",

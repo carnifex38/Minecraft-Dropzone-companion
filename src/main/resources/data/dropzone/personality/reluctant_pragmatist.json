@@ -12,6 +12,34 @@
     "rotten_food": "hated"
   },
   "dialogue_pools": {
+    "event.relationship_tier_up": {
+      "acquaintance": [
+        "We're working well together. That counts for something, I guess."
+      ],
+      "friend": [
+        "Friend, then. Fine by me. Good work makes good partners."
+      ],
+      "close": [
+        "Close, huh. Didn't plan on that, but I'm not complaining."
+      ],
+      "bonded": [
+        "Bonded. Yeah. Don't need to make a thing of it, but it's true."
+      ]
+    },
+    "event.relationship_tier_down": {
+      "stranger": [
+        "Back to strangers, feels like. Not great. Not the end of the world, either."
+      ],
+      "acquaintance": [
+        "We've slipped some. Noticed. Worth fixing, probably."
+      ],
+      "friend": [
+        "Not as close as we were. That's just how it is, for now."
+      ],
+      "close": [
+        "Something's off between us. Didn't expect that, honestly."
+      ]
+    },
     "greeting": {
       "stranger": [
         "Oh. It's you.",

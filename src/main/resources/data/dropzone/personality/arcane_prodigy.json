@@ -12,6 +12,34 @@
     "rotten_food": "disliked"
   },
   "dialogue_pools": {
+    "event.relationship_tier_up": {
+      "acquaintance": [
+        "The current between us has shifted - stronger now. Fascinating, and genuinely nice."
+      ],
+      "friend": [
+        "Friend. The data's clear on this one, and for once I'm not being dramatic about it."
+      ],
+      "close": [
+        "Close now. I've run the numbers on this feeling more than once. It holds up."
+      ],
+      "bonded": [
+        "Bonded. There's no theory that explains this properly - I've stopped trying."
+      ]
+    },
+    "event.relationship_tier_down": {
+      "stranger": [
+        "The current's gone quiet between us. Back to baseline, it seems."
+      ],
+      "acquaintance": [
+        "Something's shifted, and not for the better. The readings are... lower than they were."
+      ],
+      "friend": [
+        "We've drifted. I don't have a theory that makes that easier."
+      ],
+      "close": [
+        "The current's weaker than it was. I noticed. I don't like it."
+      ]
+    },
     "greeting": {
       "stranger": [
         "Ah - you. The currents shift when you're near. Fascinating, actually.",

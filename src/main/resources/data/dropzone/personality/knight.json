@@ -12,6 +12,34 @@
     "rotten_food": "hated"
   },
   "dialogue_pools": {
+    "event.relationship_tier_up": {
+      "acquaintance": [
+        "Our bond strengthens. I mark this, and I am glad of it."
+      ],
+      "friend": [
+        "Friend. I do not use that word carelessly. You have earned it."
+      ],
+      "close": [
+        "We stand close now. That is no small thing, and I do not treat it as one."
+      ],
+      "bonded": [
+        "Bonded. I have no formal words left for this - only the truth of it."
+      ]
+    },
+    "event.relationship_tier_down": {
+      "stranger": [
+        "It seems we begin again, as strangers. I regret that this is so."
+      ],
+      "acquaintance": [
+        "Our bond has weakened. I notice, and it troubles me."
+      ],
+      "friend": [
+        "We stand less close than before. I take that as my own failing, in part."
+      ],
+      "close": [
+        "Something has come between us. I will not pretend otherwise."
+      ]
+    },
     "greeting": {
       "stranger": [
         "Well met. I stand ready to serve, as duty requires.",

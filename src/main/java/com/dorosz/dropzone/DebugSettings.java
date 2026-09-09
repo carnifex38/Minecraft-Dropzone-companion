@@ -93,6 +93,10 @@ public final class DebugSettings {
         return !barkDebugViewers.isEmpty();
     }
 
+    public static Set<UUID> barkDebugViewers() {
+        return Set.copyOf(barkDebugViewers);
+    }
+
     public static void disableBarkDebug(UUID playerId) {
         barkDebugViewers.remove(playerId);
     }

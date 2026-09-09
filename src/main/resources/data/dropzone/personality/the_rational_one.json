@@ -12,6 +12,34 @@
     "rotten_food": "hated"
   },
   "dialogue_pools": {
+    "event.relationship_tier_up": {
+      "acquaintance": [
+        "The data suggests we're closer now. Noted, and not unwelcome."
+      ],
+      "friend": [
+        "Friend. Accurate, by any measure I'd apply. Good."
+      ],
+      "close": [
+        "Close. That's not a term I use loosely. It applies here."
+      ],
+      "bonded": [
+        "Bonded. I've checked that word against how I actually feel. It holds."
+      ]
+    },
+    "event.relationship_tier_down": {
+      "stranger": [
+        "We've reverted to baseline. Strangers, by the numbers. Unfortunate."
+      ],
+      "acquaintance": [
+        "The metrics have dropped. I noticed. I'd prefer they hadn't."
+      ],
+      "friend": [
+        "We're measurably less close than before. That's an outcome I don't favor."
+      ],
+      "close": [
+        "Something's changed between us. I don't need a measurement to know that."
+      ]
+    },
     "greeting": {
       "stranger": [
         "You're here. Noted.",

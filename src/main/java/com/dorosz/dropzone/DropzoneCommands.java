@@ -6,6 +6,7 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 
 import com.dorosz.dropzone.chat.DialogueCategory;
+import com.dorosz.dropzone.chat.NearbyCompanionResolver;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.network.CompanionMiningDebugClearPayload;
 import com.dorosz.dropzone.network.CompanionPathDebugClearPayload;
@@ -15,7 +16,6 @@ import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.phys.AABB;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
@@ -23,8 +23,6 @@ import net.neoforged.neoforge.network.PacketDistributor;
 
 @EventBusSubscriber(modid = Dropzone.MODID)
 public class DropzoneCommands {
-    private static final double NEARBY_COMPANION_RADIUS = 16.0D;
-
     @SubscribeEvent
     static void onRegisterCommands(RegisterCommandsEvent event) {
         CommandDispatcher<CommandSourceStack> dispatcher = event.getDispatcher();
@@ -128,18 +126,10 @@ public class DropzoneCommands {
         return 1;
     }
 
-    private static CompanionEntity findNearestOwnedCompanion(ServerPlayer player) {
-        AABB area = player.getBoundingBox().inflate(NEARBY_COMPANION_RADIUS);
-        return player.level().getEntitiesOfClass(CompanionEntity.class, area).stream()
-                .filter(candidate -> candidate.isOwnedBy(player))
-                .min(java.util.Comparator.comparingDouble(player::distanceToSqr))
-                .orElse(null);
-    }
-
     private static int debugPersonalityGreeting(com.mojang.brigadier.context.CommandContext<CommandSourceStack> context)
             throws CommandSyntaxException {
         ServerPlayer player = context.getSource().getPlayerOrException();
-        CompanionEntity companion = findNearestOwnedCompanion(player);
+        CompanionEntity companion = NearbyCompanionResolver.nearest(player).orElse(null);
         if (companion == null) {
             context.getSource().sendFailure(Component.literal("No owned companion nearby."));
             return 0;
@@ -155,7 +145,7 @@ public class DropzoneCommands {
     private static int debugBarkForce(com.mojang.brigadier.context.CommandContext<CommandSourceStack> context)
             throws CommandSyntaxException {
         ServerPlayer player = context.getSource().getPlayerOrException();
-        CompanionEntity companion = findNearestOwnedCompanion(player);
+        CompanionEntity companion = NearbyCompanionResolver.nearest(player).orElse(null);
         if (companion == null) {
             context.getSource().sendFailure(Component.literal("No owned companion nearby."));
             return 0;
@@ -173,7 +163,7 @@ public class DropzoneCommands {
     private static int debugRelationshipAdjust(com.mojang.brigadier.context.CommandContext<CommandSourceStack> context)
             throws CommandSyntaxException {
         ServerPlayer player = context.getSource().getPlayerOrException();
-        CompanionEntity companion = findNearestOwnedCompanion(player);
+        CompanionEntity companion = NearbyCompanionResolver.nearest(player).orElse(null);
         if (companion == null) {
             context.getSource().sendFailure(Component.literal("No owned companion nearby."));
             return 0;

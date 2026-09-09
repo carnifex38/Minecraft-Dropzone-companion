@@ -12,6 +12,34 @@
     "rotten_food": "disliked"
   },
   "dialogue_pools": {
+    "event.relationship_tier_up": {
+      "acquaintance": [
+        "Oh - um, I think we're actually getting closer? That's- that's nice, I think."
+      ],
+      "friend": [
+        "We're friends! I mean- I hope that's okay to say. I'm really happy about it."
+      ],
+      "close": [
+        "We're close now. I don't really know how to say that without getting flustered, sorry."
+      ],
+      "bonded": [
+        "Bonded. I- I don't have words for this, honestly. In a good way. A really good way."
+      ]
+    },
+    "event.relationship_tier_down": {
+      "stranger": [
+        "Oh. I guess... we're kind of strangers again? Sorry, that's- that's hard to say."
+      ],
+      "acquaintance": [
+        "I think things have cooled off some. Did I- did I do something?"
+      ],
+      "friend": [
+        "We're not as close as before. That's- that actually really hurts, sorry."
+      ],
+      "close": [
+        "Something changed between us. I noticed. I just didn't want to say anything."
+      ]
+    },
     "greeting": {
       "stranger": [
         "Oh! Um. H-hello. Sorry, I didn't see you there.",

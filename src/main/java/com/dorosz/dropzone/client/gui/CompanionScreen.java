@@ -40,6 +40,7 @@ import com.dorosz.dropzone.entity.WorkJob;
 import com.dorosz.dropzone.entity.WorkJobSettings;
 import com.dorosz.dropzone.social.GiftAffinity;
 import com.dorosz.dropzone.social.GiftCategory;
+import com.dorosz.dropzone.social.RelationshipTier;
 import com.dorosz.dropzone.network.OpenCompanionInventoryPayload;
 import com.dorosz.dropzone.network.PersonalityRosterPayload;
 import com.dorosz.dropzone.network.PersonalityRosterSink;
@@ -1358,6 +1359,8 @@ public class CompanionScreen extends Screen {
 
         y = this.buildPersonalityRow(x, y, w);
 
+        y = this.addInfoRow(x, y, w, "dropzone.screen.info.relationship", relationshipTierDisplayName(this.companion.getDisplayedRelationshipTier()));
+
         double attackStrength = this.companion.getAttributeValue(Attributes.ATTACK_DAMAGE);
         y = this.addInfoRow(x, y, w, "dropzone.screen.info.attack_strength", Component.literal(String.format("%.1f", attackStrength)));
 
@@ -1446,6 +1449,16 @@ public class CompanionScreen extends Screen {
         return this.addInfoRow(x, y, w, "dropzone.screen.info.personality", displayName);
     }
 
+    private static Component relationshipTierDisplayName(RelationshipTier tier) {
+        return switch (tier) {
+            case STRANGER -> Component.translatable("dropzone.relationship_tier.stranger");
+            case ACQUAINTANCE -> Component.translatable("dropzone.relationship_tier.acquaintance");
+            case FRIEND -> Component.translatable("dropzone.relationship_tier.friend");
+            case CLOSE -> Component.translatable("dropzone.relationship_tier.close");
+            case BONDED -> Component.translatable("dropzone.relationship_tier.bonded");
+        };
+    }
+
     private Component personalityDisplayName(String personalityId) {
         if (personalityId.isEmpty()) {
             return Component.translatable("dropzone.screen.info.personality_undecided");
@@ -1476,7 +1489,7 @@ public class CompanionScreen extends Screen {
     }
 
     private void setPersonality(String personalityId) {
-        this.companion.setPersonalityId(personalityId);
+        this.companion.setPersonalityIdForDisplay(personalityId);
         PacketDistributor.sendToServer(new SetCompanionPersonalityPayload(this.companion.getId(), personalityId));
         this.rebuild();
     }

@@ -12,6 +12,34 @@
     "rotten_food": "disliked"
   },
   "dialogue_pools": {
+    "event.relationship_tier_up": {
+      "acquaintance": [
+        "Hey, we're actually becoming a thing, you and me! I like where this story's headed."
+      ],
+      "friend": [
+        "Friend! Okay, I'm calling it - we're friends now, officially, and I'm thrilled about it."
+      ],
+      "close": [
+        "We're close now. Really close. That's not a small chapter, that one."
+      ],
+      "bonded": [
+        "Bonded. Actually bonded. I don't think I've got words good enough for this chapter, and that's saying something for me."
+      ]
+    },
+    "event.relationship_tier_down": {
+      "stranger": [
+        "Feels like we're starting from page one again. That's... not the story I wanted."
+      ],
+      "acquaintance": [
+        "We've slipped back some. Still worth telling, just... a rougher chapter."
+      ],
+      "friend": [
+        "We're not as close as we were. That's a tough page to turn."
+      ],
+      "close": [
+        "Something's changed between us. I don't love this plot twist, honestly."
+      ]
+    },
     "greeting": {
       "stranger": [
         "Oh, hey! Perfect timing - something's always about to happen.",

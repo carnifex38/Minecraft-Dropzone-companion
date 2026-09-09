@@ -3,8 +3,10 @@ package com.dorosz.dropzone.entity;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IllegalFormatException;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
@@ -60,14 +62,9 @@ import com.dorosz.dropzone.ai.combat.CompanionWeaponSelectionGoal;
 import com.dorosz.dropzone.ai.pathfinding.CompanionFenceGateGoal;
 import com.dorosz.dropzone.ai.pathfinding.CompanionMoveControl;
 import com.dorosz.dropzone.ai.pathfinding.CompanionPathNavigation;
-import com.dorosz.dropzone.ai.social.CompanionBanterGoal;
 import com.dorosz.dropzone.ai.social.CompanionBarkGoal;
-import com.dorosz.dropzone.ai.social.CompanionCombatReactionGoal;
-import com.dorosz.dropzone.ai.social.CompanionBiomeDiscoveryGoal;
-import com.dorosz.dropzone.ai.social.CompanionMemoryCallbackGoal;
 import com.dorosz.dropzone.ai.social.CompanionPendingSpeechGoal;
-import com.dorosz.dropzone.ai.social.CompanionStructureDiscoveryGoal;
-import com.dorosz.dropzone.ai.social.CompanionUndergroundTrackingGoal;
+import com.dorosz.dropzone.ai.social.CompanionPeriodicSocialGoal;
 import com.dorosz.dropzone.homebase.AssignedStorage;
 import com.dorosz.dropzone.homebase.CompanionRegistry;
 import com.dorosz.dropzone.homebase.PendingAssignmentLifecycle;
@@ -201,6 +198,8 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.STRING);
     private static final EntityDataAccessor<String> DATA_CUSTOM_BIO =
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<Integer> DATA_OWNER_RELATIONSHIP_TIER =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.INT);
 
     public static final int MAX_NAME_LENGTH = 32;
     public static final int MAX_SKIN_ID_LENGTH = 64;
@@ -228,8 +227,8 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     private final TickThrottle banterThrottle;
     private final TickThrottle worldQueryThrottle;
     private int defeatCount;
-    private int seenBiomesMask;
-    private int foundStructuresMask;
+    private final Set<NotableBiome> seenBiomes = EnumSet.noneOf(NotableBiome.class);
+    private final Set<NotableStructure> foundStructures = EnumSet.noneOf(NotableStructure.class);
     private final Set<ResourceLocation> discoveredOres = new HashSet<>();
     private long undergroundSinceTick = -1L;
     private int deepestYThisTrip;
@@ -410,6 +409,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         builder.define(DATA_GIFT_AFFINITIES, "");
         builder.define(DATA_PERSONALITY_BIO, "");
         builder.define(DATA_CUSTOM_BIO, "");
+        builder.define(DATA_OWNER_RELATIONSHIP_TIER, RelationshipTier.STRANGER.ordinal());
         builder.define(DATA_LANTERN_ENABLED, false);
         builder.define(DATA_ARMOR_HIDDEN_HEAD, false);
         builder.define(DATA_ARMOR_HIDDEN_CHEST, false);
@@ -427,7 +427,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         builder.define(DATA_CROP_FARMING, false);
         builder.define(DATA_ANIMAL_GATHERING, false);
         builder.define(DATA_ASSIST_STRANGERS, false);
-        builder.define(DATA_RETALIATE_AGAINST_PLAYERS, false);
+        builder.define(DATA_RETALIATE_AGAINST_PLAYERS, true);
 
         builder.define(DATA_WORK_MINING_ENABLED, false);
         builder.define(DATA_WORK_FISHING_ENABLED, false);
@@ -481,6 +481,12 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         return ordinal >= 0 && ordinal < stances.length ? stances[ordinal] : CombatStance.REACTIVE;
     }
 
+    public RelationshipTier getDisplayedRelationshipTier() {
+        int ordinal = this.entityData.get(DATA_OWNER_RELATIONSHIP_TIER);
+        RelationshipTier[] tiers = RelationshipTier.values();
+        return ordinal >= 0 && ordinal < tiers.length ? tiers[ordinal] : RelationshipTier.STRANGER;
+    }
+
     public void setStance(CombatStance stance) {
         this.entityData.set(DATA_STANCE, stance.ordinal());
         if (stance == CombatStance.PASSIVE) {
@@ -532,13 +538,17 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     }
 
     public void setPersonalityId(String personalityId) {
-        this.entityData.set(DATA_PERSONALITY_ID, personalityId.length() <= MAX_PERSONALITY_ID_LENGTH
-                ? personalityId
-                : personalityId.substring(0, MAX_PERSONALITY_ID_LENGTH));
+        this.setPersonalityIdForDisplay(personalityId);
         this.resolvePersonality().ifPresentOrElse(this::syncPersonalityDerivedData, () -> {
             this.entityData.set(DATA_GIFT_AFFINITIES, "");
             this.entityData.set(DATA_PERSONALITY_BIO, "");
         });
+    }
+
+    public void setPersonalityIdForDisplay(String personalityId) {
+        this.entityData.set(DATA_PERSONALITY_ID, personalityId.length() <= MAX_PERSONALITY_ID_LENGTH
+                ? personalityId
+                : personalityId.substring(0, MAX_PERSONALITY_ID_LENGTH));
     }
 
     public Optional<PersonalityDefinition> resolvePersonality() {
@@ -608,12 +618,13 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
     private Optional<String> speakLineAtTier(DialogueCategory category, String triggerKey, String detail, RelationshipTier tier, long explicitDelayTicks) {
         PersonalityDefinition personality = this.resolvePersonality().orElseGet(() -> {
-            Map.Entry<ResourceLocation, PersonalityDefinition> any = PersonalityRegistry.all().entrySet().stream().findFirst().orElse(null);
-            if (any == null) {
+            List<Map.Entry<ResourceLocation, PersonalityDefinition>> candidates = List.copyOf(PersonalityRegistry.all().entrySet());
+            if (candidates.isEmpty()) {
                 return null;
             }
-            this.setPersonalityId(any.getKey().toString());
-            return any.getValue();
+            Map.Entry<ResourceLocation, PersonalityDefinition> chosen = candidates.get(this.getRandom().nextInt(candidates.size()));
+            this.setPersonalityId(chosen.getKey().toString());
+            return chosen.getValue();
         });
         if (personality == null) {
             return Optional.empty();
@@ -624,7 +635,11 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         }
         String line = lines.get(this.getRandom().nextInt(lines.size()));
         if (!detail.isEmpty()) {
-            line = String.format(line, detail.toLowerCase(Locale.ROOT));
+            try {
+                line = String.format(line, detail.toLowerCase(Locale.ROOT));
+            } catch (IllegalFormatException e) {
+                Dropzone.LOGGER.warn("Personality dialogue line for trigger '{}' is not a valid format string for detail '{}', speaking it unsubstituted: {}", triggerKey, detail, line);
+            }
         }
         long delayTicks = explicitDelayTicks >= 0 ? explicitDelayTicks : this.defaultResponseDelayTicks(category);
         this.scheduleOrSpeak(category, line, delayTicks);
@@ -652,11 +667,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     }
 
     public void tickPendingSpeech(long gameTime) {
-        if (this.pendingSpeeches.isEmpty()) {
-            return;
-        }
-        if (this.isSleeping()) {
-            this.pendingSpeeches.clear();
+        if (this.pendingSpeeches.isEmpty() || this.isSleeping()) {
             return;
         }
         Iterator<PendingSpeech> iterator = this.pendingSpeeches.iterator();
@@ -904,11 +915,11 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     }
 
     public boolean hasSeenBiome(NotableBiome biome) {
-        return (this.seenBiomesMask & (1 << biome.ordinal())) != 0;
+        return this.seenBiomes.contains(biome);
     }
 
     public void markBiomeSeen(NotableBiome biome) {
-        this.seenBiomesMask |= 1 << biome.ordinal();
+        this.seenBiomes.add(biome);
     }
 
     public Optional<String> tryDiscoverBiome() {
@@ -924,11 +935,11 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     }
 
     public boolean hasFoundStructure(NotableStructure structure) {
-        return (this.foundStructuresMask & (1 << structure.ordinal())) != 0;
+        return this.foundStructures.contains(structure);
     }
 
     public void markStructureFound(NotableStructure structure) {
-        this.foundStructuresMask |= 1 << structure.ordinal();
+        this.foundStructures.add(structure);
     }
 
     public Optional<String> tryDiscoverStructure() {
@@ -1736,17 +1747,17 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
         this.goalSelector.addGoal(2, new CompanionBarkGoal(this));
 
-        this.goalSelector.addGoal(2, new CompanionMemoryCallbackGoal(this));
+        this.goalSelector.addGoal(2, new CompanionPeriodicSocialGoal(this, CompanionEntity::tryMemoryCallback));
 
-        this.goalSelector.addGoal(2, new CompanionBiomeDiscoveryGoal(this));
+        this.goalSelector.addGoal(2, new CompanionPeriodicSocialGoal(this, CompanionEntity::tryDiscoverBiome));
 
-        this.goalSelector.addGoal(2, new CompanionStructureDiscoveryGoal(this));
+        this.goalSelector.addGoal(2, new CompanionPeriodicSocialGoal(this, CompanionEntity::tryDiscoverStructure));
 
-        this.goalSelector.addGoal(2, new CompanionUndergroundTrackingGoal(this));
+        this.goalSelector.addGoal(2, new CompanionPeriodicSocialGoal(this, CompanionEntity::tickUndergroundTracking));
 
-        this.goalSelector.addGoal(2, new CompanionBanterGoal(this));
+        this.goalSelector.addGoal(2, new CompanionPeriodicSocialGoal(this, CompanionEntity::tryInitiateBanter));
 
-        this.goalSelector.addGoal(2, new CompanionCombatReactionGoal(this));
+        this.goalSelector.addGoal(2, new CompanionPeriodicSocialGoal(this, CompanionEntity::tryReactToNearbyCombat));
 
         this.goalSelector.addGoal(2, new CompanionPendingSpeechGoal(this));
 
@@ -1841,6 +1852,8 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         for (HomeDuty duty : HomeDuty.values()) {
             this.setDutyEnabled(duty, false);
         }
+        this.setCombatDutyEnabled(CombatDuty.ASSIST_STRANGERS, false);
+        this.setCombatDutyEnabled(CombatDuty.RETALIATE_AGAINST_PLAYERS, true);
         this.setAllJobsEnabled(false);
         this.resetJobTiers();
         this.lastServedTicks.clear();
@@ -1871,6 +1884,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     public void setOwnerUUID(@Nullable UUID ownerId) {
         UUID previousOwnerId = this.getOwnerUUID();
         super.setOwnerUUID(ownerId);
+        this.refreshOwnerRelationshipTierSync();
         if (previousOwnerId != null
                 && !previousOwnerId.equals(ownerId)
                 && this.level() instanceof ServerLevel serverLevel) {
@@ -2365,10 +2379,20 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         RelationshipData updated = current.withPoints(Math.max(0, current.points() + delta));
         this.setRelationship(playerId, updated);
         RelationshipTier newTier = updated.tier();
+        this.refreshOwnerRelationshipTierSync();
         if (newTier != oldTier && !this.level().isClientSide()) {
             NeoForge.EVENT_BUS.post(new RelationshipTierChangeEvent(this, playerId, oldTier, newTier));
         }
         return newTier;
+    }
+
+    private void refreshOwnerRelationshipTierSync() {
+        if (this.level().isClientSide()) {
+            return;
+        }
+        UUID ownerId = this.getOwnerUUID();
+        RelationshipTier tier = ownerId != null ? this.getRelationship(ownerId).tier() : RelationshipTier.STRANGER;
+        this.entityData.set(DATA_OWNER_RELATIONSHIP_TIER, tier.ordinal());
     }
 
     @Override
@@ -2420,8 +2444,16 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         tag.putString("PersonalityId", this.getPersonalityId());
         tag.putString("CustomBio", this.entityData.get(DATA_CUSTOM_BIO));
         tag.putInt("DefeatCount", this.defeatCount);
-        tag.putInt("SeenBiomes", this.seenBiomesMask);
-        tag.putInt("FoundStructures", this.foundStructuresMask);
+        ListTag seenBiomesTag = new ListTag();
+        for (NotableBiome biome : this.seenBiomes) {
+            seenBiomesTag.add(StringTag.valueOf(biome.name()));
+        }
+        tag.put("SeenBiomes", seenBiomesTag);
+        ListTag foundStructuresTag = new ListTag();
+        for (NotableStructure structure : this.foundStructures) {
+            foundStructuresTag.add(StringTag.valueOf(structure.name()));
+        }
+        tag.put("FoundStructures", foundStructuresTag);
         ListTag discoveredOresTag = new ListTag();
         for (ResourceLocation oreId : this.discoveredOres) {
             discoveredOresTag.add(StringTag.valueOf(oreId.toString()));
@@ -2527,11 +2559,23 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         if (tag.contains("DefeatCount")) {
             this.defeatCount = tag.getInt("DefeatCount");
         }
-        if (tag.contains("SeenBiomes")) {
-            this.seenBiomesMask = tag.getInt("SeenBiomes");
+        this.seenBiomes.clear();
+        ListTag seenBiomesTag = tag.getList("SeenBiomes", 8);
+        for (int i = 0; i < seenBiomesTag.size(); i++) {
+            try {
+                this.seenBiomes.add(NotableBiome.valueOf(seenBiomesTag.getString(i)));
+            } catch (IllegalArgumentException ignoredUnknownBiomeName) {
+                continue;
+            }
         }
-        if (tag.contains("FoundStructures")) {
-            this.foundStructuresMask = tag.getInt("FoundStructures");
+        this.foundStructures.clear();
+        ListTag foundStructuresTag = tag.getList("FoundStructures", 8);
+        for (int i = 0; i < foundStructuresTag.size(); i++) {
+            try {
+                this.foundStructures.add(NotableStructure.valueOf(foundStructuresTag.getString(i)));
+            } catch (IllegalArgumentException ignoredUnknownStructureName) {
+                continue;
+            }
         }
         if (tag.contains("DiscoveredOres")) {
             this.discoveredOres.clear();
@@ -2577,6 +2621,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
                 }
             }
         }
+        this.refreshOwnerRelationshipTierSync();
 
         NbtUtils.readBlockPos(tag, "HomePos").ifPresent(pos -> {
             this.entityData.set(DATA_HOME_POS, Optional.of(pos));
