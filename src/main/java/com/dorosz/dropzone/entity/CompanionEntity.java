@@ -1,9 +1,11 @@
 package com.dorosz.dropzone.entity;
 
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -63,6 +65,7 @@ import com.dorosz.dropzone.ai.social.CompanionBarkGoal;
 import com.dorosz.dropzone.ai.social.CompanionCombatReactionGoal;
 import com.dorosz.dropzone.ai.social.CompanionBiomeDiscoveryGoal;
 import com.dorosz.dropzone.ai.social.CompanionMemoryCallbackGoal;
+import com.dorosz.dropzone.ai.social.CompanionPendingSpeechGoal;
 import com.dorosz.dropzone.ai.social.CompanionStructureDiscoveryGoal;
 import com.dorosz.dropzone.ai.social.CompanionUndergroundTrackingGoal;
 import com.dorosz.dropzone.homebase.AssignedStorage;
@@ -214,6 +217,10 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     private static final long WORLD_QUERY_COOLDOWN_TICKS = 600L;
     private static final double BANTER_RANGE = 8.0;
     private static final double COMBAT_REACTION_RANGE = 12.0;
+    private static final int RESPONSE_DELAY_MIN_TICKS = 10;
+    private static final int RESPONSE_DELAY_MAX_TICKS = 25;
+    private static final int BANTER_REPLY_DELAY_MIN_TICKS = 30;
+    private static final int BANTER_REPLY_DELAY_MAX_TICKS = 50;
 
     private final TickThrottle barkThrottle;
     private final TickThrottle callbackThrottle;
@@ -227,6 +234,9 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     private long undergroundSinceTick = -1L;
     private int deepestYThisTrip;
     private boolean undergroundExtendedBarked;
+    private final List<PendingSpeech> pendingSpeeches = new ArrayList<>(2);
+
+    private record PendingSpeech(DialogueCategory category, String line, long fireAtTick) {}
 
     private static final EntityDataAccessor<Boolean> DATA_LANTERN_ENABLED =
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
@@ -593,6 +603,10 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     }
 
     public Optional<String> speakLineAtTier(DialogueCategory category, String triggerKey, String detail, RelationshipTier tier) {
+        return this.speakLineAtTier(category, triggerKey, detail, tier, -1L);
+    }
+
+    private Optional<String> speakLineAtTier(DialogueCategory category, String triggerKey, String detail, RelationshipTier tier, long explicitDelayTicks) {
         PersonalityDefinition personality = this.resolvePersonality().orElseGet(() -> {
             Map.Entry<ResourceLocation, PersonalityDefinition> any = PersonalityRegistry.all().entrySet().stream().findFirst().orElse(null);
             if (any == null) {
@@ -612,8 +626,48 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         if (!detail.isEmpty()) {
             line = String.format(line, detail.toLowerCase(Locale.ROOT));
         }
-        this.broadcastDialogueToNearbyPlayers(category, line);
+        long delayTicks = explicitDelayTicks >= 0 ? explicitDelayTicks : this.defaultResponseDelayTicks(category);
+        this.scheduleOrSpeak(category, line, delayTicks);
         return Optional.of(line);
+    }
+
+    private long defaultResponseDelayTicks(DialogueCategory category) {
+        return switch (category) {
+            case CHAT_RESPONSE, COMMAND_ACKNOWLEDGMENT, BANTER ->
+                    RESPONSE_DELAY_MIN_TICKS + this.getRandom().nextInt(RESPONSE_DELAY_MAX_TICKS - RESPONSE_DELAY_MIN_TICKS + 1);
+            case EVENT_BARK, MEMORY_CALLBACK, UNGATED -> 0L;
+        };
+    }
+
+    private void scheduleOrSpeak(DialogueCategory category, String line, long delayTicks) {
+        if (delayTicks <= 0) {
+            this.broadcastDialogueToNearbyPlayers(category, line);
+            return;
+        }
+        this.pendingSpeeches.add(new PendingSpeech(category, line, this.level().getGameTime() + delayTicks));
+    }
+
+    public int pendingSpeechCount() {
+        return this.pendingSpeeches.size();
+    }
+
+    public void tickPendingSpeech(long gameTime) {
+        if (this.pendingSpeeches.isEmpty()) {
+            return;
+        }
+        if (this.isSleeping()) {
+            this.pendingSpeeches.clear();
+            return;
+        }
+        Iterator<PendingSpeech> iterator = this.pendingSpeeches.iterator();
+        while (iterator.hasNext()) {
+            PendingSpeech pending = iterator.next();
+            if (gameTime < pending.fireAtTick()) {
+                continue;
+            }
+            this.broadcastDialogueToNearbyPlayers(pending.category(), pending.line());
+            iterator.remove();
+        }
     }
 
     private static final double DIALOGUE_HEARING_RANGE = 30.0;
@@ -791,7 +845,9 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         Optional<String> spoken = this.tryBanter(baseKey, baseKey + ".open", partnerName);
         spoken.ifPresent(line -> {
             RelationshipTier sharedTier = this.getRelationship(owner.getUUID()).tier();
-            partner.speakLineAtTier(DialogueCategory.BANTER, baseKey + ".reply", this.getName().getString(), sharedTier);
+            long replyDelayTicks = BANTER_REPLY_DELAY_MIN_TICKS
+                    + this.getRandom().nextInt(BANTER_REPLY_DELAY_MAX_TICKS - BANTER_REPLY_DELAY_MIN_TICKS + 1);
+            partner.speakLineAtTier(DialogueCategory.BANTER, baseKey + ".reply", this.getName().getString(), sharedTier, replyDelayTicks);
         });
         return spoken;
     }
@@ -1691,6 +1747,8 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.goalSelector.addGoal(2, new CompanionBanterGoal(this));
 
         this.goalSelector.addGoal(2, new CompanionCombatReactionGoal(this));
+
+        this.goalSelector.addGoal(2, new CompanionPendingSpeechGoal(this));
 
         this.goalSelector.addGoal(2, new OpenDoorGoal(this, true));
 

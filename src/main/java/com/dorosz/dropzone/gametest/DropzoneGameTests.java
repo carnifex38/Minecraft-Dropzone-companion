@@ -8971,6 +8971,69 @@ public final class DropzoneGameTests {
         helper.succeed();
     }
 
+    @GameTest(template = "empty")
+    public static void speakLineAtTierDefersDelayedCategoriesInsteadOfBroadcastingImmediately(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        companion.setPersonalityId("dropzone:reluctant_pragmatist");
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        long now = companion.level().getGameTime();
+        Optional<String> spoken = companion.speakLineAtTier(DialogueCategory.CHAT_RESPONSE, "greeting", "", RelationshipTier.STRANGER);
+        helper.assertTrue(spoken.isPresent(), "a line should still be chosen and returned immediately, even though delivery is deferred");
+        helper.assertValueEqual(companion.pendingSpeechCount(), 1, "a delayed category must queue a pending speech rather than broadcasting on the spot");
+
+        companion.tickPendingSpeech(now);
+        helper.assertValueEqual(companion.pendingSpeechCount(), 1, "ticking before the delay has elapsed must not fire it early");
+
+        companion.tickPendingSpeech(now + 100L);
+        helper.assertValueEqual(companion.pendingSpeechCount(), 0, "ticking well past the delay must fire and clear the pending speech");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void speakLineAtTierBroadcastsInstantCategoriesImmediately(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        companion.setPersonalityId("dropzone:reluctant_pragmatist");
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        companion.speakLineAtTier(DialogueCategory.EVENT_BARK, "greeting", "", RelationshipTier.STRANGER);
+        helper.assertValueEqual(companion.pendingSpeechCount(), 0,
+                "event barks (which include combat-reaction/witnessed-recovery lines) must stay instant, never queued - helping out in combat should never wait on a conversational pause");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void pendingSpeechIsDroppedIfTheCompanionFallsAsleepBeforeItFires(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        companion.setPersonalityId("dropzone:reluctant_pragmatist");
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        long now = companion.level().getGameTime();
+        companion.speakLineAtTier(DialogueCategory.COMMAND_ACKNOWLEDGMENT, "greeting", "", RelationshipTier.STRANGER);
+        helper.assertValueEqual(companion.pendingSpeechCount(), 1, "a pending speech should be queued before the sleep check matters");
+
+        companion.startSleeping(pos);
+        companion.tickPendingSpeech(now + 100L);
+        helper.assertValueEqual(companion.pendingSpeechCount(), 0,
+                "a companion that fell asleep during the delay window must drop the pending line rather than speaking while asleep");
+        helper.succeed();
+    }
+
     private static CompanionEntity createCompanion(GameTestHelper helper) {
         CompanionEntity companion = ModEntityTypes.COMPANION.get().create(helper.getLevel());
         helper.assertTrue(companion != null, "companion entity creation failed");

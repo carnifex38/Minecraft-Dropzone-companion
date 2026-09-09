@@ -641,6 +641,15 @@ Live-tested across five rounds already (see IMPLEMENTATION.md's "milestone 10 li
 - Multiplayer, if available: mute a category on one player's client only. Confirm a *different*, unmuted nearby player still sees/hears that category normally from the same companion - muting is genuinely per-player, not a shared server-wide switch, since the companion has no idea in advance who's listening.
 - With a fresh player who has never opened this screen at all, confirm every existing chat/bark/banter/bubble behavior is completely unchanged from before this milestone - the whole system should stay exactly as noisy as it always was until someone actually turns something down.
 
+### Chat/Relationship/Behavior M11 - response delay (natural pacing)
+
+- Type something a companion recognizes (a greeting, "how are you," a query) and confirm it no longer replies the instant your message sends - there should be a short, clearly-noticeable pause (roughly half a second to a second and a half) before the line appears, not an instant response and not an awkwardly long wait.
+- Give a chat command (`follow me`, `go home`, a stance word) and confirm the *behavior change itself* is still instant (it starts following/heads home right away) while the spoken acknowledgment lands a beat later - the delay should only affect the flavor text, never the actual command taking effect.
+- Trigger banter between two owned companions and confirm the reply clearly comes *after* the opener, never before it and never essentially simultaneously - watch a few exchanges, since both halves are randomized within their own windows.
+- Get a companion-mate into a fight while another of the same owner's companions is nearby (the existing combat-reaction case) and confirm that reaction is still instant, same as before this change - this is the one case explicitly meant to stay fast.
+- Trigger an ordinary ambient bark (mine some ore, wait for day/night) and confirm those are also still instant - only conversational replies (chat responses, command acks, banter) should have gained a delay.
+- Get a companion to sleep, then immediately trigger a delayed line from it right before it falls asleep (tight timing, may take a couple of tries) and confirm it never speaks the queued line after falling asleep - it should just go quiet, not deliver a late line once asleep.
+
 ### Cross-player assist and retaliate
 
 - Needs two players (or two clients) with their own separate companions. With Assist Strangers enabled on companion A and companion B's owner nowhere near, have a hostile mob target and attack companion B (or its owner). Confirm A joins in against the mob, not against B or B's owner, and confirm A leaves B/its owner alone if the "threat" is another player instead of a mob.
