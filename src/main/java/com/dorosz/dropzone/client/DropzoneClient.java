@@ -6,6 +6,7 @@ import com.dorosz.dropzone.client.debug.ClientMiningDebugCache;
 import com.dorosz.dropzone.client.debug.ClientPathDebugCache;
 import com.dorosz.dropzone.client.debug.HomeRadiusDebugRenderer;
 import com.dorosz.dropzone.client.debug.HomeRadiusDebugState;
+import com.dorosz.dropzone.client.debug.BarkDebugRenderer;
 import com.dorosz.dropzone.client.debug.MiningDebugRenderer;
 import com.dorosz.dropzone.client.debug.PathDebugRenderer;
 import com.dorosz.dropzone.client.render.FishingLineRenderer;
@@ -52,6 +53,7 @@ public class DropzoneClient {
     static void onRenderLevelStage(RenderLevelStageEvent event) {
         PathDebugRenderer.onRenderLevelStage(event);
         MiningDebugRenderer.onRenderLevelStage(event);
+        BarkDebugRenderer.onRenderLevelStage(event);
         HomeRadiusDebugRenderer.onRenderLevelStage(event);
         WorkRadiusDebugRenderer.onRenderLevelStage(event);
         WorkSitePreviewRenderer.onRenderLevelStage(event);

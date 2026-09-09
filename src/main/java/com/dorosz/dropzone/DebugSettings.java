@@ -9,6 +9,7 @@ public final class DebugSettings {
 
     private static final Set<UUID> pathDebugViewers = ConcurrentHashMap.newKeySet();
     private static final Set<UUID> miningDebugViewers = ConcurrentHashMap.newKeySet();
+    private static final Set<UUID> barkDebugViewers = ConcurrentHashMap.newKeySet();
     private static volatile boolean combatDebug = false;
 
     public static boolean isPathDebugEnabled(UUID playerId) {
@@ -74,5 +75,29 @@ public final class DebugSettings {
 
     public static void clearMiningDebugViewers() {
         miningDebugViewers.clear();
+    }
+
+    public static boolean isBarkDebugEnabled(UUID playerId) {
+        return barkDebugViewers.contains(playerId);
+    }
+
+    public static boolean toggleBarkDebug(UUID playerId) {
+        if (!barkDebugViewers.add(playerId)) {
+            barkDebugViewers.remove(playerId);
+            return false;
+        }
+        return true;
+    }
+
+    public static boolean hasBarkDebugViewers() {
+        return !barkDebugViewers.isEmpty();
+    }
+
+    public static void disableBarkDebug(UUID playerId) {
+        barkDebugViewers.remove(playerId);
+    }
+
+    public static void clearBarkDebugViewers() {
+        barkDebugViewers.clear();
     }
 }

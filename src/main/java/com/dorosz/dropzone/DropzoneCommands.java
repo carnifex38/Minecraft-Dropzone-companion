@@ -44,6 +44,11 @@ public class DropzoneCommands {
                                         .executes(DropzoneCommands::toggleDebugMining)
                         )
                         .then(
+                                Commands.literal("debugbark")
+                                        .requires(source -> source.isPlayer() && source.hasPermission(2))
+                                        .executes(DropzoneCommands::toggleDebugBark)
+                        )
+                        .then(
                                 Commands.literal("debugpersonality")
                                         .requires(source -> source.isPlayer() && source.hasPermission(2))
                                         .executes(DropzoneCommands::debugPersonalityGreeting)
@@ -97,6 +102,17 @@ public class DropzoneCommands {
         }
         context.getSource().sendSuccess(
                 () -> Component.literal("Dropzone mining debug rendering: " + (enabled ? "ON" : "OFF")),
+                false
+        );
+        return 1;
+    }
+
+    private static int toggleDebugBark(com.mojang.brigadier.context.CommandContext<CommandSourceStack> context)
+            throws CommandSyntaxException {
+        ServerPlayer player = context.getSource().getPlayerOrException();
+        boolean enabled = DebugSettings.toggleBarkDebug(player.getUUID());
+        context.getSource().sendSuccess(
+                () -> Component.literal("Dropzone bark debug rendering: " + (enabled ? "ON" : "OFF")),
                 false
         );
         return 1;

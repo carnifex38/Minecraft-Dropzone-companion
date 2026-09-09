@@ -640,6 +640,16 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.defeatCount++;
     }
 
+    public int getBarkCooldownSecondsRemaining() {
+        long ticks = this.barkThrottle.ticksUntilReady(this.level().getGameTime(), BARK_COOLDOWN_TICKS);
+        return (int) (ticks / 20L);
+    }
+
+    public int getChattinessPercent() {
+        double chattiness = this.resolvePersonality().map(PersonalityDefinition::chattiness).orElse(1.0);
+        return (int) Math.round(chattiness * 100.0);
+    }
+
     public String getSkinUrl() {
         return this.entityData.get(DATA_SKIN_URL);
     }
