@@ -7977,6 +7977,25 @@ public final class DropzoneGameTests {
     }
 
     @GameTest(template = "empty")
+    public static void speakLineAtTierUsesTheProvidedTierRegardlessOfTheCompanionsOwnRelationship(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        companion.adjustRelationshipPoints(player.getUUID(), 1000);
+        helper.assertValueEqual(companion.getRelationship(player.getUUID()).tier(), RelationshipTier.BONDED, "the companion's own relationship should now genuinely be BONDED");
+
+        Optional<String> strangerLine = companion.speakLineAtTier("banter.friendly.open", "", RelationshipTier.STRANGER);
+        helper.assertValueEqual(strangerLine, Optional.of("Not bad having %s around."),
+                "speakLineAtTier should use the explicitly provided STRANGER tier, not the companion's own actual BONDED relationship tier - this is what keeps a banter exchange's opener and reply at one consistent warmth level");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void ambientLinesAndCallbacksAreSuppressedWhileSleeping(GameTestHelper helper) {
         ServerPlayer player = helper.makeMockServerPlayerInLevel();
         CompanionEntity companion = createCompanion(helper);

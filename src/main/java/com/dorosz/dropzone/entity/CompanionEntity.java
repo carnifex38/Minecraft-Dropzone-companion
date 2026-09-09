@@ -577,6 +577,11 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     }
 
     public Optional<String> speakLine(Player player, String triggerKey, String detail) {
+        RelationshipTier tier = this.getRelationship(player.getUUID()).tier();
+        return this.speakLineAtTier(triggerKey, detail, tier);
+    }
+
+    public Optional<String> speakLineAtTier(String triggerKey, String detail, RelationshipTier tier) {
         PersonalityDefinition personality = this.resolvePersonality().orElseGet(() -> {
             Map.Entry<ResourceLocation, PersonalityDefinition> any = PersonalityRegistry.all().entrySet().stream().findFirst().orElse(null);
             if (any == null) {
@@ -588,7 +593,6 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         if (personality == null) {
             return Optional.empty();
         }
-        RelationshipTier tier = this.getRelationship(player.getUUID()).tier();
         List<String> lines = personality.linesFor(triggerKey, tier);
         if (lines.isEmpty()) {
             return Optional.empty();
@@ -678,14 +682,14 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     }
 
     public Optional<String> tryBark(String triggerKey, String detail) {
-        return this.tryAmbientLine(triggerKey, detail, this.barkThrottle, BARK_COOLDOWN_TICKS);
+        return this.tryAmbientLine(triggerKey, triggerKey, detail, this.barkThrottle, BARK_COOLDOWN_TICKS);
     }
 
-    public Optional<String> tryBanter(String triggerKey, String detail) {
-        return this.tryAmbientLine(triggerKey, detail, this.banterThrottle, BANTER_COOLDOWN_TICKS);
+    public Optional<String> tryBanter(String rememberKey, String speakKey, String detail) {
+        return this.tryAmbientLine(rememberKey, speakKey, detail, this.banterThrottle, BANTER_COOLDOWN_TICKS);
     }
 
-    private Optional<String> tryAmbientLine(String triggerKey, String detail, TickThrottle throttle, long cooldownTicks) {
+    private Optional<String> tryAmbientLine(String rememberKey, String speakKey, String detail, TickThrottle throttle, long cooldownTicks) {
         if (!this.isTame() || this.level().isClientSide() || this.isSleeping()) {
             return Optional.empty();
         }
@@ -699,8 +703,8 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         if (!throttle.ready(this.level().getGameTime(), cooldownTicks)) {
             return Optional.empty();
         }
-        Optional<String> spoken = this.speakLine(owner, triggerKey, detail);
-        spoken.ifPresent(line -> this.rememberEvent(owner, triggerKey, detail));
+        Optional<String> spoken = this.speakLine(owner, speakKey, detail);
+        spoken.ifPresent(line -> this.rememberEvent(owner, rememberKey, detail));
         return spoken;
     }
 
@@ -761,10 +765,13 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         PersonalityCompatibility compatibility = this.resolvePersonality()
                 .flatMap(mine -> partner.resolvePersonality().map(theirs -> PersonalityCompatibility.between(mine, theirs)))
                 .orElse(PersonalityCompatibility.NEUTRAL);
-        String triggerKey = "banter." + compatibility.name().toLowerCase(Locale.ROOT);
+        String baseKey = "banter." + compatibility.name().toLowerCase(Locale.ROOT);
         String partnerName = partner.getName().getString();
-        Optional<String> spoken = this.tryBanter(triggerKey, partnerName);
-        spoken.ifPresent(line -> partner.speakLine(owner, triggerKey, this.getName().getString()));
+        Optional<String> spoken = this.tryBanter(baseKey, baseKey + ".open", partnerName);
+        spoken.ifPresent(line -> {
+            RelationshipTier sharedTier = this.getRelationship(owner.getUUID()).tier();
+            partner.speakLineAtTier(baseKey + ".reply", this.getName().getString(), sharedTier);
+        });
         return spoken;
     }
 

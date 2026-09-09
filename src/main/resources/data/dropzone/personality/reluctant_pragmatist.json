@@ -221,7 +221,7 @@
         "Watched %s get hurt bad enough to be sent home, partner. Glad they made it back at all."
       ]
     },
-    "banter.friendly": {
+    "banter.friendly.open": {
       "stranger": [
         "Not bad having %s around."
       ],
@@ -238,7 +238,7 @@
         "Wouldn't want to do this without %s around, honestly."
       ]
     },
-    "banter.neutral": {
+    "banter.neutral.open": {
       "stranger": [
         "%s's alright. Keeps to themselves, mostly."
       ],
@@ -255,7 +255,7 @@
         "Different as we are, %s and I get the job done."
       ]
     },
-    "banter.rival": {
+    "banter.rival.open": {
       "stranger": [
         "%s again. Of course."
       ],
@@ -270,6 +270,57 @@
       ],
       "bonded": [
         "%s and I argue about everything. Wouldn't have it any other way."
+      ]
+    },
+    "banter.friendly.reply": {
+      "stranger": [
+        "Right back at you."
+      ],
+      "acquaintance": [
+        "Feeling's mutual."
+      ],
+      "friend": [
+        "Same goes for you, partner."
+      ],
+      "close": [
+        "Glad to hear it. Feeling's mutual."
+      ],
+      "bonded": [
+        "Right back at you, partner. Always."
+      ]
+    },
+    "banter.neutral.reply": {
+      "stranger": [
+        "Sure. Whatever works."
+      ],
+      "acquaintance": [
+        "Fair enough."
+      ],
+      "friend": [
+        "Can't argue with that, partner."
+      ],
+      "close": [
+        "Suppose that's fair."
+      ],
+      "bonded": [
+        "Can't say I disagree, partner."
+      ]
+    },
+    "banter.rival.reply": {
+      "stranger": [
+        "Don't push it."
+      ],
+      "acquaintance": [
+        "Watch it."
+      ],
+      "friend": [
+        "Careful, partner."
+      ],
+      "close": [
+        "Don't get used to it."
+      ],
+      "bonded": [
+        "Don't let it go to your head, partner."
       ]
     },
     "chat.fallback": {

@@ -580,6 +580,7 @@ Live-confirmed 2026-09-08: plain right-click speaks, sneak+right-click opens the
 
 - Have one owned companion get into a fight (hostile mob attacks it, or it attacks one) while a second of the same owner's companions stands within about 12 blocks, not itself fighting anything. Confirm the second companion reacts, naming the one that's fighting. Confirm a companion that's *already* fighting its own target does not also react to a companion-mate's separate fight.
 - With two owned companions nearby each other, get one of them "defeated" (let its health hit zero). Confirm the *other* companion reacts to witnessing it, not just the defeated one's own existing respawn bark - and confirm the wording differs depending on whether the defeated companion recovered right there or was sent all the way home (needs a stored home to test the "sent home" case).
+- Watch a small-talk exchange closely: the second line should read as an actual response to the first ("Right back at you," "Feeling's mutual," etc.), not a second unrelated observation - and both lines should feel like they're coming from the same conversation, not one clipped/distant and the other warm.
 - Somewhere later, confirm callbacks eventually surface referencing both of these, same mechanism as every other trigger in this system.
 
 ### Chat/Relationship/Behavior M11 - Chat Input (milestone 7, slice 7e: action commands)
