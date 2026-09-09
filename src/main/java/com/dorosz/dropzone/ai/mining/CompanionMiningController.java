@@ -96,8 +96,9 @@ public final class CompanionMiningController {
         if (found.isPresent()) {
             if (!found.get().equals(state.targetPos())) {
                 state.setTarget(found.get());
-                String oreName = serverLevel.getBlockState(found.get()).getBlock().getName().getString();
-                companion.tryBark("event.ore_found", oreName);
+                BlockState oreState = serverLevel.getBlockState(found.get());
+                companion.recordOreDiscovered(oreState);
+                companion.tryBark("event.ore_found", oreState.getBlock().getName().getString());
             }
             return true;
         }
@@ -213,8 +214,9 @@ public final class CompanionMiningController {
         Optional<BlockPos> next = findTarget(companion, serverLevel);
         if (next.isPresent() && !next.get().equals(state.targetPos())) {
             state.setTarget(next.get());
-            String oreName = serverLevel.getBlockState(next.get()).getBlock().getName().getString();
-            companion.tryBark("event.ore_found", oreName);
+            BlockState oreState = serverLevel.getBlockState(next.get());
+            companion.recordOreDiscovered(oreState);
+            companion.tryBark("event.ore_found", oreState.getBlock().getName().getString());
         }
     }
 

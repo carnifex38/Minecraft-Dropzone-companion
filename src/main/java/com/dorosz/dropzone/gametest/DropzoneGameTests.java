@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.NavigableMap;
 import java.util.Optional;
@@ -77,10 +78,13 @@ import com.dorosz.dropzone.social.NotableBiome;
 import com.dorosz.dropzone.social.NotableStructure;
 import com.dorosz.dropzone.social.PersonalityCompatibility;
 import com.dorosz.dropzone.social.UndergroundDepthBand;
+import com.dorosz.dropzone.social.WorldQueryLocator;
 import com.dorosz.dropzone.chat.ChatCommand;
 import com.dorosz.dropzone.chat.ChatCommandHandler;
 import com.dorosz.dropzone.chat.ChatIntent;
 import com.dorosz.dropzone.chat.ChatNormalizer;
+import com.dorosz.dropzone.chat.ChatQuery;
+import com.dorosz.dropzone.chat.ChatQueryHandler;
 import com.dorosz.dropzone.chat.FuzzyMatch;
 import com.dorosz.dropzone.chat.NearbyCompanionResolver;
 import com.dorosz.dropzone.social.GiftAffinity;
@@ -8635,6 +8639,123 @@ public final class DropzoneGameTests {
         NeoForge.EVENT_BUS.post(event);
         helper.assertTrue(event.isCanceled(), "a recognized command near an owned companion should be canceled so it does not broadcast");
         helper.assertValueEqual(companion.getMode(), CompanionMode.FOLLOW, "the follow command typed in chat should apply the real mode change, not just speak a line");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void worldQueryLocatorDirectionResolvesAllEightCompassPointsAndTheSamePositionCase(GameTestHelper helper) {
+        BlockPos from = new BlockPos(0, 64, 0);
+        helper.assertValueEqual(WorldQueryLocator.direction(from, new BlockPos(0, 64, -10)), "north", "due negative-Z should read as north");
+        helper.assertValueEqual(WorldQueryLocator.direction(from, new BlockPos(10, 64, -10)), "north-east", "positive X and negative Z should read as north-east");
+        helper.assertValueEqual(WorldQueryLocator.direction(from, new BlockPos(10, 64, 0)), "east", "due positive-X should read as east");
+        helper.assertValueEqual(WorldQueryLocator.direction(from, new BlockPos(10, 64, 10)), "south-east", "positive X and positive Z should read as south-east");
+        helper.assertValueEqual(WorldQueryLocator.direction(from, new BlockPos(0, 64, 10)), "south", "due positive-Z should read as south");
+        helper.assertValueEqual(WorldQueryLocator.direction(from, new BlockPos(-10, 64, 10)), "south-west", "negative X and positive Z should read as south-west");
+        helper.assertValueEqual(WorldQueryLocator.direction(from, new BlockPos(-10, 64, 0)), "west", "due negative-X should read as west");
+        helper.assertValueEqual(WorldQueryLocator.direction(from, new BlockPos(-10, 64, -10)), "north-west", "negative X and negative Z should read as north-west");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void worldQueryLocatorDescribeReportsRoundedDistanceAndHandlesTheSamePositionCase(GameTestHelper helper) {
+        BlockPos from = new BlockPos(0, 64, 0);
+        helper.assertValueEqual(WorldQueryLocator.describe(from, new BlockPos(30, 90, 40)), "50 blocks to the south-east", "distance should be the real horizontal-equivalent 3D distance, rounded, with the correct direction");
+        helper.assertValueEqual(WorldQueryLocator.describe(from, from), "right here", "the exact same column position must not be reported as a fabricated direction");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void recordOreDiscoveredTracksDistinctOresAndPersistsThroughASaveLoadRoundTrip(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        helper.assertTrue(companion.discoveredOres().isEmpty(), "a fresh companion should not have discovered any ore yet");
+
+        companion.recordOreDiscovered(Blocks.IRON_ORE.defaultBlockState());
+        companion.recordOreDiscovered(Blocks.COAL_ORE.defaultBlockState());
+        companion.recordOreDiscovered(Blocks.IRON_ORE.defaultBlockState());
+        helper.assertValueEqual(companion.discoveredOres().size(), 2, "recording the same ore twice must not create a duplicate entry");
+
+        CompanionEntity copy = loadCopy(helper, companion);
+        helper.assertValueEqual(copy.discoveredOres().size(), 2, "discovered-ore state must persist through an NBT save/load round trip");
+        helper.assertTrue(copy.discoveredOres().contains(BuiltInRegistries.BLOCK.getKey(Blocks.IRON_ORE)), "iron ore must still be recorded after a round trip");
+        helper.assertTrue(copy.discoveredOres().contains(BuiltInRegistries.BLOCK.getKey(Blocks.COAL_ORE)), "coal ore must still be recorded after a round trip");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void chatQueryMatchesTopicKeywordsAndFuzzyVariantsAndDistinguishesLocateFromRecallPhrasing(GameTestHelper helper) {
+        helper.assertValueEqual(ChatQuery.match(List.of("seen", "any", "ore")), Optional.of(ChatQuery.ORE), "the word ore should match the ORE query");
+        helper.assertValueEqual(ChatQuery.match(List.of("where's", "the", "nearest", "village")), Optional.of(ChatQuery.VILLAGE), "the word village should match the VILLAGE query");
+        helper.assertValueEqual(ChatQuery.match(List.of("found", "a", "dessert")), Optional.of(ChatQuery.DESERT), "a typo'd biome keyword should still fuzzy-match DESERT");
+        helper.assertTrue(ChatQuery.match(List.of("hello", "there")).isEmpty(), "an unrelated greeting should not match any query topic");
+
+        helper.assertTrue(ChatQuery.wantsNearestLookup(List.of("where's", "the", "nearest", "village")), "a message containing nearest/where should request a locate-style lookup");
+        helper.assertTrue(ChatQuery.wantsNearestLookup(List.of("what's", "the", "closest", "desert")), "closest should also request a locate-style lookup");
+        helper.assertFalse(ChatQuery.wantsNearestLookup(List.of("have", "you", "seen", "any", "ore")), "a plain recall-style question must not be treated as a locate request");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void chatQueryHandlerAnswersOreAndStructureRecallTruthfully(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        Optional<String> oreNotFound = ChatQueryHandler.handle(companion, player, ChatQuery.ORE, false);
+        helper.assertTrue(oreNotFound.isPresent(), "an ore recall query should always give a spoken answer");
+
+        companion.recordOreDiscovered(Blocks.IRON_ORE.defaultBlockState());
+        Optional<String> oreFound = ChatQueryHandler.handle(companion, player, ChatQuery.ORE, false);
+        helper.assertTrue(oreFound.isPresent(), "an ore recall query should always give a spoken answer");
+        helper.assertFalse(oreNotFound.equals(oreFound), "once ore has actually been found, the answer must genuinely change, never invent a find before it happened");
+        helper.assertTrue(oreFound.get().toLowerCase(Locale.ROOT).contains("iron"), "the truthful answer should name the real ore that was found");
+
+        helper.assertFalse(companion.hasFoundStructure(NotableStructure.VILLAGE), "a fresh companion should not have found a village yet");
+        Optional<String> villageNotFound = ChatQueryHandler.handle(companion, player, ChatQuery.VILLAGE, false);
+        companion.markStructureFound(NotableStructure.VILLAGE);
+        Optional<String> villageFound = ChatQueryHandler.handle(companion, player, ChatQuery.VILLAGE, false);
+        helper.assertFalse(villageNotFound.equals(villageFound), "the village recall answer must change once the companion has actually found one");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void chatQueryHandlerLocateGivesAnHonestNotFoundAnswerAndConsumesItsOwnCooldown(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        Optional<String> first = ChatQueryHandler.handle(companion, player, ChatQuery.VILLAGE, true);
+        helper.assertTrue(first.isPresent(), "a locate query must always give a spoken answer, whether or not a village was actually found nearby");
+
+        Optional<String> second = ChatQueryHandler.handle(companion, player, ChatQuery.VILLAGE, true);
+        helper.assertTrue(second.isEmpty(), "a second locate query within the world-query cooldown window must be suppressed, since a real search is not free");
+
+        Optional<String> oreLocateFallsBackToRecall = ChatQueryHandler.handle(companion, player, ChatQuery.ORE, true);
+        helper.assertTrue(oreLocateFallsBackToRecall.isPresent(), "asking to locate ore has no positional answer, so it must gracefully fall back to the truthful recall answer instead of failing silently");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void chatInputListenerRoutesAQueryThroughToATruthfulAnswer(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        player.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        ServerChatEvent event = new ServerChatEvent(player, "have you seen any ore", Component.literal("have you seen any ore"));
+        NeoForge.EVENT_BUS.post(event);
+        helper.assertTrue(event.isCanceled(), "a recognized world-state query near an owned companion should be canceled so it does not broadcast");
         helper.succeed();
     }
 

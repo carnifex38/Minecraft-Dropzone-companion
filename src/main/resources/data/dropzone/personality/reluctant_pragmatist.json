@@ -153,6 +153,74 @@
         "Aggressive it is, partner. Nothing's getting past me."
       ]
     },
+    "chat.query.recall_found": {
+      "stranger": [
+        "Yeah, I've come across %s before."
+      ],
+      "acquaintance": [
+        "Sure have. Ran into %s before, if I recall."
+      ],
+      "friend": [
+        "Yeah, found %s before, partner. Remember it well enough."
+      ],
+      "close": [
+        "Course I have. Crossed paths with %s more than once."
+      ],
+      "bonded": [
+        "Sure have, partner. We found %s together, if memory serves."
+      ]
+    },
+    "chat.query.recall_not_found": {
+      "stranger": [
+        "Can't say I have, no."
+      ],
+      "acquaintance": [
+        "Not that I recall seeing %s."
+      ],
+      "friend": [
+        "Nope, haven't come across %s yet, partner."
+      ],
+      "close": [
+        "Can't say I have. Haven't run into %s, not yet anyway."
+      ],
+      "bonded": [
+        "Not yet, partner. Haven't come across %s, but I'll keep an eye out."
+      ]
+    },
+    "chat.query.locate_found": {
+      "stranger": [
+        "Last I could tell, %s."
+      ],
+      "acquaintance": [
+        "If memory serves, %s."
+      ],
+      "friend": [
+        "I'd wager %s, partner. Take that with a grain of salt."
+      ],
+      "close": [
+        "Best guess, %s. Should still be good."
+      ],
+      "bonded": [
+        "Last I checked, %s, partner. Trust me on that one."
+      ]
+    },
+    "chat.query.locate_not_found": {
+      "stranger": [
+        "Can't say I've come across %s anywhere close by."
+      ],
+      "acquaintance": [
+        "No %s that I know of nearby."
+      ],
+      "friend": [
+        "Haven't spotted %s anywhere close, partner. Sorry."
+      ],
+      "close": [
+        "Nothing. No %s I can point you to nearby."
+      ],
+      "bonded": [
+        "Come up empty, partner. No %s I can find close by."
+      ]
+    },
     "chat.feelings": {
       "stranger": [
         "Fine. Working."

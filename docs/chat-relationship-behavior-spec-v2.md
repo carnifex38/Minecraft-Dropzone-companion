@@ -320,7 +320,7 @@ gate — the config screen itself doesn't need new code per feature, only new en
      companion is being spoken to before matching what was said.
    - **7b** ✅ route social intents into the existing dialogue system.
    - **7c** ✅ input normalization/minimal typo-tolerance.
-   - **7d** world-state query layer (observation log + POI lookup, dialogue-wrapped).
+   - **7d** ✅ world-state query layer (observation log + POI lookup, dialogue-wrapped).
    - **7e** ✅ action/command intents routed to the existing AI goal system, paired acknowledgment
      bark, invalid-state fallback.
 
@@ -331,7 +331,14 @@ gate — the config screen itself doesn't need new code per feature, only new en
    real state changes already existed for the GUI and `/dropzone` commands. The invalid-state
    fallback ("go home," no home set) is resolved synchronously before touching the async command
    queue, so it can speak in personality voice instead of the queue's own plain system message.
-   Only 7d (world-state queries) remains - it needs a genuinely new observation-log subsystem.
+
+   7d shipped last (see IMPLEMENTATION.md's "milestone 7 slice 7d" section), completing milestone
+   7: `chat/ChatQuery` covers ore plus every `NotableStructure`/`NotableBiome` value, split into a
+   personal-memory recall backend (truthful yes/no against what this companion has actually found -
+   fixing a real latent bug on the way, where discovery was only marked when an unrelated ambient
+   bark happened to fire) and a real-world locate backend wrapping vanilla's own nearest-structure/
+   nearest-biome search, bounded well below vanilla's own op-command radius since it's reachable by
+   anyone's ordinary chat. Milestone 7 (Chat Input) is now complete end to end.
 
    7a-7c shipped together as one pass (see IMPLEMENTATION.md's "milestone 7 (partial)" section):
    a new `chat/` package hooks NeoForge's `ServerChatEvent`, resolves named addressing (fuzzy,

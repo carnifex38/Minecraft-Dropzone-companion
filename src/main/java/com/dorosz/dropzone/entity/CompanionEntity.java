@@ -3,6 +3,7 @@ package com.dorosz.dropzone.entity;
 import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -88,10 +89,12 @@ import com.dorosz.dropzone.worksite.WorkSiteMarkerBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtUtils;
+import net.minecraft.nbt.StringTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
@@ -204,6 +207,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     private static final long UNDERGROUND_EXTENDED_MIN_TICKS = 3000L;
     private static final long CHAT_COOLDOWN_TICKS = 20L;
     private static final long BANTER_COOLDOWN_TICKS = 4800L;
+    private static final long WORLD_QUERY_COOLDOWN_TICKS = 600L;
     private static final double BANTER_RANGE = 8.0;
     private static final double COMBAT_REACTION_RANGE = 12.0;
 
@@ -211,9 +215,11 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     private final TickThrottle callbackThrottle;
     private final TickThrottle chatThrottle;
     private final TickThrottle banterThrottle;
+    private final TickThrottle worldQueryThrottle;
     private int defeatCount;
     private int seenBiomesMask;
     private int foundStructuresMask;
+    private final Set<ResourceLocation> discoveredOres = new HashSet<>();
     private long undergroundSinceTick = -1L;
     private int deepestYThisTrip;
     private boolean undergroundExtendedBarked;
@@ -353,6 +359,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.callbackThrottle = new TickThrottle(this.getId() % CALLBACK_COOLDOWN_TICKS);
         this.chatThrottle = new TickThrottle(this.getId() % CHAT_COOLDOWN_TICKS);
         this.banterThrottle = new TickThrottle(this.getId() % BANTER_COOLDOWN_TICKS);
+        this.worldQueryThrottle = new TickThrottle(this.getId() % WORLD_QUERY_COOLDOWN_TICKS);
     }
 
     public SimpleContainer getInventory() {
@@ -842,9 +849,8 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         if (notable.isEmpty() || this.hasSeenBiome(notable.get())) {
             return Optional.empty();
         }
-        Optional<String> spoken = this.tryBark(notable.get().triggerKey());
-        spoken.ifPresent(line -> this.markBiomeSeen(notable.get()));
-        return spoken;
+        this.markBiomeSeen(notable.get());
+        return this.tryBark(notable.get().triggerKey());
     }
 
     public boolean hasFoundStructure(NotableStructure structure) {
@@ -863,9 +869,20 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         if (notable.isEmpty() || this.hasFoundStructure(notable.get())) {
             return Optional.empty();
         }
-        Optional<String> spoken = this.tryBark(notable.get().triggerKey());
-        spoken.ifPresent(line -> this.markStructureFound(notable.get()));
-        return spoken;
+        this.markStructureFound(notable.get());
+        return this.tryBark(notable.get().triggerKey());
+    }
+
+    public void recordOreDiscovered(BlockState oreState) {
+        this.discoveredOres.add(BuiltInRegistries.BLOCK.getKey(oreState.getBlock()));
+    }
+
+    public Set<ResourceLocation> discoveredOres() {
+        return Set.copyOf(this.discoveredOres);
+    }
+
+    public boolean tryConsumeWorldQueryCooldown() {
+        return this.worldQueryThrottle.ready(this.level().getGameTime(), WORLD_QUERY_COOLDOWN_TICKS);
     }
 
     public void tickUndergroundTracking() {
@@ -2333,6 +2350,11 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         tag.putInt("DefeatCount", this.defeatCount);
         tag.putInt("SeenBiomes", this.seenBiomesMask);
         tag.putInt("FoundStructures", this.foundStructuresMask);
+        ListTag discoveredOresTag = new ListTag();
+        for (ResourceLocation oreId : this.discoveredOres) {
+            discoveredOresTag.add(StringTag.valueOf(oreId.toString()));
+        }
+        tag.put("DiscoveredOres", discoveredOresTag);
         tag.putString("SkinUrl", this.getSkinUrl());
         tag.putBoolean("SkinUrlSlim", this.isSkinUrlSlim());
         tag.putBoolean("AutoSkinEnabled", this.isAutoSkinEnabled());
@@ -2438,6 +2460,13 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         }
         if (tag.contains("FoundStructures")) {
             this.foundStructuresMask = tag.getInt("FoundStructures");
+        }
+        if (tag.contains("DiscoveredOres")) {
+            this.discoveredOres.clear();
+            ListTag discoveredOresTag = tag.getList("DiscoveredOres", 8);
+            for (int i = 0; i < discoveredOresTag.size(); i++) {
+                this.discoveredOres.add(ResourceLocation.parse(discoveredOresTag.getString(i)));
+            }
         }
         if (tag.contains("SkinUrl")) {
             this.setSkinUrl(tag.getString("SkinUrl"));

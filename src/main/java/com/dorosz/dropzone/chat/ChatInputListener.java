@@ -26,7 +26,9 @@ public final class ChatInputListener {
         }
 
         Optional<ChatCommand> command = ChatCommand.match(words);
+        Optional<ChatQuery> query = ChatQuery.match(words);
         Optional<ChatIntent> intent = ChatIntent.match(words);
+        boolean wantsNearestLookup = ChatQuery.wantsNearestLookup(words);
         Optional<CompanionEntity> named = NearbyCompanionResolver.resolveNamedAddressee(player, words);
 
         if (named.isPresent()) {
@@ -36,6 +38,8 @@ public final class ChatInputListener {
             }
             if (command.isPresent()) {
                 ChatCommandHandler.handle(companion, player, command.get());
+            } else if (query.isPresent()) {
+                ChatQueryHandler.handle(companion, player, query.get(), wantsNearestLookup);
             } else {
                 companion.speakLine(player, intent.map(ChatIntent::triggerKey).orElse(FALLBACK_TRIGGER_KEY));
             }
@@ -53,6 +57,15 @@ public final class ChatInputListener {
             return;
         }
 
+        if (query.isPresent()) {
+            NearbyCompanionResolver.nearest(player).ifPresent(companion -> {
+                if (companion.tryConsumeChatCooldown()) {
+                    ChatQueryHandler.handle(companion, player, query.get(), wantsNearestLookup);
+                    event.setCanceled(true);
+                }
+            });
+            return;
+        }
 
         if (intent.isPresent()) {
             NearbyCompanionResolver.nearest(player).ifPresent(companion -> {
