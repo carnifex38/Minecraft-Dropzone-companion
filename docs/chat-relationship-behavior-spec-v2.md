@@ -346,10 +346,19 @@ gate — the config screen itself doesn't need new code per feature, only new en
    and routes two initial social intents (greeting, feelings) into the existing dialogue pools via
    `speakLine` directly. Fuzzy matching (a hand-written Levenshtein utility, tolerance scaling with
    word length) was pulled forward into this same pass at direct user request rather than left for
-   later, so 7c shipped alongside 7a/7b rather than after. 7d and 7e remain unbuilt - both are real
-   engineering (an observation log, POI lookup, and the AI-goal-system command routing), not content
-   additions on top of what exists now.
-8. **Conversation State** — short-lived "awaiting reply" tracking.
+   later, so 7c shipped alongside 7a/7b rather than after. (7d and 7e shipped later, in the two
+   paragraphs above - milestone 7 is complete.)
+8. ✅ **Conversation State** — short-lived "awaiting reply" tracking.
+
+   Shipped as "sticky addressee" (see IMPLEMENTATION.md's "milestone 8" section) - the one concrete
+   reading of this one-line spec item that's buildable without inventing new companion-initiated
+   dialogue or extending every existing intent/command/query to parse a topic-specific follow-up.
+   `chat/ConversationState` remembers, per player, which companion they were last actually answered
+   by; a short-lived window (30s) lets an unnamed follow-up keep going to that same companion instead
+   of falling back to "nearest" - which could otherwise answer with a *different* companion the
+   moment someone else is standing closer. Explicit naming always overrides it, and a sticky
+   companion that's wandered out of the ordinary 16-block nearby range stops being eligible - it
+   doesn't keep silently answering from off-screen.
 9. **Companion-to-Companion Banter** — proximity/chat trigger + compatibility matrix.
 10. **Speech Bubble UI** — world-space billboard renderer, text wrap/timing/queueing, base pixel
     style, swappable style config. Deliberately after chat/barks are working, since the bubble

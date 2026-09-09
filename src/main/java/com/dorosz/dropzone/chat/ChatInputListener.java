@@ -30,6 +30,7 @@ public final class ChatInputListener {
         Optional<ChatIntent> intent = ChatIntent.match(words);
         boolean wantsNearestLookup = ChatQuery.wantsNearestLookup(words);
         Optional<CompanionEntity> named = NearbyCompanionResolver.resolveNamedAddressee(player, words);
+        long gameTime = player.level().getGameTime();
 
         if (named.isPresent()) {
             CompanionEntity companion = named.get();
@@ -43,14 +44,16 @@ public final class ChatInputListener {
             } else {
                 companion.speakLine(player, intent.map(ChatIntent::triggerKey).orElse(FALLBACK_TRIGGER_KEY));
             }
+            ConversationState.remember(player, companion, gameTime);
             event.setCanceled(true);
             return;
         }
 
         if (command.isPresent()) {
-            NearbyCompanionResolver.nearest(player).ifPresent(companion -> {
+            ConversationState.resolveAddressee(player, gameTime).ifPresent(companion -> {
                 if (companion.tryConsumeChatCooldown()) {
                     ChatCommandHandler.handle(companion, player, command.get());
+                    ConversationState.remember(player, companion, gameTime);
                     event.setCanceled(true);
                 }
             });
@@ -58,9 +61,10 @@ public final class ChatInputListener {
         }
 
         if (query.isPresent()) {
-            NearbyCompanionResolver.nearest(player).ifPresent(companion -> {
+            ConversationState.resolveAddressee(player, gameTime).ifPresent(companion -> {
                 if (companion.tryConsumeChatCooldown()) {
                     ChatQueryHandler.handle(companion, player, query.get(), wantsNearestLookup);
+                    ConversationState.remember(player, companion, gameTime);
                     event.setCanceled(true);
                 }
             });
@@ -68,9 +72,10 @@ public final class ChatInputListener {
         }
 
         if (intent.isPresent()) {
-            NearbyCompanionResolver.nearest(player).ifPresent(companion -> {
+            ConversationState.resolveAddressee(player, gameTime).ifPresent(companion -> {
                 if (companion.tryConsumeChatCooldown()) {
                     companion.speakLine(player, intent.get().triggerKey());
+                    ConversationState.remember(player, companion, gameTime);
                     event.setCanceled(true);
                 }
             });

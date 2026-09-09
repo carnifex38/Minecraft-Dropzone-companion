@@ -85,6 +85,7 @@ import com.dorosz.dropzone.chat.ChatIntent;
 import com.dorosz.dropzone.chat.ChatNormalizer;
 import com.dorosz.dropzone.chat.ChatQuery;
 import com.dorosz.dropzone.chat.ChatQueryHandler;
+import com.dorosz.dropzone.chat.ConversationState;
 import com.dorosz.dropzone.chat.FuzzyMatch;
 import com.dorosz.dropzone.chat.NearbyCompanionResolver;
 import com.dorosz.dropzone.social.GiftAffinity;
@@ -8756,6 +8757,107 @@ public final class DropzoneGameTests {
         ServerChatEvent event = new ServerChatEvent(player, "have you seen any ore", Component.literal("have you seen any ore"));
         NeoForge.EVENT_BUS.post(event);
         helper.assertTrue(event.isCanceled(), "a recognized world-state query near an owned companion should be canceled so it does not broadcast");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void conversationStateRemembersTheAddresseeAndExpiresAfterTheStickyWindow(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        player.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        try {
+            helper.assertTrue(ConversationState.resolveSticky(player, 0L).isEmpty(), "a player who has never been remembered should have no sticky addressee");
+
+            ConversationState.remember(player, companion, 100L);
+            helper.assertValueEqual(ConversationState.resolveSticky(player, 100L).orElse(null), companion, "the just-addressed companion should be sticky immediately");
+            helper.assertValueEqual(ConversationState.resolveSticky(player, 400L).orElse(null), companion, "the sticky addressee should still resolve well within the short window");
+            helper.assertTrue(ConversationState.resolveSticky(player, 800L).isEmpty(), "the sticky addressee must expire once the short window has genuinely elapsed");
+        } finally {
+            ConversationState.clearAll();
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void conversationStateResolveStickyRequiresTheCompanionToStillBeNearby(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        player.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        try {
+            ConversationState.remember(player, companion, 100L);
+            helper.assertTrue(ConversationState.resolveSticky(player, 100L).isPresent(), "the sticky addressee should resolve while still nearby");
+
+            companion.setPos(pos.getX() + 0.5, pos.getY() + 40, pos.getZ() + 0.5);
+            helper.assertTrue(ConversationState.resolveSticky(player, 100L).isEmpty(), "a sticky addressee that has wandered far away must not keep silently answering for it");
+        } finally {
+            ConversationState.clearAll();
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void conversationStateResolveAddresseePrefersTheStickyCompanionOverAPhysicallyCloserOne(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity sticky = createCompanion(helper);
+        sticky.setOwnerUUID(player.getUUID());
+        sticky.setTame(true, false);
+        CompanionEntity closer = createCompanion(helper);
+        closer.setOwnerUUID(player.getUUID());
+        closer.setTame(true, false);
+
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        player.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        sticky.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 4.5);
+        closer.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 1.5);
+        helper.getLevel().addFreshEntity(sticky);
+        helper.getLevel().addFreshEntity(closer);
+
+        try {
+            helper.assertValueEqual(ConversationState.resolveAddressee(player, 100L).orElse(null), closer, "with no sticky addressee yet, resolution should fall back to whichever companion is physically nearest");
+
+            ConversationState.remember(player, sticky, 100L);
+            helper.assertValueEqual(ConversationState.resolveAddressee(player, 150L).orElse(null), sticky, "once a companion is the sticky addressee, a follow-up should keep going to it, not to a different companion that merely happens to be closer");
+        } finally {
+            ConversationState.clearAll();
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void chatInputListenerRemembersTheAddresseeAfterATypedExchange(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        companion.setCustomName(Component.literal("Rex"));
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        player.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        try {
+            ServerChatEvent event = new ServerChatEvent(player, "hey rex", Component.literal("hey rex"));
+            NeoForge.EVENT_BUS.post(event);
+            helper.assertTrue(event.isCanceled(), "greeting a named companion should be answered and canceled");
+            helper.assertValueEqual(
+                    ConversationState.resolveSticky(player, companion.level().getGameTime()).orElse(null),
+                    companion,
+                    "a real typed exchange through the actual listener must remember its addressee, not just the direct-call test of ConversationState itself");
+        } finally {
+            ConversationState.clearAll();
+        }
         helper.succeed();
     }
 

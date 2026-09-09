@@ -600,6 +600,15 @@ Live-confirmed 2026-09-08: plain right-click speaks, sneak+right-click opens the
 - Ask `where's the nearest ore`. Confirm it doesn't error or go silent - ore has no tracked position, so this should gracefully fall back to the same "have you seen any ore" recall answer instead.
 - Try typo'd/loose phrasing (`dessert` for desert, `whats the closest mineshaft`) and confirm fuzzy matching still resolves the right topic and the right recall-vs-locate mode.
 
+### Chat/Relationship/Behavior M11 - Chat Input (milestone 8: Conversation State, "sticky addressee")
+
+- With one owned companion nearby, name it and greet it (`hey <name>`), then immediately send a follow-up with no name at all (`follow me`, or a query like `where's the nearest village`). Confirm the same companion answers and applies the real behavior change, without needing its name repeated.
+- With two owned companions nearby, name one specifically and talk to it, then walk so the *other* one becomes physically closer to you than the one you just addressed. Send an unnamed follow-up. Confirm the one you were actually just talking to still answers - not whichever one is now nearest. This is the whole point of the feature, so it's the one case worth testing carefully.
+- Send an unnamed follow-up more than ~30 seconds after the last exchange. Confirm it now falls back to whichever companion is actually nearest, same as before this milestone - stickiness should not last indefinitely.
+- Address a companion, then walk far enough away that it's no longer nearby (or have it wander off on its own), and send an unnamed follow-up. Confirm it does *not* keep answering from off-screen - it should fall back to nearest (or go unanswered if nothing else is nearby), not silently reach across the map.
+- Address one companion, then explicitly name a *different* companion in the next message. Confirm the newly-named one answers, not the sticky one - explicit naming should always win.
+- Send a message that matches no command/query/intent at all, with a companion nearby and no prior sticky state. Confirm it's still left completely alone (not intercepted) - this milestone should not make ordinary unrelated chat any more likely to be swallowed.
+
 ### Cross-player assist and retaliate
 
 - Needs two players (or two clients) with their own separate companions. With Assist Strangers enabled on companion A and companion B's owner nowhere near, have a hostile mob target and attack companion B (or its owner). Confirm A joins in against the mob, not against B or B's owner, and confirm A leaves B/its owner alone if the "threat" is another player instead of a mob.
