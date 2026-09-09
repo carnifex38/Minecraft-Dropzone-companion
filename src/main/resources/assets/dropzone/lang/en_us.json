@@ -143,6 +143,16 @@
   "dropzone.slider.idle_radius": "Idle Radius",
   "dropzone.slider.field_radius": "Field Radius",
   "dropzone.slider.slaughter_threshold": "Slaughter Threshold",
+  "dropzone.slider.frequency": "Frequency",
+
+  "dropzone.screen.chat_config.title": "Dropzone Chat Settings",
+  "dropzone.screen.chat_config.master": "Companion Chat",
+  "dropzone.screen.chat_config.bubble": "Speech Bubble",
+  "dropzone.screen.chat_config.event_barks": "Event Barks",
+  "dropzone.screen.chat_config.memory_callbacks": "Memory Callbacks",
+  "dropzone.screen.chat_config.banter": "Companion Banter",
+  "dropzone.screen.chat_config.chat_responses": "Chat Responses",
+  "dropzone.screen.chat_config.command_acknowledgments": "Command Acknowledgments",
 
   "dropzone.job.mining": "Mining",
   "dropzone.job.fishing": "Fishing",

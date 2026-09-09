@@ -17,15 +17,15 @@ public final class ChatCommandHandler {
         return switch (command) {
             case FOLLOW -> {
                 companion.setMode(CompanionMode.FOLLOW);
-                yield companion.speakLine(player, "chat.cmd_follow");
+                yield companion.speakLine(player, DialogueCategory.COMMAND_ACKNOWLEDGMENT, "chat.cmd_follow");
             }
             case GO_HOME -> {
                 if (companion.getHomePos().isEmpty()) {
-                    yield companion.speakLine(player, "chat.cmd_home_no_home_set");
+                    yield companion.speakLine(player, DialogueCategory.COMMAND_ACKNOWLEDGMENT, "chat.cmd_home_no_home_set");
                 }
                 PendingCompanionCommandQueue.enqueue(
                         player.getServer(), companion.getUUID(), player.getUUID(), PendingCompanionCommandQueue.Action.HOME);
-                yield companion.speakLine(player, "chat.cmd_home");
+                yield companion.speakLine(player, DialogueCategory.COMMAND_ACKNOWLEDGMENT, "chat.cmd_home");
             }
             case STANCE_PASSIVE -> setStance(companion, player, CombatStance.PASSIVE);
             case STANCE_DEFENSIVE -> setStance(companion, player, CombatStance.DEFENSIVE);
@@ -36,6 +36,6 @@ public final class ChatCommandHandler {
 
     private static Optional<String> setStance(CompanionEntity companion, ServerPlayer player, CombatStance stance) {
         companion.setStance(stance);
-        return companion.speakLine(player, "chat.cmd_stance_" + stance.name().toLowerCase(Locale.ROOT));
+        return companion.speakLine(player, DialogueCategory.COMMAND_ACKNOWLEDGMENT, "chat.cmd_stance_" + stance.name().toLowerCase(Locale.ROOT));
     }
 }

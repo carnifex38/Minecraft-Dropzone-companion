@@ -21,6 +21,8 @@ import com.dorosz.dropzone.ai.husbandry.HusbandryJobBehavior;
 import com.dorosz.dropzone.ai.mining.MiningJobBehavior;
 import com.dorosz.dropzone.ai.woodcutting.WoodCuttingJobBehavior;
 import com.dorosz.dropzone.ai.work.WorkJobBehaviorRegistry;
+import com.dorosz.dropzone.chat.ChatConfigRegistry;
+import com.dorosz.dropzone.client.ChatDisplayConfig;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.CompanionMode;
 import com.dorosz.dropzone.entity.ModEntityAttributes;
@@ -99,6 +101,7 @@ import com.dorosz.dropzone.network.SetWorkJobItemPayload;
 import com.dorosz.dropzone.network.SetWorkJobSliderPayload;
 import com.dorosz.dropzone.network.SetWorkJobTaskTogglePayload;
 import com.dorosz.dropzone.network.StartHomeAssignmentPayload;
+import com.dorosz.dropzone.network.SyncChatConfigPayload;
 import com.dorosz.dropzone.network.WorkSiteCompanionCandidatesPayload;
 import com.dorosz.dropzone.network.WorkSiteCompanionCandidatesSink;
 
@@ -118,6 +121,7 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.config.ModConfig;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
@@ -159,6 +163,8 @@ public class Dropzone {
 
         modEventBus.addListener(this::registerPayloads);
         modEventBus.addListener(this::addCreativeTabItems);
+
+        modContainer.registerConfig(ModConfig.Type.CLIENT, ChatDisplayConfig.SPEC);
     }
 
     private void addCreativeTabItems(BuildCreativeModeTabContentsEvent event) {
@@ -861,6 +867,16 @@ public class Dropzone {
                     companion.setMode(CompanionMode.HOME);
                     companion.setBreakEndsAtTick(0L);
                     companion.requestForcedJob(site.category());
+                }
+        );
+
+        event.registrar("1").playToServer(
+                SyncChatConfigPayload.TYPE,
+                SyncChatConfigPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer) {
+                        ChatConfigRegistry.update(serverPlayer.getUUID(), payload.snapshot());
+                    }
                 }
         );
     }

@@ -38,21 +38,21 @@ public final class ChatQueryHandler {
                 .or(() -> query.biome()
                         .flatMap(biome -> WorldQueryLocator.locateBiome(serverLevel, companion.blockPosition(), biome)));
         if (located.isPresent()) {
-            return companion.speakLine(player, "chat.query.locate_found", query.phrase() + " is about " + located.get());
+            return companion.speakLine(player, DialogueCategory.CHAT_RESPONSE, "chat.query.locate_found", query.phrase() + " is about " + located.get());
         }
-        return companion.speakLine(player, "chat.query.locate_not_found", query.phrase());
+        return companion.speakLine(player, DialogueCategory.CHAT_RESPONSE, "chat.query.locate_not_found", query.phrase());
     }
 
     private static Optional<String> handleRecall(CompanionEntity companion, ServerPlayer player, ChatQuery query) {
         Optional<NotableStructure> structure = query.structure();
         if (structure.isPresent()) {
             String key = companion.hasFoundStructure(structure.get()) ? "chat.query.recall_found" : "chat.query.recall_not_found";
-            return companion.speakLine(player, key, query.phrase());
+            return companion.speakLine(player, DialogueCategory.CHAT_RESPONSE, key, query.phrase());
         }
         Optional<NotableBiome> biome = query.biome();
         if (biome.isPresent()) {
             String key = companion.hasSeenBiome(biome.get()) ? "chat.query.recall_found" : "chat.query.recall_not_found";
-            return companion.speakLine(player, key, query.phrase());
+            return companion.speakLine(player, DialogueCategory.CHAT_RESPONSE, key, query.phrase());
         }
         return handleOreRecall(companion, player, query);
     }
@@ -60,13 +60,13 @@ public final class ChatQueryHandler {
     private static Optional<String> handleOreRecall(CompanionEntity companion, ServerPlayer player, ChatQuery query) {
         var ores = companion.discoveredOres();
         if (ores.isEmpty()) {
-            return companion.speakLine(player, "chat.query.recall_not_found", query.phrase());
+            return companion.speakLine(player, DialogueCategory.CHAT_RESPONSE, "chat.query.recall_not_found", query.phrase());
         }
         String names = ores.stream()
                 .map(id -> BuiltInRegistries.BLOCK.get(id).getName().getString())
                 .distinct()
                 .limit(MAX_ORE_NAMES_LISTED)
                 .collect(Collectors.joining(", "));
-        return companion.speakLine(player, "chat.query.recall_found", names);
+        return companion.speakLine(player, DialogueCategory.CHAT_RESPONSE, "chat.query.recall_found", names);
     }
 }

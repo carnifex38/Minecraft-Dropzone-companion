@@ -5,6 +5,7 @@ import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 
+import com.dorosz.dropzone.chat.DialogueCategory;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.network.CompanionMiningDebugClearPayload;
 import com.dorosz.dropzone.network.CompanionPathDebugClearPayload;
@@ -144,7 +145,7 @@ public class DropzoneCommands {
             return 0;
         }
 
-        if (companion.speakLine(player, "greeting").isEmpty()) {
+        if (companion.speakLine(player, DialogueCategory.UNGATED, "greeting").isEmpty()) {
             context.getSource().sendFailure(Component.literal("No personality data loaded, or no greeting line for this companion's current tier."));
             return 0;
         }
@@ -161,7 +162,7 @@ public class DropzoneCommands {
         }
 
         String trigger = StringArgumentType.getString(context, "trigger");
-        if (companion.speakLine(player, trigger).isEmpty()) {
+        if (companion.speakLine(player, DialogueCategory.UNGATED, trigger).isEmpty()) {
             context.getSource().sendFailure(Component.literal(
                     "No personality data loaded, or no '" + trigger + "' line for this companion's current tier."));
             return 0;

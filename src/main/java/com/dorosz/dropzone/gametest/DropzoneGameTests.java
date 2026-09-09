@@ -85,7 +85,10 @@ import com.dorosz.dropzone.chat.ChatIntent;
 import com.dorosz.dropzone.chat.ChatNormalizer;
 import com.dorosz.dropzone.chat.ChatQuery;
 import com.dorosz.dropzone.chat.ChatQueryHandler;
+import com.dorosz.dropzone.chat.ChatConfigRegistry;
+import com.dorosz.dropzone.chat.ChatConfigSnapshot;
 import com.dorosz.dropzone.chat.ConversationState;
+import com.dorosz.dropzone.chat.DialogueCategory;
 import com.dorosz.dropzone.chat.FuzzyMatch;
 import com.dorosz.dropzone.chat.NearbyCompanionResolver;
 import com.dorosz.dropzone.social.GiftAffinity;
@@ -119,6 +122,7 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.levelgen.structure.BuiltinStructures;
@@ -7995,7 +7999,7 @@ public final class DropzoneGameTests {
         companion.adjustRelationshipPoints(player.getUUID(), 1000);
         helper.assertValueEqual(companion.getRelationship(player.getUUID()).tier(), RelationshipTier.BONDED, "the companion's own relationship should now genuinely be BONDED");
 
-        Optional<String> strangerLine = companion.speakLineAtTier("banter.friendly.open", "", RelationshipTier.STRANGER);
+        Optional<String> strangerLine = companion.speakLineAtTier(DialogueCategory.BANTER, "banter.friendly.open", "", RelationshipTier.STRANGER);
         helper.assertValueEqual(strangerLine, Optional.of("Not bad having %s around."),
                 "speakLineAtTier should use the explicitly provided STRANGER tier, not the companion's own actual BONDED relationship tier - this is what keeps a banter exchange's opener and reply at one consistent warmth level");
         helper.succeed();
@@ -8869,6 +8873,101 @@ public final class DropzoneGameTests {
         helper.assertTrue(CompanionBarkGoal.transitionTriggerKey(false, false).isEmpty(), "no transition (night to night) should produce no trigger");
         helper.assertValueEqual(CompanionBarkGoal.transitionTriggerKey(false, true).orElse(null), "event.day", "night-to-day should trigger event.day");
         helper.assertValueEqual(CompanionBarkGoal.transitionTriggerKey(true, false).orElse(null), "event.night", "day-to-night should trigger event.night");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void chatConfigSnapshotDefaultAllowsEveryGatedCategoryAndUngated(GameTestHelper helper) {
+        for (DialogueCategory category : ChatConfigSnapshot.GATED_CATEGORIES) {
+            helper.assertTrue(ChatConfigSnapshot.DEFAULT.allows(category), "the default snapshot should allow " + category);
+        }
+        helper.assertTrue(ChatConfigSnapshot.DEFAULT.allows(DialogueCategory.UNGATED), "UNGATED must always be allowed regardless of configuration");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void chatConfigSnapshotMasterSwitchOverridesEveryGatedCategoryButNotUngated(GameTestHelper helper) {
+        ChatConfigSnapshot allOff = new ChatConfigSnapshot(false, true, Map.of(), Map.of());
+        for (DialogueCategory category : ChatConfigSnapshot.GATED_CATEGORIES) {
+            helper.assertFalse(allOff.allows(category), "the master switch being off should short-circuit " + category + " even though its own category flag defaulted to true");
+        }
+        helper.assertTrue(allOff.allows(DialogueCategory.UNGATED), "the master switch must never silence a direct response like a greeting or a gift reaction");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void chatConfigSnapshotPerCategoryToggleOnlyAffectsThatCategory(GameTestHelper helper) {
+        ChatConfigSnapshot snapshot = new ChatConfigSnapshot(true, true, Map.of(DialogueCategory.BANTER, false), Map.of());
+        helper.assertFalse(snapshot.allows(DialogueCategory.BANTER), "a muted category must be blocked");
+        helper.assertTrue(snapshot.allows(DialogueCategory.EVENT_BARK), "an unrelated category must be unaffected by another category's mute");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void chatConfigSnapshotFrequencyIsSeparateFromTheOnOffToggle(GameTestHelper helper) {
+        ChatConfigSnapshot snapshot = new ChatConfigSnapshot(true, true, Map.of(), Map.of(DialogueCategory.EVENT_BARK, 0.25));
+        helper.assertTrue(snapshot.allows(DialogueCategory.EVENT_BARK), "allows() only reflects the on/off state - frequency thinning is applied separately, by the registry");
+        helper.assertValueEqual(snapshot.frequencyFor(DialogueCategory.EVENT_BARK), 0.25, "a configured frequency must round-trip exactly");
+        helper.assertValueEqual(snapshot.frequencyFor(DialogueCategory.BANTER), 1.0, "a category with no configured frequency must default to full frequency, not zero");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void chatConfigRegistryDefaultsToFullyPermissiveForAPlayerWhoNeverSyncedSettings(GameTestHelper helper) {
+        UUID unknownPlayer = UUID.randomUUID();
+        RandomSource random = RandomSource.create();
+        try {
+            for (DialogueCategory category : ChatConfigSnapshot.GATED_CATEGORIES) {
+                helper.assertTrue(ChatConfigRegistry.allows(unknownPlayer, category, random),
+                        "a player who has never synced a config must default to fully permissive, matching behavior from before milestone 11 existed");
+            }
+            helper.assertTrue(ChatConfigRegistry.allowsBubble(unknownPlayer), "bubble display must also default to on");
+        } finally {
+            ChatConfigRegistry.clear(unknownPlayer);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void chatConfigRegistryUpdateAndClearRoundTrip(GameTestHelper helper) {
+        UUID playerId = UUID.randomUUID();
+        RandomSource random = RandomSource.create();
+        try {
+            ChatConfigSnapshot muted = new ChatConfigSnapshot(false, false, Map.of(), Map.of());
+            ChatConfigRegistry.update(playerId, muted);
+            helper.assertFalse(ChatConfigRegistry.allows(playerId, DialogueCategory.EVENT_BARK, random), "an updated snapshot must actually take effect");
+            helper.assertFalse(ChatConfigRegistry.allowsBubble(playerId), "the bubble flag must also take effect");
+
+            ChatConfigRegistry.clear(playerId);
+            helper.assertTrue(ChatConfigRegistry.allows(playerId, DialogueCategory.EVENT_BARK, random),
+                    "clearing a player's entry (e.g. on logout) must fall back to the permissive default, not stay stuck muted");
+        } finally {
+            ChatConfigRegistry.clear(playerId);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void mutingAPlayersEventBarksDoesNotStopTheCompanionFromHavingSpoken(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        companion.setPersonalityId("dropzone:reluctant_pragmatist");
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        player.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        try {
+            ChatConfigRegistry.update(player.getUUID(), new ChatConfigSnapshot(false, true, Map.of(), Map.of()));
+            Optional<String> spoken = companion.speakLine(player, DialogueCategory.EVENT_BARK, "event.ore_found", "diamond ore");
+            helper.assertTrue(spoken.isPresent(),
+                    "muting a nearby player's dialogue must not stop the companion itself from choosing and returning a line - "
+                            + "only that specific player's own delivery is filtered, since a different nearby player might still want to hear it");
+        } finally {
+            ChatConfigRegistry.clear(player.getUUID());
+        }
         helper.succeed();
     }
 

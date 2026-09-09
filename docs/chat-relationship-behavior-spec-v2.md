@@ -303,19 +303,19 @@ gate — the config screen itself doesn't need new code per feature, only new en
 
 ## 10. Milestone Roadmap
 
-0. **Scaffolding** — persisted relationship data container (points, tier, memory log). Prove
+0. ✅ **Scaffolding** — persisted relationship data container (points, tier, memory log). Prove
    save/load round-trips. No behavior yet.
-1. **Personality Data Schema** — JSON loader/registry; one personality; right-click prints a line
+1. ✅ **Personality Data Schema** — JSON loader/registry; one personality; right-click prints a line
    to chat. Don't proceed until this works end to end.
-2. **Relationship Core** — point gain/loss, tier thresholds, tier-change event hook.
-3. **Canned Interactions** — right-click talk/pet pulling tier-appropriate lines. Validate tier
+2. ✅ **Relationship Core** — point gain/loss, tier thresholds, tier-change event hook.
+3. ✅ **Canned Interactions** — right-click talk/pet pulling tier-appropriate lines. Validate tier
    changes delivery, not just unlocks.
-4. **Gifting** — tag resolution, point deltas, reaction dialogue, neutral fallback.
-5. **Event Barks** — 3–4 game events, cooldown-gated, personality-weighted. Death respawn bark +
+4. ✅ **Gifting** — tag resolution, point deltas, reaction dialogue, neutral fallback.
+5. ✅ **Event Barks** — 3–4 game events, cooldown-gated, personality-weighted. Death respawn bark +
    count increment belong here.
-6. **Memory Callbacks** — timestamped log + periodic weighted surfacing. Death callback + death
+6. ✅ **Memory Callbacks** — timestamped log + periodic weighted surfacing. Death callback + death
    threshold comments belong here too.
-7. **Chat Input:**
+7. ✅ **Chat Input:**
    - **7a** ✅ keyword/intent matcher with fallback pool, including named addressing to resolve which
      companion is being spoken to before matching what was said.
    - **7b** ✅ route social intents into the existing dialogue system.
@@ -382,11 +382,28 @@ gate — the config screen itself doesn't need new code per feature, only new en
     chat-message broadcast, sent to the exact same nearby-player audience via the companion's own
     `isWithinDialogueHearingRange` check, so the bubble and the chat line always agree on who sees
     them. Purely a client-side render of server-decided content, per §7's own multiplayer rule.
-11. **Player Config Screen** — central config-gate check wired into every existing trigger point
+11. ✅ **Player Config Screen** — central config-gate check wired into every existing trigger point
     (barks, callbacks, banter, chat responses, command acks, bubble), master on/off, per-category
     toggles, frequency sliders, client/server value split per §8. Deliberately last among the
     "systems" milestones, same reasoning as the bubble — gate real triggers, not stubs, and every
     trigger point this needs to hook already exists by now.
+
+    Shipped last, per the roadmap's own sequencing. A new `DialogueCategory` enum is the entire gate
+    surface — every `speakLine`/`speakLineAtTier` call site now carries one, checked in exactly one
+    place (`broadcastDialogueToNearbyPlayers`), matching this section's own "one central gate, not
+    scattered flags" instruction. The client/server split landed exactly as this section's own
+    "reasonable default" suggests: config values are entirely client-owned (a `ModConfigSpec`,
+    `Type.CLIENT`), synced to a small per-player server-side cache on login and on every change,
+    since a companion's dialogue reaches every nearby player, not just its owner, so "does this
+    listener want to hear this" can only be answered per-listener, by the server, at delivery time.
+    Reached the standard NeoForge way — Esc → Mods → Dropzone Companion → Config — not a new tab on
+    the existing per-companion screen, since this is a player-wide preference. Frequency sliders
+    landed on exactly the three categories this section calls "cooldown/probability-based" (barks,
+    callbacks, banter); chat responses and command acknowledgments are on/off only, direct replies
+    with no rate to tune. Per-personality mute (mentioned above as "worth considering") was not
+    built — an optional future extension, not a gap. See IMPLEMENTATION.md's "milestone 11" section
+    for the full build, including a genuinely hard-won NeoForge lesson about registering a config
+    screen factory from common code versus client-only code.
 12. ✅ **Scale to Full Roster** — remaining personality JSON files. Content work, not engineering.
 
     Shipped out of the roadmap's own suggested order - 12 before 11 - at the user's explicit choice

@@ -107,6 +107,7 @@ public class DropzoneClient {
     @SubscribeEvent
     static void onClientLoggingIn(ClientPlayerNetworkEvent.LoggingIn event) {
         clearDebugState();
+        ChatDisplayConfig.sendToServer();
     }
 
     @SubscribeEvent

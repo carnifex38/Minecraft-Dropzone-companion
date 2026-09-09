@@ -17,6 +17,8 @@ import javax.annotation.Nullable;
 
 import com.dorosz.dropzone.DebugSettings;
 import com.dorosz.dropzone.Dropzone;
+import com.dorosz.dropzone.chat.ChatConfigRegistry;
+import com.dorosz.dropzone.chat.DialogueCategory;
 import com.dorosz.dropzone.ai.CompanionBedSleepGoal;
 import com.dorosz.dropzone.ai.CompanionDismissalGoal;
 import com.dorosz.dropzone.ai.CompanionFollowGoal;
@@ -581,16 +583,16 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         return result;
     }
 
-    public Optional<String> speakLine(Player player, String triggerKey) {
-        return this.speakLine(player, triggerKey, "");
+    public Optional<String> speakLine(Player player, DialogueCategory category, String triggerKey) {
+        return this.speakLine(player, category, triggerKey, "");
     }
 
-    public Optional<String> speakLine(Player player, String triggerKey, String detail) {
+    public Optional<String> speakLine(Player player, DialogueCategory category, String triggerKey, String detail) {
         RelationshipTier tier = this.getRelationship(player.getUUID()).tier();
-        return this.speakLineAtTier(triggerKey, detail, tier);
+        return this.speakLineAtTier(category, triggerKey, detail, tier);
     }
 
-    public Optional<String> speakLineAtTier(String triggerKey, String detail, RelationshipTier tier) {
+    public Optional<String> speakLineAtTier(DialogueCategory category, String triggerKey, String detail, RelationshipTier tier) {
         PersonalityDefinition personality = this.resolvePersonality().orElseGet(() -> {
             Map.Entry<ResourceLocation, PersonalityDefinition> any = PersonalityRegistry.all().entrySet().stream().findFirst().orElse(null);
             if (any == null) {
@@ -610,7 +612,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         if (!detail.isEmpty()) {
             line = String.format(line, detail.toLowerCase(Locale.ROOT));
         }
-        this.broadcastDialogueToNearbyPlayers(line);
+        this.broadcastDialogueToNearbyPlayers(category, line);
         return Optional.of(line);
     }
 
@@ -620,18 +622,22 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         return this.distanceToSqr(other) <= DIALOGUE_HEARING_RANGE * DIALOGUE_HEARING_RANGE;
     }
 
-    private void broadcastDialogueToNearbyPlayers(String line) {
+    private void broadcastDialogueToNearbyPlayers(DialogueCategory category, String line) {
         if (!(this.level() instanceof ServerLevel serverLevel)) {
             return;
         }
         Component message = Component.literal(line);
         CompanionSpeechPayload speechPayload = new CompanionSpeechPayload(this.getId(), line);
         for (ServerPlayer nearbyPlayer : serverLevel.players()) {
-            if (this.isWithinDialogueHearingRange(nearbyPlayer)) {
-                nearbyPlayer.displayClientMessage(message, false);
-                if (nearbyPlayer.connection.hasChannel(CompanionSpeechPayload.TYPE)) {
-                    PacketDistributor.sendToPlayer(nearbyPlayer, speechPayload);
-                }
+            if (!this.isWithinDialogueHearingRange(nearbyPlayer)) {
+                continue;
+            }
+            if (!ChatConfigRegistry.allows(nearbyPlayer.getUUID(), category, this.getRandom())) {
+                continue;
+            }
+            nearbyPlayer.displayClientMessage(message, false);
+            if (ChatConfigRegistry.allowsBubble(nearbyPlayer.getUUID()) && nearbyPlayer.connection.hasChannel(CompanionSpeechPayload.TYPE)) {
+                PacketDistributor.sendToPlayer(nearbyPlayer, speechPayload);
             }
         }
     }
@@ -665,7 +671,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             this.maybeGrantRandomRewardItem();
         }
         this.adjustRelationshipPoints(player.getUUID(), points);
-        this.speakLine(player, "gift." + affinity.name().toLowerCase(Locale.ROOT));
+        this.speakLine(player, DialogueCategory.UNGATED, "gift." + affinity.name().toLowerCase(Locale.ROOT));
     }
 
     private void maybeGrantRandomRewardItem() {
@@ -695,14 +701,16 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     }
 
     public Optional<String> tryBark(String triggerKey, String detail) {
-        return this.tryAmbientLine(triggerKey, triggerKey, detail, this.barkThrottle, BARK_COOLDOWN_TICKS);
+        return this.tryAmbientLine(DialogueCategory.EVENT_BARK, triggerKey, triggerKey, detail, this.barkThrottle, BARK_COOLDOWN_TICKS);
     }
 
     public Optional<String> tryBanter(String rememberKey, String speakKey, String detail) {
-        return this.tryAmbientLine(rememberKey, speakKey, detail, this.banterThrottle, BANTER_COOLDOWN_TICKS);
+        return this.tryAmbientLine(DialogueCategory.BANTER, rememberKey, speakKey, detail, this.banterThrottle, BANTER_COOLDOWN_TICKS);
     }
 
-    private Optional<String> tryAmbientLine(String rememberKey, String speakKey, String detail, TickThrottle throttle, long cooldownTicks) {
+    private Optional<String> tryAmbientLine(
+            DialogueCategory category, String rememberKey, String speakKey, String detail, TickThrottle throttle, long cooldownTicks
+    ) {
         if (!this.isTame() || this.level().isClientSide() || this.isSleeping()) {
             return Optional.empty();
         }
@@ -716,7 +724,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         if (!throttle.ready(this.level().getGameTime(), cooldownTicks)) {
             return Optional.empty();
         }
-        Optional<String> spoken = this.speakLine(owner, speakKey, detail);
+        Optional<String> spoken = this.speakLine(owner, category, speakKey, detail);
         spoken.ifPresent(line -> this.rememberEvent(owner, rememberKey, detail));
         return spoken;
     }
@@ -758,7 +766,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         }
 
         this.setRelationship(owner.getUUID(), data.withMemoryEntryRemoved(chosen));
-        return this.speakLine(owner, "callback." + chosen.triggerKey(), chosen.detail());
+        return this.speakLine(owner, DialogueCategory.MEMORY_CALLBACK, "callback." + chosen.triggerKey(), chosen.detail());
     }
 
     public Optional<String> tryInitiateBanter() {
@@ -783,7 +791,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         Optional<String> spoken = this.tryBanter(baseKey, baseKey + ".open", partnerName);
         spoken.ifPresent(line -> {
             RelationshipTier sharedTier = this.getRelationship(owner.getUUID()).tier();
-            partner.speakLineAtTier(baseKey + ".reply", this.getName().getString(), sharedTier);
+            partner.speakLineAtTier(DialogueCategory.BANTER, baseKey + ".reply", this.getName().getString(), sharedTier);
         });
         return spoken;
     }
@@ -2315,7 +2323,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
                     if (category.isPresent()) {
                         this.receiveGift(player, stack, category.get());
                     } else {
-                        this.speakLine(player, "greeting");
+                        this.speakLine(player, DialogueCategory.UNGATED, "greeting");
                     }
                 }
                 return InteractionResult.SUCCESS;
@@ -2334,7 +2342,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
         if (this.isOwnedBy(player)) {
             if (!player.isShiftKeyDown() && !this.level().isClientSide()) {
-                this.speakLine(player, "greeting");
+                this.speakLine(player, DialogueCategory.UNGATED, "greeting");
             }
             return InteractionResult.SUCCESS;
         }

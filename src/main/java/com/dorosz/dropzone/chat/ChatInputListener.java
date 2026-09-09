@@ -42,7 +42,7 @@ public final class ChatInputListener {
             } else if (query.isPresent()) {
                 ChatQueryHandler.handle(companion, player, query.get(), wantsNearestLookup);
             } else {
-                companion.speakLine(player, intent.map(ChatIntent::triggerKey).orElse(FALLBACK_TRIGGER_KEY));
+                companion.speakLine(player, DialogueCategory.CHAT_RESPONSE, intent.map(ChatIntent::triggerKey).orElse(FALLBACK_TRIGGER_KEY));
             }
             ConversationState.remember(player, companion, gameTime);
             event.setCanceled(true);
@@ -74,7 +74,7 @@ public final class ChatInputListener {
         if (intent.isPresent()) {
             ConversationState.resolveAddressee(player, gameTime).ifPresent(companion -> {
                 if (companion.tryConsumeChatCooldown()) {
-                    companion.speakLine(player, intent.get().triggerKey());
+                    companion.speakLine(player, DialogueCategory.CHAT_RESPONSE, intent.get().triggerKey());
                     ConversationState.remember(player, companion, gameTime);
                     event.setCanceled(true);
                 }

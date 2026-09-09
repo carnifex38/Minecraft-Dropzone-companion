@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Optional;
 
 import com.dorosz.dropzone.Dropzone;
+import com.dorosz.dropzone.chat.DialogueCategory;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.CompanionMode;
 import com.dorosz.dropzone.social.DefeatMilestone;
@@ -88,7 +89,7 @@ public final class CompanionDeathRecoveryListener {
                     ? "dropzone.message.recovered_home"
                     : "dropzone.message.recovered_field"), false);
             if (milestone.isPresent()) {
-                recovered.speakLine(ownerPlayer, milestone.get().triggerKey());
+                recovered.speakLine(ownerPlayer, DialogueCategory.EVENT_BARK, milestone.get().triggerKey());
             }
         }
         recovered.tryBark("event.respawn");

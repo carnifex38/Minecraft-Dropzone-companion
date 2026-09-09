@@ -4,6 +4,7 @@ import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.client.debug.ClientBarkDebugCache;
 import com.dorosz.dropzone.client.debug.ClientMiningDebugCache;
 import com.dorosz.dropzone.client.debug.ClientPathDebugCache;
+import com.dorosz.dropzone.client.gui.ChatConfigScreen;
 import com.dorosz.dropzone.client.gui.CompanionInventoryScreen;
 import com.dorosz.dropzone.client.render.ClientFishingHookCache;
 import com.dorosz.dropzone.client.render.CompanionRenderer;
@@ -20,10 +21,12 @@ import com.dorosz.dropzone.network.CompanionSpeechSink;
 import net.minecraft.client.KeyMapping;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
+import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 import org.lwjgl.glfw.GLFW;
 
 @EventBusSubscriber(modid = Dropzone.MODID, value = Dist.CLIENT)
@@ -40,6 +43,10 @@ public class DropzoneClientSetup {
         CompanionFishingHookSink.install(ClientFishingHookCache::handle, ClientFishingHookCache::clear);
         SkinLibrary.scan();
         event.registerEntityRenderer(ModEntityTypes.COMPANION.get(), CompanionRenderer::new);
+
+        ModList.get().getModContainerById(Dropzone.MODID).ifPresent(container ->
+                container.registerExtensionPoint(IConfigScreenFactory.class,
+                        (IConfigScreenFactory) (c, modListScreen) -> new ChatConfigScreen(modListScreen)));
     }
 
     @SubscribeEvent
