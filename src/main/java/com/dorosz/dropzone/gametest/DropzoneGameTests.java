@@ -73,6 +73,7 @@ import com.dorosz.dropzone.network.CompanionPathDebugPayload;
 import com.dorosz.dropzone.social.DefeatMilestone;
 import com.dorosz.dropzone.social.NotableBiome;
 import com.dorosz.dropzone.social.NotableStructure;
+import com.dorosz.dropzone.social.PersonalityCompatibility;
 import com.dorosz.dropzone.social.UndergroundDepthBand;
 import com.dorosz.dropzone.chat.ChatIntent;
 import com.dorosz.dropzone.chat.ChatNormalizer;
@@ -7544,10 +7545,10 @@ public final class DropzoneGameTests {
         helper.assertValueEqual(personality.affinityFor(GiftCategory.CURRENCY), GiftAffinity.LIKED, "reluctant_pragmatist should like currency gifts per its data file");
         helper.assertValueEqual(personality.affinityFor(GiftCategory.ROTTEN_FOOD), GiftAffinity.HATED, "reluctant_pragmatist should hate rotten food gifts per its data file");
 
-        PersonalityDefinition blank = new PersonalityDefinition("Blank", "", Map.of(), Map.of(), 1.0, 0.3);
+        PersonalityDefinition blank = new PersonalityDefinition("Blank", "", Map.of(), Map.of(), 1.0, 0.3, 0.5, 0.5, 0.5);
         helper.assertValueEqual(blank.affinityFor(GiftCategory.FOOD), GiftAffinity.NEUTRAL, "a personality with no gift_affinities entry for a category must fall back to neutral");
 
-        PersonalityDefinition malformed = new PersonalityDefinition("Malformed", "", Map.of(), Map.of("food", "not_a_real_affinity"), 1.0, 0.3);
+        PersonalityDefinition malformed = new PersonalityDefinition("Malformed", "", Map.of(), Map.of("food", "not_a_real_affinity"), 1.0, 0.3, 0.5, 0.5, 0.5);
         helper.assertValueEqual(malformed.affinityFor(GiftCategory.FOOD), GiftAffinity.NEUTRAL, "an unrecognized affinity string must fall back to neutral, not throw");
         helper.succeed();
     }
@@ -7906,6 +7907,67 @@ public final class DropzoneGameTests {
         ResourceLocation id = ResourceLocation.fromNamespaceAndPath(Dropzone.MODID, "reluctant_pragmatist");
         PersonalityDefinition personality = PersonalityRegistry.get(id).orElseThrow();
         helper.assertValueEqual(personality.chattiness(), 0.4, "reluctant_pragmatist should load its own low chattiness value");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void personalityCompatibilityClassifiesFriendlyNeutralAndRivalByAxisDifference(GameTestHelper helper) {
+        PersonalityDefinition base = new PersonalityDefinition("Base", "", Map.of(), Map.of(), 1.0, 0.3, 0.5, 0.5, 0.5);
+        PersonalityDefinition identical = new PersonalityDefinition("Identical", "", Map.of(), Map.of(), 1.0, 0.3, 0.5, 0.5, 0.5);
+        PersonalityDefinition slightlyDifferent = new PersonalityDefinition("SlightlyDifferent", "", Map.of(), Map.of(), 1.0, 0.3, 0.6, 0.6, 0.6);
+        PersonalityDefinition moderatelyDifferent = new PersonalityDefinition("ModeratelyDifferent", "", Map.of(), Map.of(), 1.0, 0.3, 1.0, 1.0, 0.5);
+        PersonalityDefinition opposite = new PersonalityDefinition("Opposite", "", Map.of(), Map.of(), 1.0, 0.3, 1.0, 1.0, 0.0);
+
+        helper.assertValueEqual(PersonalityCompatibility.between(base, identical), PersonalityCompatibility.FRIENDLY, "identical axis values should classify as FRIENDLY");
+        helper.assertValueEqual(PersonalityCompatibility.between(base, slightlyDifferent), PersonalityCompatibility.FRIENDLY, "small axis differences should still classify as FRIENDLY");
+        helper.assertValueEqual(PersonalityCompatibility.between(base, moderatelyDifferent), PersonalityCompatibility.NEUTRAL, "a moderate axis difference should classify as NEUTRAL");
+        helper.assertValueEqual(PersonalityCompatibility.between(base, opposite), PersonalityCompatibility.RIVAL, "large, opposite axis differences should classify as RIVAL");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void tryInitiateBanterRequiresATamedNearbyCompanionSharingTheSameOwner(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        helper.assertTrue(companion.tryInitiateBanter().isEmpty(), "a companion with no nearby companion partner must not initiate banter");
+
+        CompanionEntity untamed = createCompanion(helper);
+        helper.assertTrue(untamed.tryInitiateBanter().isEmpty(), "an untamed companion must never initiate banter");
+
+        CompanionEntity strangersCompanion = createCompanion(helper);
+        strangersCompanion.setOwnerUUID(UUID.randomUUID());
+        strangersCompanion.setTame(true, false);
+        strangersCompanion.setPos(pos.getX() + 1.0, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(strangersCompanion);
+        helper.assertTrue(companion.tryInitiateBanter().isEmpty(), "a nearby companion belonging to a different owner must never be a banter partner");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void tryInitiateBanterOnlyLetsTheLowerUuidCompanionOfAPairInitiate(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companionA = createCompanion(helper);
+        companionA.setOwnerUUID(player.getUUID());
+        companionA.setTame(true, false);
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companionA.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companionA);
+
+        CompanionEntity companionB = createCompanion(helper);
+        companionB.setOwnerUUID(player.getUUID());
+        companionB.setTame(true, false);
+        companionB.setPos(pos.getX() + 2.0, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companionB);
+
+        Optional<String> resultA = companionA.tryInitiateBanter();
+        Optional<String> resultB = companionB.tryInitiateBanter();
+        helper.assertTrue(resultA.isPresent() != resultB.isPresent(), "exactly one companion of a pair (the lower-UUID one) should ever initiate banter, never both and never neither");
         helper.succeed();
     }
 

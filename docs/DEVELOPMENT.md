@@ -566,6 +566,14 @@ Live-confirmed 2026-09-08: plain right-click speaks, sneak+right-click opens the
 - Move player B beyond 30 blocks and repeat; confirm B no longer sees it while A (still close) does.
 - Send an owned companion off on an unsupervised Work job far from its owner and let it bark (mining is easiest to trigger repeatedly). Confirm the owner, if far away, does **not** see the bark - this is an intentional behavior change from before, not a bug.
 
+### Chat/Relationship/Behavior M11 - Companion-to-Companion Banter (milestone 9, small talk)
+
+- Have two owned companions from the same player stand within about 8 blocks of each other and wait. Confirm they occasionally exchange a short back-and-forth (one speaks about the other by name, the other replies) - not every check, since it's cooldown- and chattiness-gated like everything else.
+- **Every exchange should currently read as "friendly" in tone** - with only one personality in the game right now, two companions are always compatible with themselves by definition. This is expected, not a bug; real variety (neutral, rival exchanges) only shows up once more personalities exist (milestone 12).
+- Move the two companions more than 8 blocks apart and confirm the exchange stops happening.
+- With two owned companions from *different players* standing near each other, confirm they never banter with each other - only same-owner pairs qualify right now.
+- Somewhere later, confirm a callback surfaces referencing the exchange, same as every other trigger in this system.
+
 ### Cross-player assist and retaliate
 
 - Needs two players (or two clients) with their own separate companions. With Assist Strangers enabled on companion A and companion B's owner nowhere near, have a hostile mob target and attack companion B (or its owner). Confirm A joins in against the mob, not against B or B's owner, and confirm A leaves B/its owner alone if the "threat" is another player instead of a mob.

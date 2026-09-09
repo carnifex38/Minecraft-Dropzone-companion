@@ -1,5 +1,6 @@
 package com.dorosz.dropzone.entity;
 
+import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
@@ -54,6 +55,7 @@ import com.dorosz.dropzone.ai.combat.CompanionWeaponSelectionGoal;
 import com.dorosz.dropzone.ai.pathfinding.CompanionFenceGateGoal;
 import com.dorosz.dropzone.ai.pathfinding.CompanionMoveControl;
 import com.dorosz.dropzone.ai.pathfinding.CompanionPathNavigation;
+import com.dorosz.dropzone.ai.social.CompanionBanterGoal;
 import com.dorosz.dropzone.ai.social.CompanionBarkGoal;
 import com.dorosz.dropzone.ai.social.CompanionBiomeDiscoveryGoal;
 import com.dorosz.dropzone.ai.social.CompanionMemoryCallbackGoal;
@@ -71,6 +73,7 @@ import com.dorosz.dropzone.social.GiftCategoryResolver;
 import com.dorosz.dropzone.social.GiftRewardPool;
 import com.dorosz.dropzone.social.NotableBiome;
 import com.dorosz.dropzone.social.NotableStructure;
+import com.dorosz.dropzone.social.PersonalityCompatibility;
 import com.dorosz.dropzone.social.PersonalityDefinition;
 import com.dorosz.dropzone.social.UndergroundDepthBand;
 import com.dorosz.dropzone.social.PersonalityRegistry;
@@ -148,6 +151,7 @@ import net.minecraft.world.food.FoodProperties;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.pathfinder.Path;
+import net.minecraft.world.phys.AABB;
 import net.neoforged.neoforge.common.ItemAbilities;
 import net.neoforged.neoforge.common.NeoForge;
 
@@ -198,10 +202,13 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     private static final long CALLBACK_MAX_MEMORY_AGE_TICKS = 24000L;
     private static final long UNDERGROUND_EXTENDED_MIN_TICKS = 3000L;
     private static final long CHAT_COOLDOWN_TICKS = 20L;
+    private static final long BANTER_COOLDOWN_TICKS = 4800L;
+    private static final double BANTER_RANGE = 8.0;
 
     private final TickThrottle barkThrottle;
     private final TickThrottle callbackThrottle;
     private final TickThrottle chatThrottle;
+    private final TickThrottle banterThrottle;
     private int defeatCount;
     private int seenBiomesMask;
     private int foundStructuresMask;
@@ -343,6 +350,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.barkThrottle = new TickThrottle(this.getId() % BARK_COOLDOWN_TICKS);
         this.callbackThrottle = new TickThrottle(this.getId() % CALLBACK_COOLDOWN_TICKS);
         this.chatThrottle = new TickThrottle(this.getId() % CHAT_COOLDOWN_TICKS);
+        this.banterThrottle = new TickThrottle(this.getId() % BANTER_COOLDOWN_TICKS);
     }
 
     public SimpleContainer getInventory() {
@@ -668,6 +676,14 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     }
 
     public Optional<String> tryBark(String triggerKey, String detail) {
+        return this.tryAmbientLine(triggerKey, detail, this.barkThrottle, BARK_COOLDOWN_TICKS);
+    }
+
+    public Optional<String> tryBanter(String triggerKey, String detail) {
+        return this.tryAmbientLine(triggerKey, detail, this.banterThrottle, BANTER_COOLDOWN_TICKS);
+    }
+
+    private Optional<String> tryAmbientLine(String triggerKey, String detail, TickThrottle throttle, long cooldownTicks) {
         if (!this.isTame() || this.level().isClientSide()) {
             return Optional.empty();
         }
@@ -678,7 +694,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         if (this.getRandom().nextDouble() >= chattiness) {
             return Optional.empty();
         }
-        if (!this.barkThrottle.ready(this.level().getGameTime(), BARK_COOLDOWN_TICKS)) {
+        if (!throttle.ready(this.level().getGameTime(), cooldownTicks)) {
             return Optional.empty();
         }
         Optional<String> spoken = this.speakLine(owner, triggerKey, detail);
@@ -724,6 +740,38 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
         this.setRelationship(owner.getUUID(), data.withMemoryEntryRemoved(chosen));
         return this.speakLine(owner, "callback." + chosen.triggerKey(), chosen.detail());
+    }
+
+    public Optional<String> tryInitiateBanter() {
+        if (!this.isTame() || !(this.level() instanceof ServerLevel serverLevel)) {
+            return Optional.empty();
+        }
+        if (!(this.getOwner() instanceof Player owner)) {
+            return Optional.empty();
+        }
+        CompanionEntity partner = this.findBanterPartner(serverLevel, owner);
+        if (partner == null) {
+            return Optional.empty();
+        }
+        PersonalityCompatibility compatibility = this.resolvePersonality()
+                .flatMap(mine -> partner.resolvePersonality().map(theirs -> PersonalityCompatibility.between(mine, theirs)))
+                .orElse(PersonalityCompatibility.NEUTRAL);
+        String triggerKey = "banter." + compatibility.name().toLowerCase(Locale.ROOT);
+        String partnerName = partner.getName().getString();
+        Optional<String> spoken = this.tryBanter(triggerKey, partnerName);
+        spoken.ifPresent(line -> partner.speakLine(owner, triggerKey, this.getName().getString()));
+        return spoken;
+    }
+
+    @Nullable
+    private CompanionEntity findBanterPartner(ServerLevel level, Player owner) {
+        AABB area = this.getBoundingBox().inflate(BANTER_RANGE);
+        return level.getEntitiesOfClass(CompanionEntity.class, area).stream()
+                .filter(other -> other != this)
+                .filter(other -> other.isOwnedBy(owner))
+                .filter(other -> this.getUUID().compareTo(other.getUUID()) < 0)
+                .min(Comparator.comparingDouble(this::distanceToSqr))
+                .orElse(null);
     }
 
     public int getDefeatCount() {
@@ -1567,6 +1615,8 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.goalSelector.addGoal(2, new CompanionStructureDiscoveryGoal(this));
 
         this.goalSelector.addGoal(2, new CompanionUndergroundTrackingGoal(this));
+
+        this.goalSelector.addGoal(2, new CompanionBanterGoal(this));
 
         this.goalSelector.addGoal(2, new OpenDoorGoal(this, true));
 

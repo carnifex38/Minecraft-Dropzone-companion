@@ -3,6 +3,9 @@
   "bio": "Doesn't talk much about feelings, but shows up every single day and gets the work done. Values a sharp tool over a kind word, though don't tell them that the two aren't so different.",
   "chattiness": 0.4,
   "callback_chance": 0.25,
+  "earnestness": 0.5,
+  "danger_seeking": 0.3,
+  "sentimentality": 0.3,
   "gift_affinities": {
     "currency": "liked",
     "food": "liked",
@@ -46,6 +49,57 @@
       ],
       "bonded": [
         "Really good, partner. Especially with you here."
+      ]
+    },
+    "banter.friendly": {
+      "stranger": [
+        "Not bad having %s around."
+      ],
+      "acquaintance": [
+        "Good having %s nearby. Keeps things steady."
+      ],
+      "friend": [
+        "Glad %s's around. Good company."
+      ],
+      "close": [
+        "Always good having %s close by. Trust that one."
+      ],
+      "bonded": [
+        "Wouldn't want to do this without %s around, honestly."
+      ]
+    },
+    "banter.neutral": {
+      "stranger": [
+        "%s's alright. Keeps to themselves, mostly."
+      ],
+      "acquaintance": [
+        "Don't mind %s being around. Different approach to things, though."
+      ],
+      "friend": [
+        "%s and I don't always see eye to eye, but it works out."
+      ],
+      "close": [
+        "%s's got their own way of doing things. Respect it, even if it's not mine."
+      ],
+      "bonded": [
+        "Different as we are, %s and I get the job done."
+      ]
+    },
+    "banter.rival": {
+      "stranger": [
+        "%s again. Of course."
+      ],
+      "acquaintance": [
+        "%s's going to do things their own way no matter what I say. Noted."
+      ],
+      "friend": [
+        "%s and I butt heads more than I'd like, but they get results."
+      ],
+      "close": [
+        "%s drives me up the wall sometimes. Wouldn't trade the arguing, though."
+      ],
+      "bonded": [
+        "%s and I argue about everything. Wouldn't have it any other way."
       ]
     },
     "chat.fallback": {
@@ -1057,6 +1111,57 @@
       ],
       "bonded": [
         "Still thinking about that one, partner. Deep and long, and you were right there the whole time."
+      ]
+    },
+    "callback.banter.friendly": {
+      "stranger": [
+        "Still thinking about that chat with %s earlier."
+      ],
+      "acquaintance": [
+        "That talk with %s earlier - good company, that."
+      ],
+      "friend": [
+        "Keep thinking back to catching up with %s, partner. Good to have them around."
+      ],
+      "close": [
+        "Still thinking about that chat with %s. Good to have someone who gets it."
+      ],
+      "bonded": [
+        "Still thinking about talking with %s earlier, partner. Good company, the both of you."
+      ]
+    },
+    "callback.banter.neutral": {
+      "stranger": [
+        "Still thinking about that exchange with %s."
+      ],
+      "acquaintance": [
+        "That talk with %s earlier - different way of seeing things, that one."
+      ],
+      "friend": [
+        "Keep thinking back to that chat with %s, partner. We don't always agree, but it's fine."
+      ],
+      "close": [
+        "Still thinking about that talk with %s. Different as we are, it works."
+      ],
+      "bonded": [
+        "Still thinking about that one with %s, partner. Different paths, same team."
+      ]
+    },
+    "callback.banter.rival": {
+      "stranger": [
+        "Still thinking about that exchange with %s. Typical."
+      ],
+      "acquaintance": [
+        "That back-and-forth with %s earlier - still shaking my head about it."
+      ],
+      "friend": [
+        "Keep thinking back to arguing with %s, partner. Wouldn't trade it, though."
+      ],
+      "close": [
+        "Still thinking about that argument with %s. Drives me up the wall, that one."
+      ],
+      "bonded": [
+        "Still thinking about butting heads with %s, partner. Wouldn't have it any other way."
       ]
     }
   }

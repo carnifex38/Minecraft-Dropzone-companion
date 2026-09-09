@@ -154,10 +154,14 @@ rather than a hypothetical - see IMPLEMENTATION.md's dialogue-broadcast section)
   rather than with the player - the banter case §6 already names, now with an explicit trigger
   (mutual proximity while both following) rather than left abstract.
 
-All three ride the same foundation: a compatibility matrix between personalities (not built yet -
-nothing in this codebase currently models how one personality feels about another) gates whether/
-how two companions react to each other at all, and the existing dialogue-pool/tier pipeline
-delivers the actual lines once that gate passes, per this section's own opening principle.
+All three ride the same foundation: a compatibility matrix between personalities gates whether/how
+two companions react to each other at all, and the existing dialogue-pool/tier pipeline delivers
+the actual lines once that gate passes, per this section's own opening principle.
+
+**Status: the compatibility matrix and the small-talk trigger are both implemented** (see
+IMPLEMENTATION.md's "milestone 9 (partial)" section) - derived from three per-personality axes
+(earnestness/danger-seeking/sentimentality) exactly as §1 specifies, not a hand-authored pairwise
+list. Combat reaction and witnessed defeat/recovery remain design-only on the same foundation.
 
 ---
 
