@@ -573,6 +573,8 @@ Live-confirmed 2026-09-08: plain right-click speaks, sneak+right-click opens the
 - Move the two companions more than 8 blocks apart and confirm the exchange stops happening.
 - With two owned companions from *different players* standing near each other, confirm they never banter with each other - only same-owner pairs qualify right now.
 - Somewhere later, confirm a callback surfaces referencing the exchange, same as every other trigger in this system.
+- Let an owned companion go to sleep at night in Home mode (needs a free bed within its home radius). Confirm it produces **no** ambient barks, banter, or callbacks while sleeping - not for mining/mob-encounter/day-night/biome/structure/underground triggers, not for small talk with another nearby companion. Waking it (combat threat, morning, or a direct interaction) should restore normal chatter.
+- Get an owned companion into combat (let a hostile mob attack it or attack it yourself in creative) while another of the same owner's companions is standing nearby. Confirm the two do **not** start unrelated small talk while the fight is ongoing - the mob-encounter bark about the actual threat should still fire normally, just not banter layered on top of it. Confirm banter resumes normally once combat ends (the target clears).
 
 ### Cross-player assist and retaliate
 

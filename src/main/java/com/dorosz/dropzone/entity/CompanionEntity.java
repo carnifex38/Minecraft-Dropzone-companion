@@ -684,7 +684,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     }
 
     private Optional<String> tryAmbientLine(String triggerKey, String detail, TickThrottle throttle, long cooldownTicks) {
-        if (!this.isTame() || this.level().isClientSide()) {
+        if (!this.isTame() || this.level().isClientSide() || this.isSleeping()) {
             return Optional.empty();
         }
         if (!(this.getOwner() instanceof Player owner)) {
@@ -709,7 +709,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     }
 
     public Optional<String> tryMemoryCallback() {
-        if (!this.isTame() || this.level().isClientSide()) {
+        if (!this.isTame() || this.level().isClientSide() || this.isSleeping()) {
             return Optional.empty();
         }
         if (!(this.getOwner() instanceof Player owner)) {
@@ -746,6 +746,9 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         if (!this.isTame() || !(this.level() instanceof ServerLevel serverLevel)) {
             return Optional.empty();
         }
+        if (this.getTarget() != null) {
+            return Optional.empty();
+        }
         if (!(this.getOwner() instanceof Player owner)) {
             return Optional.empty();
         }
@@ -764,11 +767,12 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     }
 
     @Nullable
-    private CompanionEntity findBanterPartner(ServerLevel level, Player owner) {
+    public CompanionEntity findBanterPartner(ServerLevel level, Player owner) {
         AABB area = this.getBoundingBox().inflate(BANTER_RANGE);
         return level.getEntitiesOfClass(CompanionEntity.class, area).stream()
                 .filter(other -> other != this)
                 .filter(other -> other.isOwnedBy(owner))
+                .filter(other -> !other.isSleeping() && other.getTarget() == null)
                 .filter(other -> this.getUUID().compareTo(other.getUUID()) < 0)
                 .min(Comparator.comparingDouble(this::distanceToSqr))
                 .orElse(null);

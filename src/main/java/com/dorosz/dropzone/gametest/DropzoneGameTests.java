@@ -120,6 +120,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
 import net.minecraft.world.InteractionHand;
@@ -7968,6 +7969,63 @@ public final class DropzoneGameTests {
         Optional<String> resultA = companionA.tryInitiateBanter();
         Optional<String> resultB = companionB.tryInitiateBanter();
         helper.assertTrue(resultA.isPresent() != resultB.isPresent(), "exactly one companion of a pair (the lower-UUID one) should ever initiate banter, never both and never neither");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void ambientLinesAndCallbacksAreSuppressedWhileSleeping(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        companion.startSleeping(pos);
+        helper.assertTrue(companion.isSleeping(), "companion should now be marked as sleeping");
+        helper.assertTrue(companion.tryBark("event.ore_found", "diamond ore").isEmpty(), "a sleeping companion must not bark");
+
+        RelationshipMemoryEntry entry = new RelationshipMemoryEntry("event.ore_found", helper.getLevel().getGameTime() - 2000L, "diamond ore");
+        companion.setRelationship(player.getUUID(), RelationshipData.EMPTY.withMemoryEntryAdded(entry));
+        helper.assertTrue(companion.tryMemoryCallback().isEmpty(), "a sleeping companion must not surface a memory callback");
+
+        companion.stopSleeping();
+        helper.assertFalse(companion.isSleeping(), "companion should no longer be marked as sleeping after waking");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void banterPartnerSelectionExcludesSleepingOrCombatEngagedCompanions(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity seeker = createCompanion(helper);
+        seeker.setUUID(new UUID(0L, 1L));
+        seeker.setOwnerUUID(player.getUUID());
+        seeker.setTame(true, false);
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        seeker.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(seeker);
+
+        CompanionEntity candidate = createCompanion(helper);
+        candidate.setUUID(new UUID(0L, 2L));
+        candidate.setOwnerUUID(player.getUUID());
+        candidate.setTame(true, false);
+        candidate.setPos(pos.getX() + 2.0, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(candidate);
+
+        ServerLevel serverLevel = (ServerLevel) helper.getLevel();
+        helper.assertValueEqual(seeker.findBanterPartner(serverLevel, player), candidate, "with neither sleeping nor fighting, the lower-UUID companion should find the other as a valid partner - confirms the deterministic setup itself works before testing exclusions");
+
+        candidate.startSleeping(pos);
+        helper.assertTrue(seeker.findBanterPartner(serverLevel, player) == null, "a sleeping companion must never be found as a banter partner");
+        candidate.stopSleeping();
+
+        Mob zombie = EntityType.ZOMBIE.create(helper.getLevel());
+        helper.assertTrue(zombie != null, "zombie entity creation failed");
+        zombie.setPos(pos.getX() + 10.0, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(zombie);
+        candidate.setTarget(zombie);
+        helper.assertTrue(seeker.findBanterPartner(serverLevel, player) == null, "a companion currently targeting a hostile mob must never be found as a banter partner");
         helper.succeed();
     }
 
