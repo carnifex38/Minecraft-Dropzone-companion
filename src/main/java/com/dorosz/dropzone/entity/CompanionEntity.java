@@ -622,11 +622,11 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         if (!(this.getOwner() instanceof Player owner)) {
             return Optional.empty();
         }
-        if (!this.barkThrottle.ready(this.level().getGameTime(), BARK_COOLDOWN_TICKS)) {
-            return Optional.empty();
-        }
         double chattiness = this.resolvePersonality().map(PersonalityDefinition::chattiness).orElse(1.0);
         if (this.getRandom().nextDouble() >= chattiness) {
+            return Optional.empty();
+        }
+        if (!this.barkThrottle.ready(this.level().getGameTime(), BARK_COOLDOWN_TICKS)) {
             return Optional.empty();
         }
         return this.speakLine(owner, triggerKey);
