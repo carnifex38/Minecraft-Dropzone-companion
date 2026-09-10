@@ -29,6 +29,8 @@ import com.dorosz.dropzone.ai.CompanionFollowGoal;
 import com.dorosz.dropzone.ai.CompanionHomeWanderGoal;
 import com.dorosz.dropzone.ai.CompanionLanternGoal;
 import com.dorosz.dropzone.ai.CompanionLookAtOwnerGoal;
+import com.dorosz.dropzone.ai.CompanionMoveFlagWatchGoal;
+import com.dorosz.dropzone.ai.CompanionSitWhenOrderedToGoal;
 import com.dorosz.dropzone.ai.CompanionWanderGoal;
 import com.dorosz.dropzone.ai.courier.CompanionCourierState;
 import com.dorosz.dropzone.ai.furnace.FurnaceWorkState;
@@ -132,7 +134,6 @@ import net.minecraft.world.entity.ai.goal.FloatGoal;
 import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
 import net.minecraft.world.entity.ai.goal.OpenDoorGoal;
 import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
-import net.minecraft.world.entity.ai.goal.SitWhenOrderedToGoal;
 import net.minecraft.world.entity.ai.goal.WrappedGoal;
 import net.minecraft.world.entity.ai.navigation.PathNavigation;
 import net.minecraft.world.entity.decoration.ArmorStand;
@@ -1733,7 +1734,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     @Override
     protected void registerGoals() {
         this.goalSelector.addGoal(0, new FloatGoal(this));
-        this.goalSelector.addGoal(1, new SitWhenOrderedToGoal(this));
+        this.goalSelector.addGoal(1, new CompanionSitWhenOrderedToGoal(this));
 
         this.goalSelector.addGoal(2, new CompanionEmergencyRetreatGoal(this));
 
@@ -1760,6 +1761,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.goalSelector.addGoal(2, new CompanionPeriodicSocialGoal(this, CompanionEntity::tryReactToNearbyCombat));
 
         this.goalSelector.addGoal(2, new CompanionPendingSpeechGoal(this));
+        this.goalSelector.addGoal(2, new CompanionMoveFlagWatchGoal(this));
 
         this.goalSelector.addGoal(2, new OpenDoorGoal(this, true));
 
