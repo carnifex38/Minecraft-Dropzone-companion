@@ -29,6 +29,7 @@ import com.dorosz.dropzone.ai.CompanionFollowGoal;
 import com.dorosz.dropzone.ai.CompanionHomeWanderGoal;
 import com.dorosz.dropzone.ai.CompanionLanternGoal;
 import com.dorosz.dropzone.ai.CompanionLookAtOwnerGoal;
+import com.dorosz.dropzone.ai.CompanionMoveFlagWatchGoal;
 import com.dorosz.dropzone.ai.CompanionSitWhenOrderedToGoal;
 import com.dorosz.dropzone.ai.CompanionWanderGoal;
 import com.dorosz.dropzone.ai.courier.CompanionCourierState;
@@ -1760,6 +1761,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.goalSelector.addGoal(2, new CompanionPeriodicSocialGoal(this, CompanionEntity::tryReactToNearbyCombat));
 
         this.goalSelector.addGoal(2, new CompanionPendingSpeechGoal(this));
+        this.goalSelector.addGoal(2, new CompanionMoveFlagWatchGoal(this));
 
         this.goalSelector.addGoal(2, new OpenDoorGoal(this, true));
 
