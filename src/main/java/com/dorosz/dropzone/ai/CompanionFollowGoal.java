@@ -1,5 +1,6 @@
 package com.dorosz.dropzone.ai;
 
+import java.util.Arrays;
 import java.util.stream.Collectors;
 
 import com.dorosz.dropzone.DebugSettings;
@@ -65,12 +66,17 @@ public class CompanionFollowGoal extends FollowOwnerGoal {
                         .map(wrapped -> wrapped.getGoal().getClass().getSimpleName() + "(prio=" + wrapped.getPriority() + ")")
                         .collect(Collectors.joining(", "));
                 LivingEntity target = this.companion.getTarget();
+                StackTraceElement[] stack = new Throwable().getStackTrace();
+                String callChain = Arrays.stream(stack, 0, Math.min(6, stack.length))
+                        .map(StackTraceElement::toString)
+                        .collect(Collectors.joining(" <- "));
                 Dropzone.LOGGER.info(
-                        "[dropzone-follow] {} stop() WITHOUT canContinueToUse() having just failed - target={} health={}/{} dismissalRequested={} - currently running goals: [{}]",
+                        "[dropzone-follow] {} stop() WITHOUT canContinueToUse() having just failed - target={} health={}/{} dismissalRequested={} - called from: {} - currently running goals: [{}]",
                         this.companion.getUUID(),
                         target != null ? target.getClass().getSimpleName() + " alive=" + target.isAlive() : "null",
                         this.companion.getHealth(), this.companion.getMaxHealth(),
                         this.companion.isDismissalRequested(),
+                        callChain,
                         runningGoals);
             }
         }
