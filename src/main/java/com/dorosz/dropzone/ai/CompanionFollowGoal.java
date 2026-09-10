@@ -8,8 +8,11 @@ import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.CompanionMode;
 
+import java.util.EnumSet;
+
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.goal.FollowOwnerGoal;
+import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.goal.WrappedGoal;
 
 public class CompanionFollowGoal extends FollowOwnerGoal {
@@ -26,6 +29,7 @@ public class CompanionFollowGoal extends FollowOwnerGoal {
         this.companion = companion;
         this.speedModifier = speedModifier;
         this.stopDistance = stopDistance;
+        this.setFlags(EnumSet.of(Goal.Flag.MOVE));
     }
 
     @Override
