@@ -64,9 +64,14 @@ public class CompanionFollowGoal extends FollowOwnerGoal {
                         .filter(WrappedGoal::isRunning)
                         .map(wrapped -> wrapped.getGoal().getClass().getSimpleName() + "(prio=" + wrapped.getPriority() + ")")
                         .collect(Collectors.joining(", "));
+                LivingEntity target = this.companion.getTarget();
                 Dropzone.LOGGER.info(
-                        "[dropzone-follow] {} stop() WITHOUT canContinueToUse() having just failed - currently running goals: [{}]",
-                        this.companion.getUUID(), runningGoals);
+                        "[dropzone-follow] {} stop() WITHOUT canContinueToUse() having just failed - target={} health={}/{} dismissalRequested={} - currently running goals: [{}]",
+                        this.companion.getUUID(),
+                        target != null ? target.getClass().getSimpleName() + " alive=" + target.isAlive() : "null",
+                        this.companion.getHealth(), this.companion.getMaxHealth(),
+                        this.companion.isDismissalRequested(),
+                        runningGoals);
             }
         }
         this.canContinueToUseJustReturnedFalse = false;
