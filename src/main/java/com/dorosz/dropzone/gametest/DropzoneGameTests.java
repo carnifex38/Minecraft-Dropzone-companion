@@ -8309,6 +8309,41 @@ public final class DropzoneGameTests {
     }
 
     @GameTest(template = "empty")
+    public static void deathRecoveryClearsResidualDyingAndMotionState(GameTestHelper helper) {
+        layFormationFloor(helper, 1);
+        CompanionEntity companion = createCompanion(helper);
+        companion.setTame(true, false);
+        BlockPos companionPos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(companionPos.getX() + 0.5, companionPos.getY(), companionPos.getZ() + 0.5);
+        BlockPos home = helper.absolutePos(new BlockPos(8, 2, 8));
+        companion.setHomePos(home, helper.getLevel().dimension());
+        helper.getLevel().addFreshEntity(companion);
+
+        Mob zombie = EntityType.ZOMBIE.create(helper.getLevel());
+        helper.assertTrue(zombie != null, "zombie entity creation failed");
+        zombie.setPos(companionPos.getX() + 1.0, companionPos.getY(), companionPos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(zombie);
+
+        companion.deathTime = 6;
+        companion.hurtTime = 8;
+        companion.hurtDuration = 10;
+        companion.setDeltaMovement(new Vec3(1.5, 1.2, -0.8));
+        companion.fallDistance = 4.0F;
+
+        companion.hurt(companion.damageSources().mobAttack(zombie), companion.getMaxHealth() + 100.0F);
+
+        helper.assertTrue(companion.isAlive(), "the companion should never actually die - death recovery must cancel it");
+        helper.assertValueEqual(companion.getHealth(), companion.getMaxHealth(), "expected health fully restored");
+        helper.assertValueEqual(companion.deathTime, 0, "deathTime must be cleared or the dying-lean render animation keeps playing");
+        helper.assertValueEqual(companion.hurtTime, 0, "hurtTime must be cleared");
+        helper.assertValueEqual(companion.hurtDuration, 0, "hurtDuration must be cleared");
+        helper.assertValueEqual(companion.getDeltaMovement(), Vec3.ZERO, "residual knockback velocity must be cleared, or the companion can take a fresh collision/fall hit right after arriving");
+        helper.assertValueEqual(companion.fallDistance, 0.0F, "fall distance must be reset");
+        helper.assertValueEqual(companion.blockPosition(), home, "expected the companion to arrive at its home position");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void dialogueHearingRangeIncludesNearbyPlayersAndExcludesDistantOnes(GameTestHelper helper) {
         CompanionEntity companion = createCompanion(helper);
         BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));

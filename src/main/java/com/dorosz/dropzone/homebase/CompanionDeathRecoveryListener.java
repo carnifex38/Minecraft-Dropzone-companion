@@ -58,6 +58,11 @@ public final class CompanionDeathRecoveryListener {
 
         event.setCanceled(true);
         companion.setHealth(companion.getMaxHealth());
+        companion.deathTime = 0;
+        companion.hurtTime = 0;
+        companion.hurtDuration = 0;
+        companion.setDeltaMovement(Vec3.ZERO);
+        companion.resetFallDistance();
 
         companion.setTarget(null);
         companion.setLastHurtByMob(null);
