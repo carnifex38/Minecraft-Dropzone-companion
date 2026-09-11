@@ -46,6 +46,10 @@ import com.dorosz.dropzone.ai.pathfinding.CompanionFenceGateGoal;
 import com.dorosz.dropzone.ai.social.CompanionBarkGoal;
 import com.dorosz.dropzone.ai.farming.CompanionFarmingController;
 import com.dorosz.dropzone.ai.formation.FormationResolver;
+import com.dorosz.dropzone.ai.formation.FormationAssignment;
+import com.dorosz.dropzone.homebase.CompanionListing;
+import com.dorosz.dropzone.network.CompanionListPayload;
+import net.minecraft.server.MinecraftServer;
 import com.dorosz.dropzone.ai.formation.FormationSlot;
 import com.dorosz.dropzone.homebase.CompanionRegistry;
 import com.dorosz.dropzone.ai.woodcutting.CompanionWoodCuttingController;
@@ -9539,6 +9543,97 @@ public final class DropzoneGameTests {
         helper.runAfterDelay(30, () -> {
             enlistFollower(companion, owner);
             helper.assertFalse(followGoal.canUse(), "two blocks from the slot of a stationary owner should not start the follow goal");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    @SuppressWarnings("removal")
+    public static void formationAssignmentRejectsStrangersTheCentreAndOutOfRangeSlots(GameTestHelper helper) {
+        ServerPlayer owner = helper.makeMockServerPlayerInLevel();
+        ServerPlayer stranger = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = spawnFollowerCandidate(helper, new BlockPos(8, 2, 2));
+        companion.setOwnerUUID(owner.getUUID());
+        CompanionRegistry.refresh(companion);
+        MinecraftServer server = helper.getLevel().getServer();
+
+        helper.assertValueEqual(FormationAssignment.apply(server, stranger, companion.getUUID(), 0, 1),
+                FormationAssignment.Result.NOT_OWNER, "a stranger must be rejected");
+        helper.assertValueEqual(FormationAssignment.apply(server, owner, companion.getUUID(), 3, 1),
+                FormationAssignment.Result.INVALID_SLOT, "an out-of-range slot must be rejected");
+        helper.assertValueEqual(FormationAssignment.apply(server, owner, UUID.randomUUID(), 0, 1),
+                FormationAssignment.Result.NOT_LOADED, "an unknown companion must be reported as not loaded");
+        helper.assertTrue(companion.getManualFormationSlot().isEmpty(), "rejected requests must not change the slot");
+        helper.assertValueEqual(FormationAssignment.apply(server, owner, companion.getUUID(), 0, 1),
+                FormationAssignment.Result.ASSIGNED, "the owner may assign a valid slot");
+        helper.assertValueEqual(companion.getManualFormationSlot(), Optional.of(new FormationSlot(0, 1)), "assigned slot");
+        helper.assertValueEqual(FormationAssignment.apply(server, owner, companion.getUUID(), 0, 0),
+                FormationAssignment.Result.CLEARED, "the centre clears the assignment back to automatic");
+        helper.assertTrue(companion.getManualFormationSlot().isEmpty(), "cleared slot");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    @SuppressWarnings("removal")
+    public static void formationAssignmentSwapsWithTheCompanionHoldingThatSlot(GameTestHelper helper) {
+        ServerPlayer owner = helper.makeMockServerPlayerInLevel();
+        CompanionEntity first = spawnFollowerCandidate(helper, new BlockPos(6, 2, 2));
+        CompanionEntity second = spawnFollowerCandidate(helper, new BlockPos(10, 2, 2));
+        for (CompanionEntity companion : List.of(first, second)) {
+            companion.setOwnerUUID(owner.getUUID());
+            CompanionRegistry.refresh(companion);
+        }
+        MinecraftServer server = helper.getLevel().getServer();
+
+        FormationAssignment.apply(server, owner, first.getUUID(), -1, 1);
+        FormationAssignment.apply(server, owner, second.getUUID(), 1, 1);
+        helper.assertValueEqual(FormationAssignment.apply(server, owner, second.getUUID(), -1, 1),
+                FormationAssignment.Result.SWAPPED, "taking a slot another companion holds manually should swap");
+        helper.assertValueEqual(second.getManualFormationSlot(), Optional.of(new FormationSlot(-1, 1)), "the requester takes the slot");
+        helper.assertValueEqual(first.getManualFormationSlot(), Optional.of(new FormationSlot(1, 1)), "the previous holder takes the requester's old slot");
+
+        FormationAssignment.apply(server, owner, first.getUUID(), 0, 0);
+        helper.assertValueEqual(FormationAssignment.apply(server, owner, first.getUUID(), -1, 1),
+                FormationAssignment.Result.SWAPPED, "an automatic requester still swaps");
+        helper.assertValueEqual(first.getManualFormationSlot(), Optional.of(new FormationSlot(-1, 1)), "the automatic requester takes the slot");
+        helper.assertTrue(second.getManualFormationSlot().isEmpty(), "the previous holder becomes automatic when the requester had no slot");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    @SuppressWarnings("removal")
+    public static void companionListingReportsFollowingAndEffectiveSlots(GameTestHelper helper) {
+        layFormationFloor(helper, 1);
+        ServerPlayer owner = helper.makeMockServerPlayerInLevel();
+        walkOwnerSouth(helper, owner, 8, 2, 4, 8);
+        CompanionEntity first = spawnFollowerCandidate(helper, new BlockPos(6, 2, 2));
+        CompanionEntity second = spawnFollowerCandidate(helper, new BlockPos(10, 2, 2));
+        CompanionEntity homebody = spawnFollowerCandidate(helper, new BlockPos(12, 2, 2));
+        homebody.setManualFormationSlot(new FormationSlot(2, -2));
+
+        helper.runAfterDelay(10, () -> {
+            enlistFollower(first, owner);
+            enlistFollower(second, owner);
+            homebody.setOwnerUUID(owner.getUUID());
+            homebody.setMode(CompanionMode.HOME);
+            CompanionRegistry.refresh(homebody);
+
+            CompanionListPayload payload = CompanionListing.build(helper.getLevel().getServer(), owner);
+            helper.assertValueEqual(payload.entries().size(), 3, "all three owned companions should be listed");
+            Set<FormationSlot> followingSlots = new HashSet<>();
+            for (CompanionListPayload.Entry entry : payload.entries()) {
+                if (entry.companionId().equals(homebody.getUUID())) {
+                    helper.assertFalse(entry.following(), "a Home-mode companion is not in the follow group");
+                    helper.assertTrue(entry.manualSlot(), "the manual flag should be reported");
+                    helper.assertValueEqual(entry.slot(), Optional.of(new FormationSlot(2, -2)), "a non-follower reports its manual slot");
+                } else {
+                    helper.assertTrue(entry.following(), "followers should be reported as following");
+                    helper.assertFalse(entry.manualSlot(), "automatic followers should not be flagged manual");
+                    followingSlots.add(entry.slot().orElseThrow());
+                }
+            }
+            helper.assertValueEqual(followingSlots, Set.of(new FormationSlot(-1, 1), new FormationSlot(1, 1)),
+                    "the listing should carry the same effective slots the followers use");
             helper.succeed();
         });
     }

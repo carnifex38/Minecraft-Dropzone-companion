@@ -26,10 +26,14 @@ public final class GuiTheme {
     }
 
     public static void drawPanelBorder(GuiGraphics guiGraphics, int x1, int y1, int x2, int y2) {
-        guiGraphics.fill(x1, y1, x2, y1 + 1, CARD_BORDER);
-        guiGraphics.fill(x1, y2 - 1, x2, y2, CARD_BORDER);
-        guiGraphics.fill(x1, y1, x1 + 1, y2, CARD_BORDER);
-        guiGraphics.fill(x2 - 1, y1, x2, y2, CARD_BORDER);
+        drawPanelBorder(guiGraphics, x1, y1, x2, y2, CARD_BORDER);
+    }
+
+    public static void drawPanelBorder(GuiGraphics guiGraphics, int x1, int y1, int x2, int y2, int color) {
+        guiGraphics.fill(x1, y1, x2, y1 + 1, color);
+        guiGraphics.fill(x1, y2 - 1, x2, y2, color);
+        guiGraphics.fill(x1, y1, x1 + 1, y2, color);
+        guiGraphics.fill(x2 - 1, y1, x2, y2, color);
     }
 
     public static int centeredTextY(int boxY, int boxHeight, int textHeight) {

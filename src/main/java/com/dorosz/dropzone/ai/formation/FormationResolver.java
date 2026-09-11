@@ -71,6 +71,10 @@ public final class FormationResolver {
         return state != null && state.trail.isMoving(owner.level().getGameTime());
     }
 
+    public static Map<UUID, FormationSlot> currentSlots(ServerPlayer owner) {
+        return FormationLayout.assign(membersOf(collectFollowers(owner.serverLevel().getServer(), owner)));
+    }
+
     public static boolean isSingleFile(UUID ownerId) {
         OwnerState state = STATES.get(ownerId);
         return state != null && state.singleFile;
@@ -86,17 +90,8 @@ public final class FormationResolver {
 
     private static void refreshGroup(ServerLevel level, OwnerState state, LivingEntity owner, long tick) {
         state.groupTick = tick;
-        MinecraftServer server = level.getServer();
-        Map<UUID, CompanionEntity> followers = new HashMap<>();
-        List<FormationLayout.Member> members = new ArrayList<>();
-        for (UUID companionId : CompanionRegistry.ownedBy(server, owner.getUUID()).keySet()) {
-            CompanionEntity companion = CompanionRegistry.tryGetLoaded(server, companionId);
-            if (companion != null && isFollowing(companion, owner)) {
-                followers.put(companionId, companion);
-                members.add(new FormationLayout.Member(companionId, companion.getManualFormationSlot()));
-            }
-        }
-        Map<UUID, FormationSlot> slots = FormationLayout.assign(members);
+        Map<UUID, CompanionEntity> followers = collectFollowers(level.getServer(), owner);
+        Map<UUID, FormationSlot> slots = FormationLayout.assign(membersOf(followers));
         List<UUID> lineOrder = FormationLayout.lineOrder(slots);
         BlockPos anchor = state.trail.anchor().orElse(owner.blockPosition());
         FormationGeometry.Heading heading = state.trail.heading()
@@ -131,11 +126,28 @@ public final class FormationResolver {
         state.targets = state.singleFile ? lineTargets(level, followers, lineOrder, state.trail) : spread;
     }
 
-    private static boolean isFollowing(CompanionEntity companion, LivingEntity owner) {
+    public static boolean isFollowing(CompanionEntity companion, LivingEntity owner) {
         return companion.isAlive()
                 && companion.getMode() == CompanionMode.FOLLOW
                 && companion.level() == owner.level()
                 && !companion.unableToMoveToOwner();
+    }
+
+    private static Map<UUID, CompanionEntity> collectFollowers(MinecraftServer server, LivingEntity owner) {
+        Map<UUID, CompanionEntity> followers = new HashMap<>();
+        for (UUID companionId : CompanionRegistry.ownedBy(server, owner.getUUID()).keySet()) {
+            CompanionEntity companion = CompanionRegistry.tryGetLoaded(server, companionId);
+            if (companion != null && isFollowing(companion, owner)) {
+                followers.put(companionId, companion);
+            }
+        }
+        return followers;
+    }
+
+    private static List<FormationLayout.Member> membersOf(Map<UUID, CompanionEntity> followers) {
+        List<FormationLayout.Member> members = new ArrayList<>();
+        followers.forEach((companionId, companion) -> members.add(new FormationLayout.Member(companionId, companion.getManualFormationSlot())));
+        return members;
     }
 
     private static Optional<BlockPos> spreadTarget(ServerLevel level, CompanionEntity companion, BlockPos anchor,

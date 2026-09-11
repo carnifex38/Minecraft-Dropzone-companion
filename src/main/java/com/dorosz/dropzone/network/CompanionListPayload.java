@@ -2,9 +2,11 @@ package com.dorosz.dropzone.network;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import com.dorosz.dropzone.Dropzone;
+import com.dorosz.dropzone.ai.formation.FormationSlot;
 
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
@@ -12,7 +14,12 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 
 public record CompanionListPayload(List<Entry> entries) implements CustomPacketPayload {
-    public record Entry(UUID companionId, String name, String skinId, String skinUrl, String dimensionId) {}
+    public record Entry(UUID companionId, String name, String skinId, String skinUrl, String dimensionId,
+                        boolean following, boolean manualSlot, int slotCol, int slotRow) {
+        public Optional<FormationSlot> slot() {
+            return FormationSlot.of(this.slotCol, this.slotRow);
+        }
+    }
 
     public static final StreamCodec<FriendlyByteBuf, CompanionListPayload> STREAM_CODEC =
             CustomPacketPayload.codec(CompanionListPayload::write, CompanionListPayload::new);
@@ -27,7 +34,8 @@ public record CompanionListPayload(List<Entry> entries) implements CustomPacketP
         int count = buffer.readVarInt();
         List<Entry> entries = new ArrayList<>(count);
         for (int i = 0; i < count; i++) {
-            entries.add(new Entry(buffer.readUUID(), buffer.readUtf(), buffer.readUtf(), buffer.readUtf(), buffer.readUtf()));
+            entries.add(new Entry(buffer.readUUID(), buffer.readUtf(), buffer.readUtf(), buffer.readUtf(), buffer.readUtf(),
+                    buffer.readBoolean(), buffer.readBoolean(), buffer.readVarInt(), buffer.readVarInt()));
         }
         return entries;
     }
@@ -40,6 +48,10 @@ public record CompanionListPayload(List<Entry> entries) implements CustomPacketP
             buffer.writeUtf(entry.skinId());
             buffer.writeUtf(entry.skinUrl());
             buffer.writeUtf(entry.dimensionId());
+            buffer.writeBoolean(entry.following());
+            buffer.writeBoolean(entry.manualSlot());
+            buffer.writeVarInt(entry.slotCol());
+            buffer.writeVarInt(entry.slotRow());
         }
     }
 

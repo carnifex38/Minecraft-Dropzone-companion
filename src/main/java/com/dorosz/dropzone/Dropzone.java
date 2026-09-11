@@ -9,6 +9,7 @@ import java.util.function.Predicate;
 import org.slf4j.Logger;
 
 import com.mojang.logging.LogUtils;
+import com.dorosz.dropzone.ai.formation.FormationAssignment;
 import com.dorosz.dropzone.ai.courier.CourierJobBehavior;
 import com.dorosz.dropzone.ai.crafting.CraftingJobBehavior;
 import com.dorosz.dropzone.ai.crafting.CraftingRecipes;
@@ -29,7 +30,7 @@ import com.dorosz.dropzone.entity.ModEntityAttributes;
 import com.dorosz.dropzone.entity.ModEntityTypes;
 import com.dorosz.dropzone.entity.WorkJob;
 import com.dorosz.dropzone.entity.WorkJobSettings;
-import com.dorosz.dropzone.homebase.CompanionRegistry;
+import com.dorosz.dropzone.homebase.CompanionListing;
 import com.dorosz.dropzone.homebase.PendingAssignmentState;
 import com.dorosz.dropzone.homebase.PendingCompanionCommandQueue;
 import com.dorosz.dropzone.social.PersonalityRegistry;
@@ -65,6 +66,7 @@ import com.dorosz.dropzone.network.OpenCompanionInventoryPayload;
 import com.dorosz.dropzone.network.ReleaseCompanionPayload;
 import com.dorosz.dropzone.network.RequestCompanionListPayload;
 import com.dorosz.dropzone.network.SendCompanionHomePayload;
+import com.dorosz.dropzone.network.SetFormationSlotPayload;
 import com.dorosz.dropzone.network.SummonCompanionPayload;
 import com.dorosz.dropzone.network.ReleaseWorkSiteClaimPayload;
 import com.dorosz.dropzone.network.RequestWorkSiteCompanionCandidatesPayload;
@@ -111,13 +113,10 @@ import com.dorosz.dropzone.network.WorkSiteCompanionCandidatesSink;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
-import java.util.UUID;
 
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.AABB;
@@ -412,16 +411,7 @@ public class Dropzone {
                     if (!(context.player() instanceof ServerPlayer serverPlayer)) {
                         return;
                     }
-                    MinecraftServer server = serverPlayer.getServer();
-                    if (server == null) {
-                        return;
-                    }
-                    List<CompanionListPayload.Entry> entries = new ArrayList<>();
-                    for (Map.Entry<UUID, CompanionRegistry.Entry> owned : CompanionRegistry.ownedBy(server, serverPlayer.getUUID()).entrySet()) {
-                        CompanionRegistry.Entry location = owned.getValue();
-                        entries.add(new CompanionListPayload.Entry(owned.getKey(), location.name(), location.skinId(), location.skinUrl(), location.dimension().location().toString()));
-                    }
-                    PacketDistributor.sendToPlayer(serverPlayer, new CompanionListPayload(entries));
+                    CompanionListing.send(serverPlayer);
                 }
         );
 
@@ -443,6 +433,23 @@ public class Dropzone {
                     if (context.player() instanceof ServerPlayer serverPlayer && serverPlayer.getServer() != null) {
                         PendingCompanionCommandQueue.enqueue(serverPlayer.getServer(), payload.companionId(),
                                 serverPlayer.getUUID(), PendingCompanionCommandQueue.Action.HOME);
+                    }
+                }
+        );
+
+        event.registrar("1").playToServer(
+                SetFormationSlotPayload.TYPE,
+                SetFormationSlotPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (!(context.player() instanceof ServerPlayer serverPlayer) || serverPlayer.getServer() == null) {
+                        return;
+                    }
+                    FormationAssignment.Result result = FormationAssignment.apply(
+                            serverPlayer.getServer(), serverPlayer, payload.companionId(), payload.col(), payload.row());
+                    switch (result) {
+                        case ASSIGNED, SWAPPED, CLEARED -> CompanionListing.send(serverPlayer);
+                        case NOT_LOADED -> serverPlayer.displayClientMessage(Component.translatable("dropzone.message.companion_unreachable"), false);
+                        case NOT_OWNER, INVALID_SLOT -> { }
                     }
                 }
         );
