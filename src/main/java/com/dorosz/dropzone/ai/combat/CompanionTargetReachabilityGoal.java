@@ -1,5 +1,9 @@
 package com.dorosz.dropzone.ai.combat;
 
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+
 import javax.annotation.Nullable;
 
 import com.dorosz.dropzone.DebugSettings;
@@ -17,6 +21,10 @@ public class CompanionTargetReachabilityGoal extends Goal {
 
     private static final double CANDIDATE_SCAN_RADIUS = CompanionThreatSensor.MELEE_THREAT_RADIUS;
 
+    private static final int MAX_REPLACEMENT_CHECKS = 8;
+
+    private static long replacementChecksPerformed;
+
     private final CompanionEntity companion;
     private final CompanionThreatSensor threatSensor;
 
@@ -28,6 +36,14 @@ public class CompanionTargetReachabilityGoal extends Goal {
     public CompanionTargetReachabilityGoal(CompanionEntity companion) {
         this.companion = companion;
         this.threatSensor = new CompanionThreatSensor(companion);
+    }
+
+    public static long replacementChecksPerformed() {
+        return replacementChecksPerformed;
+    }
+
+    public static void resetReplacementChecksPerformed() {
+        replacementChecksPerformed = 0L;
     }
 
     @Override
@@ -100,19 +116,26 @@ public class CompanionTargetReachabilityGoal extends Goal {
     }
 
     @Nullable
-    private Monster findReachableReplacement(LivingEntity currentTarget) {
-        Monster best = null;
-        double bestDistanceSqr = Double.MAX_VALUE;
+    public Monster findReachableReplacement(LivingEntity currentTarget) {
+        List<CompanionThreatSensor.ThreatReading> candidates = new ArrayList<>();
         for (CompanionThreatSensor.ThreatReading reading : this.threatSensor.scanThreats(CANDIDATE_SCAN_RADIUS)) {
-            Monster candidate = reading.hostile();
-            if (candidate == currentTarget || reading.distanceSqr() >= bestDistanceSqr) {
-                continue;
-            }
-            if (this.threatSensor.isEffectivelyEngageable(candidate)) {
-                best = candidate;
-                bestDistanceSqr = reading.distanceSqr();
+            if (reading.hostile() != currentTarget) {
+                candidates.add(reading);
             }
         }
-        return best;
+        candidates.sort(Comparator.comparingDouble(CompanionThreatSensor.ThreatReading::distanceSqr));
+
+        int checked = 0;
+        for (CompanionThreatSensor.ThreatReading reading : candidates) {
+            if (checked >= MAX_REPLACEMENT_CHECKS) {
+                break;
+            }
+            checked++;
+            replacementChecksPerformed++;
+            if (this.threatSensor.isEffectivelyEngageable(reading.hostile())) {
+                return reading.hostile();
+            }
+        }
+        return null;
     }
 }

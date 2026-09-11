@@ -20,6 +20,7 @@ import com.dorosz.dropzone.ai.CompanionFollowGoal;
 import com.dorosz.dropzone.ai.CompanionHomeWanderGoal;
 import com.dorosz.dropzone.ai.combat.CompanionAssistAllyGoal;
 import com.dorosz.dropzone.ai.combat.CompanionAssistStrangerGoal;
+import com.dorosz.dropzone.ai.combat.CompanionTargetReachabilityGoal;
 import com.dorosz.dropzone.ai.combat.CompanionMeleeAttackGoal;
 import com.dorosz.dropzone.ai.combat.CompanionWeaponSelectionGoal;
 import com.dorosz.dropzone.ai.combat.TargetCompanionGoal;
@@ -155,6 +156,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.ai.goal.OpenDoorGoal;
 import net.minecraft.world.entity.ai.goal.WrappedGoal;
 import net.minecraft.world.entity.animal.Chicken;
@@ -7352,6 +7354,149 @@ public final class DropzoneGameTests {
 
         CompanionAssistAllyGoal assistGoal = new CompanionAssistAllyGoal(second);
         helper.assertFalse(assistGoal.canUse(), "a Passive companion must never join an ally's fight");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void companionAssistAllyGoalThrottlesRepeatedScans(GameTestHelper helper) {
+        CompanionEntity first = createCompanion(helper);
+        CompanionEntity second = createCompanion(helper);
+        first.setOwnerUUID(UUID.randomUUID());
+        first.setTame(true, false);
+        second.setOwnerUUID(first.getOwnerUUID());
+        second.setTame(true, false);
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        first.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        second.setPos(pos.getX() + 3.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(first);
+        helper.getLevel().addFreshEntity(second);
+
+        Mob zombie = EntityType.ZOMBIE.create(helper.getLevel());
+        helper.assertTrue(zombie != null, "zombie entity creation failed");
+        zombie.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(zombie);
+        first.setTarget(zombie);
+
+        CompanionAssistAllyGoal assistGoal = new CompanionAssistAllyGoal(second);
+        helper.assertTrue(assistGoal.canUse(), "the first call, on a fresh throttle, must still scan and find the fight");
+        helper.assertFalse(assistGoal.canUse(),
+                "an immediately-repeated call within the same throttle window must be skipped without re-scanning, even though the underlying fight is still there to find - this is what actually makes the throttle effective, not just present");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void fourCompanionsFightingALargeZombieHordeThrottleAllyScanning(GameTestHelper helper) {
+        BlockPos floorOrigin = helper.absolutePos(new BlockPos(0, 1, 0));
+        for (BlockPos floorPos : BlockPos.betweenClosed(floorOrigin, floorOrigin.offset(24, 0, 24))) {
+            helper.getLevel().setBlockAndUpdate(floorPos, Blocks.STONE.defaultBlockState());
+        }
+
+        UUID ownerId = UUID.randomUUID();
+        BlockPos center = helper.absolutePos(new BlockPos(12, 2, 12));
+        BlockPos[] companionOffsets = {
+                new BlockPos(-2, 0, -2), new BlockPos(2, 0, -2), new BlockPos(-2, 0, 2), new BlockPos(2, 0, 2)
+        };
+        List<CompanionEntity> companions = new ArrayList<>();
+        for (BlockPos offset : companionOffsets) {
+            CompanionEntity companion = createCompanion(helper);
+            companion.setOwnerUUID(ownerId);
+            companion.setTame(true, false);
+            companion.setStance(CombatStance.REACTIVE);
+            companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
+            BlockPos spawnPos = center.offset(offset.getX(), 0, offset.getZ());
+            companion.setPos(spawnPos.getX() + 0.5, spawnPos.getY(), spawnPos.getZ() + 0.5);
+            helper.getLevel().addFreshEntity(companion);
+            companions.add(companion);
+        }
+
+        int zombieCount = 20;
+        List<Mob> zombies = new ArrayList<>();
+        for (int i = 0; i < zombieCount; i++) {
+            Mob zombie = EntityType.ZOMBIE.create(helper.getLevel());
+            helper.assertTrue(zombie != null, "zombie entity creation failed");
+            double angle = (2.0 * Math.PI * i) / zombieCount;
+            double radius = 8.0 + (i % 3);
+            zombie.setPos(center.getX() + 0.5 + Math.cos(angle) * radius, center.getY(), center.getZ() + 0.5 + Math.sin(angle) * radius);
+            helper.getLevel().addFreshEntity(zombie);
+            zombie.setTarget(companions.get(i % companions.size()));
+            zombies.add(zombie);
+        }
+
+        CompanionAssistAllyGoal.resetScanInvocations();
+
+        helper.runAfterDelay(100, () -> {
+            long scans = CompanionAssistAllyGoal.scanInvocations();
+            Dropzone.LOGGER.info(
+                    "[dropzone] stress test: assistAllyScanInvocations={} over 100 ticks with {} companions and {} zombies",
+                    scans, companions.size(), zombieCount
+            );
+            helper.assertTrue(scans <= 50L,
+                    "expected the throttled Assist Ally scan to fire nowhere near once per companion per tick even with 4 companions and a "
+                            + zombieCount + "-zombie horde in combat for 100 ticks, but it fired " + scans + " times");
+
+            long companionsWithATarget = companions.stream().filter(companion -> companion.getTarget() != null).count();
+            long zombiesEngaged = zombies.stream().filter(zombie -> !zombie.isAlive() || zombie.getHealth() < zombie.getMaxHealth()).count();
+            helper.assertTrue(companionsWithATarget > 0 || zombiesEngaged > 0,
+                    "expected real combat to have happened over 100 ticks - no companion ever held a target and no zombie took damage");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void targetReachabilityReplacementSearchIsCappedAgainstAVisibleUnreachableCrowd(GameTestHelper helper) {
+        BlockPos floorOrigin = helper.absolutePos(new BlockPos(0, 1, 0));
+        for (BlockPos floorPos : BlockPos.betweenClosed(floorOrigin, floorOrigin.offset(30, 0, 30))) {
+            helper.getLevel().setBlockAndUpdate(floorPos, Blocks.STONE.defaultBlockState());
+        }
+        for (int x = 7; x <= 23; x++) {
+            for (int z = 7; z <= 23; z++) {
+                boolean onIsland = x >= 13 && x <= 17 && z >= 13 && z <= 17;
+                if (!onIsland) {
+                    helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(x, 1, z)), Blocks.AIR.defaultBlockState());
+                }
+            }
+        }
+
+        BlockPos penCenter = helper.absolutePos(new BlockPos(15, 2, 15));
+        CompanionEntity companion = createCompanion(helper);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
+        companion.setPos(penCenter.getX() + 0.5, penCenter.getY(), penCenter.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+        companion.setOnGround(true);
+
+        int candidateCount = 9;
+        List<Mob> candidates = new ArrayList<>();
+        for (int i = 0; i < candidateCount; i++) {
+            Mob zombie = EntityType.ZOMBIE.create(helper.getLevel());
+            helper.assertTrue(zombie != null, "zombie entity creation failed");
+            double angle = (2.0 * Math.PI * i) / candidateCount;
+            double radius = 13.0;
+            zombie.setPos(penCenter.getX() + 0.5 + Math.cos(angle) * radius, penCenter.getY(), penCenter.getZ() + 0.5 + Math.sin(angle) * radius);
+            helper.getLevel().addFreshEntity(zombie);
+            candidates.add(zombie);
+        }
+
+        Mob currentTarget = EntityType.ZOMBIE.create(helper.getLevel());
+        helper.assertTrue(currentTarget != null, "zombie entity creation failed");
+        currentTarget.setPos(penCenter.getX() + 0.5, penCenter.getY(), penCenter.getZ() - 13.5);
+        helper.getLevel().addFreshEntity(currentTarget);
+
+        for (Mob candidate : candidates) {
+            helper.assertTrue(companion.getSensing().hasLineOfSight(candidate),
+                    "test setup: every candidate must be visible across the open moat");
+        }
+        Path pathAcrossTheMoat = companion.getNavigation().createPath(candidates.get(0), 0);
+        helper.assertTrue(pathAcrossTheMoat == null || !pathAcrossTheMoat.canReach(),
+                "test setup: the moat must actually block a real path across, not just look wide");
+
+        CompanionTargetReachabilityGoal.resetReplacementChecksPerformed();
+        CompanionTargetReachabilityGoal reachabilityGoal = new CompanionTargetReachabilityGoal(companion);
+        Monster replacement = reachabilityGoal.findReachableReplacement(currentTarget);
+
+        helper.assertTrue(replacement == null, "expected no reachable replacement to be found - every candidate is sealed behind glass");
+        helper.assertValueEqual(CompanionTargetReachabilityGoal.replacementChecksPerformed(), 8L,
+                "expected the search to stop at the cap (8) rather than running a real pathfind against all "
+                        + candidateCount + " visible-but-unreachable candidates");
         helper.succeed();
     }
 
