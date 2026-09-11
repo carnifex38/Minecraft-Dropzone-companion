@@ -7426,10 +7426,6 @@ public final class DropzoneGameTests {
 
         helper.runAfterDelay(100, () -> {
             long scans = CompanionAssistAllyGoal.scanInvocations();
-            Dropzone.LOGGER.info(
-                    "[dropzone] stress test: assistAllyScanInvocations={} over 100 ticks with {} companions and {} zombies",
-                    scans, companions.size(), zombieCount
-            );
             helper.assertTrue(scans <= 50L,
                     "expected the throttled Assist Ally scan to fire nowhere near once per companion per tick even with 4 companions and a "
                             + zombieCount + "-zombie horde in combat for 100 ticks, but it fired " + scans + " times");
@@ -7493,7 +7489,7 @@ public final class DropzoneGameTests {
         CompanionTargetReachabilityGoal reachabilityGoal = new CompanionTargetReachabilityGoal(companion);
         Monster replacement = reachabilityGoal.findReachableReplacement(currentTarget);
 
-        helper.assertTrue(replacement == null, "expected no reachable replacement to be found - every candidate is sealed behind glass");
+        helper.assertTrue(replacement == null, "expected no reachable replacement to be found - every candidate is across the moat");
         helper.assertValueEqual(CompanionTargetReachabilityGoal.replacementChecksPerformed(), 8L,
                 "expected the search to stop at the cap (8) rather than running a real pathfind against all "
                         + candidateCount + " visible-but-unreachable candidates");
