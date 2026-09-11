@@ -78,6 +78,20 @@ public final class FormationResolver {
         return Optional.ofNullable(state.targets.get(companion.getUUID()));
     }
 
+    public static boolean teleportToSlot(CompanionEntity companion, LivingEntity owner) {
+        if (!(owner.level() instanceof ServerLevel level)) {
+            return false;
+        }
+        Optional<Vec3> standing = targetFor(companion, owner).flatMap(cell -> standingPosition(level, companion, cell));
+        if (standing.isEmpty()) {
+            return false;
+        }
+        Vec3 position = standing.get();
+        companion.moveTo(position.x, position.y, position.z, companion.getYRot(), companion.getXRot());
+        companion.getNavigation().stop();
+        return true;
+    }
+
     public static boolean isOwnerMoving(LivingEntity owner) {
         OwnerState state = STATES.get(owner.getUUID());
         return state != null && state.trail.isMoving(owner.level().getGameTime());
@@ -272,19 +286,24 @@ public final class FormationResolver {
     }
 
     private static boolean isStandingCell(ServerLevel level, CompanionEntity companion, BlockPos cell) {
+        return standingPosition(level, companion, cell).isPresent();
+    }
+
+    private static Optional<Vec3> standingPosition(ServerLevel level, CompanionEntity companion, BlockPos cell) {
         if (!level.isInWorldBounds(cell) || !level.isAreaLoaded(cell, 0)
                 || !STANDABLE_PATH_TYPES.contains(WalkNodeEvaluator.getPathTypeStatic(companion, cell))) {
-            return false;
+            return Optional.empty();
         }
         OptionalDouble standingY = standingHeight(level, cell);
         if (standingY.isEmpty()) {
-            return false;
+            return Optional.empty();
         }
-        AABB bounds = companion.getDimensions(Pose.STANDING)
-                .makeBoundingBox(new Vec3(cell.getX() + 0.5D, standingY.getAsDouble(), cell.getZ() + 0.5D));
-        return level.getWorldBorder().isWithinBounds(bounds)
+        Vec3 position = new Vec3(cell.getX() + 0.5D, standingY.getAsDouble(), cell.getZ() + 0.5D);
+        AABB bounds = companion.getDimensions(Pose.STANDING).makeBoundingBox(position);
+        boolean fits = level.getWorldBorder().isWithinBounds(bounds)
                 && level.noCollision(companion, bounds)
                 && !level.containsAnyLiquid(bounds);
+        return fits ? Optional.of(position) : Optional.empty();
     }
 
     private static OptionalDouble standingHeight(ServerLevel level, BlockPos cell) {

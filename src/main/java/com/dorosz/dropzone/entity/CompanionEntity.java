@@ -73,6 +73,7 @@ import com.dorosz.dropzone.homebase.PendingAssignmentLifecycle;
 import com.dorosz.dropzone.inventory.CompanionMenu;
 import com.dorosz.dropzone.network.CompanionSpeechPayload;
 import com.dorosz.dropzone.ai.work.TickThrottle;
+import com.dorosz.dropzone.ai.formation.FormationResolver;
 import com.dorosz.dropzone.ai.formation.FormationSlot;
 import com.dorosz.dropzone.social.DefeatMilestone;
 import com.dorosz.dropzone.social.GiftAffinity;
@@ -526,6 +527,15 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
     public void setManualFormationSlot(@Nullable FormationSlot slot) {
         this.manualFormationSlot = slot;
+    }
+
+    @Override
+    public void tryToTeleportToOwner() {
+        LivingEntity owner = this.getOwner();
+        if (owner != null && FormationResolver.teleportToSlot(this, owner)) {
+            return;
+        }
+        super.tryToTeleportToOwner();
     }
 
     @Override

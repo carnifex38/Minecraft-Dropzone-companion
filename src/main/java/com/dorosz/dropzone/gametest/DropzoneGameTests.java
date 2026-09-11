@@ -9768,6 +9768,50 @@ public final class DropzoneGameTests {
         });
     }
 
+    @GameTest(template = "empty")
+    @SuppressWarnings("removal")
+    public static void followTeleportLandsInTheFormationSlot(GameTestHelper helper) {
+        layFormationFloor(helper, 1);
+        ServerPlayer owner = helper.makeMockServerPlayerInLevel();
+        walkOwnerSouth(helper, owner, 8, 2, 4, 8);
+        CompanionEntity companion = spawnFollowerCandidate(helper, new BlockPos(2, 2, 0));
+
+        helper.runAfterDelay(10, () -> {
+            enlistFollower(companion, owner);
+            BlockPos slot = helper.absolutePos(new BlockPos(8, 2, 7));
+            helper.assertValueEqual(FormationResolver.targetFor(companion, owner).orElseThrow(), slot, "test setup: slot");
+            companion.getNavigation().moveTo(owner, 1.0D);
+            companion.tryToTeleportToOwner();
+            helper.assertValueEqual(companion.blockPosition(), slot, "the tether teleport should land in the formation slot");
+            helper.assertTrue(companion.getNavigation().isDone(), "teleporting should stop any path in progress");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    @SuppressWarnings("removal")
+    public static void followTeleportFallsBackToVanillaWithoutASlot(GameTestHelper helper) {
+        layFormationFloor(helper, 1);
+        ServerPlayer owner = helper.makeMockServerPlayerInLevel();
+        walkOwnerSouth(helper, owner, 8, 2, 4, 8);
+        CompanionEntity companion = spawnFollowerCandidate(helper, new BlockPos(2, 2, 0));
+
+        helper.runAfterDelay(10, () -> {
+            enlistFollower(companion, owner);
+            owner.setOnGround(false);
+            for (int i = 0; i < 11; i++) {
+                FormationResolver.recordOwnerStep(owner);
+            }
+            helper.assertTrue(FormationResolver.targetFor(companion, owner).isEmpty(), "test setup: no slot while the owner is airborne");
+            companion.tryToTeleportToOwner();
+            helper.assertTrue(companion.distanceToSqr(owner) <= 4.5D * 4.5D,
+                    "without a slot the vanilla teleport should still bring the companion to the owner's side");
+            helper.assertTrue(companion.distanceToSqr(owner) >= 2.0D * 2.0D - 1.0D,
+                    "the vanilla teleport keeps its minimum spacing from the owner");
+            helper.succeed();
+        });
+    }
+
     private static void layFormationFloor(GameTestHelper helper, int y) {
         BlockPos floorOrigin = helper.absolutePos(new BlockPos(0, y, 0));
         for (BlockPos pos : BlockPos.betweenClosed(floorOrigin, floorOrigin.offset(15, 0, 15))) {
