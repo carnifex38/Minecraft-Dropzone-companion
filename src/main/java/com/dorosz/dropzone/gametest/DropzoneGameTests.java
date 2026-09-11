@@ -9638,6 +9638,136 @@ public final class DropzoneGameTests {
         });
     }
 
+    @GameTest(template = "empty")
+    @SuppressWarnings("removal")
+    public static void followGoalKeepsItsPathWhenARecalcLandsMidAir(GameTestHelper helper) {
+        layFormationFloor(helper, 1);
+        ServerPlayer owner = helper.makeMockServerPlayerInLevel();
+        walkOwnerSouth(helper, owner, 8, 2, 4, 8);
+        CompanionEntity companion = spawnFollowerCandidate(helper, new BlockPos(8, 2, 2));
+        CompanionFollowGoal followGoal = new CompanionFollowGoal(companion, 1.0D, 3.0F, 1.5F);
+
+        helper.runAfterDelay(10, () -> {
+            helper.assertTrue(companion.onGround(), "test setup: companion should have settled onto the floor by now");
+            enlistFollower(companion, owner);
+            followGoal.start();
+            followGoal.tick();
+            helper.assertTrue(companion.getNavigation().getPath() != null, "test setup: the first tick should request a path");
+            companion.setOnGround(false);
+            for (int i = 0; i < 6; i++) {
+                followGoal.tick();
+            }
+            helper.assertTrue(companion.getNavigation().getPath() != null,
+                    "a recalc that lands while the companion is airborne must keep the path it is already following");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    @SuppressWarnings("removal")
+    public static void formationRejectsASlotThePathfinderWouldNotStandOn(GameTestHelper helper) {
+        layFormationFloor(helper, 1);
+        helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(7, 1, 7)), Blocks.MAGMA_BLOCK.defaultBlockState());
+        ServerPlayer owner = helper.makeMockServerPlayerInLevel();
+        walkOwnerSouth(helper, owner, 8, 2, 4, 8);
+        CompanionEntity first = spawnFollowerCandidate(helper, new BlockPos(6, 2, 2));
+        CompanionEntity second = spawnFollowerCandidate(helper, new BlockPos(10, 2, 2));
+
+        helper.runAfterDelay(10, () -> {
+            enlistFollower(first, owner);
+            enlistFollower(second, owner);
+            Set<BlockPos> targets = Set.of(
+                    FormationResolver.targetFor(first, owner).orElseThrow(),
+                    FormationResolver.targetFor(second, owner).orElseThrow());
+            helper.assertTrue(FormationResolver.isSingleFile(owner.getUUID()), "a slot over magma must count as unsafe");
+            Set<BlockPos> expected = Set.of(helper.absolutePos(new BlockPos(8, 2, 7)), helper.absolutePos(new BlockPos(8, 2, 6)));
+            helper.assertValueEqual(targets, expected, "the group should fall into single file behind the owner");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    @SuppressWarnings("removal")
+    public static void formationCollapsesWhenADiagonalSlotIsFencedOff(GameTestHelper helper) {
+        layFormationFloor(helper, 1);
+        helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(7, 2, 8)), Blocks.OAK_FENCE.defaultBlockState());
+        helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(8, 2, 7)), Blocks.OAK_FENCE.defaultBlockState());
+        ServerPlayer owner = helper.makeMockServerPlayerInLevel();
+        walkOwnerSouth(helper, owner, 8, 2, 4, 8);
+        CompanionEntity first = spawnFollowerCandidate(helper, new BlockPos(6, 2, 2));
+        CompanionEntity second = spawnFollowerCandidate(helper, new BlockPos(10, 2, 2));
+
+        helper.runAfterDelay(10, () -> {
+            enlistFollower(first, owner);
+            enlistFollower(second, owner);
+            Set<BlockPos> targets = Set.of(
+                    FormationResolver.targetFor(first, owner).orElseThrow(),
+                    FormationResolver.targetFor(second, owner).orElseThrow());
+            helper.assertTrue(FormationResolver.isSingleFile(owner.getUUID()), "a diagonal slot walled off by fences must count as unsafe");
+            Set<BlockPos> expected = Set.of(helper.absolutePos(new BlockPos(8, 2, 6)), helper.absolutePos(new BlockPos(8, 2, 5)));
+            helper.assertValueEqual(targets, expected, "single file should skip the fenced crumb and use the next ones");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    @SuppressWarnings("removal")
+    public static void formationPlacesSlotsOnDirtPathsAndCarpets(GameTestHelper helper) {
+        layFormationFloor(helper, 0);
+        layFormationFloor(helper, 1);
+        for (int z = 4; z <= 8; z++) {
+            helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(8, 1, z)), Blocks.DIRT_PATH.defaultBlockState());
+        }
+        helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(7, 1, 7)), Blocks.DIRT_PATH.defaultBlockState());
+        helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(9, 2, 7)), Blocks.RED_CARPET.defaultBlockState());
+        ServerPlayer owner = helper.makeMockServerPlayerInLevel();
+        walkOwnerSouth(helper, owner, 8, 1.9375D, 4, 8);
+        CompanionEntity first = spawnFollowerCandidate(helper, new BlockPos(6, 2, 2));
+        CompanionEntity second = spawnFollowerCandidate(helper, new BlockPos(10, 2, 2));
+
+        helper.runAfterDelay(10, () -> {
+            enlistFollower(first, owner);
+            enlistFollower(second, owner);
+            Set<BlockPos> targets = Set.of(
+                    FormationResolver.targetFor(first, owner).orElseThrow(),
+                    FormationResolver.targetFor(second, owner).orElseThrow());
+            helper.assertFalse(FormationResolver.isSingleFile(owner.getUUID()), "partial-height floors must not collapse the formation");
+            Set<BlockPos> expected = Set.of(helper.absolutePos(new BlockPos(7, 2, 7)), helper.absolutePos(new BlockPos(9, 2, 7)));
+            helper.assertValueEqual(targets, expected, "slots should sit where the pathfinder puts its nodes: above a dirt path, inside a carpet cell");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    @SuppressWarnings("removal")
+    public static void formationSingleFileStaysOnADirtPath(GameTestHelper helper) {
+        layFormationFloor(helper, 0);
+        layFormationFloor(helper, 1);
+        for (int z = 4; z <= 8; z++) {
+            helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(8, 1, z)), Blocks.DIRT_PATH.defaultBlockState());
+        }
+        for (int x : new int[] {7, 9}) {
+            helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(x, 2, 7)), Blocks.STONE.defaultBlockState());
+            helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(x, 3, 7)), Blocks.STONE.defaultBlockState());
+        }
+        ServerPlayer owner = helper.makeMockServerPlayerInLevel();
+        walkOwnerSouth(helper, owner, 8, 1.9375D, 4, 8);
+        CompanionEntity first = spawnFollowerCandidate(helper, new BlockPos(6, 2, 2));
+        CompanionEntity second = spawnFollowerCandidate(helper, new BlockPos(10, 2, 2));
+
+        helper.runAfterDelay(10, () -> {
+            enlistFollower(first, owner);
+            enlistFollower(second, owner);
+            Set<BlockPos> targets = Set.of(
+                    FormationResolver.targetFor(first, owner).orElseThrow(),
+                    FormationResolver.targetFor(second, owner).orElseThrow());
+            helper.assertTrue(FormationResolver.isSingleFile(owner.getUUID()), "walled-off flanks should collapse the formation");
+            Set<BlockPos> expected = Set.of(helper.absolutePos(new BlockPos(8, 2, 7)), helper.absolutePos(new BlockPos(8, 2, 6)));
+            helper.assertValueEqual(targets, expected, "the single-file line should stand on the dirt path cells the owner walked, at the pathfinder's node above each");
+            helper.succeed();
+        });
+    }
+
     private static void layFormationFloor(GameTestHelper helper, int y) {
         BlockPos floorOrigin = helper.absolutePos(new BlockPos(0, y, 0));
         for (BlockPos pos : BlockPos.betweenClosed(floorOrigin, floorOrigin.offset(15, 0, 15))) {
@@ -9645,10 +9775,10 @@ public final class DropzoneGameTests {
         }
     }
 
-    private static void walkOwnerSouth(GameTestHelper helper, ServerPlayer owner, int x, int y, int fromZ, int toZ) {
+    private static void walkOwnerSouth(GameTestHelper helper, ServerPlayer owner, int x, double y, int fromZ, int toZ) {
+        BlockPos origin = helper.absolutePos(BlockPos.ZERO);
         for (int z = fromZ; z <= toZ; z++) {
-            BlockPos step = helper.absolutePos(new BlockPos(x, y, z));
-            owner.setPos(step.getX() + 0.5D, step.getY(), step.getZ() + 0.5D);
+            owner.setPos(origin.getX() + x + 0.5D, origin.getY() + y, origin.getZ() + z + 0.5D);
             owner.setOnGround(true);
             FormationResolver.recordOwnerStep(owner);
         }

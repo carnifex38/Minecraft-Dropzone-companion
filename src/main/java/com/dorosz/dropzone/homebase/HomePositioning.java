@@ -27,7 +27,7 @@ public final class HomePositioning {
         return Optional.empty();
     }
 
-    public static boolean isSafeStandingPos(Level level, CompanionEntity companion, BlockPos candidate) {
+    private static boolean isSafeStandingPos(Level level, CompanionEntity companion, BlockPos candidate) {
         BlockPos floorPos = candidate.below();
         if (!level.isInWorldBounds(candidate)
                 || !level.isInWorldBounds(floorPos)

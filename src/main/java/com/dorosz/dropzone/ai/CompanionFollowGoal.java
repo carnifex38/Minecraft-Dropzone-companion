@@ -17,6 +17,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.goal.FollowOwnerGoal;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.goal.WrappedGoal;
+import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
 
 public class CompanionFollowGoal extends FollowOwnerGoal {
@@ -186,7 +187,8 @@ public class CompanionFollowGoal extends FollowOwnerGoal {
         Optional<BlockPos> slot = FormationResolver.targetFor(this.companion, owner);
         if (slot.isPresent()) {
             BlockPos pos = slot.get();
-            return this.companion.getNavigation().moveTo(pos.getX() + 0.5D, pos.getY(), pos.getZ() + 0.5D, SLOT_PATH_ACCURACY, this.speedModifier);
+            Path path = this.companion.getNavigation().createPath(pos.getX() + 0.5D, pos.getY(), pos.getZ() + 0.5D, SLOT_PATH_ACCURACY);
+            return path != null && this.companion.getNavigation().moveTo(path, this.speedModifier);
         }
         return this.companion.getNavigation().moveTo(owner, this.speedModifier);
     }

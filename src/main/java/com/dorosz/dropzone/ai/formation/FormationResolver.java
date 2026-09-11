@@ -1,11 +1,13 @@
 package com.dorosz.dropzone.ai.formation;
 
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalDouble;
 import java.util.Set;
 import java.util.UUID;
 
@@ -14,14 +16,20 @@ import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.CompanionMode;
 import com.dorosz.dropzone.homebase.CompanionRegistry;
-import com.dorosz.dropzone.homebase.HomePositioning;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Pose;
+import net.minecraft.world.level.pathfinder.PathType;
+import net.minecraft.world.level.pathfinder.WalkNodeEvaluator;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.VoxelShape;
 
 public final class FormationResolver {
     private FormationResolver() {}
@@ -33,6 +41,10 @@ public final class FormationResolver {
     private static final int[][] NEIGHBOUR_OFFSETS = {
             {1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {1, -1}, {-1, 1}, {-1, -1}
     };
+    private static final Set<PathType> STANDABLE_PATH_TYPES = EnumSet.of(
+            PathType.WALKABLE, PathType.WALKABLE_DOOR, PathType.DOOR_OPEN, PathType.TRAPDOOR, PathType.RAIL,
+            PathType.WATER_BORDER, PathType.COCOA, PathType.STICKY_HONEY,
+            PathType.DANGER_FIRE, PathType.DANGER_OTHER, PathType.DANGER_POWDER_SNOW, PathType.DANGER_TRAPDOOR);
 
     private static final class OwnerState {
         private final OwnerTrail trail = new OwnerTrail();
@@ -91,14 +103,20 @@ public final class FormationResolver {
     private static void refreshGroup(ServerLevel level, OwnerState state, LivingEntity owner, long tick) {
         state.groupTick = tick;
         Map<UUID, CompanionEntity> followers = collectFollowers(level.getServer(), owner);
+        if (followers.isEmpty()) {
+            state.targets = Map.of();
+            return;
+        }
         Map<UUID, FormationSlot> slots = FormationLayout.assign(membersOf(followers));
         List<UUID> lineOrder = FormationLayout.lineOrder(slots);
-        BlockPos anchor = state.trail.anchor().orElse(owner.blockPosition());
+        CompanionEntity probe = followers.values().iterator().next();
+        BlockPos anchor = nodeCellFor(level, probe, state.trail.anchor().orElse(owner.blockPosition()));
         FormationGeometry.Heading heading = state.trail.heading()
                 .orElseGet(() -> FormationGeometry.Heading.fromYaw(owner.getYRot()));
 
         Map<UUID, BlockPos> spread = new HashMap<>();
         Set<Long> claimedCells = new HashSet<>();
+        claimedCells.add(cellKey(anchor.getX(), anchor.getZ()));
         boolean allSafe = true;
         for (UUID companionId : lineOrder) {
             Optional<BlockPos> target = spreadTarget(level, followers.get(companionId), anchor, heading,
@@ -189,14 +207,27 @@ public final class FormationResolver {
     }
 
     private static boolean walkIsClear(ServerLevel level, CompanionEntity companion, BlockPos anchor, int cellX, int cellZ) {
-        int dx = cellX - anchor.getX();
-        int dz = cellZ - anchor.getZ();
-        if (Math.max(Math.abs(dx), Math.abs(dz)) < 2) {
-            return true;
+        int x = anchor.getX();
+        int z = anchor.getZ();
+        while (x != cellX || z != cellZ) {
+            int stepX = Integer.signum(cellX - x);
+            int stepZ = Integer.signum(cellZ - z);
+            if (stepX != 0 && stepZ != 0
+                    && !isStandable(level, companion, x + stepX, anchor.getY(), z)
+                    && !isStandable(level, companion, x, anchor.getY(), z + stepZ)) {
+                return false;
+            }
+            x += stepX;
+            z += stepZ;
+            if ((x != cellX || z != cellZ) && !isStandable(level, companion, x, anchor.getY(), z)) {
+                return false;
+            }
         }
-        int midX = Mth.floor(anchor.getX() + 0.5D + dx / 2.0D);
-        int midZ = Mth.floor(anchor.getZ() + 0.5D + dz / 2.0D);
-        return findStandable(level, companion, new BlockPos(midX, anchor.getY(), midZ)).isPresent();
+        return true;
+    }
+
+    private static boolean isStandable(ServerLevel level, CompanionEntity companion, int x, int y, int z) {
+        return findStandable(level, companion, new BlockPos(x, y, z)).isPresent();
     }
 
     private static Map<UUID, BlockPos> lineTargets(ServerLevel level, Map<UUID, CompanionEntity> followers,
@@ -222,14 +253,51 @@ public final class FormationResolver {
         return targets;
     }
 
+    private static BlockPos nodeCellFor(ServerLevel level, CompanionEntity probe, BlockPos feetCell) {
+        if (isStandingCell(level, probe, feetCell)) {
+            return feetCell;
+        }
+        BlockPos above = feetCell.above();
+        return isStandingCell(level, probe, above) ? above : feetCell;
+    }
+
     private static Optional<BlockPos> findStandable(ServerLevel level, CompanionEntity companion, BlockPos base) {
         for (int dy : STEP_OFFSETS) {
             BlockPos candidate = base.offset(0, dy, 0);
-            if (HomePositioning.isSafeStandingPos(level, companion, candidate)) {
+            if (isStandingCell(level, companion, candidate)) {
                 return Optional.of(candidate);
             }
         }
         return Optional.empty();
+    }
+
+    private static boolean isStandingCell(ServerLevel level, CompanionEntity companion, BlockPos cell) {
+        if (!level.isInWorldBounds(cell) || !level.isAreaLoaded(cell, 0)
+                || !STANDABLE_PATH_TYPES.contains(WalkNodeEvaluator.getPathTypeStatic(companion, cell))) {
+            return false;
+        }
+        OptionalDouble standingY = standingHeight(level, cell);
+        if (standingY.isEmpty()) {
+            return false;
+        }
+        AABB bounds = companion.getDimensions(Pose.STANDING)
+                .makeBoundingBox(new Vec3(cell.getX() + 0.5D, standingY.getAsDouble(), cell.getZ() + 0.5D));
+        return level.getWorldBorder().isWithinBounds(bounds)
+                && level.noCollision(companion, bounds)
+                && !level.containsAnyLiquid(bounds);
+    }
+
+    private static OptionalDouble standingHeight(ServerLevel level, BlockPos cell) {
+        VoxelShape own = level.getBlockState(cell).getCollisionShape(level, cell);
+        if (!own.isEmpty() && own.max(Direction.Axis.Y) < 1.0D) {
+            return OptionalDouble.of(cell.getY() + own.max(Direction.Axis.Y));
+        }
+        BlockPos below = cell.below();
+        VoxelShape floor = level.getBlockState(below).getCollisionShape(level, below);
+        if (floor.isEmpty() || floor.max(Direction.Axis.Y) > 1.0D) {
+            return OptionalDouble.empty();
+        }
+        return OptionalDouble.of(below.getY() + floor.max(Direction.Axis.Y));
     }
 
     private static long cellKey(int x, int z) {

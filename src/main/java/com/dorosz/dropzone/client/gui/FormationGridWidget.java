@@ -79,7 +79,7 @@ public final class FormationGridWidget extends AbstractWidget {
     private static CompanionListPayload.Entry occupantOf(List<CompanionListPayload.Entry> current, UUID selected, int col, int row) {
         CompanionListPayload.Entry fallback = null;
         for (CompanionListPayload.Entry entry : current) {
-            if (entry.slotCol() != col || entry.slotRow() != row || entry.slot().isEmpty()) {
+            if (entry.slotCol() != col || entry.slotRow() != row) {
                 continue;
             }
             if (entry.companionId().equals(selected)) {

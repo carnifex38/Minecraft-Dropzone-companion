@@ -15,6 +15,7 @@ public final class OwnerTrail {
     static final int HEADING_SPAN = 3;
     static final int MOVING_GRACE_TICKS = 20;
     private static final double MIN_MOVE_DISTANCE_SQR = 0.01D;
+    private static final double MAX_STEP_DISTANCE_SQR = 64.0D;
 
     private final ArrayDeque<BlockPos> crumbs = new ArrayDeque<>();
     private int airborneTicks;
@@ -36,10 +37,13 @@ public final class OwnerTrail {
         this.record(owner.blockPosition());
     }
 
-    public void record(BlockPos pos) {
+    private void record(BlockPos pos) {
         BlockPos last = this.crumbs.peekLast();
         if (last != null && last.equals(pos)) {
             return;
+        }
+        if (last != null && last.distSqr(pos) > MAX_STEP_DISTANCE_SQR) {
+            this.crumbs.clear();
         }
         BlockPos previous = this.crumbAt(1);
         if (previous != null && previous.equals(pos)) {
@@ -83,13 +87,6 @@ public final class OwnerTrail {
             behind.add(iterator.next());
         }
         return behind;
-    }
-
-    public void clear() {
-        this.crumbs.clear();
-        this.airborneTicks = 0;
-        this.lastPosition = null;
-        this.lastMoveTick = Long.MIN_VALUE;
     }
 
     private BlockPos crumbAt(int stepsBack) {
