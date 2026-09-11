@@ -21,6 +21,7 @@ import com.dorosz.dropzone.ai.CompanionHomeWanderGoal;
 import com.dorosz.dropzone.ai.combat.CompanionAssistAllyGoal;
 import com.dorosz.dropzone.ai.combat.CompanionAssistStrangerGoal;
 import com.dorosz.dropzone.ai.combat.CompanionMeleeAttackGoal;
+import com.dorosz.dropzone.ai.combat.CompanionWeaponSelectionGoal;
 import com.dorosz.dropzone.ai.combat.TargetCompanionGoal;
 import com.dorosz.dropzone.ai.furnace.FurnacePlanner;
 import com.dorosz.dropzone.ai.furnace.FurnaceRecipeIndex;
@@ -58,6 +59,7 @@ import com.dorosz.dropzone.ai.work.CompanionJobGoal;
 import com.dorosz.dropzone.ai.work.ControlLossReason;
 import com.dorosz.dropzone.ai.work.WorkJobBehavior;
 import com.dorosz.dropzone.entity.CombatDuty;
+import com.dorosz.dropzone.entity.CombatProfile;
 import com.dorosz.dropzone.entity.CombatStance;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.CompanionInfoPanelEvent;
@@ -7887,6 +7889,41 @@ public final class DropzoneGameTests {
         helper.assertTrue(
                 meleeStarted,
                 "expected CompanionMeleeAttackGoal to actually start while a target exists, not be starved for the LOOK flag by CompanionLookAtThreatGoal"
+        );
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void adaptiveProfileStaysMeleeForAReachableTargetEvenWhileMomentarilyAirborne(GameTestHelper helper) {
+        layFormationFloor(helper, 1);
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos companionPos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(companionPos.getX() + 0.5, companionPos.getY(), companionPos.getZ() + 0.5);
+        companion.setProfile(CombatProfile.ADAPTIVE);
+        companion.getInventory().setItem(0, new ItemStack(Items.IRON_SWORD));
+        companion.getInventory().setItem(1, new ItemStack(Items.BOW));
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
+        helper.getLevel().addFreshEntity(companion);
+        companion.setOnGround(true);
+
+        Mob zombie = EntityType.ZOMBIE.create(helper.getLevel());
+        helper.assertTrue(zombie != null, "zombie entity creation failed");
+        BlockPos zombiePos = helper.absolutePos(new BlockPos(2, 2, 8));
+        zombie.setPos(zombiePos.getX() + 0.5, zombiePos.getY(), zombiePos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(zombie);
+        companion.setTarget(zombie);
+
+        helper.assertTrue(companion.distanceToSqr(zombie) > 9.0D, "test setup: target should be beyond melee reach (3 blocks)");
+        Path groundedPath = companion.getNavigation().createPath(zombie, 0);
+        helper.assertTrue(groundedPath != null && groundedPath.canReach(),
+                "test setup: target should be genuinely reachable by melee over open ground");
+
+        companion.setOnGround(false);
+        new CompanionWeaponSelectionGoal(companion).canUse();
+
+        helper.assertFalse(
+                CompanionEntity.isRangedWeapon(companion.getItemBySlot(EquipmentSlot.MAINHAND)),
+                "a genuinely reachable target should stay melee even when the reachability check happens to land on an airborne tick"
         );
         helper.succeed();
     }
