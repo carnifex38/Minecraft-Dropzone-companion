@@ -8,6 +8,7 @@ import java.util.stream.Collectors;
 import com.dorosz.dropzone.DebugSettings;
 import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.ai.formation.FormationResolver;
+import com.dorosz.dropzone.ai.pathfinding.CompanionPathNavigation;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.CompanionMode;
 
@@ -21,6 +22,8 @@ import net.minecraft.world.phys.Vec3;
 public class CompanionFollowGoal extends FollowOwnerGoal {
     private static final int FAILED_REPATH_COOLDOWN_TICKS = 5;
     private static final int RECALCULATE_PATH_INTERVAL_TICKS = 10;
+    private static final int STATIONARY_REPATH_INTERVAL_TICKS = 10;
+    private static final int SLOT_PATH_ACCURACY = 0;
 
     private final CompanionEntity companion;
     private final double speedModifier;
@@ -28,6 +31,7 @@ public class CompanionFollowGoal extends FollowOwnerGoal {
     private final float stopDistance;
     private int timeToRecalcPath;
     private long lastFailedRepathTick = Long.MIN_VALUE;
+    private long lastRepathTick = Long.MIN_VALUE;
     private boolean canContinueToUseJustReturnedFalse;
 
     public CompanionFollowGoal(CompanionEntity companion, double speedModifier, float startDistance, float stopDistance) {
@@ -52,8 +56,9 @@ public class CompanionFollowGoal extends FollowOwnerGoal {
         if (owner == null || this.companion.unableToMoveToOwner()) {
             return false;
         }
-        boolean canUse = this.companion.distanceToSqr(followTarget(this.companion, owner))
-                >= (double) (this.startDistance * this.startDistance);
+        double distSqr = this.companion.distanceToSqr(followTarget(this.companion, owner));
+        boolean canUse = distSqr >= (double) (this.startDistance * this.startDistance)
+                || (FormationResolver.isOwnerMoving(owner) && distSqr > (double) (this.stopDistance * this.stopDistance));
         if (canUse && DebugSettings.hasPathDebugViewers()) {
             Dropzone.LOGGER.info("[dropzone-follow] {} canUse() -> true, starting", this.companion.getUUID());
         }
@@ -136,36 +141,52 @@ public class CompanionFollowGoal extends FollowOwnerGoal {
             return false;
         }
         double distSqr = this.companion.distanceToSqr(followTarget(this.companion, owner));
-        if (distSqr <= (double) (this.stopDistance * this.stopDistance)) {
-            logDrop("within stopDistance of the follow target (distSqr=" + distSqr + ")");
-            return false;
-        }
+        boolean withinStopDistance = distSqr <= (double) (this.stopDistance * this.stopDistance);
+        boolean ownerMoving = FormationResolver.isOwnerMoving(owner);
         if (this.companion.getNavigation().isDone()) {
-            long tick = this.companion.level().getGameTime();
-            boolean onFailureCooldown = this.lastFailedRepathTick != Long.MIN_VALUE
-                    && tick - this.lastFailedRepathTick < FAILED_REPATH_COOLDOWN_TICKS;
-            if (onFailureCooldown) {
-                if (DebugSettings.hasPathDebugViewers()) {
-                    Dropzone.LOGGER.info("[dropzone-follow] {} path done early, skipping repath - on failure cooldown ({} ticks left)",
-                            this.companion.getUUID(), FAILED_REPATH_COOLDOWN_TICKS - (tick - this.lastFailedRepathTick));
+            if (withinStopDistance) {
+                if (!ownerMoving) {
+                    logDrop("arrived at the follow target while the owner is standing still (distSqr=" + distSqr + ")");
+                    return false;
                 }
-            } else {
-                boolean repathed = this.moveToFollowTarget(owner);
-                this.lastFailedRepathTick = repathed ? Long.MIN_VALUE : tick;
-                if (DebugSettings.hasPathDebugViewers()) {
-                    Dropzone.LOGGER.info("[dropzone-follow] {} path done early, repath -> {}", this.companion.getUUID(), repathed);
-                }
+            } else if (this.navigationCanPathNow()) {
+                this.repathIfAllowed(owner, ownerMoving);
             }
         }
         this.canContinueToUseJustReturnedFalse = false;
         return true;
     }
 
+    private boolean navigationCanPathNow() {
+        return !(this.companion.getNavigation() instanceof CompanionPathNavigation navigation) || navigation.canPathNow();
+    }
+
+    private void repathIfAllowed(LivingEntity owner, boolean ownerMoving) {
+        long tick = this.companion.level().getGameTime();
+        boolean onFailureCooldown = this.lastFailedRepathTick != Long.MIN_VALUE
+                && tick - this.lastFailedRepathTick < FAILED_REPATH_COOLDOWN_TICKS;
+        boolean onStationaryInterval = !ownerMoving && this.lastRepathTick != Long.MIN_VALUE
+                && tick - this.lastRepathTick < STATIONARY_REPATH_INTERVAL_TICKS;
+        if (onFailureCooldown || onStationaryInterval) {
+            if (DebugSettings.hasPathDebugViewers()) {
+                Dropzone.LOGGER.info("[dropzone-follow] {} path done early, skipping repath - {}", this.companion.getUUID(),
+                        onFailureCooldown ? "on failure cooldown" : "owner standing still, waiting out the repath interval");
+            }
+            return;
+        }
+        boolean repathed = this.moveToFollowTarget(owner);
+        this.lastRepathTick = tick;
+        this.lastFailedRepathTick = repathed ? Long.MIN_VALUE : tick;
+        if (DebugSettings.hasPathDebugViewers()) {
+            Dropzone.LOGGER.info("[dropzone-follow] {} path done early, repath -> {}", this.companion.getUUID(), repathed);
+        }
+    }
+
     private boolean moveToFollowTarget(LivingEntity owner) {
         Optional<BlockPos> slot = FormationResolver.targetFor(this.companion, owner);
         if (slot.isPresent()) {
             BlockPos pos = slot.get();
-            return this.companion.getNavigation().moveTo(pos.getX() + 0.5D, pos.getY(), pos.getZ() + 0.5D, this.speedModifier);
+            return this.companion.getNavigation().moveTo(pos.getX() + 0.5D, pos.getY(), pos.getZ() + 0.5D, SLOT_PATH_ACCURACY, this.speedModifier);
         }
         return this.companion.getNavigation().moveTo(owner, this.speedModifier);
     }

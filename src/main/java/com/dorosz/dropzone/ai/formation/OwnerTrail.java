@@ -8,15 +8,26 @@ import java.util.Optional;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.Vec3;
 
 public final class OwnerTrail {
     public static final int CAPACITY = 24;
     static final int HEADING_SPAN = 3;
+    static final int MOVING_GRACE_TICKS = 20;
+    private static final double MIN_MOVE_DISTANCE_SQR = 0.01D;
 
     private final ArrayDeque<BlockPos> crumbs = new ArrayDeque<>();
     private int airborneTicks;
+    private Vec3 lastPosition;
+    private long lastMoveTick = Long.MIN_VALUE;
 
     public void record(Entity owner) {
+        long tick = owner.level().getGameTime();
+        Vec3 position = owner.position();
+        if (this.lastPosition == null || position.distanceToSqr(this.lastPosition) > MIN_MOVE_DISTANCE_SQR) {
+            this.lastPosition = position;
+            this.lastMoveTick = tick;
+        }
         if (!owner.onGround()) {
             this.airborneTicks++;
             return;
@@ -39,6 +50,10 @@ public final class OwnerTrail {
         while (this.crumbs.size() > CAPACITY) {
             this.crumbs.pollFirst();
         }
+    }
+
+    public boolean isMoving(long tick) {
+        return this.lastMoveTick != Long.MIN_VALUE && tick - this.lastMoveTick <= MOVING_GRACE_TICKS;
     }
 
     public int airborneTicks() {
@@ -73,6 +88,8 @@ public final class OwnerTrail {
     public void clear() {
         this.crumbs.clear();
         this.airborneTicks = 0;
+        this.lastPosition = null;
+        this.lastMoveTick = Long.MIN_VALUE;
     }
 
     private BlockPos crumbAt(int stepsBack) {

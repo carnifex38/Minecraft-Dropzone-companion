@@ -8029,6 +8029,7 @@ public final class DropzoneGameTests {
             helper.assertTrue(companion.onGround(), "test setup: companion should have settled onto the floor by now");
             companion.setOwnerUUID(owner.getUUID());
             companion.setMode(CompanionMode.FOLLOW);
+            walkOwnerSouth(helper, owner, 12, 2, 9, 12);
             followGoal.start();
 
             // Every one of these repeats an isDone()-while-still-far scenario within the very
@@ -9423,6 +9424,8 @@ public final class DropzoneGameTests {
             Path path = companion.getNavigation().getPath();
             helper.assertTrue(path != null, "expected the follow goal to request a path");
             helper.assertValueEqual(path.getTarget(), slot, "the follow goal should path to the formation slot");
+            helper.assertTrue(path.canReach(), "the slot path should reach the slot itself");
+            helper.assertValueEqual(path.getEndNode().asBlockPos(), slot, "the slot path should end in the slot, not one block short");
             helper.succeed();
         });
     }
@@ -9466,6 +9469,78 @@ public final class DropzoneGameTests {
         loadedCorrupt.load(corrupt);
         helper.assertTrue(loadedCorrupt.getManualFormationSlot().isEmpty(), "the centre cell must never load as a manual slot");
         helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    @SuppressWarnings("removal")
+    public static void followGoalHoldsItsSlotWhileTheOwnerKeepsMoving(GameTestHelper helper) {
+        layFormationFloor(helper, 1);
+        ServerPlayer owner = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = spawnFollowerCandidate(helper, new BlockPos(8, 2, 7));
+        CompanionFollowGoal followGoal = new CompanionFollowGoal(companion, 1.0D, 3.0F, 1.5F);
+
+        helper.runAfterDelay(10, () -> {
+            walkOwnerSouth(helper, owner, 8, 2, 4, 8);
+            enlistFollower(companion, owner);
+            helper.assertValueEqual(FormationResolver.targetFor(companion, owner).orElseThrow(),
+                    helper.absolutePos(new BlockPos(8, 2, 7)), "test setup: slot");
+            helper.assertTrue(FormationResolver.isOwnerMoving(owner), "test setup: the owner should count as moving right after stepping");
+            followGoal.start();
+            helper.assertTrue(followGoal.canContinueToUse(), "standing in the slot must not end the goal while the owner is still moving");
+            helper.assertTrue(companion.getNavigation().isDone(), "holding position in the slot must not request a path");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    @SuppressWarnings("removal")
+    public static void followGoalStopsInItsSlotOnceTheOwnerStandsStill(GameTestHelper helper) {
+        layFormationFloor(helper, 1);
+        ServerPlayer owner = helper.makeMockServerPlayerInLevel();
+        walkOwnerSouth(helper, owner, 8, 2, 4, 8);
+        CompanionEntity companion = spawnFollowerCandidate(helper, new BlockPos(8, 2, 7));
+        CompanionFollowGoal followGoal = new CompanionFollowGoal(companion, 1.0D, 3.0F, 1.5F);
+
+        helper.runAfterDelay(30, () -> {
+            enlistFollower(companion, owner);
+            helper.assertFalse(FormationResolver.isOwnerMoving(owner), "test setup: the owner should count as standing still after 30 ticks");
+            followGoal.start();
+            helper.assertFalse(followGoal.canContinueToUse(), "standing in the slot with a stationary owner should end the goal");
+            helper.assertFalse(followGoal.canUse(), "a follower already in its slot must not restart while the owner stands still");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    @SuppressWarnings("removal")
+    public static void followGoalStartsTwoBlocksOutWhileTheOwnerIsMoving(GameTestHelper helper) {
+        layFormationFloor(helper, 1);
+        ServerPlayer owner = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = spawnFollowerCandidate(helper, new BlockPos(8, 2, 5));
+        CompanionFollowGoal followGoal = new CompanionFollowGoal(companion, 1.0D, 3.0F, 1.5F);
+
+        helper.runAfterDelay(10, () -> {
+            walkOwnerSouth(helper, owner, 8, 2, 4, 8);
+            enlistFollower(companion, owner);
+            helper.assertTrue(followGoal.canUse(), "two blocks from the slot of a moving owner should already start the follow goal");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    @SuppressWarnings("removal")
+    public static void followGoalWaitsForTheStartDistanceWhileTheOwnerStandsStill(GameTestHelper helper) {
+        layFormationFloor(helper, 1);
+        ServerPlayer owner = helper.makeMockServerPlayerInLevel();
+        walkOwnerSouth(helper, owner, 8, 2, 4, 8);
+        CompanionEntity companion = spawnFollowerCandidate(helper, new BlockPos(8, 2, 5));
+        CompanionFollowGoal followGoal = new CompanionFollowGoal(companion, 1.0D, 3.0F, 1.5F);
+
+        helper.runAfterDelay(30, () -> {
+            enlistFollower(companion, owner);
+            helper.assertFalse(followGoal.canUse(), "two blocks from the slot of a stationary owner should not start the follow goal");
+            helper.succeed();
+        });
     }
 
     private static void layFormationFloor(GameTestHelper helper, int y) {

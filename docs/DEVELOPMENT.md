@@ -180,7 +180,8 @@ Use `runClient` for behavior work and report exactly what was exercised.
 - Walk up and down a staircase or a rolling hill: slots should step up or down one block with you rather than collapsing to single file; a two-block drop beside you should collapse it.
 - Walk along a fence line: the slot on the far side of the fence must not be chosen (single file or the near side instead).
 - Swim across water, glide, or take a long fall: companions should follow you exactly as before the formation existed (into the water after you), and resume the formation once you are back on your feet.
-- Sprint, and confirm the followers keep pace as before; stop dead and confirm they come to rest in their slots rather than jittering or repeatedly re-pathing (no stream of `[dropzone-follow]` repath lines with debugpath on).
+- Walk continuously for twenty or thirty blocks in a straight line and confirm the followers never stop dead and resume - a real, live-caught regression: with debugpath on, the tell was `canContinueToUse() -> false: within stopDistance` every couple of seconds, each followed by `canUse() -> true` once the slot had pulled three blocks ahead. Now the goal holds position while you keep moving and ends only once you have stood still for about a second, so the only stop lines you should see are `arrived at the follow target while the owner is standing still`, and only after you actually stop.
+- Sprint, and confirm the followers keep pace as before; stop dead and confirm they come to rest *in* their cells (not a block short) rather than jittering or repeatedly re-pathing (no stream of `[dropzone-follow]` repath lines with debugpath on). Hop up and down a few one-block steps while they follow and confirm no `repath -> false` / `on failure cooldown` lines appear - an airborne tick used to count as a failed re-path and cost a 5-tick stall each time.
 
 ### Inventory and equipment
 

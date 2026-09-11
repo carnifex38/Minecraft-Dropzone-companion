@@ -1535,25 +1535,32 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         }
     }
 
+    private static final int UNEXPECTED_FOLLOW_GAP_GRACE_TICKS = 20;
     private boolean loggedUnexpectedFollowGap;
+    private int unexpectedFollowGapTicks;
+
+    private void resetUnexpectedFollowGap() {
+        this.loggedUnexpectedFollowGap = false;
+        this.unexpectedFollowGapTicks = 0;
+    }
 
     private void checkForUnexpectedFollowGap() {
         if (this.getMode() != CompanionMode.FOLLOW || this.unableToMoveToOwner()) {
-            this.loggedUnexpectedFollowGap = false;
+            this.resetUnexpectedFollowGap();
             return;
         }
         LivingEntity owner = this.getOwner();
         if (owner == null || this.distanceToSqr(CompanionFollowGoal.followTarget(this, owner)) < 9.0D) {
-            this.loggedUnexpectedFollowGap = false;
+            this.resetUnexpectedFollowGap();
             return;
         }
         boolean followRunning = this.goalSelector.getAvailableGoals().stream()
                 .anyMatch(wrapped -> wrapped.getGoal() instanceof CompanionFollowGoal && wrapped.isRunning());
         if (followRunning) {
-            this.loggedUnexpectedFollowGap = false;
+            this.resetUnexpectedFollowGap();
             return;
         }
-        if (this.loggedUnexpectedFollowGap) {
+        if (this.loggedUnexpectedFollowGap || ++this.unexpectedFollowGapTicks < UNEXPECTED_FOLLOW_GAP_GRACE_TICKS) {
             return;
         }
         this.loggedUnexpectedFollowGap = true;

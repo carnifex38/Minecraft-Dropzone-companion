@@ -66,6 +66,11 @@ public final class FormationResolver {
         return Optional.ofNullable(state.targets.get(companion.getUUID()));
     }
 
+    public static boolean isOwnerMoving(LivingEntity owner) {
+        OwnerState state = STATES.get(owner.getUUID());
+        return state != null && state.trail.isMoving(owner.level().getGameTime());
+    }
+
     public static boolean isSingleFile(UUID ownerId) {
         OwnerState state = STATES.get(ownerId);
         return state != null && state.singleFile;
