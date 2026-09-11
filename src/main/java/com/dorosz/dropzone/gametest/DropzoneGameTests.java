@@ -45,6 +45,9 @@ import com.dorosz.dropzone.ai.mining.QuarryDigState;
 import com.dorosz.dropzone.ai.pathfinding.CompanionFenceGateGoal;
 import com.dorosz.dropzone.ai.social.CompanionBarkGoal;
 import com.dorosz.dropzone.ai.farming.CompanionFarmingController;
+import com.dorosz.dropzone.ai.formation.FormationResolver;
+import com.dorosz.dropzone.ai.formation.FormationSlot;
+import com.dorosz.dropzone.homebase.CompanionRegistry;
 import com.dorosz.dropzone.ai.woodcutting.CompanionWoodCuttingController;
 import com.dorosz.dropzone.ai.work.CompanionBreakController;
 import com.dorosz.dropzone.ai.work.CompanionJobGoal;
@@ -9267,6 +9270,233 @@ public final class DropzoneGameTests {
             );
         }
         helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    @SuppressWarnings("removal")
+    public static void formationSingleFollowerTargetsTheBlockDirectlyBehindTheOwner(GameTestHelper helper) {
+        layFormationFloor(helper, 1);
+        ServerPlayer owner = helper.makeMockServerPlayerInLevel();
+        walkOwnerSouth(helper, owner, 8, 2, 4, 8);
+        CompanionEntity companion = spawnFollowerCandidate(helper, new BlockPos(8, 2, 2));
+
+        helper.runAfterDelay(10, () -> {
+            enlistFollower(companion, owner);
+            Optional<BlockPos> target = FormationResolver.targetFor(companion, owner);
+            helper.assertTrue(target.isPresent(), "expected a formation target on open ground");
+            helper.assertValueEqual(target.get(), helper.absolutePos(new BlockPos(8, 2, 7)), "single follower slot");
+            helper.assertFalse(FormationResolver.isSingleFile(owner.getUUID()), "open ground should not collapse the formation");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    @SuppressWarnings("removal")
+    public static void formationTwoFollowersFlankBehindTheOwnerOnDistinctBlocks(GameTestHelper helper) {
+        layFormationFloor(helper, 1);
+        ServerPlayer owner = helper.makeMockServerPlayerInLevel();
+        walkOwnerSouth(helper, owner, 8, 2, 4, 8);
+        CompanionEntity first = spawnFollowerCandidate(helper, new BlockPos(6, 2, 2));
+        CompanionEntity second = spawnFollowerCandidate(helper, new BlockPos(10, 2, 2));
+
+        helper.runAfterDelay(10, () -> {
+            enlistFollower(first, owner);
+            enlistFollower(second, owner);
+            Set<BlockPos> targets = Set.of(
+                    FormationResolver.targetFor(first, owner).orElseThrow(),
+                    FormationResolver.targetFor(second, owner).orElseThrow());
+            Set<BlockPos> expected = Set.of(helper.absolutePos(new BlockPos(7, 2, 7)), helper.absolutePos(new BlockPos(9, 2, 7)));
+            helper.assertValueEqual(targets, expected, "two followers should flank the block behind the owner");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    @SuppressWarnings("removal")
+    public static void formationStepsUpOneBlockForARaisedSlot(GameTestHelper helper) {
+        layFormationFloor(helper, 1);
+        helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(7, 2, 7)), Blocks.STONE.defaultBlockState());
+        ServerPlayer owner = helper.makeMockServerPlayerInLevel();
+        walkOwnerSouth(helper, owner, 8, 2, 4, 8);
+        CompanionEntity first = spawnFollowerCandidate(helper, new BlockPos(6, 2, 2));
+        CompanionEntity second = spawnFollowerCandidate(helper, new BlockPos(10, 2, 2));
+
+        helper.runAfterDelay(10, () -> {
+            enlistFollower(first, owner);
+            enlistFollower(second, owner);
+            Set<BlockPos> targets = Set.of(
+                    FormationResolver.targetFor(first, owner).orElseThrow(),
+                    FormationResolver.targetFor(second, owner).orElseThrow());
+            Set<BlockPos> expected = Set.of(helper.absolutePos(new BlockPos(7, 3, 7)), helper.absolutePos(new BlockPos(9, 2, 7)));
+            helper.assertValueEqual(targets, expected, "a one-block step should lift the slot rather than reject it");
+            helper.assertFalse(FormationResolver.isSingleFile(owner.getUUID()), "a one-block step must not collapse the formation");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    @SuppressWarnings("removal")
+    public static void formationCollapsesToSingleFileWhenASideSlotIsWalledOff(GameTestHelper helper) {
+        layFormationFloor(helper, 1);
+        helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(9, 2, 7)), Blocks.STONE.defaultBlockState());
+        helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(9, 3, 7)), Blocks.STONE.defaultBlockState());
+        ServerPlayer owner = helper.makeMockServerPlayerInLevel();
+        walkOwnerSouth(helper, owner, 8, 2, 4, 8);
+        CompanionEntity first = spawnFollowerCandidate(helper, new BlockPos(6, 2, 2));
+        CompanionEntity second = spawnFollowerCandidate(helper, new BlockPos(10, 2, 2));
+
+        helper.runAfterDelay(10, () -> {
+            enlistFollower(first, owner);
+            enlistFollower(second, owner);
+            Set<BlockPos> targets = Set.of(
+                    FormationResolver.targetFor(first, owner).orElseThrow(),
+                    FormationResolver.targetFor(second, owner).orElseThrow());
+            helper.assertTrue(FormationResolver.isSingleFile(owner.getUUID()), "a walled-off slot should collapse the formation");
+            Set<BlockPos> expected = Set.of(helper.absolutePos(new BlockPos(8, 2, 7)), helper.absolutePos(new BlockPos(8, 2, 6)));
+            helper.assertValueEqual(targets, expected, "single file should trail the owner's own footsteps");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    @SuppressWarnings("removal")
+    public static void formationCollapsesToSingleFileOnAOneBlockWideBridge(GameTestHelper helper) {
+        for (int z = 0; z <= 15; z++) {
+            helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(8, 3, z)), Blocks.STONE.defaultBlockState());
+        }
+        ServerPlayer owner = helper.makeMockServerPlayerInLevel();
+        walkOwnerSouth(helper, owner, 8, 4, 4, 8);
+        CompanionEntity first = spawnFollowerCandidate(helper, new BlockPos(8, 4, 0));
+        CompanionEntity second = spawnFollowerCandidate(helper, new BlockPos(8, 4, 1));
+
+        helper.runAfterDelay(10, () -> {
+            enlistFollower(first, owner);
+            enlistFollower(second, owner);
+            Set<BlockPos> targets = Set.of(
+                    FormationResolver.targetFor(first, owner).orElseThrow(),
+                    FormationResolver.targetFor(second, owner).orElseThrow());
+            helper.assertTrue(FormationResolver.isSingleFile(owner.getUUID()), "slots hanging over the drop should collapse the formation");
+            Set<BlockPos> expected = Set.of(helper.absolutePos(new BlockPos(8, 4, 7)), helper.absolutePos(new BlockPos(8, 4, 6)));
+            helper.assertValueEqual(targets, expected, "single file on a bridge should stay on the bridge");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    @SuppressWarnings("removal")
+    public static void formationFallsBackToPlainFollowingWhileTheOwnerStaysAirborne(GameTestHelper helper) {
+        layFormationFloor(helper, 1);
+        ServerPlayer owner = helper.makeMockServerPlayerInLevel();
+        walkOwnerSouth(helper, owner, 8, 2, 4, 8);
+        CompanionEntity companion = spawnFollowerCandidate(helper, new BlockPos(8, 2, 2));
+
+        helper.runAfterDelay(10, () -> {
+            enlistFollower(companion, owner);
+            helper.assertTrue(FormationResolver.targetFor(companion, owner).isPresent(), "test setup: expected a slot while grounded");
+            owner.setOnGround(false);
+            for (int i = 0; i < 11; i++) {
+                FormationResolver.recordOwnerStep(owner);
+            }
+            helper.assertTrue(FormationResolver.targetFor(companion, owner).isEmpty(), "a long-airborne owner should disable the formation");
+            helper.assertValueEqual(CompanionFollowGoal.followTarget(companion, owner), owner.position(), "fallback follow target");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    @SuppressWarnings("removal")
+    public static void followGoalPathsToTheFormationSlotNotTheOwner(GameTestHelper helper) {
+        layFormationFloor(helper, 1);
+        ServerPlayer owner = helper.makeMockServerPlayerInLevel();
+        walkOwnerSouth(helper, owner, 8, 2, 4, 8);
+        CompanionEntity companion = spawnFollowerCandidate(helper, new BlockPos(8, 2, 2));
+        CompanionFollowGoal followGoal = new CompanionFollowGoal(companion, 1.0D, 3.0F, 1.5F);
+
+        helper.runAfterDelay(10, () -> {
+            helper.assertTrue(companion.onGround(), "test setup: companion should have settled onto the floor by now");
+            enlistFollower(companion, owner);
+            BlockPos slot = helper.absolutePos(new BlockPos(8, 2, 7));
+            helper.assertValueEqual(FormationResolver.targetFor(companion, owner).orElseThrow(), slot, "test setup: slot");
+            helper.assertTrue(followGoal.canUse(), "expected the follow goal to want control with the slot far away");
+            followGoal.start();
+            followGoal.tick();
+            Path path = companion.getNavigation().getPath();
+            helper.assertTrue(path != null, "expected the follow goal to request a path");
+            helper.assertValueEqual(path.getTarget(), slot, "the follow goal should path to the formation slot");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    @SuppressWarnings("removal")
+    public static void formationManualSlotWinsAndTheOtherFollowerFillsBesideIt(GameTestHelper helper) {
+        layFormationFloor(helper, 1);
+        ServerPlayer owner = helper.makeMockServerPlayerInLevel();
+        walkOwnerSouth(helper, owner, 8, 2, 4, 8);
+        CompanionEntity pinned = spawnFollowerCandidate(helper, new BlockPos(6, 2, 2));
+        CompanionEntity automatic = spawnFollowerCandidate(helper, new BlockPos(10, 2, 2));
+        pinned.setManualFormationSlot(new FormationSlot(0, 1));
+
+        helper.runAfterDelay(10, () -> {
+            enlistFollower(pinned, owner);
+            enlistFollower(automatic, owner);
+            helper.assertValueEqual(FormationResolver.targetFor(pinned, owner).orElseThrow(),
+                    helper.absolutePos(new BlockPos(8, 2, 7)), "a manual slot should be honoured");
+            helper.assertValueEqual(FormationResolver.targetFor(automatic, owner).orElseThrow(),
+                    helper.absolutePos(new BlockPos(9, 2, 7)), "the automatic follower should take the next free cell in the row");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void formationManualSlotRoundTripsThroughNbtAndDefaultsToAutomatic(GameTestHelper helper) {
+        CompanionEntity pinned = createCompanion(helper);
+        pinned.setManualFormationSlot(new FormationSlot(-1, 1));
+        helper.assertValueEqual(loadCopy(helper, pinned).getManualFormationSlot(), Optional.of(new FormationSlot(-1, 1)),
+                "manual slot did not round-trip");
+
+        CompanionEntity fresh = createCompanion(helper);
+        helper.assertTrue(fresh.getManualFormationSlot().isEmpty(), "a fresh companion should be automatic");
+        helper.assertTrue(loadCopy(helper, fresh).getManualFormationSlot().isEmpty(), "a save without the keys should load as automatic");
+
+        CompoundTag corrupt = pinned.saveWithoutId(new CompoundTag());
+        corrupt.putInt("FormationSlotCol", 0);
+        corrupt.putInt("FormationSlotRow", 0);
+        CompanionEntity loadedCorrupt = createCompanion(helper);
+        loadedCorrupt.load(corrupt);
+        helper.assertTrue(loadedCorrupt.getManualFormationSlot().isEmpty(), "the centre cell must never load as a manual slot");
+        helper.succeed();
+    }
+
+    private static void layFormationFloor(GameTestHelper helper, int y) {
+        BlockPos floorOrigin = helper.absolutePos(new BlockPos(0, y, 0));
+        for (BlockPos pos : BlockPos.betweenClosed(floorOrigin, floorOrigin.offset(15, 0, 15))) {
+            helper.getLevel().setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState());
+        }
+    }
+
+    private static void walkOwnerSouth(GameTestHelper helper, ServerPlayer owner, int x, int y, int fromZ, int toZ) {
+        for (int z = fromZ; z <= toZ; z++) {
+            BlockPos step = helper.absolutePos(new BlockPos(x, y, z));
+            owner.setPos(step.getX() + 0.5D, step.getY(), step.getZ() + 0.5D);
+            owner.setOnGround(true);
+            FormationResolver.recordOwnerStep(owner);
+        }
+    }
+
+    private static CompanionEntity spawnFollowerCandidate(GameTestHelper helper, BlockPos relativePos) {
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos pos = helper.absolutePos(relativePos);
+        companion.setPos(pos.getX() + 0.5D, pos.getY(), pos.getZ() + 0.5D);
+        helper.getLevel().addFreshEntity(companion);
+        companion.setTame(true, false);
+        return companion;
+    }
+
+    private static void enlistFollower(CompanionEntity companion, ServerPlayer owner) {
+        companion.setOwnerUUID(owner.getUUID());
+        companion.setMode(CompanionMode.FOLLOW);
+        CompanionRegistry.refresh(companion);
     }
 
     private static CompanionEntity createCompanion(GameTestHelper helper) {

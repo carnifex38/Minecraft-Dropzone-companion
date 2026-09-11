@@ -171,6 +171,17 @@ Use `runClient` for behavior work and report exactly what was exercised.
 - Place a ladder against a wall with a target above and confirm a Follow/Wander/Home-wander companion actually climbs it rather than stalling at the base or wandering off to find another route - this is manual-only, like jump execution: GameTests never spawn or tick a companion, so only the graph side (a computed `Path` threading the ladder column) is covered automatically. Repeat descending a ladder from a position already inside the column. Try a vine-covered wall too, not just a placed ladder, and confirm the companion never tries to climb scaffolding (out of scope). Confirm a companion approaching a descending shaft from level ground beside its exposed top rung does not attempt to enter it there - this is a known, documented scope limit, not a regression.
 - Build a ladder with nothing but open air directly above its last rung - no sideways solid step, no continuation - and confirm the companion never tries to path there at all (a real, previously-shipped, live-play-caught regression let it climb into that open air and immediately fall back down, having nothing to stand on). It should route to solid ground beside the column instead, exactly like every other ladder test above.
 
+### Follow formation
+
+- With one companion following, walk in a straight line and confirm it settles directly behind you (one block back), not on your heels or beside you; `/dropzone debugpath`'s green box is the slot itself, so watch it sit one block behind your last grounded block.
+- Add a second follower and confirm they flank left and right behind you on distinct blocks; a third fills the centre between them; a fourth and fifth widen the row. Confirm nobody ever targets the same block (two green boxes never coincide).
+- Walk, then turn 90 degrees and keep walking: the row should swing round behind your new direction within a few blocks. Stop, and spin the camera in place: the companions must **not** run circles around you - the formation only follows movement, so standing still and looking at the companions behind you leaves them where they are.
+- Walk along a one-block-wide bridge, a narrow ledge, and into a 1-wide tunnel: the group should drop into single file directly behind you along your own footsteps, and fan back out about a second after you reach open ground. Walk beside a cliff edge and confirm the slot on the cliff side is never placed over the drop.
+- Walk up and down a staircase or a rolling hill: slots should step up or down one block with you rather than collapsing to single file; a two-block drop beside you should collapse it.
+- Walk along a fence line: the slot on the far side of the fence must not be chosen (single file or the near side instead).
+- Swim across water, glide, or take a long fall: companions should follow you exactly as before the formation existed (into the water after you), and resume the formation once you are back on your feet.
+- Sprint, and confirm the followers keep pace as before; stop dead and confirm they come to rest in their slots rather than jittering or repeatedly re-pathing (no stream of `[dropzone-follow]` repath lines with debugpath on).
+
 ### Inventory and equipment
 
 - Test manual drag and shift-click in both directions.

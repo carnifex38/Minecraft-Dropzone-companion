@@ -1,0 +1,89 @@
+package com.dorosz.dropzone.ai.formation;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Optional;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.Entity;
+
+public final class OwnerTrail {
+    public static final int CAPACITY = 24;
+    static final int HEADING_SPAN = 3;
+
+    private final ArrayDeque<BlockPos> crumbs = new ArrayDeque<>();
+    private int airborneTicks;
+
+    public void record(Entity owner) {
+        if (!owner.onGround()) {
+            this.airborneTicks++;
+            return;
+        }
+        this.airborneTicks = 0;
+        this.record(owner.blockPosition());
+    }
+
+    public void record(BlockPos pos) {
+        BlockPos last = this.crumbs.peekLast();
+        if (last != null && last.equals(pos)) {
+            return;
+        }
+        BlockPos previous = this.crumbAt(1);
+        if (previous != null && previous.equals(pos)) {
+            this.crumbs.pollLast();
+            return;
+        }
+        this.crumbs.addLast(pos.immutable());
+        while (this.crumbs.size() > CAPACITY) {
+            this.crumbs.pollFirst();
+        }
+    }
+
+    public int airborneTicks() {
+        return this.airborneTicks;
+    }
+
+    public Optional<BlockPos> anchor() {
+        return Optional.ofNullable(this.crumbs.peekLast());
+    }
+
+    public Optional<FormationGeometry.Heading> heading() {
+        if (this.crumbs.size() < 2) {
+            return Optional.empty();
+        }
+        BlockPos last = this.crumbs.peekLast();
+        BlockPos from = this.crumbAt(Math.min(HEADING_SPAN, this.crumbs.size() - 1));
+        return FormationGeometry.Heading.fromVector(last.getX() - from.getX(), last.getZ() - from.getZ());
+    }
+
+    public List<BlockPos> crumbsBehind(int count) {
+        List<BlockPos> behind = new ArrayList<>();
+        Iterator<BlockPos> iterator = this.crumbs.descendingIterator();
+        if (iterator.hasNext()) {
+            iterator.next();
+        }
+        while (iterator.hasNext() && behind.size() < count) {
+            behind.add(iterator.next());
+        }
+        return behind;
+    }
+
+    public void clear() {
+        this.crumbs.clear();
+        this.airborneTicks = 0;
+    }
+
+    private BlockPos crumbAt(int stepsBack) {
+        if (stepsBack >= this.crumbs.size()) {
+            return null;
+        }
+        Iterator<BlockPos> iterator = this.crumbs.descendingIterator();
+        BlockPos crumb = iterator.next();
+        for (int i = 0; i < stepsBack; i++) {
+            crumb = iterator.next();
+        }
+        return crumb;
+    }
+}

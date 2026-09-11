@@ -1,26 +1,32 @@
 package com.dorosz.dropzone.ai;
 
 import java.util.Arrays;
+import java.util.EnumSet;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 import com.dorosz.dropzone.DebugSettings;
 import com.dorosz.dropzone.Dropzone;
+import com.dorosz.dropzone.ai.formation.FormationResolver;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.CompanionMode;
 
-import java.util.EnumSet;
-
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.goal.FollowOwnerGoal;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.goal.WrappedGoal;
+import net.minecraft.world.phys.Vec3;
 
 public class CompanionFollowGoal extends FollowOwnerGoal {
     private static final int FAILED_REPATH_COOLDOWN_TICKS = 5;
+    private static final int RECALCULATE_PATH_INTERVAL_TICKS = 10;
 
     private final CompanionEntity companion;
     private final double speedModifier;
+    private final float startDistance;
     private final float stopDistance;
+    private int timeToRecalcPath;
     private long lastFailedRepathTick = Long.MIN_VALUE;
     private boolean canContinueToUseJustReturnedFalse;
 
@@ -28,8 +34,13 @@ public class CompanionFollowGoal extends FollowOwnerGoal {
         super(companion, speedModifier, startDistance, stopDistance);
         this.companion = companion;
         this.speedModifier = speedModifier;
+        this.startDistance = startDistance;
         this.stopDistance = stopDistance;
         this.setFlags(EnumSet.of(Goal.Flag.MOVE));
+    }
+
+    public static Vec3 followTarget(CompanionEntity companion, LivingEntity owner) {
+        return FormationResolver.targetFor(companion, owner).map(Vec3::atBottomCenterOf).orElseGet(owner::position);
     }
 
     @Override
@@ -37,7 +48,12 @@ public class CompanionFollowGoal extends FollowOwnerGoal {
         if (this.companion.getMode() != CompanionMode.FOLLOW) {
             return false;
         }
-        boolean canUse = super.canUse();
+        LivingEntity owner = this.companion.getOwner();
+        if (owner == null || this.companion.unableToMoveToOwner()) {
+            return false;
+        }
+        boolean canUse = this.companion.distanceToSqr(followTarget(this.companion, owner))
+                >= (double) (this.startDistance * this.startDistance);
         if (canUse && DebugSettings.hasPathDebugViewers()) {
             Dropzone.LOGGER.info("[dropzone-follow] {} canUse() -> true, starting", this.companion.getUUID());
         }
@@ -47,6 +63,7 @@ public class CompanionFollowGoal extends FollowOwnerGoal {
     @Override
     public void start() {
         super.start();
+        this.timeToRecalcPath = 0;
         if (DebugSettings.hasPathDebugViewers()) {
             Dropzone.LOGGER.info("[dropzone-follow] {} start()", this.companion.getUUID());
         }
@@ -54,9 +71,23 @@ public class CompanionFollowGoal extends FollowOwnerGoal {
 
     @Override
     public void tick() {
-        super.tick();
         LivingEntity owner = this.companion.getOwner();
-        this.companion.setSprintToMatchOwner(owner != null && owner.isSprinting());
+        if (owner == null) {
+            return;
+        }
+        boolean teleport = this.companion.shouldTryTeleportToOwner();
+        if (!teleport) {
+            this.companion.getLookControl().setLookAt(owner, 10.0F, (float) this.companion.getMaxHeadXRot());
+        }
+        if (--this.timeToRecalcPath <= 0) {
+            this.timeToRecalcPath = this.adjustedTickDelay(RECALCULATE_PATH_INTERVAL_TICKS);
+            if (teleport) {
+                this.companion.tryToTeleportToOwner();
+            } else {
+                this.moveToFollowTarget(owner);
+            }
+        }
+        this.companion.setSprintToMatchOwner(owner.isSprinting());
     }
 
     @Override
@@ -104,9 +135,9 @@ public class CompanionFollowGoal extends FollowOwnerGoal {
             logDrop("getOwner() returned null");
             return false;
         }
-        double distSqr = this.companion.distanceToSqr(owner);
+        double distSqr = this.companion.distanceToSqr(followTarget(this.companion, owner));
         if (distSqr <= (double) (this.stopDistance * this.stopDistance)) {
-            logDrop("within stopDistance (distSqr=" + distSqr + ")");
+            logDrop("within stopDistance of the follow target (distSqr=" + distSqr + ")");
             return false;
         }
         if (this.companion.getNavigation().isDone()) {
@@ -119,7 +150,7 @@ public class CompanionFollowGoal extends FollowOwnerGoal {
                             this.companion.getUUID(), FAILED_REPATH_COOLDOWN_TICKS - (tick - this.lastFailedRepathTick));
                 }
             } else {
-                boolean repathed = this.companion.getNavigation().moveTo(owner, this.speedModifier);
+                boolean repathed = this.moveToFollowTarget(owner);
                 this.lastFailedRepathTick = repathed ? Long.MIN_VALUE : tick;
                 if (DebugSettings.hasPathDebugViewers()) {
                     Dropzone.LOGGER.info("[dropzone-follow] {} path done early, repath -> {}", this.companion.getUUID(), repathed);
@@ -128,6 +159,15 @@ public class CompanionFollowGoal extends FollowOwnerGoal {
         }
         this.canContinueToUseJustReturnedFalse = false;
         return true;
+    }
+
+    private boolean moveToFollowTarget(LivingEntity owner) {
+        Optional<BlockPos> slot = FormationResolver.targetFor(this.companion, owner);
+        if (slot.isPresent()) {
+            BlockPos pos = slot.get();
+            return this.companion.getNavigation().moveTo(pos.getX() + 0.5D, pos.getY(), pos.getZ() + 0.5D, this.speedModifier);
+        }
+        return this.companion.getNavigation().moveTo(owner, this.speedModifier);
     }
 
     private void logDrop(String reason) {
