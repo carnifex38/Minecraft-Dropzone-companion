@@ -73,6 +73,8 @@ import com.dorosz.dropzone.homebase.PendingAssignmentLifecycle;
 import com.dorosz.dropzone.inventory.CompanionMenu;
 import com.dorosz.dropzone.network.CompanionSpeechPayload;
 import com.dorosz.dropzone.ai.work.TickThrottle;
+import com.dorosz.dropzone.ai.formation.FormationResolver;
+import com.dorosz.dropzone.ai.formation.FormationSlot;
 import com.dorosz.dropzone.social.DefeatMilestone;
 import com.dorosz.dropzone.social.GiftAffinity;
 import com.dorosz.dropzone.social.GiftCategory;
@@ -172,6 +174,8 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     public static final int MAIN_INV_SIZE = 27;
     private final SimpleContainer inventory = new SimpleContainer(MAIN_INV_SIZE + HOTBAR_SIZE);
     private final Map<UUID, RelationshipData> relationships = new HashMap<>();
+    @Nullable
+    private FormationSlot manualFormationSlot;
 
     private static final EntityDataAccessor<Integer> DATA_MODE =
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.INT);
@@ -515,6 +519,23 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
     public void setTetherDistance(TetherDistance tetherDistance) {
         this.entityData.set(DATA_TETHER_DISTANCE, tetherDistance.ordinal());
+    }
+
+    public Optional<FormationSlot> getManualFormationSlot() {
+        return Optional.ofNullable(this.manualFormationSlot);
+    }
+
+    public void setManualFormationSlot(@Nullable FormationSlot slot) {
+        this.manualFormationSlot = slot;
+    }
+
+    @Override
+    public void tryToTeleportToOwner() {
+        LivingEntity owner = this.getOwner();
+        if (owner != null && FormationResolver.teleportToSlot(this, owner)) {
+            return;
+        }
+        super.tryToTeleportToOwner();
     }
 
     @Override
@@ -1524,25 +1545,32 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         }
     }
 
+    private static final int UNEXPECTED_FOLLOW_GAP_GRACE_TICKS = 20;
     private boolean loggedUnexpectedFollowGap;
+    private int unexpectedFollowGapTicks;
+
+    private void resetUnexpectedFollowGap() {
+        this.loggedUnexpectedFollowGap = false;
+        this.unexpectedFollowGapTicks = 0;
+    }
 
     private void checkForUnexpectedFollowGap() {
         if (this.getMode() != CompanionMode.FOLLOW || this.unableToMoveToOwner()) {
-            this.loggedUnexpectedFollowGap = false;
+            this.resetUnexpectedFollowGap();
             return;
         }
         LivingEntity owner = this.getOwner();
-        if (owner == null || this.distanceToSqr(owner) < 9.0D) {
-            this.loggedUnexpectedFollowGap = false;
+        if (owner == null || this.distanceToSqr(CompanionFollowGoal.followTarget(this, owner)) < 9.0D) {
+            this.resetUnexpectedFollowGap();
             return;
         }
         boolean followRunning = this.goalSelector.getAvailableGoals().stream()
                 .anyMatch(wrapped -> wrapped.getGoal() instanceof CompanionFollowGoal && wrapped.isRunning());
         if (followRunning) {
-            this.loggedUnexpectedFollowGap = false;
+            this.resetUnexpectedFollowGap();
             return;
         }
-        if (this.loggedUnexpectedFollowGap) {
+        if (this.loggedUnexpectedFollowGap || ++this.unexpectedFollowGapTicks < UNEXPECTED_FOLLOW_GAP_GRACE_TICKS) {
             return;
         }
         this.loggedUnexpectedFollowGap = true;
@@ -2441,6 +2469,10 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         tag.putString("Stance", this.getStance().name());
         tag.putString("Profile", this.getProfile().name());
         tag.putString("TetherDistance", this.getTetherDistance().name());
+        if (this.manualFormationSlot != null) {
+            tag.putInt("FormationSlotCol", this.manualFormationSlot.col());
+            tag.putInt("FormationSlotRow", this.manualFormationSlot.row());
+        }
 
         tag.putString("SkinId", this.getSkinId());
         tag.putString("PersonalityId", this.getPersonalityId());
@@ -2549,6 +2581,9 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
                 this.setTetherDistance(TetherDistance.DEFAULT);
             }
         }
+        this.manualFormationSlot = tag.contains("FormationSlotCol") && tag.contains("FormationSlotRow")
+                ? FormationSlot.of(tag.getInt("FormationSlotCol"), tag.getInt("FormationSlotRow")).orElse(null)
+                : null;
         if (tag.contains("SkinId")) {
             this.setSkinId(tag.getString("SkinId"));
         }

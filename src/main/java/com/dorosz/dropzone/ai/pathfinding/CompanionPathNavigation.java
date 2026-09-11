@@ -56,6 +56,10 @@ public class CompanionPathNavigation extends GroundPathNavigation {
         return new BlockPos(current.getX(), remembered.getY(), current.getZ());
     }
 
+    public boolean canPathNow() {
+        return this.canUpdatePath();
+    }
+
     @Override
     protected PathFinder createPathFinder(int maxVisitedNodes) {
         this.nodeEvaluator = new CompanionNodeEvaluator();
