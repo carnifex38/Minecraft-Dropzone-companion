@@ -119,7 +119,8 @@ Once a Tunnel actually finishes and the claim clears, a real report from live te
 | Behavior | Current tuning |
 | --- | --- |
 | Proactive hostile hunting | 16-block acquisition radius, Aggressive only |
-| Ranged attack | 50-block attack radius |
+| Ranged attack engage/pursuit radius | 50 blocks (`CompanionRangedAttackGoal.ATTACK_RADIUS`) |
+| Adaptive melee-switch distance | 15 blocks (`CompanionWeaponSelectionGoal.RANGED_PREFERRED_DISTANCE`), independent of the attack radius above |
 | Melee threat sensing | 24 blocks |
 | Ranged threat sensing | 32 blocks |
 | Reachability replacement | check every 20 ticks; require 3 consecutive unreachable results |
@@ -131,7 +132,7 @@ Once a Tunnel actually finishes and the claim clears, a real report from live te
 
 `CompanionThreatSensor` gathers monster distance, ranged capability, and line of sight. Melee reachability first accepts targets already inside interaction range, then returns false immediately without line of sight, otherwise performs a synchronous navigation search. Treating no line of sight as no path avoids expensive failed searches against walled hordes, but also rejects a navigable target around a corner. Callers intentionally inherit that approximation.
 
-Adaptive uses ranged combat for a far visible target and melee for a close target, with reachability able to force ranged combat. Melee-First uses melee whenever the target is considered reachable and ranged only as the unreachable fallback. Ranged never melees; Melee never intentionally equips a ranged weapon.
+Adaptive prefers ranged for any visible target 15 blocks or farther, and melee once it closes inside that distance and is reachable, with unreachability able to force ranged regardless of distance. This 15-block threshold is independent of `CompanionRangedAttackGoal.ATTACK_RADIUS` (50 blocks, the attack goal's own engage/pursuit cap) - the two used to be the same constant, which meant a companion drew its sword the instant a target came within reach of its own bow rather than sniping it from a comfortable distance first. Decoupled per an explicit request to keep the bow's full 50-block range while only switching to melee once the target has genuinely closed in - 15 happens to be vanilla Skeleton's own original bow-goal radius, the same number this project considered and set aside for `ATTACK_RADIUS` itself early on, now reused for the role it actually fits. `adaptiveProfileSwitchesFromBowToSwordAsTargetCloses` (`DropzoneGameTests`) covers all three zones: far (bow), mid-range and reachable (still bow - this is what changed), and close and reachable (sword). Melee-First uses melee whenever the target is considered reachable and ranged only as the unreachable fallback, unaffected by this distance. Ranged never melees; Melee never intentionally equips a ranged weapon.
 
 Adaptive/Melee-First reachability (`CompanionWeaponSelectionGoal.canReachTarget`) delegates to `CompanionThreatSensor.canReachByMelee`/`canCheckReachabilityNow` instead of keeping its own copy. Its own earlier melee-range shortcut (added to fix a live-reported sword/bow oscillation while already toe-to-toe with a target) only covered targets already inside interaction range; beyond that range the check still ran an unguarded `createPath` that returns null on any airborne tick, reproducing the same oscillation while closing distance instead. Delegating picks up the shared method's line-of-sight short-circuit and its can't-check-right-now guard (treated as reachable, not unreachable, so one untrustworthy airborne sample never forces an unnecessary ranged swap) for free. `adaptiveProfileStaysMeleeForAReachableTargetEvenWhileMomentarilyAirborne` (`DropzoneGameTests`) is the regression test.
 

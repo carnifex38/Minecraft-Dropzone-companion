@@ -7929,6 +7929,69 @@ public final class DropzoneGameTests {
     }
 
     @GameTest(template = "empty")
+    public static void adaptiveProfileSwitchesFromBowToSwordAsTargetCloses(GameTestHelper helper) {
+        BlockPos floorOrigin = helper.absolutePos(new BlockPos(0, 1, 0));
+        for (BlockPos pos : BlockPos.betweenClosed(floorOrigin, floorOrigin.offset(4, 0, 28))) {
+            helper.getLevel().setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState());
+        }
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos companionPos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(companionPos.getX() + 0.5, companionPos.getY(), companionPos.getZ() + 0.5);
+        companion.setProfile(CombatProfile.ADAPTIVE);
+        companion.getInventory().setItem(0, new ItemStack(Items.IRON_SWORD));
+        companion.getInventory().setItem(1, new ItemStack(Items.BOW));
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
+        helper.getLevel().addFreshEntity(companion);
+        companion.setOnGround(true);
+
+        for (int y = 2; y <= 60; y++) {
+            helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(2, y, 2)), Blocks.AIR.defaultBlockState());
+        }
+        Mob zombie = EntityType.ZOMBIE.create(helper.getLevel());
+        helper.assertTrue(zombie != null, "zombie entity creation failed");
+        zombie.setPos(companionPos.getX() + 0.5, companionPos.getY() + 55.0, companionPos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(zombie);
+        companion.setTarget(zombie);
+
+        helper.assertTrue(companion.distanceToSqr(zombie) >= 225.0D,
+                "test setup: target should be beyond the 15-block melee-switch distance");
+        helper.assertTrue(companion.getSensing().hasLineOfSight(zombie), "test setup: target should be visible with nothing blocking the shot");
+
+        new CompanionWeaponSelectionGoal(companion).canUse();
+        helper.assertTrue(
+                CompanionEntity.isRangedWeapon(companion.getItemBySlot(EquipmentSlot.MAINHAND)),
+                "a target beyond melee-switch distance should make the companion draw its bow"
+        );
+
+        BlockPos midPos = helper.absolutePos(new BlockPos(2, 2, 27));
+        zombie.setPos(midPos.getX() + 0.5, midPos.getY(), midPos.getZ() + 0.5);
+        helper.assertTrue(companion.distanceToSqr(zombie) >= 225.0D && companion.distanceToSqr(zombie) < 2500.0D,
+                "test setup: mid-range target should be well inside the ranged attack goal's own 50-block engage radius but still beyond the 15-block melee-switch distance");
+        Path midPath = companion.getNavigation().createPath(zombie, 0);
+        helper.assertTrue(midPath != null && midPath.canReach(),
+                "test setup: the mid-range target must be genuinely reachable on foot, or the unrelated unreachable-fallback rule would mask what this checkpoint is actually testing");
+
+        new CompanionWeaponSelectionGoal(companion).canUse();
+        helper.assertTrue(
+                CompanionEntity.isRangedWeapon(companion.getItemBySlot(EquipmentSlot.MAINHAND)),
+                "the companion should keep sniping from mid-range rather than closing to melee just because the target happens to be reachable"
+        );
+
+        BlockPos closePos = helper.absolutePos(new BlockPos(2, 2, 8));
+        zombie.setPos(closePos.getX() + 0.5, closePos.getY(), closePos.getZ() + 0.5);
+        helper.assertTrue(companion.distanceToSqr(zombie) < 225.0D, "test setup: target should now be inside the 15-block melee-switch distance");
+        Path closePath = companion.getNavigation().createPath(zombie, 0);
+        helper.assertTrue(closePath != null && closePath.canReach(), "test setup: the closer target should be genuinely reachable by melee");
+
+        new CompanionWeaponSelectionGoal(companion).canUse();
+        helper.assertFalse(
+                CompanionEntity.isRangedWeapon(companion.getItemBySlot(EquipmentSlot.MAINHAND)),
+                "once the target closes inside melee-switch distance and is reachable, the companion should switch back to its sword"
+        );
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void dimensionTravelTeleportsWithinTheSameDimension(GameTestHelper helper) {
         CompanionEntity companion = createCompanion(helper);
         BlockPos startFloor = helper.absolutePos(new BlockPos(2, 1, 2));

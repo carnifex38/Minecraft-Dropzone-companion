@@ -13,7 +13,7 @@ import net.minecraft.world.item.ItemStack;
 public class CompanionWeaponSelectionGoal extends Goal {
     private static final long COOLDOWN_TICKS = 20L;
 
-    private static final double RANGED_PREFERRED_DISTANCE = CompanionRangedAttackGoal.ATTACK_RADIUS;
+    private static final double RANGED_PREFERRED_DISTANCE = 15.0D;
     private static final double RANGED_PREFERRED_DISTANCE_SQR = RANGED_PREFERRED_DISTANCE * RANGED_PREFERRED_DISTANCE;
 
     private final CompanionEntity companion;
