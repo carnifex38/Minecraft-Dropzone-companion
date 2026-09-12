@@ -1974,11 +1974,8 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     @Override
     public void setTarget(@Nullable LivingEntity target) {
 
-        if (DebugSettings.isCombatDebugEnabled() && target != this.getTarget()) {
-            Dropzone.LOGGER.info(
-                    "[dropzone] combat target changed: {} -> {} (stance={})",
-                    this.getTarget(), target, this.getStance()
-            );
+        if (target != this.getTarget()) {
+            this.debugCombatLog("combat target changed: {} -> {} (stance={})", this.getTarget(), target, this.getStance());
         }
         if (target instanceof Monster && target != this.getTarget()) {
             this.tryBark("event.mob_encounter", target.getType().getDescription().getString());
@@ -2047,13 +2044,40 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         }
 
         this.attackStrengthTicker = 0;
-        if (DebugSettings.isCombatDebugEnabled()) {
-            Dropzone.LOGGER.info(
-                    "[dropzone] combat attack: target={} landed={} damage={} crit={} sweep={}",
-                    target, landed, damage, isCrit, canSweep
-            );
-        }
+        this.debugCombatLog(
+                "combat attack: target={} landed={} damage={} crit={} sweep={}",
+                target, landed, damage, isCrit, canSweep
+        );
         return landed;
+    }
+
+    public void debugCombatLog(String message, Object... args) {
+        if (!DebugSettings.isCombatDebugEnabled()) {
+            return;
+        }
+        Object[] withCompanion = new Object[args.length + 1];
+        withCompanion[0] = this;
+        System.arraycopy(args, 0, withCompanion, 1, args.length);
+        Dropzone.LOGGER.info("[dropzone] companion={} " + message, withCompanion);
+    }
+
+    @Nullable
+    private LivingEntity cachedMeleeReachabilityTarget;
+    private long cachedMeleeReachabilityTick = Long.MIN_VALUE;
+    private boolean cachedMeleeReachabilityResult;
+
+    @Nullable
+    public Boolean cachedMeleeReachability(LivingEntity target, long time) {
+        if (this.cachedMeleeReachabilityTarget == target && this.cachedMeleeReachabilityTick == time) {
+            return this.cachedMeleeReachabilityResult;
+        }
+        return null;
+    }
+
+    public void cacheMeleeReachability(LivingEntity target, long time, boolean result) {
+        this.cachedMeleeReachabilityTarget = target;
+        this.cachedMeleeReachabilityTick = time;
+        this.cachedMeleeReachabilityResult = result;
     }
 
     private float getCompanionAttackStrengthDelay() {
@@ -2147,13 +2171,11 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     public boolean hurt(DamageSource source, float amount) {
         float healthBefore = this.getHealth();
         boolean landed = super.hurt(source, amount);
-        if (DebugSettings.isCombatDebugEnabled()) {
-            Dropzone.LOGGER.info(
-                    "[dropzone] companion hurt: source={} rawAmount={} armor={} armorToughness={} health={}->{}",
-                    source, amount, this.getArmorValue(), this.getAttributeValue(Attributes.ARMOR_TOUGHNESS),
-                    healthBefore, this.getHealth()
-            );
-        }
+        this.debugCombatLog(
+                "companion hurt: source={} rawAmount={} armor={} armorToughness={} health={}->{}",
+                source, amount, this.getArmorValue(), this.getAttributeValue(Attributes.ARMOR_TOUGHNESS),
+                healthBefore, this.getHealth()
+        );
         return landed;
     }
 
@@ -2197,12 +2219,10 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         }
         this.inventory.setItem(bestIndex, currentMainhand);
         this.setItemSlot(EquipmentSlot.MAINHAND, best);
-        if (DebugSettings.isCombatDebugEnabled()) {
-            Dropzone.LOGGER.info(
-                    "[dropzone] weapon swap: {} -> {} (from hotbar slot {})",
-                    currentMainhand, best, bestIndex
-            );
-        }
+        this.debugCombatLog(
+                "weapon swap: {} -> {} (from hotbar slot {})",
+                currentMainhand, best, bestIndex
+        );
         return true;
     }
 
@@ -2231,12 +2251,10 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.inventory.setItem(bestIndex, currentMainhand);
 
         this.setItemSlot(EquipmentSlot.MAINHAND, best);
-        if (DebugSettings.isCombatDebugEnabled()) {
-            Dropzone.LOGGER.info(
-                    "[dropzone] weapon category switch: {} -> {} (from hotbar slot {})",
-                    currentMainhand, best, bestIndex
-            );
-        }
+        this.debugCombatLog(
+                "weapon category switch: {} -> {} (from hotbar slot {})",
+                currentMainhand, best, bestIndex
+        );
         return true;
     }
 
@@ -2331,9 +2349,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         arrow.shoot(dx, verticalLaunchComponent, dz, launchSpeed, 1.0F);
         this.playSound(SoundEvents.ARROW_SHOOT, 1.0F, 1.0F / (this.getRandom().nextFloat() * 0.4F + 0.8F));
         this.level().addFreshEntity(arrow);
-        if (DebugSettings.isCombatDebugEnabled()) {
-            Dropzone.LOGGER.info("[dropzone] ranged attack: target={} ammo={} power={}", target, ammo, velocity);
-        }
+        this.debugCombatLog("ranged attack: target={} ammo={} power={}", target, ammo, velocity);
     }
 
     private static double solveVerticalLaunchComponent(double horizontalDistance, double heightDifference, float speed) {

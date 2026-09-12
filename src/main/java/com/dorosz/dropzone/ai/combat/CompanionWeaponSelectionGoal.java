@@ -1,7 +1,5 @@
 package com.dorosz.dropzone.ai.combat;
 
-import com.dorosz.dropzone.DebugSettings;
-import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.entity.CombatProfile;
 import com.dorosz.dropzone.entity.CompanionEntity;
 
@@ -43,24 +41,22 @@ public class CompanionWeaponSelectionGoal extends Goal {
         boolean alreadyRanged = CompanionEntity.isRangedWeapon(mainhand);
         boolean alreadyMelee = CompanionEntity.isMeleeWeapon(mainhand);
 
-        if (DebugSettings.isCombatDebugEnabled()) {
-            Dropzone.LOGGER.info(
-                    "[dropzone] weaponSelection: profile={} wantsRanged={} mainhand={} alreadyRanged={} alreadyMelee={}",
-                    this.companion.getProfile(), wantsRanged, mainhand, alreadyRanged, alreadyMelee
-            );
-        }
+        this.companion.debugCombatLog(
+                "weaponSelection: profile={} wantsRanged={} mainhand={} alreadyRanged={} alreadyMelee={}",
+                this.companion.getProfile(), wantsRanged, mainhand, alreadyRanged, alreadyMelee
+        );
 
         if (wantsRanged && !alreadyRanged) {
             boolean swapped = this.companion.trySwapToWeaponOfCategory(CompanionEntity::isRangedWeapon);
-            if (!swapped && DebugSettings.isCombatDebugEnabled()) {
-                Dropzone.LOGGER.info("[dropzone] weaponSelection: wanted ranged but found no bow in hotbar to swap to");
+            if (!swapped) {
+                this.companion.debugCombatLog("weaponSelection: wanted ranged but found no bow in hotbar to swap to");
             }
             return swapped;
         }
         if (!wantsRanged && !alreadyMelee) {
             boolean swapped = this.companion.trySwapToWeaponOfCategory(CompanionEntity::isMeleeWeapon);
-            if (!swapped && DebugSettings.isCombatDebugEnabled()) {
-                Dropzone.LOGGER.info("[dropzone] weaponSelection: wanted melee but found no melee weapon in hotbar to swap to");
+            if (!swapped) {
+                this.companion.debugCombatLog("weaponSelection: wanted melee but found no melee weapon in hotbar to swap to");
             }
             return swapped;
         }
@@ -85,12 +81,10 @@ public class CompanionWeaponSelectionGoal extends Goal {
     private boolean desiresRangedAdaptive(LivingEntity target) {
         double distanceSqr = this.companion.distanceToSqr(target);
         boolean hasLineOfSight = this.companion.getSensing().hasLineOfSight(target);
-        if (DebugSettings.isCombatDebugEnabled()) {
-            Dropzone.LOGGER.info(
-                    "[dropzone] weaponSelection adaptive: distance={} preferredDistance={} hasLineOfSight={}",
-                    Math.sqrt(distanceSqr), RANGED_PREFERRED_DISTANCE, hasLineOfSight
-            );
-        }
+        this.companion.debugCombatLog(
+                "weaponSelection adaptive: distance={} preferredDistance={} hasLineOfSight={}",
+                Math.sqrt(distanceSqr), RANGED_PREFERRED_DISTANCE, hasLineOfSight
+        );
         if (distanceSqr >= RANGED_PREFERRED_DISTANCE_SQR && hasLineOfSight) {
             return true;
         }
@@ -99,15 +93,11 @@ public class CompanionWeaponSelectionGoal extends Goal {
 
     private boolean canReachTarget(LivingEntity target) {
         if (!this.threatSensor.canCheckReachabilityNow()) {
-            if (DebugSettings.isCombatDebugEnabled()) {
-                Dropzone.LOGGER.info("[dropzone] weaponSelection reachability: cannot check right now (airborne) -> assuming reachable");
-            }
+            this.companion.debugCombatLog("weaponSelection reachability: cannot check right now (airborne) -> assuming reachable");
             return true;
         }
         boolean reachable = this.threatSensor.canReachByMelee(target);
-        if (DebugSettings.isCombatDebugEnabled()) {
-            Dropzone.LOGGER.info("[dropzone] weaponSelection reachability: canReachByMelee -> {}", reachable);
-        }
+        this.companion.debugCombatLog("weaponSelection reachability: canReachByMelee -> {}", reachable);
         return reachable;
     }
 }

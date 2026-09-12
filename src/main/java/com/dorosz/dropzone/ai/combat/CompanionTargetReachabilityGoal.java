@@ -6,8 +6,6 @@ import java.util.List;
 
 import javax.annotation.Nullable;
 
-import com.dorosz.dropzone.DebugSettings;
-import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.entity.CompanionEntity;
 
 import net.minecraft.world.entity.LivingEntity;
@@ -80,12 +78,10 @@ public class CompanionTargetReachabilityGoal extends Goal {
         }
         this.unreachableStreak++;
 
-        if (DebugSettings.isCombatDebugEnabled()) {
-            Dropzone.LOGGER.info(
-                    "[dropzone] targetReachability: target={} unreachableStreak={}/{}",
-                    target, this.unreachableStreak, UNREACHABLE_CONFIRM_CHECKS
-            );
-        }
+        this.companion.debugCombatLog(
+                "targetReachability: target={} unreachableStreak={}/{}",
+                target, this.unreachableStreak, UNREACHABLE_CONFIRM_CHECKS
+        );
 
         if (this.unreachableStreak < UNREACHABLE_CONFIRM_CHECKS) {
             return false;
@@ -97,14 +93,10 @@ public class CompanionTargetReachabilityGoal extends Goal {
         Monster replacement = this.findReachableReplacement(target);
         if (replacement != null) {
             this.companion.setTarget(replacement);
-            if (DebugSettings.isCombatDebugEnabled()) {
-                Dropzone.LOGGER.info("[dropzone] targetReachability: switching stuck target={} -> replacement={}", target, replacement);
-            }
+            this.companion.debugCombatLog("targetReachability: switching stuck target={} -> replacement={}", target, replacement);
         } else {
             this.companion.setTarget(null);
-            if (DebugSettings.isCombatDebugEnabled()) {
-                Dropzone.LOGGER.info("[dropzone] targetReachability: giving up on stuck target={}, no reachable replacement nearby", target);
-            }
+            this.companion.debugCombatLog("targetReachability: giving up on stuck target={}, no reachable replacement nearby", target);
         }
         return false;
     }

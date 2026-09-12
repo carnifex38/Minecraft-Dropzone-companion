@@ -3,7 +3,6 @@ package com.dorosz.dropzone.ai.combat;
 import java.util.EnumSet;
 
 import com.dorosz.dropzone.DebugSettings;
-import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.entity.CombatStance;
 import com.dorosz.dropzone.entity.CompanionEntity;
 
@@ -60,8 +59,8 @@ public class CompanionEmergencyRetreatGoal extends Goal {
             return false;
         }
         if (DebugSettings.isCombatDebugEnabled()) {
-            Dropzone.LOGGER.info(
-                    "[dropzone] emergencyRetreat check: health={}/{} target={} nearbyHostiles={}",
+            this.companion.debugCombatLog(
+                    "emergencyRetreat check: health={}/{} target={} nearbyHostiles={}",
                     this.companion.getHealth(), this.companion.getMaxHealth(),
                     this.companion.getTarget(), this.countNearbyHostiles()
             );
@@ -87,19 +86,15 @@ public class CompanionEmergencyRetreatGoal extends Goal {
         if (fleeTarget == null) {
 
             this.markTrapped();
-            if (DebugSettings.isCombatDebugEnabled()) {
-                Dropzone.LOGGER.info("[dropzone] emergencyRetreat attemptFlee: fleeTarget=null - no viable escape, healing in place");
-            }
+            this.companion.debugCombatLog("emergencyRetreat attemptFlee: fleeTarget=null - no viable escape, healing in place");
             return;
         }
         boolean moveStarted = this.companion.getNavigation().moveTo(fleeTarget.x, fleeTarget.y, fleeTarget.z, FLEE_SPEED_MODIFIER);
-        if (DebugSettings.isCombatDebugEnabled()) {
-            Dropzone.LOGGER.info(
-                    "[dropzone] emergencyRetreat attemptFlee: fleeTarget={} moveStarted={} attempt={} distanceToFleeTarget={}",
-                    fleeTarget, moveStarted, this.fleeAttemptTicks,
-                    Math.sqrt(this.companion.position().distanceToSqr(fleeTarget))
-            );
-        }
+        this.companion.debugCombatLog(
+                "emergencyRetreat attemptFlee: fleeTarget={} moveStarted={} attempt={} distanceToFleeTarget={}",
+                fleeTarget, moveStarted, this.fleeAttemptTicks,
+                Math.sqrt(this.companion.position().distanceToSqr(fleeTarget))
+        );
         if (moveStarted) {
             this.fleeMoveSucceeded = true;
             this.lastStuckCheckTick = this.companion.level().getGameTime();
@@ -134,12 +129,10 @@ public class CompanionEmergencyRetreatGoal extends Goal {
                     Vec3 currentPos = this.companion.position();
                     if (currentPos.distanceToSqr(this.lastStuckCheckPos) < STUCK_MIN_PROGRESS_SQR) {
                         this.markTrapped();
-                        if (DebugSettings.isCombatDebugEnabled()) {
-                            Dropzone.LOGGER.info(
-                                    "[dropzone] emergencyRetreat: stuck mid-flee (moved less than {} blocks in {} ticks) - abandoning, healing in place",
-                                    Math.sqrt(STUCK_MIN_PROGRESS_SQR), STUCK_CHECK_INTERVAL_TICKS
-                            );
-                        }
+                        this.companion.debugCombatLog(
+                                "emergencyRetreat: stuck mid-flee (moved less than {} blocks in {} ticks) - abandoning, healing in place",
+                                Math.sqrt(STUCK_MIN_PROGRESS_SQR), STUCK_CHECK_INTERVAL_TICKS
+                        );
                     }
                     this.lastStuckCheckTick = time;
                     this.lastStuckCheckPos = currentPos;
@@ -148,12 +141,10 @@ public class CompanionEmergencyRetreatGoal extends Goal {
             if (this.fleeAbandoned || this.companion.getNavigation().isDone()) {
 
                 this.companion.setSprinting(false);
-                if (DebugSettings.isCombatDebugEnabled()) {
-                    Dropzone.LOGGER.info(
-                            "[dropzone] emergencyRetreat: navigation done, starting heal (health={}/{}, stillHaveTarget={})",
-                            this.companion.getHealth(), this.companion.getMaxHealth(), this.companion.getTarget() != null
-                    );
-                }
+                this.companion.debugCombatLog(
+                        "emergencyRetreat: navigation done, starting heal (health={}/{}, stillHaveTarget={})",
+                        this.companion.getHealth(), this.companion.getMaxHealth(), this.companion.getTarget() != null
+                );
                 this.consumption.tryStart();
                 this.healStarted = true;
             }
@@ -219,11 +210,9 @@ public class CompanionEmergencyRetreatGoal extends Goal {
         }
         this.companion.swing(InteractionHand.MAIN_HAND);
         this.companion.doHurtTarget(weakest);
-        if (DebugSettings.isCombatDebugEnabled()) {
-            Dropzone.LOGGER.info(
-                    "[dropzone] lastStand attack: target={} health={} primary={}",
-                    weakest, weakestHealth, primary
-            );
-        }
+        this.companion.debugCombatLog(
+                "lastStand attack: target={} health={} primary={}",
+                weakest, weakestHealth, primary
+        );
     }
 }

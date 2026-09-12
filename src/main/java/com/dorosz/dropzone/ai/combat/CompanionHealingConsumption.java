@@ -1,7 +1,5 @@
 package com.dorosz.dropzone.ai.combat;
 
-import com.dorosz.dropzone.DebugSettings;
-import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.entity.CompanionEntity;
 
 import net.minecraft.server.level.ServerLevel;
@@ -54,9 +52,7 @@ public class CompanionHealingConsumption {
             this.ticksRemaining = Math.max(1, item.getUseDuration(this.companion));
         }
 
-        if (DebugSettings.isCombatDebugEnabled()) {
-            Dropzone.LOGGER.info("[dropzone] healing: starting on {} (hotbar slot {})", item, slot);
-        }
+        this.companion.debugCombatLog("healing: starting on {} (hotbar slot {})", item, slot);
         return true;
     }
 
@@ -76,12 +72,10 @@ public class CompanionHealingConsumption {
             case USING_POTION -> this.drinkPotion();
             case IDLE -> false;
         };
-        if (DebugSettings.isCombatDebugEnabled()) {
-            Dropzone.LOGGER.info(
-                    "[dropzone] healing: completed phase={} item={} hotbarSlot={} consumed={}",
-                    completedPhase, this.activeItem, this.hotbarSlot, consumed
-            );
-        }
+        this.companion.debugCombatLog(
+                "healing: completed phase={} item={} hotbarSlot={} consumed={}",
+                completedPhase, this.activeItem, this.hotbarSlot, consumed
+        );
         this.reset();
         return true;
     }

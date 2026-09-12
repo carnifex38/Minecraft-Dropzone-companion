@@ -20,7 +20,9 @@ import com.dorosz.dropzone.ai.CompanionFollowGoal;
 import com.dorosz.dropzone.ai.CompanionHomeWanderGoal;
 import com.dorosz.dropzone.ai.combat.CompanionAssistAllyGoal;
 import com.dorosz.dropzone.ai.combat.CompanionAssistStrangerGoal;
+import com.dorosz.dropzone.ai.combat.CompanionKitingGoal;
 import com.dorosz.dropzone.ai.combat.CompanionTargetReachabilityGoal;
+import com.dorosz.dropzone.ai.combat.CompanionThreatSensor;
 import com.dorosz.dropzone.ai.combat.CompanionMeleeAttackGoal;
 import com.dorosz.dropzone.ai.combat.CompanionWeaponSelectionGoal;
 import com.dorosz.dropzone.ai.combat.TargetCompanionGoal;
@@ -7494,6 +7496,127 @@ public final class DropzoneGameTests {
                 "expected the search to stop at the cap (8) rather than running a real pathfind against all "
                         + candidateCount + " visible-but-unreachable candidates");
         helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void kitingReachabilityRefreshIsPhaseStaggeredAcrossASwarmedGroupOfCompanions(GameTestHelper helper) {
+        BlockPos floorOrigin = helper.absolutePos(new BlockPos(0, 1, 0));
+        for (BlockPos floorPos : BlockPos.betweenClosed(floorOrigin, floorOrigin.offset(26, 0, 20))) {
+            helper.getLevel().setBlockAndUpdate(floorPos, Blocks.STONE.defaultBlockState());
+        }
+
+        int companionCount = 12;
+        int idBase = 50_000_000;
+        BlockPos[] chaserOffsets = {new BlockPos(1, 0, 0), new BlockPos(-1, 0, 0), new BlockPos(0, 0, 1)};
+        List<CompanionEntity> companions = new ArrayList<>();
+        List<CompanionKitingGoal> kitingGoals = new ArrayList<>();
+        for (int i = 0; i < companionCount; i++) {
+            CompanionEntity companion = createCompanion(helper);
+            companion.setId(idBase + i);
+            BlockPos spawnPos = helper.absolutePos(new BlockPos(4 + (i % 4) * 6, 2, 4 + (i / 4) * 6));
+            companion.setPos(spawnPos.getX() + 0.5, spawnPos.getY(), spawnPos.getZ() + 0.5);
+            companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
+            helper.getLevel().addFreshEntity(companion);
+            companion.setOnGround(true);
+
+            Mob primaryTarget = null;
+            for (BlockPos chaserOffset : chaserOffsets) {
+                Mob zombie = EntityType.ZOMBIE.create(helper.getLevel());
+                helper.assertTrue(zombie != null, "zombie entity creation failed");
+                BlockPos zombiePos = spawnPos.offset(chaserOffset);
+                zombie.setPos(zombiePos.getX() + 0.5, zombiePos.getY(), zombiePos.getZ() + 0.5);
+                helper.getLevel().addFreshEntity(zombie);
+                zombie.setTarget(companion);
+                if (primaryTarget == null) {
+                    primaryTarget = zombie;
+                }
+            }
+            companion.setTarget(primaryTarget);
+            companions.add(companion);
+            kitingGoals.add(new CompanionKitingGoal(companion));
+        }
+
+        int warmupTick = 2;
+        int checkTicks = 62;
+        int[] maxRefreshesInOneTick = {0};
+        for (int t = warmupTick; t <= checkTicks; t++) {
+            boolean isWarmupTick = t == warmupTick;
+            boolean isFinalTick = t == checkTicks;
+            helper.runAfterDelay(t, () -> {
+                int refreshedThisTick = 0;
+                for (int i = 0; i < companionCount; i++) {
+                    CompanionEntity companion = companions.get(i);
+                    companion.setDeltaMovement(Vec3.ZERO);
+                    companion.setOnGround(true);
+                    CompanionKitingGoal goal = kitingGoals.get(i);
+                    goal.canUse();
+                    if (goal.refreshedOnLastCheck()) {
+                        refreshedThisTick++;
+                    }
+                }
+                if (isWarmupTick) {
+                    helper.assertTrue(refreshedThisTick == companionCount,
+                            "test setup: every companion's very first reachability check should refresh unconditionally regardless of phase, but only "
+                                    + refreshedThisTick + "/" + companionCount + " did");
+                    return;
+                }
+                if (refreshedThisTick > maxRefreshesInOneTick[0]) {
+                    maxRefreshesInOneTick[0] = refreshedThisTick;
+                }
+                if (isFinalTick) {
+                    helper.assertTrue(maxRefreshesInOneTick[0] <= 2,
+                            "expected the phase-staggered kiting reachability refresh to spread " + companionCount
+                                    + " simultaneously-swarmed companions across the throttle's own 10-tick window "
+                                    + "(at most 2 ever sharing a tick, since these ids span exactly ten distinct phases), but "
+                                    + maxRefreshesInOneTick[0] + " companions refreshed on the same tick");
+                    helper.succeed();
+                }
+            });
+        }
+    }
+
+    @GameTest(template = "empty")
+    public static void meleeReachabilityIsCachedWithinATickAndRecomputedOnTheNext(GameTestHelper helper) {
+        BlockPos floorOrigin = helper.absolutePos(new BlockPos(0, 1, 0));
+        for (BlockPos floorPos : BlockPos.betweenClosed(floorOrigin, floorOrigin.offset(14, 0, 14))) {
+            helper.getLevel().setBlockAndUpdate(floorPos, Blocks.STONE.defaultBlockState());
+        }
+
+        BlockPos companionPos = helper.absolutePos(new BlockPos(2, 2, 7));
+        CompanionEntity companion = createCompanion(helper);
+        companion.setPos(companionPos.getX() + 0.5, companionPos.getY(), companionPos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+        companion.setOnGround(true);
+
+        BlockPos targetPos = helper.absolutePos(new BlockPos(12, 2, 7));
+        Mob target = EntityType.ZOMBIE.create(helper.getLevel());
+        helper.assertTrue(target != null, "zombie entity creation failed");
+        target.setPos(targetPos.getX() + 0.5, targetPos.getY(), targetPos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(target);
+
+        helper.assertTrue(companion.getSensing().hasLineOfSight(target), "test setup: the target must be visible across the open floor");
+
+        CompanionThreatSensor.resetRealPathfindsPerformed();
+        CompanionThreatSensor sensor = new CompanionThreatSensor(companion);
+
+        boolean firstCall = sensor.canReachByMelee(target);
+        boolean secondCall = sensor.canReachByMelee(target);
+        boolean thirdCall = sensor.canReachByMelee(target);
+
+        helper.assertTrue(firstCall, "test setup: the target sits on the same open floor and must be genuinely reachable");
+        helper.assertTrue(secondCall == firstCall && thirdCall == firstCall,
+                "a cached reachability result must be identical to the real one it was cached from");
+        helper.assertValueEqual(CompanionThreatSensor.realPathfindsPerformed(), 1L,
+                "expected only the first of three same-tick reachability checks against the identical target to run a real pathfind, but "
+                        + CompanionThreatSensor.realPathfindsPerformed() + " ran");
+
+        helper.runAfterDelay(1, () -> {
+            sensor.canReachByMelee(target);
+            helper.assertValueEqual(CompanionThreatSensor.realPathfindsPerformed(), 2L,
+                    "expected a reachability check on a new tick to run a fresh real pathfind rather than reusing the previous tick's cached result, but the count was "
+                            + CompanionThreatSensor.realPathfindsPerformed());
+            helper.succeed();
+        });
     }
 
     @GameTest(template = "empty")

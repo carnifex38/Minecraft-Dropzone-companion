@@ -6,7 +6,6 @@ import java.util.List;
 import javax.annotation.Nullable;
 
 import com.dorosz.dropzone.DebugSettings;
-import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.entity.CompanionEntity;
 
 import net.minecraft.util.Mth;
@@ -30,10 +29,20 @@ public class CompanionThreatSensor {
     private static final double RANGED_ENGAGE_RADIUS_SQR =
             (double) CompanionRangedAttackGoal.ATTACK_RADIUS * CompanionRangedAttackGoal.ATTACK_RADIUS;
 
+    private static long realPathfindsPerformed;
+
     private final CompanionEntity companion;
 
     public CompanionThreatSensor(CompanionEntity companion) {
         this.companion = companion;
+    }
+
+    public static long realPathfindsPerformed() {
+        return realPathfindsPerformed;
+    }
+
+    public static void resetRealPathfindsPerformed() {
+        realPathfindsPerformed = 0L;
     }
 
     public record ThreatReading(Monster hostile, double distanceSqr, boolean isRangedThreat, boolean hasLineOfSight) {
@@ -62,8 +71,18 @@ public class CompanionThreatSensor {
         if (!this.companion.getSensing().hasLineOfSight(target)) {
             return false;
         }
+
+        long time = this.companion.level().getGameTime();
+        Boolean cached = this.companion.cachedMeleeReachability(target, time);
+        if (cached != null) {
+            return cached;
+        }
+
+        realPathfindsPerformed++;
         Path path = this.companion.getNavigation().createPath(target, 0);
-        return path != null && path.canReach();
+        boolean reachable = path != null && path.canReach();
+        this.companion.cacheMeleeReachability(target, time, reachable);
+        return reachable;
     }
 
     public boolean canCheckReachabilityNow() {
@@ -90,9 +109,7 @@ public class CompanionThreatSensor {
         List<ThreatReading> relevant = this.relevantThreats();
         Vec3 centroid = averagePosition(relevant);
         if (centroid == null) {
-            if (DebugSettings.isCombatDebugEnabled()) {
-                Dropzone.LOGGER.info("[dropzone] threatSensor findEscapeDestination: no relevant threats, nothing to flee from");
-            }
+            this.companion.debugCombatLog("threatSensor findEscapeDestination: no relevant threats, nothing to flee from");
             return null;
         }
 
@@ -114,8 +131,8 @@ public class CompanionThreatSensor {
 
         if (DebugSettings.isCombatDebugEnabled()) {
             long rangedCount = relevant.stream().filter(ThreatReading::isRangedThreat).count();
-            Dropzone.LOGGER.info(
-                    "[dropzone] threatSensor findEscapeDestination: relevantThreats={} (ranged={} melee={}) centroid={} attempts={} nonNull={} best={} bestMinDistance={}",
+            this.companion.debugCombatLog(
+                    "threatSensor findEscapeDestination: relevantThreats={} (ranged={} melee={}) centroid={} attempts={} nonNull={} best={} bestMinDistance={}",
                     relevant.size(), rangedCount, relevant.size() - rangedCount, centroid,
                     ESCAPE_CANDIDATE_ATTEMPTS, nonNullAttempts, best,
                     best != null ? Math.sqrt(bestMinDistanceSqr) : -1.0

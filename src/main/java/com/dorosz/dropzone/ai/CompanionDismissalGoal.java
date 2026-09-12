@@ -3,8 +3,6 @@ package com.dorosz.dropzone.ai;
 import java.util.EnumSet;
 import java.util.Optional;
 
-import com.dorosz.dropzone.DebugSettings;
-import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.CompanionMode;
 import com.dorosz.dropzone.homebase.CompanionDimensionTravel;
@@ -85,9 +83,7 @@ public class CompanionDismissalGoal extends Goal {
         if (destination == null) {
 
             this.walkAbandoned = true;
-            if (DebugSettings.isCombatDebugEnabled()) {
-                Dropzone.LOGGER.info("[dropzone] dismissal attemptWalkAway: no valid destination found - Instant Recall");
-            }
+            this.companion.debugCombatLog("dismissal attemptWalkAway: no valid destination found - Instant Recall");
             this.vanishAndTeleport();
             return;
         }
@@ -99,9 +95,7 @@ public class CompanionDismissalGoal extends Goal {
             this.walkAttemptTicks++;
             if (this.walkAttemptTicks >= MAX_WALK_START_ATTEMPTS) {
                 this.walkAbandoned = true;
-                if (DebugSettings.isCombatDebugEnabled()) {
-                    Dropzone.LOGGER.info("[dropzone] dismissal attemptWalkAway: walk never started after {} attempts - Instant Recall", MAX_WALK_START_ATTEMPTS);
-                }
+                this.companion.debugCombatLog("dismissal attemptWalkAway: walk never started after {} attempts - Instant Recall", MAX_WALK_START_ATTEMPTS);
                 this.vanishAndTeleport();
             }
         }

@@ -2,8 +2,6 @@ package com.dorosz.dropzone.ai.combat;
 
 import javax.annotation.Nullable;
 
-import com.dorosz.dropzone.DebugSettings;
-import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.entity.CombatProfile;
 import com.dorosz.dropzone.entity.CompanionEntity;
 
@@ -34,9 +32,7 @@ public class CompanionActiveDefenseGoal extends Goal {
         if (nearest != null) {
             this.companion.swing(InteractionHand.MAIN_HAND);
             this.companion.doHurtTarget(nearest);
-            if (DebugSettings.isCombatDebugEnabled()) {
-                Dropzone.LOGGER.info("[dropzone] activeDefense attack: target={} primary={}", nearest, this.companion.getTarget());
-            }
+            this.companion.debugCombatLog("activeDefense attack: target={} primary={}", nearest, this.companion.getTarget());
         }
         return false;
     }

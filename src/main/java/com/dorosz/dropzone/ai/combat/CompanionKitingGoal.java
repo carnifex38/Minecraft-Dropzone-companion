@@ -7,8 +7,7 @@ import java.util.List;
 
 import javax.annotation.Nullable;
 
-import com.dorosz.dropzone.DebugSettings;
-import com.dorosz.dropzone.Dropzone;
+import com.dorosz.dropzone.ai.work.TickThrottle;
 import com.dorosz.dropzone.entity.CombatProfile;
 import com.dorosz.dropzone.entity.CompanionEntity;
 
@@ -51,16 +50,22 @@ public class CompanionKitingGoal extends Goal {
 
     private final CompanionEntity companion;
     private final CompanionThreatSensor threatSensor;
+    private final TickThrottle reachabilityThrottle;
 
-    private long lastReachabilityRefresh;
     private int cachedChaserCount;
     @Nullable
     private Monster cachedNearestChaser;
+    private boolean refreshedOnLastCheck;
 
     public CompanionKitingGoal(CompanionEntity companion) {
         this.companion = companion;
         this.threatSensor = new CompanionThreatSensor(companion);
+        this.reachabilityThrottle = new TickThrottle(companion.getId() % REACHABILITY_REFRESH_TICKS);
         this.setFlags(EnumSet.of(Goal.Flag.MOVE));
+    }
+
+    public boolean refreshedOnLastCheck() {
+        return this.refreshedOnLastCheck;
     }
 
     @Override
@@ -69,12 +74,7 @@ public class CompanionKitingGoal extends Goal {
             return false;
         }
         int chaserCount = this.countChasers();
-        if (DebugSettings.isCombatDebugEnabled()) {
-            Dropzone.LOGGER.info(
-                    "[dropzone] kiting canUse: reachableChaserCount={} primary={}",
-                    chaserCount, this.companion.getTarget()
-            );
-        }
+        this.companion.debugCombatLog("kiting canUse: reachableChaserCount={} primary={}", chaserCount, this.companion.getTarget());
         return chaserCount >= SWARM_ENTER_COUNT;
     }
 
@@ -98,9 +98,7 @@ public class CompanionKitingGoal extends Goal {
     public void stop() {
         this.companion.setAggressive(false);
         this.companion.getNavigation().stop();
-        if (DebugSettings.isCombatDebugEnabled()) {
-            Dropzone.LOGGER.info("[dropzone] kiting: exiting (chaserCount={})", this.countChasers());
-        }
+        this.companion.debugCombatLog("kiting: exiting (chaserCount={})", this.countChasers());
     }
 
     @Override
@@ -123,9 +121,7 @@ public class CompanionKitingGoal extends Goal {
                 && this.companion.isAttackReady()) {
             this.companion.swing(InteractionHand.MAIN_HAND);
             this.companion.doHurtTarget(nearest);
-            if (DebugSettings.isCombatDebugEnabled()) {
-                Dropzone.LOGGER.info("[dropzone] kiting attack: target={} primary={}", nearest, primaryThreat);
-            }
+            this.companion.debugCombatLog("kiting attack: target={} primary={}", nearest, primaryThreat);
         }
 
         this.companion.getNavigation().stop();
@@ -187,15 +183,15 @@ public class CompanionKitingGoal extends Goal {
     }
 
     private void refreshReachableChasers() {
-        long time = this.companion.level().getGameTime();
-        if (time - this.lastReachabilityRefresh < REACHABILITY_REFRESH_TICKS) {
-            return;
-        }
-
+        this.refreshedOnLastCheck = false;
         if (!this.threatSensor.canCheckReachabilityNow()) {
             return;
         }
-        this.lastReachabilityRefresh = time;
+        long time = this.companion.level().getGameTime();
+        if (!this.reachabilityThrottle.ready(time, REACHABILITY_REFRESH_TICKS)) {
+            return;
+        }
+        this.refreshedOnLastCheck = true;
 
         List<CompanionThreatSensor.ThreatReading> chasing = new ArrayList<>();
         for (CompanionThreatSensor.ThreatReading reading : this.threatSensor.scanThreats(SWARM_SCAN_RADIUS)) {

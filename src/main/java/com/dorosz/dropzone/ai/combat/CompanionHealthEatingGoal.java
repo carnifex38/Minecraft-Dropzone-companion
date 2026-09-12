@@ -2,8 +2,6 @@ package com.dorosz.dropzone.ai.combat;
 
 import java.util.EnumSet;
 
-import com.dorosz.dropzone.DebugSettings;
-import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.entity.CompanionEntity;
 
 import net.minecraft.world.entity.ai.goal.Goal;
@@ -45,24 +43,18 @@ public class CompanionHealthEatingGoal extends Goal {
         }
 
         if (this.companion.isWellFed()) {
-            if (DebugSettings.isCombatDebugEnabled()) {
-                Dropzone.LOGGER.info("[dropzone] healthEating blocked: still well-fed, already regenerating");
-            }
+            this.companion.debugCombatLog("healthEating blocked: still well-fed, already regenerating");
             return false;
         }
         if (this.companion.getTarget() != null) {
-            if (DebugSettings.isCombatDebugEnabled()) {
-                Dropzone.LOGGER.info("[dropzone] healthEating blocked: has target {}", this.companion.getTarget());
-            }
+            this.companion.debugCombatLog("healthEating blocked: has target {}", this.companion.getTarget());
             return false;
         }
 
         int slot = this.companion.findBestHealingItemSlot();
         if (slot < 0) {
-            if (DebugSettings.isCombatDebugEnabled()) {
-                Dropzone.LOGGER.info("[dropzone] healthEating blocked: no usable food/potion found in hotbar (health={}/{})",
-                        this.companion.getHealth(), this.companion.getMaxHealth());
-            }
+            this.companion.debugCombatLog("healthEating blocked: no usable food/potion found in hotbar (health={}/{})",
+                    this.companion.getHealth(), this.companion.getMaxHealth());
             return false;
         }
         this.healingBoutActive = true;

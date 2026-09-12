@@ -5,8 +5,6 @@ import java.util.Optional;
 
 import javax.annotation.Nullable;
 
-import com.dorosz.dropzone.DebugSettings;
-import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.ai.combat.CompanionThreatSensor;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.CompanionMode;
@@ -69,9 +67,7 @@ public class CompanionBedSleepGoal extends Goal {
             BlockPos correctedPos = headPartOf(this.companion.level(), sleepingPos);
             if (!correctedPos.equals(sleepingPos)) {
                 this.companion.startSleeping(correctedPos);
-                if (DebugSettings.isCombatDebugEnabled()) {
-                    Dropzone.LOGGER.info("[dropzone] companion bedSleep: corrected stale foot-anchored sleepingPos {} -> {}", sleepingPos, correctedPos);
-                }
+                this.companion.debugCombatLog("companion bedSleep: corrected stale foot-anchored sleepingPos {} -> {}", sleepingPos, correctedPos);
             }
             this.targetBed = correctedPos;
             return true;
@@ -97,9 +93,7 @@ public class CompanionBedSleepGoal extends Goal {
                 boolean visibleThreat = this.threatSensor.scanThreats(this.companion.getHomeRadius()).stream()
                         .anyMatch(CompanionThreatSensor.ThreatReading::hasLineOfSight);
                 if (visibleThreat) {
-                    if (DebugSettings.isCombatDebugEnabled()) {
-                        Dropzone.LOGGER.info("[dropzone] companion bedSleep: visible threat detected, waking");
-                    }
+                    this.companion.debugCombatLog("companion bedSleep: visible threat detected, waking");
                     return false;
                 }
             }
@@ -131,9 +125,7 @@ public class CompanionBedSleepGoal extends Goal {
 
             if (isFreeBed(this.companion.level(), this.targetBed)) {
                 this.companion.startSleeping(this.targetBed);
-                if (DebugSettings.isCombatDebugEnabled()) {
-                    Dropzone.LOGGER.info("[dropzone] companion bedSleep: started sleeping at {}", this.targetBed);
-                }
+                this.companion.debugCombatLog("companion bedSleep: started sleeping at {}", this.targetBed);
             } else {
                 this.targetBed = null;
             }
@@ -152,9 +144,7 @@ public class CompanionBedSleepGoal extends Goal {
         if (this.companion.isSleeping()) {
             this.companion.stopSleeping();
             this.wakeCooldownUntilTick = this.companion.level().getGameTime() + WAKE_COOLDOWN_TICKS;
-            if (DebugSettings.isCombatDebugEnabled()) {
-                Dropzone.LOGGER.info("[dropzone] companion bedSleep: stopped sleeping (still night={})", isNight(this.companion.level()));
-            }
+            this.companion.debugCombatLog("companion bedSleep: stopped sleeping (still night={})", isNight(this.companion.level()));
         }
         this.companion.getNavigation().stop();
         this.targetBed = null;
