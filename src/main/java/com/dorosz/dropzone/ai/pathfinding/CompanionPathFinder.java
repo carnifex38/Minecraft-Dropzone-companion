@@ -24,18 +24,37 @@ import net.minecraft.world.level.pathfinder.PathFinder;
 import net.minecraft.world.level.pathfinder.Target;
 
 public class CompanionPathFinder extends PathFinder {
-    private static final float HEURISTIC_MULTIPLIER = 1.0F;
+    public static final float NAVIGATION_HEURISTIC_WEIGHT = 1.0F;
+    public static final float PROBE_HEURISTIC_WEIGHT = 1.5F;
     private static final float JUMP_DISTANCE_COST_MULTIPLIER = 4.0F;
 
     private final Node[] neighbors = new Node[32];
     private final BinaryHeap openSet = new BinaryHeap();
     private final CompanionNodeEvaluator nodeEvaluator;
     private final int maxVisitedNodes;
+    private float heuristicWeight = NAVIGATION_HEURISTIC_WEIGHT;
+    private int lastVisitedNodes;
 
     public CompanionPathFinder(CompanionNodeEvaluator nodeEvaluator, int maxVisitedNodes) {
         super(nodeEvaluator, maxVisitedNodes);
         this.nodeEvaluator = nodeEvaluator;
         this.maxVisitedNodes = maxVisitedNodes;
+    }
+
+    public int maxVisitedNodes() {
+        return this.maxVisitedNodes;
+    }
+
+    public void setHeuristicWeight(float heuristicWeight) {
+        this.heuristicWeight = heuristicWeight;
+    }
+
+    public int lastVisitedNodes() {
+        return this.lastVisitedNodes;
+    }
+
+    public void resetLastVisitedNodes() {
+        this.lastVisitedNodes = 0;
     }
 
     @Override
@@ -117,7 +136,7 @@ public class CompanionPathFinder extends PathFinder {
                     neighbor.cameFrom = current;
                     neighbor.walkedDistance = walkedDistance;
                     neighbor.g = tentativeCost;
-                    neighbor.h = this.bestHeuristic(neighbor, targets) * HEURISTIC_MULTIPLIER;
+                    neighbor.h = this.bestHeuristic(neighbor, targets) * this.heuristicWeight;
                     if (neighbor.inOpenSet()) {
                         this.openSet.changeCost(neighbor, neighbor.g + neighbor.h);
                     } else {
@@ -127,6 +146,7 @@ public class CompanionPathFinder extends PathFinder {
                 }
             }
 
+            this.lastVisitedNodes = visitedNodes;
             Optional<Path> result = !reachedTargets.isEmpty()
                     ? reachedTargets.stream()
                             .map(target -> reconstructPath(target.getBestNode(), targetPositions.get(target), true))

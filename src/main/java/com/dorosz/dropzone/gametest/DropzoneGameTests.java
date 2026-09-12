@@ -47,6 +47,8 @@ import com.dorosz.dropzone.ai.mining.CompanionMiningController;
 import com.dorosz.dropzone.ai.mining.FailedTargetTracker;
 import com.dorosz.dropzone.ai.mining.QuarryDigState;
 import com.dorosz.dropzone.ai.pathfinding.CompanionFenceGateGoal;
+import com.dorosz.dropzone.ai.pathfinding.CompanionPathNavigation;
+import com.dorosz.dropzone.ai.pathfinding.PathSearchBudget;
 import com.dorosz.dropzone.ai.social.CompanionBarkGoal;
 import com.dorosz.dropzone.ai.farming.CompanionFarmingController;
 import com.dorosz.dropzone.ai.formation.FormationResolver;
@@ -87,6 +89,8 @@ import com.dorosz.dropzone.homebase.StandingSpots;
 import com.dorosz.dropzone.inventory.CompanionMenu;
 import com.dorosz.dropzone.network.CompanionPathDebugPayload;
 import com.dorosz.dropzone.network.PersonalityRosterPayload;
+import com.dorosz.dropzone.profiling.AiProfiler;
+import com.dorosz.dropzone.profiling.ProfiledWrappedGoal;
 import com.dorosz.dropzone.social.DefeatMilestone;
 import com.dorosz.dropzone.social.NotableBiome;
 import com.dorosz.dropzone.social.NotableStructure;
@@ -7424,10 +7428,8 @@ public final class DropzoneGameTests {
             zombies.add(zombie);
         }
 
-        CompanionAssistAllyGoal.resetScanInvocations();
-
         helper.runAfterDelay(100, () -> {
-            long scans = CompanionAssistAllyGoal.scanInvocations();
+            long scans = companions.stream().mapToLong(DropzoneGameTests::assistAllyScans).sum();
             helper.assertTrue(scans <= 50L,
                     "expected the throttled Assist Ally scan to fire nowhere near once per companion per tick even with 4 companions and a "
                             + zombieCount + "-zombie horde in combat for 100 ticks, but it fired " + scans + " times");
@@ -7576,7 +7578,7 @@ public final class DropzoneGameTests {
     }
 
     @GameTest(template = "empty")
-    public static void meleeReachabilityIsCachedWithinATickAndRecomputedOnTheNext(GameTestHelper helper) {
+    public static void meleeReachabilityIsRememberedForASecondThenRecomputed(GameTestHelper helper) {
         BlockPos floorOrigin = helper.absolutePos(new BlockPos(0, 1, 0));
         for (BlockPos floorPos : BlockPos.betweenClosed(floorOrigin, floorOrigin.offset(14, 0, 14))) {
             helper.getLevel().setBlockAndUpdate(floorPos, Blocks.STONE.defaultBlockState());
@@ -7592,11 +7594,11 @@ public final class DropzoneGameTests {
         Mob target = EntityType.ZOMBIE.create(helper.getLevel());
         helper.assertTrue(target != null, "zombie entity creation failed");
         target.setPos(targetPos.getX() + 0.5, targetPos.getY(), targetPos.getZ() + 0.5);
+        target.setNoAi(true);
         helper.getLevel().addFreshEntity(target);
 
         helper.assertTrue(companion.getSensing().hasLineOfSight(target), "test setup: the target must be visible across the open floor");
 
-        CompanionThreatSensor.resetRealPathfindsPerformed();
         CompanionThreatSensor sensor = new CompanionThreatSensor(companion);
 
         boolean firstCall = sensor.canReachByMelee(target);
@@ -7605,18 +7607,287 @@ public final class DropzoneGameTests {
 
         helper.assertTrue(firstCall, "test setup: the target sits on the same open floor and must be genuinely reachable");
         helper.assertTrue(secondCall == firstCall && thirdCall == firstCall,
-                "a cached reachability result must be identical to the real one it was cached from");
-        helper.assertValueEqual(CompanionThreatSensor.realPathfindsPerformed(), 1L,
-                "expected only the first of three same-tick reachability checks against the identical target to run a real pathfind, but "
-                        + CompanionThreatSensor.realPathfindsPerformed() + " ran");
+                "a remembered reachability answer must be identical to the probe result it came from");
+        helper.assertValueEqual(sensor.realPathfindsPerformed(), 1L,
+                "probes run by three same-tick reachability checks against the identical target");
 
         helper.runAfterDelay(1, () -> {
             sensor.canReachByMelee(target);
-            helper.assertValueEqual(CompanionThreatSensor.realPathfindsPerformed(), 2L,
-                    "expected a reachability check on a new tick to run a fresh real pathfind rather than reusing the previous tick's cached result, but the count was "
-                            + CompanionThreatSensor.realPathfindsPerformed());
+            helper.assertValueEqual(sensor.realPathfindsPerformed(), 1L,
+                    "probes run after a fourth check on the following tick, which must still be answered from memory");
+            helper.runAfterDelay(CompanionEntity.REACHABILITY_MEMORY_TICKS, () -> {
+                sensor.canReachByMelee(target);
+                helper.assertValueEqual(sensor.realPathfindsPerformed(), 2L,
+                        "probes run after a check once the " + CompanionEntity.REACHABILITY_MEMORY_TICKS + "-tick memory has expired");
+                helper.succeed();
+            });
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void meleeReachabilityTrustsAChaserWhoseOwnPathAlreadyReachesTheCompanion(GameTestHelper helper) {
+        BlockPos floorOrigin = helper.absolutePos(new BlockPos(0, 1, 0));
+        for (BlockPos floorPos : BlockPos.betweenClosed(floorOrigin, floorOrigin.offset(14, 0, 14))) {
+            helper.getLevel().setBlockAndUpdate(floorPos, Blocks.STONE.defaultBlockState());
+        }
+
+        BlockPos companionPos = helper.absolutePos(new BlockPos(2, 2, 7));
+        CompanionEntity companion = createCompanion(helper);
+        companion.setPos(companionPos.getX() + 0.5, companionPos.getY(), companionPos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        BlockPos chaserPos = helper.absolutePos(new BlockPos(12, 2, 7));
+        Mob chaser = EntityType.ZOMBIE.create(helper.getLevel());
+        helper.assertTrue(chaser != null, "zombie entity creation failed");
+        chaser.setPos(chaserPos.getX() + 0.5, chaserPos.getY(), chaserPos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(chaser);
+        chaser.setOnGround(true);
+        chaser.setTarget(companion);
+
+        CompanionThreatSensor sensor = new CompanionThreatSensor(companion);
+
+        helper.runAfterDelay(5, () -> {
+            Path chaserPath = chaser.getNavigation().getPath();
+            helper.assertTrue(chaserPath != null && chaserPath.canReach(),
+                    "test setup: the chasing zombie should have computed a complete path to the companion by now");
+            helper.assertTrue(companion.distanceToSqr(chaser) > 9.0D, "test setup: the zombie must still be outside melee reach");
+            helper.assertTrue(companion.getSensing().hasLineOfSight(chaser), "test setup: the zombie must be visible across the open floor");
+            helper.assertTrue(sensor.canReachByMelee(chaser), "a chaser whose own path reaches the companion must count as melee-reachable");
+            helper.assertValueEqual(sensor.realPathfindsPerformed(), 0L, "probes run for a chaser whose own path already reaches the companion");
             helper.succeed();
         });
+    }
+
+    @GameTest(template = "empty")
+    public static void navigationRemembersAFailedSearchForASecondInsteadOfRepeatingIt(GameTestHelper helper) {
+        BlockPos floorOrigin = helper.absolutePos(new BlockPos(0, 1, 0));
+        for (BlockPos floorPos : BlockPos.betweenClosed(floorOrigin, floorOrigin.offset(29, 0, 29))) {
+            helper.getLevel().setBlockAndUpdate(floorPos, Blocks.STONE.defaultBlockState());
+        }
+        BlockPos pillarBase = helper.absolutePos(new BlockPos(24, 2, 24));
+        for (BlockPos pillarPos : BlockPos.betweenClosed(pillarBase, pillarBase.above(2))) {
+            helper.getLevel().setBlockAndUpdate(pillarPos, Blocks.STONE.defaultBlockState());
+        }
+        BlockPos pillarTop = pillarBase.above(3);
+
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos companionPos = helper.absolutePos(new BlockPos(3, 2, 3));
+        companion.setPos(companionPos.getX() + 0.5, companionPos.getY(), companionPos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+        companion.setOnGround(true);
+
+        CompanionPathNavigation navigation = (CompanionPathNavigation) companion.getNavigation();
+        long tick = helper.getLevel().getGameTime();
+        PathSearchBudget.reset();
+
+        Path firstAttempt = navigation.createPath(pillarTop, 0);
+        helper.assertTrue(firstAttempt != null && !firstAttempt.canReach(), "test setup: expected a partial path toward the unreachable pillar top");
+        int searchesAfterFirstAttempt = PathSearchBudget.searchesThisTick(tick);
+        Path secondAttempt = navigation.createPath(pillarTop, 0);
+        helper.assertTrue(secondAttempt == null, "a request repeated right after a failed search must be answered from memory, not searched again");
+        helper.assertValueEqual(PathSearchBudget.searchesThisTick(tick), searchesAfterFirstAttempt,
+                "searches run for a repeated request against a target that just failed");
+
+        helper.runAfterDelay(CompanionPathNavigation.FAILED_SEARCH_MEMORY_TICKS, () -> {
+            long laterTick = helper.getLevel().getGameTime();
+            int searchesBeforeRetry = PathSearchBudget.searchesThisTick(laterTick);
+            Path retry = navigation.createPath(pillarTop, 0);
+            helper.assertTrue(retry != null, "once the failure memory has expired the search must run again");
+            helper.assertValueEqual(PathSearchBudget.searchesThisTick(laterTick), searchesBeforeRetry + 1,
+                    "searches run for a retry after the failure memory expired");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void meleeReachabilityProbeStopsAtItsSmallNodeBudgetWhereAFullSearchKeepsGoing(GameTestHelper helper) {
+        BlockPos floorOrigin = helper.absolutePos(new BlockPos(0, 1, 0));
+        for (BlockPos floorPos : BlockPos.betweenClosed(floorOrigin, floorOrigin.offset(29, 0, 29))) {
+            helper.getLevel().setBlockAndUpdate(floorPos, Blocks.STONE.defaultBlockState());
+        }
+        BlockPos pillarBase = helper.absolutePos(new BlockPos(24, 2, 24));
+        for (BlockPos pillarPos : BlockPos.betweenClosed(pillarBase, pillarBase.above(2))) {
+            helper.getLevel().setBlockAndUpdate(pillarPos, Blocks.STONE.defaultBlockState());
+        }
+
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos companionPos = helper.absolutePos(new BlockPos(3, 2, 3));
+        companion.setPos(companionPos.getX() + 0.5, companionPos.getY(), companionPos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+        companion.setOnGround(true);
+
+        BlockPos pillarTop = pillarBase.above(3);
+        Mob target = EntityType.ZOMBIE.create(helper.getLevel());
+        helper.assertTrue(target != null, "zombie entity creation failed");
+        target.setPos(pillarTop.getX() + 0.5, pillarTop.getY(), pillarTop.getZ() + 0.5);
+        target.setNoAi(true);
+        helper.getLevel().addFreshEntity(target);
+        target.setOnGround(true);
+        helper.assertTrue(companion.getSensing().hasLineOfSight(target), "test setup: the zombie on the pillar must be visible across the open floor");
+
+        CompanionPathNavigation navigation = (CompanionPathNavigation) companion.getNavigation();
+        PathSearchBudget.reset();
+        Path fullSearch = navigation.createPath(target, 0);
+        int fullSearchVisited = navigation.lastVisitedNodes();
+        helper.assertTrue(fullSearch == null || !fullSearch.canReach(), "test setup: a zombie on top of a 3-block pillar must be unreachable on foot");
+        helper.assertTrue(fullSearchVisited > CompanionThreatSensor.REACHABILITY_PROBE_NODES,
+                "test setup: a full navigation search for the unreachable zombie should sweep more than "
+                        + CompanionThreatSensor.REACHABILITY_PROBE_NODES + " nodes of the 30x30 floor, but it visited " + fullSearchVisited);
+
+        CompanionThreatSensor sensor = new CompanionThreatSensor(companion);
+        boolean reachable = sensor.canReachByMelee(target);
+        int probeVisited = navigation.lastVisitedNodes();
+        helper.assertValueEqual(sensor.realPathfindsPerformed(), 1L, "probes run by the reachability check");
+        helper.assertFalse(reachable, "the melee reachability probe must still report the pillar zombie as unreachable");
+        helper.assertTrue(probeVisited <= CompanionThreatSensor.REACHABILITY_PROBE_NODES,
+                "expected the melee reachability check to stop at its " + CompanionThreatSensor.REACHABILITY_PROBE_NODES
+                        + "-node probe budget, but it visited " + probeVisited);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void navigationSearchesDegradeToTheProbeBudgetOnceTheTickBudgetIsSpent(GameTestHelper helper) {
+        BlockPos floorOrigin = helper.absolutePos(new BlockPos(0, 1, 0));
+        for (BlockPos floorPos : BlockPos.betweenClosed(floorOrigin, floorOrigin.offset(29, 0, 29))) {
+            helper.getLevel().setBlockAndUpdate(floorPos, Blocks.STONE.defaultBlockState());
+        }
+        BlockPos[] pillarBases = {helper.absolutePos(new BlockPos(24, 2, 24)), helper.absolutePos(new BlockPos(5, 2, 24))};
+        for (BlockPos pillarBase : pillarBases) {
+            for (BlockPos pillarPos : BlockPos.betweenClosed(pillarBase, pillarBase.above(2))) {
+                helper.getLevel().setBlockAndUpdate(pillarPos, Blocks.STONE.defaultBlockState());
+            }
+        }
+        BlockPos firstPillarTop = pillarBases[0].above(3);
+        BlockPos secondPillarTop = pillarBases[1].above(3);
+
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos companionPos = helper.absolutePos(new BlockPos(3, 2, 3));
+        companion.setPos(companionPos.getX() + 0.5, companionPos.getY(), companionPos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+        companion.setOnGround(true);
+
+        CompanionPathNavigation navigation = (CompanionPathNavigation) companion.getNavigation();
+        long tick = helper.getLevel().getGameTime();
+        PathSearchBudget.reset();
+
+        Path fullSearch = navigation.createPath(firstPillarTop, 0);
+        int fullSearchVisited = navigation.lastVisitedNodes();
+        helper.assertTrue(fullSearch != null && !fullSearch.canReach(), "test setup: expected a partial path toward the unreachable first pillar top");
+        helper.assertTrue(fullSearchVisited > PathSearchBudget.DEGRADED_NODES,
+                "test setup: a full search for the unreachable pillar top should sweep more than "
+                        + PathSearchBudget.DEGRADED_NODES + " nodes of the 30x30 floor, but it visited " + fullSearchVisited);
+        helper.assertValueEqual(PathSearchBudget.degradedSearchesThisTick(tick), 0, "degraded searches before the tick budget is spent");
+
+        PathSearchBudget.charge(tick, PathSearchBudget.MAX_NANOS_PER_TICK, false);
+        Path degradedSearch = navigation.createPath(secondPillarTop, 0);
+        int degradedVisited = navigation.lastVisitedNodes();
+        helper.assertTrue(degradedSearch != null, "an over-budget search must still hand back a partial path instead of nothing");
+        helper.assertTrue(degradedVisited <= PathSearchBudget.DEGRADED_NODES,
+                "expected the over-budget search to stop at " + PathSearchBudget.DEGRADED_NODES + " nodes, but it visited " + degradedVisited);
+        helper.assertValueEqual(PathSearchBudget.degradedSearchesThisTick(tick), 1, "degraded searches after the tick budget was spent");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void followGoalWalksBeyondTheTetherOnlyWhileTeleportingToTheOwnerFails(GameTestHelper helper) {
+        layFormationFloor(helper, 1);
+
+        ServerPlayer owner = helper.makeMockServerPlayerInLevel();
+        BlockPos ownerPos = helper.absolutePos(new BlockPos(14, 2, 14));
+        owner.setPos(ownerPos.getX() + 0.5, ownerPos.getY(), ownerPos.getZ() + 0.5);
+        owner.setOnGround(true);
+
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos companionPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        companion.setPos(companionPos.getX() + 0.5, companionPos.getY(), companionPos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        CompanionFollowGoal followGoal = new CompanionFollowGoal(companion, 1.0D, 3.0F, 1.5F);
+
+        helper.runAfterDelay(10, () -> {
+            helper.assertTrue(companion.onGround(), "test setup: companion should have settled onto the floor by now");
+            enlistFollower(companion, owner);
+            walkOwnerSouth(helper, owner, 14, 2, 11, 14);
+            helper.assertTrue(companion.shouldTryTeleportToOwner(), "test setup: an owner 18 blocks away must be beyond the default 12-block tether");
+            followGoal.start();
+
+            companion.tryToTeleportToOwner();
+            helper.assertFalse(companion.shouldTryTeleportToOwner(), "test setup: teleporting to an owner standing on an open stone floor must succeed");
+            helper.assertFalse(companion.lastTeleportToOwnerFailed(), "a successful teleport must be remembered as a success");
+
+            BlockPos farOwnerPos = helper.absolutePos(new BlockPos(1, 2, 1));
+            owner.setPos(farOwnerPos.getX() + 0.5, farOwnerPos.getY(), farOwnerPos.getZ() + 0.5);
+            helper.assertTrue(companion.shouldTryTeleportToOwner(), "test setup: the owner must be beyond the tether again");
+            companion.getNavigation().stop();
+            long tick = helper.getLevel().getGameTime();
+            int searchesBefore = PathSearchBudget.searchesThisTick(tick);
+            helper.assertTrue(followGoal.canContinueToUse(), "the follow goal must keep control while it waits to teleport again");
+            helper.assertValueEqual(PathSearchBudget.searchesThisTick(tick), searchesBefore,
+                    "pathfinding searches run by canContinueToUse beyond the tether while teleporting works");
+            helper.assertFalse(companion.getNavigation().isInProgress(), "no walking path should be started toward an owner the companion will teleport to");
+
+            BlockPos hoveringOwnerPos = helper.absolutePos(new BlockPos(1, 12, 1));
+            owner.setPos(hoveringOwnerPos.getX() + 0.5, hoveringOwnerPos.getY(), hoveringOwnerPos.getZ() + 0.5);
+            owner.setOnGround(false);
+            companion.tryToTeleportToOwner();
+            helper.assertTrue(companion.shouldTryTeleportToOwner(), "test setup: there is no footing to teleport to around an owner hovering 10 blocks up");
+            helper.assertTrue(companion.lastTeleportToOwnerFailed(), "a failed teleport must be remembered as a failure");
+            helper.assertTrue(followGoal.canContinueToUse(), "the follow goal must keep control after a failed teleport");
+            helper.assertValueEqual(PathSearchBudget.searchesThisTick(tick), searchesBefore + 1,
+                    "pathfinding searches run by canContinueToUse beyond the tether once teleporting has failed");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void threatReadingEvaluatesLineOfSightOnlyWhenReadAndRemembersIt(GameTestHelper helper) {
+        Mob zombie = EntityType.ZOMBIE.create(helper.getLevel());
+        helper.assertTrue(zombie instanceof Monster, "zombie entity creation failed");
+        int[] evaluations = {0};
+        CompanionThreatSensor.ThreatReading reading = new CompanionThreatSensor.ThreatReading((Monster) zombie, 4.0D, false, () -> {
+            evaluations[0]++;
+            return true;
+        });
+        helper.assertValueEqual(evaluations[0], 0, "line-of-sight evaluations right after a threat reading is built");
+        helper.assertTrue(reading.hasLineOfSight(), "the reading must report the supplier's answer");
+        helper.assertTrue(reading.hasLineOfSight(), "the remembered answer must not change");
+        helper.assertValueEqual(evaluations[0], 1, "line-of-sight evaluations after reading the same value twice");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void profiledGoalWrappersPreserveGoalIdentityAndRecordTiming(GameTestHelper helper) {
+        layFormationFloor(helper, 1);
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos pos = helper.absolutePos(new BlockPos(4, 2, 4));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        for (WrappedGoal wrapped : companion.goalSelector.getAvailableGoals()) {
+            helper.assertTrue(wrapped instanceof ProfiledWrappedGoal,
+                    "every goal-selector entry must be re-wrapped for profiling, but found " + wrapped.getClass().getSimpleName());
+        }
+        for (WrappedGoal wrapped : companion.targetSelector.getAvailableGoals()) {
+            helper.assertTrue(wrapped instanceof ProfiledWrappedGoal,
+                    "every target-selector entry must be re-wrapped for profiling, but found " + wrapped.getClass().getSimpleName());
+        }
+        boolean followStillFindable = companion.goalSelector.getAvailableGoals().stream()
+                .anyMatch(wrapped -> wrapped.getGoal() instanceof CompanionFollowGoal);
+        helper.assertTrue(followStillFindable, "getGoal() must still expose the original goal so instanceof checks keep working");
+
+        AiProfiler.setEnabled(true);
+        try {
+            for (int i = 0; i < 4; i++) {
+                companion.goalSelector.tick();
+            }
+            String bucket = AiProfiler.GOAL_PREFIX + "CompanionLookAtThreatGoal.canUse";
+            helper.assertTrue(AiProfiler.callCount(bucket) > 0L,
+                    "expected the profiler to have recorded goal-selector canUse calls under " + bucket + " once enabled");
+        } finally {
+            AiProfiler.setEnabled(false);
+        }
+        helper.assertValueEqual(AiProfiler.start(), 0L, "a disabled profiler must hand back the zero sentinel so callers skip recording");
+        helper.succeed();
     }
 
     @GameTest(template = "empty")
@@ -10240,6 +10511,14 @@ public final class DropzoneGameTests {
         companion.setOwnerUUID(owner.getUUID());
         companion.setMode(CompanionMode.FOLLOW);
         CompanionRegistry.refresh(companion);
+    }
+
+    private static long assistAllyScans(CompanionEntity companion) {
+        return companion.targetSelector.getAvailableGoals().stream()
+                .map(WrappedGoal::getGoal)
+                .filter(goal -> goal instanceof CompanionAssistAllyGoal)
+                .mapToLong(goal -> ((CompanionAssistAllyGoal) goal).scanInvocations())
+                .sum();
     }
 
     private static CompanionEntity createCompanion(GameTestHelper helper) {

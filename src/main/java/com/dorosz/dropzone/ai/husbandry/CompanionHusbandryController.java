@@ -41,7 +41,6 @@ import net.minecraft.world.item.ShearsItem;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.gameevent.GameEvent;
-import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
@@ -144,12 +143,7 @@ public final class CompanionHusbandryController {
         if (companion.distanceToSqr(target) > rangeSqr) {
             int ticks = state.incrementApproachTicks();
             if (ChestTripController.readyToRepath(companion, ticks)) {
-                Path path = companion.getNavigation().createPath(target, 1);
-                if (CompanionEntity.isPathUsable(path, target.blockPosition(), rangeSqr)) {
-                    companion.getNavigation().moveTo(path, SPEED_MODIFIER);
-                } else {
-                    companion.getNavigation().moveTo(target, SPEED_MODIFIER);
-                }
+                companion.getNavigation().moveTo(companion.getNavigation().createPath(target, 1), SPEED_MODIFIER);
             }
             companion.getLookControl().setLookAt(target);
             if (ticks >= APPROACH_TIMEOUT_TICKS) {
@@ -635,8 +629,7 @@ public final class CompanionHusbandryController {
         if (companion.distanceToSqr(target) <= rangeSqr) {
             return true;
         }
-        Path path = companion.getNavigation().createPath(target, 1);
-        return CompanionEntity.isPathUsable(path, target.blockPosition(), rangeSqr);
+        return companion.isWorkTargetReachable(target, rangeSqr);
     }
 
     private static int slaughterThreshold(CompanionEntity companion) {

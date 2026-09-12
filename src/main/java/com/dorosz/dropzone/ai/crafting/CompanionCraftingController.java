@@ -39,7 +39,6 @@ import net.minecraft.world.item.crafting.CraftingRecipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
 
 public final class CompanionCraftingController {
@@ -48,7 +47,6 @@ public final class CompanionCraftingController {
     public static final int MAX_CRAFTS_PER_BATCH = 16;
     public static final int CRAFT_INTERVAL_TICKS = 30;
     public static final int BILL_BLOCKED_TICKS = 600;
-    private static final double TABLE_PATH_RANGE_SQR = 6.25D;
     private static final double TABLE_ARRIVAL_SQR = 3.0625D;
     private static final double SPEED_MODIFIER = 1.0D;
     private static final int APPROACH_TIMEOUT_TICKS = 200;
@@ -229,14 +227,8 @@ public final class CompanionCraftingController {
         }
         int ticks = state.incrementApproachTicks();
         if (ChestTripController.readyToRepath(companion, ticks)) {
-            Vec3 stand = StandingSpots.approachTarget(companion, table);
-            BlockPos standPos = BlockPos.containing(stand);
-            Path path = companion.getNavigation().createPath(standPos, 0);
-            if (CompanionEntity.isPathUsable(path, standPos, TABLE_PATH_RANGE_SQR)) {
-                companion.getNavigation().moveTo(path, SPEED_MODIFIER);
-            } else {
-                companion.getNavigation().moveTo(stand.x, stand.y, stand.z, SPEED_MODIFIER);
-            }
+            BlockPos standPos = BlockPos.containing(StandingSpots.approachTarget(companion, table));
+            companion.getNavigation().moveTo(companion.getNavigation().createPath(standPos, 0), SPEED_MODIFIER);
         }
         companion.getLookControl().setLookAt(Vec3.atCenterOf(table));
         if (ticks >= APPROACH_TIMEOUT_TICKS) {

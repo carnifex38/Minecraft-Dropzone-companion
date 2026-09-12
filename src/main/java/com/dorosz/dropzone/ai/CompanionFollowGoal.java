@@ -21,7 +21,7 @@ import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
 
 public class CompanionFollowGoal extends FollowOwnerGoal {
-    private static final int FAILED_REPATH_COOLDOWN_TICKS = 5;
+    private static final int FAILED_REPATH_COOLDOWN_TICKS = 20;
     private static final int RECALCULATE_PATH_INTERVAL_TICKS = 10;
     private static final int STATIONARY_REPATH_INTERVAL_TICKS = 10;
     private static final int SLOT_PATH_ACCURACY = 0;
@@ -150,12 +150,16 @@ public class CompanionFollowGoal extends FollowOwnerGoal {
                     logDrop("arrived at the follow target while the owner is standing still (distSqr=" + distSqr + ")");
                     return false;
                 }
-            } else if (this.navigationCanPathNow()) {
+            } else if (this.navigationCanPathNow() && this.shouldWalkTowardOwner()) {
                 this.repathIfAllowed(owner, ownerMoving);
             }
         }
         this.canContinueToUseJustReturnedFalse = false;
         return true;
+    }
+
+    private boolean shouldWalkTowardOwner() {
+        return !this.companion.shouldTryTeleportToOwner() || this.companion.lastTeleportToOwnerFailed();
     }
 
     private boolean navigationCanPathNow() {

@@ -8,7 +8,6 @@ import com.dorosz.dropzone.entity.CompanionEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.Container;
-import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
 
 public final class ChestTripController {
@@ -66,12 +65,7 @@ public final class ChestTripController {
     }
 
     private static void walkTo(CompanionEntity companion, Vec3 target) {
-        Path path = companion.getNavigation().createPath(BlockPos.containing(target), 0);
-        if (path != null) {
-            companion.getNavigation().moveTo(path, SPEED_MODIFIER);
-        } else {
-            companion.getNavigation().moveTo(target.x, target.y, target.z, SPEED_MODIFIER);
-        }
+        companion.getNavigation().moveTo(companion.getNavigation().createPath(BlockPos.containing(target), 0), SPEED_MODIFIER);
     }
 
     private static boolean finishStop(ChestVisit visit, int ticksElapsed) {

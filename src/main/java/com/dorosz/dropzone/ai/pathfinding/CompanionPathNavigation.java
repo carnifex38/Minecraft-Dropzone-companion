@@ -1,7 +1,10 @@
 package com.dorosz.dropzone.ai.pathfinding;
 
 import java.util.Map;
+import java.util.Set;
 import java.util.WeakHashMap;
+
+import javax.annotation.Nullable;
 
 import com.dorosz.dropzone.DebugSettings;
 import com.dorosz.dropzone.Dropzone;
@@ -9,38 +12,180 @@ import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.network.CompanionPathDebugClearPayload;
 import com.dorosz.dropzone.network.CompanionPathDebugPayload;
 import com.dorosz.dropzone.network.DebugPacketDistribution;
+import com.dorosz.dropzone.profiling.AiProfiler;
 import com.google.common.collect.ImmutableSet;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.navigation.GroundPathNavigation;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.PathNavigationRegion;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.level.pathfinder.PathFinder;
 
 public class CompanionPathNavigation extends GroundPathNavigation {
+    public static final int FAILED_SEARCH_MEMORY_TICKS = 20;
+    private static final double FAILED_SEARCH_MEMORY_RADIUS_SQR = 2.25D;
     private static final int DEBUG_PACKET_INTERVAL_TICKS = 5;
+    private static final int PROBE_REGION_MARGIN = 8;
 
     private final PathExecutionController executionController;
+    private CompanionPathFinder companionPathFinder;
 
     private final Map<Entity, BlockPos> lastGroundedTargetPos = new WeakHashMap<>();
     private long lastDebugPacketTick = Long.MIN_VALUE;
     private boolean debugPathPublished;
+    private boolean recomputingPath;
+    @Nullable
+    private BlockPos lastFailedTarget;
+    @Nullable
+    private BlockPos lastFailedOrigin;
+    private long lastFailedTick = Long.MIN_VALUE;
 
     public CompanionPathNavigation(Mob mob, Level level) {
         super(mob, level);
 
         JumpFailureTracker failureTracker = ((CompanionNodeEvaluator) this.nodeEvaluator).failureTracker();
         this.executionController = new PathExecutionController(mob, failureTracker);
-
-        this.setMaxVisitedNodesMultiplier(3.0F);
     }
 
     @Override
     public Path createPath(Entity entity, int accuracy) {
         return this.createPath(ImmutableSet.of(this.stableTargetPos(entity)), 16, true, accuracy);
+    }
+
+    @Override
+    protected Path createPath(Set<BlockPos> targets, int regionOffset, boolean offsetUpward, int accuracy, float followRange) {
+        if (targets.isEmpty() || !this.canUpdatePath() || this.hasInProgressPathTo(targets)) {
+            return super.createPath(targets, regionOffset, offsetUpward, accuracy, followRange);
+        }
+        long tick = this.level.getGameTime();
+        BlockPos origin = this.mob.blockPosition();
+        if (!this.recomputingPath && this.remembersFailedSearch(targets, origin, tick)) {
+            long skipped = AiProfiler.start();
+            if (skipped != 0L) {
+                AiProfiler.record(AiProfiler.SKIPPED_PREFIX + AiProfiler.callerLabel(), skipped);
+            }
+            return null;
+        }
+        boolean degraded = !this.recomputingPath && PathSearchBudget.isExhausted(tick);
+        int visitLimit = degraded
+                ? PathSearchBudget.DEGRADED_NODES
+                : PathSearchBudget.navigationVisitLimit(this.nearestTargetDistance(targets));
+        this.setMaxVisitedNodesMultiplier(this.multiplierFor(visitLimit));
+        this.companionPathFinder.setHeuristicWeight(degraded
+                ? CompanionPathFinder.PROBE_HEURISTIC_WEIGHT
+                : CompanionPathFinder.NAVIGATION_HEURISTIC_WEIGHT);
+        this.companionPathFinder.resetLastVisitedNodes();
+        long startedNanos = System.nanoTime();
+        long profiled = AiProfiler.start();
+        try {
+            Path path = super.createPath(targets, regionOffset, offsetUpward, accuracy, followRange);
+            if (!degraded) {
+                this.rememberSearchOutcome(path, origin, tick);
+            }
+            return path;
+        } finally {
+            PathSearchBudget.charge(tick, System.nanoTime() - startedNanos, degraded);
+            if (profiled != 0L) {
+                String label = (degraded ? AiProfiler.DEGRADED_LABEL : "") + AiProfiler.callerLabel();
+                AiProfiler.record(AiProfiler.PATHFIND_PREFIX + label, profiled, this.companionPathFinder.lastVisitedNodes());
+            }
+        }
+    }
+
+    private boolean remembersFailedSearch(Set<BlockPos> targets, BlockPos origin, long tick) {
+        if (this.lastFailedTarget == null
+                || tick - this.lastFailedTick >= FAILED_SEARCH_MEMORY_TICKS
+                || origin.distSqr(this.lastFailedOrigin) > FAILED_SEARCH_MEMORY_RADIUS_SQR) {
+            return false;
+        }
+        for (BlockPos target : targets) {
+            if (target.distSqr(this.lastFailedTarget) <= FAILED_SEARCH_MEMORY_RADIUS_SQR) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void rememberSearchOutcome(@Nullable Path path, BlockPos origin, long tick) {
+        if (path == null || path.canReach()) {
+            this.lastFailedTarget = null;
+            return;
+        }
+        this.lastFailedTarget = path.getTarget();
+        this.lastFailedOrigin = origin;
+        this.lastFailedTick = tick;
+    }
+
+    @Nullable
+    public Path createProbePath(Entity target, int accuracy, float range, int maxVisitedNodes) {
+        return this.createProbePath(this.stableTargetPos(target), accuracy, range, maxVisitedNodes);
+    }
+
+    @Nullable
+    public Path createProbePath(BlockPos target, int accuracy, float range, int maxVisitedNodes) {
+        if (!this.canUpdatePath()) {
+            return null;
+        }
+        long tick = this.level.getGameTime();
+        boolean degraded = maxVisitedNodes > PathSearchBudget.DEGRADED_NODES && PathSearchBudget.isExhausted(tick);
+        int visitLimit = degraded ? PathSearchBudget.DEGRADED_NODES : maxVisitedNodes;
+        this.companionPathFinder.setHeuristicWeight(CompanionPathFinder.PROBE_HEURISTIC_WEIGHT);
+        this.companionPathFinder.resetLastVisitedNodes();
+        long startedNanos = System.nanoTime();
+        long profiled = AiProfiler.start();
+        try {
+            BlockPos origin = this.mob.blockPosition();
+            int extent = (int) range + PROBE_REGION_MARGIN;
+            PathNavigationRegion region = new PathNavigationRegion(
+                    this.level, origin.offset(-extent, -extent, -extent), origin.offset(extent, extent, extent));
+            return this.companionPathFinder.findPath(
+                    region, this.mob, ImmutableSet.of(target), range, accuracy, this.multiplierFor(visitLimit));
+        } finally {
+            PathSearchBudget.charge(tick, System.nanoTime() - startedNanos, degraded);
+            if (profiled != 0L) {
+                AiProfiler.record(AiProfiler.PATHFIND_PREFIX + AiProfiler.PROBE_LABEL + AiProfiler.callerLabel(),
+                        profiled, this.companionPathFinder.lastVisitedNodes());
+            }
+        }
+    }
+
+    public boolean canSearchNow() {
+        return this.canUpdatePath();
+    }
+
+    public int lastVisitedNodes() {
+        return this.companionPathFinder.lastVisitedNodes();
+    }
+
+    @Override
+    public void recomputePath() {
+        this.recomputingPath = true;
+        try {
+            super.recomputePath();
+        } finally {
+            this.recomputingPath = false;
+        }
+    }
+
+    private float multiplierFor(int visitLimit) {
+        return visitLimit / (float) this.companionPathFinder.maxVisitedNodes();
+    }
+
+    private boolean hasInProgressPathTo(Set<BlockPos> targets) {
+        return this.path != null && !this.path.isDone() && targets.contains(this.getTargetPos());
+    }
+
+    private double nearestTargetDistance(Set<BlockPos> targets) {
+        BlockPos origin = this.mob.blockPosition();
+        double nearestSqr = Double.MAX_VALUE;
+        for (BlockPos target : targets) {
+            nearestSqr = Math.min(nearestSqr, origin.distSqr(target));
+        }
+        return Math.sqrt(nearestSqr);
     }
 
     private BlockPos stableTargetPos(Entity entity) {
@@ -65,7 +210,8 @@ public class CompanionPathNavigation extends GroundPathNavigation {
         this.nodeEvaluator = new CompanionNodeEvaluator();
         this.nodeEvaluator.setCanPassDoors(true);
         this.nodeEvaluator.setCanOpenDoors(true);
-        return new CompanionPathFinder((CompanionNodeEvaluator) this.nodeEvaluator, maxVisitedNodes);
+        this.companionPathFinder = new CompanionPathFinder((CompanionNodeEvaluator) this.nodeEvaluator, maxVisitedNodes);
+        return this.companionPathFinder;
     }
 
     @Override

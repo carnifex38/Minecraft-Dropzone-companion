@@ -17,11 +17,10 @@ public class CompanionAssistAllyGoal extends TargetGoal {
     private static final double ALLY_SCAN_RADIUS = 24.0D;
     private static final int CHECK_INTERVAL_TICKS = 10;
 
-    private static long scanInvocations;
-
     private final CompanionEntity companion;
     private final TickThrottle throttle;
     private LivingEntity allyTarget;
+    private long scanInvocations;
 
     public CompanionAssistAllyGoal(CompanionEntity companion) {
         super(companion, false);
@@ -30,12 +29,8 @@ public class CompanionAssistAllyGoal extends TargetGoal {
         this.setFlags(EnumSet.of(Goal.Flag.TARGET));
     }
 
-    public static long scanInvocations() {
-        return scanInvocations;
-    }
-
-    public static void resetScanInvocations() {
-        scanInvocations = 0L;
+    public long scanInvocations() {
+        return this.scanInvocations;
     }
 
     @Override
@@ -47,7 +42,7 @@ public class CompanionAssistAllyGoal extends TargetGoal {
                 || !this.throttle.ready(serverLevel.getGameTime(), CHECK_INTERVAL_TICKS)) {
             return false;
         }
-        scanInvocations++;
+        this.scanInvocations++;
         AABB area = this.companion.getBoundingBox().inflate(ALLY_SCAN_RADIUS);
         for (CompanionEntity ally : this.companion.level().getEntitiesOfClass(CompanionEntity.class, area)) {
             if (ally == this.companion || !this.companion.isAlliedTo(ally)) {

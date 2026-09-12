@@ -72,6 +72,7 @@ import com.dorosz.dropzone.homebase.CompanionRegistry;
 import com.dorosz.dropzone.homebase.PendingAssignmentLifecycle;
 import com.dorosz.dropzone.inventory.CompanionMenu;
 import com.dorosz.dropzone.network.CompanionSpeechPayload;
+import com.dorosz.dropzone.profiling.ProfiledWrappedGoal;
 import com.dorosz.dropzone.ai.work.TickThrottle;
 import com.dorosz.dropzone.ai.formation.FormationResolver;
 import com.dorosz.dropzone.ai.formation.FormationSlot;
@@ -529,13 +530,21 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.manualFormationSlot = slot;
     }
 
+    private boolean lastTeleportToOwnerFailed = true;
+
     @Override
     public void tryToTeleportToOwner() {
         LivingEntity owner = this.getOwner();
         if (owner != null && FormationResolver.teleportToSlot(this, owner)) {
+            this.lastTeleportToOwnerFailed = false;
             return;
         }
         super.tryToTeleportToOwner();
+        this.lastTeleportToOwnerFailed = this.shouldTryTeleportToOwner();
+    }
+
+    public boolean lastTeleportToOwnerFailed() {
+        return this.lastTeleportToOwnerFailed;
     }
 
     @Override
@@ -1826,6 +1835,9 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.targetSelector.addGoal(5, new CompanionHuntHostilesGoal(this));
         this.targetSelector.addGoal(6, new CompanionAssistAllyGoal(this));
         this.targetSelector.addGoal(7, new CompanionAssistStrangerGoal(this));
+
+        ProfiledWrappedGoal.wrapAll(this.goalSelector);
+        ProfiledWrappedGoal.wrapAll(this.targetSelector);
     }
 
     @Override
@@ -2061,23 +2073,62 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         Dropzone.LOGGER.info("[dropzone] companion={} " + message, withCompanion);
     }
 
-    @Nullable
-    private LivingEntity cachedMeleeReachabilityTarget;
-    private long cachedMeleeReachabilityTick = Long.MIN_VALUE;
-    private boolean cachedMeleeReachabilityResult;
+    public static final int REACHABILITY_MEMORY_TICKS = 20;
+    private static final int REACHABILITY_MEMORY_CAPACITY = 32;
+
+    private final Map<Integer, Long> meleeReachabilityMemory = new HashMap<>();
 
     @Nullable
-    public Boolean cachedMeleeReachability(LivingEntity target, long time) {
-        if (this.cachedMeleeReachabilityTarget == target && this.cachedMeleeReachabilityTick == time) {
-            return this.cachedMeleeReachabilityResult;
+    public Boolean rememberedMeleeReachability(LivingEntity target, long time) {
+        Long packed = this.meleeReachabilityMemory.get(target.getId());
+        if (packed == null || time - (packed >> 1) >= REACHABILITY_MEMORY_TICKS) {
+            return null;
         }
-        return null;
+        return (packed & 1L) == 1L;
     }
 
-    public void cacheMeleeReachability(LivingEntity target, long time, boolean result) {
-        this.cachedMeleeReachabilityTarget = target;
-        this.cachedMeleeReachabilityTick = time;
-        this.cachedMeleeReachabilityResult = result;
+    public void rememberMeleeReachability(LivingEntity target, long time, boolean reachable) {
+        if (this.meleeReachabilityMemory.size() >= REACHABILITY_MEMORY_CAPACITY) {
+            this.meleeReachabilityMemory.clear();
+        }
+        this.meleeReachabilityMemory.put(target.getId(), (time << 1) | (reachable ? 1L : 0L));
+    }
+
+    public static final float WORK_PROBE_RANGE = 48.0F;
+    public static final int WORK_PROBE_NODES = 384;
+
+    public boolean canProbePathNow() {
+        return !(this.getNavigation() instanceof CompanionPathNavigation navigation) || navigation.canSearchNow();
+    }
+
+    @Nullable
+    public Path probePath(BlockPos target, int accuracy, float range, int maxVisitedNodes) {
+        if (this.getNavigation() instanceof CompanionPathNavigation navigation) {
+            return navigation.createProbePath(target, accuracy, range, maxVisitedNodes);
+        }
+        return this.getNavigation().createPath(target, accuracy);
+    }
+
+    @Nullable
+    public Path probePath(Entity target, int accuracy, float range, int maxVisitedNodes) {
+        if (this.getNavigation() instanceof CompanionPathNavigation navigation) {
+            return navigation.createProbePath(target, accuracy, range, maxVisitedNodes);
+        }
+        return this.getNavigation().createPath(target, accuracy);
+    }
+
+    public boolean isWorkTargetReachable(BlockPos target, double arrivalRangeSqr) {
+        if (!this.canProbePathNow()) {
+            return true;
+        }
+        return isPathUsable(this.probePath(target, 1, WORK_PROBE_RANGE, WORK_PROBE_NODES), target, arrivalRangeSqr);
+    }
+
+    public boolean isWorkTargetReachable(Entity target, double arrivalRangeSqr) {
+        if (!this.canProbePathNow()) {
+            return true;
+        }
+        return isPathUsable(this.probePath(target, 1, WORK_PROBE_RANGE, WORK_PROBE_NODES), target.blockPosition(), arrivalRangeSqr);
     }
 
     private float getCompanionAttackStrengthDelay() {

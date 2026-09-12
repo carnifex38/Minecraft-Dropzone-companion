@@ -22,7 +22,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
 
 public final class CompanionFishingController {
@@ -105,12 +104,7 @@ public final class CompanionFishingController {
         if (spotDistanceSqr > CAST_RANGE_SQR || standDistanceSqr > STAND_ARRIVAL_DISTANCE_SQR) {
             int ticks = state.incrementApproachTicks();
             if (ChestTripController.readyToRepath(companion, ticks)) {
-                Path path = companion.getNavigation().createPath(standPos, 0);
-                if (CompanionEntity.isPathUsable(path, standPos, STAND_ARRIVAL_DISTANCE_SQR)) {
-                    companion.getNavigation().moveTo(path, SPEED_MODIFIER);
-                } else {
-                    companion.getNavigation().moveTo(standPos.getX() + 0.5D, standPos.getY(), standPos.getZ() + 0.5D, SPEED_MODIFIER);
-                }
+                companion.getNavigation().moveTo(companion.getNavigation().createPath(standPos, 0), SPEED_MODIFIER);
             }
             companion.getLookControl().setLookAt(Vec3.atCenterOf(spot));
             if (ticks >= APPROACH_TIMEOUT_TICKS) {

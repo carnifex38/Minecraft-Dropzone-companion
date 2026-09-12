@@ -37,7 +37,6 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
 
 public final class CompanionWoodCuttingController {
@@ -146,12 +145,7 @@ public final class CompanionWoodCuttingController {
         if (distanceSqr > CHOP_RANGE_SQR) {
             int ticks = state.incrementApproachTicks();
             if (ChestTripController.readyToRepath(companion, ticks)) {
-                Path path = companion.getNavigation().createPath(target, 1);
-                if (CompanionEntity.isPathUsable(path, target, CHOP_RANGE_SQR)) {
-                    companion.getNavigation().moveTo(path, SPEED_MODIFIER);
-                } else {
-                    companion.getNavigation().moveTo(target.getX() + 0.5D, target.getY() + 0.5D, target.getZ() + 0.5D, SPEED_MODIFIER);
-                }
+                companion.getNavigation().moveTo(companion.getNavigation().createPath(target, 1), SPEED_MODIFIER);
             }
             companion.getLookControl().setLookAt(Vec3.atCenterOf(target));
             if (ticks >= APPROACH_TIMEOUT_TICKS) {
@@ -450,8 +444,7 @@ public final class CompanionWoodCuttingController {
         if (companion.getEyePosition().distanceToSqr(Vec3.atCenterOf(pos)) <= CHOP_RANGE_SQR) {
             return true;
         }
-        Path path = companion.getNavigation().createPath(pos, 1);
-        return CompanionEntity.isPathUsable(path, pos, CHOP_RANGE_SQR);
+        return companion.isWorkTargetReachable(pos, CHOP_RANGE_SQR);
     }
 
     private static boolean isStillValidTarget(CompanionEntity companion, BlockPos pos) {

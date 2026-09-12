@@ -2,15 +2,18 @@ package com.dorosz.dropzone.ai.combat;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 
 import javax.annotation.Nullable;
 
 import com.dorosz.dropzone.DebugSettings;
 import com.dorosz.dropzone.entity.CompanionEntity;
+import com.dorosz.dropzone.profiling.AiProfiler;
 
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.util.DefaultRandomPos;
 import net.minecraft.world.entity.monster.Monster;
@@ -21,6 +24,8 @@ import net.minecraft.world.phys.Vec3;
 public class CompanionThreatSensor {
 
     public static final double MELEE_THREAT_RADIUS = 24.0D;
+    public static final float REACHABILITY_PROBE_RANGE = 32.0F;
+    public static final int REACHABILITY_PROBE_NODES = 256;
 
     private static final double RANGED_THREAT_RADIUS = 32.0D;
 
@@ -29,37 +34,72 @@ public class CompanionThreatSensor {
     private static final double RANGED_ENGAGE_RADIUS_SQR =
             (double) CompanionRangedAttackGoal.ATTACK_RADIUS * CompanionRangedAttackGoal.ATTACK_RADIUS;
 
-    private static long realPathfindsPerformed;
+    private static final double CHASER_PATH_TARGET_TOLERANCE = 4.0D;
 
     private final CompanionEntity companion;
+    private long realPathfindsPerformed;
 
     public CompanionThreatSensor(CompanionEntity companion) {
         this.companion = companion;
     }
 
-    public static long realPathfindsPerformed() {
-        return realPathfindsPerformed;
+    public long realPathfindsPerformed() {
+        return this.realPathfindsPerformed;
     }
 
-    public static void resetRealPathfindsPerformed() {
-        realPathfindsPerformed = 0L;
-    }
+    public static final class ThreatReading {
+        private final Monster hostile;
+        private final double distanceSqr;
+        private final boolean isRangedThreat;
+        private final BooleanSupplier lineOfSight;
+        private Boolean cachedLineOfSight;
 
-    public record ThreatReading(Monster hostile, double distanceSqr, boolean isRangedThreat, boolean hasLineOfSight) {
+        public ThreatReading(Monster hostile, double distanceSqr, boolean isRangedThreat, BooleanSupplier lineOfSight) {
+            this.hostile = hostile;
+            this.distanceSqr = distanceSqr;
+            this.isRangedThreat = isRangedThreat;
+            this.lineOfSight = lineOfSight;
+        }
+
+        public Monster hostile() {
+            return this.hostile;
+        }
+
+        public double distanceSqr() {
+            return this.distanceSqr;
+        }
+
+        public boolean isRangedThreat() {
+            return this.isRangedThreat;
+        }
+
+        public boolean hasLineOfSight() {
+            if (this.cachedLineOfSight == null) {
+                this.cachedLineOfSight = this.lineOfSight.getAsBoolean();
+            }
+            return this.cachedLineOfSight;
+        }
     }
 
     public List<ThreatReading> scanThreats(double radius) {
-        List<Monster> nearby = this.companion.level().getEntitiesOfClass(Monster.class, this.companion.getBoundingBox().inflate(radius));
-        List<ThreatReading> readings = new ArrayList<>(nearby.size());
-        for (Monster hostile : nearby) {
-            readings.add(new ThreatReading(
-                    hostile,
-                    this.companion.distanceToSqr(hostile),
-                    hostile instanceof RangedAttackMob,
-                    this.companion.getSensing().hasLineOfSight(hostile)
-            ));
+        long started = AiProfiler.start();
+        try {
+            List<Monster> nearby = this.companion.level().getEntitiesOfClass(Monster.class, this.companion.getBoundingBox().inflate(radius));
+            List<ThreatReading> readings = new ArrayList<>(nearby.size());
+            for (Monster hostile : nearby) {
+                readings.add(new ThreatReading(
+                        hostile,
+                        this.companion.distanceToSqr(hostile),
+                        hostile instanceof RangedAttackMob,
+                        () -> this.companion.getSensing().hasLineOfSight(hostile)
+                ));
+            }
+            return readings;
+        } finally {
+            if (started != 0L) {
+                AiProfiler.record(AiProfiler.SCAN_PREFIX + AiProfiler.callerLabel(), started);
+            }
         }
-        return readings;
     }
 
     public boolean canReachByMelee(LivingEntity target) {
@@ -73,16 +113,33 @@ public class CompanionThreatSensor {
         }
 
         long time = this.companion.level().getGameTime();
-        Boolean cached = this.companion.cachedMeleeReachability(target, time);
-        if (cached != null) {
-            return cached;
+        Boolean remembered = this.companion.rememberedMeleeReachability(target, time);
+        if (remembered != null) {
+            return remembered;
+        }
+        if (this.targetPathReachesCompanion(target)) {
+            this.companion.rememberMeleeReachability(target, time, true);
+            return true;
+        }
+        if (!this.companion.canProbePathNow()) {
+            return false;
         }
 
-        realPathfindsPerformed++;
-        Path path = this.companion.getNavigation().createPath(target, 0);
+        this.realPathfindsPerformed++;
+        Path path = this.companion.probePath(target, 0, REACHABILITY_PROBE_RANGE, REACHABILITY_PROBE_NODES);
         boolean reachable = path != null && path.canReach();
-        this.companion.cacheMeleeReachability(target, time, reachable);
+        this.companion.rememberMeleeReachability(target, time, reachable);
         return reachable;
+    }
+
+    private boolean targetPathReachesCompanion(LivingEntity target) {
+        if (!(target instanceof Mob mob)) {
+            return false;
+        }
+        Path path = mob.getNavigation().getPath();
+        return path != null
+                && path.canReach()
+                && path.getTarget().closerThan(this.companion.blockPosition(), CHASER_PATH_TARGET_TOLERANCE);
     }
 
     public boolean canCheckReachabilityNow() {

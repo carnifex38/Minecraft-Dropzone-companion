@@ -36,7 +36,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.AbstractFurnaceBlock;
 import net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity;
-import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
 
 public final class FurnaceWorkController {
@@ -44,7 +43,6 @@ public final class FurnaceWorkController {
     public static final int STALL_TICKS = 400;
     public static final int COLLECT_TIMEOUT_TICKS = 100;
     private static final int TEND_GRACE_TICKS = 1200;
-    private static final double STATION_PATH_RANGE_SQR = 6.25D;
     private static final double STATION_ARRIVAL_SQR = 3.0625D;
     private static final double SPEED_MODIFIER = 1.0D;
     private static final int APPROACH_TIMEOUT_TICKS = 200;
@@ -313,14 +311,8 @@ public final class FurnaceWorkController {
         }
         int ticks = state.incrementApproachTicks();
         if (ChestTripController.readyToRepath(companion, ticks)) {
-            Vec3 stand = StandingSpots.approachTarget(companion, station);
-            BlockPos standPos = BlockPos.containing(stand);
-            Path path = companion.getNavigation().createPath(standPos, 0);
-            if (CompanionEntity.isPathUsable(path, standPos, STATION_PATH_RANGE_SQR)) {
-                companion.getNavigation().moveTo(path, SPEED_MODIFIER);
-            } else {
-                companion.getNavigation().moveTo(stand.x, stand.y, stand.z, SPEED_MODIFIER);
-            }
+            BlockPos standPos = BlockPos.containing(StandingSpots.approachTarget(companion, station));
+            companion.getNavigation().moveTo(companion.getNavigation().createPath(standPos, 0), SPEED_MODIFIER);
         }
         companion.getLookControl().setLookAt(Vec3.atCenterOf(station));
         if (ticks >= APPROACH_TIMEOUT_TICKS) {

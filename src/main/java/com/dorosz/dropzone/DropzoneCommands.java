@@ -10,6 +10,7 @@ import com.dorosz.dropzone.chat.NearbyCompanionResolver;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.network.CompanionMiningDebugClearPayload;
 import com.dorosz.dropzone.network.CompanionPathDebugClearPayload;
+import com.dorosz.dropzone.profiling.AiProfiler;
 import com.dorosz.dropzone.social.RelationshipTier;
 
 import net.minecraft.commands.CommandSourceStack;
@@ -37,6 +38,11 @@ public class DropzoneCommands {
                                 Commands.literal("debugcombat")
                                         .requires(source -> source.hasPermission(2))
                                         .executes(DropzoneCommands::toggleDebugCombat)
+                        )
+                        .then(
+                                Commands.literal("debugprofile")
+                                        .requires(source -> source.hasPermission(2))
+                                        .executes(DropzoneCommands::toggleDebugProfile)
                         )
                         .then(
                                 Commands.literal("debugmining")
@@ -93,6 +99,17 @@ public class DropzoneCommands {
         boolean enabled = DebugSettings.toggleCombatDebug();
         context.getSource().sendSuccess(
                 () -> Component.literal("Dropzone combat debug logging: " + (enabled ? "ON" : "OFF")),
+                true
+        );
+        return 1;
+    }
+
+    private static int toggleDebugProfile(com.mojang.brigadier.context.CommandContext<CommandSourceStack> context) {
+        boolean enabled = AiProfiler.toggle();
+        context.getSource().sendSuccess(
+                () -> Component.literal("Dropzone AI profiler: " + (enabled
+                        ? "ON - a report lands in the server log every " + AiProfiler.REPORT_INTERVAL_TICKS / 20 + " seconds"
+                        : "OFF")),
                 true
         );
         return 1;

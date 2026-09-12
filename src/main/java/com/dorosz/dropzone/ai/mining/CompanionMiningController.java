@@ -70,6 +70,8 @@ public final class CompanionMiningController {
     private static final double SPEED_MODIFIER = 1.0D;
     private static final double MINE_RANGE = 5.0D;
     private static final double MINE_RANGE_SQR = MINE_RANGE * MINE_RANGE;
+    private static final float SCOUT_PROBE_RANGE = 72.0F;
+    private static final int SCOUT_PROBE_NODES = 1024;
     private static final int APPROACH_TIMEOUT_TICKS = 100;
     private static final int TICKS_PER_APPROACH_BLOCK = 5;
     private static final int STUCK_WARNING_TICKS = 40;
@@ -181,7 +183,7 @@ public final class CompanionMiningController {
                 } else {
                     state.markUnreachableThisApproach();
                     if (!tryDigTowardStuckTarget(companion, serverLevel, target)) {
-                        companion.getNavigation().moveTo(navTarget.getX() + 0.5D, navTarget.getY() + 0.5D, navTarget.getZ() + 0.5D, SPEED_MODIFIER);
+                        companion.getNavigation().moveTo(path, SPEED_MODIFIER);
                     }
                 }
             }
@@ -796,15 +798,11 @@ public final class CompanionMiningController {
     }
 
     private static boolean isReachableByPath(CompanionEntity companion, BlockPos pos) {
-        Path path = companion.getNavigation().createPath(pos, 1);
-        if (path == null || path.getNodeCount() == 0) {
-            return false;
-        }
-        if (path.canReach()) {
+        if (!companion.canProbePathNow()) {
             return true;
         }
-        BlockPos end = path.getNode(path.getNodeCount() - 1).asBlockPos();
-        return end.distSqr(pos) <= MINE_RANGE_SQR;
+        Path path = companion.probePath(pos, 1, SCOUT_PROBE_RANGE, SCOUT_PROBE_NODES);
+        return CompanionEntity.isPathUsable(path, pos, MINE_RANGE_SQR);
     }
 
     private static boolean isStillValidTarget(CompanionEntity companion, BlockPos pos) {

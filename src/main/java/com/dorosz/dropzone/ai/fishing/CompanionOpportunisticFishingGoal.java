@@ -20,7 +20,6 @@ import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.item.FishingRodItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
 
 public class CompanionOpportunisticFishingGoal extends Goal {
@@ -111,12 +110,7 @@ public class CompanionOpportunisticFishingGoal extends Goal {
         if (spotDistanceSqr > CAST_RANGE_SQR || standDistanceSqr > STAND_ARRIVAL_DISTANCE_SQR) {
             this.approachTicks++;
             if (this.companion.getNavigation().isDone()) {
-                Path path = this.companion.getNavigation().createPath(standPos, 0);
-                if (CompanionEntity.isPathUsable(path, standPos, STAND_ARRIVAL_DISTANCE_SQR)) {
-                    this.companion.getNavigation().moveTo(path, SPEED_MODIFIER);
-                } else {
-                    this.companion.getNavigation().moveTo(standPos.getX() + 0.5D, standPos.getY(), standPos.getZ() + 0.5D, SPEED_MODIFIER);
-                }
+                this.companion.getNavigation().moveTo(this.companion.getNavigation().createPath(standPos, 0), SPEED_MODIFIER);
             }
             this.companion.getLookControl().setLookAt(Vec3.atCenterOf(spot));
             if (this.approachTicks >= APPROACH_TIMEOUT_TICKS) {
