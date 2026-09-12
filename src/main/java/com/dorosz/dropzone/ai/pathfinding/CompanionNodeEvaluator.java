@@ -2,8 +2,13 @@ package com.dorosz.dropzone.ai.pathfinding;
 
 import javax.annotation.Nullable;
 
+import it.unimi.dsi.fastutil.longs.Long2BooleanMap;
+import it.unimi.dsi.fastutil.longs.Long2BooleanOpenHashMap;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.level.PathNavigationRegion;
 import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.pathfinder.Node;
@@ -21,13 +26,51 @@ public class CompanionNodeEvaluator extends WalkNodeEvaluator {
     };
 
     private final JumpFailureTracker failureTracker = new JumpFailureTracker();
+    private final Long2BooleanMap arcClearanceByColumn = new Long2BooleanOpenHashMap();
+    private boolean fillingPathTypeCache;
+    private int uncachedPathTypeLookups;
+    private int arcCollisionChecks;
 
     public JumpFailureTracker failureTracker() {
         return this.failureTracker;
     }
 
+    public int uncachedPathTypeLookups() {
+        return this.uncachedPathTypeLookups;
+    }
+
+    public int arcCollisionChecks() {
+        return this.arcCollisionChecks;
+    }
+
+    @Override
+    public void prepare(PathNavigationRegion level, Mob mob) {
+        super.prepare(level, mob);
+        this.uncachedPathTypeLookups = 0;
+        this.arcCollisionChecks = 0;
+    }
+
+    @Override
+    public void done() {
+        this.arcClearanceByColumn.clear();
+        super.done();
+    }
+
+    @Override
+    public PathType getPathTypeOfMob(PathfindingContext context, int x, int y, int z, Mob mob) {
+        this.fillingPathTypeCache = true;
+        try {
+            return super.getPathTypeOfMob(context, x, y, z, mob);
+        } finally {
+            this.fillingPathTypeCache = false;
+        }
+    }
+
     @Override
     public PathType getPathType(PathfindingContext context, int x, int y, int z) {
+        if (!this.fillingPathTypeCache) {
+            this.uncachedPathTypeLookups++;
+        }
         PathType pathType = super.getPathType(context, x, y, z);
         if (pathType == PathType.FENCE && isClosedFenceGate(context, x, y, z)) {
             return PathType.DOOR_WOOD_CLOSED;
@@ -40,8 +83,12 @@ public class CompanionNodeEvaluator extends WalkNodeEvaluator {
         return state.getBlock() instanceof FenceGateBlock && !state.getValue(FenceGateBlock.OPEN);
     }
 
-    private static boolean isOpenableBarrier(PathType pathType) {
-        return pathType == PathType.DOOR_WOOD_CLOSED || pathType == PathType.DOOR_IRON_CLOSED;
+    private static boolean isWalkableOrDoor(PathType pathType) {
+        return pathType == PathType.WALKABLE
+                || pathType == PathType.WALKABLE_DOOR
+                || pathType == PathType.DOOR_OPEN
+                || pathType == PathType.DOOR_WOOD_CLOSED
+                || pathType == PathType.DOOR_IRON_CLOSED;
     }
 
     @Override
@@ -72,38 +119,36 @@ public class CompanionNodeEvaluator extends WalkNodeEvaluator {
 
     @Nullable
     private Node tryGapJumpCandidate(Node from, int x, int z) {
-
-        if (!hasGap(from.x, from.y, from.z, x, from.y, z)) {
+        if (!hasGap(from.x, from.y, from.z, x, z)) {
             return null;
         }
-        if (!isArcRoughlyClear(from.x, from.y, from.z, x, from.y, z)) {
+        Node landing = findLanding(from, x, z);
+        if (landing == null || !isArcRoughlyClear(from.x, from.y, from.z, x, z)) {
             return null;
         }
+        return landing;
+    }
 
+    @Nullable
+    private Node findLanding(Node from, int x, int z) {
         BlockPos fromPos = new BlockPos(from.x, from.y, from.z);
-        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         int maxDrop = this.mob.getMaxFallDistance();
         for (int dy = 0; dy <= maxDrop; dy++) {
             int y = from.y - dy;
-            PathType landingType = getPathTypeStatic(this.currentContext, pos.set(x, y, z));
+            PathType landingType = this.getCachedPathType(x, y, z);
             if (landingType == PathType.OPEN) {
                 continue;
             }
-
             if (landingType != PathType.WALKABLE) {
                 return null;
             }
-
-            BlockPos to = new BlockPos(x, y, z);
-            if (this.failureTracker.isRecentlyFailed(fromPos, to)) {
+            if (this.failureTracker.isRecentlyFailed(fromPos, new BlockPos(x, y, z))) {
                 return null;
             }
-
             float malus = this.mob.getPathfindingMalus(landingType);
             if (malus < 0.0F) {
                 return null;
             }
-
             Node candidate = this.getNode(x, y, z);
             if (candidate.closed) {
                 return null;
@@ -112,34 +157,43 @@ public class CompanionNodeEvaluator extends WalkNodeEvaluator {
             candidate.costMalus = Math.max(candidate.costMalus, malus);
             return candidate;
         }
-
         return null;
     }
 
-    private boolean hasGap(int fromX, int fromY, int fromZ, int toX, int toY, int toZ) {
+    private boolean hasGap(int fromX, int fromY, int fromZ, int toX, int toZ) {
         int steps = Math.max(Math.abs(toX - fromX), Math.abs(toZ - fromZ));
         for (int i = 1; i < steps; i++) {
             int ix = fromX + (toX - fromX) * i / steps;
             int iz = fromZ + (toZ - fromZ) * i / steps;
-            PathType pathType = this.getPathType(this.currentContext, ix, fromY, iz);
-            if (pathType != PathType.WALKABLE && !isOpenableBarrier(pathType)) {
+            if (!isWalkableOrDoor(this.getCachedPathType(ix, fromY, iz))) {
                 return true;
             }
         }
         return false;
     }
 
-    private boolean isArcRoughlyClear(int fromX, int fromY, int fromZ, int toX, int toY, int toZ) {
+    private boolean isArcRoughlyClear(int fromX, int fromY, int fromZ, int toX, int toZ) {
         int steps = Math.max(Math.abs(toX - fromX), Math.abs(toZ - fromZ));
         for (int i = 1; i < steps; i++) {
             int ix = fromX + (toX - fromX) * i / steps;
             int iz = fromZ + (toZ - fromZ) * i / steps;
-            AABB probe = new AABB(ix, fromY + 1, iz, ix + 1, fromY + 3, iz + 1);
-            if (!this.currentContext.level().noCollision(this.mob, probe)) {
+            if (!this.isColumnClearForArc(ix, fromY, iz)) {
                 return false;
             }
         }
         return true;
+    }
+
+    private boolean isColumnClearForArc(int x, int y, int z) {
+        long key = BlockPos.asLong(x, y, z);
+        if (this.arcClearanceByColumn.containsKey(key)) {
+            return this.arcClearanceByColumn.get(key);
+        }
+        this.arcCollisionChecks++;
+        AABB probe = new AABB(x, y + 1, z, x + 1, y + 3, z + 1);
+        boolean clear = this.currentContext.level().noCollision(this.mob, probe);
+        this.arcClearanceByColumn.put(key, clear);
+        return clear;
     }
 
     private int appendClimbNeighbors(Node[] neighbors, int count, Node node) {

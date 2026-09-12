@@ -18,7 +18,7 @@ class PathSearchBudgetTest {
     @Test
     void navigationVisitLimitScalesWithTargetDistanceBetweenItsBounds() {
         assertEquals(PathSearchBudget.MIN_NAVIGATION_NODES, PathSearchBudget.navigationVisitLimit(0.0D));
-        assertEquals(PathSearchBudget.MIN_NAVIGATION_NODES, PathSearchBudget.navigationVisitLimit(10.0D));
+        assertEquals(PathSearchBudget.MIN_NAVIGATION_NODES, PathSearchBudget.navigationVisitLimit(5.0D));
         assertEquals(20 * PathSearchBudget.NAVIGATION_NODES_PER_BLOCK, PathSearchBudget.navigationVisitLimit(20.0D));
         assertEquals(40 * PathSearchBudget.NAVIGATION_NODES_PER_BLOCK, PathSearchBudget.navigationVisitLimit(40.0D));
         assertEquals(PathSearchBudget.MAX_NAVIGATION_NODES, PathSearchBudget.navigationVisitLimit(64.0D));

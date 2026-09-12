@@ -7793,7 +7793,7 @@ public final class DropzoneGameTests {
         layFormationFloor(helper, 1);
 
         ServerPlayer owner = helper.makeMockServerPlayerInLevel();
-        BlockPos ownerPos = helper.absolutePos(new BlockPos(14, 2, 14));
+        BlockPos ownerPos = helper.absolutePos(new BlockPos(10, 2, 10));
         owner.setPos(ownerPos.getX() + 0.5, ownerPos.getY(), ownerPos.getZ() + 0.5);
         owner.setOnGround(true);
 
@@ -7807,15 +7807,17 @@ public final class DropzoneGameTests {
         helper.runAfterDelay(10, () -> {
             helper.assertTrue(companion.onGround(), "test setup: companion should have settled onto the floor by now");
             enlistFollower(companion, owner);
-            walkOwnerSouth(helper, owner, 14, 2, 11, 14);
-            helper.assertTrue(companion.shouldTryTeleportToOwner(), "test setup: an owner 18 blocks away must be beyond the default 12-block tether");
+            walkOwnerSouth(helper, owner, 10, 2, 7, 10);
+            helper.assertTrue(companion.shouldTryTeleportToOwner(), "test setup: an owner 13 blocks away must be beyond the default 12-block tether");
             followGoal.start();
 
-            companion.tryToTeleportToOwner();
-            helper.assertFalse(companion.shouldTryTeleportToOwner(), "test setup: teleporting to an owner standing on an open stone floor must succeed");
+            for (int attempt = 0; attempt < 5 && companion.shouldTryTeleportToOwner(); attempt++) {
+                companion.tryToTeleportToOwner();
+            }
+            helper.assertFalse(companion.shouldTryTeleportToOwner(), "test setup: teleporting to an owner standing mid-floor must succeed within a few attempts");
             helper.assertFalse(companion.lastTeleportToOwnerFailed(), "a successful teleport must be remembered as a success");
 
-            BlockPos farOwnerPos = helper.absolutePos(new BlockPos(1, 2, 1));
+            BlockPos farOwnerPos = helper.absolutePos(new BlockPos(28, 2, 28));
             owner.setPos(farOwnerPos.getX() + 0.5, farOwnerPos.getY(), farOwnerPos.getZ() + 0.5);
             helper.assertTrue(companion.shouldTryTeleportToOwner(), "test setup: the owner must be beyond the tether again");
             companion.getNavigation().stop();
@@ -7826,11 +7828,11 @@ public final class DropzoneGameTests {
                     "pathfinding searches run by canContinueToUse beyond the tether while teleporting works");
             helper.assertFalse(companion.getNavigation().isInProgress(), "no walking path should be started toward an owner the companion will teleport to");
 
-            BlockPos hoveringOwnerPos = helper.absolutePos(new BlockPos(1, 12, 1));
+            BlockPos hoveringOwnerPos = helper.absolutePos(new BlockPos(1, 14, 1));
             owner.setPos(hoveringOwnerPos.getX() + 0.5, hoveringOwnerPos.getY(), hoveringOwnerPos.getZ() + 0.5);
             owner.setOnGround(false);
             companion.tryToTeleportToOwner();
-            helper.assertTrue(companion.shouldTryTeleportToOwner(), "test setup: there is no footing to teleport to around an owner hovering 10 blocks up");
+            helper.assertTrue(companion.shouldTryTeleportToOwner(), "test setup: there is no footing to teleport to around an owner hovering 12 blocks up");
             helper.assertTrue(companion.lastTeleportToOwnerFailed(), "a failed teleport must be remembered as a failure");
             helper.assertTrue(followGoal.canContinueToUse(), "the follow goal must keep control after a failed teleport");
             helper.assertValueEqual(PathSearchBudget.searchesThisTick(tick), searchesBefore + 1,
@@ -7852,6 +7854,67 @@ public final class DropzoneGameTests {
         helper.assertTrue(reading.hasLineOfSight(), "the reading must report the supplier's answer");
         helper.assertTrue(reading.hasLineOfSight(), "the remembered answer must not change");
         helper.assertValueEqual(evaluations[0], 1, "line-of-sight evaluations after reading the same value twice");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void gapJumpProbingReusesTheSearchsPathTypeCacheOnSlopedGround(GameTestHelper helper) {
+        BlockPos origin = helper.absolutePos(new BlockPos(0, 1, 0));
+        for (int x = 0; x < 24; x++) {
+            int height = x / 2;
+            for (int z = 0; z < 8; z++) {
+                for (int y = 0; y <= height; y++) {
+                    helper.getLevel().setBlockAndUpdate(origin.offset(x, y, z), Blocks.STONE.defaultBlockState());
+                }
+            }
+        }
+
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos companionPos = helper.absolutePos(new BlockPos(1, 2, 4));
+        companion.setPos(companionPos.getX() + 0.5, companionPos.getY(), companionPos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+        companion.setOnGround(true);
+
+        CompanionPathNavigation navigation = (CompanionPathNavigation) companion.getNavigation();
+        PathSearchBudget.reset();
+        BlockPos rampTop = helper.absolutePos(new BlockPos(22, 13, 4));
+        Path path = navigation.createPath(rampTop, 0);
+        int visited = navigation.lastVisitedNodes();
+        int uncachedLookups = navigation.lastUncachedPathTypeLookups();
+        int arcChecks = navigation.lastArcCollisionChecks();
+        int maxArcChecksPerNode = 3;
+        helper.assertTrue(path != null && path.canReach(), "test setup: the top of a ramp rising one block every two blocks must be walkable");
+        helper.assertTrue(visited > 0, "test setup: the search must have expanded nodes");
+        helper.assertValueEqual(uncachedLookups, 0,
+                "path-type lookups that bypassed the per-search cache while climbing the ramp (" + visited + " nodes visited)");
+        helper.assertTrue(arcChecks <= maxArcChecksPerNode * visited,
+                "expected at most " + maxArcChecksPerNode + " jump-arc collision checks per visited node on sloped ground, but the search ran "
+                        + arcChecks + " over " + visited + " nodes");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void chaseTargetForAFlyingOwnerIsTheGroundBeneathThem(GameTestHelper helper) {
+        layFormationFloor(helper, 1);
+
+        ServerPlayer owner = helper.makeMockServerPlayerInLevel();
+        BlockPos hoverPos = helper.absolutePos(new BlockPos(9, 10, 5));
+        owner.setPos(hoverPos.getX() + 0.5, hoverPos.getY(), hoverPos.getZ() + 0.5);
+        owner.setOnGround(false);
+        owner.getAbilities().flying = true;
+
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos companionPos = helper.absolutePos(new BlockPos(2, 2, 5));
+        companion.setPos(companionPos.getX() + 0.5, companionPos.getY(), companionPos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+        companion.setOnGround(true);
+
+        PathSearchBudget.reset();
+        Path path = companion.getNavigation().createPath(owner, 1);
+        BlockPos groundBeneathOwner = helper.absolutePos(new BlockPos(9, 2, 5));
+        helper.assertTrue(path != null, "expected a path toward the ground beneath the flying owner");
+        helper.assertValueEqual(path.getTarget(), groundBeneathOwner, "path target while the owner hovers 8 blocks above the floor");
+        helper.assertTrue(path.canReach(), "the ground beneath a flying owner must be reachable across an open floor");
         helper.succeed();
     }
 

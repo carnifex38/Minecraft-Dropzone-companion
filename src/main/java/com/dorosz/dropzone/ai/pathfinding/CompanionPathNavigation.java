@@ -18,21 +18,25 @@ import com.google.common.collect.ImmutableSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.navigation.GroundPathNavigation;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.PathNavigationRegion;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.level.pathfinder.PathFinder;
 
 public class CompanionPathNavigation extends GroundPathNavigation {
-    public static final int FAILED_SEARCH_MEMORY_TICKS = 20;
+    public static final int FAILED_SEARCH_MEMORY_TICKS = 30;
     private static final double FAILED_SEARCH_MEMORY_RADIUS_SQR = 2.25D;
     private static final int DEBUG_PACKET_INTERVAL_TICKS = 5;
     private static final int PROBE_REGION_MARGIN = 8;
+    private static final int GROUND_SCAN_DEPTH = 64;
 
     private final PathExecutionController executionController;
     private CompanionPathFinder companionPathFinder;
+    private CompanionNodeEvaluator companionNodeEvaluator;
 
     private final Map<Entity, BlockPos> lastGroundedTargetPos = new WeakHashMap<>();
     private long lastDebugPacketTick = Long.MIN_VALUE;
@@ -194,11 +198,39 @@ public class CompanionPathNavigation extends GroundPathNavigation {
             this.lastGroundedTargetPos.put(entity, current);
             return current;
         }
+        if (isFlying(entity)) {
+            return this.groundBeneath(entity);
+        }
         BlockPos remembered = this.lastGroundedTargetPos.get(entity);
         if (remembered == null) {
             return current;
         }
         return new BlockPos(current.getX(), remembered.getY(), current.getZ());
+    }
+
+    private static boolean isFlying(Entity entity) {
+        return entity instanceof Player player && player.getAbilities().flying
+                || entity instanceof LivingEntity living && living.isFallFlying();
+    }
+
+    private BlockPos groundBeneath(Entity entity) {
+        BlockPos.MutableBlockPos pos = entity.blockPosition().mutable();
+        int lowest = Math.max(this.level.getMinBuildHeight(), pos.getY() - GROUND_SCAN_DEPTH);
+        while (pos.getY() > lowest) {
+            pos.move(0, -1, 0);
+            if (!this.level.getBlockState(pos).getCollisionShape(this.level, pos).isEmpty()) {
+                return pos.above();
+            }
+        }
+        return entity.blockPosition();
+    }
+
+    public int lastUncachedPathTypeLookups() {
+        return this.companionNodeEvaluator.uncachedPathTypeLookups();
+    }
+
+    public int lastArcCollisionChecks() {
+        return this.companionNodeEvaluator.arcCollisionChecks();
     }
 
     public boolean canPathNow() {
@@ -207,10 +239,11 @@ public class CompanionPathNavigation extends GroundPathNavigation {
 
     @Override
     protected PathFinder createPathFinder(int maxVisitedNodes) {
-        this.nodeEvaluator = new CompanionNodeEvaluator();
+        this.companionNodeEvaluator = new CompanionNodeEvaluator();
+        this.nodeEvaluator = this.companionNodeEvaluator;
         this.nodeEvaluator.setCanPassDoors(true);
         this.nodeEvaluator.setCanOpenDoors(true);
-        this.companionPathFinder = new CompanionPathFinder((CompanionNodeEvaluator) this.nodeEvaluator, maxVisitedNodes);
+        this.companionPathFinder = new CompanionPathFinder(this.companionNodeEvaluator, maxVisitedNodes);
         return this.companionPathFinder;
     }
 

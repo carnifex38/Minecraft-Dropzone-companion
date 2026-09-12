@@ -11,6 +11,7 @@ import net.minecraft.world.entity.ai.goal.WrappedGoal;
 public final class ProfiledWrappedGoal extends WrappedGoal {
     private final String canUseBucket;
     private final String canContinueBucket;
+    private final String startBucket;
     private final String tickBucket;
 
     public ProfiledWrappedGoal(int priority, Goal goal) {
@@ -18,6 +19,7 @@ public final class ProfiledWrappedGoal extends WrappedGoal {
         String name = goal.getClass().getSimpleName();
         this.canUseBucket = AiProfiler.GOAL_PREFIX + name + ".canUse";
         this.canContinueBucket = AiProfiler.GOAL_PREFIX + name + ".canContinueToUse";
+        this.startBucket = AiProfiler.GOAL_PREFIX + name + ".start";
         this.tickBucket = AiProfiler.GOAL_PREFIX + name + ".tick";
     }
 
@@ -49,6 +51,16 @@ public final class ProfiledWrappedGoal extends WrappedGoal {
             return super.canContinueToUse();
         } finally {
             AiProfiler.record(this.canContinueBucket, started);
+        }
+    }
+
+    @Override
+    public void start() {
+        long started = AiProfiler.start();
+        try {
+            super.start();
+        } finally {
+            AiProfiler.record(this.startBucket, started);
         }
     }
 

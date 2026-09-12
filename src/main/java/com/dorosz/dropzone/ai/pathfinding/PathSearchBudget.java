@@ -2,7 +2,7 @@ package com.dorosz.dropzone.ai.pathfinding;
 
 public final class PathSearchBudget {
     public static final int NAVIGATION_NODES_PER_BLOCK = 48;
-    public static final int MIN_NAVIGATION_NODES = 768;
+    public static final int MIN_NAVIGATION_NODES = 384;
     public static final int MAX_NAVIGATION_NODES = 3072;
     public static final int DEGRADED_NODES = 256;
     public static final long MAX_NANOS_PER_TICK = 3_000_000L;
