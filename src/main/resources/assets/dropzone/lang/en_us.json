@@ -55,6 +55,7 @@
   "dropzone.screen.companion_list.home": "Home",
   "dropzone.screen.companion_list.picker_heading": "Select a Companion",
   "dropzone.screen.companion_list.empty": "You don't have any companions yet.",
+  "dropzone.screen.companion_list.location": "%s at %s, %s, %s",
   "dropzone.screen.companion_list.formation": "Formation",
   "dropzone.screen.companion_list.formation_heading": "Follow Formation",
   "dropzone.screen.companion_list.formation_auto": "Auto",

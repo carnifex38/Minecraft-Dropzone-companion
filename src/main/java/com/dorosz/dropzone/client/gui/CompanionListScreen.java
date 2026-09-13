@@ -231,7 +231,8 @@ public class CompanionListScreen extends Screen {
                     ? Component.translatable(selected.following()
                             ? "dropzone.screen.companion_list.formation_following"
                             : "dropzone.screen.companion_list.formation_not_following")
-                    : dimensionLabel(selected.dimensionId());
+                    : Component.translatable("dropzone.screen.companion_list.location", dimensionLabel(selected.dimensionId()),
+                            selected.position().getX(), selected.position().getY(), selected.position().getZ());
             guiGraphics.drawCenteredString(this.font, info, left + PANEL_WIDTH / 2, textY, 0xFFAAAAAA);
         }
 

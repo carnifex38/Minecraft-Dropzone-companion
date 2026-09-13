@@ -10403,6 +10403,41 @@ public final class DropzoneGameTests {
     }
 
     @GameTest(template = "empty")
+    public static void companionListingReportsEachCompanionsLivePosition(GameTestHelper helper) {
+        layFormationFloor(helper, 1);
+        ServerPlayer owner = helper.makeMockServerPlayerInLevel();
+        BlockPos ownerPos = helper.absolutePos(new BlockPos(8, 2, 8));
+        owner.setPos(ownerPos.getX() + 0.5, ownerPos.getY(), ownerPos.getZ() + 0.5);
+
+        CompanionEntity companion = createCompanion(helper);
+        companion.setTame(true, false);
+        companion.setOwnerUUID(owner.getUUID());
+        BlockPos startPos = helper.absolutePos(new BlockPos(3, 2, 3));
+        companion.setPos(startPos.getX() + 0.5, startPos.getY(), startPos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+        companion.setMode(CompanionMode.STAY);
+
+        MinecraftServer server = helper.getLevel().getServer();
+        CompanionListPayload.Entry listed = listedEntryFor(CompanionListing.build(server, owner), companion);
+        helper.assertValueEqual(listed.position(), startPos, "listed position right after registering");
+        helper.assertValueEqual(listed.dimensionId(), helper.getLevel().dimension().location().toString(), "listed dimension");
+
+        BlockPos movedPos = helper.absolutePos(new BlockPos(12, 2, 12));
+        companion.setPos(movedPos.getX() + 0.5, movedPos.getY(), movedPos.getZ() + 0.5);
+        CompanionListPayload.Entry relisted = listedEntryFor(CompanionListing.build(server, owner), companion);
+        helper.assertValueEqual(relisted.position(), movedPos,
+                "listed position of a loaded companion must be live rather than waiting for the registry's 20-tick refresh");
+        helper.succeed();
+    }
+
+    private static CompanionListPayload.Entry listedEntryFor(CompanionListPayload payload, CompanionEntity companion) {
+        return payload.entries().stream()
+                .filter(entry -> entry.companionId().equals(companion.getUUID()))
+                .findFirst()
+                .orElseThrow();
+    }
+
+    @GameTest(template = "empty")
     @SuppressWarnings("removal")
     public static void companionListingReportsFollowingAndEffectiveSlots(GameTestHelper helper) {
         layFormationFloor(helper, 1);

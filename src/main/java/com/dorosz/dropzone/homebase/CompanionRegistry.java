@@ -10,6 +10,7 @@ import javax.annotation.Nullable;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.CompanionMode;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
@@ -28,10 +29,15 @@ public final class CompanionRegistry extends SavedData {
     private static final String DATA_ID = "dropzone_companion_registry";
     private static final int WAKE_TICKET_TIMEOUT_TICKS = 20 * 5;
     private static final int WAKE_TICKET_DISTANCE = 3;
+    private static final int LEGACY_ENTRY_Y = 64;
     private static final TicketType<ChunkPos> WAKE_TICKET = TicketType.create(
             "dropzone_recall_wake", Comparator.comparingLong(ChunkPos::toLong), WAKE_TICKET_TIMEOUT_TICKS);
 
-    public record Entry(UUID ownerUUID, String name, String skinId, String skinUrl, ResourceKey<Level> dimension, ChunkPos chunkPos, CompanionMode mode) {}
+    public record Entry(UUID ownerUUID, String name, String skinId, String skinUrl, ResourceKey<Level> dimension, BlockPos blockPos, CompanionMode mode) {
+        public ChunkPos chunkPos() {
+            return new ChunkPos(this.blockPos);
+        }
+    }
 
     private final Map<UUID, Entry> entries = new HashMap<>();
 
@@ -49,8 +55,7 @@ public final class CompanionRegistry extends SavedData {
             return;
         }
         get(serverLevel.getServer()).put(companion.getUUID(), ownerUUID, companion.getName().getString(),
-                companion.getSkinId(), companion.getSkinUrl(), serverLevel.dimension(), new ChunkPos(companion.blockPosition()),
-                companion.getMode());
+                companion.getSkinId(), companion.getSkinUrl(), serverLevel.dimension(), companion.blockPosition(), companion.getMode());
     }
 
     public static void forget(MinecraftServer server, UUID companionUUID) {
@@ -110,8 +115,8 @@ public final class CompanionRegistry extends SavedData {
     }
 
     private void put(UUID companionUUID, UUID ownerUUID, String name, String skinId, String skinUrl, ResourceKey<Level> dimension,
-                     ChunkPos chunkPos, CompanionMode mode) {
-        this.entries.put(companionUUID, new Entry(ownerUUID, name, skinId, skinUrl, dimension, chunkPos, mode));
+                     BlockPos blockPos, CompanionMode mode) {
+        this.entries.put(companionUUID, new Entry(ownerUUID, name, skinId, skinUrl, dimension, blockPos.immutable(), mode));
         this.setDirty();
     }
 
@@ -133,13 +138,20 @@ public final class CompanionRegistry extends SavedData {
                 String skinId = entryTag.getString("SkinId");
                 String skinUrl = entryTag.getString("SkinUrl");
                 ResourceKey<Level> dimension = ResourceKey.create(Registries.DIMENSION, ResourceLocation.parse(entryTag.getString("Dimension")));
-                ChunkPos chunkPos = new ChunkPos(entryTag.getInt("ChunkX"), entryTag.getInt("ChunkZ"));
-                data.entries.put(companionUUID, new Entry(ownerUUID, name, skinId, skinUrl, dimension, chunkPos, modeFrom(entryTag)));
+                data.entries.put(companionUUID, new Entry(ownerUUID, name, skinId, skinUrl, dimension, blockPosFrom(entryTag), modeFrom(entryTag)));
             } catch (RuntimeException ignored) {
 
             }
         }
         return data;
+    }
+
+    private static BlockPos blockPosFrom(CompoundTag entryTag) {
+        if (entryTag.contains("X", Tag.TAG_INT)) {
+            return new BlockPos(entryTag.getInt("X"), entryTag.getInt("Y"), entryTag.getInt("Z"));
+        }
+        ChunkPos chunkPos = new ChunkPos(entryTag.getInt("ChunkX"), entryTag.getInt("ChunkZ"));
+        return new BlockPos(chunkPos.getMiddleBlockX(), LEGACY_ENTRY_Y, chunkPos.getMiddleBlockZ());
     }
 
     private static CompanionMode modeFrom(CompoundTag entryTag) {
@@ -164,8 +176,9 @@ public final class CompanionRegistry extends SavedData {
             entryTag.putString("SkinId", entry.getValue().skinId());
             entryTag.putString("SkinUrl", entry.getValue().skinUrl());
             entryTag.putString("Dimension", entry.getValue().dimension().location().toString());
-            entryTag.putInt("ChunkX", entry.getValue().chunkPos().x);
-            entryTag.putInt("ChunkZ", entry.getValue().chunkPos().z);
+            entryTag.putInt("X", entry.getValue().blockPos().getX());
+            entryTag.putInt("Y", entry.getValue().blockPos().getY());
+            entryTag.putInt("Z", entry.getValue().blockPos().getZ());
             entryTag.putString("Mode", entry.getValue().mode().name());
             list.add(entryTag);
         }

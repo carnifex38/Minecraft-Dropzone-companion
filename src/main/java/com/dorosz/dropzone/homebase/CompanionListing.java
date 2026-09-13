@@ -12,6 +12,7 @@ import com.dorosz.dropzone.ai.formation.FormationSlot;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.network.CompanionListPayload;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -32,8 +33,10 @@ public final class CompanionListing {
             boolean following = companion != null && FormationResolver.isFollowing(companion, owner);
             Optional<FormationSlot> manual = companion != null ? companion.getManualFormationSlot() : Optional.empty();
             Optional<FormationSlot> slot = following ? Optional.ofNullable(effectiveSlots.get(owned.getKey())) : manual;
+            String dimensionId = (companion != null ? companion.level().dimension() : location.dimension()).location().toString();
+            BlockPos position = companion != null ? companion.blockPosition() : location.blockPos();
             entries.add(new CompanionListPayload.Entry(owned.getKey(), location.name(), location.skinId(), location.skinUrl(),
-                    location.dimension().location().toString(), following, manual.isPresent(),
+                    dimensionId, position, following, manual.isPresent(),
                     slot.map(FormationSlot::col).orElse(0), slot.map(FormationSlot::row).orElse(0)));
         }
         entries.sort(DISPLAY_ORDER);
