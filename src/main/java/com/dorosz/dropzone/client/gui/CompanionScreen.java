@@ -122,6 +122,8 @@ public class CompanionScreen extends Screen {
 
     private record ModeOption(CompanionMode mode, Component label) {}
 
+    private CompanionMode shownMode;
+
     private record StanceOption(CombatStance stance, Component label) {}
 
     private record ProfileOption(CombatProfile profile, Component label) {}
@@ -442,7 +444,16 @@ public class CompanionScreen extends Screen {
         this.rebuild();
     }
 
+    @Override
+    public void tick() {
+        super.tick();
+        if (this.companion.getMode() != this.shownMode) {
+            this.rebuild();
+        }
+    }
+
     private void rebuild() {
+        this.shownMode = this.companion.getMode();
         this.clearWidgets();
         this.cardWidgets.clear();
         this.workListWidgets.clear();

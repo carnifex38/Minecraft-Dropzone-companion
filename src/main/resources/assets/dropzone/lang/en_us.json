@@ -25,6 +25,8 @@
   "dropzone.message.companion_released": "You have released your companion. It can now be claimed by anyone - or killed for real.",
   "dropzone.message.now_following": "Companion is now following you.",
   "dropzone.message.now_heading_home": "Companion is heading home.",
+  "dropzone.message.party_full": "Your party is full (%s/%s). Set one of your companions to Stay, Wander, or Home to free a slot before adding another.",
+  "dropzone.message.party_full_tamed": "%s is yours now, but your party is full (%s/%s) - they will stay here until you free a slot.",
   "dropzone.message.stance_set": "Companion stance set to %s.",
   "dropzone.message.shift_right_click_home": "Shift + Right-Click a space to set as Home",
   "dropzone.message.job_auto_enabled": "%s had that job disabled - it has been enabled for this Work Site.",

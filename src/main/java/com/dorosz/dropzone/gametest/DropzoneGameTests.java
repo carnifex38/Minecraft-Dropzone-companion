@@ -57,6 +57,7 @@ import com.dorosz.dropzone.homebase.CompanionListing;
 import com.dorosz.dropzone.network.CompanionListPayload;
 import net.minecraft.server.MinecraftServer;
 import com.dorosz.dropzone.ai.formation.FormationSlot;
+import com.dorosz.dropzone.homebase.CompanionParty;
 import com.dorosz.dropzone.homebase.CompanionRegistry;
 import com.dorosz.dropzone.ai.woodcutting.CompanionWoodCuttingController;
 import com.dorosz.dropzone.ai.work.CompanionBreakController;
@@ -7915,6 +7916,74 @@ public final class DropzoneGameTests {
         helper.assertTrue(path != null, "expected a path toward the ground beneath the flying owner");
         helper.assertValueEqual(path.getTarget(), groundBeneathOwner, "path target while the owner hovers 8 blocks above the floor");
         helper.assertTrue(path.canReach(), "the ground beneath a flying owner must be reachable across an open floor");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void partyCapRefusesAFourthFollowerUntilASlotIsFreed(GameTestHelper helper) {
+        layFormationFloor(helper, 1);
+        ServerPlayer owner = helper.makeMockServerPlayerInLevel();
+        BlockPos ownerPos = helper.absolutePos(new BlockPos(8, 2, 8));
+        owner.setPos(ownerPos.getX() + 0.5, ownerPos.getY(), ownerPos.getZ() + 0.5);
+        MinecraftServer server = helper.getLevel().getServer();
+
+        List<CompanionEntity> companions = new ArrayList<>();
+        for (int i = 0; i <= CompanionParty.MAX_FOLLOWERS; i++) {
+            CompanionEntity companion = createCompanion(helper);
+            companion.setOwnerUUID(owner.getUUID());
+            companion.setTame(true, false);
+            BlockPos pos = helper.absolutePos(new BlockPos(2 + i * 3, 2, 3));
+            companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+            helper.getLevel().addFreshEntity(companion);
+            companion.setMode(CompanionMode.STAY);
+            companions.add(companion);
+        }
+
+        for (int i = 0; i < CompanionParty.MAX_FOLLOWERS; i++) {
+            helper.assertTrue(CompanionParty.tryJoin(companions.get(i), owner),
+                    "follower " + (i + 1) + " of " + CompanionParty.MAX_FOLLOWERS + " must be allowed to join the party");
+        }
+        CompanionEntity extra = companions.get(CompanionParty.MAX_FOLLOWERS);
+        helper.assertFalse(CompanionParty.tryJoin(extra, owner), "a companion beyond the party cap must be refused");
+        helper.assertValueEqual(extra.getMode(), CompanionMode.STAY, "mode of the refused companion");
+        helper.assertValueEqual(CompanionParty.followerCount(server, owner.getUUID()), CompanionParty.MAX_FOLLOWERS, "followers counted with a full party");
+        helper.assertTrue(CompanionParty.tryJoin(companions.get(0), owner), "a companion that already follows must always be accepted");
+        helper.assertFalse(CompanionParty.hasRoomFor(server, owner.getUUID(), extra.getUUID()), "summoning a non-follower must be refused with a full party");
+        helper.assertTrue(CompanionParty.hasRoomFor(server, owner.getUUID(), companions.get(0).getUUID()), "summoning an existing follower must stay allowed");
+
+        companions.get(0).setMode(CompanionMode.STAY);
+        helper.assertTrue(CompanionParty.tryJoin(extra, owner), "freeing a slot must let the waiting companion join");
+        helper.assertValueEqual(extra.getMode(), CompanionMode.FOLLOW, "mode of the companion that joined after a slot was freed");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void tamingWithAFullPartyLeavesTheNewCompanionStaying(GameTestHelper helper) {
+        layFormationFloor(helper, 1);
+        ServerPlayer owner = helper.makeMockServerPlayerInLevel();
+        BlockPos ownerPos = helper.absolutePos(new BlockPos(8, 2, 8));
+        owner.setPos(ownerPos.getX() + 0.5, ownerPos.getY(), ownerPos.getZ() + 0.5);
+
+        for (int i = 0; i < CompanionParty.MAX_FOLLOWERS; i++) {
+            CompanionEntity follower = createCompanion(helper);
+            follower.setTame(true, false);
+            BlockPos pos = helper.absolutePos(new BlockPos(2 + i * 3, 2, 3));
+            follower.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+            helper.getLevel().addFreshEntity(follower);
+            enlistFollower(follower, owner);
+        }
+
+        CompanionEntity newcomer = createCompanion(helper);
+        BlockPos newcomerPos = helper.absolutePos(new BlockPos(8, 2, 12));
+        newcomer.setPos(newcomerPos.getX() + 0.5, newcomerPos.getY(), newcomerPos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(newcomer);
+
+        InteractionResult result = newcomer.mobInteract(owner, InteractionHand.MAIN_HAND);
+        helper.assertValueEqual(result, InteractionResult.SUCCESS, "interaction result when taming with a full party");
+        helper.assertTrue(newcomer.isTame() && newcomer.isOwnedBy(owner), "the newcomer must still be tamed and owned");
+        helper.assertValueEqual(newcomer.getMode(), CompanionMode.STAY, "mode of a companion tamed while the party is full");
+        helper.assertValueEqual(CompanionParty.followerCount(helper.getLevel().getServer(), owner.getUUID()), CompanionParty.MAX_FOLLOWERS,
+                "followers counted after taming with a full party");
         helper.succeed();
     }
 

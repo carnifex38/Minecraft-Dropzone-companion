@@ -68,6 +68,7 @@ import com.dorosz.dropzone.ai.social.CompanionBarkGoal;
 import com.dorosz.dropzone.ai.social.CompanionPendingSpeechGoal;
 import com.dorosz.dropzone.ai.social.CompanionPeriodicSocialGoal;
 import com.dorosz.dropzone.homebase.AssignedStorage;
+import com.dorosz.dropzone.homebase.CompanionParty;
 import com.dorosz.dropzone.homebase.CompanionRegistry;
 import com.dorosz.dropzone.homebase.PendingAssignmentLifecycle;
 import com.dorosz.dropzone.inventory.CompanionMenu;
@@ -479,6 +480,11 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         if (mode == CompanionMode.WANDER) {
             this.wanderAnchor = this.blockPosition();
         }
+        CompanionRegistry.refresh(this);
+    }
+
+    public void resyncMode() {
+        this.entityData.set(DATA_MODE, this.entityData.get(DATA_MODE), true);
     }
 
     public CombatStance getStance() {
@@ -2511,10 +2517,15 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         }
 
         if (!this.isTame()) {
-            if (!this.level().isClientSide()) {
+            if (player instanceof ServerPlayer serverPlayer) {
                 this.tame(player);
-                this.setMode(CompanionMode.FOLLOW);
-                player.displayClientMessage(Component.translatable("dropzone.message.now_following"), true);
+                if (CompanionParty.tryJoin(this, serverPlayer)) {
+                    player.displayClientMessage(Component.translatable("dropzone.message.now_following"), true);
+                } else {
+                    this.setMode(CompanionMode.STAY);
+                    player.displayClientMessage(Component.translatable("dropzone.message.party_full_tamed", this.getName(),
+                            CompanionParty.followerCount(serverPlayer.getServer(), serverPlayer.getUUID()), CompanionParty.MAX_FOLLOWERS), true);
+                }
             }
             return InteractionResult.SUCCESS;
         }

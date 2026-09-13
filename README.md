@@ -2,7 +2,7 @@
 
 Dropzone Companion is an early-stage [NeoForge](https://neoforged.net/) mod targeting Minecraft 1.21.1 and NeoForge 21.1.248. It adds a persistent, player-owned humanoid companion that can follow or roam, fight with configurable tactics, carry and equip items, and live at a player-defined home base.
 
-The repository has moved well beyond the original M0-M4 outline that used to be here. The current code includes parkour-aware pathfinding that also opens wooden doors and fence gates and climbs ladders/vines, melee and ranged combat, survival behavior, a two-panel inventory, home dismissal and recovery, home defense, customization, lantern handling, configurable follow/wander distances, and formation following with a grid to arrange it.
+The repository has moved well beyond the original M0-M4 outline that used to be here. The current code includes parkour-aware pathfinding that also opens wooden doors and fence gates and climbs ladders/vines, melee and ranged combat, survival behavior, a two-panel inventory, home dismissal and recovery, home defense, customization, lantern handling, configurable follow/wander distances, and formation following with a grid to arrange it, capped at three followers per player.
 
 This is still a development project rather than a finished player release. See [Current state](#current-state) for what works and the important gaps.
 

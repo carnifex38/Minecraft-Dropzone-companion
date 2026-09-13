@@ -5,7 +5,7 @@ import java.util.Optional;
 
 import com.dorosz.dropzone.entity.CombatStance;
 import com.dorosz.dropzone.entity.CompanionEntity;
-import com.dorosz.dropzone.entity.CompanionMode;
+import com.dorosz.dropzone.homebase.CompanionParty;
 import com.dorosz.dropzone.homebase.PendingCompanionCommandQueue;
 
 import net.minecraft.network.chat.Component;
@@ -17,7 +17,10 @@ public final class ChatCommandHandler {
     public static Optional<String> handle(CompanionEntity companion, ServerPlayer player, ChatCommand command) {
         return switch (command) {
             case FOLLOW -> {
-                companion.setMode(CompanionMode.FOLLOW);
+                if (!CompanionParty.tryJoin(companion, player)) {
+                    player.displayClientMessage(CompanionParty.partyFullMessage(player.getServer(), player), false);
+                    yield Optional.empty();
+                }
                 yield acknowledge(companion, player, "chat.cmd_follow", Component.translatable("dropzone.message.now_following"));
             }
             case GO_HOME -> {

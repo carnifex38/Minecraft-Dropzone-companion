@@ -32,6 +32,7 @@ import com.dorosz.dropzone.entity.WorkJob;
 import com.dorosz.dropzone.entity.WorkJobSettings;
 import com.dorosz.dropzone.homebase.CompanionListing;
 import com.dorosz.dropzone.homebase.PendingAssignmentState;
+import com.dorosz.dropzone.homebase.CompanionParty;
 import com.dorosz.dropzone.homebase.PendingCompanionCommandQueue;
 import com.dorosz.dropzone.social.PersonalityRegistry;
 import com.dorosz.dropzone.inventory.ModMenuTypes;
@@ -239,7 +240,11 @@ public class Dropzone {
                     if (context.player() instanceof ServerPlayer serverPlayer
                             && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
                             && companion.isOwnedBy(serverPlayer)) {
-                        companion.setMode(payload.mode());
+                        if (payload.mode() != CompanionMode.FOLLOW) {
+                            companion.setMode(payload.mode());
+                        } else if (!CompanionParty.tryJoin(companion, serverPlayer)) {
+                            serverPlayer.displayClientMessage(CompanionParty.partyFullMessage(serverPlayer.getServer(), serverPlayer), false);
+                        }
                     }
                 }
         );
@@ -420,6 +425,10 @@ public class Dropzone {
                 SummonCompanionPayload.STREAM_CODEC,
                 (payload, context) -> {
                     if (context.player() instanceof ServerPlayer serverPlayer && serverPlayer.getServer() != null) {
+                        if (!CompanionParty.hasRoomFor(serverPlayer.getServer(), serverPlayer.getUUID(), payload.companionId())) {
+                            serverPlayer.displayClientMessage(CompanionParty.partyFullMessage(serverPlayer.getServer(), serverPlayer), false);
+                            return;
+                        }
                         PendingCompanionCommandQueue.enqueue(serverPlayer.getServer(), payload.companionId(),
                                 serverPlayer.getUUID(), PendingCompanionCommandQueue.Action.SUMMON);
                     }

@@ -8,11 +8,13 @@ import java.util.UUID;
 import javax.annotation.Nullable;
 
 import com.dorosz.dropzone.entity.CompanionEntity;
+import com.dorosz.dropzone.entity.CompanionMode;
 
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
@@ -29,7 +31,7 @@ public final class CompanionRegistry extends SavedData {
     private static final TicketType<ChunkPos> WAKE_TICKET = TicketType.create(
             "dropzone_recall_wake", Comparator.comparingLong(ChunkPos::toLong), WAKE_TICKET_TIMEOUT_TICKS);
 
-    public record Entry(UUID ownerUUID, String name, String skinId, String skinUrl, ResourceKey<Level> dimension, ChunkPos chunkPos) {}
+    public record Entry(UUID ownerUUID, String name, String skinId, String skinUrl, ResourceKey<Level> dimension, ChunkPos chunkPos, CompanionMode mode) {}
 
     private final Map<UUID, Entry> entries = new HashMap<>();
 
@@ -47,7 +49,8 @@ public final class CompanionRegistry extends SavedData {
             return;
         }
         get(serverLevel.getServer()).put(companion.getUUID(), ownerUUID, companion.getName().getString(),
-                companion.getSkinId(), companion.getSkinUrl(), serverLevel.dimension(), new ChunkPos(companion.blockPosition()));
+                companion.getSkinId(), companion.getSkinUrl(), serverLevel.dimension(), new ChunkPos(companion.blockPosition()),
+                companion.getMode());
     }
 
     public static void forget(MinecraftServer server, UUID companionUUID) {
@@ -106,8 +109,9 @@ public final class CompanionRegistry extends SavedData {
         return level.getEntity(companionUUID) instanceof CompanionEntity companion ? companion : null;
     }
 
-    private void put(UUID companionUUID, UUID ownerUUID, String name, String skinId, String skinUrl, ResourceKey<Level> dimension, ChunkPos chunkPos) {
-        this.entries.put(companionUUID, new Entry(ownerUUID, name, skinId, skinUrl, dimension, chunkPos));
+    private void put(UUID companionUUID, UUID ownerUUID, String name, String skinId, String skinUrl, ResourceKey<Level> dimension,
+                     ChunkPos chunkPos, CompanionMode mode) {
+        this.entries.put(companionUUID, new Entry(ownerUUID, name, skinId, skinUrl, dimension, chunkPos, mode));
         this.setDirty();
     }
 
@@ -130,12 +134,23 @@ public final class CompanionRegistry extends SavedData {
                 String skinUrl = entryTag.getString("SkinUrl");
                 ResourceKey<Level> dimension = ResourceKey.create(Registries.DIMENSION, ResourceLocation.parse(entryTag.getString("Dimension")));
                 ChunkPos chunkPos = new ChunkPos(entryTag.getInt("ChunkX"), entryTag.getInt("ChunkZ"));
-                data.entries.put(companionUUID, new Entry(ownerUUID, name, skinId, skinUrl, dimension, chunkPos));
+                data.entries.put(companionUUID, new Entry(ownerUUID, name, skinId, skinUrl, dimension, chunkPos, modeFrom(entryTag)));
             } catch (RuntimeException ignored) {
 
             }
         }
         return data;
+    }
+
+    private static CompanionMode modeFrom(CompoundTag entryTag) {
+        if (!entryTag.contains("Mode", Tag.TAG_STRING)) {
+            return CompanionMode.WANDER;
+        }
+        try {
+            return CompanionMode.valueOf(entryTag.getString("Mode"));
+        } catch (IllegalArgumentException unknownMode) {
+            return CompanionMode.WANDER;
+        }
     }
 
     @Override
@@ -151,6 +166,7 @@ public final class CompanionRegistry extends SavedData {
             entryTag.putString("Dimension", entry.getValue().dimension().location().toString());
             entryTag.putInt("ChunkX", entry.getValue().chunkPos().x);
             entryTag.putInt("ChunkZ", entry.getValue().chunkPos().z);
+            entryTag.putString("Mode", entry.getValue().mode().name());
             list.add(entryTag);
         }
         tag.put("Entries", list);
