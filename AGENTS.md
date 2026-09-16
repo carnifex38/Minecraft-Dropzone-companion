@@ -13,6 +13,7 @@ Dropzone Companion is a Java 21 NeoForge mod targeting Minecraft 1.21.1 and NeoF
 | Detailed gameplay contracts, tuning rationale, external API assumptions, or known defects | `docs/IMPLEMENTATION.md` |
 | The Chat/Relationship/Behavior system's full design (personality, relationship, gifting, barks, chat, banter, speech bubble, config) | `docs/chat-relationship-behavior-spec-v2.md` (the source of truth for that effort; `docs/IMPLEMENTATION.md`'s own entries summarize per-milestone decisions rather than restating it) |
 | JDK/Gradle setup, validation, manual test matrices, or Git hygiene | `docs/DEVELOPMENT.md` |
+| Performance audit findings (open tick-budget hot spots, where they are, how to measure them, and their status) | `docs/PERFORMANCE_AUDIT.md` |
 | Pinned versions and CI behavior | `gradle.properties`, `build.gradle`, `.github/workflows/build.yml` |
 | Why existing code behaves a certain way | Owning source, recent `git log`, then `git blame` |
 
