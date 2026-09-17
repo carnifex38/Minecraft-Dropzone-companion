@@ -79,6 +79,7 @@ import com.dorosz.dropzone.entity.WorkSiteJobType;
 import com.dorosz.dropzone.homebase.AssignedStorage;
 import com.dorosz.dropzone.homebase.ChestTripController;
 import com.dorosz.dropzone.homebase.CompanionDeathRecoveryListener;
+import com.dorosz.dropzone.homebase.CompanionCrossDimensionRecallListener;
 import com.dorosz.dropzone.homebase.PendingCompanionCommandQueue;
 import com.dorosz.dropzone.homebase.ChestVisit;
 import com.dorosz.dropzone.homebase.CompanionDimensionTravel;
@@ -10532,6 +10533,33 @@ public final class DropzoneGameTests {
             helper.assertFalse(followGoal.canUse(), "two blocks from the slot of a stationary owner should not start the follow goal");
             helper.succeed();
         });
+    }
+
+    @GameTest(template = "empty")
+    public static void crossDimensionAutoRecallWakesOnlyFollowModeCompanionsRegisteredElsewhere(GameTestHelper helper) {
+        UUID ownerId = UUID.randomUUID();
+        MinecraftServer server = helper.getLevel().getServer();
+        CompanionEntity follower = spawnFollowerCandidate(helper, new BlockPos(4, 2, 4));
+        CompanionEntity homebody = spawnFollowerCandidate(helper, new BlockPos(8, 2, 4));
+        follower.setOwnerUUID(ownerId);
+        follower.setMode(CompanionMode.FOLLOW);
+        CompanionRegistry.refresh(follower);
+        homebody.setOwnerUUID(ownerId);
+        homebody.setMode(CompanionMode.HOME);
+        CompanionRegistry.refresh(homebody);
+
+        try {
+            List<UUID> toAnotherDimension = CompanionCrossDimensionRecallListener.autoRecallCandidates(server, ownerId, Level.NETHER);
+            helper.assertValueEqual(toAnotherDimension, List.of(follower.getUUID()),
+                    "only the Follow-mode companion should be woken and recalled when its owner enters another dimension; "
+                            + "a Home-mode one stays at its base and must not have its chunk loaded for a command that would be dropped");
+            List<UUID> withinThisDimension = CompanionCrossDimensionRecallListener.autoRecallCandidates(server, ownerId, helper.getLevel().dimension());
+            helper.assertTrue(withinThisDimension.isEmpty(), "companions already registered in the destination dimension are never recalled");
+        } finally {
+            CompanionRegistry.forget(server, follower.getUUID());
+            CompanionRegistry.forget(server, homebody.getUUID());
+        }
+        helper.succeed();
     }
 
     @GameTest(template = "empty")

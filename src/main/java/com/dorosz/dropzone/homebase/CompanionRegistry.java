@@ -27,7 +27,7 @@ import net.minecraft.world.level.saveddata.SavedData;
 
 public final class CompanionRegistry extends SavedData {
     private static final String DATA_ID = "dropzone_companion_registry";
-    private static final int WAKE_TICKET_TIMEOUT_TICKS = 20 * 5;
+    public static final int WAKE_TICKET_TIMEOUT_TICKS = 20 * 10;
     private static final int WAKE_TICKET_DISTANCE = 3;
     private static final int LEGACY_ENTRY_Y = 64;
     private static final TicketType<ChunkPos> WAKE_TICKET = TicketType.create(
@@ -72,14 +72,6 @@ public final class CompanionRegistry extends SavedData {
         return result;
     }
 
-    /**
-     * Starts force-loading a registered companion's last-known chunk, granting it a several-second
-     * entity-ticking window. This kicks off chunk promotion but does not wait for it - vanilla's own
-     * chunk/ticket promotion is asynchronous even after the initial generation call returns, so a caller
-     * that needs the actual entity reference must poll {@link #tryGetLoaded} on a later tick rather than
-     * expecting it to already be resolvable immediately after this call. Does nothing if there is no
-     * registry entry for this UUID or its dimension no longer resolves.
-     */
     public static void wake(MinecraftServer server, UUID companionUUID) {
         Entry entry = get(server).entries.get(companionUUID);
         if (entry == null) {
@@ -92,15 +84,9 @@ public final class CompanionRegistry extends SavedData {
     }
 
     public static void wake(ServerLevel level, ChunkPos chunkPos) {
-        level.getChunk(chunkPos.x, chunkPos.z);
         level.getChunkSource().addRegionTicket(WAKE_TICKET, chunkPos, WAKE_TICKET_DISTANCE, chunkPos);
     }
 
-    /**
-     * Cheap, non-blocking check for whether a registered companion is currently loaded and resolvable.
-     * Does not itself force any loading - pair with {@link #wake} first, then poll this across a few
-     * ticks until it stops returning null (or give up after a reasonable timeout).
-     */
     @Nullable
     public static CompanionEntity tryGetLoaded(MinecraftServer server, UUID companionUUID) {
         Entry entry = get(server).entries.get(companionUUID);

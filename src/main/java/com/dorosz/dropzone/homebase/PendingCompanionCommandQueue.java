@@ -30,12 +30,14 @@ public final class PendingCompanionCommandQueue {
 
     private record Command(UUID companionId, UUID requesterId, Action action, long expiresAtTick) {}
 
-    private static final int TIMEOUT_TICKS = 20 * 5;
+    private static final int TIMEOUT_TICKS = CompanionRegistry.WAKE_TICKET_TIMEOUT_TICKS;
     private static final List<Command> PENDING = new ArrayList<>();
 
     public static void enqueue(MinecraftServer server, UUID companionId, UUID requesterId, Action action) {
         PENDING.removeIf(command -> command.companionId().equals(companionId) && command.action() == action);
-        CompanionRegistry.wake(server, companionId);
+        if (CompanionRegistry.tryGetLoaded(server, companionId) == null) {
+            CompanionRegistry.wake(server, companionId);
+        }
         PENDING.add(new Command(companionId, requesterId, action, server.getTickCount() + TIMEOUT_TICKS));
         if (DebugSettings.isCombatDebugEnabled()) {
             Dropzone.LOGGER.info("[dropzone-recall] enqueued {} for companion {} (requested by {})", action, companionId, requesterId);
