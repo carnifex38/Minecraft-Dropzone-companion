@@ -20,7 +20,7 @@ Update the Status of an entry whenever it is fixed, dismissed, or re-measured, a
 | ID | Severity | Area | Routine | Status |
 | --- | --- | --- | --- | --- |
 | F1 | High | chat/social | Chat "nearest X" runs `/locate` and `/locate biome` synchronously | Open |
-| F2 | High | homebase | `CompanionRegistry.wake` blocks on `getChunk`; fan-out on dimension change | Open |
+| F2 | High | homebase | `CompanionRegistry.wake` blocks on `getChunk`; fan-out on dimension change | Fixed (16025c1) |
 | F3 | Medium-High | jobs | Unguarded `getBlockEntity(activeSitePos)` in five site resolvers | Open |
 | F4 | Low | social | Structure discovery can load structure-start chunks | Open |
 | J1 | High | mining | Blocked mining site rescans geometry plus scout scan every other tick | Open |
@@ -69,7 +69,7 @@ Update the Status of an entry whenever it is fixed, dismissed, or re-measured, a
 - Why: a hitch per click; a multi-load hitch stacked on top of dimension change. The method's javadoc says it "does not wait", which is true only for entity-ticking promotion, not for the load.
 - Fix: delete the `getChunk` line and rely on the ticket (it schedules the load; the queue already polls `tryGetLoaded` for 5 seconds); skip `wake` when `tryGetLoaded` is already non-null; check `Entry.mode() == FOLLOW` before enqueueing AUTO_RECALL.
 - Measure: tick time on Summon of a companion parked far away; log the wall time around `getChunk`.
-- Status: Open
+- Status: Fixed (16025c1, 2026-09-17). `wake` is the distance-3 ticket only; `enqueue` skips it when the companion already resolves; the ticket lifetime and the queue's polling window are one constant (`WAKE_TICKET_TIMEOUT_TICKS`, 10 s) so the window covers the disk load as well as the entity attach; the dimension-change listener enqueues only Follow-mode entries through `autoRecallCandidates`. GameTest `crossDimensionAutoRecallWakesOnlyFollowModeCompanionsRegisteredElsewhere` pins the filter (fails listing both companions without it). The freeze itself is not GameTest-visible; the live check still owed is a Summon of a companion whose chunk has unloaded, and a portal transit with companions parked at distant bases, watching tick time.
 
 ### F3 - Unguarded `getBlockEntity(activeSitePos)` in five site resolvers
 
