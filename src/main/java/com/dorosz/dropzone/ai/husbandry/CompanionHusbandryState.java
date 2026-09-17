@@ -41,6 +41,7 @@ public final class CompanionHusbandryState {
 
     private long lastSlaughterConsiderationTick = Long.MIN_VALUE;
     private long lastCargoDepositCheckTick = Long.MIN_VALUE;
+    private long reachabilityProbesPerformed;
 
     @Nullable
     public BlockPos activeSitePos() {
@@ -150,6 +151,14 @@ public final class CompanionHusbandryState {
 
     public void markCargoDepositChecked(long tick) {
         this.lastCargoDepositCheckTick = tick;
+    }
+
+    public long reachabilityProbesPerformed() {
+        return this.reachabilityProbesPerformed;
+    }
+
+    public void recordReachabilityProbe() {
+        this.reachabilityProbesPerformed++;
     }
 
     public void reset() {

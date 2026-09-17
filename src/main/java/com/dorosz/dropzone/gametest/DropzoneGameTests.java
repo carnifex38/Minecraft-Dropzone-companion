@@ -43,6 +43,7 @@ import com.dorosz.dropzone.ai.fishing.CompanionFishingController;
 import com.dorosz.dropzone.ai.fishing.CompanionOpportunisticFishingGoal;
 import com.dorosz.dropzone.ai.fishing.FishingSpotFinder;
 import com.dorosz.dropzone.ai.husbandry.CompanionHusbandryController;
+import com.dorosz.dropzone.ai.husbandry.CompanionHusbandryState;
 import com.dorosz.dropzone.ai.mining.BranchBuildState;
 import com.dorosz.dropzone.ai.mining.CompanionMiningController;
 import com.dorosz.dropzone.ai.mining.FailedTargetTracker;
@@ -4558,6 +4559,76 @@ public final class DropzoneGameTests {
     private static void placeHusbandryMarker(GameTestHelper helper, BlockPos markerPos) {
         var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
         helper.getLevel().setBlockAndUpdate(markerPos, placed);
+    }
+
+    @GameTest(template = "empty")
+    public static void husbandryProbesAtMostFiveAnimalsPerSearchAndWorksThroughAnUnreachablePen(GameTestHelper helper) {
+        BlockPos floorOrigin = helper.absolutePos(new BlockPos(0, 1, 0));
+        for (BlockPos floorPos : BlockPos.betweenClosed(floorOrigin, floorOrigin.offset(31, 0, 31))) {
+            helper.getLevel().setBlockAndUpdate(floorPos, Blocks.STONE.defaultBlockState());
+        }
+        for (int x = 9; x <= 23; x++) {
+            for (int z = 6; z <= 20; z++) {
+                if (x == 9 || x == 23 || z == 6 || z == 20) {
+                    helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(x, 2, z)), Blocks.OAK_FENCE.defaultBlockState());
+                }
+            }
+        }
+
+        CompanionEntity companion = setUpHomeHusbandryCompanion(helper);
+        companion.setWorkJobSettings(WorkJob.HUSBANDRY, new WorkJobSettings(0, new int[] {0}, new boolean[] {false, false, false, true}));
+        BlockPos outsideThePen = helper.absolutePos(new BlockPos(26, 2, 15));
+        companion.setPos(outsideThePen.getX() + 0.5, outsideThePen.getY(), outsideThePen.getZ() + 0.5);
+        companion.setOnGround(true);
+
+        BlockPos markerPos = helper.absolutePos(new BlockPos(16, 2, 25));
+        placeHusbandryMarker(helper, markerPos);
+
+        int cowCount = 14;
+        List<Cow> cows = new ArrayList<>();
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
+            site.setCategory(WorkJob.HUSBANDRY);
+            site.setHusbandryWidth(16);
+            site.setHusbandryLength(16);
+
+            for (int i = 0; i < cowCount; i++) {
+                Cow cow = EntityType.COW.create(helper.getLevel());
+                helper.assertTrue(cow != null, "cow entity creation failed");
+                cow.setNoAi(true);
+                BlockPos cowPos = helper.absolutePos(new BlockPos(15 + (i % 3), 2, 12 + ((i / 3) % 3)));
+                cow.setPos(cowPos.getX() + 0.5, cowPos.getY(), cowPos.getZ() + 0.5);
+                helper.getLevel().addFreshEntity(cow);
+                cows.add(cow);
+            }
+        });
+
+        long[] probesBeforeSearch = {0L};
+        for (int search = 1; search <= 4; search++) {
+            int searchNumber = search;
+            helper.runAfterDelay(1 + search, () -> {
+                CompanionHusbandryState state = companion.getHusbandryState();
+                probesBeforeSearch[0] = state.reachabilityProbesPerformed();
+                boolean active = CompanionHusbandryController.isActive(companion);
+                long probesThisSearch = state.reachabilityProbesPerformed() - probesBeforeSearch[0];
+                helper.assertFalse(active, "test setup: no cow may be reachable from outside the fence (the marker must stay too far from the ring "
+                        + "to serve as a jump perch over it), but search " + searchNumber + " found work");
+                helper.assertTrue(probesThisSearch <= CompanionHusbandryController.MAX_REACHABILITY_PROBES_PER_SEARCH,
+                        "expected search " + searchNumber + " to probe at most " + CompanionHusbandryController.MAX_REACHABILITY_PROBES_PER_SEARCH
+                                + " animals, but it probed " + probesThisSearch);
+                if (searchNumber == 1) {
+                    helper.assertValueEqual(probesThisSearch, (long) CompanionHusbandryController.MAX_REACHABILITY_PROBES_PER_SEARCH,
+                            "expected the first search against " + cowCount + " unreachable cows to stop exactly at the probe cap");
+                }
+                if (searchNumber == 4) {
+                    helper.assertValueEqual(state.reachabilityProbesPerformed(), (long) cowCount,
+                            "expected the searches to have probed every cow exactly once between them, walking on through the pen "
+                                    + "instead of re-probing the animals already remembered as unreachable");
+                    helper.assertTrue(cows.stream().allMatch(Entity::isAlive), "no cow should have been slaughtered through the fence");
+                    helper.succeed();
+                }
+            });
+        }
     }
 
     @GameTest(template = "empty")

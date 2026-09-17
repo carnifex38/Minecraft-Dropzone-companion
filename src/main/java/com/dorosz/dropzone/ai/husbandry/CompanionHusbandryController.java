@@ -74,7 +74,21 @@ public final class CompanionHusbandryController {
             EntityType.COW, EntityType.SHEEP, EntityType.CHICKEN, EntityType.PIG, EntityType.RABBIT
     };
 
+    public static final int MAX_REACHABILITY_PROBES_PER_SEARCH = 5;
+
     private record TargetAndAction(UUID uuid, CompanionHusbandryState.Action action) {}
+
+    private static final class ProbeBudget {
+        private int remaining = MAX_REACHABILITY_PROBES_PER_SEARCH;
+
+        private boolean tryConsume() {
+            if (this.remaining <= 0) {
+                return false;
+            }
+            this.remaining--;
+            return true;
+        }
+    }
 
     public static boolean isActive(CompanionEntity companion) {
         if (!(companion.level() instanceof ServerLevel level)) {
@@ -160,7 +174,7 @@ public final class CompanionHusbandryController {
             case COLLECT_EGG -> true;
             case FORCE_LAY -> target instanceof Chicken chicken && tryForceLay(chicken);
             case BREED -> target instanceof Animal animal && tryBreed(companion, level, animal);
-            case SLAUGHTER -> target instanceof Animal animal && trySlaughter(animal, state);
+            case SLAUGHTER -> target instanceof Animal animal && trySlaughter(companion, level, animal, state);
         };
         state.clearTarget();
         if (!succeeded) {
@@ -236,8 +250,7 @@ public final class CompanionHusbandryController {
             case COLLECT_EGG -> target instanceof ItemEntity itemEntity && itemEntity.getItem().is(Items.EGG);
             case FORCE_LAY -> target instanceof Chicken chicken && isEligibleAnimal(chicken) && !chicken.isChickenJockey();
             case BREED -> target instanceof Animal animal && isBreedable(animal);
-            case SLAUGHTER -> target instanceof Animal animal && isEligibleAnimal(animal)
-                    && countEligibleAdults(level, site, animal.getType()) > slaughterThreshold(companion);
+            case SLAUGHTER -> target instanceof Animal animal && isEligibleAnimal(animal);
         };
     }
 
@@ -422,6 +435,7 @@ public final class CompanionHusbandryController {
 
     private static Optional<TargetAndAction> findTarget(CompanionEntity companion, ServerLevel level, WorkSiteMarkerBlockEntity site) {
         CompanionHusbandryState state = companion.getHusbandryState();
+        ProbeBudget budget = new ProbeBudget();
         boolean slaughterEnabled = isTaskEnabled(companion, SLAUGHTER_TOGGLE_INDEX);
         boolean slaughterStarved = slaughterEnabled
                 && (state.lastSlaughterConsiderationTick() == Long.MIN_VALUE
@@ -429,44 +443,44 @@ public final class CompanionHusbandryController {
 
         if (slaughterStarved) {
             state.markSlaughterConsidered(level.getGameTime());
-            Optional<TargetAndAction> slaughter = findSlaughterTarget(companion, level, site);
+            Optional<TargetAndAction> slaughter = findSlaughterTarget(companion, level, site, budget);
             if (slaughter.isPresent()) {
                 return slaughter;
             }
         }
         if (isTaskEnabled(companion, EGGS_TOGGLE_INDEX)) {
-            Optional<TargetAndAction> egg = findEggPickupTarget(companion, level, site);
+            Optional<TargetAndAction> egg = findEggPickupTarget(companion, level, site, budget);
             if (egg.isPresent()) {
                 return egg;
             }
         }
         if (isTaskEnabled(companion, MILK_TOGGLE_INDEX)) {
-            Optional<TargetAndAction> milk = findMilkTarget(companion, level, site);
+            Optional<TargetAndAction> milk = findMilkTarget(companion, level, site, budget);
             if (milk.isPresent()) {
                 return milk;
             }
         }
         if (isTaskEnabled(companion, SHEAR_TOGGLE_INDEX)) {
-            Optional<TargetAndAction> shear = findShearTarget(companion, level, site);
+            Optional<TargetAndAction> shear = findShearTarget(companion, level, site, budget);
             if (shear.isPresent()) {
                 return shear;
             }
         }
         if (isTaskEnabled(companion, EGGS_TOGGLE_INDEX)) {
-            Optional<TargetAndAction> forceLay = findForceLayTarget(companion, level, site);
+            Optional<TargetAndAction> forceLay = findForceLayTarget(companion, level, site, budget);
             if (forceLay.isPresent()) {
                 return forceLay;
             }
         }
         if (isTaskEnabled(companion, BREED_TOGGLE_INDEX)) {
-            Optional<TargetAndAction> breed = findBreedTarget(companion, level, site);
+            Optional<TargetAndAction> breed = findBreedTarget(companion, level, site, budget);
             if (breed.isPresent()) {
                 return breed;
             }
         }
         if (slaughterEnabled && !slaughterStarved) {
             state.markSlaughterConsidered(level.getGameTime());
-            Optional<TargetAndAction> slaughter = findSlaughterTarget(companion, level, site);
+            Optional<TargetAndAction> slaughter = findSlaughterTarget(companion, level, site, budget);
             if (slaughter.isPresent()) {
                 return slaughter;
             }
@@ -474,37 +488,47 @@ public final class CompanionHusbandryController {
         return Optional.empty();
     }
 
-    private static Optional<TargetAndAction> findMilkTarget(CompanionEntity companion, ServerLevel level, WorkSiteMarkerBlockEntity site) {
+    private static Optional<TargetAndAction> findMilkTarget(
+            CompanionEntity companion, ServerLevel level, WorkSiteMarkerBlockEntity site, ProbeBudget budget
+    ) {
         CompanionHusbandryState state = companion.getHusbandryState();
         if (triggerWithdrawIfMissing(companion, level, state, site, Items.BUCKET)) {
             return Optional.empty();
         }
-        return findTargetInPen(companion, state, level, site, Cow.class,
+        return findTargetInPen(companion, state, level, site, budget, Cow.class,
                 cow -> cow.getType() == EntityType.COW && isEligibleAnimal(cow), CompanionHusbandryState.Action.MILK);
     }
 
-    private static Optional<TargetAndAction> findShearTarget(CompanionEntity companion, ServerLevel level, WorkSiteMarkerBlockEntity site) {
+    private static Optional<TargetAndAction> findShearTarget(
+            CompanionEntity companion, ServerLevel level, WorkSiteMarkerBlockEntity site, ProbeBudget budget
+    ) {
         if (!companion.trySwapToToolType(ShearsItem.class)) {
             return Optional.empty();
         }
         CompanionHusbandryState state = companion.getHusbandryState();
-        return findTargetInPen(companion, state, level, site, Sheep.class,
+        return findTargetInPen(companion, state, level, site, budget, Sheep.class,
                 sheep -> sheep.readyForShearing() && isEligibleAnimal(sheep), CompanionHusbandryState.Action.SHEAR);
     }
 
-    private static Optional<TargetAndAction> findEggPickupTarget(CompanionEntity companion, ServerLevel level, WorkSiteMarkerBlockEntity site) {
+    private static Optional<TargetAndAction> findEggPickupTarget(
+            CompanionEntity companion, ServerLevel level, WorkSiteMarkerBlockEntity site, ProbeBudget budget
+    ) {
         CompanionHusbandryState state = companion.getHusbandryState();
-        return findTargetInPen(companion, state, level, site, ItemEntity.class,
+        return findTargetInPen(companion, state, level, site, budget, ItemEntity.class,
                 itemEntity -> itemEntity.isAlive() && itemEntity.getItem().is(Items.EGG), CompanionHusbandryState.Action.COLLECT_EGG);
     }
 
-    private static Optional<TargetAndAction> findForceLayTarget(CompanionEntity companion, ServerLevel level, WorkSiteMarkerBlockEntity site) {
+    private static Optional<TargetAndAction> findForceLayTarget(
+            CompanionEntity companion, ServerLevel level, WorkSiteMarkerBlockEntity site, ProbeBudget budget
+    ) {
         CompanionHusbandryState state = companion.getHusbandryState();
-        return findTargetInPen(companion, state, level, site, Chicken.class,
+        return findTargetInPen(companion, state, level, site, budget, Chicken.class,
                 chicken -> !chicken.isChickenJockey() && isEligibleAnimal(chicken), CompanionHusbandryState.Action.FORCE_LAY);
     }
 
-    private static Optional<TargetAndAction> findBreedTarget(CompanionEntity companion, ServerLevel level, WorkSiteMarkerBlockEntity site) {
+    private static Optional<TargetAndAction> findBreedTarget(
+            CompanionEntity companion, ServerLevel level, WorkSiteMarkerBlockEntity site, ProbeBudget budget
+    ) {
         CompanionHusbandryState state = companion.getHusbandryState();
         AABB area = HusbandryGeometry.penBounds(site);
         for (EntityType<?> type : SLAUGHTER_SPECIES) {
@@ -528,7 +552,7 @@ public final class CompanionHusbandryController {
             if (triggerWithdrawIfMissing(companion, level, state, site, food)) {
                 continue;
             }
-            Optional<TargetAndAction> result = findNearestReachable(companion, state, feedable, CompanionHusbandryState.Action.BREED);
+            Optional<TargetAndAction> result = findNearestReachable(companion, state, budget, feedable, CompanionHusbandryState.Action.BREED);
             if (result.isPresent()) {
                 return result;
             }
@@ -536,7 +560,9 @@ public final class CompanionHusbandryController {
         return Optional.empty();
     }
 
-    private static Optional<TargetAndAction> findSlaughterTarget(CompanionEntity companion, ServerLevel level, WorkSiteMarkerBlockEntity site) {
+    private static Optional<TargetAndAction> findSlaughterTarget(
+            CompanionEntity companion, ServerLevel level, WorkSiteMarkerBlockEntity site, ProbeBudget budget
+    ) {
         CompanionHusbandryState state = companion.getHusbandryState();
         int threshold = slaughterThreshold(companion);
         AABB area = HusbandryGeometry.penBounds(site);
@@ -546,7 +572,7 @@ public final class CompanionHusbandryController {
             }
             List<Animal> candidates = eligibleAnimalsOfType(level, area, type,
                     animal -> isEligibleAnimal(animal) && !state.failedTargets().isRecentlyFailed(animal.getUUID()));
-            Optional<TargetAndAction> result = findNearestReachable(companion, state, candidates, CompanionHusbandryState.Action.SLAUGHTER);
+            Optional<TargetAndAction> result = findNearestReachable(companion, state, budget, candidates, CompanionHusbandryState.Action.SLAUGHTER);
             if (result.isPresent()) {
                 return result;
             }
@@ -556,7 +582,7 @@ public final class CompanionHusbandryController {
 
     private static <T extends Entity> Optional<TargetAndAction> findTargetInPen(
             CompanionEntity companion, CompanionHusbandryState state, ServerLevel level, WorkSiteMarkerBlockEntity site,
-            Class<T> entityClass, Predicate<T> eligible, CompanionHusbandryState.Action action
+            ProbeBudget budget, Class<T> entityClass, Predicate<T> eligible, CompanionHusbandryState.Action action
     ) {
         AABB area = HusbandryGeometry.penBounds(site);
         List<T> candidates = new ArrayList<>();
@@ -565,7 +591,7 @@ public final class CompanionHusbandryController {
                 candidates.add(entity);
             }
         }
-        return findNearestReachable(companion, state, candidates, action);
+        return findNearestReachable(companion, state, budget, candidates, action);
     }
 
     private static List<Animal> eligibleAnimalsOfType(ServerLevel level, AABB area, EntityType<?> type, Predicate<Animal> eligible) {
@@ -603,33 +629,25 @@ public final class CompanionHusbandryController {
     }
 
     private static <T extends Entity> Optional<TargetAndAction> findNearestReachable(
-            CompanionEntity companion, CompanionHusbandryState state, List<T> candidates, CompanionHusbandryState.Action action
+            CompanionEntity companion, CompanionHusbandryState state, ProbeBudget budget, List<T> candidates,
+            CompanionHusbandryState.Action action
     ) {
         candidates.sort(Comparator.comparingDouble(companion::distanceToSqr));
+        double rangeSqr = rangeSqrFor(action);
         for (T candidate : candidates) {
-            Optional<TargetAndAction> result = acceptIfReachable(companion, state, candidate, action);
-            if (result.isPresent()) {
-                return result;
+            if (companion.distanceToSqr(candidate) <= rangeSqr || !companion.canProbePathNow()) {
+                return Optional.of(new TargetAndAction(candidate.getUUID(), action));
             }
+            if (!budget.tryConsume()) {
+                return Optional.empty();
+            }
+            state.recordReachabilityProbe();
+            if (companion.isWorkTargetReachable(candidate, rangeSqr)) {
+                return Optional.of(new TargetAndAction(candidate.getUUID(), action));
+            }
+            state.failedTargets().recordFailure(candidate.getUUID());
         }
         return Optional.empty();
-    }
-
-    private static Optional<TargetAndAction> acceptIfReachable(
-            CompanionEntity companion, CompanionHusbandryState state, Entity target, CompanionHusbandryState.Action action
-    ) {
-        if (isReachable(companion, target, rangeSqrFor(action))) {
-            return Optional.of(new TargetAndAction(target.getUUID(), action));
-        }
-        state.failedTargets().recordFailure(target.getUUID());
-        return Optional.empty();
-    }
-
-    private static boolean isReachable(CompanionEntity companion, Entity target, double rangeSqr) {
-        if (companion.distanceToSqr(target) <= rangeSqr) {
-            return true;
-        }
-        return companion.isWorkTargetReachable(target, rangeSqr);
     }
 
     private static int slaughterThreshold(CompanionEntity companion) {
@@ -714,7 +732,11 @@ public final class CompanionHusbandryController {
         return animal.isInLove();
     }
 
-    private static boolean trySlaughter(Animal animal, CompanionHusbandryState state) {
+    private static boolean trySlaughter(CompanionEntity companion, ServerLevel level, Animal animal, CompanionHusbandryState state) {
+        WorkSiteMarkerBlockEntity site = resolveActiveHusbandrySite(companion, level);
+        if (site == null || countEligibleAdults(level, site, animal.getType()) <= slaughterThreshold(companion)) {
+            return false;
+        }
         BlockPos deathPos = animal.blockPosition().immutable();
         animal.kill();
         state.setPendingDropsPos(deathPos);
