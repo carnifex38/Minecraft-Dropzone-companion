@@ -24,7 +24,7 @@ Update the Status of an entry whenever it is fixed, dismissed, or re-measured, a
 | F3 | Medium-High | jobs | Unguarded `getBlockEntity(activeSitePos)` in five site resolvers | Open |
 | F4 | Low | social | Structure discovery can load structure-start chunks | Open |
 | J1 | High | mining | Blocked mining site rescans geometry plus scout scan every other tick | Open |
-| J2 | High (spiky) | husbandry | Reachability probe per animal, uncapped | Open |
+| J2 | High (spiky) | husbandry | Reachability probe per animal, uncapped | Fixed (91d207d) |
 | J3 | Medium | scheduler | One evaluation runs every enabled job's `isActive` in one tick; `classifyLoss` re-runs it | Open |
 | J4 | Medium | crafting/furnace/courier | Full storage census per idle evaluation; courier O(site x storehouse) | Open |
 | J5 | Medium | woodcutting/fishing | Tool and rod checks rebuild the storage network with no cooldown | Open |
@@ -105,7 +105,7 @@ Update the Status of an entry whenever it is fixed, dismissed, or re-measured, a
 - Worst case: 40 unreachable animals = 40 A* searches in one tick (the first 6-8 at 384 nodes until the 3 ms `PathSearchBudget` is spent, the rest at 256 - the budget degrades but never refuses), plus about 19 AABB entity queries per pen per `findTarget`, repeated after each 15-second expiry and once per pen in range. Mining caps the same loop at `MAX_REACHABILITY_CHECKS` = 5.
 - Fix: cap probes per `findTarget` at 5 and mark the site unreachable-until when the cap hits; cache the adult count at target selection instead of re-querying in `isStillValidTarget`.
 - Measure: `pathfind:probe:*` buckets for the husbandry caller with a fenced pen the companion cannot enter.
-- Status: Open
+- Status: Fixed (91d207d, 2026-09-17). Each `findTarget` call carries a `ProbeBudget` of `MAX_REACHABILITY_PROBES_PER_SEARCH` (5) real probes shared across task types and species; in-range candidates and candidates considered while the navigation cannot search cost nothing; probed-and-failed animals still go to the failure tracker, so successive searches advance through the pen five at a time. The per-site "unreachable until" mark was deliberately not added: the failure tracker already advances the frontier, and a site-level backoff would delay finding a reachable animal beyond the nearest five. The Slaughter threshold is counted at selection and at the kill instead of on every validity check. GameTest `husbandryProbesAtMostFiveAnimalsPerSearchAndWorksThroughAnUnreachablePen`: 14 fenced-off cows, 14 probes on the first search with the cap disabled versus 5 with it, and exactly 14 across four searches. Setup lesson recorded there: the marker block two blocks from a fence is a legitimate jump perch over it. Not yet measured live; the `pathfind:probe:*` husbandry bucket is the confirmation still owed.
 
 ### J3 - One evaluation runs every enabled job's `isActive`; loss of control runs it again
 
