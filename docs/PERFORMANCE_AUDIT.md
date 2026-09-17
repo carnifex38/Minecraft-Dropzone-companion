@@ -31,7 +31,7 @@ Update the Status of an entry whenever it is fixed, dismissed, or re-measured, a
 | J6 | Medium-Low | scheduler | Break-time deposit check bypasses the evaluation throttle | Open |
 | J7 | Low-Medium | entity | Work settings and item-set strings re-parsed on every read | Open |
 | J8 | Low | mining | One INFO line per mined block; per-pass prefix strings; stuck-recovery BFS allocation | Open |
-| G1 | Medium | combat | Emergency retreat re-plans every goal tick; heal-phase re-flee uncapped | Open |
+| G1 | Medium | combat | Emergency retreat re-plans every goal tick; heal-phase re-flee uncapped | Fixed (b4c862b) |
 | G2 | Medium | combat | Defend Home scans at the 64-block maximum and raycasts before the home filter | Open |
 | G3 | Medium-Low | homebase | Bed sleep scans a home-radius cube every 20 ticks; unreachable bed never cleared | Open |
 | G4 | Medium-Low | follow | Repath on every completed slot path while the owner walks | Open |
@@ -159,7 +159,7 @@ Update the Status of an entry whenever it is fixed, dismissed, or re-measured, a
 - Where: `ai/combat/CompanionEmergencyRetreatGoal.java` `attemptFlee` (84) = `CompanionThreatSensor.findEscapeDestination` (a 32-radius Monster scan plus 5 `DefaultRandomPos.getPosAway` samples) plus a budgeted `moveTo`; `tick` (114) retries it every goal tick until the move starts or `MAX_FLEE_ATTEMPTS` (20); the heal-phase re-flee (151-159) repeats it every goal tick while the consumption is active and navigation is done, with no cap; `canUse` (56) runs `countNearbyHostiles` (179, `scanThreats(10)`) every other tick below 35% health with a target, twice when combat debug is on.
 - Why: fires at the heaviest moment of a fight; an airborne companion (knockback) fails `moveTo` instantly through `canUpdatePath` and repeats the whole sample two ticks later; each A* draws on the shared 3 ms budget and degrades everyone else's searches.
 - Fix: check `onGround()` / `canProbePathNow()` before sampling; retry on a `TickThrottle(id % 10)`; cap the heal-phase re-flee at about 2 per bout; throttle the `canUse` scan to 10 ticks.
-- Status: Open
+- Status: Fixed (b4c862b, 2026-09-17). `attemptFlee` is gated on `canPathNow()` and retried on a `TickThrottle(id % 5)`; the 20-attempt cap became a `FLEE_DEADLINE_TICKS` (40 game ticks) deadline; the heal-phase retreat is capped at `MAX_HEAL_RETREATS` (2), runs only after a flee that started has finished, and never once trapped; `canUse` scans once and reuses the count for the debug line. The every-other-tick `canUse` scan itself was deliberately left alone (eight entity sections, only below 35% health with a target). GameTests: `emergencyRetreatDoesNotSampleAnEscapeWhileAirborneAndStillTrapsAtTheDeadline` (30 samples in 60 ticks on the old loop, 0 now - verified by running the suite with the old loop temporarily restored), `emergencyRetreatStopsSamplingOnceWalledInAndStillHeals`, `emergencyRetreatStillFleesAcrossOpenGroundWithinItsSampleBudget`. Not yet measured live; `goal:CompanionEmergencyRetreatGoal.tick` in a `debugprofile` capture of a horde fight is the confirmation still owed.
 
 ### G2 - Defend Home scans at the 64-block maximum and raycasts before the home filter
 
