@@ -20,6 +20,7 @@ import com.dorosz.dropzone.ai.CompanionFollowGoal;
 import com.dorosz.dropzone.ai.CompanionHomeWanderGoal;
 import com.dorosz.dropzone.ai.combat.CompanionAssistAllyGoal;
 import com.dorosz.dropzone.ai.combat.CompanionAssistStrangerGoal;
+import com.dorosz.dropzone.ai.combat.CompanionEmergencyRetreatGoal;
 import com.dorosz.dropzone.ai.combat.CompanionKitingGoal;
 import com.dorosz.dropzone.ai.combat.CompanionTargetReachabilityGoal;
 import com.dorosz.dropzone.ai.combat.CompanionThreatSensor;
@@ -7579,6 +7580,119 @@ public final class DropzoneGameTests {
     }
 
     @GameTest(template = "empty")
+    public static void emergencyRetreatDoesNotSampleAnEscapeWhileAirborneAndStillTrapsAtTheDeadline(GameTestHelper helper) {
+        BlockPos floorOrigin = helper.absolutePos(new BlockPos(0, 1, 0));
+        for (BlockPos floorPos : BlockPos.betweenClosed(floorOrigin, floorOrigin.offset(24, 0, 24))) {
+            helper.getLevel().setBlockAndUpdate(floorPos, Blocks.STONE.defaultBlockState());
+        }
+
+        BlockPos standingPos = helper.absolutePos(new BlockPos(12, 2, 12));
+        CompanionEntity companion = spawnLowHealthCompanionWithBread(helper, standingPos, true);
+        List<Mob> zombies = spawnIdleZombiesBeside(helper, standingPos, 3);
+        companion.setTarget(zombies.get(0));
+        CompanionEmergencyRetreatGoal retreat = emergencyRetreatGoalOf(helper, companion);
+
+        float lowHealth = companion.getHealth();
+        for (int t = 1; t < 60; t++) {
+            helper.runAfterDelay(t, () -> companion.setHealth(lowHealth));
+        }
+        helper.runAfterDelay(60, () -> {
+            helper.assertFalse(companion.onGround(), "test setup: the companion must still be hovering above the floor, not standing on it");
+            helper.assertValueEqual(retreat.fleeSamplesPerformed(), 0L,
+                    "expected no escape sampling at all while the navigation cannot start a path, but the goal sampled "
+                            + retreat.fleeSamplesPerformed() + " times");
+            helper.assertTrue(companion.isAggressive(),
+                    "expected the companion to have declared itself trapped at the " + CompanionEmergencyRetreatGoal.FLEE_DEADLINE_TICKS
+                            + "-tick deadline and to be healing in place");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void emergencyRetreatStopsSamplingOnceWalledInAndStillHeals(GameTestHelper helper) {
+        BlockPos floorOrigin = helper.absolutePos(new BlockPos(0, 1, 0));
+        for (BlockPos floorPos : BlockPos.betweenClosed(floorOrigin, floorOrigin.offset(30, 0, 30))) {
+            helper.getLevel().setBlockAndUpdate(floorPos, Blocks.STONE.defaultBlockState());
+        }
+        for (int x = 11; x <= 19; x++) {
+            for (int z = 11; z <= 19; z++) {
+                boolean onWall = x == 11 || x == 19 || z == 11 || z == 19;
+                if (!onWall) {
+                    continue;
+                }
+                for (int y = 2; y <= 4; y++) {
+                    helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(x, y, z)), Blocks.STONE.defaultBlockState());
+                }
+            }
+        }
+
+        BlockPos standingPos = helper.absolutePos(new BlockPos(15, 2, 15));
+        CompanionEntity companion = spawnLowHealthCompanionWithBread(helper, standingPos, false);
+        List<Mob> zombies = spawnIdleZombiesBeside(helper, standingPos, 3);
+        companion.setTarget(zombies.get(0));
+        CompanionEmergencyRetreatGoal retreat = emergencyRetreatGoalOf(helper, companion);
+
+        boolean[] healedOnce = {false};
+        for (int t = 1; t < 160; t++) {
+            helper.runAfterDelay(t, () -> {
+                if (!healedOnce[0] && companion.getInventory().getItem(0).getCount() < 3) {
+                    healedOnce[0] = true;
+                    companion.setHealth(companion.getMaxHealth());
+                }
+            });
+        }
+        helper.runAfterDelay(160, () -> {
+            helper.assertTrue(healedOnce[0], "expected the walled-in retreat to give up on fleeing and eat one bread within 160 ticks");
+            BlockPos where = companion.blockPosition();
+            helper.assertTrue(Math.abs(where.getX() - standingPos.getX()) <= 3 && Math.abs(where.getZ() - standingPos.getZ()) <= 3,
+                    "test setup: the companion must not have left the walled arena, but it is at " + where);
+            long budget = 1L + CompanionEmergencyRetreatGoal.MAX_HEAL_RETREATS;
+            helper.assertTrue(retreat.fleeSamplesPerformed() <= budget,
+                    "expected one escape sample for the flee plus at most " + CompanionEmergencyRetreatGoal.MAX_HEAL_RETREATS
+                            + " while healing, but the walled-in goal sampled " + retreat.fleeSamplesPerformed() + " times");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void emergencyRetreatStillFleesAcrossOpenGroundWithinItsSampleBudget(GameTestHelper helper) {
+        BlockPos floorOrigin = helper.absolutePos(new BlockPos(0, 1, 0));
+        for (BlockPos floorPos : BlockPos.betweenClosed(floorOrigin, floorOrigin.offset(31, 0, 31))) {
+            helper.getLevel().setBlockAndUpdate(floorPos, Blocks.STONE.defaultBlockState());
+        }
+
+        BlockPos standingPos = helper.absolutePos(new BlockPos(15, 2, 15));
+        CompanionEntity companion = spawnLowHealthCompanionWithBread(helper, standingPos, false);
+        List<Mob> zombies = spawnIdleZombiesBeside(helper, standingPos, 3);
+        companion.setTarget(zombies.get(0));
+        CompanionEmergencyRetreatGoal retreat = emergencyRetreatGoalOf(helper, companion);
+
+        Vec3 startPosition = companion.position();
+        double[] farthestDistanceSqr = {0.0D};
+        boolean[] healedOnce = {false};
+        for (int t = 1; t < 160; t++) {
+            helper.runAfterDelay(t, () -> {
+                farthestDistanceSqr[0] = Math.max(farthestDistanceSqr[0], companion.position().distanceToSqr(startPosition));
+                if (!healedOnce[0] && companion.getInventory().getItem(0).getCount() < 3) {
+                    healedOnce[0] = true;
+                    companion.setHealth(companion.getMaxHealth());
+                }
+            });
+        }
+        helper.runAfterDelay(60, () -> helper.assertTrue(farthestDistanceSqr[0] >= 9.0D,
+                "expected the companion to have fled at least 3 blocks across open ground within 60 ticks, but its farthest point was "
+                        + Math.sqrt(farthestDistanceSqr[0]) + " blocks away"));
+        helper.runAfterDelay(160, () -> {
+            helper.assertTrue(healedOnce[0], "expected the retreat to finish its flee and eat one bread within 160 ticks");
+            long budget = 1L + CompanionEmergencyRetreatGoal.MAX_HEAL_RETREATS;
+            helper.assertTrue(retreat.fleeSamplesPerformed() <= budget,
+                    "expected one escape sample for the flee plus at most " + CompanionEmergencyRetreatGoal.MAX_HEAL_RETREATS
+                            + " while healing, but the goal sampled " + retreat.fleeSamplesPerformed() + " times");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
     public static void meleeReachabilityIsRememberedForASecondThenRecomputed(GameTestHelper helper) {
         BlockPos floorOrigin = helper.absolutePos(new BlockPos(0, 1, 0));
         for (BlockPos floorPos : BlockPos.betweenClosed(floorOrigin, floorOrigin.offset(14, 0, 14))) {
@@ -10678,6 +10792,43 @@ public final class DropzoneGameTests {
         companion.setOwnerUUID(owner.getUUID());
         companion.setMode(CompanionMode.FOLLOW);
         CompanionRegistry.refresh(companion);
+    }
+
+    private static CompanionEntity spawnLowHealthCompanionWithBread(GameTestHelper helper, BlockPos standingPos, boolean hovering) {
+        CompanionEntity companion = createCompanion(helper);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
+        companion.getInventory().setItem(0, new ItemStack(Items.BREAD, 3));
+        companion.setNoGravity(hovering);
+        companion.setPos(standingPos.getX() + 0.5, standingPos.getY() + (hovering ? 2.0 : 0.0), standingPos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+        companion.setOnGround(!hovering);
+        companion.setHealth(companion.getMaxHealth() * 0.3F);
+        return companion;
+    }
+
+    private static List<Mob> spawnIdleZombiesBeside(GameTestHelper helper, BlockPos standingPos, int count) {
+        List<Mob> zombies = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            Mob zombie = EntityType.ZOMBIE.create(helper.getLevel());
+            helper.assertTrue(zombie != null, "zombie entity creation failed");
+            zombie.setNoAi(true);
+            BlockPos zombiePos = standingPos.offset(-2, 0, i - 1);
+            zombie.setPos(zombiePos.getX() + 0.5, zombiePos.getY(), zombiePos.getZ() + 0.5);
+            helper.getLevel().addFreshEntity(zombie);
+            zombies.add(zombie);
+        }
+        return zombies;
+    }
+
+    private static CompanionEmergencyRetreatGoal emergencyRetreatGoalOf(GameTestHelper helper, CompanionEntity companion) {
+        CompanionEmergencyRetreatGoal retreat = companion.goalSelector.getAvailableGoals().stream()
+                .map(WrappedGoal::getGoal)
+                .filter(goal -> goal instanceof CompanionEmergencyRetreatGoal)
+                .map(goal -> (CompanionEmergencyRetreatGoal) goal)
+                .findFirst()
+                .orElse(null);
+        helper.assertTrue(retreat != null, "test setup: the companion registers no emergency retreat goal");
+        return retreat;
     }
 
     private static long assistAllyScans(CompanionEntity companion) {
