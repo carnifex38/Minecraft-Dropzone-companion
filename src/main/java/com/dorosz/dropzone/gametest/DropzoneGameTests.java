@@ -7601,6 +7601,8 @@ public final class DropzoneGameTests {
                 helper.assertTrue(zombie != null, "zombie entity creation failed");
                 BlockPos zombiePos = spawnPos.offset(chaserOffset);
                 zombie.setPos(zombiePos.getX() + 0.5, zombiePos.getY(), zombiePos.getZ() + 0.5);
+                zombie.setNoAi(true);
+                zombie.setInvulnerable(true);
                 helper.getLevel().addFreshEntity(zombie);
                 zombie.setTarget(companion);
                 if (primaryTarget == null) {
