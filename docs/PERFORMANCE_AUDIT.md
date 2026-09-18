@@ -21,7 +21,7 @@ Update the Status of an entry whenever it is fixed, dismissed, or re-measured, a
 | --- | --- | --- | --- | --- |
 | F1 | High | chat/social | Chat "nearest X" runs `/locate` and `/locate biome` synchronously | Open |
 | F2 | High | homebase | `CompanionRegistry.wake` blocks on `getChunk`; fan-out on dimension change | Fixed (16025c1) |
-| F3 | Medium-High | jobs | Unguarded `getBlockEntity(activeSitePos)` in five site resolvers | Open |
+| F3 | Medium-High | jobs | Unguarded `getBlockEntity(activeSitePos)` in five site resolvers | Fixed (92544c2) |
 | F4 | Low | social | Structure discovery can load structure-start chunks | Open |
 | J1 | High | mining | Blocked mining site rescans geometry plus scout scan every other tick | Open |
 | J2 | High (spiky) | husbandry | Reachability probe per animal, uncapped | Fixed (91d207d) |
@@ -78,7 +78,7 @@ Update the Status of an entry whenever it is fixed, dismissed, or re-measured, a
 - Worst case: `Level.getBlockEntity` / `getBlockState` on an unloaded chunk loads it synchronously. The marker's `onChunkUnloaded` unregisters the site but `activeSitePos` stays set, so the chunk is loaded from disk, dropped after its one-tick `UNKNOWN` ticket, and loaded again two ticks later. Precondition: a companion ticking near a player while its marker (work radius up to 128 blocks = 8 chunks) sits outside every player's view distance.
 - Fix: `level.isAreaLoaded(sitePos, 0)` guard that keeps the state and reports "no site this pass"; `isAreaLoaded(neighbour, 0)` in `isSafeToMine`.
 - Measure: view-distance 4, a marker 100 blocks from home, watch tick time and disk reads.
-- Status: Open
+- Status: Fixed (92544c2, 2026-09-17). All five resolvers check `isAreaLoaded` before `getBlockEntity` and drop a claim whose chunk is not loaded like a marker that is gone (the marker's own claim record persists until `CLAIM_TIMEOUT_TICKS`, so the same companion re-claims first once the chunk is back); Husbandry's pen-queue walk and `isSafeToMine`'s six neighbour reads check the same way; every work-site payload handler in `Dropzone` resolves the client-sent position through `loadedBlockEntity`, closing the same hole from the network side (a spoofed far position was a free chunk-generation request). GameTest `jobControllersNeverLoadAChunkToResolveAClaimedSiteWhoseChunkIsNotLoaded` points each job at a site a hundred thousand blocks away and asserts no chunk was loaded and every claim dropped; with the mining guard removed it fails on the mining chunk being loaded. Live check still owed: a marker beyond view distance with the companion ticking near a player, watching disk reads and tick time.
 
 ### F4 - Structure discovery can load structure-start chunks
 
