@@ -366,7 +366,7 @@ public final class CompanionHusbandryController {
         double bestMilkOnlyDistSqr = Double.MAX_VALUE;
 
         for (BlockPos pos : WorkSiteRegistry.sitesIn(level.dimension())) {
-            if (origin.distSqr(pos) > radiusSqr || !(level.getBlockEntity(pos) instanceof WorkSiteMarkerBlockEntity site)
+            if (origin.distSqr(pos) > radiusSqr || !level.isAreaLoaded(pos, 0) || !(level.getBlockEntity(pos) instanceof WorkSiteMarkerBlockEntity site)
                     || site.isStorehouse() || site.category() != WorkJob.HUSBANDRY || (site.isClaimed() && !site.isClaimedBy(companion))) {
                 continue;
             }
@@ -417,7 +417,7 @@ public final class CompanionHusbandryController {
         if (sitePos == null) {
             return null;
         }
-        if (!(level.getBlockEntity(sitePos) instanceof WorkSiteMarkerBlockEntity site)) {
+        if (!level.isAreaLoaded(sitePos, 0) || !(level.getBlockEntity(sitePos) instanceof WorkSiteMarkerBlockEntity site)) {
             state.clearActiveSite();
             return null;
         }

@@ -4563,6 +4563,58 @@ public final class DropzoneGameTests {
     }
 
     @GameTest(template = "empty")
+    public static void jobControllersNeverLoadAChunkToResolveAClaimedSiteWhoseChunkIsNotLoaded(GameTestHelper helper) {
+        BlockPos floorOrigin = helper.absolutePos(new BlockPos(0, 1, 0));
+        for (BlockPos floorPos : BlockPos.betweenClosed(floorOrigin, floorOrigin.offset(8, 0, 8))) {
+            helper.getLevel().setBlockAndUpdate(floorPos, Blocks.STONE.defaultBlockState());
+        }
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos standingPos = helper.absolutePos(new BlockPos(4, 2, 4));
+        companion.setPos(standingPos.getX() + 0.5, standingPos.getY(), standingPos.getZ() + 0.5);
+        companion.setWorkRadius(CompanionEntity.MIN_WORK_RADIUS);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_AXE));
+        companion.getInventory().setItem(0, new ItemStack(Items.FISHING_ROD));
+        companion.setOnGround(true);
+
+        BlockPos farBase = helper.absolutePos(BlockPos.ZERO).offset(100_000, 64, 100_000);
+        BlockPos miningSite = farBase;
+        BlockPos groveSite = farBase.offset(64, 0, 0);
+        BlockPos fieldSite = farBase.offset(128, 0, 0);
+        BlockPos fishingSite = farBase.offset(192, 0, 0);
+        BlockPos penSite = farBase.offset(256, 0, 0);
+        BlockPos orePos = farBase.offset(320, 0, 0);
+        List<BlockPos> farPositions = List.of(miningSite, groveSite, fieldSite, fishingSite, penSite, orePos);
+        for (BlockPos pos : farPositions) {
+            helper.assertFalse(helper.getLevel().isAreaLoaded(pos, 0), "test setup: the chunk at " + pos + " must start out unloaded");
+        }
+
+        companion.getMiningState().setActiveSite(miningSite, WorkSiteJobType.TUNNEL);
+        companion.getWoodCuttingState().setActiveSite(groveSite);
+        companion.getFarmingState().setActiveSite(fieldSite);
+        companion.getFishingState().setActiveSite(fishingSite);
+        companion.getHusbandryState().setActiveSite(penSite);
+
+        helper.assertFalse(CompanionMiningController.isActive(companion), "mining must report no work for a claimed site whose chunk is not loaded");
+        helper.assertFalse(CompanionWoodCuttingController.isActive(companion), "wood cutting must report no work for a claimed site whose chunk is not loaded");
+        helper.assertFalse(CompanionFarmingController.isActive(companion), "farming must report no work for a claimed site whose chunk is not loaded");
+        helper.assertFalse(CompanionFishingController.isActive(companion), "fishing must report no work for a claimed site whose chunk is not loaded");
+        helper.assertFalse(CompanionHusbandryController.isActive(companion), "husbandry must report no work for a claimed site whose chunk is not loaded");
+        helper.assertFalse(CompanionMiningController.isSafeToMine(helper.getLevel(), orePos),
+                "an ore whose neighbours sit in unloaded chunks is never safe to mine");
+
+        for (BlockPos pos : farPositions) {
+            helper.assertFalse(helper.getLevel().isAreaLoaded(pos, 0),
+                    "resolving a claimed site or an ore's neighbours must never load a chunk, but the one at " + pos + " is loaded now");
+        }
+        helper.assertTrue(companion.getMiningState().activeSitePos() == null, "the unloaded mining site should have been dropped");
+        helper.assertTrue(companion.getWoodCuttingState().activeSitePos() == null, "the unloaded grove site should have been dropped");
+        helper.assertTrue(companion.getFarmingState().activeSitePos() == null, "the unloaded field site should have been dropped");
+        helper.assertTrue(companion.getFishingState().activeSitePos() == null, "the unloaded fishing site should have been dropped");
+        helper.assertTrue(companion.getHusbandryState().activeSitePos() == null, "the unloaded pen site should have been dropped");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void husbandryProbesAtMostFiveAnimalsPerSearchAndWorksThroughAnUnreachablePen(GameTestHelper helper) {
         BlockPos floorOrigin = helper.absolutePos(new BlockPos(0, 1, 0));
         for (BlockPos floorPos : BlockPos.betweenClosed(floorOrigin, floorOrigin.offset(31, 0, 31))) {

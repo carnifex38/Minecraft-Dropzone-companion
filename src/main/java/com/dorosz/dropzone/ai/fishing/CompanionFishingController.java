@@ -248,7 +248,7 @@ public final class CompanionFishingController {
         if (sitePos == null) {
             return null;
         }
-        if (!(level.getBlockEntity(sitePos) instanceof WorkSiteMarkerBlockEntity site)) {
+        if (!level.isAreaLoaded(sitePos, 0) || !(level.getBlockEntity(sitePos) instanceof WorkSiteMarkerBlockEntity site)) {
             state.clearActiveSite();
             return null;
         }

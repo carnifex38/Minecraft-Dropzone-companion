@@ -707,6 +707,11 @@ public final class CompanionMiningController {
         if (sitePos == null) {
             return null;
         }
+        if (!level.isAreaLoaded(sitePos, 0)) {
+            Dropzone.LOGGER.info("{} {} lost site at {}: its chunk is not loaded", prefix, companion.getUUID(), sitePos);
+            state.clearActiveSite();
+            return null;
+        }
         if (!(level.getBlockEntity(sitePos) instanceof WorkSiteMarkerBlockEntity site)) {
             Dropzone.LOGGER.info("{} {} lost site at {}: no WorkSiteMarkerBlockEntity there anymore", prefix, companion.getUUID(), sitePos);
             state.clearActiveSite();
@@ -897,9 +902,13 @@ public final class CompanionMiningController {
         return whitelist.isEmpty() || whitelist.contains(id);
     }
 
-    static boolean isSafeToMine(Level level, BlockPos pos) {
+    public static boolean isSafeToMine(Level level, BlockPos pos) {
         for (Direction face : FACES) {
-            BlockState neighbor = level.getBlockState(pos.relative(face));
+            BlockPos neighborPos = pos.relative(face);
+            if (!level.isAreaLoaded(neighborPos, 0)) {
+                continue;
+            }
+            BlockState neighbor = level.getBlockState(neighborPos);
             if (isOpenFace(neighbor) && neighbor.getFluidState().isEmpty()) {
                 return true;
             }
