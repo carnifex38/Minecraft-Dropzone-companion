@@ -36,9 +36,9 @@ Update the Status of an entry whenever it is fixed, dismissed, or re-measured, a
 | G3 | Medium-Low | homebase | Bed sleep scans a home-radius cube every 20 ticks; unreachable bed never cleared | Open |
 | G4 | Medium-Low | follow | Repath on every completed slot path while the owner walks | Open |
 | G5 | Low-Medium | combat | Every hostile mob in the world gets a companion scan goal | Open |
-| G6 | Low | combat | Kiting evaluates 15 path types every tick | Open |
+| G6 | Low | combat | Kiting evaluates 15 path types every tick | Fixed (2b8e16c) |
 | G7 | Low | formation | Formation refresh every 5 ticks even when the owner is stationary | Open |
-| G8 | Low | combat | Threat scans are never shared between goals | Open |
+| G8 | Low | combat | Threat scans are never shared between goals | Fixed (2b8e16c) |
 | G9 | Low | fishing | Fake player re-resolved per tick, hook packet per tick, unthrottled repath | Open |
 | C1 | Medium (client) | client/skin | Remote skin download unbounded, retried forever | Open |
 | C2 | Low-Medium (client) | client/gui | Local skins re-decoded on the render thread each time Customize opens | Open |
@@ -193,7 +193,7 @@ Update the Status of an entry whenever it is fixed, dismissed, or re-measured, a
 
 - Where: `ai/combat/CompanionKitingGoal.java` `tick` (110, `requiresUpdateEveryTick`): 5 directions x `openSpaceInDirection` (153) x `LOOKAHEAD_STEPS` (3) = up to 15 `nodeEvaluator.getPathType(mob, pos)` calls per tick, each allocating a `PathfindingContext` and doing up to 27 path-type cache lookups, plus `navigation.stop()` per tick.
 - Fix: evaluate the strafe every 2-3 ticks and reuse it; stop after step 1 when every direction is blocked.
-- Status: Open
+- Status: Fixed (2b8e16c): steering re-scored every 3 ticks through one shared `PathfindingContext`, first fully open heading wins (3 lookups per refresh on open ground; `kitingLookAheadCostsFewPathTypeLookupsPerTick` holds it under 60 per 30 ticks against 450 before), and the look-ahead now checks the cells the companion actually walks into.
 
 ### G7 - Formation refresh every 5 ticks even when the owner is stationary
 
@@ -205,7 +205,7 @@ Update the Status of an entry whenever it is fixed, dismissed, or re-measured, a
 
 - Where: `ai/combat/CompanionThreatSensor.java` `scanThreats` (84) is called by each goal's private sensor: Kiting (radius 24, every 10 ticks), ActiveDefense (6), EmergencyRetreat (10, 6, 32), TargetReachability (24), BedSleep (home radius), plus AssistAlly / AssistStranger `getEntitiesOfClass` (24, every 10) and the vanilla target goals. Only `canReachByMelee` is cached per tick.
 - Fix: a per-companion (tick, radius) memo returning the same reading list to every goal on the same tick when the cached radius covers the request.
-- Status: Open
+- Status: Fixed (2b8e16c): `CompanionEntity.sharedThreatReadings` memoises the last scan per tick and radius and hands it to every sensor asking in the same tick, narrowed by bounding-box overlap for a smaller radius (`threatScansAreSharedBetweenGoalsWithinOneTick`).
 
 ### G9 - Fishing: fake player per tick, hook packet per tick, unthrottled repath
 
