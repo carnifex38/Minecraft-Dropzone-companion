@@ -27,6 +27,7 @@ import com.dorosz.dropzone.ai.combat.CompanionThreatSensor;
 import com.dorosz.dropzone.ai.combat.CompanionMeleeAttackGoal;
 import com.dorosz.dropzone.ai.combat.CompanionWeaponSelectionGoal;
 import com.dorosz.dropzone.ai.combat.TargetCompanionGoal;
+import com.dorosz.dropzone.ai.pathfinding.CompanionNodeEvaluator;
 import com.dorosz.dropzone.ai.furnace.FurnacePlanner;
 import com.dorosz.dropzone.ai.furnace.FurnaceRecipeIndex;
 import com.dorosz.dropzone.ai.furnace.FurnaceWorkController;
@@ -163,6 +164,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.Mob;
@@ -7703,6 +7705,192 @@ public final class DropzoneGameTests {
                 }
             });
         }
+    }
+
+    private static final int KITING_LOOK_AHEAD_TICKS = 30;
+    private static final int KITING_LOOK_AHEAD_MAX_LOOKUPS = 60;
+
+    @GameTest(template = "empty")
+    public static void kitingLookAheadCostsFewPathTypeLookupsPerTick(GameTestHelper helper) {
+        BlockPos floorOrigin = helper.absolutePos(new BlockPos(0, 1, 0));
+        for (BlockPos floorPos : BlockPos.betweenClosed(floorOrigin, floorOrigin.offset(24, 0, 24))) {
+            helper.getLevel().setBlockAndUpdate(floorPos, Blocks.STONE.defaultBlockState());
+        }
+        BlockPos standingPos = helper.absolutePos(new BlockPos(12, 2, 12));
+        CompanionEntity companion = spawnSwordCompanionWithoutAi(helper, standingPos);
+        List<Mob> chasers = spawnChasersTargeting(helper, companion,
+                standingPos.getCenter().add(1.5, -0.5, 1.5),
+                standingPos.getCenter().add(-1.5, -0.5, 1.5),
+                standingPos.getCenter().add(0.0, -0.5, 2.0));
+        companion.setTarget(chasers.get(0));
+
+        CompanionKitingGoal goal = new CompanionKitingGoal(companion);
+        helper.assertTrue(goal.canUse(), "test setup: three adjacent chasers must put the companion in a swarm");
+        goal.start();
+        CompanionNodeEvaluator evaluator = (CompanionNodeEvaluator) companion.getNavigation().getNodeEvaluator();
+        int[] lookupsBefore = {evaluator.uncachedPathTypeLookups()};
+        for (int t = 1; t <= KITING_LOOK_AHEAD_TICKS; t++) {
+            boolean isFinalTick = t == KITING_LOOK_AHEAD_TICKS;
+            helper.runAfterDelay(t, () -> {
+                companion.setDeltaMovement(Vec3.ZERO);
+                companion.setOnGround(true);
+                goal.tick();
+                if (isFinalTick) {
+                    int lookups = evaluator.uncachedPathTypeLookups() - lookupsBefore[0];
+                    helper.assertTrue(lookups <= KITING_LOOK_AHEAD_MAX_LOOKUPS,
+                            "expected the strafe look-ahead to cost at most " + KITING_LOOK_AHEAD_MAX_LOOKUPS
+                                    + " path-type lookups over " + KITING_LOOK_AHEAD_TICKS
+                                    + " ticks of kiting on an open floor, but it cost " + lookups);
+                    helper.succeed();
+                }
+            });
+        }
+    }
+
+    private static CompanionEntity spawnSwordCompanionWithoutAi(GameTestHelper helper, BlockPos standingPos) {
+        CompanionEntity companion = createCompanion(helper);
+        companion.setPos(standingPos.getX() + 0.5, standingPos.getY(), standingPos.getZ() + 0.5);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
+        companion.setNoAi(true);
+        helper.getLevel().addFreshEntity(companion);
+        companion.setOnGround(true);
+        return companion;
+    }
+
+    private static List<Mob> spawnChasersTargeting(GameTestHelper helper, CompanionEntity companion, Vec3... positions) {
+        List<Mob> chasers = new ArrayList<>();
+        for (Vec3 position : positions) {
+            Mob zombie = EntityType.ZOMBIE.create(helper.getLevel());
+            helper.assertTrue(zombie != null, "zombie entity creation failed");
+            zombie.setPos(position.x, position.y, position.z);
+            zombie.setNoAi(true);
+            zombie.setInvulnerable(true);
+            zombie.setPersistenceRequired();
+            helper.getLevel().addFreshEntity(zombie);
+            zombie.setTarget(companion);
+            chasers.add(zombie);
+        }
+        return chasers;
+    }
+
+    private static void layStoneFloor(GameTestHelper helper) {
+        BlockPos floorOrigin = helper.absolutePos(new BlockPos(0, 1, 0));
+        for (BlockPos floorPos : BlockPos.betweenClosed(floorOrigin, floorOrigin.offset(24, 0, 24))) {
+            helper.getLevel().setBlockAndUpdate(floorPos, Blocks.STONE.defaultBlockState());
+        }
+    }
+
+    private static Vec3[] ringAround(CompanionEntity companion, double radius, double... bearingsDegrees) {
+        Vec3[] positions = new Vec3[bearingsDegrees.length];
+        for (int i = 0; i < bearingsDegrees.length; i++) {
+            double radians = Math.toRadians(bearingsDegrees[i]);
+            positions[i] = companion.position().add(Math.cos(radians) * radius, 0.0D, Math.sin(radians) * radius);
+        }
+        return positions;
+    }
+
+    private static double angularDistance(double a, double b) {
+        return Math.abs(Mth.wrapDegrees(a - b));
+    }
+
+    @GameTest(template = "empty")
+    public static void kitingRunsThroughTheWidestGapWhenSurrounded(GameTestHelper helper) {
+        layStoneFloor(helper);
+        BlockPos standingPos = helper.absolutePos(new BlockPos(12, 2, 12));
+        CompanionEntity companion = spawnSwordCompanionWithoutAi(helper, standingPos);
+        List<Mob> chasers = spawnChasersTargeting(helper, companion,
+                ringAround(companion, 2.5D, 0.0D, 60.0D, 120.0D, 180.0D, 300.0D));
+        companion.setTarget(chasers.get(0));
+
+        CompanionKitingGoal goal = new CompanionKitingGoal(companion);
+        helper.assertTrue(goal.canUse(), "test setup: five chasers in reach must put the companion in a swarm");
+        goal.start();
+        helper.runAfterDelay(1, () -> {
+            companion.setOnGround(true);
+            goal.tick();
+            helper.assertValueEqual(goal.pace(), CompanionKitingGoal.Pace.RUN, "pace while surrounded");
+            double bearing = goal.headingBearingDegrees();
+            helper.assertTrue(angularDistance(bearing, 240.0D) <= 15.0D,
+                    "expected the escape heading to bisect the widest gap, between the chasers at 180 and 300 degrees, "
+                            + "so about 240 degrees, but it was " + bearing);
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void kitingWalksBackFromChasersOnOneSideAndHoldsOnceTheyAreOutOfReach(GameTestHelper helper) {
+        layStoneFloor(helper);
+        BlockPos standingPos = helper.absolutePos(new BlockPos(12, 2, 12));
+        CompanionEntity companion = spawnSwordCompanionWithoutAi(helper, standingPos);
+        List<Mob> chasers = spawnChasersTargeting(helper, companion, ringAround(companion, 2.0D, 60.0D, 90.0D, 120.0D));
+        companion.setTarget(chasers.get(0));
+
+        CompanionKitingGoal goal = new CompanionKitingGoal(companion);
+        helper.assertTrue(goal.canUse(), "test setup: three chasers in reach must put the companion in a swarm");
+        goal.start();
+        helper.runAfterDelay(1, () -> {
+            companion.setOnGround(true);
+            goal.tick();
+            helper.assertValueEqual(goal.pace(), CompanionKitingGoal.Pace.WALK, "pace with the pack on one side and in reach");
+            double bearing = goal.headingBearingDegrees();
+            helper.assertTrue(angularDistance(bearing, 270.0D) <= 25.0D,
+                    "expected to back straight away from a pack centred at 90 degrees, so about 270 degrees, "
+                            + "but the heading was " + bearing);
+            for (Mob chaser : chasers) {
+                chaser.setPos(chaser.getX(), chaser.getY(), chaser.getZ() + 4.0D);
+            }
+        });
+        helper.runAfterDelay(5, () -> {
+            companion.setOnGround(true);
+            goal.tick();
+            helper.assertValueEqual(goal.pace(), CompanionKitingGoal.Pace.HOLD, "pace once every chaser is beyond the hold distance");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void kitingLookAheadAcceptsAOneBlockStepBehindTheCompanion(GameTestHelper helper) {
+        layStoneFloor(helper);
+        BlockPos ledgeOrigin = helper.absolutePos(new BlockPos(0, 2, 0));
+        for (BlockPos ledgePos : BlockPos.betweenClosed(ledgeOrigin, ledgeOrigin.offset(24, 0, 10))) {
+            helper.getLevel().setBlockAndUpdate(ledgePos, Blocks.STONE.defaultBlockState());
+        }
+        BlockPos standingPos = helper.absolutePos(new BlockPos(12, 2, 12));
+        CompanionEntity companion = spawnSwordCompanionWithoutAi(helper, standingPos);
+        List<Mob> chasers = spawnChasersTargeting(helper, companion, ringAround(companion, 2.0D, 60.0D, 90.0D, 120.0D));
+        companion.setTarget(chasers.get(0));
+
+        CompanionKitingGoal goal = new CompanionKitingGoal(companion);
+        helper.assertTrue(goal.canUse(), "test setup: three chasers in reach must put the companion in a swarm");
+        goal.start();
+        helper.runAfterDelay(1, () -> {
+            companion.setOnGround(true);
+            goal.tick();
+            helper.assertValueEqual(goal.pace(), CompanionKitingGoal.Pace.WALK, "pace with a one-block ledge behind the companion");
+            double bearing = goal.headingBearingDegrees();
+            helper.assertTrue(angularDistance(bearing, 270.0D) <= 15.0D,
+                    "expected the look-ahead to accept the one-block step up behind the companion and keep the straight-back "
+                            + "heading of about 270 degrees, but it was " + bearing);
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void threatScansAreSharedBetweenGoalsWithinOneTick(GameTestHelper helper) {
+        layStoneFloor(helper);
+        BlockPos standingPos = helper.absolutePos(new BlockPos(12, 2, 12));
+        CompanionEntity companion = spawnSwordCompanionWithoutAi(helper, standingPos);
+        spawnChasersTargeting(helper, companion,
+                companion.position().add(4.0D, 0.0D, 0.0D),
+                companion.position().add(10.0D, 0.0D, 0.0D));
+
+        CompanionThreatSensor.resetEntityScansPerformed();
+        List<CompanionThreatSensor.ThreatReading> wide = new CompanionThreatSensor(companion).scanThreats(24.0D);
+        List<CompanionThreatSensor.ThreatReading> narrow = new CompanionThreatSensor(companion).scanThreats(6.0D);
+        helper.assertTrue(wide.size() >= 2, "test setup: the wide scan must see both zombies, but saw " + wide.size());
+        helper.assertValueEqual(narrow.size(), 1, "zombies within the narrow radius, filtered from the shared wide scan");
+        helper.assertValueEqual(CompanionThreatSensor.entityScansPerformed(), 1L, "entity scans for two sensors asking in the same tick");
+        helper.succeed();
     }
 
     @GameTest(template = "empty")

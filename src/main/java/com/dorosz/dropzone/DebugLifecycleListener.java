@@ -22,6 +22,7 @@ public final class DebugLifecycleListener {
         DebugSettings.disablePathDebug(event.getEntity().getUUID());
         DebugSettings.disableMiningDebug(event.getEntity().getUUID());
         DebugSettings.disableBarkDebug(event.getEntity().getUUID());
+        DebugSettings.disableKitingDebug(event.getEntity().getUUID());
     }
 
     @SubscribeEvent
@@ -59,6 +60,12 @@ public final class DebugLifecycleListener {
                 DebugSettings.disableBarkDebug(playerId);
             }
         }
+        for (UUID playerId : DebugSettings.kitingDebugViewers()) {
+            ServerPlayer player = event.getServer().getPlayerList().getPlayer(playerId);
+            if (player == null || !player.createCommandSourceStack().hasPermission(2)) {
+                DebugSettings.disableKitingDebug(playerId);
+            }
+        }
     }
 
     @SubscribeEvent
@@ -66,5 +73,6 @@ public final class DebugLifecycleListener {
         DebugSettings.clearPathDebugViewers();
         DebugSettings.clearMiningDebugViewers();
         DebugSettings.clearBarkDebugViewers();
+        DebugSettings.clearKitingDebugViewers();
     }
 }

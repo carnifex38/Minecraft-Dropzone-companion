@@ -55,6 +55,7 @@ import com.dorosz.dropzone.ai.combat.CompanionHealthEatingGoal;
 import com.dorosz.dropzone.ai.combat.CompanionDefendHomeGoal;
 import com.dorosz.dropzone.ai.combat.CompanionHuntHostilesGoal;
 import com.dorosz.dropzone.ai.combat.CompanionKitingGoal;
+import com.dorosz.dropzone.ai.combat.CompanionThreatSensor;
 import com.dorosz.dropzone.ai.combat.CompanionLookAtThreatGoal;
 import com.dorosz.dropzone.ai.combat.CompanionMeleeAttackGoal;
 import com.dorosz.dropzone.ai.combat.CompanionRangedAttackGoal;
@@ -2098,6 +2099,34 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             this.meleeReachabilityMemory.clear();
         }
         this.meleeReachabilityMemory.put(target.getId(), (time << 1) | (reachable ? 1L : 0L));
+    }
+
+    private long threatReadingsTick = Long.MIN_VALUE;
+    private double threatReadingsRadius;
+    private List<CompanionThreatSensor.ThreatReading> threatReadings = List.of();
+
+    @Nullable
+    public List<CompanionThreatSensor.ThreatReading> sharedThreatReadings(double radius) {
+        if (this.threatReadingsTick != this.level().getGameTime() || this.threatReadingsRadius < radius) {
+            return null;
+        }
+        if (this.threatReadingsRadius == radius) {
+            return this.threatReadings;
+        }
+        AABB within = this.getBoundingBox().inflate(radius);
+        List<CompanionThreatSensor.ThreatReading> narrowed = new ArrayList<>(this.threatReadings.size());
+        for (CompanionThreatSensor.ThreatReading reading : this.threatReadings) {
+            if (within.intersects(reading.hostile().getBoundingBox())) {
+                narrowed.add(reading);
+            }
+        }
+        return narrowed;
+    }
+
+    public void rememberThreatReadings(double radius, List<CompanionThreatSensor.ThreatReading> readings) {
+        this.threatReadingsTick = this.level().getGameTime();
+        this.threatReadingsRadius = radius;
+        this.threatReadings = readings;
     }
 
     public static final float WORK_PROBE_RANGE = 48.0F;

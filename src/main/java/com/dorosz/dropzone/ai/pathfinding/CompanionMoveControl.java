@@ -9,12 +9,32 @@ import net.minecraft.world.level.block.FenceGateBlock;
 
 public class CompanionMoveControl extends MoveControl {
 
+    private boolean strafeLookAheadChecked;
+
     public CompanionMoveControl(Mob mob) {
         super(mob);
     }
 
+    public void strafeAtSpeed(float forward, float strafe, double speedModifier) {
+        this.operation = Operation.STRAFE;
+        this.strafeForwards = forward;
+        this.strafeRight = strafe;
+        this.speedModifier = speedModifier;
+        this.strafeLookAheadChecked = true;
+    }
+
+    @Override
+    public void strafe(float forward, float strafe) {
+        super.strafe(forward, strafe);
+        this.strafeLookAheadChecked = false;
+    }
+
     @Override
     public void tick() {
+        if (this.operation == Operation.STRAFE && this.strafeLookAheadChecked) {
+            tickCheckedStrafe();
+            return;
+        }
         if (this.operation == Operation.MOVE_TO) {
             if (this.mob.onClimbable()) {
                 tickClimbing();
@@ -26,6 +46,14 @@ public class CompanionMoveControl extends MoveControl {
             }
         }
         super.tick();
+    }
+
+    private void tickCheckedStrafe() {
+        this.strafeLookAheadChecked = false;
+        this.operation = Operation.WAIT;
+        this.mob.setSpeed((float) (this.speedModifier * this.mob.getAttributeValue(Attributes.MOVEMENT_SPEED)));
+        this.mob.setZza(this.strafeForwards);
+        this.mob.setXxa(this.strafeRight);
     }
 
     private boolean isAtFenceGate() {

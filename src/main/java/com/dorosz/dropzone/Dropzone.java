@@ -43,6 +43,8 @@ import com.dorosz.dropzone.network.CompanionFishingHookPayload;
 import com.dorosz.dropzone.network.CompanionFishingHookSink;
 import com.dorosz.dropzone.network.CompanionBarkDebugPayload;
 import com.dorosz.dropzone.network.CompanionBarkDebugSink;
+import com.dorosz.dropzone.network.CompanionKitingDebugPayload;
+import com.dorosz.dropzone.network.CompanionKitingDebugSink;
 import com.dorosz.dropzone.network.CompanionMiningDebugClearPayload;
 import com.dorosz.dropzone.network.CompanionMiningDebugPayload;
 import com.dorosz.dropzone.network.CompanionMiningDebugSink;
@@ -191,6 +193,11 @@ public class Dropzone {
                 CompanionPathDebugClearPayload.TYPE,
                 CompanionPathDebugClearPayload.STREAM_CODEC,
                 (payload, context) -> CompanionPathDebugSink.clear(payload)
+        );
+        event.registrar("1").playToClient(
+                CompanionKitingDebugPayload.TYPE,
+                CompanionKitingDebugPayload.STREAM_CODEC,
+                (payload, context) -> CompanionKitingDebugSink.handle(payload)
         );
         event.registrar("1").playToClient(
                 CompanionMiningDebugPayload.TYPE,

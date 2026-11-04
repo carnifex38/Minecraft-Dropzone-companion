@@ -55,6 +55,11 @@ public class DropzoneCommands {
                                         .executes(DropzoneCommands::toggleDebugBark)
                         )
                         .then(
+                                Commands.literal("debugkiting")
+                                        .requires(source -> source.isPlayer() && source.hasPermission(2))
+                                        .executes(DropzoneCommands::toggleDebugKiting)
+                        )
+                        .then(
                                 Commands.literal("debugbarkforce")
                                         .requires(source -> source.isPlayer() && source.hasPermission(2))
                                         .then(
@@ -90,6 +95,17 @@ public class DropzoneCommands {
         }
         context.getSource().sendSuccess(
                 () -> Component.literal("Dropzone path debug rendering: " + (enabled ? "ON" : "OFF")),
+                false
+        );
+        return 1;
+    }
+
+    private static int toggleDebugKiting(com.mojang.brigadier.context.CommandContext<CommandSourceStack> context)
+            throws CommandSyntaxException {
+        ServerPlayer player = context.getSource().getPlayerOrException();
+        boolean enabled = DebugSettings.toggleKitingDebug(player.getUUID());
+        context.getSource().sendSuccess(
+                () -> Component.literal("Dropzone kiting debug rendering: " + (enabled ? "ON" : "OFF")),
                 false
         );
         return 1;

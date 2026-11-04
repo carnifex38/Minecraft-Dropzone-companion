@@ -1,17 +1,22 @@
 package com.dorosz.dropzone.ai.combat;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.List;
 
 import javax.annotation.Nullable;
 
+import com.dorosz.dropzone.DebugSettings;
+import com.dorosz.dropzone.ai.pathfinding.CompanionMoveControl;
 import com.dorosz.dropzone.ai.work.TickThrottle;
 import com.dorosz.dropzone.entity.CombatProfile;
 import com.dorosz.dropzone.entity.CompanionEntity;
+import com.dorosz.dropzone.network.CompanionKitingDebugPayload;
+import com.dorosz.dropzone.network.DebugPacketDistribution;
 
-import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -20,27 +25,23 @@ import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.level.pathfinder.NodeEvaluator;
 import net.minecraft.world.level.pathfinder.PathType;
+import net.minecraft.world.level.pathfinder.PathfindingContext;
 import net.minecraft.world.phys.Vec3;
 
 public class CompanionKitingGoal extends Goal {
+    public enum Pace {
+        HOLD,
+        WALK,
+        RUN
+    }
+
+    private record Gap(double bisectorDegrees, double widthDegrees) {}
+
     private static final int SWARM_ENTER_COUNT = 3;
     private static final int SWARM_EXIT_COUNT = 2;
 
     private static final double SWARM_SCAN_RADIUS = CompanionThreatSensor.MELEE_THREAT_RADIUS;
 
-    private static final float STRAFE_BACKWARD = -0.5F;
-
-    private static final float STRAFE_SIDE = 0.5F;
-
-    private static final int LOOKAHEAD_STEPS = 3;
-
-    private static final float[][] RETREAT_DIRECTIONS = {
-            {STRAFE_BACKWARD, 0.0F},
-            {STRAFE_BACKWARD, STRAFE_SIDE},
-            {STRAFE_BACKWARD, -STRAFE_SIDE},
-            {0.0F, STRAFE_SIDE},
-            {0.0F, -STRAFE_SIDE},
-    };
     private static final float LOOK_MAX_YAW = 30.0F;
     private static final float LOOK_MAX_PITCH = 30.0F;
 
@@ -48,24 +49,63 @@ public class CompanionKitingGoal extends Goal {
 
     private static final int MAX_REACHABILITY_CHECKS_PER_REFRESH = 8;
 
+    private static final int MAX_TRACKED_CHASERS = CompanionKitingDebugPayload.MAX_CHASERS;
+
+    private static final long STEERING_REFRESH_TICKS = 3L;
+
+    private static final int LOOKAHEAD_STEPS = 3;
+
+    private static final double[] CANDIDATE_OFFSETS_DEGREES = {0.0D, 45.0D, -45.0D, 90.0D, -90.0D};
+
+    private static final double CHASER_BLOCKING_RADIUS = 1.5D;
+
+    private static final double GAP_SWITCH_MARGIN_DEGREES = 20.0D;
+
+    private static final double SURROUNDED_GAP_DEGREES = 180.0D;
+
+    public static final double HOLD_DISTANCE = 3.0D;
+
+    private static final int RUN_WHEN_CHASERS_IN_REACH = 2;
+
+    private static final float STRAFE_INPUT = 0.5F;
+
+    public static final double WALK_SPEED_MODIFIER = 0.6D;
+
     private final CompanionEntity companion;
     private final CompanionThreatSensor threatSensor;
     private final TickThrottle reachabilityThrottle;
+    private final TickThrottle steeringThrottle;
 
     private int cachedChaserCount;
     @Nullable
     private Monster cachedNearestChaser;
+    private List<Monster> cachedChasers = List.of();
     private boolean refreshedOnLastCheck;
+
+    @Nullable
+    private Vec3 heading;
+    private Pace pace = Pace.HOLD;
+    private double gapBisectorDegrees;
+    private double gapWidthDegrees;
 
     public CompanionKitingGoal(CompanionEntity companion) {
         this.companion = companion;
         this.threatSensor = new CompanionThreatSensor(companion);
         this.reachabilityThrottle = new TickThrottle(companion.getId() % REACHABILITY_REFRESH_TICKS);
+        this.steeringThrottle = new TickThrottle(companion.getId() % STEERING_REFRESH_TICKS);
         this.setFlags(EnumSet.of(Goal.Flag.MOVE));
     }
 
     public boolean refreshedOnLastCheck() {
         return this.refreshedOnLastCheck;
+    }
+
+    public Pace pace() {
+        return this.pace;
+    }
+
+    public double headingBearingDegrees() {
+        return this.heading == null ? Double.NaN : bearingDegrees(this.heading.x, this.heading.z);
     }
 
     @Override
@@ -90,14 +130,19 @@ public class CompanionKitingGoal extends Goal {
     @Override
     public void start() {
         this.companion.setAggressive(true);
-
         this.companion.getNavigation().stop();
+        this.heading = null;
+        this.pace = Pace.HOLD;
     }
 
     @Override
     public void stop() {
         this.companion.setAggressive(false);
+        this.companion.setSprinting(false);
+        this.companion.setXxa(0.0F);
         this.companion.getNavigation().stop();
+        this.heading = null;
+        this.pace = Pace.HOLD;
         this.companion.debugCombatLog("kiting: exiting (chaserCount={})", this.countChasers());
     }
 
@@ -126,49 +171,195 @@ public class CompanionKitingGoal extends Goal {
 
         this.companion.getNavigation().stop();
 
-        float bestForward = 0.0F;
-        float bestStrafe = 0.0F;
+        if (this.steeringThrottle.ready(this.companion.level().getGameTime(), STEERING_REFRESH_TICKS)) {
+            this.refreshSteering();
+        }
+        this.applySteering();
+    }
+
+    private void refreshSteering() {
+        List<Monster> chasers = this.liveChasers();
+        double previousBearing = this.headingBearingDegrees();
+        this.heading = null;
+        if (chasers.isEmpty()) {
+            this.pace = Pace.HOLD;
+        } else {
+            Gap gap = this.widestGap(chasers, previousBearing);
+            this.gapBisectorDegrees = gap.bisectorDegrees();
+            this.gapWidthDegrees = gap.widthDegrees();
+
+            double nearestDistanceSqr = Double.MAX_VALUE;
+            int chasersInReach = 0;
+            for (Monster chaser : chasers) {
+                nearestDistanceSqr = Math.min(nearestDistanceSqr, this.companion.distanceToSqr(chaser));
+                if (this.companion.isWithinMeleeAttackRange(chaser)) {
+                    chasersInReach++;
+                }
+            }
+            boolean surrounded = gap.widthDegrees() < SURROUNDED_GAP_DEGREES;
+            if (!surrounded && nearestDistanceSqr > HOLD_DISTANCE * HOLD_DISTANCE) {
+                this.pace = Pace.HOLD;
+            } else {
+                this.heading = this.firstOpenHeading(gap.bisectorDegrees());
+                if (this.heading == null) {
+                    this.pace = Pace.HOLD;
+                } else {
+                    this.pace = surrounded || chasersInReach >= RUN_WHEN_CHASERS_IN_REACH ? Pace.RUN : Pace.WALK;
+                }
+            }
+        }
+        this.companion.setSprinting(this.pace == Pace.RUN);
+        this.publishDebugPicture(chasers);
+    }
+
+    private void applySteering() {
+        if (this.pace == Pace.HOLD || this.heading == null) {
+            this.companion.setXxa(0.0F);
+            return;
+        }
+        float yawRadians = this.companion.getYRot() * ((float) Math.PI / 180.0F);
+        double sin = Mth.sin(yawRadians);
+        double cos = Mth.cos(yawRadians);
+        float forward = (float) ((this.heading.z * cos - this.heading.x * sin) * STRAFE_INPUT);
+        float strafe = (float) ((this.heading.x * cos + this.heading.z * sin) * STRAFE_INPUT);
+        if (this.companion.getMoveControl() instanceof CompanionMoveControl control) {
+            control.strafeAtSpeed(forward, strafe, WALK_SPEED_MODIFIER);
+        } else {
+            this.companion.getMoveControl().strafe(forward, strafe);
+        }
+    }
+
+    private List<Monster> liveChasers() {
+        List<Monster> live = new ArrayList<>(this.cachedChasers.size());
+        for (Monster chaser : this.cachedChasers) {
+            if (chaser.isAlive() && chaser.getTarget() == this.companion) {
+                live.add(chaser);
+            }
+        }
+        return live;
+    }
+
+    private Gap widestGap(List<Monster> chasers, double currentBearing) {
+        int count = chasers.size();
+        double[] bearings = new double[count];
+        double[] halfWidths = new double[count];
+        Integer[] order = new Integer[count];
+        for (int i = 0; i < count; i++) {
+            Monster chaser = chasers.get(i);
+            double dx = chaser.getX() - this.companion.getX();
+            double dz = chaser.getZ() - this.companion.getZ();
+            bearings[i] = bearingDegrees(dx, dz);
+            double distance = Math.max(Math.sqrt(dx * dx + dz * dz), CHASER_BLOCKING_RADIUS);
+            halfWidths[i] = Math.toDegrees(Math.asin(CHASER_BLOCKING_RADIUS / distance));
+            order[i] = i;
+        }
+        Arrays.sort(order, Comparator.comparingDouble(index -> bearings[index]));
+
+        Gap best = null;
+        double bestScore = -Double.MAX_VALUE;
+        for (int slot = 0; slot < count; slot++) {
+            int from = order[slot];
+            int to = order[(slot + 1) % count];
+            double start = bearings[from] + halfWidths[from];
+            double end = bearings[to] - halfWidths[to];
+            if (slot == count - 1) {
+                end += 360.0D;
+            }
+            double width = end - start;
+            double bisector = Mth.positiveModulo(start + width / 2.0D, 360.0D);
+            double score = width;
+            if (!Double.isNaN(currentBearing) && width > 0.0D && angularDistance(currentBearing, bisector) <= width / 2.0D) {
+                score += GAP_SWITCH_MARGIN_DEGREES;
+            }
+            if (score > bestScore) {
+                bestScore = score;
+                best = new Gap(bisector, width);
+            }
+        }
+        return best;
+    }
+
+    @Nullable
+    private Vec3 firstOpenHeading(double bisectorDegrees) {
+        NodeEvaluator evaluator = this.companion.getNavigation().getNodeEvaluator();
+        PathfindingContext context = evaluator == null ? null : new PathfindingContext(this.companion.level(), this.companion);
+        Vec3 best = null;
         int bestOpenSteps = 0;
-        for (float[] direction : RETREAT_DIRECTIONS) {
-            int openSteps = this.openSpaceInDirection(direction[0], direction[1]);
+        for (double offset : CANDIDATE_OFFSETS_DEGREES) {
+            double radians = Math.toRadians(bisectorDegrees + offset);
+            Vec3 candidate = new Vec3(Math.cos(radians), 0.0D, Math.sin(radians));
+            int openSteps = evaluator == null ? LOOKAHEAD_STEPS : this.openStepsAlong(evaluator, context, candidate);
+            if (openSteps == LOOKAHEAD_STEPS) {
+                return candidate;
+            }
             if (openSteps > bestOpenSteps) {
                 bestOpenSteps = openSteps;
-                bestForward = direction[0];
-                bestStrafe = direction[1];
+                best = candidate;
             }
         }
-        if (bestOpenSteps > 0) {
-            this.companion.getMoveControl().strafe(bestForward, bestStrafe);
-        }
-
+        return best;
     }
 
-    private Vec3 localToWorldOffset(float forward, float strafe) {
-        float yawRad = this.companion.getYRot() * ((float) Math.PI / 180.0F);
-        float sin = Mth.sin(yawRad);
-        float cos = Mth.cos(yawRad);
-        return new Vec3(forward * cos - strafe * sin, 0.0D, strafe * cos + forward * sin);
-    }
-
-    private int openSpaceInDirection(float forward, float strafe) {
-        NodeEvaluator nodeEvaluator = this.companion.getNavigation().getNodeEvaluator();
-        if (nodeEvaluator == null) {
-
-            return LOOKAHEAD_STEPS;
-        }
-        Vec3 direction = this.localToWorldOffset(forward, strafe).normalize();
+    private int openStepsAlong(NodeEvaluator evaluator, PathfindingContext context, Vec3 direction) {
+        int y = this.companion.getBlockY();
         int openSteps = 0;
         for (int step = 1; step <= LOOKAHEAD_STEPS; step++) {
-            Vec3 offset = direction.scale(step);
-            BlockPos target = BlockPos.containing(
-                    this.companion.getX() + offset.x, this.companion.getBlockY(), this.companion.getZ() + offset.z
-            );
-            if (nodeEvaluator.getPathType(this.companion, target) != PathType.WALKABLE) {
+            int x = Mth.floor(this.companion.getX() + direction.x * step);
+            int z = Mth.floor(this.companion.getZ() + direction.z * step);
+            int standingY = standingLevel(evaluator, context, x, y, z);
+            if (standingY == Integer.MIN_VALUE) {
                 break;
             }
+            y = standingY;
             openSteps++;
         }
         return openSteps;
+    }
+
+    private static int standingLevel(NodeEvaluator evaluator, PathfindingContext context, int x, int y, int z) {
+        PathType flat = evaluator.getPathType(context, x, y, z);
+        if (flat == PathType.WALKABLE) {
+            return y;
+        }
+        if (evaluator.getPathType(context, x, y + 1, z) == PathType.WALKABLE
+                && context.getPathTypeFromState(x, y + 2, z) == PathType.OPEN) {
+            return y + 1;
+        }
+        if (flat == PathType.OPEN && evaluator.getPathType(context, x, y - 1, z) == PathType.WALKABLE) {
+            return y - 1;
+        }
+        return Integer.MIN_VALUE;
+    }
+
+    private void publishDebugPicture(List<Monster> chasers) {
+        if (!DebugSettings.hasKitingDebugViewers() || !(this.companion.level() instanceof ServerLevel serverLevel)) {
+            return;
+        }
+        List<Vec3> positions = new ArrayList<>(chasers.size());
+        for (Monster chaser : chasers) {
+            positions.add(chaser.position());
+        }
+        DebugPacketDistribution.sendToAuthorizedTrackingPlayers(
+                serverLevel,
+                this.companion,
+                DebugSettings::isKitingDebugEnabled,
+                new CompanionKitingDebugPayload(
+                        this.companion.getId(),
+                        positions,
+                        this.heading == null ? Vec3.ZERO : this.heading,
+                        (float) this.gapBisectorDegrees,
+                        (float) this.gapWidthDegrees,
+                        this.pace.ordinal()
+                )
+        );
+    }
+
+    private static double bearingDegrees(double dx, double dz) {
+        return Mth.positiveModulo(Math.toDegrees(Math.atan2(dz, dx)), 360.0D);
+    }
+
+    private static double angularDistance(double a, double b) {
+        return Math.abs(Mth.wrapDegrees(a - b));
     }
 
     @Nullable
@@ -201,13 +392,17 @@ public class CompanionKitingGoal extends Goal {
         }
         chasing.sort(Comparator.comparingDouble(CompanionThreatSensor.ThreatReading::distanceSqr));
 
+        List<Monster> tracked = new ArrayList<>(Math.min(chasing.size(), MAX_TRACKED_CHASERS));
         int count = 0;
         Monster nearest = null;
         double nearestDistanceSqr = Double.MAX_VALUE;
         int checked = 0;
         for (CompanionThreatSensor.ThreatReading reading : chasing) {
+            if (tracked.size() < MAX_TRACKED_CHASERS) {
+                tracked.add(reading.hostile());
+            }
             if (checked >= MAX_REACHABILITY_CHECKS_PER_REFRESH) {
-                break;
+                continue;
             }
             checked++;
             if (!this.threatSensor.canReachByMelee(reading.hostile())) {
@@ -221,6 +416,7 @@ public class CompanionKitingGoal extends Goal {
         }
         this.cachedChaserCount = count;
         this.cachedNearestChaser = nearest;
+        this.cachedChasers = tracked;
     }
 
     private boolean canWieldMelee() {

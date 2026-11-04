@@ -10,6 +10,7 @@ public final class DebugSettings {
     private static final Set<UUID> pathDebugViewers = ConcurrentHashMap.newKeySet();
     private static final Set<UUID> miningDebugViewers = ConcurrentHashMap.newKeySet();
     private static final Set<UUID> barkDebugViewers = ConcurrentHashMap.newKeySet();
+    private static final Set<UUID> kitingDebugViewers = ConcurrentHashMap.newKeySet();
     private static volatile boolean combatDebug = false;
 
     public static boolean isPathDebugEnabled(UUID playerId) {
@@ -103,5 +104,33 @@ public final class DebugSettings {
 
     public static void clearBarkDebugViewers() {
         barkDebugViewers.clear();
+    }
+
+    public static boolean isKitingDebugEnabled(UUID playerId) {
+        return kitingDebugViewers.contains(playerId);
+    }
+
+    public static boolean toggleKitingDebug(UUID playerId) {
+        if (!kitingDebugViewers.add(playerId)) {
+            kitingDebugViewers.remove(playerId);
+            return false;
+        }
+        return true;
+    }
+
+    public static boolean hasKitingDebugViewers() {
+        return !kitingDebugViewers.isEmpty();
+    }
+
+    public static Set<UUID> kitingDebugViewers() {
+        return Set.copyOf(kitingDebugViewers);
+    }
+
+    public static void disableKitingDebug(UUID playerId) {
+        kitingDebugViewers.remove(playerId);
+    }
+
+    public static void clearKitingDebugViewers() {
+        kitingDebugViewers.clear();
     }
 }

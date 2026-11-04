@@ -115,8 +115,8 @@ Metadata is generated from `src/main/templates/META-INF/neoforge.mods.toml` by `
 
 ### Annotation-discovered events
 
-- `DropzoneCommands` registers `/dropzone debugpath`, `/dropzone debugcombat`, `/dropzone debugmining`, and `/dropzone debugprofile` on the server command dispatcher.
-- `DebugLifecycleListener` removes path-debug and mining-debug viewers on logout, permission loss, and server shutdown.
+- `DropzoneCommands` registers `/dropzone debugpath`, `/dropzone debugcombat`, `/dropzone debugmining`, `/dropzone debugkiting`, and `/dropzone debugprofile` on the server command dispatcher.
+- `DebugLifecycleListener` removes path-debug, mining-debug, bark-debug, and kiting-debug viewers on logout, permission loss, and server shutdown.
 - `ProfilingLifecycleListener` logs the AI profiler's report every 200 ticks on `ServerTickEvent.Post` and switches profiling off at server stop.
 - `WorkSiteRegistry` clears its in-memory loaded-site index on server shutdown, mirroring `DebugSettings`'s viewer-cleanup pattern.
 - `BlockAssignmentListener` handles server-side sneak-right-clicks while a player has a pending home or chest assignment.
