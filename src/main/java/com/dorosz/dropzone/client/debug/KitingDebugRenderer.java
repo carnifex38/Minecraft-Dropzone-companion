@@ -170,7 +170,7 @@ public final class KitingDebugRenderer {
         );
     }
 
-    static List<Vec3> convexHull(List<Vec3> points) {
+    private static List<Vec3> convexHull(List<Vec3> points) {
         List<Vec3> sorted = new ArrayList<>(points);
         sorted.sort(Comparator.comparingDouble((Vec3 point) -> point.x).thenComparingDouble(point -> point.z));
         if (sorted.size() < 3) {

@@ -7712,10 +7712,7 @@ public final class DropzoneGameTests {
 
     @GameTest(template = "empty")
     public static void kitingLookAheadCostsFewPathTypeLookupsPerTick(GameTestHelper helper) {
-        BlockPos floorOrigin = helper.absolutePos(new BlockPos(0, 1, 0));
-        for (BlockPos floorPos : BlockPos.betweenClosed(floorOrigin, floorOrigin.offset(24, 0, 24))) {
-            helper.getLevel().setBlockAndUpdate(floorPos, Blocks.STONE.defaultBlockState());
-        }
+        layStoneFloor(helper);
         BlockPos standingPos = helper.absolutePos(new BlockPos(12, 2, 12));
         CompanionEntity companion = spawnSwordCompanionWithoutAi(helper, standingPos);
         List<Mob> chasers = spawnChasersTargeting(helper, companion,
@@ -7774,10 +7771,7 @@ public final class DropzoneGameTests {
     }
 
     private static void layStoneFloor(GameTestHelper helper) {
-        BlockPos floorOrigin = helper.absolutePos(new BlockPos(0, 1, 0));
-        for (BlockPos floorPos : BlockPos.betweenClosed(floorOrigin, floorOrigin.offset(24, 0, 24))) {
-            helper.getLevel().setBlockAndUpdate(floorPos, Blocks.STONE.defaultBlockState());
-        }
+        layStoneFloor(helper, 0, 0, 24, 24);
     }
 
     private static Vec3[] ringAround(CompanionEntity companion, double radius, double... bearingsDegrees) {

@@ -68,17 +68,15 @@ public class CompanionKitingGoal extends Goal {
 
     private static final double MIN_STRIKE_RANGE = 1.0D;
 
-    public static final double BACK_OFF_DISTANCE = 2.0D;
+    private static final double BACK_OFF_DISTANCE = 2.0D;
 
-    public static final double BACK_OFF_RELEASE_DISTANCE = 2.6D;
+    private static final double BACK_OFF_RELEASE_DISTANCE = 2.6D;
 
     private static final int RUN_WHEN_CHASERS_CLOSE = 2;
 
     private static final float STRAFE_INPUT = 0.5F;
 
-    public static final double WALK_SPEED_MODIFIER = 0.6D;
-
-    public static final double RUN_SPEED_MODIFIER = 0.6D;
+    private static final double STRAFE_SPEED_MODIFIER = 0.6D;
 
     private final CompanionEntity companion;
     private final CompanionThreatSensor threatSensor;
@@ -126,7 +124,9 @@ public class CompanionKitingGoal extends Goal {
             return false;
         }
         int chaserCount = this.countChasers();
-        this.companion.debugCombatLog("kiting canUse: reachableChaserCount={} primary={}", chaserCount, this.companion.getTarget());
+        if (DebugSettings.isCombatDebugEnabled()) {
+            this.companion.debugCombatLog("kiting canUse: reachableChaserCount={} primary={}", chaserCount, this.companion.getTarget());
+        }
         return chaserCount >= SWARM_ENTER_COUNT;
     }
 
@@ -156,7 +156,7 @@ public class CompanionKitingGoal extends Goal {
         this.heading = null;
         this.pace = Pace.HOLD;
         this.withdrawalIntensity = 0.0F;
-        this.companion.debugCombatLog("kiting: exiting (chaserCount={})", this.countChasers());
+        this.companion.debugCombatLog("kiting: exiting (chaserCount={})", this.cachedChaserCount);
     }
 
     @Override
@@ -173,11 +173,13 @@ public class CompanionKitingGoal extends Goal {
         this.companion.lookAt(primaryThreat, LOOK_MAX_YAW, LOOK_MAX_PITCH);
 
         this.refreshReachableChasers();
-        Monster strikeTarget = this.nearestChaserWithin(this.strikeRange());
-        if (strikeTarget != null && this.companion.isAttackReady()) {
-            this.companion.swing(InteractionHand.MAIN_HAND);
-            this.companion.doHurtTarget(strikeTarget);
-            this.companion.debugCombatLog("kiting attack: target={} primary={}", strikeTarget, primaryThreat);
+        if (this.companion.isAttackReady()) {
+            Monster strikeTarget = this.nearestChaserWithin(this.strikeRange());
+            if (strikeTarget != null) {
+                this.companion.swing(InteractionHand.MAIN_HAND);
+                this.companion.doHurtTarget(strikeTarget);
+                this.companion.debugCombatLog("kiting attack: target={} primary={}", strikeTarget, primaryThreat);
+            }
         }
 
         this.companion.getNavigation().stop();
@@ -224,7 +226,10 @@ public class CompanionKitingGoal extends Goal {
                 }
             }
         }
-        this.companion.setSprinting(this.pace == Pace.RUN);
+        boolean shouldSprint = this.pace == Pace.RUN;
+        if (this.companion.isSprinting() != shouldSprint) {
+            this.companion.setSprinting(shouldSprint);
+        }
         this.publishDebugPicture(chasers);
     }
 
@@ -239,9 +244,8 @@ public class CompanionKitingGoal extends Goal {
         float input = STRAFE_INPUT * this.withdrawalIntensity;
         float forward = (float) ((this.heading.z * cos - this.heading.x * sin) * input);
         float strafe = (float) ((this.heading.x * cos + this.heading.z * sin) * input);
-        double speedModifier = this.pace == Pace.RUN ? RUN_SPEED_MODIFIER : WALK_SPEED_MODIFIER;
         if (this.companion.getMoveControl() instanceof CompanionMoveControl control) {
-            control.strafeAtSpeed(forward, strafe, speedModifier);
+            control.strafeAtSpeed(forward, strafe, STRAFE_SPEED_MODIFIER);
         } else {
             this.companion.getMoveControl().strafe(forward, strafe);
         }
@@ -367,7 +371,7 @@ public class CompanionKitingGoal extends Goal {
     }
 
     private void publishDebugPicture(List<Monster> chasers) {
-        if (!DebugSettings.hasKitingDebugViewers() || !(this.companion.level() instanceof ServerLevel serverLevel)) {
+        if (chasers.isEmpty() || !DebugSettings.hasKitingDebugViewers() || !(this.companion.level() instanceof ServerLevel serverLevel)) {
             return;
         }
         List<Vec3> positions = new ArrayList<>(chasers.size());

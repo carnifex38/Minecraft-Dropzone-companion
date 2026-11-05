@@ -92,12 +92,12 @@ public class CompanionThreatSensor {
     }
 
     public List<ThreatReading> scanThreats(double radius) {
+        List<ThreatReading> shared = this.companion.sharedThreatReadings(radius);
+        if (shared != null) {
+            return shared;
+        }
         long started = AiProfiler.start();
         try {
-            List<ThreatReading> shared = this.companion.sharedThreatReadings(radius);
-            if (shared != null) {
-                return shared;
-            }
             entityScansPerformed++;
             List<Monster> nearby = this.companion.level().getEntitiesOfClass(Monster.class, this.companion.getBoundingBox().inflate(radius));
             List<ThreatReading> readings = new ArrayList<>(nearby.size());
