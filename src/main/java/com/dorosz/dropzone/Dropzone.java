@@ -6,6 +6,8 @@ import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.function.Predicate;
 
+import javax.annotation.Nullable;
+
 import org.slf4j.Logger;
 
 import com.mojang.logging.LogUtils;
@@ -41,6 +43,8 @@ import com.dorosz.dropzone.network.CompanionFishingHookPayload;
 import com.dorosz.dropzone.network.CompanionFishingHookSink;
 import com.dorosz.dropzone.network.CompanionBarkDebugPayload;
 import com.dorosz.dropzone.network.CompanionBarkDebugSink;
+import com.dorosz.dropzone.network.CompanionKitingDebugPayload;
+import com.dorosz.dropzone.network.CompanionKitingDebugSink;
 import com.dorosz.dropzone.network.CompanionMiningDebugClearPayload;
 import com.dorosz.dropzone.network.CompanionMiningDebugPayload;
 import com.dorosz.dropzone.network.CompanionMiningDebugSink;
@@ -115,11 +119,13 @@ import com.dorosz.dropzone.network.WorkSiteCompanionCandidatesSink;
 import java.util.ArrayList;
 import java.util.List;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.IEventBus;
@@ -187,6 +193,11 @@ public class Dropzone {
                 CompanionPathDebugClearPayload.TYPE,
                 CompanionPathDebugClearPayload.STREAM_CODEC,
                 (payload, context) -> CompanionPathDebugSink.clear(payload)
+        );
+        event.registrar("1").playToClient(
+                CompanionKitingDebugPayload.TYPE,
+                CompanionKitingDebugPayload.STREAM_CODEC,
+                (payload, context) -> CompanionKitingDebugSink.handle(payload)
         );
         event.registrar("1").playToClient(
                 CompanionMiningDebugPayload.TYPE,
@@ -715,7 +726,7 @@ public class Dropzone {
                 SetWorkSiteCategoryPayload.STREAM_CODEC,
                 (payload, context) -> {
                     if (context.player() instanceof ServerPlayer serverPlayer
-                            && serverPlayer.level().getBlockEntity(payload.pos()) instanceof WorkSiteMarkerBlockEntity site
+                            && loadedBlockEntity(serverPlayer.serverLevel(), payload.pos()) instanceof WorkSiteMarkerBlockEntity site
                             && site.isPlacedBy(serverPlayer)) {
                         if (payload.kind() == WorkSiteKind.STOREHOUSE) {
                             site.setKind(WorkSiteKind.STOREHOUSE);
@@ -730,7 +741,7 @@ public class Dropzone {
                 SetWorkSiteMiningTaskPayload.STREAM_CODEC,
                 (payload, context) -> {
                     if (context.player() instanceof ServerPlayer serverPlayer
-                            && serverPlayer.level().getBlockEntity(payload.pos()) instanceof WorkSiteMarkerBlockEntity site
+                            && loadedBlockEntity(serverPlayer.serverLevel(), payload.pos()) instanceof WorkSiteMarkerBlockEntity site
                             && site.isPlacedBy(serverPlayer)) {
                         site.setMiningTask(payload.miningTask());
                     }
@@ -741,7 +752,7 @@ public class Dropzone {
                 SetWorkSiteCropPayload.STREAM_CODEC,
                 (payload, context) -> {
                     if (context.player() instanceof ServerPlayer serverPlayer
-                            && serverPlayer.level().getBlockEntity(payload.pos()) instanceof WorkSiteMarkerBlockEntity site
+                            && loadedBlockEntity(serverPlayer.serverLevel(), payload.pos()) instanceof WorkSiteMarkerBlockEntity site
                             && site.isPlacedBy(serverPlayer)) {
                         site.setCrop(payload.cropId());
                     }
@@ -752,7 +763,7 @@ public class Dropzone {
                 SetWorkSiteCraftingBillsPayload.STREAM_CODEC,
                 (payload, context) -> {
                     if (context.player() instanceof ServerPlayer serverPlayer
-                            && serverPlayer.level().getBlockEntity(payload.pos()) instanceof WorkSiteMarkerBlockEntity site
+                            && loadedBlockEntity(serverPlayer.serverLevel(), payload.pos()) instanceof WorkSiteMarkerBlockEntity site
                             && site.isPlacedBy(serverPlayer)) {
                         FurnaceWorkProfile furnaceProfile = FurnaceWorkProfile.forJob(site.category());
                         Predicate<Item> producible = furnaceProfile != null
@@ -774,7 +785,7 @@ public class Dropzone {
                 SetWorkSiteStockRulesPayload.STREAM_CODEC,
                 (payload, context) -> {
                     if (context.player() instanceof ServerPlayer serverPlayer
-                            && serverPlayer.level().getBlockEntity(payload.pos()) instanceof WorkSiteMarkerBlockEntity site
+                            && loadedBlockEntity(serverPlayer.serverLevel(), payload.pos()) instanceof WorkSiteMarkerBlockEntity site
                             && site.isPlacedBy(serverPlayer)) {
                         List<CraftingBill> accepted = new ArrayList<>();
                         for (CraftingBill rule : CraftingBill.decodeList(payload.encodedRules())) {
@@ -791,7 +802,7 @@ public class Dropzone {
                 SetWorkSiteNeverCollectPayload.STREAM_CODEC,
                 (payload, context) -> {
                     if (context.player() instanceof ServerPlayer serverPlayer
-                            && serverPlayer.level().getBlockEntity(payload.pos()) instanceof WorkSiteMarkerBlockEntity site
+                            && loadedBlockEntity(serverPlayer.serverLevel(), payload.pos()) instanceof WorkSiteMarkerBlockEntity site
                             && site.isPlacedBy(serverPlayer)) {
                         Set<ResourceLocation> accepted = new LinkedHashSet<>();
                         for (ResourceLocation item : ItemIdSets.decode(payload.encodedItems())) {
@@ -808,7 +819,7 @@ public class Dropzone {
                 SetWorkSiteStationFuelPayload.STREAM_CODEC,
                 (payload, context) -> {
                     if (context.player() instanceof ServerPlayer serverPlayer
-                            && serverPlayer.level().getBlockEntity(payload.pos()) instanceof WorkSiteMarkerBlockEntity site
+                            && loadedBlockEntity(serverPlayer.serverLevel(), payload.pos()) instanceof WorkSiteMarkerBlockEntity site
                             && site.isPlacedBy(serverPlayer)) {
                         Set<ResourceLocation> accepted = new LinkedHashSet<>();
                         for (ResourceLocation item : ItemIdSets.decode(payload.encodedItems())) {
@@ -825,7 +836,7 @@ public class Dropzone {
                 ReleaseWorkSiteClaimPayload.STREAM_CODEC,
                 (payload, context) -> {
                     if (context.player() instanceof ServerPlayer serverPlayer
-                            && serverPlayer.level().getBlockEntity(payload.pos()) instanceof WorkSiteMarkerBlockEntity site
+                            && loadedBlockEntity(serverPlayer.serverLevel(), payload.pos()) instanceof WorkSiteMarkerBlockEntity site
                             && site.isPlacedBy(serverPlayer)) {
                         site.forceReleaseClaim();
                     }
@@ -836,7 +847,7 @@ public class Dropzone {
                 SetWorkSiteIntFieldPayload.STREAM_CODEC,
                 (payload, context) -> {
                     if (context.player() instanceof ServerPlayer serverPlayer
-                            && serverPlayer.level().getBlockEntity(payload.pos()) instanceof WorkSiteMarkerBlockEntity site
+                            && loadedBlockEntity(serverPlayer.serverLevel(), payload.pos()) instanceof WorkSiteMarkerBlockEntity site
                             && site.isPlacedBy(serverPlayer)) {
                         site.setIntField(payload.field(), payload.value());
                     }
@@ -847,7 +858,7 @@ public class Dropzone {
                 RequestWorkSiteCompanionCandidatesPayload.STREAM_CODEC,
                 (payload, context) -> {
                     if (!(context.player() instanceof ServerPlayer serverPlayer)
-                            || !(serverPlayer.level().getBlockEntity(payload.pos()) instanceof WorkSiteMarkerBlockEntity site)
+                            || !(loadedBlockEntity(serverPlayer.serverLevel(), payload.pos()) instanceof WorkSiteMarkerBlockEntity site)
                             || !site.isPlacedBy(serverPlayer)) {
                         return;
                     }
@@ -869,7 +880,7 @@ public class Dropzone {
                 (payload, context) -> {
                     if (!(context.player() instanceof ServerPlayer serverPlayer)
                             || !(serverPlayer.level() instanceof ServerLevel serverLevel)
-                            || !(serverLevel.getBlockEntity(payload.pos()) instanceof WorkSiteMarkerBlockEntity site)
+                            || !(loadedBlockEntity(serverLevel, payload.pos()) instanceof WorkSiteMarkerBlockEntity site)
                             || !site.isPlacedBy(serverPlayer)
                             || !(serverLevel.getEntity(payload.companionId()) instanceof CompanionEntity companion)
                             || !companion.isOwnedBy(serverPlayer)) {
@@ -920,6 +931,11 @@ public class Dropzone {
                     }
                 }
         );
+    }
+
+    @Nullable
+    private static BlockEntity loadedBlockEntity(ServerLevel level, BlockPos pos) {
+        return level.isAreaLoaded(pos, 0) ? level.getBlockEntity(pos) : null;
     }
 
     private static boolean isHttpUrl(String value) {

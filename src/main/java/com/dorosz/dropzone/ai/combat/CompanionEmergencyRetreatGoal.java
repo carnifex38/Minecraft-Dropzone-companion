@@ -3,6 +3,8 @@ package com.dorosz.dropzone.ai.combat;
 import java.util.EnumSet;
 
 import com.dorosz.dropzone.DebugSettings;
+import com.dorosz.dropzone.ai.pathfinding.CompanionPathNavigation;
+import com.dorosz.dropzone.ai.work.TickThrottle;
 import com.dorosz.dropzone.entity.CombatStance;
 import com.dorosz.dropzone.entity.CompanionEntity;
 
@@ -24,9 +26,20 @@ public class CompanionEmergencyRetreatGoal extends Goal {
 
     private static final double HEAL_RETREAT_SPEED_MODIFIER = 0.6D;
 
+    public static final int FLEE_RETRY_INTERVAL_TICKS = 5;
+    public static final int FLEE_DEADLINE_TICKS = 40;
+    public static final int MAX_HEAL_RETREATS = 2;
+
+    private static final int STUCK_CHECK_INTERVAL_TICKS = 10;
+
+    private static final double STUCK_MIN_PROGRESS_SQR = 0.25D;
+
+    private static final double LAST_STAND_SCAN_RADIUS = 6.0D;
+
     private final CompanionEntity companion;
     private final CompanionHealingConsumption consumption;
     private final CompanionThreatSensor threatSensor;
+    private final TickThrottle fleeThrottle;
 
     private boolean healStarted;
 
@@ -34,22 +47,23 @@ public class CompanionEmergencyRetreatGoal extends Goal {
 
     private boolean fleeAbandoned;
 
-    private static final int MAX_FLEE_ATTEMPTS = 20;
-    private int fleeAttemptTicks;
+    private long fleeDeadlineTick;
+    private int healRetreats;
+    private long fleeSamplesPerformed;
 
-    private static final int STUCK_CHECK_INTERVAL_TICKS = 10;
-
-    private static final double STUCK_MIN_PROGRESS_SQR = 0.25D;
     private long lastStuckCheckTick;
     private Vec3 lastStuckCheckPos;
-
-    private static final double LAST_STAND_SCAN_RADIUS = 6.0D;
 
     public CompanionEmergencyRetreatGoal(CompanionEntity companion) {
         this.companion = companion;
         this.consumption = new CompanionHealingConsumption(companion);
         this.threatSensor = new CompanionThreatSensor(companion);
+        this.fleeThrottle = new TickThrottle(companion.getId() % FLEE_RETRY_INTERVAL_TICKS);
         this.setFlags(EnumSet.of(Goal.Flag.MOVE));
+    }
+
+    public long fleeSamplesPerformed() {
+        return this.fleeSamplesPerformed;
     }
 
     @Override
@@ -58,18 +72,16 @@ public class CompanionEmergencyRetreatGoal extends Goal {
                 || this.companion.getHealth() >= this.companion.getMaxHealth() * HEALTH_THRESHOLD_FRACTION) {
             return false;
         }
-        if (DebugSettings.isCombatDebugEnabled()) {
-            this.companion.debugCombatLog(
-                    "emergencyRetreat check: health={}/{} target={} nearbyHostiles={}",
-                    this.companion.getHealth(), this.companion.getMaxHealth(),
-                    this.companion.getTarget(), this.countNearbyHostiles()
-            );
-        }
-
-        if (this.companion.getTarget() == null) {
+        LivingEntity target = this.companion.getTarget();
+        if (target == null && !DebugSettings.isCombatDebugEnabled()) {
             return false;
         }
-        return this.countNearbyHostiles() >= MIN_HOSTILE_COUNT;
+        int nearbyHostiles = this.countNearbyHostiles();
+        this.companion.debugCombatLog(
+                "emergencyRetreat check: health={}/{} target={} nearbyHostiles={}",
+                this.companion.getHealth(), this.companion.getMaxHealth(), target, nearbyHostiles
+        );
+        return target != null && nearbyHostiles >= MIN_HOSTILE_COUNT;
     }
 
     @Override
@@ -77,11 +89,28 @@ public class CompanionEmergencyRetreatGoal extends Goal {
         this.healStarted = false;
         this.fleeMoveSucceeded = false;
         this.fleeAbandoned = false;
-        this.fleeAttemptTicks = 0;
+        this.healRetreats = 0;
+        this.fleeDeadlineTick = this.companion.level().getGameTime() + FLEE_DEADLINE_TICKS;
+        this.tryFleeIfDue();
+    }
+
+    private void tryFleeIfDue() {
+        long now = this.companion.level().getGameTime();
+        if (now >= this.fleeDeadlineTick) {
+            this.markTrapped();
+            this.companion.debugCombatLog(
+                    "emergencyRetreat: no flee could be started within {} ticks - healing in place", FLEE_DEADLINE_TICKS
+            );
+            return;
+        }
+        if (!this.canPathNow() || !this.fleeThrottle.ready(now, FLEE_RETRY_INTERVAL_TICKS)) {
+            return;
+        }
         this.attemptFlee();
     }
 
     private void attemptFlee() {
+        this.fleeSamplesPerformed++;
         Vec3 fleeTarget = this.threatSensor.findEscapeDestination(FLEE_SEARCH_RADIUS, FLEE_SEARCH_VERTICAL);
         if (fleeTarget == null) {
 
@@ -91,9 +120,8 @@ public class CompanionEmergencyRetreatGoal extends Goal {
         }
         boolean moveStarted = this.companion.getNavigation().moveTo(fleeTarget.x, fleeTarget.y, fleeTarget.z, FLEE_SPEED_MODIFIER);
         this.companion.debugCombatLog(
-                "emergencyRetreat attemptFlee: fleeTarget={} moveStarted={} attempt={} distanceToFleeTarget={}",
-                fleeTarget, moveStarted, this.fleeAttemptTicks,
-                Math.sqrt(this.companion.position().distanceToSqr(fleeTarget))
+                "emergencyRetreat attemptFlee: fleeTarget={} moveStarted={} distanceToFleeTarget={}",
+                fleeTarget, moveStarted, Math.sqrt(this.companion.position().distanceToSqr(fleeTarget))
         );
         if (moveStarted) {
             this.fleeMoveSucceeded = true;
@@ -101,13 +129,11 @@ public class CompanionEmergencyRetreatGoal extends Goal {
             this.lastStuckCheckPos = this.companion.position();
 
             this.companion.setSprinting(true);
-        } else {
-            this.fleeAttemptTicks++;
-            if (this.fleeAttemptTicks >= MAX_FLEE_ATTEMPTS) {
-
-                this.markTrapped();
-            }
         }
+    }
+
+    private boolean canPathNow() {
+        return !(this.companion.getNavigation() instanceof CompanionPathNavigation navigation) || navigation.canPathNow();
     }
 
     @Override
@@ -119,7 +145,7 @@ public class CompanionEmergencyRetreatGoal extends Goal {
         if (!this.healStarted) {
             if (!this.fleeMoveSucceeded && !this.fleeAbandoned) {
 
-                this.attemptFlee();
+                this.tryFleeIfDue();
                 return;
             }
             if (this.fleeMoveSucceeded && !this.fleeAbandoned && !this.companion.getNavigation().isDone()) {
@@ -151,13 +177,25 @@ public class CompanionEmergencyRetreatGoal extends Goal {
         } else {
             this.consumption.tick();
 
-            if (this.consumption.isActive() && this.companion.getNavigation().isDone()) {
+            if (this.canRetreatFurtherWhileHealing()) {
+                this.healRetreats++;
+                this.fleeSamplesPerformed++;
                 Vec3 fleeTarget = this.threatSensor.findEscapeDestination(FLEE_SEARCH_RADIUS, FLEE_SEARCH_VERTICAL);
                 if (fleeTarget != null) {
                     this.companion.getNavigation().moveTo(fleeTarget.x, fleeTarget.y, fleeTarget.z, HEAL_RETREAT_SPEED_MODIFIER);
                 }
             }
         }
+    }
+
+    private boolean canRetreatFurtherWhileHealing() {
+        return this.consumption.isActive()
+                && this.fleeMoveSucceeded
+                && !this.fleeAbandoned
+                && this.healRetreats < MAX_HEAL_RETREATS
+                && this.companion.getNavigation().isDone()
+                && this.canPathNow()
+                && this.fleeThrottle.ready(this.companion.level().getGameTime(), FLEE_RETRY_INTERVAL_TICKS);
     }
 
     @Override

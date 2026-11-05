@@ -1,11 +1,14 @@
 package com.dorosz.dropzone.homebase;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 import com.dorosz.dropzone.DebugSettings;
 import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.entity.CompanionEntity;
+import com.dorosz.dropzone.entity.CompanionMode;
 
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
@@ -48,17 +51,24 @@ public final class CompanionCrossDimensionRecallListener {
             return;
         }
         ResourceKey<Level> currentDimension = event.getTo();
-        Map<UUID, CompanionRegistry.Entry> owned = CompanionRegistry.ownedBy(server, player.getUUID());
+        List<UUID> candidates = autoRecallCandidates(server, player.getUUID(), currentDimension);
         if (DebugSettings.isCombatDebugEnabled()) {
-            Dropzone.LOGGER.info("[dropzone-recall] {} changed dimension to {}; {} registered companion(s) found for this owner",
-                    player.getGameProfile().getName(), currentDimension.location(), owned.size());
+            Dropzone.LOGGER.info("[dropzone-recall] {} changed dimension to {}; {} Follow-mode companion(s) registered elsewhere",
+                    player.getGameProfile().getName(), currentDimension.location(), candidates.size());
         }
-        for (Map.Entry<UUID, CompanionRegistry.Entry> entry : owned.entrySet()) {
+        for (UUID companionId : candidates) {
+            PendingCompanionCommandQueue.enqueue(server, companionId, player.getUUID(), PendingCompanionCommandQueue.Action.AUTO_RECALL);
+        }
+    }
+
+    public static List<UUID> autoRecallCandidates(MinecraftServer server, UUID ownerId, ResourceKey<Level> destination) {
+        List<UUID> candidates = new ArrayList<>();
+        for (Map.Entry<UUID, CompanionRegistry.Entry> entry : CompanionRegistry.ownedBy(server, ownerId).entrySet()) {
             CompanionRegistry.Entry location = entry.getValue();
-            if (location.dimension().equals(currentDimension)) {
-                continue;
+            if (location.mode() == CompanionMode.FOLLOW && !location.dimension().equals(destination)) {
+                candidates.add(entry.getKey());
             }
-            PendingCompanionCommandQueue.enqueue(server, entry.getKey(), player.getUUID(), PendingCompanionCommandQueue.Action.AUTO_RECALL);
         }
+        return candidates;
     }
 }

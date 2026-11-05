@@ -36,6 +36,8 @@ public class CompanionThreatSensor {
 
     private static final double CHASER_PATH_TARGET_TOLERANCE = 4.0D;
 
+    private static long entityScansPerformed;
+
     private final CompanionEntity companion;
     private long realPathfindsPerformed;
 
@@ -45,6 +47,14 @@ public class CompanionThreatSensor {
 
     public long realPathfindsPerformed() {
         return this.realPathfindsPerformed;
+    }
+
+    public static long entityScansPerformed() {
+        return entityScansPerformed;
+    }
+
+    public static void resetEntityScansPerformed() {
+        entityScansPerformed = 0L;
     }
 
     public static final class ThreatReading {
@@ -84,6 +94,11 @@ public class CompanionThreatSensor {
     public List<ThreatReading> scanThreats(double radius) {
         long started = AiProfiler.start();
         try {
+            List<ThreatReading> shared = this.companion.sharedThreatReadings(radius);
+            if (shared != null) {
+                return shared;
+            }
+            entityScansPerformed++;
             List<Monster> nearby = this.companion.level().getEntitiesOfClass(Monster.class, this.companion.getBoundingBox().inflate(radius));
             List<ThreatReading> readings = new ArrayList<>(nearby.size());
             for (Monster hostile : nearby) {
@@ -94,6 +109,7 @@ public class CompanionThreatSensor {
                         () -> this.companion.getSensing().hasLineOfSight(hostile)
                 ));
             }
+            this.companion.rememberThreatReadings(radius, readings);
             return readings;
         } finally {
             if (started != 0L) {

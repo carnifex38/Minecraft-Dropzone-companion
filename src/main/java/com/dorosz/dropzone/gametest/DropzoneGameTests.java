@@ -20,12 +20,14 @@ import com.dorosz.dropzone.ai.CompanionFollowGoal;
 import com.dorosz.dropzone.ai.CompanionHomeWanderGoal;
 import com.dorosz.dropzone.ai.combat.CompanionAssistAllyGoal;
 import com.dorosz.dropzone.ai.combat.CompanionAssistStrangerGoal;
+import com.dorosz.dropzone.ai.combat.CompanionEmergencyRetreatGoal;
 import com.dorosz.dropzone.ai.combat.CompanionKitingGoal;
 import com.dorosz.dropzone.ai.combat.CompanionTargetReachabilityGoal;
 import com.dorosz.dropzone.ai.combat.CompanionThreatSensor;
 import com.dorosz.dropzone.ai.combat.CompanionMeleeAttackGoal;
 import com.dorosz.dropzone.ai.combat.CompanionWeaponSelectionGoal;
 import com.dorosz.dropzone.ai.combat.TargetCompanionGoal;
+import com.dorosz.dropzone.ai.pathfinding.CompanionNodeEvaluator;
 import com.dorosz.dropzone.ai.furnace.FurnacePlanner;
 import com.dorosz.dropzone.ai.furnace.FurnaceRecipeIndex;
 import com.dorosz.dropzone.ai.furnace.FurnaceWorkController;
@@ -42,6 +44,7 @@ import com.dorosz.dropzone.ai.fishing.CompanionFishingController;
 import com.dorosz.dropzone.ai.fishing.CompanionOpportunisticFishingGoal;
 import com.dorosz.dropzone.ai.fishing.FishingSpotFinder;
 import com.dorosz.dropzone.ai.husbandry.CompanionHusbandryController;
+import com.dorosz.dropzone.ai.husbandry.CompanionHusbandryState;
 import com.dorosz.dropzone.ai.mining.BranchBuildState;
 import com.dorosz.dropzone.ai.mining.CompanionMiningController;
 import com.dorosz.dropzone.ai.mining.FailedTargetTracker;
@@ -77,6 +80,7 @@ import com.dorosz.dropzone.entity.WorkSiteJobType;
 import com.dorosz.dropzone.homebase.AssignedStorage;
 import com.dorosz.dropzone.homebase.ChestTripController;
 import com.dorosz.dropzone.homebase.CompanionDeathRecoveryListener;
+import com.dorosz.dropzone.homebase.CompanionCrossDimensionRecallListener;
 import com.dorosz.dropzone.homebase.PendingCompanionCommandQueue;
 import com.dorosz.dropzone.homebase.ChestVisit;
 import com.dorosz.dropzone.homebase.CompanionDimensionTravel;
@@ -160,6 +164,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.Mob;
@@ -4560,6 +4565,128 @@ public final class DropzoneGameTests {
     }
 
     @GameTest(template = "empty")
+    public static void jobControllersNeverLoadAChunkToResolveAClaimedSiteWhoseChunkIsNotLoaded(GameTestHelper helper) {
+        BlockPos floorOrigin = helper.absolutePos(new BlockPos(0, 1, 0));
+        for (BlockPos floorPos : BlockPos.betweenClosed(floorOrigin, floorOrigin.offset(8, 0, 8))) {
+            helper.getLevel().setBlockAndUpdate(floorPos, Blocks.STONE.defaultBlockState());
+        }
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos standingPos = helper.absolutePos(new BlockPos(4, 2, 4));
+        companion.setPos(standingPos.getX() + 0.5, standingPos.getY(), standingPos.getZ() + 0.5);
+        companion.setWorkRadius(CompanionEntity.MIN_WORK_RADIUS);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_AXE));
+        companion.getInventory().setItem(0, new ItemStack(Items.FISHING_ROD));
+        companion.setOnGround(true);
+
+        BlockPos farBase = helper.absolutePos(BlockPos.ZERO).offset(100_000, 64, 100_000);
+        BlockPos miningSite = farBase;
+        BlockPos groveSite = farBase.offset(64, 0, 0);
+        BlockPos fieldSite = farBase.offset(128, 0, 0);
+        BlockPos fishingSite = farBase.offset(192, 0, 0);
+        BlockPos penSite = farBase.offset(256, 0, 0);
+        BlockPos orePos = farBase.offset(320, 0, 0);
+        List<BlockPos> farPositions = List.of(miningSite, groveSite, fieldSite, fishingSite, penSite, orePos);
+        for (BlockPos pos : farPositions) {
+            helper.assertFalse(helper.getLevel().isAreaLoaded(pos, 0), "test setup: the chunk at " + pos + " must start out unloaded");
+        }
+
+        companion.getMiningState().setActiveSite(miningSite, WorkSiteJobType.TUNNEL);
+        companion.getWoodCuttingState().setActiveSite(groveSite);
+        companion.getFarmingState().setActiveSite(fieldSite);
+        companion.getFishingState().setActiveSite(fishingSite);
+        companion.getHusbandryState().setActiveSite(penSite);
+
+        helper.assertFalse(CompanionMiningController.isActive(companion), "mining must report no work for a claimed site whose chunk is not loaded");
+        helper.assertFalse(CompanionWoodCuttingController.isActive(companion), "wood cutting must report no work for a claimed site whose chunk is not loaded");
+        helper.assertFalse(CompanionFarmingController.isActive(companion), "farming must report no work for a claimed site whose chunk is not loaded");
+        helper.assertFalse(CompanionFishingController.isActive(companion), "fishing must report no work for a claimed site whose chunk is not loaded");
+        helper.assertFalse(CompanionHusbandryController.isActive(companion), "husbandry must report no work for a claimed site whose chunk is not loaded");
+        helper.assertFalse(CompanionMiningController.isSafeToMine(helper.getLevel(), orePos),
+                "an ore whose neighbours sit in unloaded chunks is never safe to mine");
+
+        for (BlockPos pos : farPositions) {
+            helper.assertFalse(helper.getLevel().isAreaLoaded(pos, 0),
+                    "resolving a claimed site or an ore's neighbours must never load a chunk, but the one at " + pos + " is loaded now");
+        }
+        helper.assertTrue(companion.getMiningState().activeSitePos() == null, "the unloaded mining site should have been dropped");
+        helper.assertTrue(companion.getWoodCuttingState().activeSitePos() == null, "the unloaded grove site should have been dropped");
+        helper.assertTrue(companion.getFarmingState().activeSitePos() == null, "the unloaded field site should have been dropped");
+        helper.assertTrue(companion.getFishingState().activeSitePos() == null, "the unloaded fishing site should have been dropped");
+        helper.assertTrue(companion.getHusbandryState().activeSitePos() == null, "the unloaded pen site should have been dropped");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void husbandryProbesAtMostFiveAnimalsPerSearchAndWorksThroughAnUnreachablePen(GameTestHelper helper) {
+        BlockPos floorOrigin = helper.absolutePos(new BlockPos(0, 1, 0));
+        for (BlockPos floorPos : BlockPos.betweenClosed(floorOrigin, floorOrigin.offset(31, 0, 31))) {
+            helper.getLevel().setBlockAndUpdate(floorPos, Blocks.STONE.defaultBlockState());
+        }
+        for (int x = 9; x <= 23; x++) {
+            for (int z = 6; z <= 20; z++) {
+                if (x == 9 || x == 23 || z == 6 || z == 20) {
+                    helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(x, 2, z)), Blocks.OAK_FENCE.defaultBlockState());
+                }
+            }
+        }
+
+        CompanionEntity companion = setUpHomeHusbandryCompanion(helper);
+        companion.setWorkJobSettings(WorkJob.HUSBANDRY, new WorkJobSettings(0, new int[] {0}, new boolean[] {false, false, false, true}));
+        BlockPos outsideThePen = helper.absolutePos(new BlockPos(26, 2, 15));
+        companion.setPos(outsideThePen.getX() + 0.5, outsideThePen.getY(), outsideThePen.getZ() + 0.5);
+        companion.setOnGround(true);
+
+        BlockPos markerPos = helper.absolutePos(new BlockPos(16, 2, 25));
+        placeHusbandryMarker(helper, markerPos);
+
+        int cowCount = 14;
+        List<Cow> cows = new ArrayList<>();
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
+            site.setCategory(WorkJob.HUSBANDRY);
+            site.setHusbandryWidth(16);
+            site.setHusbandryLength(16);
+
+            for (int i = 0; i < cowCount; i++) {
+                Cow cow = EntityType.COW.create(helper.getLevel());
+                helper.assertTrue(cow != null, "cow entity creation failed");
+                cow.setNoAi(true);
+                BlockPos cowPos = helper.absolutePos(new BlockPos(15 + (i % 3), 2, 12 + ((i / 3) % 3)));
+                cow.setPos(cowPos.getX() + 0.5, cowPos.getY(), cowPos.getZ() + 0.5);
+                helper.getLevel().addFreshEntity(cow);
+                cows.add(cow);
+            }
+        });
+
+        long[] probesBeforeSearch = {0L};
+        for (int search = 1; search <= 4; search++) {
+            int searchNumber = search;
+            helper.runAfterDelay(1 + search, () -> {
+                CompanionHusbandryState state = companion.getHusbandryState();
+                probesBeforeSearch[0] = state.reachabilityProbesPerformed();
+                boolean active = CompanionHusbandryController.isActive(companion);
+                long probesThisSearch = state.reachabilityProbesPerformed() - probesBeforeSearch[0];
+                helper.assertFalse(active, "test setup: no cow may be reachable from outside the fence (the marker must stay too far from the ring "
+                        + "to serve as a jump perch over it), but search " + searchNumber + " found work");
+                helper.assertTrue(probesThisSearch <= CompanionHusbandryController.MAX_REACHABILITY_PROBES_PER_SEARCH,
+                        "expected search " + searchNumber + " to probe at most " + CompanionHusbandryController.MAX_REACHABILITY_PROBES_PER_SEARCH
+                                + " animals, but it probed " + probesThisSearch);
+                if (searchNumber == 1) {
+                    helper.assertValueEqual(probesThisSearch, (long) CompanionHusbandryController.MAX_REACHABILITY_PROBES_PER_SEARCH,
+                            "expected the first search against " + cowCount + " unreachable cows to stop exactly at the probe cap");
+                }
+                if (searchNumber == 4) {
+                    helper.assertValueEqual(state.reachabilityProbesPerformed(), (long) cowCount,
+                            "expected the searches to have probed every cow exactly once between them, walking on through the pen "
+                                    + "instead of re-probing the animals already remembered as unreachable");
+                    helper.assertTrue(cows.stream().allMatch(Entity::isAlive), "no cow should have been slaughtered through the fence");
+                    helper.succeed();
+                }
+            });
+        }
+    }
+
+    @GameTest(template = "empty")
     public static void husbandryClaimsMarkerAndReleasesWhenNothingToDo(GameTestHelper helper) {
         CompanionEntity companion = setUpHomeHusbandryCompanion(helper);
         companion.setWorkJobSettings(WorkJob.HUSBANDRY, new WorkJobSettings(0, new int[] {0}, new boolean[] {false, true, false, false}));
@@ -7528,6 +7655,8 @@ public final class DropzoneGameTests {
                 helper.assertTrue(zombie != null, "zombie entity creation failed");
                 BlockPos zombiePos = spawnPos.offset(chaserOffset);
                 zombie.setPos(zombiePos.getX() + 0.5, zombiePos.getY(), zombiePos.getZ() + 0.5);
+                zombie.setNoAi(true);
+                zombie.setInvulnerable(true);
                 helper.getLevel().addFreshEntity(zombie);
                 zombie.setTarget(companion);
                 if (primaryTarget == null) {
@@ -7576,6 +7705,319 @@ public final class DropzoneGameTests {
                 }
             });
         }
+    }
+
+    private static final int KITING_LOOK_AHEAD_TICKS = 30;
+    private static final int KITING_LOOK_AHEAD_MAX_LOOKUPS = 60;
+
+    @GameTest(template = "empty")
+    public static void kitingLookAheadCostsFewPathTypeLookupsPerTick(GameTestHelper helper) {
+        BlockPos floorOrigin = helper.absolutePos(new BlockPos(0, 1, 0));
+        for (BlockPos floorPos : BlockPos.betweenClosed(floorOrigin, floorOrigin.offset(24, 0, 24))) {
+            helper.getLevel().setBlockAndUpdate(floorPos, Blocks.STONE.defaultBlockState());
+        }
+        BlockPos standingPos = helper.absolutePos(new BlockPos(12, 2, 12));
+        CompanionEntity companion = spawnSwordCompanionWithoutAi(helper, standingPos);
+        List<Mob> chasers = spawnChasersTargeting(helper, companion,
+                standingPos.getCenter().add(1.5, -0.5, 1.5),
+                standingPos.getCenter().add(-1.5, -0.5, 1.5),
+                standingPos.getCenter().add(0.0, -0.5, 2.0));
+        companion.setTarget(chasers.get(0));
+
+        CompanionKitingGoal goal = new CompanionKitingGoal(companion);
+        helper.assertTrue(goal.canUse(), "test setup: three adjacent chasers must put the companion in a swarm");
+        goal.start();
+        CompanionNodeEvaluator evaluator = (CompanionNodeEvaluator) companion.getNavigation().getNodeEvaluator();
+        int[] lookupsBefore = {evaluator.uncachedPathTypeLookups()};
+        for (int t = 1; t <= KITING_LOOK_AHEAD_TICKS; t++) {
+            boolean isFinalTick = t == KITING_LOOK_AHEAD_TICKS;
+            helper.runAfterDelay(t, () -> {
+                companion.setDeltaMovement(Vec3.ZERO);
+                companion.setOnGround(true);
+                goal.tick();
+                if (isFinalTick) {
+                    int lookups = evaluator.uncachedPathTypeLookups() - lookupsBefore[0];
+                    helper.assertTrue(lookups <= KITING_LOOK_AHEAD_MAX_LOOKUPS,
+                            "expected the strafe look-ahead to cost at most " + KITING_LOOK_AHEAD_MAX_LOOKUPS
+                                    + " path-type lookups over " + KITING_LOOK_AHEAD_TICKS
+                                    + " ticks of kiting on an open floor, but it cost " + lookups);
+                    helper.succeed();
+                }
+            });
+        }
+    }
+
+    private static CompanionEntity spawnSwordCompanionWithoutAi(GameTestHelper helper, BlockPos standingPos) {
+        CompanionEntity companion = createCompanion(helper);
+        companion.setPos(standingPos.getX() + 0.5, standingPos.getY(), standingPos.getZ() + 0.5);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
+        companion.setNoAi(true);
+        helper.getLevel().addFreshEntity(companion);
+        companion.setOnGround(true);
+        return companion;
+    }
+
+    private static List<Mob> spawnChasersTargeting(GameTestHelper helper, CompanionEntity companion, Vec3... positions) {
+        List<Mob> chasers = new ArrayList<>();
+        for (Vec3 position : positions) {
+            Mob zombie = EntityType.ZOMBIE.create(helper.getLevel());
+            helper.assertTrue(zombie != null, "zombie entity creation failed");
+            zombie.setPos(position.x, position.y, position.z);
+            zombie.setNoAi(true);
+            zombie.setInvulnerable(true);
+            zombie.setPersistenceRequired();
+            helper.getLevel().addFreshEntity(zombie);
+            zombie.setTarget(companion);
+            chasers.add(zombie);
+        }
+        return chasers;
+    }
+
+    private static void layStoneFloor(GameTestHelper helper) {
+        BlockPos floorOrigin = helper.absolutePos(new BlockPos(0, 1, 0));
+        for (BlockPos floorPos : BlockPos.betweenClosed(floorOrigin, floorOrigin.offset(24, 0, 24))) {
+            helper.getLevel().setBlockAndUpdate(floorPos, Blocks.STONE.defaultBlockState());
+        }
+    }
+
+    private static Vec3[] ringAround(CompanionEntity companion, double radius, double... bearingsDegrees) {
+        Vec3[] positions = new Vec3[bearingsDegrees.length];
+        for (int i = 0; i < bearingsDegrees.length; i++) {
+            double radians = Math.toRadians(bearingsDegrees[i]);
+            positions[i] = companion.position().add(Math.cos(radians) * radius, 0.0D, Math.sin(radians) * radius);
+        }
+        return positions;
+    }
+
+    private static double angularDistance(double a, double b) {
+        return Math.abs(Mth.wrapDegrees(a - b));
+    }
+
+    @GameTest(template = "empty")
+    public static void kitingRunsThroughTheWidestGapWhenSurrounded(GameTestHelper helper) {
+        layStoneFloor(helper);
+        BlockPos standingPos = helper.absolutePos(new BlockPos(12, 2, 12));
+        CompanionEntity companion = spawnSwordCompanionWithoutAi(helper, standingPos);
+        List<Mob> chasers = spawnChasersTargeting(helper, companion,
+                ringAround(companion, 2.5D, 0.0D, 60.0D, 120.0D, 180.0D, 300.0D));
+        companion.setTarget(chasers.get(0));
+
+        CompanionKitingGoal goal = new CompanionKitingGoal(companion);
+        helper.assertTrue(goal.canUse(), "test setup: five chasers in reach must put the companion in a swarm");
+        goal.start();
+        helper.runAfterDelay(1, () -> {
+            companion.setOnGround(true);
+            goal.tick();
+            helper.assertValueEqual(goal.pace(), CompanionKitingGoal.Pace.RUN, "pace while surrounded");
+            double bearing = goal.headingBearingDegrees();
+            helper.assertTrue(angularDistance(bearing, 240.0D) <= 15.0D,
+                    "expected the escape heading to bisect the widest gap, between the chasers at 180 and 300 degrees, "
+                            + "so about 240 degrees, but it was " + bearing);
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void kitingBacksOffInsideTwoBlocksHoldsBeyondAndStrikesAtItsOwnReach(GameTestHelper helper) {
+        layStoneFloor(helper);
+        BlockPos standingPos = helper.absolutePos(new BlockPos(12, 2, 12));
+        CompanionEntity companion = spawnSwordCompanionWithoutAi(helper, standingPos);
+        List<Mob> chasers = spawnChasersTargeting(helper, companion, ringAround(companion, 1.8D, 90.0D));
+        chasers.addAll(spawnChasersTargeting(helper, companion, ringAround(companion, 2.4D, 60.0D, 120.0D)));
+        Mob frontRunner = chasers.get(0);
+        companion.setTarget(frontRunner);
+
+        CompanionKitingGoal goal = new CompanionKitingGoal(companion);
+        helper.assertTrue(goal.canUse(), "test setup: three chasers in reach must put the companion in a swarm");
+        helper.assertTrue(goal.strikeRange() > 2.5D,
+                "test setup: the strike range must exceed a zombie's reach, but it is " + goal.strikeRange());
+        goal.start();
+        helper.runAfterDelay(1, () -> {
+            companion.setOnGround(true);
+            goal.tick();
+            helper.assertValueEqual(goal.pace(), CompanionKitingGoal.Pace.WALK, "pace with one chaser inside the back-off distance");
+            double bearing = goal.headingBearingDegrees();
+            helper.assertTrue(angularDistance(bearing, 270.0D) <= 25.0D,
+                    "expected to back straight away from a pack centred at 90 degrees, so about 270 degrees, "
+                            + "but the heading was " + bearing);
+            for (Mob chaser : chasers) {
+                chaser.setPos(chaser.getX(), chaser.getY(), chaser.getZ() + 1.5D);
+            }
+        });
+        helper.runAfterDelay(5, () -> {
+            companion.setOnGround(true);
+            goal.tick();
+            helper.assertValueEqual(goal.pace(), CompanionKitingGoal.Pace.HOLD, "pace once every chaser is beyond the release distance");
+            helper.assertFalse(companion.swinging, "no swing while every chaser is beyond the strike range");
+            frontRunner.setPos(frontRunner.getX(), frontRunner.getY(), frontRunner.getZ() - 0.8D);
+        });
+        helper.runAfterDelay(20, () -> {
+            companion.setOnGround(true);
+            helper.assertTrue(companion.isAttackReady(), "test setup: the attack cooldown must have elapsed");
+            goal.tick();
+            helper.assertTrue(companion.swinging,
+                    "expected a swing at the chaser 2.5 blocks away, inside the companion's reach and outside a zombie's");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void kitingLookAheadAcceptsAOneBlockStepBehindTheCompanion(GameTestHelper helper) {
+        layStoneFloor(helper);
+        BlockPos ledgeOrigin = helper.absolutePos(new BlockPos(0, 2, 0));
+        for (BlockPos ledgePos : BlockPos.betweenClosed(ledgeOrigin, ledgeOrigin.offset(24, 0, 10))) {
+            helper.getLevel().setBlockAndUpdate(ledgePos, Blocks.STONE.defaultBlockState());
+        }
+        BlockPos standingPos = helper.absolutePos(new BlockPos(12, 2, 12));
+        CompanionEntity companion = spawnSwordCompanionWithoutAi(helper, standingPos);
+        List<Mob> chasers = spawnChasersTargeting(helper, companion, ringAround(companion, 2.0D, 60.0D, 90.0D, 120.0D));
+        companion.setTarget(chasers.get(0));
+
+        CompanionKitingGoal goal = new CompanionKitingGoal(companion);
+        helper.assertTrue(goal.canUse(), "test setup: three chasers in reach must put the companion in a swarm");
+        goal.start();
+        helper.runAfterDelay(1, () -> {
+            companion.setOnGround(true);
+            goal.tick();
+            helper.assertTrue(goal.pace() != CompanionKitingGoal.Pace.HOLD,
+                    "expected the companion to move with three chasers two blocks away, but the pace was HOLD");
+            double bearing = goal.headingBearingDegrees();
+            helper.assertTrue(angularDistance(bearing, 270.0D) <= 15.0D,
+                    "expected the look-ahead to accept the one-block step up behind the companion and keep the straight-back "
+                            + "heading of about 270 degrees, but it was " + bearing);
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void threatScansAreSharedBetweenGoalsWithinOneTick(GameTestHelper helper) {
+        layStoneFloor(helper);
+        BlockPos standingPos = helper.absolutePos(new BlockPos(12, 2, 12));
+        CompanionEntity companion = spawnSwordCompanionWithoutAi(helper, standingPos);
+        spawnChasersTargeting(helper, companion,
+                companion.position().add(4.0D, 0.0D, 0.0D),
+                companion.position().add(10.0D, 0.0D, 0.0D));
+
+        CompanionThreatSensor.resetEntityScansPerformed();
+        List<CompanionThreatSensor.ThreatReading> wide = new CompanionThreatSensor(companion).scanThreats(24.0D);
+        List<CompanionThreatSensor.ThreatReading> narrow = new CompanionThreatSensor(companion).scanThreats(6.0D);
+        helper.assertTrue(wide.size() >= 2, "test setup: the wide scan must see both zombies, but saw " + wide.size());
+        helper.assertValueEqual(narrow.size(), 1, "zombies within the narrow radius, filtered from the shared wide scan");
+        helper.assertValueEqual(CompanionThreatSensor.entityScansPerformed(), 1L, "entity scans for two sensors asking in the same tick");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void emergencyRetreatDoesNotSampleAnEscapeWhileAirborneAndStillTrapsAtTheDeadline(GameTestHelper helper) {
+        BlockPos floorOrigin = helper.absolutePos(new BlockPos(0, 1, 0));
+        for (BlockPos floorPos : BlockPos.betweenClosed(floorOrigin, floorOrigin.offset(24, 0, 24))) {
+            helper.getLevel().setBlockAndUpdate(floorPos, Blocks.STONE.defaultBlockState());
+        }
+
+        BlockPos standingPos = helper.absolutePos(new BlockPos(12, 2, 12));
+        CompanionEntity companion = spawnLowHealthCompanionWithBread(helper, standingPos, true);
+        List<Mob> zombies = spawnIdleZombiesBeside(helper, standingPos, 3);
+        companion.setTarget(zombies.get(0));
+        CompanionEmergencyRetreatGoal retreat = emergencyRetreatGoalOf(helper, companion);
+
+        float lowHealth = companion.getHealth();
+        for (int t = 1; t < 60; t++) {
+            helper.runAfterDelay(t, () -> companion.setHealth(lowHealth));
+        }
+        helper.runAfterDelay(60, () -> {
+            helper.assertFalse(companion.onGround(), "test setup: the companion must still be hovering above the floor, not standing on it");
+            helper.assertValueEqual(retreat.fleeSamplesPerformed(), 0L,
+                    "expected no escape sampling at all while the navigation cannot start a path, but the goal sampled "
+                            + retreat.fleeSamplesPerformed() + " times");
+            helper.assertTrue(companion.isAggressive(),
+                    "expected the companion to have declared itself trapped at the " + CompanionEmergencyRetreatGoal.FLEE_DEADLINE_TICKS
+                            + "-tick deadline and to be healing in place");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void emergencyRetreatStopsSamplingOnceWalledInAndStillHeals(GameTestHelper helper) {
+        BlockPos floorOrigin = helper.absolutePos(new BlockPos(0, 1, 0));
+        for (BlockPos floorPos : BlockPos.betweenClosed(floorOrigin, floorOrigin.offset(30, 0, 30))) {
+            helper.getLevel().setBlockAndUpdate(floorPos, Blocks.STONE.defaultBlockState());
+        }
+        for (int x = 11; x <= 19; x++) {
+            for (int z = 11; z <= 19; z++) {
+                boolean onWall = x == 11 || x == 19 || z == 11 || z == 19;
+                if (!onWall) {
+                    continue;
+                }
+                for (int y = 2; y <= 4; y++) {
+                    helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(x, y, z)), Blocks.STONE.defaultBlockState());
+                }
+            }
+        }
+
+        BlockPos standingPos = helper.absolutePos(new BlockPos(15, 2, 15));
+        CompanionEntity companion = spawnLowHealthCompanionWithBread(helper, standingPos, false);
+        List<Mob> zombies = spawnIdleZombiesBeside(helper, standingPos, 3);
+        companion.setTarget(zombies.get(0));
+        CompanionEmergencyRetreatGoal retreat = emergencyRetreatGoalOf(helper, companion);
+
+        boolean[] healedOnce = {false};
+        for (int t = 1; t < 160; t++) {
+            helper.runAfterDelay(t, () -> {
+                if (!healedOnce[0] && companion.getInventory().getItem(0).getCount() < 3) {
+                    healedOnce[0] = true;
+                    companion.setHealth(companion.getMaxHealth());
+                }
+            });
+        }
+        helper.runAfterDelay(160, () -> {
+            helper.assertTrue(healedOnce[0], "expected the walled-in retreat to give up on fleeing and eat one bread within 160 ticks");
+            BlockPos where = companion.blockPosition();
+            helper.assertTrue(Math.abs(where.getX() - standingPos.getX()) <= 3 && Math.abs(where.getZ() - standingPos.getZ()) <= 3,
+                    "test setup: the companion must not have left the walled arena, but it is at " + where);
+            long budget = 1L + CompanionEmergencyRetreatGoal.MAX_HEAL_RETREATS;
+            helper.assertTrue(retreat.fleeSamplesPerformed() <= budget,
+                    "expected one escape sample for the flee plus at most " + CompanionEmergencyRetreatGoal.MAX_HEAL_RETREATS
+                            + " while healing, but the walled-in goal sampled " + retreat.fleeSamplesPerformed() + " times");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void emergencyRetreatStillFleesAcrossOpenGroundWithinItsSampleBudget(GameTestHelper helper) {
+        BlockPos floorOrigin = helper.absolutePos(new BlockPos(0, 1, 0));
+        for (BlockPos floorPos : BlockPos.betweenClosed(floorOrigin, floorOrigin.offset(31, 0, 31))) {
+            helper.getLevel().setBlockAndUpdate(floorPos, Blocks.STONE.defaultBlockState());
+        }
+
+        BlockPos standingPos = helper.absolutePos(new BlockPos(15, 2, 15));
+        CompanionEntity companion = spawnLowHealthCompanionWithBread(helper, standingPos, false);
+        List<Mob> zombies = spawnIdleZombiesBeside(helper, standingPos, 3);
+        companion.setTarget(zombies.get(0));
+        CompanionEmergencyRetreatGoal retreat = emergencyRetreatGoalOf(helper, companion);
+
+        Vec3 startPosition = companion.position();
+        double[] farthestDistanceSqr = {0.0D};
+        boolean[] healedOnce = {false};
+        for (int t = 1; t < 160; t++) {
+            helper.runAfterDelay(t, () -> {
+                farthestDistanceSqr[0] = Math.max(farthestDistanceSqr[0], companion.position().distanceToSqr(startPosition));
+                if (!healedOnce[0] && companion.getInventory().getItem(0).getCount() < 3) {
+                    healedOnce[0] = true;
+                    companion.setHealth(companion.getMaxHealth());
+                }
+            });
+        }
+        helper.runAfterDelay(60, () -> helper.assertTrue(farthestDistanceSqr[0] >= 9.0D,
+                "expected the companion to have fled at least 3 blocks across open ground within 60 ticks, but its farthest point was "
+                        + Math.sqrt(farthestDistanceSqr[0]) + " blocks away"));
+        helper.runAfterDelay(160, () -> {
+            helper.assertTrue(healedOnce[0], "expected the retreat to finish its flee and eat one bread within 160 ticks");
+            long budget = 1L + CompanionEmergencyRetreatGoal.MAX_HEAL_RETREATS;
+            helper.assertTrue(retreat.fleeSamplesPerformed() <= budget,
+                    "expected one escape sample for the flee plus at most " + CompanionEmergencyRetreatGoal.MAX_HEAL_RETREATS
+                            + " while healing, but the goal sampled " + retreat.fleeSamplesPerformed() + " times");
+            helper.succeed();
+        });
     }
 
     @GameTest(template = "empty")
@@ -10350,6 +10792,33 @@ public final class DropzoneGameTests {
     }
 
     @GameTest(template = "empty")
+    public static void crossDimensionAutoRecallWakesOnlyFollowModeCompanionsRegisteredElsewhere(GameTestHelper helper) {
+        UUID ownerId = UUID.randomUUID();
+        MinecraftServer server = helper.getLevel().getServer();
+        CompanionEntity follower = spawnFollowerCandidate(helper, new BlockPos(4, 2, 4));
+        CompanionEntity homebody = spawnFollowerCandidate(helper, new BlockPos(8, 2, 4));
+        follower.setOwnerUUID(ownerId);
+        follower.setMode(CompanionMode.FOLLOW);
+        CompanionRegistry.refresh(follower);
+        homebody.setOwnerUUID(ownerId);
+        homebody.setMode(CompanionMode.HOME);
+        CompanionRegistry.refresh(homebody);
+
+        try {
+            List<UUID> toAnotherDimension = CompanionCrossDimensionRecallListener.autoRecallCandidates(server, ownerId, Level.NETHER);
+            helper.assertValueEqual(toAnotherDimension, List.of(follower.getUUID()),
+                    "only the Follow-mode companion should be woken and recalled when its owner enters another dimension; "
+                            + "a Home-mode one stays at its base and must not have its chunk loaded for a command that would be dropped");
+            List<UUID> withinThisDimension = CompanionCrossDimensionRecallListener.autoRecallCandidates(server, ownerId, helper.getLevel().dimension());
+            helper.assertTrue(withinThisDimension.isEmpty(), "companions already registered in the destination dimension are never recalled");
+        } finally {
+            CompanionRegistry.forget(server, follower.getUUID());
+            CompanionRegistry.forget(server, homebody.getUUID());
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
     @SuppressWarnings("removal")
     public static void formationAssignmentRejectsStrangersTheCentreAndOutOfRangeSlots(GameTestHelper helper) {
         ServerPlayer owner = helper.makeMockServerPlayerInLevel();
@@ -10678,6 +11147,43 @@ public final class DropzoneGameTests {
         companion.setOwnerUUID(owner.getUUID());
         companion.setMode(CompanionMode.FOLLOW);
         CompanionRegistry.refresh(companion);
+    }
+
+    private static CompanionEntity spawnLowHealthCompanionWithBread(GameTestHelper helper, BlockPos standingPos, boolean hovering) {
+        CompanionEntity companion = createCompanion(helper);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
+        companion.getInventory().setItem(0, new ItemStack(Items.BREAD, 3));
+        companion.setNoGravity(hovering);
+        companion.setPos(standingPos.getX() + 0.5, standingPos.getY() + (hovering ? 2.0 : 0.0), standingPos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+        companion.setOnGround(!hovering);
+        companion.setHealth(companion.getMaxHealth() * 0.3F);
+        return companion;
+    }
+
+    private static List<Mob> spawnIdleZombiesBeside(GameTestHelper helper, BlockPos standingPos, int count) {
+        List<Mob> zombies = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            Mob zombie = EntityType.ZOMBIE.create(helper.getLevel());
+            helper.assertTrue(zombie != null, "zombie entity creation failed");
+            zombie.setNoAi(true);
+            BlockPos zombiePos = standingPos.offset(-2, 0, i - 1);
+            zombie.setPos(zombiePos.getX() + 0.5, zombiePos.getY(), zombiePos.getZ() + 0.5);
+            helper.getLevel().addFreshEntity(zombie);
+            zombies.add(zombie);
+        }
+        return zombies;
+    }
+
+    private static CompanionEmergencyRetreatGoal emergencyRetreatGoalOf(GameTestHelper helper, CompanionEntity companion) {
+        CompanionEmergencyRetreatGoal retreat = companion.goalSelector.getAvailableGoals().stream()
+                .map(WrappedGoal::getGoal)
+                .filter(goal -> goal instanceof CompanionEmergencyRetreatGoal)
+                .map(goal -> (CompanionEmergencyRetreatGoal) goal)
+                .findFirst()
+                .orElse(null);
+        helper.assertTrue(retreat != null, "test setup: the companion registers no emergency retreat goal");
+        return retreat;
     }
 
     private static long assistAllyScans(CompanionEntity companion) {
