@@ -54,6 +54,7 @@ import com.dorosz.dropzone.ai.combat.CompanionEquipmentUpgradeGoal;
 import com.dorosz.dropzone.ai.combat.CompanionHealthEatingGoal;
 import com.dorosz.dropzone.ai.combat.CompanionDefendHomeGoal;
 import com.dorosz.dropzone.ai.combat.CompanionHuntHostilesGoal;
+import com.dorosz.dropzone.ai.combat.CompanionFinishAttackersGoal;
 import com.dorosz.dropzone.ai.combat.CompanionKitingGoal;
 import com.dorosz.dropzone.ai.combat.CompanionThreatSensor;
 import com.dorosz.dropzone.ai.combat.CompanionLookAtThreatGoal;
@@ -188,6 +189,8 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.INT);
 
     private static final EntityDataAccessor<Integer> DATA_TETHER_DISTANCE =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Integer> DATA_LOW_HEALTH_RESPONSE =
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.INT);
 
     private static final EntityDataAccessor<String> DATA_SKIN_ID =
@@ -409,6 +412,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
         builder.define(DATA_PROFILE, CombatProfile.MELEE.ordinal());
         builder.define(DATA_TETHER_DISTANCE, TetherDistance.DEFAULT.ordinal());
+        builder.define(DATA_LOW_HEALTH_RESPONSE, LowHealthResponse.RETREAT_TO_HEAL.ordinal());
         builder.define(DATA_SKIN_ID, "");
         builder.define(DATA_SKIN_URL, "");
         builder.define(DATA_SKIN_URL_SLIM, false);
@@ -507,6 +511,26 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             this.setAggressive(false);
             this.getNavigation().stop();
         }
+    }
+
+    public LowHealthResponse getLowHealthResponse() {
+        int ordinal = this.entityData.get(DATA_LOW_HEALTH_RESPONSE);
+        LowHealthResponse[] responses = LowHealthResponse.values();
+        return ordinal >= 0 && ordinal < responses.length ? responses[ordinal] : LowHealthResponse.RETREAT_TO_HEAL;
+    }
+
+    public void setLowHealthResponse(LowHealthResponse response) {
+        this.entityData.set(DATA_LOW_HEALTH_RESPONSE, response.ordinal());
+    }
+
+    public static final float RETREAT_HEALTH_FRACTION = 0.35F;
+
+    public boolean isBelowRetreatHealth() {
+        return this.getHealth() < this.getMaxHealth() * RETREAT_HEALTH_FRACTION;
+    }
+
+    public boolean hasHealingItemInHotbar() {
+        return this.findBestHealingItemSlot() >= 0;
     }
 
     public CombatProfile getProfile() {
@@ -1838,6 +1862,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.targetSelector.addGoal(1, new CompanionDefendOwnerGoal(this));
         this.targetSelector.addGoal(2, new CompanionAssistOwnerGoal(this));
         this.targetSelector.addGoal(3, new CompanionSelfDefenseGoal(this));
+        this.targetSelector.addGoal(3, new CompanionFinishAttackersGoal(this));
         this.targetSelector.addGoal(4, new CompanionDefendHomeGoal(this));
         this.targetSelector.addGoal(5, new CompanionHuntHostilesGoal(this));
         this.targetSelector.addGoal(6, new CompanionAssistAllyGoal(this));
@@ -2576,6 +2601,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         tag.putString("Stance", this.getStance().name());
         tag.putString("Profile", this.getProfile().name());
         tag.putString("TetherDistance", this.getTetherDistance().name());
+        tag.putString("LowHealthResponse", this.getLowHealthResponse().name());
         if (this.manualFormationSlot != null) {
             tag.putInt("FormationSlotCol", this.manualFormationSlot.col());
             tag.putInt("FormationSlotRow", this.manualFormationSlot.row());
@@ -2679,6 +2705,13 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
                 this.setProfile(CombatProfile.valueOf(tag.getString("Profile")));
             } catch (IllegalArgumentException ignored) {
                 this.setProfile(CombatProfile.MELEE);
+            }
+        }
+        if (tag.contains("LowHealthResponse")) {
+            try {
+                this.setLowHealthResponse(LowHealthResponse.valueOf(tag.getString("LowHealthResponse")));
+            } catch (IllegalArgumentException ignored) {
+                this.setLowHealthResponse(LowHealthResponse.RETREAT_TO_HEAL);
             }
         }
         if (tag.contains("TetherDistance")) {

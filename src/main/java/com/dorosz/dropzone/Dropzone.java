@@ -87,6 +87,7 @@ import com.dorosz.dropzone.network.SetArmorVisibilityPayload;
 import com.dorosz.dropzone.network.RequestDismissalPayload;
 import com.dorosz.dropzone.network.SetCombatProfilePayload;
 import com.dorosz.dropzone.network.SetCombatStancePayload;
+import com.dorosz.dropzone.network.SetLowHealthResponsePayload;
 import com.dorosz.dropzone.network.SetCompanionModePayload;
 import com.dorosz.dropzone.network.SetCompanionBioPayload;
 import com.dorosz.dropzone.network.SetCompanionPersonalityPayload;
@@ -267,6 +268,17 @@ public class Dropzone {
                             && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
                             && companion.isOwnedBy(serverPlayer)) {
                         companion.setStance(payload.stance());
+                    }
+                }
+        );
+        event.registrar("1").playToServer(
+                SetLowHealthResponsePayload.TYPE,
+                SetLowHealthResponsePayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
+                            && companion.isOwnedBy(serverPlayer)) {
+                        companion.setLowHealthResponse(payload.response());
                     }
                 }
         );

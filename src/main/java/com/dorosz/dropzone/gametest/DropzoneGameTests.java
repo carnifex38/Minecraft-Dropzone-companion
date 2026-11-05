@@ -71,6 +71,7 @@ import com.dorosz.dropzone.entity.CombatDuty;
 import com.dorosz.dropzone.entity.CombatProfile;
 import com.dorosz.dropzone.entity.CombatStance;
 import com.dorosz.dropzone.entity.CompanionEntity;
+import com.dorosz.dropzone.entity.LowHealthResponse;
 import com.dorosz.dropzone.entity.CompanionInfoPanelEvent;
 import com.dorosz.dropzone.entity.CompanionMode;
 import com.dorosz.dropzone.entity.ModEntityTypes;
@@ -167,6 +168,8 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.ai.goal.OpenDoorGoal;
@@ -7755,13 +7758,22 @@ public final class DropzoneGameTests {
     }
 
     private static List<Mob> spawnChasersTargeting(GameTestHelper helper, CompanionEntity companion, Vec3... positions) {
+        return spawnChasersTargeting(helper, companion, true, positions);
+    }
+
+    private static void makeDurable(Mob mob) {
+        mob.getAttribute(Attributes.MAX_HEALTH).setBaseValue(200.0D);
+        mob.setHealth(200.0F);
+    }
+
+    private static List<Mob> spawnChasersTargeting(GameTestHelper helper, CompanionEntity companion, boolean invulnerable, Vec3... positions) {
         List<Mob> chasers = new ArrayList<>();
         for (Vec3 position : positions) {
             Mob zombie = EntityType.ZOMBIE.create(helper.getLevel());
             helper.assertTrue(zombie != null, "zombie entity creation failed");
             zombie.setPos(position.x, position.y, position.z);
             zombie.setNoAi(true);
-            zombie.setInvulnerable(true);
+            zombie.setInvulnerable(invulnerable);
             zombie.setPersistenceRequired();
             helper.getLevel().addFreshEntity(zombie);
             zombie.setTarget(companion);
@@ -11141,6 +11153,177 @@ public final class DropzoneGameTests {
         companion.setOwnerUUID(owner.getUUID());
         companion.setMode(CompanionMode.FOLLOW);
         CompanionRegistry.refresh(companion);
+    }
+
+    @GameTest(template = "empty")
+    public static void lowHealthResponseSurvivesSaveAndLoad(GameTestHelper helper) {
+        CompanionEntity source = createCompanion(helper);
+        helper.getLevel().addFreshEntity(source);
+        helper.assertValueEqual(source.getLowHealthResponse(), LowHealthResponse.RETREAT_TO_HEAL, "default low-health response");
+        source.setLowHealthResponse(LowHealthResponse.STAND_GROUND);
+        CompanionEntity copy = loadCopy(helper, source);
+        helper.assertValueEqual(copy.getLowHealthResponse(), LowHealthResponse.STAND_GROUND, "low-health response after save and load");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void kitingStartsFromASingleCloseChaserOnlyWhileWounded(GameTestHelper helper) {
+        layStoneFloor(helper);
+        BlockPos standingPos = helper.absolutePos(new BlockPos(12, 2, 12));
+        CompanionEntity companion = spawnSwordCompanionWithoutAi(helper, standingPos);
+        List<Mob> chasers = spawnChasersTargeting(helper, companion, standingPos.getCenter().add(2.4, -0.5, 0.0));
+        companion.setTarget(chasers.get(0));
+        CompanionKitingGoal goal = new CompanionKitingGoal(companion);
+
+        helper.runAfterDelay(2, () -> {
+            helper.assertTrue(!goal.canUse(), "a healthy companion must not kite a single chaser");
+            companion.setHealth(companion.getMaxHealth() * 0.3F);
+        });
+        helper.runAfterDelay(14, () -> {
+            helper.assertTrue(goal.canUse(), "a wounded companion must kite even a single chaser inside 6 blocks");
+            chasers.get(0).setPos(standingPos.getX() + 8.5, standingPos.getY(), standingPos.getZ() + 0.5);
+        });
+        helper.runAfterDelay(26, () -> {
+            helper.assertTrue(!goal.canUse(), "a wounded companion must not kite a single chaser 8 blocks away");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 140)
+    public static void retreatToHealNeverRetreatsWithoutFoodAndKeepsFighting(GameTestHelper helper) {
+        layStoneFloor(helper, 0, 0, 31, 31);
+        BlockPos standingPos = helper.absolutePos(new BlockPos(16, 2, 16));
+        CompanionEntity companion = spawnLowHealthCompanionWithBread(helper, standingPos, false);
+        companion.getInventory().setItem(0, ItemStack.EMPTY);
+        companion.setLowHealthResponse(LowHealthResponse.RETREAT_TO_HEAL);
+        List<Mob> chasers = spawnChasersTargeting(helper, companion, false,
+                standingPos.getCenter().add(2.4, -0.5, 0.0),
+                standingPos.getCenter().add(-2.4, -0.5, 0.0));
+        companion.setTarget(chasers.get(0));
+        CompanionEmergencyRetreatGoal retreat = emergencyRetreatGoalOf(helper, companion);
+        float startingHealth = chasers.get(0).getHealth();
+        float[] lowestChaserHealth = {startingHealth};
+        for (int t = 1; t <= 120; t++) {
+            helper.runAfterDelay(t, () -> {
+                for (Mob chaser : chasers) {
+                    lowestChaserHealth[0] = Math.min(lowestChaserHealth[0], chaser.getHealth());
+                }
+            });
+        }
+        helper.runAfterDelay(120, () -> {
+            helper.assertValueEqual(retreat.retreatsStarted(), 0L, "retreats started without food under Retreat to heal");
+            helper.assertTrue(lowestChaserHealth[0] < startingHealth,
+                    "expected the wounded companion to keep fighting without food, but no chaser lost health in 120 ticks");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 140)
+    public static void standYourGroundNeverRetreatsEvenWithFood(GameTestHelper helper) {
+        layStoneFloor(helper, 0, 0, 31, 31);
+        BlockPos standingPos = helper.absolutePos(new BlockPos(16, 2, 16));
+        CompanionEntity companion = spawnLowHealthCompanionWithBread(helper, standingPos, false);
+        companion.setLowHealthResponse(LowHealthResponse.STAND_GROUND);
+        List<Mob> chasers = spawnChasersTargeting(helper, companion,
+                standingPos.getCenter().add(2.4, -0.5, 0.0),
+                standingPos.getCenter().add(-2.4, -0.5, 0.0));
+        companion.setTarget(chasers.get(0));
+        CompanionEmergencyRetreatGoal retreat = emergencyRetreatGoalOf(helper, companion);
+        helper.runAfterDelay(120, () -> {
+            helper.assertValueEqual(retreat.retreatsStarted(), 0L, "retreats started under Stand your ground");
+            helper.assertValueEqual(companion.getInventory().getItem(0).getCount(), 3, "bread left while standing ground");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 260)
+    public static void alwaysRetreatWithoutFoodCoolsDownInsteadOfRestartingEveryTick(GameTestHelper helper) {
+        layStoneFloor(helper, 0, 0, 31, 31);
+        BlockPos standingPos = helper.absolutePos(new BlockPos(16, 2, 16));
+        CompanionEntity companion = spawnLowHealthCompanionWithBread(helper, standingPos, false);
+        companion.getInventory().setItem(0, ItemStack.EMPTY);
+        companion.setLowHealthResponse(LowHealthResponse.ALWAYS_RETREAT);
+        List<Mob> chasers = spawnChasersTargeting(helper, companion,
+                standingPos.getCenter().add(2.4, -0.5, 0.0),
+                standingPos.getCenter().add(-2.4, -0.5, 0.0));
+        companion.setTarget(chasers.get(0));
+        CompanionEmergencyRetreatGoal retreat = emergencyRetreatGoalOf(helper, companion);
+        helper.runAfterDelay(240, () -> {
+            helper.assertTrue(retreat.retreatsStarted() >= 1L,
+                    "expected a wounded Always-retreat companion with two hostiles beside it to retreat at least once");
+            helper.assertTrue(retreat.retreatsStarted() <= 2L,
+                    "expected the " + CompanionEmergencyRetreatGoal.RETREAT_COOLDOWN_TICKS
+                            + "-tick cooldown to allow at most two retreats in 240 ticks, but the goal started " + retreat.retreatsStarted() + " times");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 260)
+    public static void retreatToHealEatsOnceThenHoldsWhileRegenerating(GameTestHelper helper) {
+        layStoneFloor(helper, 0, 0, 31, 31);
+        BlockPos standingPos = helper.absolutePos(new BlockPos(16, 2, 16));
+        CompanionEntity companion = spawnLowHealthCompanionWithBread(helper, standingPos, false);
+        List<Mob> chasers = spawnChasersTargeting(helper, companion,
+                standingPos.getCenter().add(2.4, -0.5, 0.0),
+                standingPos.getCenter().add(-2.4, -0.5, 0.0));
+        companion.setTarget(chasers.get(0));
+        CompanionEmergencyRetreatGoal retreat = emergencyRetreatGoalOf(helper, companion);
+        helper.runAfterDelay(240, () -> {
+            helper.assertTrue(retreat.retreatsStarted() >= 1L && retreat.retreatsStarted() <= 2L,
+                    "expected one retreat (two if the first found no escape), but the goal started " + retreat.retreatsStarted() + " times");
+            helper.assertValueEqual(companion.getInventory().getItem(0).getCount(), 2,
+                    "bread left: the companion must eat exactly once and then wait for regeneration");
+            helper.assertTrue(companion.isWellFed(), "expected the companion to be well-fed after eating");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 160)
+    public static void companionFinishesHostilesStillTargetingItAfterAKill(GameTestHelper helper) {
+        layStoneFloor(helper, 0, 0, 31, 31);
+        BlockPos standingPos = helper.absolutePos(new BlockPos(16, 2, 16));
+        CompanionEntity companion = createCompanion(helper);
+        companion.setPos(standingPos.getX() + 0.5, standingPos.getY(), standingPos.getZ() + 0.5);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
+        helper.getLevel().addFreshEntity(companion);
+        List<Mob> chasers = spawnChasersTargeting(helper, companion, false,
+                standingPos.getCenter().add(3.0, -0.5, 0.0),
+                standingPos.getCenter().add(-3.0, -0.5, 0.0));
+        chasers.forEach(DropzoneGameTests::makeDurable);
+        LivingEntity[] firstTarget = {null};
+        helper.runAfterDelay(60, () -> {
+            LivingEntity target = companion.getTarget();
+            helper.assertTrue(target != null && chasers.contains(target),
+                    "expected the companion to turn on one of the zombies still targeting it, but its target is " + target);
+            firstTarget[0] = target;
+            target.kill();
+        });
+        helper.runAfterDelay(140, () -> {
+            LivingEntity target = companion.getTarget();
+            helper.assertTrue(target != null && target != firstTarget[0] && chasers.contains(target),
+                    "expected the companion to turn on the remaining zombie after the kill, but its target is " + target);
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void companionAtHomeFinishesAnAttackerOutsideItsHomeRadius(GameTestHelper helper) {
+        layStoneFloor(helper, 0, 0, 31, 31);
+        BlockPos standingPos = helper.absolutePos(new BlockPos(16, 2, 16));
+        CompanionEntity companion = createCompanion(helper);
+        companion.setPos(standingPos.getX() + 0.5, standingPos.getY(), standingPos.getZ() + 0.5);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
+        helper.getLevel().addFreshEntity(companion);
+        companion.setHomePos(standingPos, helper.getLevel().dimension());
+        companion.setMode(CompanionMode.HOME);
+        companion.setHomeRadius(CompanionEntity.MIN_HOME_RADIUS);
+        List<Mob> chasers = spawnChasersTargeting(helper, companion, false, standingPos.getCenter().add(12.0, -0.5, 0.0));
+        chasers.forEach(DropzoneGameTests::makeDurable);
+        helper.runAfterDelay(60, () -> {
+            helper.assertTrue(companion.getTarget() == chasers.get(0),
+                    "expected the home companion to engage the zombie targeting it from outside its home radius, but its target is " + companion.getTarget());
+            helper.succeed();
+        });
     }
 
     private static CompanionEntity spawnLowHealthCompanionWithBread(GameTestHelper helper, BlockPos standingPos, boolean hovering) {

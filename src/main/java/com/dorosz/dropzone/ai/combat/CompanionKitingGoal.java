@@ -39,7 +39,8 @@ public class CompanionKitingGoal extends Goal {
     private record Gap(double bisectorDegrees, double widthDegrees) {}
 
     private static final int SWARM_ENTER_COUNT = 3;
-    private static final int SWARM_EXIT_COUNT = 2;
+    private static final int WOUNDED_ENTER_COUNT = 1;
+    private static final double WOUNDED_ENGAGE_RADIUS = 6.0D;
 
     private static final double SWARM_SCAN_RADIUS = CompanionThreatSensor.MELEE_THREAT_RADIUS;
 
@@ -85,6 +86,7 @@ public class CompanionKitingGoal extends Goal {
 
     private int cachedChaserCount;
     private List<Monster> cachedChasers = List.of();
+    private double nearestReachableChaserDistanceSqr = Double.MAX_VALUE;
     private boolean refreshedOnLastCheck;
 
     @Nullable
@@ -125,9 +127,10 @@ public class CompanionKitingGoal extends Goal {
         }
         int chaserCount = this.countChasers();
         if (DebugSettings.isCombatDebugEnabled()) {
-            this.companion.debugCombatLog("kiting canUse: reachableChaserCount={} primary={}", chaserCount, this.companion.getTarget());
+            this.companion.debugCombatLog("kiting canUse: reachableChaserCount={} primary={} wounded={}",
+                    chaserCount, this.companion.getTarget(), this.companion.isBelowRetreatHealth());
         }
-        return chaserCount >= SWARM_ENTER_COUNT;
+        return this.hasEnoughChasers();
     }
 
     @Override
@@ -136,7 +139,8 @@ public class CompanionKitingGoal extends Goal {
             return false;
         }
 
-        return this.countChasers() > SWARM_EXIT_COUNT;
+        this.countChasers();
+        return this.hasEnoughChasers();
     }
 
     @Override
@@ -408,6 +412,15 @@ public class CompanionKitingGoal extends Goal {
         return this.cachedChaserCount;
     }
 
+    private boolean hasEnoughChasers() {
+        if (this.cachedChaserCount >= SWARM_ENTER_COUNT) {
+            return true;
+        }
+        return this.cachedChaserCount >= WOUNDED_ENTER_COUNT
+                && this.companion.isBelowRetreatHealth()
+                && this.nearestReachableChaserDistanceSqr <= WOUNDED_ENGAGE_RADIUS * WOUNDED_ENGAGE_RADIUS;
+    }
+
     private void refreshReachableChasers() {
         this.refreshedOnLastCheck = false;
         if (!this.threatSensor.canCheckReachabilityNow()) {
@@ -430,6 +443,7 @@ public class CompanionKitingGoal extends Goal {
         List<Monster> tracked = new ArrayList<>(Math.min(chasing.size(), MAX_TRACKED_CHASERS));
         int count = 0;
         int checked = 0;
+        double nearestReachableDistanceSqr = Double.MAX_VALUE;
         for (CompanionThreatSensor.ThreatReading reading : chasing) {
             if (tracked.size() < MAX_TRACKED_CHASERS) {
                 tracked.add(reading.hostile());
@@ -440,10 +454,12 @@ public class CompanionKitingGoal extends Goal {
             checked++;
             if (this.threatSensor.canReachByMelee(reading.hostile())) {
                 count++;
+                nearestReachableDistanceSqr = Math.min(nearestReachableDistanceSqr, reading.distanceSqr());
             }
         }
         this.cachedChaserCount = count;
         this.cachedChasers = tracked;
+        this.nearestReachableChaserDistanceSqr = nearestReachableDistanceSqr;
     }
 
     private boolean canWieldMelee() {

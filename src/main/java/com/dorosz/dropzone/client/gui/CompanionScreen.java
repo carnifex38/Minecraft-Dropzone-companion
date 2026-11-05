@@ -31,6 +31,7 @@ import com.dorosz.dropzone.client.skin.SkinLibrary;
 import com.dorosz.dropzone.entity.CombatDuty;
 import com.dorosz.dropzone.entity.CombatProfile;
 import com.dorosz.dropzone.entity.CombatStance;
+import com.dorosz.dropzone.entity.LowHealthResponse;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.CompanionInfoPanelEvent;
 import com.dorosz.dropzone.entity.CompanionMode;
@@ -52,6 +53,7 @@ import com.dorosz.dropzone.network.SetAllWorkJobsEnabledPayload;
 import com.dorosz.dropzone.network.SetCombatDutyPayload;
 import com.dorosz.dropzone.network.SetCombatProfilePayload;
 import com.dorosz.dropzone.network.SetCombatStancePayload;
+import com.dorosz.dropzone.network.SetLowHealthResponsePayload;
 import com.dorosz.dropzone.network.SetCompanionModePayload;
 import com.dorosz.dropzone.network.SetCompanionNamePayload;
 import com.dorosz.dropzone.network.SetCompanionSkinPayload;
@@ -126,6 +128,8 @@ public class CompanionScreen extends Screen {
 
     private record StanceOption(CombatStance stance, Component label) {}
 
+    private record LowHealthOption(LowHealthResponse response, Component label) {}
+
     private record ProfileOption(CombatProfile profile, Component label) {}
 
     private record DutyOption(HomeDuty duty, Component label) {}
@@ -143,6 +147,12 @@ public class CompanionScreen extends Screen {
             new StanceOption(CombatStance.DEFENSIVE, Component.translatable("dropzone.stance.defensive")),
             new StanceOption(CombatStance.REACTIVE, Component.translatable("dropzone.stance.reactive")),
             new StanceOption(CombatStance.AGGRESSIVE, Component.translatable("dropzone.stance.aggressive"))
+    );
+
+    private static final List<LowHealthOption> LOW_HEALTH_OPTIONS = List.of(
+            new LowHealthOption(LowHealthResponse.RETREAT_TO_HEAL, Component.translatable("dropzone.low_health.retreat_to_heal")),
+            new LowHealthOption(LowHealthResponse.ALWAYS_RETREAT, Component.translatable("dropzone.low_health.always_retreat")),
+            new LowHealthOption(LowHealthResponse.STAND_GROUND, Component.translatable("dropzone.low_health.stand_ground"))
     );
 
     private static final List<ProfileOption> PROFILE_OPTIONS = List.of(
@@ -708,6 +718,13 @@ public class CompanionScreen extends Screen {
         y = this.addFieldRow(x, y, w, "dropzone.screen.behavior.stance_label", STANCE_OPTIONS.get(stanceIndex).label(), () -> this.openFieldPicker(
                 "dropzone.screen.behavior.stance_label", STANCE_OPTIONS.stream().map(StanceOption::label).toList(), stanceIndex,
                 picked -> this.selectStance(STANCE_OPTIONS.get(picked).stance())
+        ));
+
+        LowHealthResponse lowHealthResponse = this.companion.getLowHealthResponse();
+        int lowHealthIndex = indexOfCurrent(LOW_HEALTH_OPTIONS, o -> o.response() == lowHealthResponse);
+        y = this.addFieldRow(x, y, w, "dropzone.screen.behavior.low_health_label", LOW_HEALTH_OPTIONS.get(lowHealthIndex).label(), () -> this.openFieldPicker(
+                "dropzone.screen.behavior.low_health_label", LOW_HEALTH_OPTIONS.stream().map(LowHealthOption::label).toList(), lowHealthIndex,
+                picked -> this.selectLowHealthResponse(LOW_HEALTH_OPTIONS.get(picked).response())
         ));
 
         CombatProfile profile = this.companion.getProfile();
@@ -1578,6 +1595,12 @@ public class CompanionScreen extends Screen {
     private void selectStance(CombatStance stance) {
         this.companion.setStance(stance);
         PacketDistributor.sendToServer(new SetCombatStancePayload(this.companion.getId(), stance));
+        this.rebuild();
+    }
+
+    private void selectLowHealthResponse(LowHealthResponse response) {
+        this.companion.setLowHealthResponse(response);
+        PacketDistributor.sendToServer(new SetLowHealthResponsePayload(this.companion.getId(), response));
         this.rebuild();
     }
 
