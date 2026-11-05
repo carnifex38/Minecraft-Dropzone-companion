@@ -21,6 +21,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.level.pathfinder.NodeEvaluator;
@@ -63,15 +64,19 @@ public class CompanionKitingGoal extends Goal {
 
     private static final double SURROUNDED_GAP_DEGREES = 180.0D;
 
-    public static final double CROWD_DISTANCE = 2.5D;
+    private static final double STRIKE_REACH_MARGIN = 0.2D;
 
-    private static final int CROWD_COUNT = 2;
+    private static final double MIN_STRIKE_RANGE = 1.0D;
 
-    private static final int RUN_WHEN_CHASERS_IN_REACH = 2;
+    public static final double BACK_OFF_DISTANCE = 2.0D;
+
+    public static final double BACK_OFF_RELEASE_DISTANCE = 2.6D;
+
+    private static final int RUN_WHEN_CHASERS_CLOSE = 2;
 
     private static final float STRAFE_INPUT = 0.5F;
 
-    public static final double WALK_SPEED_MODIFIER = 0.3D;
+    public static final double WALK_SPEED_MODIFIER = 0.6D;
 
     public static final double RUN_SPEED_MODIFIER = 0.6D;
 
@@ -81,14 +86,13 @@ public class CompanionKitingGoal extends Goal {
     private final TickThrottle steeringThrottle;
 
     private int cachedChaserCount;
-    @Nullable
-    private Monster cachedNearestChaser;
     private List<Monster> cachedChasers = List.of();
     private boolean refreshedOnLastCheck;
 
     @Nullable
     private Vec3 heading;
     private Pace pace = Pace.HOLD;
+    private float withdrawalIntensity;
     private double gapBisectorDegrees;
     private double gapWidthDegrees;
 
@@ -110,6 +114,10 @@ public class CompanionKitingGoal extends Goal {
 
     public double headingBearingDegrees() {
         return this.heading == null ? Double.NaN : bearingDegrees(this.heading.x, this.heading.z);
+    }
+
+    public double strikeRange() {
+        return Math.max(MIN_STRIKE_RANGE, this.companion.getAttributeValue(Attributes.ENTITY_INTERACTION_RANGE) - STRIKE_REACH_MARGIN);
     }
 
     @Override
@@ -147,6 +155,7 @@ public class CompanionKitingGoal extends Goal {
         this.companion.getNavigation().stop();
         this.heading = null;
         this.pace = Pace.HOLD;
+        this.withdrawalIntensity = 0.0F;
         this.companion.debugCombatLog("kiting: exiting (chaserCount={})", this.countChasers());
     }
 
@@ -163,14 +172,12 @@ public class CompanionKitingGoal extends Goal {
         }
         this.companion.lookAt(primaryThreat, LOOK_MAX_YAW, LOOK_MAX_PITCH);
 
-        Monster nearest = this.findNearestChaser();
-        if (nearest != null
-                && this.companion.isWithinMeleeAttackRange(nearest)
-                && this.companion.getSensing().hasLineOfSight(nearest)
-                && this.companion.isAttackReady()) {
+        this.refreshReachableChasers();
+        Monster strikeTarget = this.nearestChaserWithin(this.strikeRange());
+        if (strikeTarget != null && this.companion.isAttackReady()) {
             this.companion.swing(InteractionHand.MAIN_HAND);
-            this.companion.doHurtTarget(nearest);
-            this.companion.debugCombatLog("kiting attack: target={} primary={}", nearest, primaryThreat);
+            this.companion.doHurtTarget(strikeTarget);
+            this.companion.debugCombatLog("kiting attack: target={} primary={}", strikeTarget, primaryThreat);
         }
 
         this.companion.getNavigation().stop();
@@ -185,6 +192,7 @@ public class CompanionKitingGoal extends Goal {
         List<Monster> chasers = this.liveChasers();
         double previousBearing = this.headingBearingDegrees();
         this.heading = null;
+        this.withdrawalIntensity = 0.0F;
         if (chasers.isEmpty()) {
             this.pace = Pace.HOLD;
         } else {
@@ -192,18 +200,17 @@ public class CompanionKitingGoal extends Goal {
             this.gapBisectorDegrees = gap.bisectorDegrees();
             this.gapWidthDegrees = gap.widthDegrees();
 
-            int chasersCrowding = 0;
-            int chasersInReach = 0;
+            double nearestDistance = Double.MAX_VALUE;
+            int chasersClose = 0;
             for (Monster chaser : chasers) {
-                if (this.companion.distanceToSqr(chaser) <= CROWD_DISTANCE * CROWD_DISTANCE) {
-                    chasersCrowding++;
-                }
-                if (this.companion.isWithinMeleeAttackRange(chaser)) {
-                    chasersInReach++;
+                double distance = Math.sqrt(this.companion.distanceToSqr(chaser));
+                nearestDistance = Math.min(nearestDistance, distance);
+                if (distance <= BACK_OFF_DISTANCE) {
+                    chasersClose++;
                 }
             }
-            boolean swarmed = gap.widthDegrees() < SURROUNDED_GAP_DEGREES || chasersInReach >= RUN_WHEN_CHASERS_IN_REACH;
-            if (!swarmed && chasersCrowding < CROWD_COUNT) {
+            boolean swarmed = gap.widthDegrees() < SURROUNDED_GAP_DEGREES || chasersClose >= RUN_WHEN_CHASERS_CLOSE;
+            if (!swarmed && nearestDistance >= BACK_OFF_RELEASE_DISTANCE) {
                 this.pace = Pace.HOLD;
             } else {
                 this.heading = this.firstOpenHeading(gap.bisectorDegrees());
@@ -211,6 +218,9 @@ public class CompanionKitingGoal extends Goal {
                     this.pace = Pace.HOLD;
                 } else {
                     this.pace = swarmed ? Pace.RUN : Pace.WALK;
+                    this.withdrawalIntensity = swarmed ? 1.0F : (float) Mth.clamp(
+                            (BACK_OFF_RELEASE_DISTANCE - nearestDistance) / (BACK_OFF_RELEASE_DISTANCE - BACK_OFF_DISTANCE),
+                            0.0D, 1.0D);
                 }
             }
         }
@@ -226,14 +236,32 @@ public class CompanionKitingGoal extends Goal {
         float yawRadians = this.companion.getYRot() * ((float) Math.PI / 180.0F);
         double sin = Mth.sin(yawRadians);
         double cos = Mth.cos(yawRadians);
-        float forward = (float) ((this.heading.z * cos - this.heading.x * sin) * STRAFE_INPUT);
-        float strafe = (float) ((this.heading.x * cos + this.heading.z * sin) * STRAFE_INPUT);
+        float input = STRAFE_INPUT * this.withdrawalIntensity;
+        float forward = (float) ((this.heading.z * cos - this.heading.x * sin) * input);
+        float strafe = (float) ((this.heading.x * cos + this.heading.z * sin) * input);
         double speedModifier = this.pace == Pace.RUN ? RUN_SPEED_MODIFIER : WALK_SPEED_MODIFIER;
         if (this.companion.getMoveControl() instanceof CompanionMoveControl control) {
             control.strafeAtSpeed(forward, strafe, speedModifier);
         } else {
             this.companion.getMoveControl().strafe(forward, strafe);
         }
+    }
+
+    @Nullable
+    private Monster nearestChaserWithin(double range) {
+        Monster nearest = null;
+        double nearestDistanceSqr = range * range;
+        for (Monster chaser : this.cachedChasers) {
+            double distanceSqr = this.companion.distanceToSqr(chaser);
+            if (distanceSqr <= nearestDistanceSqr
+                    && chaser.isAlive()
+                    && chaser.getTarget() == this.companion
+                    && this.companion.getSensing().hasLineOfSight(chaser)) {
+                nearestDistanceSqr = distanceSqr;
+                nearest = chaser;
+            }
+        }
+        return nearest;
     }
 
     private List<Monster> liveChasers() {
@@ -356,7 +384,9 @@ public class CompanionKitingGoal extends Goal {
                         this.heading == null ? Vec3.ZERO : this.heading,
                         (float) this.gapBisectorDegrees,
                         (float) this.gapWidthDegrees,
-                        this.pace.ordinal()
+                        this.pace.ordinal(),
+                        (float) this.strikeRange(),
+                        (float) BACK_OFF_DISTANCE
                 )
         );
     }
@@ -367,12 +397,6 @@ public class CompanionKitingGoal extends Goal {
 
     private static double angularDistance(double a, double b) {
         return Math.abs(Mth.wrapDegrees(a - b));
-    }
-
-    @Nullable
-    private Monster findNearestChaser() {
-        this.refreshReachableChasers();
-        return this.cachedNearestChaser;
     }
 
     private int countChasers() {
@@ -401,8 +425,6 @@ public class CompanionKitingGoal extends Goal {
 
         List<Monster> tracked = new ArrayList<>(Math.min(chasing.size(), MAX_TRACKED_CHASERS));
         int count = 0;
-        Monster nearest = null;
-        double nearestDistanceSqr = Double.MAX_VALUE;
         int checked = 0;
         for (CompanionThreatSensor.ThreatReading reading : chasing) {
             if (tracked.size() < MAX_TRACKED_CHASERS) {
@@ -412,17 +434,11 @@ public class CompanionKitingGoal extends Goal {
                 continue;
             }
             checked++;
-            if (!this.threatSensor.canReachByMelee(reading.hostile())) {
-                continue;
-            }
-            count++;
-            if (reading.distanceSqr() < nearestDistanceSqr) {
-                nearestDistanceSqr = reading.distanceSqr();
-                nearest = reading.hostile();
+            if (this.threatSensor.canReachByMelee(reading.hostile())) {
+                count++;
             }
         }
         this.cachedChaserCount = count;
-        this.cachedNearestChaser = nearest;
         this.cachedChasers = tracked;
     }
 

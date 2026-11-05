@@ -13,7 +13,8 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
 
 public record CompanionKitingDebugPayload(
-        int entityId, List<Vec3> chasers, Vec3 heading, float gapBisectorDegrees, float gapWidthDegrees, int pace
+        int entityId, List<Vec3> chasers, Vec3 heading, float gapBisectorDegrees, float gapWidthDegrees, int pace,
+        float strikeRange, float backOffRange
 ) implements CustomPacketPayload {
     public static final int MAX_CHASERS = 16;
 
@@ -37,7 +38,9 @@ public record CompanionKitingDebugPayload(
                 buffer.readVec3(),
                 buffer.readFloat(),
                 buffer.readFloat(),
-                buffer.readByte()
+                buffer.readByte(),
+                buffer.readFloat(),
+                buffer.readFloat()
         );
     }
 
@@ -51,6 +54,8 @@ public record CompanionKitingDebugPayload(
         buffer.writeFloat(this.gapBisectorDegrees);
         buffer.writeFloat(this.gapWidthDegrees);
         buffer.writeByte(this.pace);
+        buffer.writeFloat(this.strikeRange);
+        buffer.writeFloat(this.backOffRange);
     }
 
     private static List<Vec3> readChasers(FriendlyByteBuf buffer) {

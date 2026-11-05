@@ -23,7 +23,8 @@ public final class KitingDebugRenderer {
     private static final double FLOOR_OFFSET = 0.1D;
     private static final double WEDGE_RADIUS = 4.0D;
     private static final double HEADING_LENGTH = 3.0D;
-    private static final double CROWD_RING_RADIUS = 2.5D;
+    private static final float STRIKE_RING_ALPHA = 0.3F;
+    private static final float[] STRIKE_RING_COLOR = {0.85F, 0.85F, 0.85F};
     private static final double ARROW_BARB_LENGTH = 0.6D;
     private static final double ARROW_BARB_ANGLE = Math.toRadians(150.0D);
     private static final double SINGLE_CHASER_MARK_RADIUS = 0.5D;
@@ -63,7 +64,8 @@ public final class KitingDebugRenderer {
 
             drawChaserOutline(poseStack, bufferSource, lineStrip, picture.chasers(), center.y, camPos);
             drawGap(poseStack, bufferSource, lineStrip, center, picture.gapBisectorDegrees(), picture.gapWidthDegrees(), camPos);
-            drawRing(poseStack, bufferSource, lineStrip, center, camPos, paceColor);
+            drawRing(poseStack, bufferSource, lineStrip, center, picture.backOffRange(), camPos, paceColor, RING_ALPHA);
+            drawRing(poseStack, bufferSource, lineStrip, center, picture.strikeRange(), camPos, STRIKE_RING_COLOR, STRIKE_RING_ALPHA);
             if (picture.heading().lengthSqr() > 0.0D) {
                 drawHeading(poseStack, bufferSource, lineStrip, center, picture.heading(), camPos, paceColor);
             }
@@ -115,14 +117,17 @@ public final class KitingDebugRenderer {
 
     private static void drawRing(
             PoseStack poseStack, MultiBufferSource.BufferSource bufferSource, RenderType type,
-            Vec3 center, Vec3 camPos, float[] color
+            Vec3 center, double radius, Vec3 camPos, float[] color, float alpha
     ) {
+        if (radius <= 0.0D) {
+            return;
+        }
         VertexConsumer consumer = bufferSource.getBuffer(type);
         PoseStack.Pose pose = poseStack.last();
         for (int i = 0; i <= RING_SEGMENTS; i++) {
             double angle = 2.0D * Math.PI * i / RING_SEGMENTS;
-            addVertex(consumer, pose, center.x + Math.cos(angle) * CROWD_RING_RADIUS, center.y,
-                    center.z + Math.sin(angle) * CROWD_RING_RADIUS, camPos, color, RING_ALPHA);
+            addVertex(consumer, pose, center.x + Math.cos(angle) * radius, center.y,
+                    center.z + Math.sin(angle) * radius, camPos, color, alpha);
         }
         bufferSource.endBatch(type);
     }
