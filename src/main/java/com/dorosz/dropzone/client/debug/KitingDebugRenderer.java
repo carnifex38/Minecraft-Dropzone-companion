@@ -23,7 +23,7 @@ public final class KitingDebugRenderer {
     private static final double FLOOR_OFFSET = 0.1D;
     private static final double WEDGE_RADIUS = 4.0D;
     private static final double HEADING_LENGTH = 3.0D;
-    private static final double HOLD_RING_RADIUS = 3.0D;
+    private static final double CROWD_RING_RADIUS = 2.5D;
     private static final double ARROW_BARB_LENGTH = 0.6D;
     private static final double ARROW_BARB_ANGLE = Math.toRadians(150.0D);
     private static final double SINGLE_CHASER_MARK_RADIUS = 0.5D;
@@ -121,8 +121,8 @@ public final class KitingDebugRenderer {
         PoseStack.Pose pose = poseStack.last();
         for (int i = 0; i <= RING_SEGMENTS; i++) {
             double angle = 2.0D * Math.PI * i / RING_SEGMENTS;
-            addVertex(consumer, pose, center.x + Math.cos(angle) * HOLD_RING_RADIUS, center.y,
-                    center.z + Math.sin(angle) * HOLD_RING_RADIUS, camPos, color, RING_ALPHA);
+            addVertex(consumer, pose, center.x + Math.cos(angle) * CROWD_RING_RADIUS, center.y,
+                    center.z + Math.sin(angle) * CROWD_RING_RADIUS, camPos, color, RING_ALPHA);
         }
         bufferSource.endBatch(type);
     }

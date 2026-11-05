@@ -63,13 +63,17 @@ public class CompanionKitingGoal extends Goal {
 
     private static final double SURROUNDED_GAP_DEGREES = 180.0D;
 
-    public static final double HOLD_DISTANCE = 3.0D;
+    public static final double CROWD_DISTANCE = 2.5D;
+
+    private static final int CROWD_COUNT = 2;
 
     private static final int RUN_WHEN_CHASERS_IN_REACH = 2;
 
     private static final float STRAFE_INPUT = 0.5F;
 
-    public static final double WALK_SPEED_MODIFIER = 0.6D;
+    public static final double WALK_SPEED_MODIFIER = 0.3D;
+
+    public static final double RUN_SPEED_MODIFIER = 0.6D;
 
     private final CompanionEntity companion;
     private final CompanionThreatSensor threatSensor;
@@ -188,23 +192,25 @@ public class CompanionKitingGoal extends Goal {
             this.gapBisectorDegrees = gap.bisectorDegrees();
             this.gapWidthDegrees = gap.widthDegrees();
 
-            double nearestDistanceSqr = Double.MAX_VALUE;
+            int chasersCrowding = 0;
             int chasersInReach = 0;
             for (Monster chaser : chasers) {
-                nearestDistanceSqr = Math.min(nearestDistanceSqr, this.companion.distanceToSqr(chaser));
+                if (this.companion.distanceToSqr(chaser) <= CROWD_DISTANCE * CROWD_DISTANCE) {
+                    chasersCrowding++;
+                }
                 if (this.companion.isWithinMeleeAttackRange(chaser)) {
                     chasersInReach++;
                 }
             }
-            boolean surrounded = gap.widthDegrees() < SURROUNDED_GAP_DEGREES;
-            if (!surrounded && nearestDistanceSqr > HOLD_DISTANCE * HOLD_DISTANCE) {
+            boolean swarmed = gap.widthDegrees() < SURROUNDED_GAP_DEGREES || chasersInReach >= RUN_WHEN_CHASERS_IN_REACH;
+            if (!swarmed && chasersCrowding < CROWD_COUNT) {
                 this.pace = Pace.HOLD;
             } else {
                 this.heading = this.firstOpenHeading(gap.bisectorDegrees());
                 if (this.heading == null) {
                     this.pace = Pace.HOLD;
                 } else {
-                    this.pace = surrounded || chasersInReach >= RUN_WHEN_CHASERS_IN_REACH ? Pace.RUN : Pace.WALK;
+                    this.pace = swarmed ? Pace.RUN : Pace.WALK;
                 }
             }
         }
@@ -222,8 +228,9 @@ public class CompanionKitingGoal extends Goal {
         double cos = Mth.cos(yawRadians);
         float forward = (float) ((this.heading.z * cos - this.heading.x * sin) * STRAFE_INPUT);
         float strafe = (float) ((this.heading.x * cos + this.heading.z * sin) * STRAFE_INPUT);
+        double speedModifier = this.pace == Pace.RUN ? RUN_SPEED_MODIFIER : WALK_SPEED_MODIFIER;
         if (this.companion.getMoveControl() instanceof CompanionMoveControl control) {
-            control.strafeAtSpeed(forward, strafe, WALK_SPEED_MODIFIER);
+            control.strafeAtSpeed(forward, strafe, speedModifier);
         } else {
             this.companion.getMoveControl().strafe(forward, strafe);
         }

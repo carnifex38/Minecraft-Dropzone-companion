@@ -7818,7 +7818,7 @@ public final class DropzoneGameTests {
     }
 
     @GameTest(template = "empty")
-    public static void kitingWalksBackFromChasersOnOneSideAndHoldsOnceTheyAreOutOfReach(GameTestHelper helper) {
+    public static void kitingWalksBackWhenCrowdedAndHoldsToFightASingleChaser(GameTestHelper helper) {
         layStoneFloor(helper);
         BlockPos standingPos = helper.absolutePos(new BlockPos(12, 2, 12));
         CompanionEntity companion = spawnSwordCompanionWithoutAi(helper, standingPos);
@@ -7831,19 +7831,21 @@ public final class DropzoneGameTests {
         helper.runAfterDelay(1, () -> {
             companion.setOnGround(true);
             goal.tick();
-            helper.assertValueEqual(goal.pace(), CompanionKitingGoal.Pace.WALK, "pace with the pack on one side and in reach");
+            helper.assertValueEqual(goal.pace(), CompanionKitingGoal.Pace.WALK, "pace with three chasers crowding on one side");
             double bearing = goal.headingBearingDegrees();
             helper.assertTrue(angularDistance(bearing, 270.0D) <= 25.0D,
                     "expected to back straight away from a pack centred at 90 degrees, so about 270 degrees, "
                             + "but the heading was " + bearing);
-            for (Mob chaser : chasers) {
+            for (int i = 1; i < chasers.size(); i++) {
+                Mob chaser = chasers.get(i);
                 chaser.setPos(chaser.getX(), chaser.getY(), chaser.getZ() + 4.0D);
             }
         });
         helper.runAfterDelay(5, () -> {
             companion.setOnGround(true);
             goal.tick();
-            helper.assertValueEqual(goal.pace(), CompanionKitingGoal.Pace.HOLD, "pace once every chaser is beyond the hold distance");
+            helper.assertValueEqual(goal.pace(), CompanionKitingGoal.Pace.HOLD,
+                    "pace with one chaser still close and the other two beyond the crowd distance");
             helper.succeed();
         });
     }
