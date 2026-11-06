@@ -5,7 +5,22 @@ plugins {
     id 'idea'
 }
 
+repositories {
+    exclusiveContent {
+        forRepository {
+            maven {
+                name = 'CurseMaven'
+                url = 'https://www.cursemaven.com'
+            }
+        }
+        filter {
+            includeGroup 'curse.maven'
+        }
+    }
+}
+
 dependencies {
+    compileOnly "curse.maven:hackers-n-slashers-${hackers_n_slashers_curseforge_project_id}:${hackers_n_slashers_curseforge_file_id}"
     testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
@@ -108,6 +123,7 @@ var generateModMetadata = tasks.register("generateModMetadata", ProcessResources
             mod_name               : mod_name,
             mod_license            : mod_license,
             mod_version            : mod_version,
+            hackers_n_slashers_version: hackers_n_slashers_version,
     ]
     inputs.properties replaceProperties
     expand replaceProperties

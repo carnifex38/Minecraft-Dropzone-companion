@@ -24,3 +24,10 @@ storage, parkour-aware navigation, home-base behavior, survival instincts, and c
     versionRange="${minecraft_version_range}"
     ordering="NONE"
     side="BOTH"
+
+[[dependencies.${mod_id}]]
+    modId="hackersandslashers"
+    type="optional"
+    versionRange="[${hackers_n_slashers_version},)"
+    ordering="AFTER"
+    side="BOTH"

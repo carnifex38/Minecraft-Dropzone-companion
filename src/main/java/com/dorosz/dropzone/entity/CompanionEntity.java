@@ -151,14 +151,11 @@ import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.entity.projectile.ProjectileUtil;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ArrowItem;
-import net.minecraft.world.item.BowItem;
-import net.minecraft.world.item.DiggerItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.PotionItem;
 import net.minecraft.world.item.ShieldItem;
-import net.minecraft.world.item.SwordItem;
 import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.food.FoodProperties;
@@ -2338,11 +2335,28 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     }
 
     public static boolean isMeleeWeapon(ItemStack stack) {
-        return stack.getItem() instanceof SwordItem || stack.getItem() instanceof DiggerItem;
+        return CompanionWeapons.isMeleeWeapon(stack);
     }
 
     public static boolean isRangedWeapon(ItemStack stack) {
-        return stack.getItem() instanceof BowItem;
+        return CompanionWeapons.isRangedWeapon(stack);
+    }
+
+    @Override
+    protected boolean canReplaceCurrentItem(ItemStack candidate, ItemStack existing) {
+        if (existing.isEmpty()
+                || CompanionWeapons.vanillaUpgradeRulesCompare(candidate, existing)
+                || !isMeleeWeapon(candidate)
+                || !isMeleeWeapon(existing)) {
+            return super.canReplaceCurrentItem(candidate, existing);
+        }
+        double baseDamage = this.getAttributeBaseValue(Attributes.ATTACK_DAMAGE);
+        double candidateDamage = CompanionWeapons.attackDamageWith(candidate, baseDamage);
+        double existingDamage = CompanionWeapons.attackDamageWith(existing, baseDamage);
+        if (candidateDamage != existingDamage) {
+            return candidateDamage > existingDamage;
+        }
+        return this.canReplaceEqualItem(candidate, existing);
     }
 
     public boolean trySwapToWeaponOfCategory(Predicate<ItemStack> categoryFilter) {
@@ -2412,14 +2426,15 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
     private void syncOffhandShieldToWeaponCategory() {
         ItemStack offhand = this.getItemBySlot(EquipmentSlot.OFFHAND);
-        boolean nowRanged = isRangedWeapon(this.getItemBySlot(EquipmentSlot.MAINHAND));
-        if (nowRanged && offhand.getItem() instanceof ShieldItem) {
+        ItemStack mainhand = this.getItemBySlot(EquipmentSlot.MAINHAND);
+        boolean mainhandNeedsBothHands = isRangedWeapon(mainhand) || CompanionWeapons.occupiesBothHands(mainhand);
+        if (mainhandNeedsBothHands && offhand.getItem() instanceof ShieldItem) {
             int emptySlot = this.findInventorySlot(ItemStack::isEmpty);
             if (emptySlot >= 0) {
                 this.inventory.setItem(emptySlot, offhand);
                 this.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY);
             }
-        } else if (!nowRanged && offhand.isEmpty()) {
+        } else if (!mainhandNeedsBothHands && offhand.isEmpty()) {
             int shieldSlot = this.findInventorySlot(stack -> stack.getItem() instanceof ShieldItem);
             if (shieldSlot >= 0) {
                 ItemStack shield = this.inventory.getItem(shieldSlot);

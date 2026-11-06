@@ -1,5 +1,7 @@
 package com.dorosz.dropzone.gametest;
 
+import java.io.BufferedReader;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -15,6 +17,8 @@ import java.util.function.Consumer;
 import java.util.function.Predicate;
 
 import com.dorosz.dropzone.DebugSettings;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.ai.CompanionFollowGoal;
 import com.dorosz.dropzone.ai.CompanionHomeWanderGoal;
@@ -67,10 +71,13 @@ import com.dorosz.dropzone.ai.work.CompanionBreakController;
 import com.dorosz.dropzone.ai.work.CompanionJobGoal;
 import com.dorosz.dropzone.ai.work.ControlLossReason;
 import com.dorosz.dropzone.ai.work.WorkJobBehavior;
+import com.dorosz.dropzone.compat.KnownModIds;
+import com.dorosz.dropzone.compat.WeaponClassifier;
 import com.dorosz.dropzone.entity.CombatDuty;
 import com.dorosz.dropzone.entity.CombatProfile;
 import com.dorosz.dropzone.entity.CombatStance;
 import com.dorosz.dropzone.entity.CompanionEntity;
+import com.dorosz.dropzone.entity.CompanionWeapons;
 import com.dorosz.dropzone.entity.LowHealthResponse;
 import com.dorosz.dropzone.entity.CompanionInfoPanelEvent;
 import com.dorosz.dropzone.entity.CompanionMode;
@@ -158,6 +165,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
@@ -206,6 +214,7 @@ import net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity;
 import net.minecraft.world.level.pathfinder.Node;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.ServerChatEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
@@ -11324,6 +11333,149 @@ public final class DropzoneGameTests {
                     "expected the home companion to engage the zombie targeting it from outside its home radius, but its target is " + companion.getTarget());
             helper.succeed();
         });
+    }
+
+    @GameTest(template = "empty")
+    public static void optionalModIntegrationsMirrorTheLoadedModList(GameTestHelper helper) {
+        boolean hackersNSlashersLoaded = ModList.get().isLoaded(KnownModIds.HACKERS_N_SLASHERS);
+        helper.assertValueEqual(Dropzone.integrations().isActive(KnownModIds.HACKERS_N_SLASHERS), hackersNSlashersLoaded,
+                "Hackers 'n Slashers integration active exactly when the mod is loaded");
+        helper.assertTrue(Dropzone.integrations().failures().isEmpty(),
+                "no optional integration may fail to activate, but these did: " + Dropzone.integrations().failures());
+        helper.assertValueEqual(CompanionWeapons.classifiers().size(), hackersNSlashersLoaded ? 1 : 0,
+                "weapon classifiers registered by active integrations");
+        for (String modId : Dropzone.integrations().activeModIds()) {
+            Dropzone.integrations().get(modId).orElseThrow().selfChecks().forEach((check, passed) ->
+                    helper.assertTrue(passed, modId + " integration self-check failed: " + check));
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void weaponClassificationUsesVanillaRulesFirstThenRegisteredClassifiers(GameTestHelper helper) {
+        ItemStack stick = new ItemStack(Items.STICK);
+        helper.assertTrue(CompanionEntity.isMeleeWeapon(new ItemStack(Items.IRON_SWORD)), "a sword is a melee weapon by the vanilla rule");
+        helper.assertTrue(CompanionEntity.isMeleeWeapon(new ItemStack(Items.IRON_PICKAXE)), "a digger tool is a melee weapon by the vanilla rule");
+        helper.assertTrue(CompanionEntity.isRangedWeapon(new ItemStack(Items.BOW)), "a bow is the ranged weapon");
+        helper.assertFalse(CompanionEntity.isMeleeWeapon(stick), "a stick is no weapon without a classifier claiming it");
+        helper.assertFalse(CompanionWeapons.occupiesBothHands(stick), "nothing is two-handed without a classifier");
+        helper.assertFalse(CompanionEntity.isMeleeWeapon(ItemStack.EMPTY), "an empty hand is never a melee weapon");
+
+        WeaponClassifier sticksAreTwoHandedClubs = new WeaponClassifier() {
+            @Override
+            public boolean isMeleeWeapon(ItemStack stack) {
+                return stack.is(Items.STICK);
+            }
+
+            @Override
+            public boolean occupiesBothHands(ItemStack stack) {
+                return stack.is(Items.STICK);
+            }
+        };
+        CompanionWeapons.addClassifier(sticksAreTwoHandedClubs);
+        try {
+            helper.assertTrue(CompanionEntity.isMeleeWeapon(stick), "the registered classifier makes the stick a melee weapon");
+            helper.assertTrue(CompanionWeapons.occupiesBothHands(stick), "the registered classifier makes the stick two-handed");
+            helper.assertFalse(CompanionEntity.isRangedWeapon(stick), "classifiers never add ranged weapons");
+            helper.assertFalse(CompanionEntity.isMeleeWeapon(new ItemStack(Items.APPLE)), "an item no rule claims stays a non-weapon");
+
+            CompanionEntity companion = createCompanion(helper);
+            companion.getInventory().setItem(9, new ItemStack(Items.SHIELD));
+            companion.setItemSlot(EquipmentSlot.MAINHAND, stick);
+            helper.assertTrue(companion.getItemBySlot(EquipmentSlot.OFFHAND).isEmpty(),
+                    "a two-handed main hand must leave the shield in the inventory");
+            companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
+            helper.assertTrue(companion.getItemBySlot(EquipmentSlot.OFFHAND).is(Items.SHIELD),
+                    "a one-handed melee main hand equips the shield");
+            companion.setItemSlot(EquipmentSlot.MAINHAND, stick);
+            helper.assertTrue(companion.getItemBySlot(EquipmentSlot.OFFHAND).isEmpty(),
+                    "switching back to a two-handed weapon stows the shield again");
+            helper.assertTrue(companion.getInventory().countItem(Items.SHIELD) == 1, "the stowed shield returns to the inventory");
+        } finally {
+            CompanionWeapons.removeClassifier(sticksAreTwoHandedClubs);
+        }
+        helper.assertFalse(CompanionEntity.isMeleeWeapon(stick), "removing the classifier restores the vanilla rules");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void hackersNSlashersStylesCountAsMeleeWeaponsAndTwoHandedStylesStowTheShield(GameTestHelper helper) {
+        boolean hackersNSlashers = Dropzone.integrations().isActive(KnownModIds.HACKERS_N_SLASHERS);
+        ItemStack mace = new ItemStack(Items.MACE);
+        helper.assertValueEqual(CompanionEntity.isMeleeWeapon(mace), hackersNSlashers,
+                "the mace counts as a melee weapon only through Hackers 'n Slashers");
+        helper.assertValueEqual(CompanionEntity.isMeleeWeapon(new ItemStack(Items.TRIDENT)), hackersNSlashers,
+                "the trident counts as a melee weapon only through Hackers 'n Slashers");
+        helper.assertValueEqual(CompanionWeapons.occupiesBothHands(mace), hackersNSlashers,
+                "the mace is two-handed only through Hackers 'n Slashers' mace preset");
+        helper.assertFalse(CompanionWeapons.occupiesBothHands(new ItemStack(Items.IRON_SWORD)), "a sword stays one-handed");
+        helper.assertFalse(CompanionEntity.isMeleeWeapon(new ItemStack(Items.SHIELD)), "a shield is never a melee weapon");
+        helper.assertFalse(CompanionEntity.isMeleeWeapon(new ItemStack(Items.BOW)), "the bow never counts as melee");
+        helper.assertTrue(CompanionEntity.isRangedWeapon(new ItemStack(Items.BOW)), "the bow stays the ranged weapon");
+        helper.assertFalse(CompanionEntity.isRangedWeapon(new ItemStack(Items.CROSSBOW)),
+                "a crossbow is never equipped as a ranged weapon, since the ranged goal can only draw a bow");
+
+        CompanionEntity companion = createCompanion(helper);
+        companion.getInventory().setItem(9, new ItemStack(Items.SHIELD));
+        companion.setItemSlot(EquipmentSlot.MAINHAND, mace);
+        helper.assertValueEqual(companion.getItemBySlot(EquipmentSlot.OFFHAND).isEmpty(), hackersNSlashers,
+                "the off hand stays empty behind a two-handed mace only under Hackers 'n Slashers");
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
+        helper.assertTrue(companion.getItemBySlot(EquipmentSlot.OFFHAND).is(Items.SHIELD),
+                "a one-handed sword equips the shield with or without Hackers 'n Slashers");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void weaponUpgradesCompareHackersNSlashersWeaponsByAttackDamage(GameTestHelper helper) {
+        boolean hackersNSlashers = Dropzone.integrations().isActive(KnownModIds.HACKERS_N_SLASHERS);
+
+        CompanionEntity swordsman = createCompanion(helper);
+        swordsman.setProfile(CombatProfile.MELEE);
+        swordsman.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.WOODEN_SWORD));
+        swordsman.getInventory().setItem(0, new ItemStack(Items.MACE));
+        helper.assertValueEqual(swordsman.trySwapToBetterMainhand(), hackersNSlashers,
+                "a mace replaces a wooden sword only once Hackers 'n Slashers makes it a comparable weapon");
+        helper.assertValueEqual(swordsman.getItemBySlot(EquipmentSlot.MAINHAND).is(Items.MACE), hackersNSlashers,
+                "main hand holds the mace only under Hackers 'n Slashers");
+
+        CompanionEntity maceBearer = createCompanion(helper);
+        maceBearer.setProfile(CombatProfile.MELEE);
+        maceBearer.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.MACE));
+        maceBearer.getInventory().setItem(0, new ItemStack(Items.WOODEN_SWORD));
+        helper.assertValueEqual(maceBearer.trySwapToBetterMainhand(), !hackersNSlashers,
+                "vanilla rules trade any non-sword for a sword, Hackers 'n Slashers keeps the harder-hitting mace");
+        helper.assertValueEqual(maceBearer.getItemBySlot(EquipmentSlot.MAINHAND).is(Items.MACE), hackersNSlashers,
+                "main hand keeps the mace only under Hackers 'n Slashers");
+
+        CompanionEntity upgrader = createCompanion(helper);
+        upgrader.setProfile(CombatProfile.MELEE);
+        upgrader.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.MACE));
+        upgrader.getInventory().setItem(0, new ItemStack(Items.NETHERITE_SWORD));
+        helper.assertTrue(upgrader.trySwapToBetterMainhand(), "a netherite sword out-damages a mace under either rule set");
+        helper.assertTrue(upgrader.getItemBySlot(EquipmentSlot.MAINHAND).is(Items.NETHERITE_SWORD), "main hand holds the netherite sword");
+        helper.assertTrue(upgrader.getInventory().getItem(0).is(Items.MACE), "the mace went back to the hotbar slot the sword came from");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void companionBehaviorOverrideForHackersNSlashersShipsWithTheMod(GameTestHelper helper) {
+        ResourceLocation overrideFile = ResourceLocation.fromNamespaceAndPath(Dropzone.MODID, "mob_behavior_override/companion.json");
+        Optional<Resource> resource = helper.getLevel().getServer().getResourceManager().getResource(overrideFile);
+        helper.assertTrue(resource.isPresent(), "the companion mob_behavior_override datapack entry must ship in the mod jar");
+        JsonObject json;
+        try (BufferedReader reader = resource.get().openAsReader()) {
+            json = JsonParser.parseReader(reader).getAsJsonObject();
+        } catch (IOException readFailure) {
+            throw new GameTestAssertException("could not read " + overrideFile + ": " + readFailure.getMessage());
+        }
+        JsonObject perception = json.getAsJsonObject("perception");
+        helper.assertTrue(perception != null, "the override declares a perception section");
+        helper.assertTrue(perception.get("hasTrueSight").getAsBoolean(), "companions always see players, so Hackers 'n Slashers stealth never vetoes a player target or a glance");
+        helper.assertValueEqual(perception.get("fieldOfView").getAsInt(), 360, "field of view covering every direction");
+        helper.assertFalse(perception.get("canSwitchTargets").getAsBoolean(), "Hackers 'n Slashers threat retargeting stays off for companions");
+        helper.assertFalse(json.has("combat"), "no combat section, so the experimental mob-combat windups never apply to companions");
+        helper.succeed();
     }
 
     private static CompanionEntity spawnLowHealthCompanionWithBread(GameTestHelper helper, BlockPos standingPos, boolean hovering) {

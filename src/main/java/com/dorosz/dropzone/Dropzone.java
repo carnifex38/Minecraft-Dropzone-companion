@@ -3,6 +3,7 @@ package com.dorosz.dropzone;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.function.Predicate;
 
@@ -26,6 +27,9 @@ import com.dorosz.dropzone.ai.woodcutting.WoodCuttingJobBehavior;
 import com.dorosz.dropzone.ai.work.WorkJobBehaviorRegistry;
 import com.dorosz.dropzone.chat.ChatConfigRegistry;
 import com.dorosz.dropzone.client.ChatDisplayConfig;
+import com.dorosz.dropzone.compat.KnownModIds;
+import com.dorosz.dropzone.compat.ModIntegrations;
+import com.dorosz.dropzone.compat.hackersnslashers.HackersNSlashersIntegration;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.CompanionMode;
 import com.dorosz.dropzone.entity.ModEntityAttributes;
@@ -131,6 +135,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
+import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
 import net.minecraft.world.item.CreativeModeTabs;
@@ -147,7 +152,21 @@ public class Dropzone {
 
     public static final Logger LOGGER = LogUtils.getLogger();
 
+    private static ModIntegrations integrations = ModIntegrations.none();
+
+    public static ModIntegrations integrations() {
+        return integrations;
+    }
+
     public Dropzone(IEventBus modEventBus, ModContainer modContainer) {
+
+        integrations = ModIntegrations.detect(ModList.get()::isLoaded, List.of(
+                new ModIntegrations.Candidate(KnownModIds.HACKERS_N_SLASHERS, () -> new HackersNSlashersIntegration())
+        ));
+        integrations.activeModIds().forEach(modId -> LOGGER.info(
+                "[dropzone] optional mod integration active for {}: {}", modId, integrations.get(modId).orElseThrow().summary()));
+        integrations.failures().forEach(failure -> LOGGER.warn(
+                "[dropzone] optional mod integration for {} failed to activate and stays disabled", failure.modId(), failure.cause()));
 
         ModEntityTypes.ENTITY_TYPES.register(modEventBus);
 

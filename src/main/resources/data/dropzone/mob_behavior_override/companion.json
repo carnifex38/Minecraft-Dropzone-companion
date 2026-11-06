@@ -1,0 +1,8 @@
+{
+  "priority": 10,
+  "perception": {
+    "hasTrueSight": true,
+    "fieldOfView": 360,
+    "canSwitchTargets": false
+  }
+}
