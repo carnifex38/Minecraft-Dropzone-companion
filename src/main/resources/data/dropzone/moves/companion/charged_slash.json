@@ -5,9 +5,6 @@
   "durationSeconds": 1.2,
   "hitType": "SLASH",
   "trailParticle": "hackersandslashers:trail_slash",
-  "trailBones": [
-    "right_arm"
-  ],
   "visuals": {
     "trailStart": [
       0.0,
