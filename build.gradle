@@ -43,6 +43,10 @@ base {
     archivesName = mod_id
 }
 
+tasks.named('jar', Jar).configure {
+    archiveClassifier = 'integrations'
+}
+
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
 neoForge {
