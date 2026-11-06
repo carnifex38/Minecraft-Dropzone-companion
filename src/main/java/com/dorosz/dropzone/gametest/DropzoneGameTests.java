@@ -29,6 +29,7 @@ import com.dorosz.dropzone.ai.combat.CompanionKitingGoal;
 import com.dorosz.dropzone.ai.combat.CompanionTargetReachabilityGoal;
 import com.dorosz.dropzone.ai.combat.CompanionThreatSensor;
 import com.dorosz.dropzone.ai.combat.CompanionMeleeAttackGoal;
+import com.dorosz.dropzone.ai.combat.CompanionShieldGuardGoal;
 import com.dorosz.dropzone.ai.combat.CompanionWeaponSelectionGoal;
 import com.dorosz.dropzone.ai.combat.TargetCompanionGoal;
 import com.dorosz.dropzone.ai.pathfinding.CompanionNodeEvaluator;
@@ -76,6 +77,7 @@ import com.dorosz.dropzone.compat.WeaponClassifier;
 import com.dorosz.dropzone.entity.CombatDuty;
 import com.dorosz.dropzone.entity.CombatProfile;
 import com.dorosz.dropzone.entity.CombatStance;
+import com.dorosz.dropzone.entity.CompanionCombat;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.CompanionWeapons;
 import com.dorosz.dropzone.entity.LowHealthResponse;
@@ -175,6 +177,7 @@ import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -11474,8 +11477,158 @@ public final class DropzoneGameTests {
         helper.assertTrue(perception.get("hasTrueSight").getAsBoolean(), "companions always see players, so Hackers 'n Slashers stealth never vetoes a player target or a glance");
         helper.assertValueEqual(perception.get("fieldOfView").getAsInt(), 360, "field of view covering every direction");
         helper.assertFalse(perception.get("canSwitchTargets").getAsBoolean(), "Hackers 'n Slashers threat retargeting stays off for companions");
-        helper.assertFalse(json.has("combat"), "no combat section, so the experimental mob-combat windups never apply to companions");
+        JsonObject combat = json.getAsJsonObject("combat");
+        helper.assertTrue(combat != null, "the override declares the animated combat moveset");
+        JsonObject moveset = combat.getAsJsonObject("moveset");
+        helper.assertValueEqual(moveset.getAsJsonObject("one_handed").getAsJsonArray("single").size(), 2, "one-handed combo steps");
+        helper.assertValueEqual(moveset.getAsJsonObject("one_handed").getAsJsonArray("dual").size(), 2, "one-handed-with-shield combo steps");
+        helper.assertValueEqual(moveset.getAsJsonArray("two_handed").size(), 2, "two-handed combo steps");
+        helper.assertFalse(moveset.has("unarmed"), "fists keep the instant vanilla punch");
+        JsonObject finisher = moveset.getAsJsonObject("one_handed").getAsJsonArray("single").get(1).getAsJsonObject();
+        helper.assertTrue(finisher.get("damage_multiplier").getAsFloat() > 1.0F, "the second step is the heavy finisher");
+        for (String moveName : List.of("slash", "power_slash")) {
+            ResourceLocation moveFile = ResourceLocation.fromNamespaceAndPath(Dropzone.MODID, "moves/companion/" + moveName + ".json");
+            Optional<Resource> moveResource = helper.getLevel().getServer().getResourceManager().getResource(moveFile);
+            helper.assertTrue(moveResource.isPresent(), "move definition " + moveName + " ships in the mod jar");
+            JsonObject move;
+            try (BufferedReader reader = moveResource.get().openAsReader()) {
+                move = JsonParser.parseReader(reader).getAsJsonObject();
+            } catch (IOException readFailure) {
+                throw new GameTestAssertException("could not read " + moveFile + ": " + readFailure.getMessage());
+            }
+            helper.assertTrue(move.get("animation").getAsString().startsWith("hackersandslashers:wither_skeleton_attack"),
+                    moveName + " reuses a Hackers 'n Slashers humanoid animation by id");
+            helper.assertTrue(move.has("attack_window_start") && move.has("attack_window_end") && move.has("durationSeconds"),
+                    moveName + " declares explicit timing so a dedicated server never falls back to defaults");
+            float windupStart = move.get("attack_window_start").getAsFloat();
+            float windupEnd = move.get("attack_window_end").getAsFloat();
+            helper.assertTrue(windupStart < windupEnd && windupEnd <= move.get("durationSeconds").getAsFloat(), moveName + " timing is ordered");
+        }
         helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 60)
+    public static void companionGuardsWithItsShieldWhileAnAttackerIsCloseAndLowersItToSwing(GameTestHelper helper) {
+        layFormationFloor(helper, 1);
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos companionPos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(companionPos.getX() + 0.5, companionPos.getY(), companionPos.getZ() + 0.5);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
+        companion.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.SHIELD));
+        helper.getLevel().addFreshEntity(companion);
+        companion.setOnGround(true);
+        companion.setNoAi(true);
+
+        Mob zombie = EntityType.ZOMBIE.create(helper.getLevel());
+        helper.assertTrue(zombie != null, "zombie entity creation failed");
+        zombie.setNoAi(true);
+        zombie.setPos(companionPos.getX() + 0.5, companionPos.getY(), companionPos.getZ() + 2.5);
+        helper.getLevel().addFreshEntity(zombie);
+        makeDurable(zombie);
+        zombie.setTarget(companion);
+
+        CompanionShieldGuardGoal guard = new CompanionShieldGuardGoal(companion);
+        helper.assertFalse(companion.isGuardingWithShield(), "test setup: the shield starts lowered");
+        guard.canUse();
+        helper.assertTrue(companion.isGuardingWithShield(), "an attacker inside the guard radius raises the shield");
+        helper.assertFalse(companion.isBlocking(), "a freshly raised shield is not blocking yet");
+        helper.runAfterDelay(6, () -> {
+            helper.assertTrue(companion.isBlocking(), "six ticks after raising, the shield blocks");
+            helper.assertTrue(companion.isInParryWindow(), "six ticks after raising is inside the parry window");
+            guard.canUse();
+            helper.assertTrue(companion.isGuardingWithShield(), "the guard holds while the attacker stays close");
+            companion.doHurtTarget(zombie);
+            helper.assertFalse(companion.isGuardingWithShield(), "swinging lowers the shield");
+            zombie.setTarget(null);
+            guard.canUse();
+            helper.assertFalse(companion.isGuardingWithShield(), "with nothing attacking it the companion keeps the shield down");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 80)
+    public static void shieldParryInsideTheWindowNegatesAFrontalHitAndALateGuardHalvesIt(GameTestHelper helper) {
+        layFormationFloor(helper, 1);
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos companionPos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(companionPos.getX() + 0.5, companionPos.getY(), companionPos.getZ() + 0.5);
+        companion.setYRot(0.0F);
+        companion.setYBodyRot(0.0F);
+        companion.setYHeadRot(0.0F);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
+        companion.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.SHIELD));
+        helper.getLevel().addFreshEntity(companion);
+        companion.setOnGround(true);
+        companion.setNoAi(true);
+        float fullHealth = companion.getHealth();
+
+        Mob zombie = EntityType.ZOMBIE.create(helper.getLevel());
+        helper.assertTrue(zombie != null, "zombie entity creation failed");
+        zombie.setNoAi(true);
+        zombie.setPos(companionPos.getX() + 0.5, companionPos.getY(), companionPos.getZ() + 2.5);
+        helper.getLevel().addFreshEntity(zombie);
+        makeDurable(zombie);
+        zombie.setTarget(companion);
+
+        boolean hackersNSlashers = Dropzone.integrations().isActive(KnownModIds.HACKERS_N_SLASHERS);
+        Optional<Holder.Reference<MobEffect>> stagger = BuiltInRegistries.MOB_EFFECT.getHolder(
+                ResourceLocation.fromNamespaceAndPath(KnownModIds.HACKERS_N_SLASHERS, "stagger"));
+        helper.assertValueEqual(stagger.isPresent(), hackersNSlashers, "the stagger effect exists exactly when Hackers 'n Slashers is loaded");
+
+        companion.raiseShield();
+        helper.assertTrue(companion.isGuardingWithShield(), "test setup: the shield is raised");
+        helper.runAfterDelay(6, () -> {
+            helper.assertTrue(companion.isInParryWindow(), "six ticks after raising is inside the parry window");
+            companion.hurt(helper.getLevel().damageSources().mobAttack(zombie), 6.0F);
+            helper.assertValueEqual(companion.getHealth(), fullHealth, "a frontal hit inside the parry window is negated");
+            helper.assertTrue(companion.isGuardingWithShield(), "the shield stays up after a parry");
+            stagger.ifPresent(effect -> helper.assertTrue(zombie.hasEffect(effect), "a parry staggers the attacker under Hackers 'n Slashers"));
+        });
+        helper.runAfterDelay(32, () -> {
+            helper.assertFalse(companion.isInParryWindow(), "thirty-two ticks after raising is outside the parry window");
+            helper.assertTrue(companion.isBlocking(), "the shield is still up and blocking");
+            companion.hurt(helper.getLevel().damageSources().mobAttack(zombie), 6.0F);
+            helper.assertValueEqual(companion.getHealth(), fullHealth - 3.0F, "a late guard lets half of the hit through");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 60)
+    public static void animatedSwingDefersTheHitOnlyWhileHackersNSlashersMobCombatIsOn(GameTestHelper helper) {
+        layFormationFloor(helper, 1);
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos companionPos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(companionPos.getX() + 0.5, companionPos.getY(), companionPos.getZ() + 0.5);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
+        helper.getLevel().addFreshEntity(companion);
+        companion.setOnGround(true);
+        companion.setNoAi(true);
+
+        Mob zombie = EntityType.ZOMBIE.create(helper.getLevel());
+        helper.assertTrue(zombie != null, "zombie entity creation failed");
+        zombie.setNoAi(true);
+        zombie.setPos(companionPos.getX() + 0.5, companionPos.getY(), companionPos.getZ() + 1.6);
+        helper.getLevel().addFreshEntity(zombie);
+        makeDurable(zombie);
+        zombie.setTarget(companion);
+        float healthBefore = zombie.getHealth();
+
+        helper.assertTrue(companion.doHurtTarget(zombie), "the swing is accepted");
+        boolean deferred = CompanionCombat.integration().isWindingUp(companion);
+        if (helper.getLevel().players().isEmpty()) {
+            helper.assertValueEqual(deferred, CompanionCombat.integration().animatedAttacksAvailable(),
+                    "the swing is deferred exactly when Hackers 'n Slashers animated mob combat is available");
+        }
+        if (deferred) {
+            helper.assertValueEqual(zombie.getHealth(), healthBefore, "an animated swing holds its damage until the wind-up ends");
+            helper.runAfterDelay(16, () -> {
+                helper.assertTrue(zombie.getHealth() < healthBefore, "the deferred hit lands after the half-second wind-up");
+                helper.succeed();
+            });
+        } else {
+            helper.assertTrue(zombie.getHealth() < healthBefore, "without animated mob combat the hit lands at once");
+            helper.succeed();
+        }
     }
 
     private static CompanionEntity spawnLowHealthCompanionWithBread(GameTestHelper helper, BlockPos standingPos, boolean hovering) {

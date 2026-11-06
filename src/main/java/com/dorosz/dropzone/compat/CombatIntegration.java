@@ -1,0 +1,39 @@
+package com.dorosz.dropzone.compat;
+
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+
+public interface CombatIntegration {
+
+    enum AttackStart {
+        NOT_HANDLED,
+        SCHEDULED,
+        BUSY
+    }
+
+    CombatIntegration NONE = new CombatIntegration() {};
+
+    default boolean animatedAttacksAvailable() {
+        return false;
+    }
+
+    default AttackStart beginAnimatedAttack(Mob attacker, Entity target) {
+        return AttackStart.NOT_HANDLED;
+    }
+
+    default boolean isDeliveringAnimatedHit() {
+        return false;
+    }
+
+    default boolean isWindingUp(Mob attacker) {
+        return false;
+    }
+
+    default float damageMultiplierAgainst(LivingEntity target) {
+        return 1.0F;
+    }
+
+    default void onParry(Mob defender, LivingEntity attacker) {
+    }
+}

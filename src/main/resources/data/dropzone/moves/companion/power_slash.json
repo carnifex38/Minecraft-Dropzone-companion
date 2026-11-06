@@ -1,0 +1,20 @@
+{
+  "animation": "hackersandslashers:wither_skeleton_attack2_weapon_one_handed",
+  "attack_window_start": 0.25,
+  "attack_window_end": 0.5,
+  "durationSeconds": 1.25,
+  "hitType": "SLASH",
+  "trailParticle": "hackersandslashers:trail_slash",
+  "visuals": {
+    "trailStart": [0.0, 0.0, 0.0],
+    "trailEnd": [0.0, 1.0, 0.0]
+  },
+  "sounds": {
+    "swing": [
+      { "sound": "hackersandslashers:metal_heavy_swing" }
+    ],
+    "impact": [
+      { "sound": "hackersandslashers:medium_power_attack" }
+    ]
+  }
+}

@@ -26,10 +26,10 @@ public class CompanionRenderer extends MobRenderer<CompanionEntity, PlayerModel<
     private final PlayerModel<CompanionEntity> slimModel;
 
     public CompanionRenderer(EntityRendererProvider.Context context) {
-        super(context, new PlayerModel<>(context.bakeLayer(ModelLayers.PLAYER), false), 0.5F);
+        super(context, new CompanionPlayerModel(context.bakeLayer(ModelLayers.PLAYER), false), 0.5F);
         this.classicModel = this.getModel();
         this.classicModel.setAllVisible(true);
-        this.slimModel = new PlayerModel<>(context.bakeLayer(ModelLayers.PLAYER_SLIM), true);
+        this.slimModel = new CompanionPlayerModel(context.bakeLayer(ModelLayers.PLAYER_SLIM), true);
         this.slimModel.setAllVisible(true);
 
         HumanoidArmorLayer<CompanionEntity, PlayerModel<CompanionEntity>, HumanoidArmorModel<CompanionEntity>> classicArmor =

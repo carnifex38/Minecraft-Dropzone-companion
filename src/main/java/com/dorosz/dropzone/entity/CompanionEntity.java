@@ -23,6 +23,7 @@ import com.dorosz.dropzone.DebugSettings;
 import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.chat.ChatConfigRegistry;
 import com.dorosz.dropzone.chat.DialogueCategory;
+import com.dorosz.dropzone.compat.CombatIntegration;
 import com.dorosz.dropzone.ai.CompanionBedSleepGoal;
 import com.dorosz.dropzone.ai.CompanionDismissalGoal;
 import com.dorosz.dropzone.ai.CompanionFollowGoal;
@@ -62,6 +63,7 @@ import com.dorosz.dropzone.ai.combat.CompanionMeleeAttackGoal;
 import com.dorosz.dropzone.ai.combat.CompanionRangedAttackGoal;
 import com.dorosz.dropzone.ai.combat.CompanionSelfDefenseGoal;
 import com.dorosz.dropzone.ai.combat.CompanionTargetReachabilityGoal;
+import com.dorosz.dropzone.ai.combat.CompanionShieldGuardGoal;
 import com.dorosz.dropzone.ai.combat.CompanionWeaponSelectionGoal;
 import com.dorosz.dropzone.ai.pathfinding.CompanionFenceGateGoal;
 import com.dorosz.dropzone.ai.pathfinding.CompanionMoveControl;
@@ -1809,6 +1811,8 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
         this.goalSelector.addGoal(2, new CompanionActiveDefenseGoal(this));
 
+        this.goalSelector.addGoal(2, new CompanionShieldGuardGoal(this));
+
         this.goalSelector.addGoal(2, new CompanionLanternGoal(this));
 
         this.goalSelector.addGoal(2, new CompanionBarkGoal(this));
@@ -2026,6 +2030,19 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
     @Override
     public boolean doHurtTarget(Entity target) {
+        this.lowerShield();
+        if (!CompanionCombat.integration().isDeliveringAnimatedHit()) {
+            CombatIntegration.AttackStart animatedStart = CompanionCombat.integration().beginAnimatedAttack(this, target);
+            if (animatedStart == CombatIntegration.AttackStart.SCHEDULED) {
+                this.attackStrengthTicker = 0;
+                this.debugCombatLog("combat attack: animated swing scheduled against {}", target);
+                return true;
+            }
+            if (animatedStart == CombatIntegration.AttackStart.BUSY) {
+                this.debugCombatLog("combat attack: still mid-swing, skipped {}", target);
+                return false;
+            }
+        }
 
         float damage = (float) this.getAttributeValue(Attributes.ATTACK_DAMAGE);
         DamageSource damageSource = this.damageSources().mobAttack(this);
@@ -2043,6 +2060,13 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
                 && target instanceof LivingEntity;
         if (isCrit) {
             damage *= 1.5F;
+        }
+        if (target instanceof LivingEntity livingTarget) {
+            float riposteMultiplier = CompanionCombat.integration().damageMultiplierAgainst(livingTarget);
+            if (riposteMultiplier != 1.0F) {
+                damage *= riposteMultiplier;
+                this.debugCombatLog("combat riposte: x{} against staggered {}", riposteMultiplier, target);
+            }
         }
 
         float attackStrengthScale = Mth.clamp((float) this.attackStrengthTicker / this.getCompanionAttackStrengthDelay(), 0.0F, 1.0F);
@@ -2194,6 +2218,50 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
     public boolean isAttackReady() {
         return this.attackStrengthTicker >= this.getCompanionAttackStrengthDelay();
+    }
+
+    public static final int PARRY_WINDOW_TICKS = 12;
+    private long shieldRaisedGameTime = Long.MIN_VALUE / 4;
+
+    public boolean hasShieldInOffhand() {
+        return this.getItemBySlot(EquipmentSlot.OFFHAND).getItem() instanceof ShieldItem;
+    }
+
+    public boolean isGuardingWithShield() {
+        return this.isUsingItem()
+                && this.getUsedItemHand() == InteractionHand.OFF_HAND
+                && this.getUseItem().getItem() instanceof ShieldItem;
+    }
+
+    public void raiseShield() {
+        if (this.isUsingItem() || !this.hasShieldInOffhand()) {
+            return;
+        }
+        this.startUsingItem(InteractionHand.OFF_HAND);
+        this.shieldRaisedGameTime = this.level().getGameTime();
+        this.debugCombatLog("shield raised");
+    }
+
+    public void lowerShield() {
+        if (this.isGuardingWithShield()) {
+            this.debugCombatLog("shield lowered after {} ticks", this.ticksSinceShieldRaised());
+            this.stopUsingItem();
+        }
+    }
+
+    public long ticksSinceShieldRaised() {
+        return this.level().getGameTime() - this.shieldRaisedGameTime;
+    }
+
+    public boolean isInParryWindow() {
+        return this.isBlocking() && this.ticksSinceShieldRaised() <= PARRY_WINDOW_TICKS;
+    }
+
+    public void onParried(LivingEntity attacker, float negatedDamage) {
+        this.debugCombatLog("shield parry: negated {} from {} ({} ticks after raising)", negatedDamage, attacker, this.ticksSinceShieldRaised());
+        if (attacker != null) {
+            CompanionCombat.integration().onParry(this, attacker);
+        }
     }
 
     private void performSweepAttack(ServerLevel serverLevel, Entity primaryTarget, float damage, DamageSource damageSource) {
