@@ -28,10 +28,11 @@ public class CompanionActiveDefenseGoal extends Goal {
                 || !this.companion.isAttackReady() || this.companion.isHoldingGuard()) {
             return false;
         }
-        Monster nearest = this.findNearestAdjacentChaser();
+        Monster nearest = this.findNearestStrikeableThreat();
         if (nearest != null) {
             this.companion.doHurtTarget(nearest);
-            this.companion.debugCombatLog("activeDefense attack: target={} primary={}", nearest, this.companion.getTarget());
+            this.companion.debugCombatLog("activeDefense attack: target={} primary={} seated={}",
+                    nearest, this.companion.getTarget(), this.companion.isOrderedToSit());
         }
         return false;
     }
@@ -43,14 +44,15 @@ public class CompanionActiveDefenseGoal extends Goal {
     }
 
     @Nullable
-    private Monster findNearestAdjacentChaser() {
+    private Monster findNearestStrikeableThreat() {
         LivingEntity primary = this.companion.getTarget();
+        boolean primaryLeftToMeleeGoal = !this.companion.isOrderedToSit();
         Monster nearest = null;
         double nearestDistanceSqr = Double.MAX_VALUE;
         for (CompanionThreatSensor.ThreatReading reading : this.threatSensor.scanThreats(SCAN_RADIUS)) {
             Monster hostile = reading.hostile();
-            if (hostile == primary
-                    || hostile.getTarget() != this.companion
+            boolean eligible = hostile == primary ? !primaryLeftToMeleeGoal : hostile.getTarget() == this.companion;
+            if (!eligible
                     || !reading.hasLineOfSight()
                     || !this.companion.isWithinMeleeAttackRange(hostile)) {
                 continue;

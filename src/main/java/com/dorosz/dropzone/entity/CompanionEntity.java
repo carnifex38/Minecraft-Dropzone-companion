@@ -1567,7 +1567,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
     @Override
     public void aiStep() {
-
+        this.dropDyingLeanWhileAlive();
         this.updateSwingTime();
 
         this.attackStrengthTicker++;
@@ -1581,6 +1581,12 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         super.aiStep();
         if (!this.level().isClientSide() && DebugSettings.hasPathDebugViewers()) {
             this.checkForUnexpectedFollowGap();
+        }
+    }
+
+    private void dropDyingLeanWhileAlive() {
+        if (this.deathTime > 0 && !this.isDeadOrDying()) {
+            this.deathTime = 0;
         }
     }
 

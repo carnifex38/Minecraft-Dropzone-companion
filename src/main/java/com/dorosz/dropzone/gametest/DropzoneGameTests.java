@@ -9538,6 +9538,62 @@ public final class DropzoneGameTests {
     }
 
     @GameTest(template = "empty")
+    public static void aliveCompanionDropsAStaleDyingLeanOnItsNextTick(GameTestHelper helper) {
+        layFormationFloor(helper, 1);
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        CompanionEntity recovered = createCompanion(helper);
+        recovered.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(recovered);
+        recovered.deathTime = 3;
+
+        CompanionEntity dying = createCompanion(helper);
+        dying.setPos(pos.getX() + 3.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(dying);
+        dying.setHealth(0.0F);
+
+        helper.runAfterDelay(2, () -> {
+            helper.assertTrue(recovered.isAlive(), "the recovered companion stays alive");
+            helper.assertValueEqual(recovered.deathTime, 0,
+                    "a living companion must drop a dying lean it never earned: the renderer tilts the model off deathTime every frame");
+            helper.assertTrue(dying.deathTime > 0, "a companion that is really dead keeps its vanilla death animation ticking");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void stayModeCompanionStrikesAnAdjacentChaserWithoutLeavingItsPost(GameTestHelper helper) {
+        layFormationFloor(helper, 1);
+        CompanionEntity companion = createCompanion(helper);
+        companion.setTame(true, false);
+        BlockPos post = helper.absolutePos(new BlockPos(3, 2, 3));
+        companion.setPos(post.getX() + 0.5, post.getY(), post.getZ() + 0.5);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
+        helper.getLevel().addFreshEntity(companion);
+        companion.setOnGround(true);
+        companion.setMode(CompanionMode.STAY);
+
+        Mob zombie = EntityType.ZOMBIE.create(helper.getLevel());
+        helper.assertTrue(zombie != null, "zombie entity creation failed");
+        zombie.setNoAi(true);
+        zombie.setPos(post.getX() + 0.5, post.getY(), post.getZ() + 1.0);
+        helper.getLevel().addFreshEntity(zombie);
+        makeDurable(zombie);
+        zombie.getAttribute(Attributes.MAX_HEALTH).setBaseValue(400.0D);
+        zombie.setHealth(400.0F);
+        zombie.setTarget(companion);
+        companion.setTarget(zombie);
+        float healthBefore = zombie.getHealth();
+        Vec3 postCenter = companion.position();
+
+        helper.succeedWhen(() -> {
+            helper.assertTrue(zombie.getHealth() < healthBefore,
+                    "a Stay companion strikes the zombie beating on it from where it sits instead of sitting through the hits");
+            helper.assertTrue(companion.isOrderedToSit(), "Stay keeps the companion ordered to sit after the strike");
+            helper.assertTrue(companion.distanceToSqr(postCenter) < 0.25D, "the companion strikes without leaving its post");
+        });
+    }
+
+    @GameTest(template = "empty")
     public static void dialogueHearingRangeIncludesNearbyPlayersAndExcludesDistantOnes(GameTestHelper helper) {
         CompanionEntity companion = createCompanion(helper);
         BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
