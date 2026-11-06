@@ -30,11 +30,11 @@ public class CompanionMeleeAttackGoal extends MeleeAttackGoal {
     }
 
     @Override
-    protected void checkAndPerformAttack(LivingEntity target) {
-        if (this.companion.isHoldingGuard()) {
-            return;
-        }
-        super.checkAndPerformAttack(target);
+    protected boolean canPerformAttack(LivingEntity target) {
+        return !this.companion.isHoldingGuard()
+                && this.companion.isAttackReady()
+                && this.companion.isWithinMeleeAttackRange(target)
+                && this.companion.getSensing().hasLineOfSight(target);
     }
 
     private boolean canWieldMelee() {

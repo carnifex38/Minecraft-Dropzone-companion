@@ -11480,15 +11480,15 @@ public final class DropzoneGameTests {
         JsonObject combat = json.getAsJsonObject("combat");
         helper.assertTrue(combat != null, "the override declares the animated combat moveset");
         JsonObject moveset = combat.getAsJsonObject("moveset");
-        helper.assertValueEqual(moveset.getAsJsonObject("one_handed").getAsJsonArray("single").size(), 2, "one-handed combo steps");
-        helper.assertValueEqual(moveset.getAsJsonObject("one_handed").getAsJsonArray("dual").size(), 2, "one-handed-with-shield combo steps");
-        helper.assertValueEqual(moveset.getAsJsonArray("two_handed").size(), 2, "two-handed combo steps");
+        helper.assertValueEqual(moveset.getAsJsonObject("one_handed").getAsJsonArray("single").size(), 3, "one-handed combo steps");
+        helper.assertValueEqual(moveset.getAsJsonObject("one_handed").getAsJsonArray("dual").size(), 3, "one-handed-with-shield combo steps");
+        helper.assertValueEqual(moveset.getAsJsonArray("two_handed").size(), 3, "two-handed combo steps");
         helper.assertFalse(moveset.has("unarmed"), "fists keep the instant vanilla punch");
-        JsonObject finisher = moveset.getAsJsonObject("one_handed").getAsJsonArray("single").get(1).getAsJsonObject();
-        helper.assertTrue(finisher.get("damage_multiplier").getAsFloat() > 1.0F, "the second step is the heavy finisher");
+        JsonObject finisher = moveset.getAsJsonObject("one_handed").getAsJsonArray("single").get(2).getAsJsonObject();
+        helper.assertTrue(finisher.get("damage_multiplier").getAsFloat() > 1.0F, "the third step is the heavy finisher");
         helper.assertValueEqual(moveset.getAsJsonArray("dropzone:jump_attack").size(), 1,
                 "the jumping opener lives in its own entry, outside the chained combo, so the bridge can put it on a cooldown");
-        for (String moveName : List.of("slash", "power_slash", "jump_slash")) {
+        for (String moveName : List.of("slash", "backslash", "power_slash", "jump_slash")) {
             ResourceLocation moveFile = ResourceLocation.fromNamespaceAndPath(Dropzone.MODID, "moves/companion/" + moveName + ".json");
             Optional<Resource> moveResource = helper.getLevel().getServer().getResourceManager().getResource(moveFile);
             helper.assertTrue(moveResource.isPresent(), "move definition " + moveName + " ships in the mod jar");
@@ -11499,9 +11499,10 @@ public final class DropzoneGameTests {
                 throw new GameTestAssertException("could not read " + moveFile + ": " + readFailure.getMessage());
             }
             String animation = move.get("animation").getAsString();
+            boolean ownAnimation = moveName.equals("slash") || moveName.equals("backslash");
             helper.assertTrue(
-                    moveName.equals("slash") ? animation.equals("dropzone_companion_slash") : animation.startsWith("hackersandslashers:wither_skeleton_attack"),
-                    moveName + " names the grounded companion slash or a Hackers 'n Slashers humanoid animation by id, got " + animation);
+                    ownAnimation ? animation.equals("dropzone_companion_" + moveName) : animation.startsWith("hackersandslashers:wither_skeleton_attack"),
+                    moveName + " names a grounded companion animation or a Hackers 'n Slashers humanoid animation by id, got " + animation);
             helper.assertTrue(move.has("attack_window_start") && move.has("attack_window_end") && move.has("durationSeconds"),
                     moveName + " declares explicit timing so a dedicated server never falls back to defaults");
             float windupStart = move.get("attack_window_start").getAsFloat();
@@ -11539,7 +11540,7 @@ public final class DropzoneGameTests {
         helper.runAfterDelay(6, () -> {
             helper.assertTrue(companion.isBlocking(), "six ticks after raising, the shield blocks");
             helper.assertTrue(companion.isInParryWindow(), "six ticks after raising is inside the parry window");
-            helper.assertTrue(companion.isHoldingGuard(), "a young guard phase holds the swing back");
+            helper.assertTrue(companion.isHoldingGuard(), "inside the parry window the raised shield holds the swing back");
             guard.canUse();
             helper.assertTrue(companion.isGuardingWithShield(), "the guard holds while the attacker stays close");
             companion.doHurtTarget(zombie);
@@ -11592,11 +11593,10 @@ public final class DropzoneGameTests {
         helper.runAfterDelay(32, () -> {
             helper.assertFalse(companion.isInParryWindow(), "thirty-two ticks after raising is outside the parry window");
             helper.assertTrue(companion.isBlocking(), "the shield is still up and blocking");
-            helper.assertTrue(companion.isHoldingGuard(), "thirty-two ticks into a guard phase the companion still holds rather than swings");
+            helper.assertFalse(companion.isHoldingGuard(), "outside the parry window the raised shield no longer holds the swing back");
         });
-        helper.runAfterDelay(CompanionEntity.MIN_GUARD_TICKS + 4, () -> {
+        helper.runAfterDelay(44, () -> {
             helper.assertTrue(companion.isGuardingWithShield(), "the shield is still up");
-            helper.assertFalse(companion.isHoldingGuard(), "once the guard phase is older than MIN_GUARD_TICKS the companion may swing again");
             stagger.ifPresent(effect -> helper.assertFalse(zombie.hasEffect(effect),
                     "the parry stagger has worn off, so Hackers 'n Slashers no longer cancels the zombie's own hits"));
             companion.hurt(helper.getLevel().damageSources().mobAttack(zombie), 6.0F);

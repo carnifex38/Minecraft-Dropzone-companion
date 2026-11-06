@@ -17,6 +17,7 @@ public final class HackersNSlashersIntegration implements OptionalModIntegration
 
     public static final ResourceLocation COMPANION_ENTITY_ID = ResourceLocation.fromNamespaceAndPath(Dropzone.MODID, "companion");
     public static final ResourceLocation SLASH_MOVE = ResourceLocation.fromNamespaceAndPath(Dropzone.MODID, "companion/slash");
+    public static final ResourceLocation BACKSLASH_MOVE = ResourceLocation.fromNamespaceAndPath(Dropzone.MODID, "companion/backslash");
     public static final ResourceLocation POWER_SLASH_MOVE = ResourceLocation.fromNamespaceAndPath(Dropzone.MODID, "companion/power_slash");
     public static final ResourceLocation JUMP_SLASH_MOVE = ResourceLocation.fromNamespaceAndPath(Dropzone.MODID, "companion/jump_slash");
 
@@ -47,11 +48,12 @@ public final class HackersNSlashersIntegration implements OptionalModIntegration
         checks.put("companion override keeps true sight", override != null && Boolean.TRUE.equals(override.perception.hasTrueSight));
         checks.put("companion override sees all around", override != null && Integer.valueOf(360).equals(override.perception.fieldOfView));
         checks.put("companion override opts out of threat retargeting", override != null && Boolean.FALSE.equals(override.perception.canSwitchTargets));
-        checks.put("companion override has a two-step one-handed combo", override != null && override.combat != null && override.combat.oneHandedSingle.size() == 2);
-        checks.put("companion override has a two-step two-handed combo", override != null && override.combat != null && override.combat.twoHanded.size() == 2);
+        checks.put("companion override has a three-step one-handed combo", override != null && override.combat != null && override.combat.oneHandedSingle.size() == 3);
+        checks.put("companion override has a three-step two-handed combo", override != null && override.combat != null && override.combat.twoHanded.size() == 3);
         checks.put("companion override has a jump attack entry",
                 override != null && override.combat != null && override.combat.overrides.getOrDefault(HackersNSlashersCombatBridge.JUMP_ATTACK_MOVESET_KEY, java.util.List.of()).size() == 1);
         checks.put("companion slash move loaded", MoveDefinitionLoader.INSTANCE.hasMove(SLASH_MOVE));
+        checks.put("companion backslash move loaded", MoveDefinitionLoader.INSTANCE.hasMove(BACKSLASH_MOVE));
         checks.put("companion power slash move loaded", MoveDefinitionLoader.INSTANCE.hasMove(POWER_SLASH_MOVE));
         checks.put("companion jump slash move loaded", MoveDefinitionLoader.INSTANCE.hasMove(JUMP_SLASH_MOVE));
         return checks;

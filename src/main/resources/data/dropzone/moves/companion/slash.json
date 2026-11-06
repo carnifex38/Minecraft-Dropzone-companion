@@ -1,8 +1,8 @@
 {
   "animation": "dropzone_companion_slash",
-  "attack_window_start": 0.5,
-  "attack_window_end": 0.7,
-  "durationSeconds": 1.0,
+  "attack_window_start": 0.3,
+  "attack_window_end": 0.45,
+  "durationSeconds": 0.7,
   "hitType": "SLASH",
   "trailParticle": "hackersandslashers:trail_slash",
   "trailBones": ["right_arm"],
@@ -12,7 +12,7 @@
   },
   "sounds": {
     "swing": [
-      { "sound": "hackersandslashers:metal_medium_swing" }
+      { "sound": "hackersandslashers:metal_light_swing" }
     ]
   }
 }

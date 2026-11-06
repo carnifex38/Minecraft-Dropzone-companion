@@ -2221,9 +2221,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     }
 
     public static final int PARRY_WINDOW_TICKS = 12;
-    public static final int MIN_GUARD_TICKS = 40;
     private long shieldRaisedGameTime = Long.MIN_VALUE / 4;
-    private long guardPhaseStartGameTime = Long.MIN_VALUE / 4;
 
     public boolean hasShieldInOffhand() {
         return this.getItemBySlot(EquipmentSlot.OFFHAND).getItem() instanceof ShieldItem;
@@ -2241,7 +2239,6 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         }
         this.startUsingItem(InteractionHand.OFF_HAND);
         this.shieldRaisedGameTime = this.level().getGameTime();
-        this.guardPhaseStartGameTime = this.shieldRaisedGameTime;
         this.debugCombatLog("shield raised");
     }
 
@@ -2252,11 +2249,11 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.stopUsingItem();
         this.startUsingItem(InteractionHand.OFF_HAND);
         this.shieldRaisedGameTime = this.level().getGameTime();
-        this.debugCombatLog("shield re-raised for a wind-up, guard phase {} ticks old", this.level().getGameTime() - this.guardPhaseStartGameTime);
+        this.debugCombatLog("shield re-raised for a wind-up");
     }
 
     public boolean isHoldingGuard() {
-        return this.isGuardingWithShield() && this.level().getGameTime() - this.guardPhaseStartGameTime < MIN_GUARD_TICKS;
+        return this.isGuardingWithShield() && this.ticksSinceShieldRaised() <= PARRY_WINDOW_TICKS;
     }
 
     public void lowerShield() {
