@@ -25,7 +25,8 @@ public class CompanionActiveDefenseGoal extends Goal {
 
     @Override
     public boolean canUse() {
-        if (this.companion.getTarget() == null || this.companion.isAggressive() || !this.canWieldMelee() || !this.companion.isAttackReady()) {
+        if (this.companion.getTarget() == null || this.companion.isAggressive() || !this.canWieldMelee()
+                || !this.companion.isAttackReady() || this.companion.isHoldingGuard()) {
             return false;
         }
         Monster nearest = this.findNearestAdjacentChaser();

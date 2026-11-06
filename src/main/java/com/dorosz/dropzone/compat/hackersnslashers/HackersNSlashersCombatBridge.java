@@ -1,7 +1,9 @@
 package com.dorosz.dropzone.compat.hackersnslashers;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.WeakHashMap;
 
 import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.compat.CombatIntegration;
@@ -35,8 +37,11 @@ public final class HackersNSlashersCombatBridge implements CombatIntegration {
 
     public static final int PARRY_STAGGER_TICKS = 30;
     public static final float RIPOSTE_DAMAGE_MULTIPLIER = 1.5F;
+    public static final String JUMP_ATTACK_MOVESET_KEY = "dropzone:jump_attack";
+    public static final int JUMP_ATTACK_COOLDOWN_TICKS = 200;
     private static final float DEFAULT_ATTACK_RANGE = 2.5F;
 
+    private final Map<Mob, Long> lastJumpAttackGameTime = new WeakHashMap<>();
     private volatile boolean disabled;
 
     void probe() {
@@ -72,14 +77,33 @@ public final class HackersNSlashersCombatBridge implements CombatIntegration {
             if (moveset.isEmpty() || !everyTrackingPlayerHasChannel(attacker, S2C_PacketPlayMobAnimation.TYPE)) {
                 return AttackStart.NOT_HANDLED;
             }
-            WeaponComboStep step = moveset.get(ServerMobCombatManager.getAndIncrementComboStep(attacker, moveset.size()));
             float attackRange = override.combat.attackRange != null ? override.combat.attackRange : DEFAULT_ATTACK_RANGE;
+            WeaponComboStep jumpAttack = this.jumpAttackIfReady(attacker, override);
+            if (jumpAttack != null) {
+                this.lastJumpAttackGameTime.put(attacker, attacker.level().getGameTime());
+                ServerMobCombatManager.scheduleAttack(attacker, target, jumpAttack, attackRange);
+                return AttackStart.SCHEDULED;
+            }
+            WeaponComboStep step = moveset.get(ServerMobCombatManager.getAndIncrementComboStep(attacker, moveset.size()));
             ServerMobCombatManager.scheduleAttack(attacker, target, step, attackRange);
             return AttackStart.SCHEDULED;
         } catch (RuntimeException | LinkageError failure) {
             this.disable(failure);
             return AttackStart.NOT_HANDLED;
         }
+    }
+
+    private WeaponComboStep jumpAttackIfReady(Mob attacker, MobModifiersOverride override) {
+        List<WeaponComboStep> jumpAttacks = override.combat.overrides.get(JUMP_ATTACK_MOVESET_KEY);
+        if (jumpAttacks == null || jumpAttacks.isEmpty() || !attacker.onGround()) {
+            return null;
+        }
+        long now = attacker.level().getGameTime();
+        Long lastUse = this.lastJumpAttackGameTime.get(attacker);
+        if (lastUse != null && now - lastUse < JUMP_ATTACK_COOLDOWN_TICKS) {
+            return null;
+        }
+        return jumpAttacks.get(0);
     }
 
     @Override

@@ -46,8 +46,7 @@ public class CompanionShieldGuardGoal extends Goal {
         if (!this.companion.isGuardingWithShield()) {
             this.companion.raiseShield();
         } else if (attackerWindingUp && this.companion.ticksSinceShieldRaised() > CompanionEntity.PARRY_WINDOW_TICKS) {
-            this.companion.lowerShield();
-            this.companion.raiseShield();
+            this.companion.reopenParryWindow();
         }
         return false;
     }

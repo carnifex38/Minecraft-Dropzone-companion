@@ -325,7 +325,7 @@ public class CompanionEmergencyRetreatGoal extends Goal {
     }
 
     private void tickLastStandDefense() {
-        if (!this.companion.isAttackReady()) {
+        if (!this.companion.isAttackReady() || this.companion.isHoldingGuard()) {
             return;
         }
         LivingEntity primary = this.companion.getTarget();

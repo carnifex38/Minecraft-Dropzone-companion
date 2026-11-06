@@ -177,7 +177,7 @@ public class CompanionKitingGoal extends Goal {
         this.companion.lookAt(primaryThreat, LOOK_MAX_YAW, LOOK_MAX_PITCH);
 
         this.refreshReachableChasers();
-        if (this.companion.isAttackReady()) {
+        if (this.companion.isAttackReady() && !this.companion.isHoldingGuard()) {
             Monster strikeTarget = this.nearestChaserWithin(this.strikeRange());
             if (strikeTarget != null) {
                 this.companion.swing(InteractionHand.MAIN_HAND);

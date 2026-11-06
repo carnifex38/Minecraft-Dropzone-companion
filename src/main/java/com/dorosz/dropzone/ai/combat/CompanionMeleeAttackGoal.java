@@ -6,6 +6,7 @@ import com.dorosz.dropzone.entity.CombatProfile;
 import com.dorosz.dropzone.entity.CompanionEntity;
 
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.goal.MeleeAttackGoal;
 
@@ -26,6 +27,14 @@ public class CompanionMeleeAttackGoal extends MeleeAttackGoal {
     @Override
     public boolean canContinueToUse() {
         return this.canWieldMelee() && super.canContinueToUse();
+    }
+
+    @Override
+    protected void checkAndPerformAttack(LivingEntity target) {
+        if (this.companion.isHoldingGuard()) {
+            return;
+        }
+        super.checkAndPerformAttack(target);
     }
 
     private boolean canWieldMelee() {
