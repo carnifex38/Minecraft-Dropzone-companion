@@ -3,6 +3,7 @@ package com.dorosz.dropzone.ai.combat;
 import java.util.EnumSet;
 
 import com.dorosz.dropzone.entity.CombatProfile;
+import com.dorosz.dropzone.entity.CompanionCombat;
 import com.dorosz.dropzone.entity.CompanionEntity;
 
 import net.minecraft.world.entity.EquipmentSlot;
@@ -31,8 +32,10 @@ public class CompanionMeleeAttackGoal extends MeleeAttackGoal {
 
     @Override
     protected boolean canPerformAttack(LivingEntity target) {
-        return !this.companion.isHoldingGuard()
-                && this.companion.isAttackReady()
+        boolean swingReady = CompanionCombat.integration().isPresent()
+                ? this.companion.isAttackReady() && !this.companion.isHoldingGuard()
+                : this.isTimeToAttack();
+        return swingReady
                 && this.companion.isWithinMeleeAttackRange(target)
                 && this.companion.getSensing().hasLineOfSight(target);
     }

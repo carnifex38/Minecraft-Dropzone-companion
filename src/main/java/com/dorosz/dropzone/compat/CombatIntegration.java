@@ -14,6 +14,10 @@ public interface CombatIntegration {
 
     CombatIntegration NONE = new CombatIntegration() {};
 
+    default boolean isPresent() {
+        return false;
+    }
+
     default boolean animatedAttacksAvailable() {
         return false;
     }

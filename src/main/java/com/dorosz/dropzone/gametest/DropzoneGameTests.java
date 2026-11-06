@@ -11697,6 +11697,12 @@ public final class DropzoneGameTests {
         CompanionShieldGuardGoal guard = new CompanionShieldGuardGoal(companion);
         helper.assertFalse(companion.isGuardingWithShield(), "test setup: the shield starts lowered");
         guard.canUse();
+        if (!Dropzone.integrations().isActive(KnownModIds.HACKERS_N_SLASHERS)) {
+            helper.assertFalse(companion.isGuardingWithShield(),
+                    "without Hackers 'n Slashers the shield stays cosmetic, exactly as before the integration");
+            helper.succeed();
+            return;
+        }
         helper.assertTrue(companion.isGuardingWithShield(), "an attacker inside the guard radius raises the shield");
         helper.assertFalse(companion.isBlocking(), "a freshly raised shield is not blocking yet");
         helper.runAfterDelay(6, () -> {
@@ -11762,7 +11768,12 @@ public final class DropzoneGameTests {
             stagger.ifPresent(effect -> helper.assertFalse(zombie.hasEffect(effect),
                     "the parry stagger has worn off, so Hackers 'n Slashers no longer cancels the zombie's own hits"));
             companion.hurt(helper.getLevel().damageSources().mobAttack(zombie), 6.0F);
-            helper.assertValueEqual(companion.getHealth(), fullHealth - 3.0F, "a late guard lets half of the hit through");
+            if (hackersNSlashers) {
+                helper.assertValueEqual(companion.getHealth(), fullHealth - 3.0F, "a late guard lets half of the hit through");
+            } else {
+                helper.assertValueEqual(companion.getHealth(), fullHealth,
+                        "without the mod the block listener stays out of the way and a raised shield blocks all or nothing, as vanilla does");
+            }
             helper.succeed();
         });
     }

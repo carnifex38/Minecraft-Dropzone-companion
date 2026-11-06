@@ -100,23 +100,19 @@ public class CompanionRenderer extends MobRenderer<CompanionEntity, PlayerModel<
                 LivingEntity entity, ItemStack stack, ItemDisplayContext displayContext, HumanoidArm arm,
                 PoseStack poseStack, MultiBufferSource buffer, int packedLight
         ) {
-            if (stack.isEmpty()) {
+            CompanionPoseAnimator animator = CompanionPoseAnimators.current();
+            if (stack.isEmpty() || !(entity instanceof CompanionEntity companion) || !animator.isPosing(companion)) {
+                super.renderArmWithItem(entity, stack, displayContext, arm, poseStack, buffer, packedLight);
                 return;
             }
-            CompanionPoseAnimator animator = CompanionPoseAnimators.current();
-            boolean posing = entity instanceof CompanionEntity companion && animator.isPosing(companion);
             poseStack.pushPose();
             this.getParentModel().translateToHand(arm, poseStack);
-            if (posing) {
-                animator.offsetHeldItem((CompanionEntity) entity, arm, poseStack);
-            }
+            animator.offsetHeldItem(companion, arm, poseStack);
             poseStack.mulPose(Axis.XP.rotationDegrees(-90.0F));
             poseStack.mulPose(Axis.YP.rotationDegrees(180.0F));
             boolean leftHand = arm == HumanoidArm.LEFT;
             poseStack.translate((leftHand ? -1 : 1) / 16.0F, 0.125F, -0.625F);
-            if (posing) {
-                animator.orientHeldItem((CompanionEntity) entity, arm, poseStack);
-            }
+            animator.orientHeldItem(companion, arm, poseStack);
             this.heldItemRenderer.renderItem(entity, stack, displayContext, leftHand, poseStack, buffer, packedLight);
             poseStack.popPose();
         }

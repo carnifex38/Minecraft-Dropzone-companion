@@ -1,6 +1,7 @@
 package com.dorosz.dropzone.ai.combat;
 
 import com.dorosz.dropzone.Dropzone;
+import com.dorosz.dropzone.entity.CompanionCombat;
 import com.dorosz.dropzone.entity.CompanionEntity;
 
 import net.minecraft.world.entity.LivingEntity;
@@ -17,7 +18,7 @@ public final class CompanionShieldListener {
 
     @SubscribeEvent
     static void onShieldBlock(LivingShieldBlockEvent event) {
-        if (!(event.getEntity() instanceof CompanionEntity companion) || !event.getBlocked()) {
+        if (!(event.getEntity() instanceof CompanionEntity companion) || !event.getBlocked() || !CompanionCombat.integration().isPresent()) {
             return;
         }
         LivingEntity attacker = event.getDamageSource().getEntity() instanceof LivingEntity living ? living : null;
