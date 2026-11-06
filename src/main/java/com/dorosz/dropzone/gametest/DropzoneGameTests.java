@@ -77,6 +77,7 @@ import com.dorosz.dropzone.compat.WeaponClassifier;
 import com.dorosz.dropzone.entity.CombatDuty;
 import com.dorosz.dropzone.entity.CombatProfile;
 import com.dorosz.dropzone.entity.CombatStance;
+import com.dorosz.dropzone.compat.hackersnslashers.HackersNSlashersCombatBridge;
 import com.dorosz.dropzone.entity.CompanionCombat;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.CompanionWeapons;
@@ -11794,9 +11795,9 @@ public final class DropzoneGameTests {
                     "a fresh engagement with the jump off cooldown opens with the jumping slash");
             helper.runAfterDelay(16, () -> helper.assertTrue(zombie.getHealth() < healthBefore, "the deferred hit lands after the half-second wind-up"));
             helper.runAfterDelay(62, () -> {
-                helper.assertTrue(companion.doHurtTarget(zombie), "a swing after the combo-reset gap is accepted");
+                helper.assertTrue(companion.doHurtTarget(zombie), "a swing 62 ticks later, inside the combo window, is accepted");
                 helper.assertValueEqual(CompanionCombat.integration().describeLastAnimatedAttack(companion), "dropzone:companion/slash",
-                        "after the reset gap, with the jump on cooldown and the target already in reach, the flurry opens with the plain slash");
+                        "the jump opener leaves the flurry on its first step, so the next swing is the plain slash");
             });
             helper.runAfterDelay(76, () -> {
                 helper.assertTrue(companion.doHurtTarget(zombie), "the second swing of the flurry is accepted");
@@ -11818,6 +11819,68 @@ public final class DropzoneGameTests {
             helper.assertTrue(zombie.getHealth() < healthBefore, "without animated mob combat the hit lands at once");
             helper.succeed();
         }
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 260)
+    public static void animatedFlurryKeepsAdvancingAgainstALiveAttacker(GameTestHelper helper) {
+        layFormationFloor(helper, 1);
+        CompanionEntity companion = createCompanion(helper);
+        companion.setTame(true, false);
+        BlockPos post = helper.absolutePos(new BlockPos(3, 2, 3));
+        companion.setPos(post.getX() + 0.5, post.getY(), post.getZ() + 0.5);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
+        companion.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.SHIELD));
+        helper.getLevel().addFreshEntity(companion);
+        companion.setOnGround(true);
+        companion.getAttribute(Attributes.MAX_HEALTH).setBaseValue(400.0D);
+        companion.setHealth(400.0F);
+
+        Mob husk = EntityType.HUSK.create(helper.getLevel());
+        helper.assertTrue(husk != null, "husk entity creation failed");
+        husk.setPersistenceRequired();
+        husk.setPos(post.getX() + 0.5, post.getY(), post.getZ() + 1.6);
+        helper.getLevel().addFreshEntity(husk);
+        husk.getAttribute(Attributes.MAX_HEALTH).setBaseValue(400.0D);
+        husk.setHealth(400.0F);
+        husk.setTarget(companion);
+        companion.setTarget(husk);
+
+        helper.assertTrue(companion.doHurtTarget(husk), "the opening swing is accepted");
+        if (!CompanionCombat.integration().isWindingUp(companion)) {
+            helper.succeed();
+            return;
+        }
+        List<String> swings = new ArrayList<>();
+        List<Long> swingTicks = new ArrayList<>();
+        swings.add(CompanionCombat.integration().describeLastAnimatedAttack(companion));
+        swingTicks.add(helper.getTick());
+        boolean[] windingUp = {true};
+        helper.onEachTick(() -> {
+            boolean now = CompanionCombat.integration().isWindingUp(companion);
+            if (now && !windingUp[0]) {
+                swings.add(CompanionCombat.integration().describeLastAnimatedAttack(companion));
+                swingTicks.add(helper.getTick());
+            }
+            windingUp[0] = now;
+        });
+        helper.runAfterDelay(200, () -> {
+            String timeline = swings + " at ticks " + swingTicks;
+            helper.assertTrue(swings.size() >= 4,
+                    "a companion guarding with a shield still lands at least four animated swings in 200 ticks of a live fight: " + timeline);
+            List<String> cycle = List.of("dropzone:companion/slash", "dropzone:companion/backslash", "dropzone:companion/power_slash");
+            int position = cycle.indexOf(swings.get(0)) + 1;
+            for (int i = 1; i < swings.size(); i++) {
+                if (swingTicks.get(i) - swingTicks.get(i - 1) > HackersNSlashersCombatBridge.COMBO_RESET_TICKS) {
+                    position = 0;
+                }
+                helper.assertValueEqual(swings.get(i), cycle.get(position % cycle.size()),
+                        "swing " + (i + 1) + " continues the flurry across shield holds and wind-ups: " + timeline);
+                position++;
+            }
+            helper.assertTrue(swings.contains("dropzone:companion/power_slash"),
+                    "the heavy finisher is reached within 200 ticks of a live fight: " + timeline);
+            helper.succeed();
+        });
     }
 
     private static CompanionEntity spawnLowHealthCompanionWithBread(GameTestHelper helper, BlockPos standingPos, boolean hovering) {

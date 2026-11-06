@@ -43,7 +43,7 @@ public final class HackersNSlashersCombatBridge implements CombatIntegration {
     public static final int JUMP_ATTACK_COOLDOWN_TICKS = 200;
     public static final int CHARGED_ATTACK_COOLDOWN_TICKS = 120;
     public static final double CHARGED_ATTACK_MIN_DISTANCE = 2.2D;
-    public static final int COMBO_RESET_TICKS = 40;
+    public static final int COMBO_RESET_TICKS = 80;
     private static final float DEFAULT_ATTACK_RANGE = 2.5F;
 
     private static final class SwingMemory {
@@ -94,14 +94,16 @@ public final class HackersNSlashersCombatBridge implements CombatIntegration {
             }
             SwingMemory memory = this.swingMemories.computeIfAbsent(attacker, mob -> new SwingMemory());
             long now = attacker.level().getGameTime();
-            boolean freshEngagement = now - memory.lastSwingGameTime > COMBO_RESET_TICKS || target.getId() != memory.lastTargetId;
-            WeaponComboStep step = freshEngagement ? this.openerIfReady(attacker, target, override, memory, now) : null;
+            boolean comboExpired = now - memory.lastSwingGameTime > COMBO_RESET_TICKS;
+            boolean newTarget = target.getId() != memory.lastTargetId;
+            if (comboExpired) {
+                memory.nextComboIndex = 0;
+            }
+            WeaponComboStep step = comboExpired || newTarget ? this.openerIfReady(attacker, target, override, memory, now) : null;
             if (step == null) {
-                int index = freshEngagement ? 0 : memory.nextComboIndex % combo.size();
+                int index = memory.nextComboIndex % combo.size();
                 step = combo.get(index);
                 memory.nextComboIndex = (index + 1) % combo.size();
-            } else {
-                memory.nextComboIndex = 0;
             }
             if (!MoveDefinitionLoader.INSTANCE.hasMove(ResourceLocation.parse(step.moveId))) {
                 return AttackStart.NOT_HANDLED;
