@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.Predicate;
 
+import com.dorosz.dropzone.entity.CompanionBackpacks;
 import com.dorosz.dropzone.entity.CompanionEntity;
 
 import net.minecraft.core.BlockPos;
@@ -18,6 +19,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.ChestType;
+import net.neoforged.neoforge.items.IItemHandler;
 
 public final class AssignedStorage {
     private AssignedStorage() {}
@@ -56,7 +58,12 @@ public final class AssignedStorage {
                 stacks.add(stack);
             }
         }
+        CompanionBackpacks.storage(companion).ifPresent(backpack -> HandlerCargo.collectDepositable(backpack, keepInCargo, stacks));
         return stacks;
+    }
+
+    public static List<ItemStack> cargoStacks(CompanionEntity companion) {
+        return depositableCargo(companion, stack -> false);
     }
 
     public static boolean canAcceptAny(Container destination, List<ItemStack> stacks) {
@@ -121,8 +128,16 @@ public final class AssignedStorage {
     }
 
     public static ItemStack insertIntoCargo(CompanionEntity companion, ItemStack stack) {
+        ItemStack remaining = stack;
+        Optional<IItemHandler> backpack = CompanionBackpacks.storage(companion);
+        if (backpack.isPresent()) {
+            remaining = HandlerCargo.insert(backpack.get(), remaining);
+            if (remaining.isEmpty()) {
+                return ItemStack.EMPTY;
+            }
+        }
         SimpleContainer cargo = companion.getInventory();
-        return insert(cargo, stack, CompanionEntity.HOTBAR_SIZE, cargo.getContainerSize());
+        return insert(cargo, remaining, CompanionEntity.HOTBAR_SIZE, cargo.getContainerSize());
     }
 
     public static boolean depositCargo(CompanionEntity companion, Container destination) {
@@ -143,6 +158,10 @@ public final class AssignedStorage {
             if (remainder.getCount() < before) {
                 depositedAny = true;
             }
+        }
+        Optional<IItemHandler> backpack = CompanionBackpacks.storage(companion);
+        if (backpack.isPresent() && HandlerCargo.deposit(backpack.get(), destination, keepInCargo)) {
+            depositedAny = true;
         }
         return depositedAny;
     }
@@ -172,7 +191,23 @@ public final class AssignedStorage {
 
     public static ItemStack extractFromCargo(CompanionEntity companion, Item item, int maxCount) {
         SimpleContainer cargo = companion.getInventory();
-        return extract(cargo, item, maxCount, CompanionEntity.HOTBAR_SIZE, cargo.getContainerSize());
+        ItemStack result = extract(cargo, item, maxCount, CompanionEntity.HOTBAR_SIZE, cargo.getContainerSize());
+        if (result.getCount() >= maxCount) {
+            return result;
+        }
+        Optional<IItemHandler> backpack = CompanionBackpacks.storage(companion);
+        if (backpack.isEmpty()) {
+            return result;
+        }
+        ItemStack fromBackpack = HandlerCargo.extract(backpack.get(), item, maxCount - result.getCount());
+        if (fromBackpack.isEmpty()) {
+            return result;
+        }
+        if (result.isEmpty()) {
+            return fromBackpack;
+        }
+        result.grow(fromBackpack.getCount());
+        return result;
     }
 
     public static boolean hasInCargo(CompanionEntity companion, Item item) {
@@ -183,7 +218,7 @@ public final class AssignedStorage {
                 return true;
             }
         }
-        return false;
+        return CompanionBackpacks.storage(companion).map(backpack -> HandlerCargo.has(backpack, item)).orElse(false);
     }
 
     public static int countItem(Container container, Item item) {
@@ -203,7 +238,9 @@ public final class AssignedStorage {
 
     public static Map<Item, Integer> cargoCounts(CompanionEntity companion) {
         SimpleContainer cargo = companion.getInventory();
-        return counts(cargo, CompanionEntity.HOTBAR_SIZE, cargo.getContainerSize());
+        Map<Item, Integer> counts = counts(cargo, CompanionEntity.HOTBAR_SIZE, cargo.getContainerSize());
+        CompanionBackpacks.storage(companion).ifPresent(backpack -> HandlerCargo.addCounts(backpack, counts));
+        return counts;
     }
 
     private static Map<Item, Integer> counts(Container container, int fromSlot, int toSlotExclusive) {
@@ -239,7 +276,7 @@ public final class AssignedStorage {
                 return true;
             }
         }
-        return false;
+        return CompanionBackpacks.storage(companion).map(backpack -> HandlerCargo.hasDepositable(backpack, keepInCargo)).orElse(false);
     }
 
     public static boolean isCargoFull(CompanionEntity companion) {
@@ -250,6 +287,6 @@ public final class AssignedStorage {
                 return false;
             }
         }
-        return true;
+        return CompanionBackpacks.storage(companion).map(HandlerCargo::isFull).orElse(true);
     }
 }

@@ -1,10 +1,13 @@
 package com.dorosz.dropzone.worksite;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
 import com.dorosz.dropzone.entity.CompanionEntity;
+import com.dorosz.dropzone.homebase.AssignedStorage;
 
 import net.minecraft.world.Container;
 import net.minecraft.world.item.BlockItem;
@@ -21,12 +24,19 @@ public final class StaircaseMaterials {
     private StaircaseMaterials() {}
 
     public static Optional<Block> selectMaterial(Container container, int fromSlot, int toSlotExclusive) {
-        if (countOf(container, fromSlot, toSlotExclusive, Items.COBBLESTONE) > 0) {
+        List<ItemStack> stacks = new ArrayList<>();
+        for (int slot = fromSlot; slot < toSlotExclusive; slot++) {
+            stacks.add(container.getItem(slot));
+        }
+        return selectMaterial(stacks);
+    }
+
+    private static Optional<Block> selectMaterial(List<ItemStack> stacks) {
+        if (countOf(stacks, Items.COBBLESTONE) > 0) {
             return Optional.of(Blocks.COBBLESTONE);
         }
         Map<Block, Integer> totals = new HashMap<>();
-        for (int slot = fromSlot; slot < toSlotExclusive; slot++) {
-            ItemStack stack = container.getItem(slot);
+        for (ItemStack stack : stacks) {
             if (stack.isEmpty() || !(stack.getItem() instanceof BlockItem blockItem)) {
                 continue;
             }
@@ -46,13 +56,12 @@ public final class StaircaseMaterials {
     }
 
     public static Optional<Block> selectMaterial(CompanionEntity companion) {
-        return selectMaterial(companion.getInventory(), CompanionEntity.HOTBAR_SIZE, companion.getInventory().getContainerSize());
+        return selectMaterial(AssignedStorage.cargoStacks(companion));
     }
 
-    private static int countOf(Container container, int fromSlot, int toSlotExclusive, Item item) {
+    private static int countOf(List<ItemStack> stacks, Item item) {
         int total = 0;
-        for (int slot = fromSlot; slot < toSlotExclusive; slot++) {
-            ItemStack stack = container.getItem(slot);
+        for (ItemStack stack : stacks) {
             if (stack.is(item)) {
                 total += stack.getCount();
             }

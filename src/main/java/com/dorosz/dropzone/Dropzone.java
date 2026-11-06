@@ -30,6 +30,8 @@ import com.dorosz.dropzone.client.ChatDisplayConfig;
 import com.dorosz.dropzone.compat.KnownModIds;
 import com.dorosz.dropzone.compat.ModIntegrations;
 import com.dorosz.dropzone.compat.hackersnslashers.HackersNSlashersIntegration;
+import com.dorosz.dropzone.compat.sophisticatedbackpacks.SophisticatedBackpacksIntegration;
+import com.dorosz.dropzone.entity.CompanionBackpacks;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.CompanionMode;
 import com.dorosz.dropzone.entity.ModEntityAttributes;
@@ -71,6 +73,7 @@ import com.dorosz.dropzone.network.CompanionListSink;
 import com.dorosz.dropzone.network.PersonalityRosterPayload;
 import com.dorosz.dropzone.network.PersonalityRosterSink;
 import com.dorosz.dropzone.network.ForceAssignCompanionPayload;
+import com.dorosz.dropzone.network.OpenCompanionBackpackPayload;
 import com.dorosz.dropzone.network.OpenCompanionInventoryPayload;
 import com.dorosz.dropzone.network.ReleaseCompanionPayload;
 import com.dorosz.dropzone.network.RequestCompanionListPayload;
@@ -161,7 +164,8 @@ public class Dropzone {
     public Dropzone(IEventBus modEventBus, ModContainer modContainer) {
 
         integrations = ModIntegrations.detect(ModList.get()::isLoaded, List.of(
-                new ModIntegrations.Candidate(KnownModIds.HACKERS_N_SLASHERS, () -> new HackersNSlashersIntegration())
+                new ModIntegrations.Candidate(KnownModIds.HACKERS_N_SLASHERS, () -> new HackersNSlashersIntegration()),
+                new ModIntegrations.Candidate(KnownModIds.SOPHISTICATED_BACKPACKS, () -> new SophisticatedBackpacksIntegration())
         ));
         integrations.activeModIds().forEach(modId -> LOGGER.info(
                 "[dropzone] optional mod integration active for {}: {}", modId, integrations.get(modId).orElseThrow().summary()));
@@ -322,6 +326,19 @@ public class Dropzone {
                             && companion.isOwnedBy(serverPlayer)
                             && serverPlayer.canInteractWithEntity(companion, 4.0D)) {
                         serverPlayer.openMenu(companion, buf -> buf.writeVarInt(companion.getId()));
+                    }
+                }
+        );
+        event.registrar("1").playToServer(
+                OpenCompanionBackpackPayload.TYPE,
+                OpenCompanionBackpackPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
+                            && companion.isOwnedBy(serverPlayer)
+                            && serverPlayer.canInteractWithEntity(companion, 4.0D)
+                            && !CompanionBackpacks.open(serverPlayer, companion)) {
+                        serverPlayer.displayClientMessage(Component.translatable("dropzone.message.no_backpack"), true);
                     }
                 }
         );

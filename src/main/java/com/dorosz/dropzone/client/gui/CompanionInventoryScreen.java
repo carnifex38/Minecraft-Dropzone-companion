@@ -3,8 +3,10 @@ package com.dorosz.dropzone.client.gui;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
+import com.dorosz.dropzone.entity.CompanionBackpacks;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.inventory.CompanionMenu;
+import com.dorosz.dropzone.network.OpenCompanionBackpackPayload;
 import com.dorosz.dropzone.network.SetArmorVisibilityPayload;
 
 import net.minecraft.client.Minecraft;
@@ -41,6 +43,8 @@ public class CompanionInventoryScreen extends AbstractContainerScreen<CompanionM
 
     private static final int VISIBILITY_DOT_SIZE = 7;
 
+    private Button backpackButton;
+
     @Override
     protected void init() {
         super.init();
@@ -48,6 +52,12 @@ public class CompanionInventoryScreen extends AbstractContainerScreen<CompanionM
                 .bounds(4, 4, 50, 14)
                 .build();
         this.addRenderableWidget(backButton);
+
+        this.backpackButton = Button.builder(Component.translatable("dropzone.screen.inventory.backpack"), b -> this.openBackpack())
+                .bounds(58, 4, 62, 14)
+                .build();
+        this.addRenderableWidget(this.backpackButton);
+        this.refreshBackpackButton();
 
         CompanionEntity companion = this.getMenu().getCompanion();
         for (int i = 0; i < CompanionMenu.ARMOR_ORDER.length; i++) {
@@ -66,6 +76,22 @@ public class CompanionInventoryScreen extends AbstractContainerScreen<CompanionM
                     }
             ));
         }
+    }
+
+    @Override
+    protected void containerTick() {
+        super.containerTick();
+        this.refreshBackpackButton();
+    }
+
+    private void refreshBackpackButton() {
+        boolean wearsBackpack = !CompanionBackpacks.worn(this.getMenu().getCompanion()).isEmpty();
+        this.backpackButton.visible = wearsBackpack;
+        this.backpackButton.active = wearsBackpack;
+    }
+
+    private void openBackpack() {
+        PacketDistributor.sendToServer(new OpenCompanionBackpackPayload(this.getMenu().getCompanion().getId()));
     }
 
     private void goBack() {

@@ -72,12 +72,14 @@ import com.dorosz.dropzone.ai.work.CompanionBreakController;
 import com.dorosz.dropzone.ai.work.CompanionJobGoal;
 import com.dorosz.dropzone.ai.work.ControlLossReason;
 import com.dorosz.dropzone.ai.work.WorkJobBehavior;
+import com.dorosz.dropzone.compat.BackpackIntegration;
 import com.dorosz.dropzone.compat.KnownModIds;
 import com.dorosz.dropzone.compat.WeaponClassifier;
 import com.dorosz.dropzone.entity.CombatDuty;
 import com.dorosz.dropzone.entity.CombatProfile;
 import com.dorosz.dropzone.entity.CombatStance;
 import com.dorosz.dropzone.compat.hackersnslashers.HackersNSlashersCombatBridge;
+import com.dorosz.dropzone.entity.CompanionBackpacks;
 import com.dorosz.dropzone.entity.CompanionCombat;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.CompanionWeapons;
@@ -224,6 +226,8 @@ import net.neoforged.neoforge.event.ServerChatEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import net.neoforged.neoforge.items.IItemHandler;
+import net.neoforged.neoforge.items.ItemStackHandler;
 
 @GameTestHolder(Dropzone.MODID)
 @PrefixGameTestTemplate(false)
@@ -11497,6 +11501,9 @@ public final class DropzoneGameTests {
         boolean hackersNSlashersLoaded = ModList.get().isLoaded(KnownModIds.HACKERS_N_SLASHERS);
         helper.assertValueEqual(Dropzone.integrations().isActive(KnownModIds.HACKERS_N_SLASHERS), hackersNSlashersLoaded,
                 "Hackers 'n Slashers integration active exactly when the mod is loaded");
+        boolean sophisticatedBackpacksLoaded = ModList.get().isLoaded(KnownModIds.SOPHISTICATED_BACKPACKS);
+        helper.assertValueEqual(Dropzone.integrations().isActive(KnownModIds.SOPHISTICATED_BACKPACKS), sophisticatedBackpacksLoaded,
+                "Sophisticated Backpacks integration active exactly when the mod is loaded");
         helper.assertTrue(Dropzone.integrations().failures().isEmpty(),
                 "no optional integration may fail to activate, but these did: " + Dropzone.integrations().failures());
         helper.assertValueEqual(CompanionWeapons.classifiers().size(), hackersNSlashersLoaded ? 1 : 0,
@@ -11553,6 +11560,199 @@ public final class DropzoneGameTests {
         }
         helper.assertFalse(CompanionEntity.isMeleeWeapon(stick), "removing the classifier restores the vanilla rules");
         helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aWornBackpackIsFilledBeforeCargoAndEveryCargoHelperSeesBoth(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        ItemStackHandler contents = new ItemStackHandler(2) {
+            @Override
+            public ItemStack extractItem(int slot, int amount, boolean simulate) {
+                return this.getStackInSlot(slot).is(Items.DIAMOND) ? ItemStack.EMPTY : super.extractItem(slot, amount, simulate);
+            }
+        };
+        BackpackIntegration previous = CompanionBackpacks.integration();
+        try {
+            CompanionBackpacks.install(BackpackIntegration.NONE);
+            companion.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.CHEST));
+            helper.assertTrue(CompanionBackpacks.worn(companion).isEmpty(), "nothing counts as a backpack while no integration is installed");
+            helper.assertTrue(AssignedStorage.insertIntoCargo(companion, new ItemStack(Items.COBBLESTONE, 10)).isEmpty(), "plain cargo takes the stack");
+            helper.assertValueEqual(companion.getInventory().countItem(Items.COBBLESTONE), 10, "without an integration the stack lands in the companion's own cargo");
+            companion.getInventory().clearContent();
+
+            CompanionBackpacks.install(chestBackedBackpackStandIn(contents));
+            helper.assertFalse(CompanionBackpacks.worn(companion).isEmpty(), "the stand-in recognises the worn chest as its backpack");
+            companion.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.IRON_CHESTPLATE));
+            helper.assertTrue(CompanionBackpacks.worn(companion).isEmpty(), "armor in the chest slot is no backpack");
+            companion.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.CHEST));
+
+            helper.assertTrue(AssignedStorage.insertIntoCargo(companion, new ItemStack(Items.COBBLESTONE, 100)).isEmpty(), "the backpack takes the first stack");
+            helper.assertValueEqual(countInHandler(contents, Items.COBBLESTONE), 100, "the backpack is filled first");
+            helper.assertValueEqual(companion.getInventory().countItem(Items.COBBLESTONE), 0, "nothing reaches the companion's own cargo while the backpack has room");
+            helper.assertTrue(AssignedStorage.insertIntoCargo(companion, new ItemStack(Items.COBBLESTONE, 40)).isEmpty(), "the overflow still fits somewhere");
+            helper.assertValueEqual(countInHandler(contents, Items.COBBLESTONE), 128, "the backpack fills to its capacity");
+            helper.assertValueEqual(companion.getInventory().countItem(Items.COBBLESTONE), 12, "what the backpack cannot hold falls through to the companion's own cargo");
+            helper.assertValueEqual(AssignedStorage.cargoCounts(companion).get(Items.COBBLESTONE), 140, "counts combine both stores");
+            helper.assertTrue(AssignedStorage.hasInCargo(companion, Items.COBBLESTONE), "carried cobblestone is found");
+            helper.assertFalse(AssignedStorage.hasInCargo(companion, Items.EMERALD), "an item nobody carries is not found");
+
+            helper.assertValueEqual(AssignedStorage.extractFromCargo(companion, Items.COBBLESTONE, 20).getCount(), 20, "extraction spans both stores");
+            helper.assertValueEqual(AssignedStorage.cargoCounts(companion).get(Items.COBBLESTONE), 120, "what was taken is gone from the stores");
+
+            List<ItemStack> outgoing = AssignedStorage.depositableCargo(companion, stack -> false);
+            helper.assertValueEqual(outgoing.stream().mapToInt(ItemStack::getCount).sum(), 120, "deposit planning lists both stores");
+            helper.assertTrue(AssignedStorage.hasCargoToDeposit(companion), "there is something to deposit");
+            helper.assertFalse(AssignedStorage.hasCargoToDeposit(companion, stack -> stack.is(Items.COBBLESTONE)), "kept items are no deposit candidates in either store");
+
+            SimpleContainer chest = new SimpleContainer(27);
+            helper.assertTrue(AssignedStorage.depositCargo(companion, chest, stack -> false), "the deposit moved something");
+            helper.assertValueEqual(AssignedStorage.countItem(chest, Items.COBBLESTONE), 120, "everything carried reaches the chest");
+            helper.assertTrue(AssignedStorage.cargoCounts(companion).isEmpty(), "the companion carries nothing afterwards");
+            helper.assertFalse(AssignedStorage.hasCargoToDeposit(companion), "nothing is left to deposit");
+
+            contents.setStackInSlot(0, new ItemStack(Items.DIAMOND, 5));
+            helper.assertFalse(AssignedStorage.hasInCargo(companion, Items.DIAMOND), "an item the backpack refuses to give back is not counted as carried");
+            helper.assertTrue(AssignedStorage.cargoCounts(companion).isEmpty(), "locked items are not counted");
+            helper.assertFalse(AssignedStorage.hasCargoToDeposit(companion), "locked items are no deposit candidates, so a trip never loops on them");
+            helper.assertFalse(AssignedStorage.depositCargo(companion, chest, stack -> false), "a deposit leaves locked items alone");
+            helper.assertValueEqual(countInHandler(contents, Items.DIAMOND), 5, "the locked diamonds are still in the backpack");
+
+            contents.setStackInSlot(0, new ItemStack(Items.DIRT, 64));
+            contents.setStackInSlot(1, new ItemStack(Items.DIRT, 64));
+            for (int slot = CompanionEntity.HOTBAR_SIZE; slot < companion.getInventory().getContainerSize(); slot++) {
+                companion.getInventory().setItem(slot, new ItemStack(Items.STONE, 64));
+            }
+            helper.assertTrue(AssignedStorage.isCargoFull(companion), "a full backpack and full cargo is full");
+            contents.setStackInSlot(1, ItemStack.EMPTY);
+            helper.assertFalse(AssignedStorage.isCargoFull(companion), "room in the backpack alone keeps the cargo from being full");
+        } finally {
+            CompanionBackpacks.install(previous);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void pickingUpItemsFillsAWornBackpackFirst(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        ItemStackHandler contents = new ItemStackHandler(4);
+        BackpackIntegration previous = CompanionBackpacks.integration();
+        try {
+            CompanionBackpacks.install(chestBackedBackpackStandIn(contents));
+            companion.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.CHEST));
+            ItemEntity loot = new ItemEntity(helper.getLevel(), 0.5D, 2.0D, 0.5D, new ItemStack(Items.COBBLESTONE, 30));
+            companion.pickUpItem(loot);
+            helper.assertValueEqual(countInHandler(contents, Items.COBBLESTONE), 30, "picked-up loot goes into the backpack");
+            helper.assertValueEqual(companion.getInventory().countItem(Items.COBBLESTONE), 0, "the companion's own cargo stays empty while the backpack has room");
+            helper.assertTrue(loot.getItem().isEmpty(), "the whole stack was picked up");
+        } finally {
+            CompanionBackpacks.install(previous);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aFailingBackpackIntegrationDisablesItselfAndLeavesCargoVanilla(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        BackpackIntegration previous = CompanionBackpacks.integration();
+        try {
+            ItemStackHandler broken = new ItemStackHandler(2) {
+                @Override
+                public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
+                    throw new IllegalStateException("backpack api changed");
+                }
+            };
+            CompanionBackpacks.install(chestBackedBackpackStandIn(broken));
+            companion.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.CHEST));
+            helper.assertTrue(CompanionBackpacks.isPresent(), "the stand-in is installed");
+            helper.assertTrue(AssignedStorage.insertIntoCargo(companion, new ItemStack(Items.COBBLESTONE, 10)).isEmpty(), "the stack still fits in the companion's own cargo");
+            helper.assertValueEqual(companion.getInventory().countItem(Items.COBBLESTONE), 10, "a failing backpack falls back to the companion's own cargo");
+            helper.assertFalse(CompanionBackpacks.isPresent(), "a failure disables the integration");
+
+            CompanionBackpacks.install(new BackpackIntegration() {
+                @Override
+                public boolean isBackpack(ItemStack stack) {
+                    throw new NoClassDefFoundError("backpack classes are gone");
+                }
+            });
+            helper.assertTrue(CompanionBackpacks.worn(companion).isEmpty(), "a linkage failure while recognising the backpack reads as no backpack");
+            helper.assertFalse(CompanionBackpacks.isPresent(), "a linkage failure disables the integration");
+        } finally {
+            CompanionBackpacks.install(previous);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void staircaseMaterialsAreFoundInAWornBackpack(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        ItemStackHandler contents = new ItemStackHandler(2);
+        contents.setStackInSlot(0, new ItemStack(Items.COBBLESTONE, 12));
+        BackpackIntegration previous = CompanionBackpacks.integration();
+        try {
+            CompanionBackpacks.install(BackpackIntegration.NONE);
+            companion.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.CHEST));
+            helper.assertTrue(StaircaseMaterials.selectMaterial(companion).isEmpty(), "no material is carried without a backpack integration");
+            CompanionBackpacks.install(chestBackedBackpackStandIn(contents));
+            helper.assertValueEqual(StaircaseMaterials.selectMaterial(companion), Optional.of(Blocks.COBBLESTONE),
+                    "cobblestone in the backpack is a staircase material");
+        } finally {
+            CompanionBackpacks.install(previous);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void sophisticatedBackpacksCarryACompanionsCargoThroughTheRealBackpack(GameTestHelper helper) {
+        boolean loaded = ModList.get().isLoaded(KnownModIds.SOPHISTICATED_BACKPACKS);
+        helper.assertValueEqual(CompanionBackpacks.isPresent(), loaded, "the backpack seam is installed exactly when Sophisticated Backpacks is loaded");
+        if (!loaded) {
+            helper.succeed();
+            return;
+        }
+        Item backpackItem = BuiltInRegistries.ITEM.get(ResourceLocation.fromNamespaceAndPath(KnownModIds.SOPHISTICATED_BACKPACKS, "backpack"));
+        helper.assertFalse(backpackItem == Items.AIR, "Sophisticated Backpacks registers its backpack item");
+        CompanionEntity companion = createCompanion(helper);
+        helper.assertTrue(CompanionBackpacks.worn(companion).isEmpty(), "a companion without a backpack wears none");
+        companion.setItemSlot(EquipmentSlot.CHEST, new ItemStack(backpackItem));
+        helper.assertFalse(CompanionBackpacks.worn(companion).isEmpty(), "a real backpack in the chest slot is recognised");
+        helper.assertTrue(AssignedStorage.insertIntoCargo(companion, new ItemStack(Items.COBBLESTONE, 200)).isEmpty(), "the real backpack takes the stack");
+        helper.assertValueEqual(companion.getInventory().countItem(Items.COBBLESTONE), 0, "the companion's own cargo stays empty while the backpack has room");
+        helper.assertValueEqual(AssignedStorage.cargoCounts(companion).getOrDefault(Items.COBBLESTONE, 0), 200, "the backpack holds what was inserted");
+
+        CompanionEntity reloaded = loadCopy(helper, companion);
+        helper.assertValueEqual(AssignedStorage.cargoCounts(reloaded).getOrDefault(Items.COBBLESTONE, 0), 200, "the contents survive saving and loading the companion");
+
+        helper.assertValueEqual(AssignedStorage.extractFromCargo(companion, Items.COBBLESTONE, 50).getCount(), 50, "extraction works through the real backpack");
+        SimpleContainer chest = new SimpleContainer(54);
+        helper.assertTrue(AssignedStorage.depositCargo(companion, chest, stack -> false), "a deposit moves the backpack's contents");
+        helper.assertValueEqual(AssignedStorage.countItem(chest, Items.COBBLESTONE), 150, "the chest receives the rest");
+        helper.assertTrue(AssignedStorage.cargoCounts(companion).isEmpty(), "the backpack is empty afterwards");
+        helper.succeed();
+    }
+
+    private static BackpackIntegration chestBackedBackpackStandIn(IItemHandler storage) {
+        return new BackpackIntegration() {
+            @Override
+            public boolean isBackpack(ItemStack stack) {
+                return stack.is(Items.CHEST);
+            }
+
+            @Override
+            public Optional<IItemHandler> storage(ItemStack backpack) {
+                return Optional.of(storage);
+            }
+        };
+    }
+
+    private static int countInHandler(IItemHandler handler, Item item) {
+        int total = 0;
+        for (int slot = 0; slot < handler.getSlots(); slot++) {
+            ItemStack stack = handler.getStackInSlot(slot);
+            if (stack.is(item)) {
+                total += stack.getCount();
+            }
+        }
+        return total;
     }
 
     @GameTest(template = "empty")

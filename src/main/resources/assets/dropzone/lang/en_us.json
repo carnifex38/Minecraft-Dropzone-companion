@@ -17,6 +17,7 @@
   "dropzone.message.home_set": "Home set successfully!",
   "dropzone.message.no_safe_summon_spot": "No safe spot to bring your companion to. Move somewhere more open and try again.",
   "dropzone.message.no_home_set": "This companion has no home set.",
+  "dropzone.message.no_backpack": "This companion is not wearing a backpack.",
   "dropzone.message.home_blocked": "Home is blocked. Clear a safe standing space and try again.",
   "dropzone.message.companion_unreachable": "Could not reach that companion right now. Try again in a moment.",
   "dropzone.message.recovered_home": "Your companion was defeated, but made it home to recover!",
@@ -38,6 +39,8 @@
   "dropzone.screen.skin_picker.no_skins_found": "No skins found - drop PNGs into dropzone/skins/classic or /slim, then Refresh",
 
   "dropzone.screen.inventory.back": "< Back",
+  "dropzone.screen.inventory.backpack": "Backpack",
+  "container.dropzone.backpack": "%s's Backpack",
   "dropzone.screen.inventory.armor_value": "Armor: %s",
   "dropzone.equipment_slot.head": "Helmet",
   "dropzone.equipment_slot.chest": "Chestplate",

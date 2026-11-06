@@ -10,6 +10,7 @@ import com.dorosz.dropzone.client.gui.CompanionInventoryScreen;
 import com.dorosz.dropzone.client.render.ClientFishingHookCache;
 import com.dorosz.dropzone.client.render.CompanionRenderer;
 import com.dorosz.dropzone.compat.hackersnslashers.client.HackersNSlashersPoseAnimator;
+import com.dorosz.dropzone.compat.sophisticatedbackpacks.client.CompanionBackpackScreenButtons;
 import com.dorosz.dropzone.compat.KnownModIds;
 import com.dorosz.dropzone.client.render.CompanionPoseAnimators;
 import com.dorosz.dropzone.client.skin.SkinLibrary;
@@ -50,10 +51,23 @@ public class DropzoneClientSetup {
         SkinLibrary.scan();
         event.registerEntityRenderer(ModEntityTypes.COMPANION.get(), CompanionRenderer::new);
         installCompanionPoseAnimator();
+        installBackpackScreenButtons();
 
         ModList.get().getModContainerById(Dropzone.MODID).ifPresent(container ->
                 container.registerExtensionPoint(IConfigScreenFactory.class,
                         (IConfigScreenFactory) (c, modListScreen) -> new ChatConfigScreen(modListScreen)));
+    }
+
+    private static void installBackpackScreenButtons() {
+        if (!Dropzone.integrations().isActive(KnownModIds.SOPHISTICATED_BACKPACKS)) {
+            return;
+        }
+        try {
+            CompanionBackpackScreenButtons.install();
+        } catch (RuntimeException | LinkageError failure) {
+            Dropzone.LOGGER.warn("[dropzone] the Back button on a companion's backpack screen is unavailable; "
+                    + "the screen still opens and closes normally", failure);
+        }
     }
 
     private static void installCompanionPoseAnimator() {
