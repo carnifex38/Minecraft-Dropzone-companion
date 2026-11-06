@@ -7866,17 +7866,21 @@ public final class DropzoneGameTests {
             companion.setOnGround(true);
             goal.tick();
             helper.assertValueEqual(goal.pace(), CompanionKitingGoal.Pace.HOLD, "pace once every chaser is beyond the release distance");
-            helper.assertFalse(companion.swinging, "no swing while every chaser is beyond the strike range");
+            helper.assertFalse(hasStruck(companion), "no swing while every chaser is beyond the strike range");
             frontRunner.setPos(frontRunner.getX(), frontRunner.getY(), frontRunner.getZ() - 0.8D);
         });
         helper.runAfterDelay(20, () -> {
             companion.setOnGround(true);
             helper.assertTrue(companion.isAttackReady(), "test setup: the attack cooldown must have elapsed");
             goal.tick();
-            helper.assertTrue(companion.swinging,
+            helper.assertTrue(hasStruck(companion),
                     "expected a swing at the chaser 2.5 blocks away, inside the companion's reach and outside a zombie's");
             helper.succeed();
         });
+    }
+
+    private static boolean hasStruck(CompanionEntity companion) {
+        return companion.swinging || CompanionCombat.integration().isWindingUp(companion);
     }
 
     @GameTest(template = "empty")
@@ -11488,7 +11492,9 @@ public final class DropzoneGameTests {
         helper.assertTrue(finisher.get("damage_multiplier").getAsFloat() > 1.0F, "the third step is the heavy finisher");
         helper.assertValueEqual(moveset.getAsJsonArray("dropzone:jump_attack").size(), 1,
                 "the jumping opener lives in its own entry, outside the chained combo, so the bridge can put it on a cooldown");
-        for (String moveName : List.of("slash", "backslash", "power_slash", "jump_slash")) {
+        helper.assertValueEqual(moveset.getAsJsonArray("dropzone:charged_attack").size(), 1,
+                "the charged opener lives in its own entry too, used only when engaging from a distance");
+        for (String moveName : List.of("slash", "backslash", "charged_slash", "power_slash", "jump_slash")) {
             ResourceLocation moveFile = ResourceLocation.fromNamespaceAndPath(Dropzone.MODID, "moves/companion/" + moveName + ".json");
             Optional<Resource> moveResource = helper.getLevel().getServer().getResourceManager().getResource(moveFile);
             helper.assertTrue(moveResource.isPresent(), "move definition " + moveName + " ships in the mod jar");
@@ -11499,7 +11505,7 @@ public final class DropzoneGameTests {
                 throw new GameTestAssertException("could not read " + moveFile + ": " + readFailure.getMessage());
             }
             String animation = move.get("animation").getAsString();
-            boolean ownAnimation = moveName.equals("slash") || moveName.equals("backslash");
+            boolean ownAnimation = moveName.equals("slash") || moveName.equals("backslash") || moveName.equals("charged_slash");
             helper.assertTrue(
                     ownAnimation ? animation.equals("dropzone_companion_" + moveName) : animation.startsWith("hackersandslashers:wither_skeleton_attack"),
                     moveName + " names a grounded companion animation or a Hackers 'n Slashers humanoid animation by id, got " + animation);
@@ -11605,7 +11611,7 @@ public final class DropzoneGameTests {
         });
     }
 
-    @GameTest(template = "empty", timeoutTicks = 60)
+    @GameTest(template = "empty", timeoutTicks = 160)
     public static void animatedSwingDefersTheHitOnlyWhileHackersNSlashersMobCombatIsOn(GameTestHelper helper) {
         layFormationFloor(helper, 1);
         CompanionEntity companion = createCompanion(helper);
@@ -11622,6 +11628,8 @@ public final class DropzoneGameTests {
         zombie.setPos(companionPos.getX() + 0.5, companionPos.getY(), companionPos.getZ() + 1.6);
         helper.getLevel().addFreshEntity(zombie);
         makeDurable(zombie);
+        zombie.getAttribute(Attributes.MAX_HEALTH).setBaseValue(400.0D);
+        zombie.setHealth(400.0F);
         zombie.setTarget(companion);
         float healthBefore = zombie.getHealth();
 
@@ -11633,8 +11641,28 @@ public final class DropzoneGameTests {
         }
         if (deferred) {
             helper.assertValueEqual(zombie.getHealth(), healthBefore, "an animated swing holds its damage until the wind-up ends");
-            helper.runAfterDelay(16, () -> {
-                helper.assertTrue(zombie.getHealth() < healthBefore, "the deferred hit lands after the half-second wind-up");
+            helper.assertValueEqual(CompanionCombat.integration().describeLastAnimatedAttack(companion), "dropzone:companion/jump_slash",
+                    "a fresh engagement with the jump off cooldown opens with the jumping slash");
+            helper.runAfterDelay(16, () -> helper.assertTrue(zombie.getHealth() < healthBefore, "the deferred hit lands after the half-second wind-up"));
+            helper.runAfterDelay(62, () -> {
+                helper.assertTrue(companion.doHurtTarget(zombie), "a swing after the combo-reset gap is accepted");
+                helper.assertValueEqual(CompanionCombat.integration().describeLastAnimatedAttack(companion), "dropzone:companion/slash",
+                        "after the reset gap, with the jump on cooldown and the target already in reach, the flurry opens with the plain slash");
+            });
+            helper.runAfterDelay(76, () -> {
+                helper.assertTrue(companion.doHurtTarget(zombie), "the second swing of the flurry is accepted");
+                helper.assertValueEqual(CompanionCombat.integration().describeLastAnimatedAttack(companion), "dropzone:companion/backslash",
+                        "the flurry continues with the backhand");
+            });
+            helper.runAfterDelay(90, () -> {
+                helper.assertTrue(companion.doHurtTarget(zombie), "the third swing of the flurry is accepted");
+                helper.assertValueEqual(CompanionCombat.integration().describeLastAnimatedAttack(companion), "dropzone:companion/power_slash",
+                        "the flurry ends with the heavy finisher");
+            });
+            helper.runAfterDelay(114, () -> {
+                helper.assertTrue(companion.doHurtTarget(zombie), "a swing right after the finisher is accepted");
+                helper.assertValueEqual(CompanionCombat.integration().describeLastAnimatedAttack(companion), "dropzone:companion/slash",
+                        "the sequence wraps back to the plain slash, never parking on the finisher");
                 helper.succeed();
             });
         } else {

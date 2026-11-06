@@ -18,7 +18,6 @@ import com.dorosz.dropzone.network.DebugPacketDistribution;
 
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -180,7 +179,6 @@ public class CompanionKitingGoal extends Goal {
         if (this.companion.isAttackReady() && !this.companion.isHoldingGuard()) {
             Monster strikeTarget = this.nearestChaserWithin(this.strikeRange());
             if (strikeTarget != null) {
-                this.companion.swing(InteractionHand.MAIN_HAND);
                 this.companion.doHurtTarget(strikeTarget);
                 this.companion.debugCombatLog("kiting attack: target={} primary={}", strikeTarget, primaryThreat);
             }

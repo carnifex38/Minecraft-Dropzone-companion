@@ -5,7 +5,6 @@ import javax.annotation.Nullable;
 import com.dorosz.dropzone.entity.CombatProfile;
 import com.dorosz.dropzone.entity.CompanionEntity;
 
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.goal.Goal;
@@ -31,7 +30,6 @@ public class CompanionActiveDefenseGoal extends Goal {
         }
         Monster nearest = this.findNearestAdjacentChaser();
         if (nearest != null) {
-            this.companion.swing(InteractionHand.MAIN_HAND);
             this.companion.doHurtTarget(nearest);
             this.companion.debugCombatLog("activeDefense attack: target={} primary={}", nearest, this.companion.getTarget());
         }

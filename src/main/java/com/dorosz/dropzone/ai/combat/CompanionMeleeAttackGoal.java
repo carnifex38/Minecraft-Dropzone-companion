@@ -37,6 +37,14 @@ public class CompanionMeleeAttackGoal extends MeleeAttackGoal {
                 && this.companion.getSensing().hasLineOfSight(target);
     }
 
+    @Override
+    protected void checkAndPerformAttack(LivingEntity target) {
+        if (this.canPerformAttack(target)) {
+            this.resetAttackCooldown();
+            this.companion.doHurtTarget(target);
+        }
+    }
+
     private boolean canWieldMelee() {
         return this.companion.getProfile() != CombatProfile.RANGED
                 && !CompanionEntity.isRangedWeapon(this.companion.getItemBySlot(EquipmentSlot.MAINHAND));

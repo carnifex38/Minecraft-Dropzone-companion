@@ -20,6 +20,7 @@ public final class HackersNSlashersIntegration implements OptionalModIntegration
     public static final ResourceLocation BACKSLASH_MOVE = ResourceLocation.fromNamespaceAndPath(Dropzone.MODID, "companion/backslash");
     public static final ResourceLocation POWER_SLASH_MOVE = ResourceLocation.fromNamespaceAndPath(Dropzone.MODID, "companion/power_slash");
     public static final ResourceLocation JUMP_SLASH_MOVE = ResourceLocation.fromNamespaceAndPath(Dropzone.MODID, "companion/jump_slash");
+    public static final ResourceLocation CHARGED_SLASH_MOVE = ResourceLocation.fromNamespaceAndPath(Dropzone.MODID, "companion/charged_slash");
 
     private final HackersNSlashersWeaponClassifier classifier = new HackersNSlashersWeaponClassifier();
     private final HackersNSlashersCombatBridge combatBridge = new HackersNSlashersCombatBridge();
@@ -56,6 +57,9 @@ public final class HackersNSlashersIntegration implements OptionalModIntegration
         checks.put("companion backslash move loaded", MoveDefinitionLoader.INSTANCE.hasMove(BACKSLASH_MOVE));
         checks.put("companion power slash move loaded", MoveDefinitionLoader.INSTANCE.hasMove(POWER_SLASH_MOVE));
         checks.put("companion jump slash move loaded", MoveDefinitionLoader.INSTANCE.hasMove(JUMP_SLASH_MOVE));
+        checks.put("companion override has a charged attack entry",
+                override != null && override.combat != null && override.combat.overrides.getOrDefault(HackersNSlashersCombatBridge.CHARGED_ATTACK_MOVESET_KEY, java.util.List.of()).size() == 1);
+        checks.put("companion charged slash move loaded", MoveDefinitionLoader.INSTANCE.hasMove(CHARGED_SLASH_MOVE));
         return checks;
     }
 }

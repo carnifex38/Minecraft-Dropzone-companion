@@ -9,7 +9,6 @@ import com.dorosz.dropzone.entity.CombatStance;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.LowHealthResponse;
 
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.monster.Monster;
@@ -347,7 +346,6 @@ public class CompanionEmergencyRetreatGoal extends Goal {
         if (weakest == null) {
             return;
         }
-        this.companion.swing(InteractionHand.MAIN_HAND);
         this.companion.doHurtTarget(weakest);
         this.companion.debugCombatLog(
                 "lastStand attack: target={} health={} primary={}",

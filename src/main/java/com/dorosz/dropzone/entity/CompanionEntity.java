@@ -2035,13 +2035,15 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             CombatIntegration.AttackStart animatedStart = CompanionCombat.integration().beginAnimatedAttack(this, target);
             if (animatedStart == CombatIntegration.AttackStart.SCHEDULED) {
                 this.attackStrengthTicker = 0;
-                this.debugCombatLog("combat attack: animated swing scheduled against {}", target);
+                this.debugCombatLog("combat attack: animated swing {} scheduled against {}",
+                        CompanionCombat.integration().describeLastAnimatedAttack(this), target);
                 return true;
             }
             if (animatedStart == CombatIntegration.AttackStart.BUSY) {
                 this.debugCombatLog("combat attack: still mid-swing, skipped {}", target);
                 return false;
             }
+            this.swing(InteractionHand.MAIN_HAND);
         }
 
         float damage = (float) this.getAttributeValue(Attributes.ATTACK_DAMAGE);

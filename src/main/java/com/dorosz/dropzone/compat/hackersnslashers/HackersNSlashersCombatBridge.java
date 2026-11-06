@@ -16,6 +16,7 @@ import net.dndats.hackersandslashers.common.setup.ModMobEffects;
 import net.dndats.hackersandslashers.common.setup.ModSounds;
 import net.dndats.hackersandslashers.config.ServerConfig;
 import net.dndats.hackersandslashers.datapacks.loaders.MobBehaviorOverrideLoader;
+import net.dndats.hackersandslashers.datapacks.loaders.MoveDefinitionLoader;
 import net.dndats.hackersandslashers.datapacks.models.MobModifiersOverride;
 import net.dndats.hackersandslashers.datapacks.models.WeaponComboStep;
 import net.dndats.hackersandslashers.impl.combat.mechanics.mobs.ServerMobCombatManager;
@@ -38,10 +39,23 @@ public final class HackersNSlashersCombatBridge implements CombatIntegration {
     public static final int PARRY_STAGGER_TICKS = 30;
     public static final float RIPOSTE_DAMAGE_MULTIPLIER = 1.5F;
     public static final String JUMP_ATTACK_MOVESET_KEY = "dropzone:jump_attack";
+    public static final String CHARGED_ATTACK_MOVESET_KEY = "dropzone:charged_attack";
     public static final int JUMP_ATTACK_COOLDOWN_TICKS = 200;
+    public static final int CHARGED_ATTACK_COOLDOWN_TICKS = 120;
+    public static final double CHARGED_ATTACK_MIN_DISTANCE = 2.2D;
+    public static final int COMBO_RESET_TICKS = 40;
     private static final float DEFAULT_ATTACK_RANGE = 2.5F;
 
-    private final Map<Mob, Long> lastJumpAttackGameTime = new WeakHashMap<>();
+    private static final class SwingMemory {
+        long lastSwingGameTime = Long.MIN_VALUE / 4;
+        long lastJumpGameTime = Long.MIN_VALUE / 4;
+        long lastChargedGameTime = Long.MIN_VALUE / 4;
+        int lastTargetId = -1;
+        int nextComboIndex;
+        String lastMoveId = "";
+    }
+
+    private final Map<Mob, SwingMemory> swingMemories = new WeakHashMap<>();
     private volatile boolean disabled;
 
     void probe() {
@@ -49,6 +63,7 @@ public final class HackersNSlashersCombatBridge implements CombatIntegration {
         Objects.requireNonNull(ModMobEffects.STAGGER);
         Objects.requireNonNull(ModSounds.PLAYER_PARRY);
         Objects.requireNonNull(MobBehaviorOverrideLoader.INSTANCE);
+        Objects.requireNonNull(MoveDefinitionLoader.INSTANCE);
         ServerMobCombatManager.isExecutingDelayed();
     }
 
@@ -73,19 +88,29 @@ public final class HackersNSlashersCombatBridge implements CombatIntegration {
             if (override == null || override.combat == null) {
                 return AttackStart.NOT_HANDLED;
             }
-            List<WeaponComboStep> moveset = DatapackHelper.getMobMoveset(attacker);
-            if (moveset.isEmpty() || !everyTrackingPlayerHasChannel(attacker, S2C_PacketPlayMobAnimation.TYPE)) {
+            List<WeaponComboStep> combo = DatapackHelper.getMobMoveset(attacker);
+            if (combo.isEmpty() || !everyTrackingPlayerHasChannel(attacker, S2C_PacketPlayMobAnimation.TYPE)) {
+                return AttackStart.NOT_HANDLED;
+            }
+            SwingMemory memory = this.swingMemories.computeIfAbsent(attacker, mob -> new SwingMemory());
+            long now = attacker.level().getGameTime();
+            boolean freshEngagement = now - memory.lastSwingGameTime > COMBO_RESET_TICKS || target.getId() != memory.lastTargetId;
+            WeaponComboStep step = freshEngagement ? this.openerIfReady(attacker, target, override, memory, now) : null;
+            if (step == null) {
+                int index = freshEngagement ? 0 : memory.nextComboIndex % combo.size();
+                step = combo.get(index);
+                memory.nextComboIndex = (index + 1) % combo.size();
+            } else {
+                memory.nextComboIndex = 0;
+            }
+            if (!MoveDefinitionLoader.INSTANCE.hasMove(ResourceLocation.parse(step.moveId))) {
                 return AttackStart.NOT_HANDLED;
             }
             float attackRange = override.combat.attackRange != null ? override.combat.attackRange : DEFAULT_ATTACK_RANGE;
-            WeaponComboStep jumpAttack = this.jumpAttackIfReady(attacker, override);
-            if (jumpAttack != null) {
-                this.lastJumpAttackGameTime.put(attacker, attacker.level().getGameTime());
-                ServerMobCombatManager.scheduleAttack(attacker, target, jumpAttack, attackRange);
-                return AttackStart.SCHEDULED;
-            }
-            WeaponComboStep step = moveset.get(ServerMobCombatManager.getAndIncrementComboStep(attacker, moveset.size()));
             ServerMobCombatManager.scheduleAttack(attacker, target, step, attackRange);
+            memory.lastSwingGameTime = now;
+            memory.lastTargetId = target.getId();
+            memory.lastMoveId = step.moveId;
             return AttackStart.SCHEDULED;
         } catch (RuntimeException | LinkageError failure) {
             this.disable(failure);
@@ -93,17 +118,34 @@ public final class HackersNSlashersCombatBridge implements CombatIntegration {
         }
     }
 
-    private WeaponComboStep jumpAttackIfReady(Mob attacker, MobModifiersOverride override) {
-        List<WeaponComboStep> jumpAttacks = override.combat.overrides.get(JUMP_ATTACK_MOVESET_KEY);
-        if (jumpAttacks == null || jumpAttacks.isEmpty() || !attacker.onGround()) {
+    private WeaponComboStep openerIfReady(Mob attacker, Entity target, MobModifiersOverride override, SwingMemory memory, long now) {
+        if (!attacker.onGround()) {
             return null;
         }
-        long now = attacker.level().getGameTime();
-        Long lastUse = this.lastJumpAttackGameTime.get(attacker);
-        if (lastUse != null && now - lastUse < JUMP_ATTACK_COOLDOWN_TICKS) {
-            return null;
+        WeaponComboStep jump = singleStep(override, JUMP_ATTACK_MOVESET_KEY);
+        if (jump != null && now - memory.lastJumpGameTime >= JUMP_ATTACK_COOLDOWN_TICKS) {
+            memory.lastJumpGameTime = now;
+            return jump;
         }
-        return jumpAttacks.get(0);
+        WeaponComboStep charged = singleStep(override, CHARGED_ATTACK_MOVESET_KEY);
+        if (charged != null
+                && now - memory.lastChargedGameTime >= CHARGED_ATTACK_COOLDOWN_TICKS
+                && attacker.distanceTo(target) >= CHARGED_ATTACK_MIN_DISTANCE) {
+            memory.lastChargedGameTime = now;
+            return charged;
+        }
+        return null;
+    }
+
+    private static WeaponComboStep singleStep(MobModifiersOverride override, String movesetKey) {
+        List<WeaponComboStep> steps = override.combat.overrides.get(movesetKey);
+        return steps == null || steps.isEmpty() ? null : steps.get(0);
+    }
+
+    @Override
+    public String describeLastAnimatedAttack(Mob attacker) {
+        SwingMemory memory = this.swingMemories.get(attacker);
+        return memory == null ? "" : memory.lastMoveId;
     }
 
     @Override

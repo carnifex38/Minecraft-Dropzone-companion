@@ -22,6 +22,10 @@ public interface CombatIntegration {
         return AttackStart.NOT_HANDLED;
     }
 
+    default String describeLastAnimatedAttack(Mob attacker) {
+        return "";
+    }
+
     default boolean isDeliveringAnimatedHit() {
         return false;
     }
