@@ -362,7 +362,7 @@
       </div>
     </div>
     <div class="stat">
-      <div class="n">55<small>+</small></div>
+      <div class="n">60<small>+</small></div>
       <div class="label">Systems shipped &amp; live-tested</div>
       <div class="track">
         <i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i>
@@ -657,8 +657,48 @@
 
   <section>
     <div class="section-head">
+      <h2>Mod Integrations &middot; Hackers 'n Slashers</h2>
+      <span class="count-pill">integrations-v0.1.0 &middot; 6 / 6 pieces, live-tested</span>
+    </div>
+    <p class="section-sub">A second release line: the same companion plus an optional layer that only wakes up when another mod is installed. Without that mod the jar behaves exactly like the vanilla baseline — and master stays that baseline.</p>
+    <div class="items">
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Two release lines</h3>
+        <p>master is the vanilla baseline (tags vanilla-v*, jar dropzone-&lt;version&gt;.jar); the integrations branch carries the mod-integration line (tags integrations-v*, jar dropzone-&lt;version&gt;-integrations.jar). Fixes land on master and are merged forward, never back, and pushing either kind of tag builds the jar and attaches it to the GitHub release on its own.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>An integration layer that stays out of the way</h3>
+        <p>The mod asks the loaded mod list for the ids it knows and activates one integration per mod it finds, so every piece below sits behind that check — none of the other mod's classes are touched while it's absent, and the GameTests assert the vanilla outcome without it and the integrated one with it.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Every Hackers 'n Slashers weapon counts</h3>
+        <p>Any weapon style the mod recognises — maces, tridents, modded blades included — is a melee weapon in the companion's hands, two-handed styles stow its shield, and a behavior override keeps it out of the mod's stealth vetoes and threat retargeting, so it still defends its owner from players and keeps its own target.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>The player's own swings, weapon by weapon</h3>
+        <p>The companion plays the mod's player attack animations through the Player Animation Library — torso winding back, head and legs following, exactly as in your own third-person view. Swords and axes alternate the left and right swing with a thrust as the power attack, greatswords use their own swings, maces smash, tridents jab, and every style opens with the jumping slam; the combo stays alive for the same 80 ticks a player gets and carries across targets.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Trails, sounds &amp; real attack timing</h3>
+        <p>The mod's weapon trails follow the blade, swings use its swing and impact sounds, and the hit lands inside the move's own attack window instead of vanilla's one-second cadence.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Shield guard, parry &amp; riposte</h3>
+        <p>With a shield in its offhand the companion raises guard as attackers close in, parries inside the window to stagger whoever hit it, answers with a riposte for extra damage, and lowers the shield to swing.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-head">
       <h2>Beyond the Roadmap</h2>
-      <span class="count-pill">15 / 15, off-roadmap</span>
+      <span class="count-pill">17 / 17, off-roadmap</span>
     </div>
     <p class="section-sub">Standalone features outside the milestone roadmap — letting a companion go for good, making the one you keep look like yours, and a run of small quality-of-life extras along the way.</p>
     <div class="items">
@@ -737,6 +777,16 @@
         <h3>Party cap &amp; roster coordinates</h3>
         <p>At most three companions follow one player at a time — the rest wait in Stay, Wander, or Home — and the Companion List shows where each one currently is.</p>
       </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Stay post &middot; stand and fight</h3>
+        <p>Stay is no longer a sitting duck. The block the companion is told to stay on becomes its post: it sits there, stands up to fight anything that comes within 16 blocks of it, eats when it's wounded, then walks back to that exact block and sits down again — and it lets anything that drifts past the radius go rather than chase it across the map. The post survives a save and reload.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>No more wobble after a recovery</h3>
+        <p>A companion that had just been saved from death could flicker between upright and a tilt for as long as it lived, whenever a mod pushed its health to clients a tick before the recovery heal arrived. It now drops that stale dying lean itself the moment it's alive.</p>
+      </div>
     </div>
   </section>
 
@@ -746,11 +796,6 @@
     </div>
     <p class="section-sub">Named, not forgotten — just not scheduled yet.</p>
     <div class="items">
-      <div class="item">
-        <span class="status parked">Idea</span>
-        <h3>Guard Mode</h3>
-        <p>Posting the companion to hold a specific spot rather than follow — floated once early on, never built.</p>
-      </div>
       <div class="item">
         <span class="status parked">Idea</span>
         <h3>Gear resupply from the Storehouse</h3>
@@ -766,7 +811,7 @@
 
   <footer>
     <span>Status reflects everything confirmed working in live testing, as of November 2026.</span>
-    <span class="tags">combat &middot; homebase &middot; customization &middot; m6-foundation &middot; m6-mining &middot; m6-woodcutting &middot; m6-farming &middot; m6-fishing &middot; m6-husbandry &middot; doors-and-ladders &middot; job-optimization &middot; crafting &middot; m6-cooking &middot; polishing &middot; survival-acquisition &middot; chat-and-relationships &middot; companion-formation-v2 &middot; optimization-v3 &middot; kiting-rework</span>
+    <span class="tags">combat &middot; homebase &middot; customization &middot; m6-foundation &middot; m6-mining &middot; m6-woodcutting &middot; m6-farming &middot; m6-fishing &middot; m6-husbandry &middot; doors-and-ladders &middot; job-optimization &middot; crafting &middot; m6-cooking &middot; polishing &middot; survival-acquisition &middot; chat-and-relationships &middot; companion-formation-v2 &middot; optimization-v3 &middot; kiting-rework &middot; integrations</span>
   </footer>
 
 </div>
