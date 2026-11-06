@@ -9522,6 +9522,155 @@ public final class DropzoneGameTests {
     }
 
     @GameTest(template = "empty")
+    public static void aliveCompanionDropsAStaleDyingLeanOnItsNextTick(GameTestHelper helper) {
+        layFormationFloor(helper, 1);
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        CompanionEntity recovered = createCompanion(helper);
+        recovered.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(recovered);
+        recovered.deathTime = 3;
+
+        CompanionEntity dying = createCompanion(helper);
+        dying.setPos(pos.getX() + 3.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(dying);
+        dying.setHealth(0.0F);
+
+        helper.runAfterDelay(2, () -> {
+            helper.assertTrue(recovered.isAlive(), "the recovered companion stays alive");
+            helper.assertValueEqual(recovered.deathTime, 0,
+                    "a living companion must drop a dying lean it never earned: the renderer tilts the model off deathTime every frame");
+            helper.assertTrue(dying.deathTime > 0, "a companion that is really dead keeps its vanilla death animation ticking");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void stayCompanionStandsUpToKillACloseThreatAndSitsBackDownAtItsPost(GameTestHelper helper) {
+        layFormationFloor(helper, 1);
+        BlockPos post = helper.absolutePos(new BlockPos(3, 2, 3));
+        CompanionEntity companion = placeStayCompanion(helper, post);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
+
+        Mob husk = placeIdleHusk(helper, post.getX() + 0.5, post.getY(), post.getZ() + 4.5);
+        husk.setHealth(1.0F);
+        husk.setTarget(companion);
+        companion.setTarget(husk);
+        Vec3 postCenter = companion.position();
+        boolean[] leftPost = new boolean[1];
+
+        helper.onEachTick(() -> {
+            if (companion.distanceToSqr(postCenter) > 1.0D) {
+                leftPost[0] = true;
+            }
+        });
+        helper.succeedWhen(() -> {
+            helper.assertFalse(husk.isAlive(), "a Stay companion stands up and kills the husk that came for it");
+            helper.assertTrue(leftPost[0], "the companion left its post to reach the husk");
+            helper.assertTrue(companion.isAtStayPost(), "the companion walked back to its post after the kill");
+            helper.assertTrue(companion.isInSittingPose(), "the companion sat back down at its post");
+            helper.assertValueEqual(companion.getStayPost().orElse(null), post, "the post itself never moved");
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void stayCompanionKeepsSittingWhenItsTargetIsBeyondTheGuardRadius(GameTestHelper helper) {
+        layFormationFloor(helper, 1);
+        BlockPos post = helper.absolutePos(new BlockPos(2, 2, 2));
+        CompanionEntity companion = placeStayCompanion(helper, post);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
+
+        Mob farHusk = placeIdleHusk(helper, post.getX() + 0.5, post.getY(), post.getZ() + CompanionEntity.STAY_GUARD_RADIUS + 8.5);
+        Mob nearHusk = placeIdleHusk(helper, post.getX() + 0.5, post.getY(), post.getZ() + 8.5);
+        companion.setTarget(farHusk);
+
+        helper.runAfterDelay(30, () -> {
+            helper.assertValueEqual(companion.getTarget(), farHusk, "test setup sanity check: the distant target is still set");
+            helper.assertFalse(companion.canAttack(farHusk), "a hostile beyond the guard radius is never a valid target for a Stay companion");
+            helper.assertTrue(companion.canAttack(nearHusk), "a hostile inside the guard radius stays a valid target");
+            helper.assertFalse(companion.hasEngageableTarget(), "a target beyond the guard radius does not count as engageable");
+            helper.assertTrue(companion.isInSittingPose(), "a target too far from the post leaves the companion seated");
+            helper.assertTrue(companion.isAtStayPost(), "the companion never left its post for the distant target");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 300)
+    public static void stayCompanionWalksBackToItsPostAfterBeingDisplaced(GameTestHelper helper) {
+        layFormationFloor(helper, 1);
+        BlockPos post = helper.absolutePos(new BlockPos(3, 2, 3));
+        CompanionEntity companion = placeStayCompanion(helper, post);
+        boolean[] displaced = new boolean[1];
+
+        helper.runAfterDelay(5, () -> {
+            helper.assertTrue(companion.isInSittingPose(), "a fresh Stay companion sits down at its post first");
+            BlockPos away = helper.absolutePos(new BlockPos(10, 2, 3));
+            companion.setPos(away.getX() + 0.5, away.getY(), away.getZ() + 0.5);
+            companion.setOnGround(true);
+            helper.assertFalse(companion.isAtStayPost(), "test setup sanity check: the companion is now well away from its post");
+            displaced[0] = true;
+        });
+        helper.succeedWhen(() -> {
+            helper.assertTrue(displaced[0], "wait for the displacement");
+            helper.assertTrue(companion.isAtStayPost(), "the displaced companion walks back to its post");
+            helper.assertTrue(companion.isInSittingPose(), "and sits back down there");
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 300)
+    public static void stayCompanionStandsUpToEatWhenWoundedAndSitsBackDown(GameTestHelper helper) {
+        layFormationFloor(helper, 1);
+        BlockPos post = helper.absolutePos(new BlockPos(3, 2, 3));
+        CompanionEntity companion = placeStayCompanion(helper, post);
+        companion.getInventory().setItem(0, new ItemStack(Items.BREAD, 4));
+        companion.setHealth(companion.getMaxHealth() * 0.3F);
+        float woundedHealth = companion.getHealth();
+
+        helper.succeedWhen(() -> {
+            helper.assertTrue(companion.getHealth() > woundedHealth, "a wounded Stay companion eats from its hotbar instead of sitting hurt");
+            helper.assertTrue(companion.isInSittingPose(), "and sits back down once the bite is done");
+            helper.assertTrue(companion.isAtStayPost(), "without leaving its post");
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void stayPostSurvivesSaveAndLoadEvenWhenTheCompanionWasAwayFromIt(GameTestHelper helper) {
+        BlockPos post = helper.absolutePos(new BlockPos(3, 2, 3));
+        CompanionEntity companion = placeStayCompanion(helper, post);
+        BlockPos away = helper.absolutePos(new BlockPos(9, 2, 9));
+        companion.setPos(away.getX() + 0.5, away.getY(), away.getZ() + 0.5);
+
+        CompanionEntity copy = loadCopy(helper, companion);
+        helper.assertValueEqual(copy.getMode(), CompanionMode.STAY, "mode after reload");
+        helper.assertValueEqual(copy.getStayPost().orElse(null), post,
+                "a reloaded Stay companion keeps the post it was told to hold, not the spot the chunk saved it at");
+        helper.assertTrue(copy.wantsToReturnToPost(), "and heads back to it");
+
+        companion.setMode(CompanionMode.FOLLOW);
+        helper.assertTrue(companion.getStayPost().isEmpty(), "leaving Stay forgets the post");
+        helper.succeed();
+    }
+
+    private static CompanionEntity placeStayCompanion(GameTestHelper helper, BlockPos post) {
+        CompanionEntity companion = createCompanion(helper);
+        companion.setTame(true, false);
+        companion.setPos(post.getX() + 0.5, post.getY(), post.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+        companion.setOnGround(true);
+        companion.setMode(CompanionMode.STAY);
+        return companion;
+    }
+
+    private static Mob placeIdleHusk(GameTestHelper helper, double x, double y, double z) {
+        Mob husk = EntityType.HUSK.create(helper.getLevel());
+        helper.assertTrue(husk != null, "husk entity creation failed");
+        husk.setNoAi(true);
+        husk.setPersistenceRequired();
+        husk.setPos(x, y, z);
+        helper.getLevel().addFreshEntity(husk);
+        return husk;
+    }
+
+    @GameTest(template = "empty")
     public static void dialogueHearingRangeIncludesNearbyPlayersAndExcludesDistantOnes(GameTestHelper helper) {
         CompanionEntity companion = createCompanion(helper);
         BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));

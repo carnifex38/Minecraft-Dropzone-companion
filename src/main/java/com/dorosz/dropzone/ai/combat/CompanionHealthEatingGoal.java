@@ -23,6 +23,13 @@ public class CompanionHealthEatingGoal extends Goal {
         this.setFlags(EnumSet.of(Goal.Flag.MOVE));
     }
 
+    public static boolean wantsToStartHealing(CompanionEntity companion) {
+        return companion.getHealth() < companion.getMaxHealth() * HEALTH_THRESHOLD_FRACTION
+                && !companion.isWellFed()
+                && companion.getTarget() == null
+                && companion.findBestHealingItemSlot() >= 0;
+    }
+
     @Override
     public boolean canUse() {
         long time = this.companion.level().getGameTime();

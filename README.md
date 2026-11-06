@@ -6,6 +6,15 @@ The repository has moved well beyond the original M0-M4 outline that used to be 
 
 This is still a development project rather than a finished player release. See [Current state](#current-state) for what works and the important gaps.
 
+## Two release lines
+
+The mod ships as two lines that are never merged into each other:
+
+- **Vanilla baseline** on `master`: the companion on its own, with no other mods involved. Tags `vanilla-v*`, jar `dropzone-<version>.jar`.
+- **Mod integrations** on `integrations`: the same companion plus an optional integration layer that only activates when a supported mod is installed (currently Hackers 'n Slashers 2.0-beta3 with Player Animation Library 1.1.6). Without that mod the jar behaves exactly like the vanilla baseline. Tags `integrations-v*`, jar `dropzone-<version>-integrations.jar`.
+
+Fixes land on `master` and are merged forward into `integrations`; nothing flows the other way. Both jars carry the mod id `dropzone`, so install one or the other, never both. Builds for each tag are published under [Releases](https://github.com/carnifex38/Minecraft-Dropzone-companion/releases).
+
 ## Highlights
 
 [![Dropzone Companion development log](docs/images/dev-log.png)](https://claude.ai/code/artifact/164021c6-d9a9-40c6-8b0c-27e095fb035e)

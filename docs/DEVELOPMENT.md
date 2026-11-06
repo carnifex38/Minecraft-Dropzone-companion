@@ -69,7 +69,7 @@ Other configured tasks:
 - `runData` runs data generation into `src/generated/resources`.
 - `launch-test-client.bat` is a Windows convenience wrapper for `gradlew.bat runClient`.
 
-The first build needs network access and may spend several minutes preparing Minecraft/NeoForge artifacts. A successful build writes `build/libs/dropzone-0.1.0.jar`. The development client uses the ignored `run/` directory.
+The first build needs network access and may spend several minutes preparing Minecraft/NeoForge artifacts. A successful build writes `build/libs/dropzone-0.1.0.jar`; the `integrations` line sets the `integrations` jar classifier and writes `dropzone-0.1.0-integrations.jar`, so the two lines' jars are never mistaken for each other. The development client uses the ignored `run/` directory.
 
 ### Build structure
 
@@ -132,6 +132,8 @@ Use `runClient` for behavior work and report exactly what was exercised.
 - Test both target acquisition and continuation, including target loss/replacement; switching to Passive during an active fight must clear the target and stop attacks/navigation.
 - Cover a single melee hostile, a ranged hostile, an unreachable hostile, and a three-hostile swarm when relevant.
 - Check same-owner pets for direct and sweep friendly fire with the owner online and offline; UUID-based ally protection must hold in both cases.
+- Stay post: set a companion to Stay, hand it a sword, and let a zombie walk up and hit it. It stands up, kills the zombie (`combat attack:` lines with `/dropzone debugcombat`), then walks back and sits on the exact block it was told to stay on (`returnToPost:` lines). Lead a zombie more than 16 blocks from that block and the companion lets it go and comes back; drop its health below half with bread in its hotbar and it stands, eats, and sits again.
+- Recovery lean: let a companion die and recover home, then watch it stand around and sleep in a bed there. It must not wobble or flicker between upright and a tilt. Any mod that syncs health to clients can show the client 0 HP for a tick before the recovery heal arrives, which used to leave a stale dying lean behind; the companion now drops that lean itself on its next tick.
 
 ### Head and look behavior
 
