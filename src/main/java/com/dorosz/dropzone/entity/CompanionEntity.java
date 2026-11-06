@@ -31,6 +31,7 @@ import com.dorosz.dropzone.ai.CompanionHomeWanderGoal;
 import com.dorosz.dropzone.ai.CompanionLanternGoal;
 import com.dorosz.dropzone.ai.CompanionLookAtOwnerGoal;
 import com.dorosz.dropzone.ai.CompanionMoveFlagWatchGoal;
+import com.dorosz.dropzone.ai.CompanionReturnToPostGoal;
 import com.dorosz.dropzone.ai.CompanionSitWhenOrderedToGoal;
 import com.dorosz.dropzone.ai.CompanionWanderGoal;
 import com.dorosz.dropzone.ai.courier.CompanionCourierState;
@@ -165,6 +166,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.ItemAbilities;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -308,6 +310,13 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
     @Nullable
     private BlockPos wanderAnchor;
+
+    public static final int STAY_GUARD_RADIUS = 16;
+    private static final double STAY_GUARD_RADIUS_SQR = (double) STAY_GUARD_RADIUS * STAY_GUARD_RADIUS;
+    private static final double AT_STAY_POST_DISTANCE_SQR = 1.0D;
+
+    @Nullable
+    private BlockPos stayPost;
 
     private static final EntityDataAccessor<Boolean> DATA_WORK_MINING_ENABLED =
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
@@ -480,11 +489,52 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.entityData.set(DATA_MODE, mode.ordinal());
 
         this.setOrderedToSit(mode == CompanionMode.STAY);
+        this.stayPost = mode == CompanionMode.STAY ? this.blockPosition() : null;
 
         if (mode == CompanionMode.WANDER) {
             this.wanderAnchor = this.blockPosition();
         }
         CompanionRegistry.refresh(this);
+    }
+
+    public Optional<BlockPos> getStayPost() {
+        return Optional.ofNullable(this.stayPost);
+    }
+
+    public Vec3 stayPostCenter() {
+        BlockPos post = this.stayPost != null ? this.stayPost : this.blockPosition();
+        return new Vec3(post.getX() + 0.5D, post.getY(), post.getZ() + 0.5D);
+    }
+
+    public boolean isAtStayPost() {
+        return this.stayPost == null || this.position().distanceToSqr(this.stayPostCenter()) <= AT_STAY_POST_DISTANCE_SQR;
+    }
+
+    public boolean isWithinStayGuardRadius(Entity entity) {
+        return this.getMode() != CompanionMode.STAY
+                || this.stayPost == null
+                || entity.position().distanceToSqr(this.stayPostCenter()) <= STAY_GUARD_RADIUS_SQR;
+    }
+
+    public boolean hasEngageableTarget() {
+        LivingEntity target = this.getTarget();
+        return target != null && target.isAlive() && this.isWithinStayGuardRadius(target);
+    }
+
+    public boolean shouldKeepSittingAtPost() {
+        return this.isAtStayPost() && !this.hasEngageableTarget() && !CompanionHealthEatingGoal.wantsToStartHealing(this);
+    }
+
+    public boolean wantsToReturnToPost() {
+        return this.getMode() == CompanionMode.STAY
+                && this.stayPost != null
+                && !this.isAtStayPost()
+                && !this.hasEngageableTarget();
+    }
+
+    @Override
+    public boolean canAttack(LivingEntity target) {
+        return super.canAttack(target) && this.isWithinStayGuardRadius(target);
     }
 
     public void resyncMode() {
@@ -1810,6 +1860,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.goalSelector.addGoal(1, new CompanionSitWhenOrderedToGoal(this));
 
         this.goalSelector.addGoal(2, new CompanionEmergencyRetreatGoal(this));
+        this.goalSelector.addGoal(2, new CompanionReturnToPostGoal(this));
 
         this.goalSelector.addGoal(2, new CompanionWeaponSelectionGoal(this));
 
@@ -2703,6 +2754,9 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     public void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
         tag.putString("Mode", this.getMode().name());
+        if (this.stayPost != null) {
+            tag.put("StayPost", NbtUtils.writeBlockPos(this.stayPost));
+        }
         tag.putString("Stance", this.getStance().name());
         tag.putString("Profile", this.getProfile().name());
         tag.putString("TetherDistance", this.getTetherDistance().name());
@@ -2797,6 +2851,9 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             }
         } else {
             this.setMode(CompanionMode.WANDER);
+        }
+        if (this.getMode() == CompanionMode.STAY) {
+            NbtUtils.readBlockPos(tag, "StayPost").ifPresent(post -> this.stayPost = post);
         }
         if (tag.contains("Stance")) {
             try {

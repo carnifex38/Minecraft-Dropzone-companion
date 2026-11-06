@@ -17,13 +17,19 @@ public class CompanionSitWhenOrderedToGoal extends SitWhenOrderedToGoal {
 
     @Override
     public boolean canUse() {
-        boolean canUse = super.canUse();
+        boolean canUse = super.canUse() && this.companion.shouldKeepSittingAtPost();
         if (canUse && DebugSettings.hasPathDebugViewers()) {
             LivingEntity owner = this.companion.getOwner();
             Dropzone.LOGGER.info(
-                    "[dropzone-follow] {} CompanionSitWhenOrderedToGoal.canUse() -> true - isOrderedToSit={} owner={}",
-                    this.companion.getUUID(), this.companion.isOrderedToSit(), owner != null ? owner.getName().getString() : "null");
+                    "[dropzone-follow] {} CompanionSitWhenOrderedToGoal.canUse() -> true - isOrderedToSit={} post={} owner={}",
+                    this.companion.getUUID(), this.companion.isOrderedToSit(), this.companion.getStayPost().orElse(null),
+                    owner != null ? owner.getName().getString() : "null");
         }
         return canUse;
+    }
+
+    @Override
+    public boolean canContinueToUse() {
+        return super.canContinueToUse() && this.companion.shouldKeepSittingAtPost();
     }
 }

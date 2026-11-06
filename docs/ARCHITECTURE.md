@@ -188,7 +188,7 @@ Metadata is generated from `src/main/templates/META-INF/neoforge.mods.toml` by `
 | Appearance | name, opaque skin ID, skin URL plus its own slim-model flag, an auto-skin-eligible flag (true only for a companion nobody has ever given a real skin choice; lets each viewer's client substitute one of its own local custom skins for bare Steve), four armor-hide flags | renderer and UI |
 | Lantern | enabled toggle | flagless light-level reflex and off-hand equipment swap |
 
-Home is intentionally not a selectable button. It represents the real “stationed at base” state reached by dismissal or recovery. Stay uses vanilla sitting and blocks movement; Home leaves the companion free to wander, sleep, and defend itself.
+Home is intentionally not a selectable button. It represents the real “stationed at base” state reached by dismissal or recovery. Stay records a post and sits there through vanilla sitting, standing up only to fight a target inside its 16-block guard radius, to eat when wounded, or to walk back after being displaced, and sitting again once it is back on the post; Home leaves the companion free to wander, sleep, and defend itself.
 
 ### State storage
 
@@ -216,8 +216,8 @@ The project uses vanilla `GoalSelector`; lower numbers have higher priority. Fla
 | Priority | Goals | Role |
 | --- | --- | --- |
 | 0 | `FloatGoal` | Water survival |
-| 1 | `SitWhenOrderedToGoal` | Stay-mode immobilization |
-| 2 | Emergency Retreat; Weapon Selection; Target Reachability; Active Defense; Lantern; Open Door; Fence Gate | Critical retreat plus mostly flagless pre-combat/reflex work |
+| 1 | `CompanionSitWhenOrderedToGoal` | Stay-mode sitting; releases `MOVE` for an engageable target, a healing bite, or displacement from the post |
+| 2 | Emergency Retreat; Return To Post; Weapon Selection; Target Reachability; Active Defense; Lantern; Open Door; Fence Gate | Critical retreat, the walk back to a Stay post, plus mostly flagless pre-combat/reflex work |
 | 3 | Kiting | Swarm response; must lose to retreat and beat normal attacks |
 | 4 | Melee Attack; Ranged Attack; Health Eating; Dismissal | Mutually gated active work; dismissal waits rather than interrupting an active peer |
 | 5 | Follow | Follow-mode locomotion toward the companion's formation slot (see "Follow formation" under Pathfinding), falling back to the owner's own position whenever no slot resolves |
