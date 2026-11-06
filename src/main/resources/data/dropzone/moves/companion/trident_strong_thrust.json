@@ -1,10 +1,10 @@
 {
-  "animation": "dropzone_companion_charged_slash",
-  "attack_window_start": 0.78,
-  "attack_window_end": 0.92,
-  "durationSeconds": 1.2,
-  "hitType": "SLASH",
-  "trailParticle": "hackersandslashers:trail_slash",
+  "animation": "hackersandslashers:hnsattack_one_handed_trident_strong_thrust",
+  "attack_window_start": 0.3,
+  "attack_window_end": 0.4,
+  "durationSeconds": 1.3,
+  "hitType": "THRUST",
+  "trailParticle": "hackersandslashers:trail_thrust",
   "visuals": {
     "trailStart": [
       0.0,

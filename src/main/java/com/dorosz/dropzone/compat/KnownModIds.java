@@ -2,6 +2,7 @@ package com.dorosz.dropzone.compat;
 
 public final class KnownModIds {
     public static final String HACKERS_N_SLASHERS = "hackersandslashers";
+    public static final String PLAYER_ANIMATION_LIBRARY = "player_animation_library";
 
     private KnownModIds() {}
 }

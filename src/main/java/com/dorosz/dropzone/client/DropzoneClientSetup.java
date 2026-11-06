@@ -9,6 +9,9 @@ import com.dorosz.dropzone.client.gui.ChatConfigScreen;
 import com.dorosz.dropzone.client.gui.CompanionInventoryScreen;
 import com.dorosz.dropzone.client.render.ClientFishingHookCache;
 import com.dorosz.dropzone.client.render.CompanionRenderer;
+import com.dorosz.dropzone.compat.hackersnslashers.client.HackersNSlashersPoseAnimator;
+import com.dorosz.dropzone.compat.KnownModIds;
+import com.dorosz.dropzone.client.render.CompanionPoseAnimators;
 import com.dorosz.dropzone.client.skin.SkinLibrary;
 import com.dorosz.dropzone.client.speech.ClientSpeechBubbleCache;
 import com.dorosz.dropzone.entity.ModEntityTypes;
@@ -46,10 +49,25 @@ public class DropzoneClientSetup {
         CompanionFishingHookSink.install(ClientFishingHookCache::handle, ClientFishingHookCache::clear);
         SkinLibrary.scan();
         event.registerEntityRenderer(ModEntityTypes.COMPANION.get(), CompanionRenderer::new);
+        installCompanionPoseAnimator();
 
         ModList.get().getModContainerById(Dropzone.MODID).ifPresent(container ->
                 container.registerExtensionPoint(IConfigScreenFactory.class,
                         (IConfigScreenFactory) (c, modListScreen) -> new ChatConfigScreen(modListScreen)));
+    }
+
+    private static void installCompanionPoseAnimator() {
+        ModList mods = ModList.get();
+        if (!mods.isLoaded(KnownModIds.HACKERS_N_SLASHERS) || !mods.isLoaded(KnownModIds.PLAYER_ANIMATION_LIBRARY)) {
+            return;
+        }
+        try {
+            CompanionPoseAnimators.install(HackersNSlashersPoseAnimator.create());
+            Dropzone.LOGGER.info("[dropzone] companions play Hackers 'n Slashers' own player attack animations through the Player Animation Library");
+        } catch (RuntimeException | LinkageError failure) {
+            Dropzone.LOGGER.warn("[dropzone] Hackers 'n Slashers player-animation playback for companions is unavailable; "
+                    + "companions keep the mod's mob animations", failure);
+        }
     }
 
     @SubscribeEvent

@@ -26,6 +26,10 @@ public interface CombatIntegration {
         return "";
     }
 
+    default int animatedSwingCount(Mob attacker) {
+        return 0;
+    }
+
     default boolean isDeliveringAnimatedHit() {
         return false;
     }

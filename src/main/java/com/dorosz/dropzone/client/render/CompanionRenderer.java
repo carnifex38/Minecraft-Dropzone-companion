@@ -12,6 +12,11 @@ import net.minecraft.client.model.PlayerModel;
 import net.minecraft.client.model.geom.ModelLayers;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.ItemInHandRenderer;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ItemDisplayContext;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.HumanoidArm;
+import com.mojang.math.Axis;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.MobRenderer;
 import net.minecraft.client.renderer.entity.RenderLayerParent;
@@ -58,6 +63,7 @@ public class CompanionRenderer extends MobRenderer<CompanionEntity, PlayerModel<
     ) {
 
         this.model = SkinLibrary.isSlim(entity) ? this.slimModel : this.classicModel;
+        CompanionPoseAnimators.current().beginFrame(entity, partialTicks);
 
         entity.setArmorRenderSpoofActive(true);
         try {
@@ -72,9 +78,47 @@ public class CompanionRenderer extends MobRenderer<CompanionEntity, PlayerModel<
         return SkinLibrary.textureFor(entity);
     }
 
+    @Override
+    protected void setupRotations(CompanionEntity entity, PoseStack poseStack, float bob, float yBodyRot, float partialTick, float scale) {
+        super.setupRotations(entity, poseStack, bob, yBodyRot, partialTick, scale);
+        CompanionPoseAnimator animator = CompanionPoseAnimators.current();
+        if (animator.isPosing(entity)) {
+            animator.poseWholeBody(entity, poseStack);
+        }
+    }
+
     private static final class SleepAwareItemInHandLayer extends ItemInHandLayer<CompanionEntity, PlayerModel<CompanionEntity>> {
+        private final ItemInHandRenderer heldItemRenderer;
+
         SleepAwareItemInHandLayer(RenderLayerParent<CompanionEntity, PlayerModel<CompanionEntity>> renderer, ItemInHandRenderer itemInHandRenderer) {
             super(renderer, itemInHandRenderer);
+            this.heldItemRenderer = itemInHandRenderer;
+        }
+
+        @Override
+        protected void renderArmWithItem(
+                LivingEntity entity, ItemStack stack, ItemDisplayContext displayContext, HumanoidArm arm,
+                PoseStack poseStack, MultiBufferSource buffer, int packedLight
+        ) {
+            if (stack.isEmpty()) {
+                return;
+            }
+            CompanionPoseAnimator animator = CompanionPoseAnimators.current();
+            boolean posing = entity instanceof CompanionEntity companion && animator.isPosing(companion);
+            poseStack.pushPose();
+            this.getParentModel().translateToHand(arm, poseStack);
+            if (posing) {
+                animator.offsetHeldItem((CompanionEntity) entity, arm, poseStack);
+            }
+            poseStack.mulPose(Axis.XP.rotationDegrees(-90.0F));
+            poseStack.mulPose(Axis.YP.rotationDegrees(180.0F));
+            boolean leftHand = arm == HumanoidArm.LEFT;
+            poseStack.translate((leftHand ? -1 : 1) / 16.0F, 0.125F, -0.625F);
+            if (posing) {
+                animator.orientHeldItem((CompanionEntity) entity, arm, poseStack);
+            }
+            this.heldItemRenderer.renderItem(entity, stack, displayContext, leftHand, poseStack, buffer, packedLight);
+            poseStack.popPose();
         }
 
         @Override

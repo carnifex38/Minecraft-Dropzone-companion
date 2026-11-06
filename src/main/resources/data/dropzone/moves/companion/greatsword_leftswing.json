@@ -1,0 +1,27 @@
+{
+  "animation": "hackersandslashers:hnsattack_dual_handed_leftswing",
+  "attack_window_start": 0.25,
+  "attack_window_end": 0.65,
+  "durationSeconds": 1.1,
+  "hitType": "SLASH",
+  "trailParticle": "hackersandslashers:trail_slash",
+  "visuals": {
+    "trailStart": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "trailEnd": [
+      0.0,
+      1.0,
+      0.0
+    ]
+  },
+  "sounds": {
+    "swing": [
+      {
+        "sound": "hackersandslashers:metal_heavy_swing"
+      }
+    ]
+  }
+}

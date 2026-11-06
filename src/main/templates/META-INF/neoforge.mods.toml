@@ -31,3 +31,10 @@ storage, parkour-aware navigation, home-base behavior, survival instincts, and c
     versionRange="[${hackers_n_slashers_version},)"
     ordering="AFTER"
     side="BOTH"
+
+[[dependencies.${mod_id}]]
+    modId="player_animation_library"
+    type="optional"
+    versionRange="[${player_animation_library_version},)"
+    ordering="AFTER"
+    side="BOTH"

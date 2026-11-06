@@ -21,6 +21,7 @@ repositories {
 
 dependencies {
     compileOnly "curse.maven:hackers-n-slashers-${hackers_n_slashers_curseforge_project_id}:${hackers_n_slashers_curseforge_file_id}"
+    compileOnly "curse.maven:player-animation-library-${player_animation_library_curseforge_project_id}:${player_animation_library_curseforge_file_id}"
     testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
@@ -124,6 +125,7 @@ var generateModMetadata = tasks.register("generateModMetadata", ProcessResources
             mod_license            : mod_license,
             mod_version            : mod_version,
             hackers_n_slashers_version: hackers_n_slashers_version,
+            player_animation_library_version: player_animation_library_version,
     ]
     inputs.properties replaceProperties
     expand replaceProperties

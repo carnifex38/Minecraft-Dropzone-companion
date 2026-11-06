@@ -1,0 +1,32 @@
+{
+  "animation": "hackersandslashers:hnsattack_dual_handed_thrust",
+  "attack_window_start": 0.2,
+  "attack_window_end": 0.35,
+  "durationSeconds": 0.6,
+  "hitType": "THRUST",
+  "trailParticle": "hackersandslashers:trail_thrust",
+  "visuals": {
+    "trailStart": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "trailEnd": [
+      0.0,
+      1.0,
+      0.0
+    ]
+  },
+  "sounds": {
+    "swing": [
+      {
+        "sound": "hackersandslashers:power_attack_swing"
+      }
+    ],
+    "impact": [
+      {
+        "sound": "hackersandslashers:medium_power_attack"
+      }
+    ]
+  }
+}

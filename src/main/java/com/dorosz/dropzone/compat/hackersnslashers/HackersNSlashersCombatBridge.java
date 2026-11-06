@@ -39,19 +39,19 @@ public final class HackersNSlashersCombatBridge implements CombatIntegration {
     public static final int PARRY_STAGGER_TICKS = 30;
     public static final float RIPOSTE_DAMAGE_MULTIPLIER = 1.5F;
     public static final String JUMP_ATTACK_MOVESET_KEY = "dropzone:jump_attack";
-    public static final String CHARGED_ATTACK_MOVESET_KEY = "dropzone:charged_attack";
     public static final int JUMP_ATTACK_COOLDOWN_TICKS = 200;
-    public static final int CHARGED_ATTACK_COOLDOWN_TICKS = 120;
-    public static final double CHARGED_ATTACK_MIN_DISTANCE = 2.2D;
+    public static final int POWER_ATTACK_COOLDOWN_TICKS = 120;
+    public static final double POWER_ATTACK_MIN_DISTANCE = 2.2D;
     public static final int COMBO_RESET_TICKS = 80;
     private static final float DEFAULT_ATTACK_RANGE = 2.5F;
 
     private static final class SwingMemory {
         long lastSwingGameTime = Long.MIN_VALUE / 4;
         long lastJumpGameTime = Long.MIN_VALUE / 4;
-        long lastChargedGameTime = Long.MIN_VALUE / 4;
+        long lastPowerGameTime = Long.MIN_VALUE / 4;
         int lastTargetId = -1;
         int nextComboIndex;
+        int swingCount;
         String lastMoveId = "";
     }
 
@@ -99,7 +99,7 @@ public final class HackersNSlashersCombatBridge implements CombatIntegration {
             if (comboExpired) {
                 memory.nextComboIndex = 0;
             }
-            WeaponComboStep step = comboExpired || newTarget ? this.openerIfReady(attacker, target, override, memory, now) : null;
+            WeaponComboStep step = comboExpired || newTarget ? this.openerIfReady(attacker, target, override, combo, memory, now) : null;
             if (step == null) {
                 int index = memory.nextComboIndex % combo.size();
                 step = combo.get(index);
@@ -113,6 +113,7 @@ public final class HackersNSlashersCombatBridge implements CombatIntegration {
             memory.lastSwingGameTime = now;
             memory.lastTargetId = target.getId();
             memory.lastMoveId = step.moveId;
+            memory.swingCount++;
             return AttackStart.SCHEDULED;
         } catch (RuntimeException | LinkageError failure) {
             this.disable(failure);
@@ -120,7 +121,7 @@ public final class HackersNSlashersCombatBridge implements CombatIntegration {
         }
     }
 
-    private WeaponComboStep openerIfReady(Mob attacker, Entity target, MobModifiersOverride override, SwingMemory memory, long now) {
+    private WeaponComboStep openerIfReady(Mob attacker, Entity target, MobModifiersOverride override, List<WeaponComboStep> combo, SwingMemory memory, long now) {
         if (!attacker.onGround()) {
             return null;
         }
@@ -129,12 +130,21 @@ public final class HackersNSlashersCombatBridge implements CombatIntegration {
             memory.lastJumpGameTime = now;
             return jump;
         }
-        WeaponComboStep charged = singleStep(override, CHARGED_ATTACK_MOVESET_KEY);
-        if (charged != null
-                && now - memory.lastChargedGameTime >= CHARGED_ATTACK_COOLDOWN_TICKS
-                && attacker.distanceTo(target) >= CHARGED_ATTACK_MIN_DISTANCE) {
-            memory.lastChargedGameTime = now;
-            return charged;
+        WeaponComboStep power = powerAttackOf(combo);
+        if (power != null
+                && now - memory.lastPowerGameTime >= POWER_ATTACK_COOLDOWN_TICKS
+                && attacker.distanceTo(target) >= POWER_ATTACK_MIN_DISTANCE) {
+            memory.lastPowerGameTime = now;
+            return power;
+        }
+        return null;
+    }
+
+    private static WeaponComboStep powerAttackOf(List<WeaponComboStep> combo) {
+        for (WeaponComboStep step : combo) {
+            if (step.onPowerAttack != null && step.onPowerAttack.moveId != null) {
+                return step.onPowerAttack;
+            }
         }
         return null;
     }
@@ -142,6 +152,12 @@ public final class HackersNSlashersCombatBridge implements CombatIntegration {
     private static WeaponComboStep singleStep(MobModifiersOverride override, String movesetKey) {
         List<WeaponComboStep> steps = override.combat.overrides.get(movesetKey);
         return steps == null || steps.isEmpty() ? null : steps.get(0);
+    }
+
+    @Override
+    public int animatedSwingCount(Mob attacker) {
+        SwingMemory memory = this.swingMemories.get(attacker);
+        return memory == null ? 0 : memory.swingCount;
     }
 
     @Override

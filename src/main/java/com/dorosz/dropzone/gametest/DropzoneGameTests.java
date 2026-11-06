@@ -11634,17 +11634,24 @@ public final class DropzoneGameTests {
         JsonObject combat = json.getAsJsonObject("combat");
         helper.assertTrue(combat != null, "the override declares the animated combat moveset");
         JsonObject moveset = combat.getAsJsonObject("moveset");
-        helper.assertValueEqual(moveset.getAsJsonObject("one_handed").getAsJsonArray("single").size(), 3, "one-handed combo steps");
-        helper.assertValueEqual(moveset.getAsJsonObject("one_handed").getAsJsonArray("dual").size(), 3, "one-handed-with-shield combo steps");
-        helper.assertValueEqual(moveset.getAsJsonArray("two_handed").size(), 3, "two-handed combo steps");
+        helper.assertValueEqual(moveset.getAsJsonObject("one_handed").getAsJsonArray("single").size(), 2,
+                "one-handed combo steps: the player's left and right sword swings");
+        helper.assertValueEqual(moveset.getAsJsonObject("one_handed").getAsJsonArray("dual").size(), 2, "one-handed-with-shield combo steps");
+        helper.assertValueEqual(moveset.getAsJsonArray("two_handed").size(), 2, "two-handed combo steps: the player's greatsword swings");
+        helper.assertValueEqual(moveset.getAsJsonArray("minecraft:mace").size(), 2, "a mace gets the player's two smash swings");
+        helper.assertValueEqual(moveset.getAsJsonArray("minecraft:trident").size(), 1, "a trident gets the player's thrust");
         helper.assertFalse(moveset.has("unarmed"), "fists keep the instant vanilla punch");
-        JsonObject finisher = moveset.getAsJsonObject("one_handed").getAsJsonArray("single").get(2).getAsJsonObject();
-        helper.assertTrue(finisher.get("damage_multiplier").getAsFloat() > 1.0F, "the third step is the heavy finisher");
+        helper.assertFalse(moveset.has("dropzone:charged_attack"),
+                "the power attack rides on each combo step like the player's preset instead of living in its own entry");
+        JsonObject firstSwing = moveset.getAsJsonObject("one_handed").getAsJsonArray("single").get(0).getAsJsonObject();
+        helper.assertValueEqual(firstSwing.getAsJsonObject("onPowerAttack").get("attack").getAsString(), "dropzone:companion/sword_thrust",
+                "a one-handed step names the player's sword thrust as its power attack");
         helper.assertValueEqual(moveset.getAsJsonArray("dropzone:jump_attack").size(), 1,
                 "the jumping opener lives in its own entry, outside the chained combo, so the bridge can put it on a cooldown");
-        helper.assertValueEqual(moveset.getAsJsonArray("dropzone:charged_attack").size(), 1,
-                "the charged opener lives in its own entry too, used only when engaging from a distance");
-        for (String moveName : List.of("slash", "backslash", "charged_slash", "power_slash", "jump_slash")) {
+        for (String moveName : List.of("sword_leftswing", "sword_rightswing", "sword_thrust",
+                "greatsword_leftswing", "greatsword_rightswing", "greatsword_thrust",
+                "smash_rightswing", "smash_leftswing", "smash_thrust",
+                "trident_thrust", "trident_strong_thrust", "jump_slam")) {
             ResourceLocation moveFile = ResourceLocation.fromNamespaceAndPath(Dropzone.MODID, "moves/companion/" + moveName + ".json");
             Optional<Resource> moveResource = helper.getLevel().getServer().getResourceManager().getResource(moveFile);
             helper.assertTrue(moveResource.isPresent(), "move definition " + moveName + " ships in the mod jar");
@@ -11655,10 +11662,9 @@ public final class DropzoneGameTests {
                 throw new GameTestAssertException("could not read " + moveFile + ": " + readFailure.getMessage());
             }
             String animation = move.get("animation").getAsString();
-            boolean ownAnimation = moveName.equals("slash") || moveName.equals("backslash") || moveName.equals("charged_slash");
-            helper.assertTrue(
-                    ownAnimation ? animation.equals("dropzone_companion_" + moveName) : animation.startsWith("hackersandslashers:wither_skeleton_attack"),
-                    moveName + " names a grounded companion animation or a Hackers 'n Slashers humanoid animation by id, got " + animation);
+            helper.assertTrue(animation.startsWith("hackersandslashers:hnsattack_"),
+                    moveName + " names one of the player's own Hackers 'n Slashers attack animations by id, got " + animation);
+            helper.assertFalse(move.has("trailBones"), moveName + " leaves the trail on the held weapon, not on a model bone");
             helper.assertTrue(move.has("attack_window_start") && move.has("attack_window_end") && move.has("durationSeconds"),
                     moveName + " declares explicit timing so a dedicated server never falls back to defaults");
             float windupStart = move.get("attack_window_start").getAsFloat();
@@ -11791,28 +11797,28 @@ public final class DropzoneGameTests {
         }
         if (deferred) {
             helper.assertValueEqual(zombie.getHealth(), healthBefore, "an animated swing holds its damage until the wind-up ends");
-            helper.assertValueEqual(CompanionCombat.integration().describeLastAnimatedAttack(companion), "dropzone:companion/jump_slash",
-                    "a fresh engagement with the jump off cooldown opens with the jumping slash");
+            helper.assertValueEqual(CompanionCombat.integration().describeLastAnimatedAttack(companion), "dropzone:companion/jump_slam",
+                    "a fresh engagement with the jump off cooldown opens with the player's jumping slam");
             helper.runAfterDelay(16, () -> helper.assertTrue(zombie.getHealth() < healthBefore, "the deferred hit lands after the half-second wind-up"));
             helper.runAfterDelay(62, () -> {
                 helper.assertTrue(companion.doHurtTarget(zombie), "a swing 62 ticks later, inside the combo window, is accepted");
-                helper.assertValueEqual(CompanionCombat.integration().describeLastAnimatedAttack(companion), "dropzone:companion/slash",
-                        "the jump opener leaves the flurry on its first step, so the next swing is the plain slash");
+                helper.assertValueEqual(CompanionCombat.integration().describeLastAnimatedAttack(companion), "dropzone:companion/sword_leftswing",
+                        "the jump opener leaves the combo on its first step, so the next swing is the player's left swing");
             });
-            helper.runAfterDelay(76, () -> {
-                helper.assertTrue(companion.doHurtTarget(zombie), "the second swing of the flurry is accepted");
-                helper.assertValueEqual(CompanionCombat.integration().describeLastAnimatedAttack(companion), "dropzone:companion/backslash",
-                        "the flurry continues with the backhand");
+            helper.runAfterDelay(80, () -> {
+                helper.assertTrue(companion.doHurtTarget(zombie), "the second swing of the combo is accepted once the left swing has finished");
+                helper.assertValueEqual(CompanionCombat.integration().describeLastAnimatedAttack(companion), "dropzone:companion/sword_rightswing",
+                        "the combo continues with the player's right swing");
             });
-            helper.runAfterDelay(90, () -> {
-                helper.assertTrue(companion.doHurtTarget(zombie), "the third swing of the flurry is accepted");
-                helper.assertValueEqual(CompanionCombat.integration().describeLastAnimatedAttack(companion), "dropzone:companion/power_slash",
-                        "the flurry ends with the heavy finisher");
+            helper.runAfterDelay(98, () -> {
+                helper.assertTrue(companion.doHurtTarget(zombie), "the third swing of the combo is accepted");
+                helper.assertValueEqual(CompanionCombat.integration().describeLastAnimatedAttack(companion), "dropzone:companion/sword_leftswing",
+                        "the two-step combo wraps back to the left swing");
             });
-            helper.runAfterDelay(114, () -> {
-                helper.assertTrue(companion.doHurtTarget(zombie), "a swing right after the finisher is accepted");
-                helper.assertValueEqual(CompanionCombat.integration().describeLastAnimatedAttack(companion), "dropzone:companion/slash",
-                        "the sequence wraps back to the plain slash, never parking on the finisher");
+            helper.runAfterDelay(116, () -> {
+                helper.assertTrue(companion.doHurtTarget(zombie), "a fourth swing is accepted");
+                helper.assertValueEqual(CompanionCombat.integration().describeLastAnimatedAttack(companion), "dropzone:companion/sword_rightswing",
+                        "and alternates again, exactly like a player who keeps clicking");
                 helper.succeed();
             });
         } else {
@@ -11854,20 +11860,20 @@ public final class DropzoneGameTests {
         List<Long> swingTicks = new ArrayList<>();
         swings.add(CompanionCombat.integration().describeLastAnimatedAttack(companion));
         swingTicks.add(helper.getTick());
-        boolean[] windingUp = {true};
+        int[] seenSwings = {CompanionCombat.integration().animatedSwingCount(companion)};
         helper.onEachTick(() -> {
-            boolean now = CompanionCombat.integration().isWindingUp(companion);
-            if (now && !windingUp[0]) {
+            int count = CompanionCombat.integration().animatedSwingCount(companion);
+            if (count != seenSwings[0]) {
+                seenSwings[0] = count;
                 swings.add(CompanionCombat.integration().describeLastAnimatedAttack(companion));
                 swingTicks.add(helper.getTick());
             }
-            windingUp[0] = now;
         });
         helper.runAfterDelay(200, () -> {
             String timeline = swings + " at ticks " + swingTicks;
             helper.assertTrue(swings.size() >= 4,
                     "a companion guarding with a shield still lands at least four animated swings in 200 ticks of a live fight: " + timeline);
-            List<String> cycle = List.of("dropzone:companion/slash", "dropzone:companion/backslash", "dropzone:companion/power_slash");
+            List<String> cycle = List.of("dropzone:companion/sword_leftswing", "dropzone:companion/sword_rightswing");
             int position = cycle.indexOf(swings.get(0)) + 1;
             for (int i = 1; i < swings.size(); i++) {
                 if (swingTicks.get(i) - swingTicks.get(i - 1) > HackersNSlashersCombatBridge.COMBO_RESET_TICKS) {
@@ -11877,8 +11883,8 @@ public final class DropzoneGameTests {
                         "swing " + (i + 1) + " continues the flurry across shield holds and wind-ups: " + timeline);
                 position++;
             }
-            helper.assertTrue(swings.contains("dropzone:companion/power_slash"),
-                    "the heavy finisher is reached within 200 ticks of a live fight: " + timeline);
+            helper.assertTrue(swings.contains("dropzone:companion/sword_leftswing") && swings.contains("dropzone:companion/sword_rightswing"),
+                    "both of the player's sword swings appear within 200 ticks of a live fight: " + timeline);
             helper.succeed();
         });
     }
