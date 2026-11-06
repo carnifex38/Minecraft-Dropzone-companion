@@ -1,6 +1,7 @@
 package com.dorosz.dropzone.compat.hackersnslashers;
 
 import java.util.List;
+import java.util.Objects;
 
 import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.compat.CombatIntegration;
@@ -39,10 +40,11 @@ public final class HackersNSlashersCombatBridge implements CombatIntegration {
     private volatile boolean disabled;
 
     void probe() {
-        ServerConfig.ENABLE_EXPERIMENTAL_MOB_COMBAT.get();
+        Objects.requireNonNull(ServerConfig.ENABLE_EXPERIMENTAL_MOB_COMBAT);
+        Objects.requireNonNull(ModMobEffects.STAGGER);
+        Objects.requireNonNull(ModSounds.PLAYER_PARRY);
+        Objects.requireNonNull(MobBehaviorOverrideLoader.INSTANCE);
         ServerMobCombatManager.isExecutingDelayed();
-        ModMobEffects.STAGGER.get();
-        ModSounds.PLAYER_PARRY.get();
     }
 
     @Override
