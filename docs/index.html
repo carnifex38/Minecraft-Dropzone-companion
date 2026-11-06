@@ -341,10 +341,10 @@
 
   <div class="overview">
     <div class="stat">
-      <div class="n">4<small>/5</small></div>
+      <div class="n">7<small>/7</small></div>
       <div class="label">Combat AI overhaul</div>
       <div class="track">
-        <i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i>
+        <i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i>
       </div>
     </div>
     <div class="stat">
@@ -362,7 +362,7 @@
       </div>
     </div>
     <div class="stat">
-      <div class="n">50<small>+</small></div>
+      <div class="n">55<small>+</small></div>
       <div class="label">Systems shipped &amp; live-tested</div>
       <div class="track">
         <i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i>
@@ -418,7 +418,7 @@
   <section>
     <div class="section-head">
       <h2>Multi-Mob Combat AI Overhaul</h2>
-      <span class="count-pill">4 / 5 sub-milestones</span>
+      <span class="count-pill">7 / 7 sub-milestones</span>
     </div>
     <p class="section-sub">What the companion does once it's outnumbered, not just fighting one thing at a time.</p>
     <div class="items">
@@ -435,7 +435,7 @@
       <div class="item">
         <span class="status done">Done</span>
         <h3>3 &middot; Swarm kiting</h3>
-        <p>Backs away from 3+ pursuers while still facing the primary threat, dynamically hits whoever's closest, and steers around dead ends and corners instead of backing into them.</p>
+        <p>Fights a pack the way a player does. It keeps three or more pursuers in the band between its own 2.8-block reach and a zombie's 1.4, strikes whoever steps into that band first, backs off only when one gets inside 2 blocks, and holds its ground otherwise — still facing the primary threat, and checking the ground behind it, one-block steps included, before every move. Rebuilt in November 2026 after the first version either kited too far to land a hit or traded blows at equal reach.</p>
       </div>
       <div class="item">
         <span class="status done">Done</span>
@@ -443,9 +443,19 @@
         <p>When there's truly nowhere left to run, it fights back for real — focusing the weakest nearby attacker to thin the crowd fastest — instead of standing there healing undefended.</p>
       </div>
       <div class="item">
-        <span class="status parked">Parked</span>
+        <span class="status done">Done</span>
         <h3>5 &middot; Surrounded / escape</h3>
-        <p>Actively finding and breaking through a gap in an encirclement. Deferred for now — "a future feature we can return to."</p>
+        <p>Sorts the pack by bearing, finds the widest free gap between neighbouring pursuers, and sprints through it the moment it is surrounded or two of them crowd inside 2 blocks. A debug overlay (/dropzone debugkiting) draws the pack outline, the chosen gap, and both reach rings live.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>6 &middot; Low Health setting</h3>
+        <p>A per-companion choice on the Behavior card: Retreat to heal (only while it has food in its hotbar), Always retreat, or Stand your ground. A retreat is now one flee, one bite, then holding its distance while it regenerates, with a five-second cooldown — not the sprint-stop-sprint loop a hungry companion used to fall into. A wounded companion that cannot or will not retreat fights carefully instead, kiting even a single zombie.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>7 &middot; Finishes the fight</h3>
+        <p>Once its target drops, anything still chasing it is next — in Follow, Wander, and Home mode alike, and even just outside its home radius — so a pack is finished before it goes back to following you or wandering the base, instead of walking off with zombies on its heels.</p>
       </div>
     </div>
   </section>
@@ -648,7 +658,7 @@
   <section>
     <div class="section-head">
       <h2>Beyond the Roadmap</h2>
-      <span class="count-pill">13 / 13, off-roadmap</span>
+      <span class="count-pill">15 / 15, off-roadmap</span>
     </div>
     <p class="section-sub">Standalone features outside the milestone roadmap — letting a companion go for good, making the one you keep look like yours, and a run of small quality-of-life extras along the way.</p>
     <div class="items">
@@ -717,6 +727,16 @@
         <h3>Survival acquisition &middot; recipe &amp; natural spawn</h3>
         <p>A Work Site marker is now a survival crafting recipe — a sign atop two fences, any wood — instead of creative-only. A small house also generates naturally in plains and forest-family biomes, about as rare as a village, with one untamed companion waiting beside it to tame the normal way, wearing one of your own custom skins instead of plain Steve when you have any.</p>
       </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Multi-companion performance pass</h3>
+        <p>A built-in AI profiler (/dropzone debugprofile), a cheaper pathfinding node evaluator with a path-type cache, throttled and capped combat scans, and a code-verified tick-budget audit kept in the repository with six of its findings fixed so far — a party of companions in a horde fight no longer drags the server.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Party cap &amp; roster coordinates</h3>
+        <p>At most three companions follow one player at a time — the rest wait in Stay, Wander, or Home — and the Companion List shows where each one currently is.</p>
+      </div>
     </div>
   </section>
 
@@ -745,8 +765,8 @@
   </section>
 
   <footer>
-    <span>Status reflects everything confirmed working in live testing, as of September 2026.</span>
-    <span class="tags">combat &middot; homebase &middot; customization &middot; m6-foundation &middot; m6-mining &middot; m6-woodcutting &middot; m6-farming &middot; m6-fishing &middot; m6-husbandry &middot; doors-and-ladders &middot; job-optimization &middot; crafting &middot; m6-cooking &middot; polishing &middot; survival-acquisition &middot; chat-and-relationships &middot; companion-formation-v2</span>
+    <span>Status reflects everything confirmed working in live testing, as of November 2026.</span>
+    <span class="tags">combat &middot; homebase &middot; customization &middot; m6-foundation &middot; m6-mining &middot; m6-woodcutting &middot; m6-farming &middot; m6-fishing &middot; m6-husbandry &middot; doors-and-ladders &middot; job-optimization &middot; crafting &middot; m6-cooking &middot; polishing &middot; survival-acquisition &middot; chat-and-relationships &middot; companion-formation-v2 &middot; optimization-v3 &middot; kiting-rework</span>
   </footer>
 
 </div>
