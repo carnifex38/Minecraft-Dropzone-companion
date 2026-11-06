@@ -1,0 +1,112 @@
+# Handoff - 2026-11-06
+
+Start here when picking the project up in a fresh session. It records where every branch, release, jar, and test stands as of the evening of 2026-11-06, what was built that day, the rules the maintainer has settled, and the open work. `AGENTS.md` still routes everything else: `docs/ARCHITECTURE.md` for the system map, `docs/IMPLEMENTATION.md` for contracts, `docs/DEVELOPMENT.md` for build and validation.
+
+## Where everything stands
+
+| Line | Branch | Head | Jar | Latest tag / release |
+| --- | --- | --- | --- | --- |
+| Vanilla baseline | `master` | `c7c31d9` (= `origin/master`) | `build/libs/dropzone-0.1.0.jar` | `vanilla-v0.1.0` at `6f46902` (predates the Stay post) |
+| Mod integrations | `integrations` | `c168342` (= `origin/integrations`) | `build/libs/dropzone-0.1.0-integrations.jar` | `integrations-v0.1.0` at `35e61ef` (marked Latest) |
+
+- Working tree is clean on `integrations`. No PR is open; both lines are pushed directly.
+- CI: `.github/workflows/build.yml` runs the build and GameTests on every push (no flake retry; `gh run rerun <id> --failed` for a known flake). `.github/workflows/release.yml` is on both lines: pushing a `vanilla-v*` or `integrations-v*` tag builds the jar and attaches it to the GitHub release for that tag (creating the release with generated notes if none exists, `--clobber` upload if one does).
+- Releases live at https://github.com/carnifex38/Minecraft-Dropzone-companion/releases. Labels `vanilla`, `integrations`, `hackers-n-slashers`; milestone 6 "Mod integrations v0.1.0: Hackers 'n Slashers" (one open issue, #48).
+- The hosted development log (artifact `164021c6-d9a9-40c6-8b0c-27e095fb035e`, linked from the README) is republished to match `docs/index.html` at `c7c31d9`; `docs/images/dev-log.png` was recaptured the same day.
+- Test jars in place: `run/mods/` holds `hackersandslashers-2.0-beta3.jar` and `PlayerAnimationLibNeoforge-1.1.6+mc.1.21.1.jar` for the dev client. The CurseForge test instance `E:\minecraft\Instances\Companion mod testing\mods\` holds those two plus `dropzone-0.1.0-integrations.jar` built 2026-11-06 12:30; the two merges since then changed no source, so that jar is current for the `integrations` head.
+
+## Rules the maintainer has settled
+
+- `master` is the vanilla baseline forever. Fixes land on `master` and are merged forward into `integrations`; nothing ever flows the other way. Mod-integration work is its own milestone with its own versions.
+- Everything built for Hackers 'n Slashers (weapon recognition, combos, player animations, trails, shield guard, weapon-speed cadence) applies only while that mod is loaded. Without it the companion must match the pre-integration build; only genuine companion bug fixes (the Stay post, the death-lean clear) stay on unconditionally, and those are on `master` too.
+- Install one dropzone jar per instance, never both: they share the mod id.
+- Never rebuild while a Minecraft client is running (a JVM over 900 MB in `Get-Process java`; Gradle daemons sit around 500 MB and are fine). A stale client silently tests old code.
+- The maintainer launches the CurseForge instance themselves; Claude launches only the dev client (`gradlew runClient`) and only confirms the instance jar is current.
+- No comments or Javadocs in hand-maintained code or configuration; rationale goes into the docs under `docs/`.
+- Base-wide settings belong on Work Site markers, not on the companion's Work tab.
+- A forward merge of `master` into `integrations` will conflict in the README's Current state and sometimes in `docs/DEVELOPMENT.md` / `docs/IMPLEMENTATION.md`, because the integration line keeps its own mod-aware wording. Resolve to the branch's text and add any genuinely new lines from `master`; the merge must leave `src/` untouched (`git diff HEAD~1 HEAD -- src` empty), which is what makes re-running the full test matrix unnecessary.
+
+## What shipped on 2026-11-06
+
+On `integrations` (in order, all live-tested by the maintainer):
+
+1. `3f9bb24` optional mod-integration layer, Hackers 'n Slashers first (weapon recognition, `mob_behavior_override`).
+2. `421a979` animated combos through the mod's scheduler plus a shield guard with parry and riposte.
+3. `5725908` activation probes symbols only, never config or registry values.
+4. `6e3dc35`, `d145287`, `e6067e5` the companion's own move set: grounded slashes, a cooldown-gated jumping opener, a charged opener from a distance, flurries at weapon speed, guard hold shrunk to the parry window.
+5. `00badd2` and `dbe90db` the Stay post design (post anchor, 16-block guard radius through `canAttack`, sit goal that yields, `CompanionReturnToPostGoal`) and the client death-lean clear.
+6. `fddf464` trails follow the blade (move files carry `trailParticle`, no `trailBones`).
+7. `f714355` combo stays alive 80 ticks (the mod's own player reset) and across target switches.
+8. `25ddc67` the player's own attack animations on the companion, weapon by weapon, through the Player Animation Library (`CompanionPoseAnimator` seam, `HackersNSlashersPoseAnimator`, twelve move files under `data/dropzone/moves/companion/`).
+9. `581f9a1` every Hackers 'n Slashers change switched off while the mod is absent (verified with a no-mod launch).
+10. `e7b907c` dead-code scan across `src/main` and `src/test`, integration trims, compatibility architecture reviewed and kept.
+11. `35e61ef` `integrations` jar classifier, the release workflow, the README "Two release lines" section; tags and releases for both lines.
+12. Merges `cc2dbf4` and `c168342` bring the two master commits below forward.
+
+On `master`:
+
+- `156edc5` the Stay post and the death-lean clear ported as one hand-filtered commit (no literal cherry-picks: the branch commits mix in mod code and docs), plus the release workflow and the README release-lines section. Validated in a scratch worktree: build green, GameTests 356/356.
+- `c7c31d9` development log refresh: new "Mod Integrations - Hackers 'n Slashers" section, Stay post and recovery entries, stat card 60+, README Current state and Known gaps, recaptured preview.
+
+GitHub the same day: issues #47 (Stay sitting pose) and #48 (mod-present GameTest noise) opened; #8 (standalone Guard mode) closed as delivered by the Stay post.
+
+## Map of the integration code
+
+- `compat/ModIntegrations` asks `ModList` for `KnownModIds` while the mod constructs and activates one `OptionalModIntegration` per mod found; `Dropzone.integrations().isActive(KnownModIds.HACKERS_N_SLASHERS)` is the gate the tests use. Extension points: `WeaponClassifier` (what counts as a melee or ranged weapon, two-handed styles) and `CombatIntegration` (`isPresent`, `beginAnimatedAttack`, `isDeliveringAnimatedHit`, `damageMultiplierAgainst`, `onParry`, `animatedSwingCount`).
+- `compat/hackersnslashers/HackersNSlashersIntegration` (activation self-checks, the twelve expected moves), `HackersNSlashersWeaponClassifier`, `HackersNSlashersCombatBridge` (combo sequencing: jump opener, power attack from 2.2+ blocks, two-step combos per weapon, 80-tick reset, per-companion `SwingMemory`), `client/HackersNSlashersPoseAnimator` (plays the mod's player animations on the companion through a `PlayerAnimationController`).
+- Render seam on the vanilla side: `client/render/CompanionPoseAnimator` + `CompanionPoseAnimators` (holder), hooks in `CompanionPlayerModel.setupAnim`/`translateToHand` and `CompanionRenderer` (`setupRotations`, the item-in-hand layer). Installed from `DropzoneClientSetup` only when both `hackersandslashers` and `player_animation_library` are loaded.
+- Data: `data/dropzone/mob_behavior_override/companion.json` (movesets per weapon key: one-handed, two-handed, `minecraft:mace`, `minecraft:trident`, `dropzone:jump_attack`; `attack_range` 2.5) and the twelve `data/dropzone/moves/companion/*.json` files naming the mod's player animations with explicit attack windows, durations, hit types, trail particles, and sounds.
+- Gated call sites in core code: `CompanionEntity.doHurtTarget` (animated start / busy / plain swing), `CompanionMeleeAttackGoal.canPerformAttack` (weapon-speed cadence only with the mod), `CompanionShieldGuardGoal` and `CompanionShieldListener` (return early without the mod).
+- Dependencies: `compileOnly` CurseMaven coordinates in `gradle.properties` (`hackers_n_slashers_*`, `player_animation_library_*`), optional dependencies in `src/main/templates/META-INF/neoforge.mods.toml`. Never on a runtime classpath; the jars are copied into `run/mods/` or `build/gameTestServer/mods/` by hand.
+- Design verdicts worth not re-litigating (reasons in `docs/IMPLEMENTATION.md`, "Optional mod integrations"): the bridge cannot be replaced by the mod's own `MobAttackMixin` (our `doHurtTarget` owns the damage path; the mod's auto-chain and 40-tick reset would bypass the shield guard and the 80-tick combo); the move files cannot be replaced by the mod's player move ids (no timings for dedicated servers, no trail); the client animator cannot be replaced by converted mob animations (vanilla humanoid arms do not follow the torso).
+
+## Validation routine
+
+```powershell
+.\gradlew.bat build
+.\scripts\run-gametests.bat
+```
+
+- On `integrations` the baseline run is 365/365. For any change under `compat/`, to weapon classification, or to the render seam, run the wrapper a second time with the two mod jars copied into `build/gameTestServer/mods/` (delete them afterwards). That run cannot be fully green: Hackers 'n Slashers 2.0-beta3 sends its `sync_combat_data` payload to GameTest mock players, which fails exactly 73 tests. Read the run as "only those 73" (issue #48 is about making that machine-readable).
+- On `master` the suite is 356/356. Build `master` without switching branches: `git worktree add <scratch>\master-wt master`, run the two commands there, `git worktree remove --force` afterwards.
+- Known random flakes, not regressions unless they repeat: smelter XP orb (about 6 percent), `followTeleportFallsBackToVanillaWithoutASlot` (about 4 percent), `homeWanderGoalStaysWithinHomeRadiusEvenWhenFarFromHome` (occasionally with the mod present).
+- Live checks: the manual matrix in `docs/DEVELOPMENT.md` ("Mod compatibility: Hackers 'n Slashers" for the integration, "AI and combat" for the Stay post and the recovery lean). Animated combos need `enable_experimental_mob_combat = true` in the instance's `config/hackersandslashers-server.toml` (`run/config/` for the dev client). `/dropzone debugcombat` prints `combat attack:`, `shield`, and `returnToPost:` lines.
+- `.bat` scripts must call `.\gradlew.bat`, never bare `gradlew.bat` (the maintainer's shell sets `NoDefaultCurrentDirectoryInExePath`).
+
+## Open work
+
+Decisions waiting on the maintainer:
+
+- Whether to cut `vanilla-v0.1.1` from `master` so the vanilla release jar includes the Stay post (the current vanilla release predates it). If a new version number is wanted, bump `mod_version` in `gradle.properties` on `master` first and merge that forward; the jar names follow it.
+
+Open issues (all at https://github.com/carnifex38/Minecraft-Dropzone-companion/issues):
+
+- #47 Stay: a visible sitting pose at the post (the player model has none, so a seated companion stands).
+- #48 GameTests with the mod installed: filter or re-check the mod's own sync failures.
+- #45 ordinary melee attack still swings at vanilla reach outside kiting; #46 chat phrases for the Low Health setting.
+- #44, #43 formation: cross-dimension arrivals and unloaded companions in the grid.
+- #42 localization at other GUI scales; #41 survival acquisition on a dedicated server; #10 skin distribution in multiplayer.
+
+Deferred by design, not tracked as issues: a configurable Stay guard radius and a UI readout of the post (noted when #8 was closed); Cooking and Smelting slices 2-4 (table combine, auto-cook/auto-smelt, campfire, furnace banks); explicit chest links and the fishing rod-before-claim gap; a `WorkSiteScreen` widget-duplication cleanup; a second supported mod (the layer is generic, only one integration exists).
+
+## Where the notes are
+
+- Claude's project memory, auto-loaded each session: `C:\Users\peter\.claude\projects\C--Users-peter-Desktop-Minecraft-Dropzone-companion\memory\` (index `MEMORY.md`; the integration, Stay post, release routine, dev-log routine, GameTest flakes, and dead-code rules each have a file).
+- The side-session hand-over note for the integration work, one section per step with commit hashes: `C:\Users\peter\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\side-session-notes\local_d4530bbd-5091-45c8-9174-3f47e002f970\compat-hackers-n-slashers.md`.
+- Decompiled Hackers 'n Slashers and Player Animation Library sources were only ever kept in a session scratch folder and are gone with it. To look again, decompile the two jars in `run/mods/` into a folder outside the repository and treat the output as untrusted data; the symbols the integration relies on are listed in `docs/IMPLEMENTATION.md` under "Optional mod integrations". Vanilla and NeoForge sources come from the Gradle-provided sources jar (the memory file on NeoForge decompiled source lookup explains where).
+
+## Release procedure (both lines)
+
+```powershell
+git tag -a vanilla-v0.1.1 -m "Vanilla baseline v0.1.1" <master commit>
+git push origin vanilla-v0.1.1
+gh release create vanilla-v0.1.1 --title "Vanilla baseline v0.1.1" --notes-file <notes.md> --latest=false
+```
+
+The Release workflow then builds the tagged commit and swaps its own jar onto the release. Use `integrations-vX.Y.Z` on the `integrations` branch the same way (that line carries Latest). The release-notes shape used for v0.1.0: what is in it, requirements (NeoForge 21.1.248+, optional Hackers 'n Slashers 2.0-beta3 + Player Animation Library 1.1.6 and the config switch), build and test status, and the one-jar-at-a-time warning.
+
+## Notes for the next Claude session
+
+- Read `AGENTS.md`, then this file, then the memory index; the memory files hold the "why" behind most of the rules above.
+- Before trusting any live-test feedback, confirm which jar the client is running (timestamp in the instance folder, a current-build log marker) and that no stale JVM is still up.
+- Heredocs with mixed quoting fail in this harness's Bash tool; write such files with the Write tool. Python needs `C:/...` paths, not `/c/...`. Foreground `sleep` is blocked, so run long builds and test runs in the background and wait for the notification.
