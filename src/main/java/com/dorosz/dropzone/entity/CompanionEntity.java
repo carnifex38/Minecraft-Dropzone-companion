@@ -1628,6 +1628,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.attackStrengthTicker++;
         this.tickWellFedRegen();
         if (!this.level().isClientSide()) {
+            this.dropDeadTarget();
             this.syncMovementRestriction();
             if (this.tickCount % 20 == 0) {
                 CompanionRegistry.refresh(this);
@@ -1636,6 +1637,13 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         super.aiStep();
         if (!this.level().isClientSide() && DebugSettings.hasPathDebugViewers()) {
             this.checkForUnexpectedFollowGap();
+        }
+    }
+
+    private void dropDeadTarget() {
+        LivingEntity target = this.getTarget();
+        if (target != null && !target.isAlive() && CompanionCombat.integration().isPresent()) {
+            this.setTarget(null);
         }
     }
 
@@ -2092,6 +2100,9 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
     @Override
     public boolean doHurtTarget(Entity target) {
+        if (!target.isAlive() && CompanionCombat.integration().isPresent()) {
+            return false;
+        }
         this.lowerShield();
         if (!CompanionCombat.integration().isDeliveringAnimatedHit()) {
             CombatIntegration.AttackStart animatedStart = CompanionCombat.integration().beginAnimatedAttack(this, target);

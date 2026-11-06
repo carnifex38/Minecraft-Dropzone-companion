@@ -12100,6 +12100,78 @@ public final class DropzoneGameTests {
         });
     }
 
+    @GameTest(template = "empty", timeoutTicks = 420)
+    public static void aCompanionStopsSwingingOnceTheTargetItWasFlurryingIsDead(GameTestHelper helper) {
+        if (!CompanionCombat.integration().isPresent()) {
+            helper.succeed();
+            return;
+        }
+        BlockPos floorOrigin = helper.absolutePos(new BlockPos(0, 1, 0));
+        for (BlockPos pos : BlockPos.betweenClosed(floorOrigin, floorOrigin.offset(30, 0, 30))) {
+            helper.getLevel().setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState());
+        }
+        int count = 49;
+        List<CompanionEntity> companions = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            companions.add(createCompanion(helper));
+        }
+        List<Mob> husks = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            CompanionEntity companion = companions.get(i);
+            companion.setTame(true, false);
+            BlockPos post = helper.absolutePos(new BlockPos(2 + (i % 7) * 4, 2, 2 + (i / 7) * 4));
+            companion.setPos(post.getX() + 0.5, post.getY(), post.getZ() + 0.5);
+            companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
+            if (i % 2 == 0) {
+                companion.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.SHIELD));
+            }
+            helper.getLevel().addFreshEntity(companion);
+            companion.setOnGround(true);
+            companion.getAttribute(Attributes.MAX_HEALTH).setBaseValue(400.0D);
+            companion.setHealth(400.0F);
+
+            Mob husk = EntityType.HUSK.create(helper.getLevel());
+            helper.assertTrue(husk != null, "husk entity creation failed");
+            husk.setPersistenceRequired();
+            husk.setPos(post.getX() + 0.5, post.getY(), post.getZ() + 1.6);
+            helper.getLevel().addFreshEntity(husk);
+            husk.getAttribute(Attributes.MAX_HEALTH).setBaseValue(400.0D);
+            husk.setHealth(400.0F);
+            husks.add(husk);
+            helper.runAfterDelay(2 + i, () -> {
+                husk.setTarget(companion);
+                companion.setTarget(husk);
+            });
+        }
+        helper.runAfterDelay(80, () -> {
+            for (int i = 0; i < count; i++) {
+                husks.get(i).hurt(helper.getLevel().damageSources().genericKill(), 1000.0F);
+            }
+        });
+        int[] swingsOnceEverySwingCouldHaveFinished = new int[count];
+        helper.runAfterDelay(140, () -> {
+            for (int i = 0; i < count; i++) {
+                swingsOnceEverySwingCouldHaveFinished[i] = CompanionCombat.integration().animatedSwingCount(companions.get(i));
+            }
+        });
+        helper.runAfterDelay(300, () -> {
+            StringBuilder swinging = new StringBuilder();
+            StringBuilder stale = new StringBuilder();
+            for (int i = 0; i < count; i++) {
+                CompanionEntity companion = companions.get(i);
+                if (CompanionCombat.integration().animatedSwingCount(companion) != swingsOnceEverySwingCouldHaveFinished[i]) {
+                    swinging.append(" ").append(companion.getId());
+                }
+                if (companion.getTarget() != null) {
+                    stale.append(" ").append(companion.getId());
+                }
+            }
+            helper.assertTrue(swinging.length() == 0, "companions (entity ids" + swinging + ") kept swinging for 160 ticks after every target died");
+            helper.assertTrue(stale.length() == 0, "companions (entity ids" + stale + ") still hold a dead target 220 ticks after it died");
+            helper.succeed();
+        });
+    }
+
     private static CompanionEntity spawnLowHealthCompanionWithBread(GameTestHelper helper, BlockPos standingPos, boolean hovering) {
         CompanionEntity companion = createCompanion(helper);
         companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));

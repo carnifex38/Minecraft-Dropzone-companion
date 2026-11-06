@@ -32,10 +32,12 @@ public class CompanionMeleeAttackGoal extends MeleeAttackGoal {
 
     @Override
     protected boolean canPerformAttack(LivingEntity target) {
-        boolean swingReady = CompanionCombat.integration().isPresent()
+        boolean bridged = CompanionCombat.integration().isPresent();
+        boolean swingReady = bridged
                 ? this.companion.isAttackReady() && !this.companion.isHoldingGuard()
                 : this.isTimeToAttack();
         return swingReady
+                && (!bridged || target.isAlive())
                 && this.companion.isWithinMeleeAttackRange(target)
                 && this.companion.getSensing().hasLineOfSight(target);
     }
