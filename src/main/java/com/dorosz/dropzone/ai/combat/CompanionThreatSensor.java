@@ -172,12 +172,6 @@ public class CompanionThreatSensor {
     }
 
     @Nullable
-    public Vec3 findWeightedThreatCentroid() {
-        List<ThreatReading> relevant = this.relevantThreats();
-        return averagePosition(relevant);
-    }
-
-    @Nullable
     public Vec3 findEscapeDestination(int searchRadius, int searchVertical) {
         List<ThreatReading> relevant = this.relevantThreats();
         Vec3 centroid = averagePosition(relevant);

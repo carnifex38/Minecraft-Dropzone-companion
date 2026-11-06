@@ -1,6 +1,5 @@
 package com.dorosz.dropzone.ai.combat;
 
-import com.dorosz.dropzone.entity.CombatProfile;
 import com.dorosz.dropzone.entity.CompanionEntity;
 
 import net.minecraft.world.entity.EquipmentSlot;

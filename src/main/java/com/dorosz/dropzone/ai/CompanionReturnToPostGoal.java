@@ -11,8 +11,8 @@ import net.minecraft.world.phys.Vec3;
 
 public class CompanionReturnToPostGoal extends Goal {
     private static final double RETURN_SPEED = 1.0D;
-    public static final int REPATH_INTERVAL_TICKS = 20;
-    public static final int TELEPORT_AFTER_STALLED_TICKS = 100;
+    private static final int REPATH_INTERVAL_TICKS = 20;
+    private static final int TELEPORT_AFTER_STALLED_TICKS = 100;
     private static final double PROGRESS_PER_INTERVAL = 0.5D;
 
     private final CompanionEntity companion;

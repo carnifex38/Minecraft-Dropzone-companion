@@ -391,7 +391,6 @@ public final class FurnaceWorkController {
         companion.swing(InteractionHand.MAIN_HAND, true);
         level.playSound(null, state.stationPos(), SoundEvents.ITEM_PICKUP, SoundSource.NEUTRAL, 0.5F, 1.1F);
         if (taken.is(state.result())) {
-            state.addProduced(moved);
             this.applyBillProgress(companion, level, state, moved);
         }
     }

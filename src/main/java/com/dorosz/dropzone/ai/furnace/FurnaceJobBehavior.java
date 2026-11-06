@@ -13,10 +13,6 @@ public final class FurnaceJobBehavior implements WorkJobBehavior {
         this.controller = new FurnaceWorkController(profile);
     }
 
-    public FurnaceWorkController controller() {
-        return this.controller;
-    }
-
     @Override
     public boolean isActive(CompanionEntity companion) {
         return this.controller.isActive(companion);

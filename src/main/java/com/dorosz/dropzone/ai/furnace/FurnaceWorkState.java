@@ -41,7 +41,6 @@ public final class FurnaceWorkState {
     private int cookTime;
     private int itemsPlanned;
     private int loaded;
-    private int produced;
     @Nullable
     private Item fuelItem;
     private int fuelBurnTicks;
@@ -131,7 +130,6 @@ public final class FurnaceWorkState {
         this.cookTime = 0;
         this.itemsPlanned = 0;
         this.loaded = 0;
-        this.produced = 0;
         this.fuelItem = null;
         this.fuelBurnTicks = 0;
         this.fuelUnits = 0;
@@ -183,14 +181,6 @@ public final class FurnaceWorkState {
 
     public void addLoaded(int items) {
         this.loaded += items;
-    }
-
-    public int produced() {
-        return this.produced;
-    }
-
-    public void addProduced(int items) {
-        this.produced += items;
     }
 
     @Nullable

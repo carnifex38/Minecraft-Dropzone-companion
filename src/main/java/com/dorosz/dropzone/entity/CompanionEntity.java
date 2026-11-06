@@ -317,6 +317,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
     @Nullable
     private BlockPos stayPost;
+    private Vec3 stayPostCenter = Vec3.ZERO;
 
     private static final EntityDataAccessor<Boolean> DATA_WORK_MINING_ENABLED =
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
@@ -489,7 +490,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.entityData.set(DATA_MODE, mode.ordinal());
 
         this.setOrderedToSit(mode == CompanionMode.STAY);
-        this.stayPost = mode == CompanionMode.STAY ? this.blockPosition() : null;
+        this.setStayPost(mode == CompanionMode.STAY ? this.blockPosition() : null);
 
         if (mode == CompanionMode.WANDER) {
             this.wanderAnchor = this.blockPosition();
@@ -501,9 +502,13 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         return Optional.ofNullable(this.stayPost);
     }
 
+    private void setStayPost(@Nullable BlockPos post) {
+        this.stayPost = post;
+        this.stayPostCenter = post == null ? Vec3.ZERO : new Vec3(post.getX() + 0.5D, post.getY(), post.getZ() + 0.5D);
+    }
+
     public Vec3 stayPostCenter() {
-        BlockPos post = this.stayPost != null ? this.stayPost : this.blockPosition();
-        return new Vec3(post.getX() + 0.5D, post.getY(), post.getZ() + 0.5D);
+        return this.stayPost != null ? this.stayPostCenter : this.position();
     }
 
     public boolean isAtStayPost() {
@@ -2853,7 +2858,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             this.setMode(CompanionMode.WANDER);
         }
         if (this.getMode() == CompanionMode.STAY) {
-            NbtUtils.readBlockPos(tag, "StayPost").ifPresent(post -> this.stayPost = post);
+            NbtUtils.readBlockPos(tag, "StayPost").ifPresent(this::setStayPost);
         }
         if (tag.contains("Stance")) {
             try {

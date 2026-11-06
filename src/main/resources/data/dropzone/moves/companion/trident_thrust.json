@@ -5,18 +5,6 @@
   "durationSeconds": 0.4,
   "hitType": "THRUST",
   "trailParticle": "hackersandslashers:trail_thrust",
-  "visuals": {
-    "trailStart": [
-      0.0,
-      0.0,
-      0.0
-    ],
-    "trailEnd": [
-      0.0,
-      1.0,
-      0.0
-    ]
-  },
   "sounds": {
     "swing": [
       {

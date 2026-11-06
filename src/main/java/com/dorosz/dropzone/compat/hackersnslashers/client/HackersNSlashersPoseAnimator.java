@@ -17,10 +17,10 @@ import com.zigythebird.playeranim.animation.PlayerAnimResources;
 import com.zigythebird.playeranim.animation.PlayerAnimationController;
 import com.zigythebird.playeranim.util.RenderUtil;
 import com.zigythebird.playeranimcore.animation.AnimationData;
+import com.zigythebird.playeranimcore.animation.layered.modifier.SpeedModifier;
 import com.zigythebird.playeranimcore.bones.PlayerAnimBone;
 import com.zigythebird.playeranimcore.enums.PlayState;
 
-import net.dndats.api.animations.DynamicAttackSpeedModifier;
 import net.dndats.hackersandslashers.client.animations.ClientMobAnimationManager;
 import net.dndats.hackersandslashers.datapacks.loaders.MoveDefinitionLoader;
 import net.dndats.hackersandslashers.datapacks.models.MoveDefinition;
@@ -39,7 +39,7 @@ public final class HackersNSlashersPoseAnimator implements CompanionPoseAnimator
 
     private static final class Playback {
         final PlayerAnimationController controller;
-        final DynamicAttackSpeedModifier speed = new DynamicAttackSpeedModifier(1.0F);
+        final SpeedModifier speed = new SpeedModifier(1.0F);
         final Map<String, PlayerAnimBone> bones = new HashMap<>();
         @Nullable
         ResourceLocation moveId;
@@ -127,7 +127,7 @@ public final class HackersNSlashersPoseAnimator implements CompanionPoseAnimator
             playback.hnsClockMs = 0L;
             ResourceLocation animation = playerAnimationOf(moveId);
             if (animation != null) {
-                playback.speed.setDynamicSpeed(attack.speed);
+                playback.speed.speed = Float.isFinite(attack.speed) && attack.speed > 0.0F ? attack.speed : 1.0F;
                 playback.controller.triggerAnimation(animation);
                 playback.drivesHnsClock = true;
             } else {

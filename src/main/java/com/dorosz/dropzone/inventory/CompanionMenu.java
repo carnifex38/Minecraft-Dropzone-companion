@@ -16,7 +16,6 @@ import net.minecraft.world.item.ItemStack;
 public class CompanionMenu extends AbstractContainerMenu {
 
     private static final int PANEL_WIDTH = 176;
-    private static final int PANEL_HEIGHT = 166;
     private static final int PANEL_GAP = 8;
     public static final int COMPANION_PANEL_X = 0;
     public static final int PLAYER_PANEL_X = PANEL_WIDTH + PANEL_GAP;

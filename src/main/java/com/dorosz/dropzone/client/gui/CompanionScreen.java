@@ -1,8 +1,6 @@
 package com.dorosz.dropzone.client.gui;
 
 import static com.dorosz.dropzone.client.gui.GuiTheme.ACCENT_COLOR;
-import static com.dorosz.dropzone.client.gui.GuiTheme.CARD_BG;
-import static com.dorosz.dropzone.client.gui.GuiTheme.CARD_BORDER;
 import static com.dorosz.dropzone.client.gui.GuiTheme.DANGER_COLOR;
 import static com.dorosz.dropzone.client.gui.GuiTheme.centeredTextY;
 import static com.dorosz.dropzone.client.gui.GuiTheme.drawPanel;
@@ -623,15 +621,6 @@ public class CompanionScreen extends Screen {
         this.fieldPicker = null;
         this.bioEditing = false;
         this.rebuild();
-    }
-
-    private static <T> T currentOf(List<T> options, Predicate<T> matches) {
-        for (T option : options) {
-            if (matches.test(option)) {
-                return option;
-            }
-        }
-        return options.get(0);
     }
 
     private static <T> int indexOfCurrent(List<T> options, Predicate<T> matches) {

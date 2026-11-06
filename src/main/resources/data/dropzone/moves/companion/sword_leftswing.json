@@ -5,18 +5,6 @@
   "durationSeconds": 1.0,
   "hitType": "SLASH",
   "trailParticle": "hackersandslashers:trail_slash",
-  "visuals": {
-    "trailStart": [
-      0.0,
-      0.0,
-      0.0
-    ],
-    "trailEnd": [
-      0.0,
-      1.0,
-      0.0
-    ]
-  },
   "sounds": {
     "swing": [
       {
