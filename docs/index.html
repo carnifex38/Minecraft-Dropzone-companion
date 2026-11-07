@@ -435,7 +435,7 @@
       <div class="item">
         <span class="status done">Done</span>
         <h3>3 &middot; Swarm kiting</h3>
-        <p>Fights a pack the way a player does. It keeps three or more pursuers in the band between its own 2.8-block reach and a zombie's 1.4, strikes whoever steps into that band first, backs off only when one gets inside 2 blocks, and holds its ground otherwise — still facing the primary threat, and checking the ground behind it, one-block steps included, before every move. Rebuilt in November 2026 after the first version either kited too far to land a hit or traded blows at equal reach.</p>
+        <p>Fights a pack the way a player does. It keeps three or more pursuers in the band between its own 2.8-block reach and a zombie's 1.4, strikes whoever steps into that band first, backs off only when one gets inside 2 blocks, and holds its ground otherwise — still facing the primary threat, and checking the ground behind it, one-block steps included, before every move. Archers and other ranged attackers never count as pursuers, so a pack of skeletons is fought rather than backed away from. Rebuilt in November 2026 after the first version either kited too far to land a hit or traded blows at equal reach.</p>
       </div>
       <div class="item">
         <span class="status done">Done</span>
@@ -731,6 +731,46 @@
         <span class="status done">Done</span>
         <h3>A spell list for each class</h3>
         <p>Iron's has far more spells than any class uses, so the Behavior tab lists what the selected class can cast under the Profile row (Heals, Buffs, and Attacks), green with its level when the companion's book or staff holds the spell and grey when not, with a gold line for carried spells the class ignores. The Profile picker shows the same list on hover.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <h2>Hardening &middot; Review, Damage &amp; Kiting</h2>
+      <span class="count-pill">6 / 6 fixes &amp; checks, 429 GameTests</span>
+    </div>
+    <p class="section-sub">A sweep of the integration layer for leaks, lag, and dead code, a damage bug that let a companion one-shot a warden, and the first measurement of kiting against real chasing mobs.</p>
+    <div class="items">
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>A review of every integration</h3>
+        <p>Hackers 'n Slashers, Sophisticated Backpacks, Curios, and Iron's Spells were read for dead code, leaks, and lag. Two memory leaks are fixed (a swing-animation controller per companion kept a whole client world alive after every dimension change, and a spell mid-cast kept its target alive after its caster was removed), refused ground pickups are retried every twenty ticks instead of every tick, and the unused code is gone. Whatever a test can reach has one that fails without the fix.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Rods are not staves</h3>
+        <p>With Hackers 'n Slashers installed, that mod's habit of recognising a weapon style by the words in an item's name read fishing, blaze, end, and lightning rods and sugar cane as two-handed staves, so an angler stowed its shield and fought with its rod. Only an item that actually deals damage can be a melee weapon style now.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>The Cleric heals whoever needs it most</h3>
+        <p>It used to pick at random among the heals that were ready, so an owner at 20 percent health could wait while the Cleric healed itself at 55. It now takes the lowest health fraction first, and a cast no longer completes from a caster that has died.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Damage that stays where it belongs</h3>
+        <p>A companion killed a warden in one hit with Hackers 'n Slashers' animated combat on. The cause was how that mod restores damage after a delayed swing: it wrote the total back as the base value, so the companion's base attack damage grew with every swing and was saved that way (one companion carried 998 against a design value of 4). The base is now held at 4 every tick, which also repairs companions saved with the inflated value, and its hits are back to the weapon's damage.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Kiting, measured against real chasers</h3>
+        <p>Every earlier kiting test used frozen zombies. Against real chasing ones, kiting cut the damage a companion took by 65 to 97 percent in vanilla and by 33 to 63 percent with the animated swings, which slow its footwork for most of a fight. A companion at 6 health that died to a single zombie without kiting took no damage with it.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Archers are not a swarm</h3>
+        <p>Skeletons and other ranged attackers no longer count as pursuers. A group of them used to put the companion into kiting with nothing to back away from, so it stood still in the arrows, or ran from archers nine to twelve blocks away, while its sword goal could not run. With the animated swings on, against four skeletons it took 54 to 78 damage and left some standing; with kiting out of the way it takes 25 to 44 and finishes all four.</p>
       </div>
     </div>
   </section>
