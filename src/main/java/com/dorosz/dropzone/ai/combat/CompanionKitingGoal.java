@@ -432,7 +432,7 @@ public class CompanionKitingGoal extends Goal {
 
         List<CompanionThreatSensor.ThreatReading> chasing = new ArrayList<>();
         for (CompanionThreatSensor.ThreatReading reading : this.threatSensor.scanThreats(SWARM_SCAN_RADIUS)) {
-            if (reading.hostile().getTarget() == this.companion) {
+            if (reading.hostile().getTarget() == this.companion && !reading.isRangedThreat()) {
                 chasing.add(reading);
             }
         }

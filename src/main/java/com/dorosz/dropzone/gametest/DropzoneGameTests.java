@@ -7816,17 +7816,22 @@ public final class DropzoneGameTests {
     }
 
     private static List<Mob> spawnChasersTargeting(GameTestHelper helper, CompanionEntity companion, boolean invulnerable, Vec3... positions) {
+        return spawnChasersTargeting(helper, companion, EntityType.ZOMBIE, invulnerable, positions);
+    }
+
+    private static List<Mob> spawnChasersTargeting(GameTestHelper helper, CompanionEntity companion, EntityType<? extends Monster> type,
+            boolean invulnerable, Vec3... positions) {
         List<Mob> chasers = new ArrayList<>();
         for (Vec3 position : positions) {
-            Mob zombie = EntityType.ZOMBIE.create(helper.getLevel());
-            helper.assertTrue(zombie != null, "zombie entity creation failed");
-            zombie.setPos(position.x, position.y, position.z);
-            zombie.setNoAi(true);
-            zombie.setInvulnerable(invulnerable);
-            zombie.setPersistenceRequired();
-            helper.getLevel().addFreshEntity(zombie);
-            zombie.setTarget(companion);
-            chasers.add(zombie);
+            Mob chaser = type.create(helper.getLevel());
+            helper.assertTrue(chaser != null, type + " entity creation failed");
+            chaser.setPos(position.x, position.y, position.z);
+            chaser.setNoAi(true);
+            chaser.setInvulnerable(invulnerable);
+            chaser.setPersistenceRequired();
+            helper.getLevel().addFreshEntity(chaser);
+            chaser.setTarget(companion);
+            chasers.add(chaser);
         }
         return chasers;
     }
@@ -11878,6 +11883,160 @@ public final class DropzoneGameTests {
             helper.assertTrue(Collections.max(hits) <= 40.0F,
                     "no hit deals more than the diamond sword's 10 damage times the move's multiplier of at most 2, but the hits were " + hits);
             helper.assertValueEqual(companion.getAttributeBaseValue(Attributes.ATTACK_DAMAGE), 4.0D, "swinging leaves the base attack damage alone");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void kitingIgnoresArchersThatShootInsteadOfClosingIn(GameTestHelper helper) {
+        layStoneFloor(helper);
+        BlockPos standingPos = helper.absolutePos(new BlockPos(12, 2, 12));
+        CompanionEntity companion = spawnSwordCompanionWithoutAi(helper, standingPos);
+        List<Mob> archers = spawnChasersTargeting(helper, companion, EntityType.SKELETON, true,
+                ringAround(companion, 9.0D, 0.0D, 90.0D, 180.0D, 270.0D));
+        companion.setTarget(archers.get(0));
+        CompanionKitingGoal goal = new CompanionKitingGoal(companion);
+
+        helper.assertFalse(goal.canUse(), "four skeletons shooting from nine blocks are not a melee swarm to back away from");
+        helper.assertTrue(goal.refreshedOnLastCheck(), "test setup: the chaser census must have run");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void kitingCountsOnlyTheChasersThatCloseInOnTheCompanion(GameTestHelper helper) {
+        layStoneFloor(helper);
+        BlockPos standingPos = helper.absolutePos(new BlockPos(12, 2, 12));
+        CompanionEntity companion = spawnSwordCompanionWithoutAi(helper, standingPos);
+        List<Mob> zombies = spawnChasersTargeting(helper, companion, ringAround(companion, 6.0D, 0.0D, 120.0D));
+        spawnChasersTargeting(helper, companion, EntityType.SKELETON, true, ringAround(companion, 8.0D, 180.0D, 300.0D));
+        companion.setTarget(zombies.get(0));
+        CompanionKitingGoal goal = new CompanionKitingGoal(companion);
+
+        helper.runAfterDelay(2, () -> {
+            helper.assertFalse(goal.canUse(), "two zombies and two skeletons are only two chasers, so the companion must not kite");
+            spawnChasersTargeting(helper, companion, ringAround(companion, 6.0D, 240.0D));
+        });
+        helper.runAfterDelay(14, () -> {
+            helper.assertTrue(goal.canUse(), "a third zombie makes a swarm whatever else is shooting");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void aWoundedCompanionDoesNotKiteFromASingleArcher(GameTestHelper helper) {
+        layStoneFloor(helper);
+        BlockPos standingPos = helper.absolutePos(new BlockPos(12, 2, 12));
+        CompanionEntity companion = spawnSwordCompanionWithoutAi(helper, standingPos);
+        companion.setHealth(companion.getMaxHealth() * 0.3F);
+        List<Mob> archers = spawnChasersTargeting(helper, companion, EntityType.SKELETON, true, standingPos.getCenter().add(4.0, -0.5, 0.0));
+        companion.setTarget(archers.get(0));
+        CompanionKitingGoal goal = new CompanionKitingGoal(companion);
+
+        helper.runAfterDelay(2, () -> {
+            helper.assertFalse(goal.canUse(), "a wounded companion must not stand and hold against a skeleton that shoots from range");
+            helper.succeed();
+        });
+    }
+
+    private static final double KITING_FIGHT_BEYOND_A_ZOMBIES_REACH = 2.0D;
+
+    private static final class KitingFight {
+        private final CompanionEntity companion;
+        private final List<Mob> mobs = new ArrayList<>();
+        private final WrappedGoal kitingWrapper;
+        private Consumer<LivingIncomingDamageEvent> recorder;
+        private float damageTaken;
+        private int hitsDealt;
+        private int hitsFromBeyondAZombiesReach;
+        private int kitingTicks;
+
+        private KitingFight(CompanionEntity companion) {
+            this.companion = companion;
+            this.kitingWrapper = companion.goalSelector.getAvailableGoals().stream()
+                    .filter(wrapped -> wrapped.getGoal() instanceof CompanionKitingGoal).findFirst().orElseThrow();
+        }
+
+        private long mobsLeft() {
+            return this.mobs.stream().filter(Mob::isAlive).count();
+        }
+
+        private void stopRecording() {
+            NeoForge.EVENT_BUS.unregister(this.recorder);
+        }
+    }
+
+    private static KitingFight startKitingFight(GameTestHelper helper, int[][] offsets, float mobHealth, float companionMaxHealth, float companionStartHealth) {
+        layStoneFloor(helper, 0, 0, 30, 30);
+        for (BlockPos roofPos : BlockPos.betweenClosed(helper.absolutePos(new BlockPos(0, 7, 0)), helper.absolutePos(new BlockPos(30, 7, 30)))) {
+            helper.getLevel().setBlockAndUpdate(roofPos, Blocks.STONE.defaultBlockState());
+        }
+        BlockPos center = helper.absolutePos(new BlockPos(15, 2, 15));
+        CompanionEntity companion = createCompanion(helper);
+        companion.setPos(center.getX() + 0.5, center.getY(), center.getZ() + 0.5);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
+        companion.getAttribute(Attributes.MAX_HEALTH).setBaseValue(companionMaxHealth);
+        companion.setHealth(companionStartHealth);
+        helper.getLevel().addFreshEntity(companion);
+        companion.setOnGround(true);
+        KitingFight fight = new KitingFight(companion);
+        for (int[] offset : offsets) {
+            Mob zombie = EntityType.ZOMBIE.create(helper.getLevel());
+            helper.assertTrue(zombie != null, "zombie entity creation failed");
+            zombie.setPersistenceRequired();
+            zombie.getAttribute(Attributes.MAX_HEALTH).setBaseValue(mobHealth);
+            zombie.setHealth(mobHealth);
+            zombie.setPos(center.getX() + 0.5 + offset[0], center.getY(), center.getZ() + 0.5 + offset[1]);
+            helper.getLevel().addFreshEntity(zombie);
+            zombie.setTarget(companion);
+            fight.mobs.add(zombie);
+        }
+        fight.recorder = event -> {
+            Entity source = event.getSource().getEntity();
+            if (source == companion && fight.mobs.contains(event.getEntity())) {
+                fight.hitsDealt++;
+                if (companion.distanceTo(event.getEntity()) >= KITING_FIGHT_BEYOND_A_ZOMBIES_REACH) {
+                    fight.hitsFromBeyondAZombiesReach++;
+                }
+            } else if (event.getEntity() == companion && source != null && fight.mobs.contains(source)) {
+                fight.damageTaken += event.getAmount();
+            }
+        };
+        NeoForge.EVENT_BUS.addListener(LivingIncomingDamageEvent.class, fight.recorder);
+        helper.onEachTick(() -> {
+            if (fight.kitingWrapper.isRunning()) {
+                fight.kitingTicks++;
+            }
+        });
+        return fight;
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 760)
+    public static void kitingBringsDownAPackFromOneSideWhileTakingFewHits(GameTestHelper helper) {
+        KitingFight fight = startKitingFight(helper, new int[][] {{9, -3}, {9, -1}, {9, 1}, {9, 3}}, 40.0F, 100.0F, 100.0F);
+        helper.runAfterDelay(600, () -> {
+            fight.stopRecording();
+            helper.assertValueEqual(fight.mobsLeft(), 0L, "zombies left standing after 600 ticks");
+            helper.assertTrue(fight.kitingTicks >= 30, "the pack of four must have put the companion into kiting, but it kited for " + fight.kitingTicks + " ticks");
+            helper.assertTrue(fight.damageTaken <= 45.0F,
+                    "kiting a pack of four should cost at most fifteen zombie hits, but the companion took " + fight.damageTaken + " damage");
+            if (!CompanionCombat.integration().animatedAttacksAvailable()) {
+                helper.assertTrue(fight.hitsFromBeyondAZombiesReach >= 3,
+                        "expected at least three strikes from beyond a zombie's reach, but there were " + fight.hitsFromBeyondAZombiesReach
+                                + " of " + fight.hitsDealt + " hits");
+            }
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 560)
+    public static void aWoundedCompanionKitesASingleZombieDownBeforeItLandsMoreThanOneHit(GameTestHelper helper) {
+        KitingFight fight = startKitingFight(helper, new int[][] {{9, 0}}, 40.0F, 20.0F, 6.0F);
+        helper.runAfterDelay(400, () -> {
+            fight.stopRecording();
+            helper.assertTrue(fight.companion.isAlive(), "a wounded companion that kites should outlive one zombie");
+            helper.assertValueEqual(fight.mobsLeft(), 0L, "zombies left standing after 400 ticks");
+            helper.assertTrue(fight.kitingTicks >= 20, "the wounded companion must have kited the zombie, but it kited for " + fight.kitingTicks + " ticks");
+            helper.assertTrue(fight.damageTaken <= 3.0F, "expected at most one zombie hit, but the companion took " + fight.damageTaken + " damage");
             helper.succeed();
         });
     }
