@@ -41,6 +41,7 @@ import com.dorosz.dropzone.entity.WorkJobSettings;
 import com.dorosz.dropzone.social.GiftAffinity;
 import com.dorosz.dropzone.social.GiftCategory;
 import com.dorosz.dropzone.social.RelationshipTier;
+import com.dorosz.dropzone.network.CompanionScreenPresencePayload;
 import com.dorosz.dropzone.network.OpenCompanionInventoryPayload;
 import com.dorosz.dropzone.network.PersonalityRosterPayload;
 import com.dorosz.dropzone.network.PersonalityRosterSink;
@@ -1826,8 +1827,21 @@ public class CompanionScreen extends Screen {
         return false;
     }
 
+    @Override
+    public void removed() {
+        sendPresence(this.companion, false);
+        super.removed();
+    }
+
     public static void open(CompanionEntity companion) {
         Minecraft.getInstance().setScreen(new CompanionScreen(companion));
+        sendPresence(companion, true);
+    }
+
+    private static void sendPresence(CompanionEntity companion, boolean open) {
+        if (Minecraft.getInstance().getConnection() != null) {
+            PacketDistributor.sendToServer(new CompanionScreenPresencePayload(companion.getId(), open));
+        }
     }
 
     private static void drawTrack(GuiGraphics g, int x, int y, int w, double fraction) {

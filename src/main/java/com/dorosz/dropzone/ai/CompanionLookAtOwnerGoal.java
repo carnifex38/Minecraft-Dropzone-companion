@@ -1,7 +1,6 @@
 package com.dorosz.dropzone.ai;
 
 import com.dorosz.dropzone.entity.CompanionEntity;
-import com.dorosz.dropzone.inventory.CompanionMenu;
 
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
@@ -17,12 +16,11 @@ public class CompanionLookAtOwnerGoal extends LookAtPlayerGoal {
 
     @Override
     public boolean canUse() {
-        if (this.companion.getOwner() instanceof ServerPlayer owner
-                && owner.containerMenu instanceof CompanionMenu menu
-                && menu.getCompanion() == this.companion) {
-            this.lookAt = owner;
-            return true;
+        ServerPlayer viewer = this.companion.attention().viewer();
+        if (viewer == null) {
+            return false;
         }
-        return false;
+        this.lookAt = viewer;
+        return true;
     }
 }

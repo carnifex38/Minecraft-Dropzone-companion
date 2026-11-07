@@ -89,7 +89,11 @@ public final class CompanionBackpacks {
             return false;
         }
         try {
-            return current.open(viewer, wearer);
+            boolean opened = current.open(viewer, wearer);
+            if (opened && wearer instanceof CompanionEntity companion) {
+                companion.attention().watchBackpackMenu(viewer.containerMenu);
+            }
+            return opened;
         } catch (RuntimeException | LinkageError failure) {
             fail(current, failure);
             return false;

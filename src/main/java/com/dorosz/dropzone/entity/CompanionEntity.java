@@ -25,6 +25,7 @@ import com.dorosz.dropzone.chat.ChatConfigRegistry;
 import com.dorosz.dropzone.chat.DialogueCategory;
 import com.dorosz.dropzone.compat.CombatIntegration;
 import com.dorosz.dropzone.compat.SpellcastingIntegration;
+import com.dorosz.dropzone.ai.CompanionAttendOwnerGoal;
 import com.dorosz.dropzone.ai.CompanionBedSleepGoal;
 import com.dorosz.dropzone.ai.CompanionDismissalGoal;
 import com.dorosz.dropzone.ai.CompanionFollowGoal;
@@ -1712,6 +1713,12 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     private static final int PICKUP_RETRY_TICKS = 20;
     private int pickupRetryTick;
 
+    private final CompanionAttention attention = new CompanionAttention(this);
+
+    public CompanionAttention attention() {
+        return this.attention;
+    }
+
     @Override
     public void pickUpItem(ItemEntity itemEntity) {
         if (this.tickCount < this.pickupRetryTick) {
@@ -1891,6 +1898,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     protected void registerGoals() {
         this.goalSelector.addGoal(0, new FloatGoal(this));
         this.goalSelector.addGoal(1, new CompanionSitWhenOrderedToGoal(this));
+        this.goalSelector.addGoal(1, new CompanionAttendOwnerGoal(this));
 
         this.goalSelector.addGoal(2, new CompanionSpellcastingGoal(this, SpellcastingIntegration.Role.HEAL));
         this.goalSelector.addGoal(2, new CompanionEmergencyRetreatGoal(this));

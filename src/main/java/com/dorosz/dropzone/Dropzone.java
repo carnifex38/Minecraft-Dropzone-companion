@@ -34,6 +34,7 @@ import com.dorosz.dropzone.compat.hackersnslashers.HackersNSlashersIntegration;
 import com.dorosz.dropzone.compat.ironsspells.IronsSpellsIntegration;
 import com.dorosz.dropzone.compat.sophisticatedbackpacks.SophisticatedBackpacksIntegration;
 import com.dorosz.dropzone.entity.CompanionAccessories;
+import com.dorosz.dropzone.entity.CompanionAttention;
 import com.dorosz.dropzone.entity.CompanionBackpacks;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.CompanionMode;
@@ -61,6 +62,7 @@ import com.dorosz.dropzone.network.CompanionMiningDebugSink;
 import com.dorosz.dropzone.network.CompanionPathDebugPayload;
 import com.dorosz.dropzone.network.CompanionPathDebugClearPayload;
 import com.dorosz.dropzone.network.CompanionPathDebugSink;
+import com.dorosz.dropzone.network.CompanionScreenPresencePayload;
 import com.dorosz.dropzone.network.CompanionSpeechPayload;
 import com.dorosz.dropzone.network.CompanionSpeechSink;
 import com.dorosz.dropzone.worksite.ModWorkSiteBlockEntities;
@@ -334,6 +336,15 @@ public class Dropzone {
                             && companion.isOwnedBy(serverPlayer)
                             && serverPlayer.canInteractWithEntity(companion, 4.0D)) {
                         serverPlayer.openMenu(companion, buf -> buf.writeVarInt(companion.getId()));
+                    }
+                }
+        );
+        event.registrar("1").playToServer(
+                CompanionScreenPresencePayload.TYPE,
+                CompanionScreenPresencePayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer) {
+                        CompanionAttention.onOptionsScreenPresence(serverPlayer, payload.entityId(), payload.open());
                     }
                 }
         );

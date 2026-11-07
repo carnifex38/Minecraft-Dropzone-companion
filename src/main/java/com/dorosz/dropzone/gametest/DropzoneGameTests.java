@@ -24,6 +24,7 @@ import com.dorosz.dropzone.DebugSettings;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.dorosz.dropzone.Dropzone;
+import com.dorosz.dropzone.ai.CompanionAttendOwnerGoal;
 import com.dorosz.dropzone.ai.CompanionFollowGoal;
 import com.dorosz.dropzone.ai.CompanionHomeWanderGoal;
 import com.dorosz.dropzone.ai.combat.CompanionAssistAllyGoal;
@@ -90,6 +91,7 @@ import com.dorosz.dropzone.entity.CombatProfile;
 import com.dorosz.dropzone.entity.CombatStance;
 import com.dorosz.dropzone.compat.hackersnslashers.HackersNSlashersCombatBridge;
 import com.dorosz.dropzone.entity.CompanionAccessories;
+import com.dorosz.dropzone.entity.CompanionAttention;
 import com.dorosz.dropzone.entity.CompanionBackpacks;
 import com.dorosz.dropzone.entity.CompanionCombat;
 import com.dorosz.dropzone.entity.CompanionEntity;
@@ -14605,5 +14607,190 @@ public final class DropzoneGameTests {
 
     private static void assertSlot(GameTestHelper helper, CompanionMenu menu, int menuIndex, int containerIndex) {
         helper.assertValueEqual(menu.slots.get(menuIndex).getSlotIndex(), containerIndex, "menu slot " + menuIndex);
+    }
+
+    @SuppressWarnings("removal")
+    private static ServerPlayer placeMockOwner(GameTestHelper helper, int x, int z) {
+        ServerPlayer owner = helper.makeMockServerPlayerInLevel();
+        BlockPos pos = helper.absolutePos(new BlockPos(x, 2, z));
+        owner.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        owner.setOnGround(true);
+        return owner;
+    }
+
+    private static void assertHeldStillThenFreed(GameTestHelper helper, CompanionEntity companion, Runnable hold, Runnable release, String what) {
+        Vec3 start = companion.position();
+        hold.run();
+        helper.runAfterDelay(60, () -> {
+            helper.assertTrue(companion.position().distanceTo(start) < 0.5D,
+                    what + " must keep the companion where it stands, but it moved " + companion.position().distanceTo(start) + " blocks");
+            release.run();
+            helper.runAfterDelay(60, () -> {
+                helper.assertTrue(companion.position().distanceTo(start) > 2.0D,
+                        "test setup: once released the same follower walks to its owner, so the first half proved something");
+                helper.succeed();
+            });
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void aFollowingCompanionStandsStillWhileItsOwnerHasItsInventoryOpen(GameTestHelper helper) {
+        layFormationFloor(helper, 1);
+        ServerPlayer owner = placeMockOwner(helper, 9, 3);
+        CompanionEntity companion = spawnFollowerCandidate(helper, new BlockPos(3, 2, 3));
+        helper.runAfterDelay(5, () -> {
+            enlistFollower(companion, owner);
+            assertHeldStillThenFreed(helper, companion,
+                    () -> owner.containerMenu = new CompanionMenu(1, owner.getInventory(), companion),
+                    () -> owner.containerMenu = owner.inventoryMenu,
+                    "an open inventory menu");
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void aFollowingCompanionStandsStillWhileItsOwnerHasItsOptionsScreenOpen(GameTestHelper helper) {
+        layFormationFloor(helper, 1);
+        ServerPlayer owner = placeMockOwner(helper, 9, 3);
+        CompanionEntity companion = spawnFollowerCandidate(helper, new BlockPos(3, 2, 3));
+        helper.runAfterDelay(5, () -> {
+            enlistFollower(companion, owner);
+            assertHeldStillThenFreed(helper, companion,
+                    () -> CompanionAttention.onOptionsScreenPresence(owner, companion.getId(), true),
+                    () -> CompanionAttention.onOptionsScreenPresence(owner, companion.getId(), false),
+                    "an open options screen");
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 120)
+    public static void aCompanionTurnsToItsOwnerWhileItsOptionsScreenIsOpen(GameTestHelper helper) {
+        layFormationFloor(helper, 1);
+        ServerPlayer owner = placeMockOwner(helper, 9, 3);
+        CompanionEntity companion = spawnFollowerCandidate(helper, new BlockPos(3, 2, 3));
+        companion.setOwnerUUID(owner.getUUID());
+        float towardsOwner = (float) (Mth.atan2(owner.getZ() - companion.getZ(), owner.getX() - companion.getX()) * 57.2957763671875D) - 90.0F;
+        helper.assertTrue(Mth.degreesDifferenceAbs(companion.getYHeadRot(), towardsOwner) > 45.0F, "test setup: the companion starts out facing away from its owner");
+        helper.runAfterDelay(5, () -> {
+            CompanionAttention.onOptionsScreenPresence(owner, companion.getId(), true);
+            helper.runAfterDelay(40, () -> {
+                helper.assertTrue(Mth.degreesDifferenceAbs(companion.getYHeadRot(), towardsOwner) < 15.0F,
+                        "the companion must look at its owner, but its head faces " + companion.getYHeadRot() + " instead of " + towardsOwner);
+                helper.succeed();
+            });
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 160)
+    public static void aCompanionWithAThreatKeepsFightingWhileItsOwnerHasItsInventoryOpen(GameTestHelper helper) {
+        layFormationFloor(helper, 1);
+        ServerPlayer owner = placeMockOwner(helper, 9, 3);
+        CompanionEntity companion = spawnFollowerCandidate(helper, new BlockPos(3, 2, 3));
+        WrappedGoal attendance = companion.goalSelector.getAvailableGoals().stream()
+                .filter(wrapped -> wrapped.getGoal() instanceof CompanionAttendOwnerGoal)
+                .findFirst().orElseThrow();
+        Mob zombie = EntityType.ZOMBIE.create(helper.getLevel());
+        helper.assertTrue(zombie != null, "zombie entity creation failed");
+        BlockPos zombiePos = helper.absolutePos(new BlockPos(3, 2, 13));
+        zombie.setPos(zombiePos.getX() + 0.5, zombiePos.getY(), zombiePos.getZ() + 0.5);
+        zombie.setNoAi(true);
+        zombie.setPersistenceRequired();
+        helper.getLevel().addFreshEntity(zombie);
+        helper.runAfterDelay(5, () -> {
+            enlistFollower(companion, owner);
+            owner.containerMenu = new CompanionMenu(1, owner.getInventory(), companion);
+            companion.setTarget(zombie);
+            helper.runAfterDelay(10, () -> {
+                helper.assertFalse(attendance.isRunning(), "a companion with a living target must keep fighting instead of holding still for an open menu");
+                companion.setTarget(null);
+                companion.setLastHurtByMob(zombie);
+                helper.assertFalse(attendance.getGoal().canUse(), "a companion a mob has just hit must not hold still for an open menu either");
+                companion.setLastHurtByMob(null);
+                zombie.discard();
+                helper.runAfterDelay(10, () -> {
+                    helper.assertTrue(attendance.isRunning(), "once the fight is over the same companion attends its owner again");
+                    helper.succeed();
+                });
+            });
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void theOptionsScreenFlagOnlyHoldsACompanionForItsOwnerWithinReach(GameTestHelper helper) {
+        layFormationFloor(helper, 1);
+        ServerPlayer owner = placeMockOwner(helper, 9, 3);
+        ServerPlayer stranger = placeMockOwner(helper, 5, 3);
+        CompanionEntity companion = spawnFollowerCandidate(helper, new BlockPos(3, 2, 3));
+        companion.setOwnerUUID(owner.getUUID());
+        BlockPos near = helper.absolutePos(new BlockPos(9, 2, 3));
+        BlockPos far = helper.absolutePos(new BlockPos(3, 2, 14));
+
+        CompanionAttention.onOptionsScreenPresence(stranger, companion.getId(), true);
+        helper.assertTrue(companion.attention().viewer() == null, "someone else cannot hold a companion by sending a presence packet");
+
+        owner.setPos(far.getX() + 0.5, far.getY(), far.getZ() + 0.5);
+        CompanionAttention.onOptionsScreenPresence(owner, companion.getId(), true);
+        owner.setPos(near.getX() + 0.5, near.getY(), near.getZ() + 0.5);
+        helper.assertTrue(companion.attention().viewer() == null, "a presence request from beyond interaction reach is ignored");
+
+        CompanionAttention.onOptionsScreenPresence(owner, companion.getId(), true);
+        helper.assertTrue(companion.attention().viewer() == owner, "an owner within reach holds the companion with the options screen");
+
+        owner.setPos(far.getX() + 0.5, far.getY(), far.getZ() + 0.5);
+        helper.assertTrue(companion.attention().viewer() == null, "an owner who is far away no longer holds the companion");
+        owner.setPos(near.getX() + 0.5, near.getY(), near.getZ() + 0.5);
+        helper.assertTrue(companion.attention().viewer() == null, "the stale flag was dropped, so coming back does not hold the companion again");
+
+        CompanionAttention.onOptionsScreenPresence(owner, companion.getId(), true);
+        owner.setPos(far.getX() + 0.5, far.getY(), far.getZ() + 0.5);
+        CompanionAttention.onOptionsScreenPresence(owner, companion.getId(), false);
+        owner.setPos(near.getX() + 0.5, near.getY(), near.getZ() + 0.5);
+        helper.assertTrue(companion.attention().viewer() == null, "closing the screen releases the companion from any distance");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aCompanionAttendsTheBackpackScreenItsOwnerOpenedThroughTheSeam(GameTestHelper helper) {
+        layFormationFloor(helper, 1);
+        ServerPlayer owner = placeMockOwner(helper, 5, 3);
+        CompanionEntity companion = spawnFollowerCandidate(helper, new BlockPos(3, 2, 3));
+        companion.setOwnerUUID(owner.getUUID());
+        companion.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.CHEST));
+        BackpackIntegration previous = CompanionBackpacks.integration();
+        try {
+            CompanionBackpacks.install(new BackpackIntegration() {
+                @Override
+                public boolean isBackpack(ItemStack stack) {
+                    return stack.is(Items.CHEST);
+                }
+
+                @Override
+                public boolean open(ServerPlayer viewer, LivingEntity wearer) {
+                    viewer.containerMenu = net.minecraft.world.inventory.ChestMenu.threeRows(3, viewer.getInventory());
+                    return true;
+                }
+            });
+            helper.assertTrue(companion.attention().viewer() == null, "nobody is attended before the backpack screen opens");
+            helper.assertTrue(CompanionBackpacks.open(owner, companion), "test setup: the stand-in backpack screen opens");
+            helper.assertTrue(companion.attention().viewer() == owner, "the companion attends the backpack screen that was opened for it");
+            owner.containerMenu = owner.inventoryMenu;
+            helper.assertTrue(companion.attention().viewer() == null, "closing that screen releases the companion");
+        } finally {
+            CompanionBackpacks.install(previous);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aSleepingCompanionIsNotWokenByAnOpenMenu(GameTestHelper helper) {
+        layFormationFloor(helper, 1);
+        ServerPlayer owner = placeMockOwner(helper, 5, 3);
+        CompanionEntity companion = spawnFollowerCandidate(helper, new BlockPos(3, 2, 3));
+        companion.setOwnerUUID(owner.getUUID());
+        owner.containerMenu = new CompanionMenu(1, owner.getInventory(), companion);
+        CompanionAttendOwnerGoal attendance = new CompanionAttendOwnerGoal(companion);
+        helper.assertTrue(attendance.canUse(), "test setup: an awake companion attends an open menu");
+        companion.startSleeping(companion.blockPosition());
+        helper.assertTrue(companion.isSleeping(), "test setup: the companion is asleep");
+        helper.assertFalse(attendance.canUse(), "a sleeping companion is already still, so an open menu must not wake it");
+        helper.succeed();
     }
 }
