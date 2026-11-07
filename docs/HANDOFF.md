@@ -14,7 +14,7 @@ Start here when picking the project up in a fresh session. It records where ever
 - Working tree is clean on `integrations`. No PR is open; both lines are pushed directly.
 - CI: `.github/workflows/build.yml` runs the build and GameTests on every push (no flake retry; `gh run rerun <id> --failed` for a known flake). `.github/workflows/release.yml` is on both lines: pushing a `vanilla-v*` or `integrations-v*` tag builds the jar and attaches it to the GitHub release for that tag (creating the release with generated notes if none exists, `--clobber` upload if one does).
 - Releases live at https://github.com/carnifex38/Minecraft-Dropzone-companion/releases. Labels `vanilla`, `integrations`, `hackers-n-slashers`; milestone 6 "Mod integrations v0.1.0: Hackers 'n Slashers" (one open issue, #48).
-- The hosted development log (artifact `164021c6-d9a9-40c6-8b0c-27e095fb035e`, linked from the README) is republished to match `docs/index.html` at `c7c31d9`; `docs/images/dev-log.png` was recaptured the same day.
+- The hosted development log (artifact `164021c6-d9a9-40c6-8b0c-27e095fb035e`, linked from the README) is republished to match `docs/index.html` after the 2026-11-07 refresh (the new Backpacks, Curios and Spells section); `docs/images/dev-log.png` was recaptured the same day.
 - Test jars in place: `run/mods/` holds `hackersandslashers-2.0-beta3.jar` and `PlayerAnimationLibNeoforge-1.1.6+mc.1.21.1.jar` for the dev client. The CurseForge test instance `E:\minecraft\Instances\Companion mod testing\mods\` holds those two plus `dropzone-0.1.0-integrations.jar` built 2026-11-06 12:30; the two merges since then changed no source, so that jar is current for the `integrations` head.
 
 ## Rules the maintainer has settled
@@ -87,8 +87,7 @@ Built on the branch `cleric-profile` (cut from `integrations` at `e9d705d` on 20
 
 Decisions waiting on the maintainer:
 
-- What to do with the split now that `master` carries everything: keep or drop the `integrations` jar classifier in `build.gradle` (a `master` build is named `dropzone-0.1.0-integrations.jar`), keep `integrations` as a frozen branch or retire it, and which tag the next release gets. The development log and the README Highlights have not been refreshed for the Cleric.
-
+- What to do with the split now that `master` carries everything: keep or drop the `integrations` jar classifier in `build.gradle` (a `master` build is named `dropzone-0.1.0-integrations.jar`), keep `integrations` as a frozen branch or retire it, and which tag the next release gets.
 - Whether to cut `vanilla-v0.1.1` from `abde914`, the last vanilla-only commit, so the vanilla release jar includes the Stay post (the current vanilla release predates it); `master` no longer builds a vanilla jar.
 
 Open issues (all at https://github.com/carnifex38/Minecraft-Dropzone-companion/issues):
