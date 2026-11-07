@@ -34,7 +34,7 @@ public final class HackersNSlashersIntegration implements OptionalModIntegration
             "rapier_thrust",
             "staff_leftswing", "staff_rightswing",
             "glaive_leftswing", "glaive_rightswing", "glaive_leftswing2",
-            "scythe_spin", "battleaxe_spin");
+            "scythe_spin", "battleaxe_spin", "chakram_throw");
 
     private final HackersNSlashersWeaponClassifier classifier = new HackersNSlashersWeaponClassifier();
     private final HackersNSlashersCombatBridge combatBridge = new HackersNSlashersCombatBridge();
