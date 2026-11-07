@@ -26,12 +26,6 @@ public final class CompanionBackpacks {
         integration = backpackIntegration;
     }
 
-    public static void uninstall(BackpackIntegration backpackIntegration) {
-        if (integration == backpackIntegration) {
-            integration = BackpackIntegration.NONE;
-        }
-    }
-
     public static boolean isPresent() {
         return integration != BackpackIntegration.NONE;
     }
@@ -91,12 +85,11 @@ public final class CompanionBackpacks {
 
     public static boolean open(ServerPlayer viewer, LivingEntity wearer) {
         BackpackIntegration current = integration;
-        ItemStack backpack = worn(wearer);
-        if (current == BackpackIntegration.NONE || backpack.isEmpty()) {
+        if (current == BackpackIntegration.NONE || worn(wearer).isEmpty()) {
             return false;
         }
         try {
-            return current.open(viewer, wearer, backpack);
+            return current.open(viewer, wearer);
         } catch (RuntimeException | LinkageError failure) {
             fail(current, failure);
             return false;

@@ -94,7 +94,6 @@ public class CompanionMenu extends AbstractContainerMenu {
     private final List<Slot> backpackWindowSlots = new ArrayList<>();
     private final int accessoryColumns;
     private final int accessoryStart;
-    private final int backpackStart;
     private final boolean hasBackpackWindow;
     private final DataSlot backpackSlotCount = DataSlot.standalone();
     private final DataSlot backpackExpanded = DataSlot.standalone();
@@ -155,7 +154,6 @@ public class CompanionMenu extends AbstractContainerMenu {
 
         this.accessoryStart = this.slots.size();
         this.accessoryColumns = this.addAccessorySlots(companion);
-        this.backpackStart = this.slots.size();
         this.hasBackpackWindow = CompanionBackpacks.isPresent();
         if (this.hasBackpackWindow) {
             this.addBackpackWindowSlots(companion);

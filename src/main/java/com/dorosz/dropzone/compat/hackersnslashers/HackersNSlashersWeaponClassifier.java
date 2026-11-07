@@ -22,7 +22,7 @@ public final class HackersNSlashersWeaponClassifier implements WeaponClassifier 
 
     @Override
     public boolean isMeleeWeapon(ItemStack stack) {
-        if (this.disabled || stack.isEmpty()) {
+        if (this.disabled || stack.isEmpty() || !hasAttackDamage(stack)) {
             return false;
         }
         try {
@@ -35,7 +35,7 @@ public final class HackersNSlashersWeaponClassifier implements WeaponClassifier 
 
     @Override
     public boolean occupiesBothHands(ItemStack stack) {
-        if (this.disabled || stack.isEmpty()) {
+        if (this.disabled || stack.isEmpty() || !hasAttackDamage(stack)) {
             return false;
         }
         try {
@@ -48,6 +48,10 @@ public final class HackersNSlashersWeaponClassifier implements WeaponClassifier 
 
     public boolean isDisabled() {
         return this.disabled;
+    }
+
+    private static boolean hasAttackDamage(ItemStack stack) {
+        return CompanionWeapons.attackDamageWith(stack, 0.0D) > 0.0D;
     }
 
     private void disable(Throwable failure) {

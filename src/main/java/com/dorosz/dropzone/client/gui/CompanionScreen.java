@@ -780,7 +780,7 @@ public class CompanionScreen extends Screen {
     }
 
     private int addSpellRows(int x, int y, int w, CombatProfile profile) {
-        if (!profile.castsSpells() || !CompanionSpells.isPresent()) {
+        if (!profile.castsSpells()) {
             return y;
         }
         List<Component> rows = SpellListText.rows(this.companion, profile);

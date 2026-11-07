@@ -15,8 +15,8 @@ public final class VisibilityDot extends AbstractWidget {
     private static final int SHOWN_COLOR = 0xFFFFFFFF;
     private static final int HIDDEN_COLOR = 0xFF3F3F3F;
 
-    private final String hiddenTooltipKey;
-    private final String shownTooltipKey;
+    private final Tooltip hiddenTooltip;
+    private final Tooltip shownTooltip;
     private final BooleanSupplier isHidden;
     private final Consumer<Boolean> onToggle;
 
@@ -25,8 +25,8 @@ public final class VisibilityDot extends AbstractWidget {
             BooleanSupplier isHidden, Consumer<Boolean> onToggle
     ) {
         super(x, y, size, size, narrationName);
-        this.hiddenTooltipKey = hiddenTooltipKey;
-        this.shownTooltipKey = shownTooltipKey;
+        this.hiddenTooltip = Tooltip.create(Component.translatable(hiddenTooltipKey, narrationName));
+        this.shownTooltip = Tooltip.create(Component.translatable(shownTooltipKey, narrationName));
         this.isHidden = isHidden;
         this.onToggle = onToggle;
     }
@@ -35,7 +35,7 @@ public final class VisibilityDot extends AbstractWidget {
     protected void renderWidget(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
         boolean hidden = this.isHidden.getAsBoolean();
 
-        this.setTooltip(Tooltip.create(Component.translatable(hidden ? this.hiddenTooltipKey : this.shownTooltipKey, this.getMessage())));
+        this.setTooltip(hidden ? this.hiddenTooltip : this.shownTooltip);
         guiGraphics.fill(this.getX(), this.getY(), this.getX() + this.width, this.getY() + this.height, BORDER_COLOR);
         guiGraphics.fill(this.getX() + 1, this.getY() + 1, this.getX() + this.width - 1, this.getY() + this.height - 1, hidden ? HIDDEN_COLOR : SHOWN_COLOR);
     }

@@ -28,12 +28,6 @@ public final class CompanionAccessories {
         integration = accessoryIntegration;
     }
 
-    public static void uninstall(AccessoryIntegration accessoryIntegration) {
-        if (integration == accessoryIntegration) {
-            integration = AccessoryIntegration.NONE;
-        }
-    }
-
     public static boolean isPresent() {
         return integration != AccessoryIntegration.NONE;
     }
@@ -91,10 +85,6 @@ public final class CompanionAccessories {
         } catch (RuntimeException | LinkageError failure) {
             fail(current, failure);
         }
-    }
-
-    public static void fail(Throwable failure) {
-        fail(integration, failure);
     }
 
     private static AccessorySlotGroup guarded(AccessoryIntegration source, AccessorySlotGroup group) {

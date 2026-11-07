@@ -58,9 +58,7 @@ public interface SpellcastingIntegration {
 
     default void cancel(LivingEntity caster) {}
 
-    default float manaFraction(LivingEntity caster) {
-        return 0.0F;
-    }
+    default void forget(LivingEntity caster) {}
 
     default List<SpellEntry> classSpells(CombatProfile profile) {
         return List.of();

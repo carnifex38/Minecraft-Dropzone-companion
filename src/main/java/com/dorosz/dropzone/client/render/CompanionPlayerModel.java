@@ -33,6 +33,10 @@ public final class CompanionPlayerModel extends PlayerModel<CompanionEntity> {
         }
     }
 
+    public void clearPosedCompanion() {
+        this.posedCompanion = null;
+    }
+
     @Override
     public void translateToHand(HumanoidArm side, PoseStack poseStack) {
         CompanionEntity posed = this.posedCompanion;

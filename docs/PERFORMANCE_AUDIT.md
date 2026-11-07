@@ -40,6 +40,8 @@ Update the Status of an entry whenever it is fixed, dismissed, or re-measured, a
 | G7 | Low | formation | Formation refresh every 5 ticks even when the owner is stationary | Open |
 | G8 | Low | combat | Threat scans are never shared between goals | Fixed (2b8e16c) |
 | G9 | Low | fishing | Fake player re-resolved per tick, hook packet per tick, unthrottled repath | Open |
+| G10 | Low | combat/integration | Hackers 'n Slashers weapon classification is uncached for any weapon that is not a sword or digger | Open |
+| G11 | Low | combat/integration | The Cleric rebuilds its spell candidate list on every readiness, cast check, and cast start | Open |
 | C1 | Medium (client) | client/skin | Remote skin download unbounded, retried forever | Open |
 | C2 | Low-Medium (client) | client/gui | Local skins re-decoded on the render thread each time Customize opens | Open |
 | C3 | Low (client) | client/gui | Skin picker renders a full entity per visible cell per frame | Open |
@@ -48,6 +50,7 @@ Update the Status of an entry whenever it is fixed, dismissed, or re-measured, a
 | C6 | Low (client) | client/speech | Speech bubble text re-split per frame | Open |
 | C7 | Low | network | Companion List request scans the registry twice, every 20 ticks per open screen | Open |
 | C8 | Low | misc | Per-tick allocation hygiene | Open |
+| C9 | Low | inventory | An open companion menu re-resolves the pack and the Curios handler for every slot every tick | Open |
 
 ## F - Freezes: synchronous work on the server thread
 
@@ -213,6 +216,18 @@ Update the Status of an entry whenever it is fixed, dismissed, or re-measured, a
 - Fix: cache the fake player per companion in the fishing state; send the hook payload on cast/caught transitions or every 5 ticks (the client cache tolerates 2 s); use `readyToRepath` in the opportunistic goal.
 - Status: Open
 
+### G10 - Hackers 'n Slashers weapon classification is uncached
+
+- Where: `compat/hackersnslashers/HackersNSlashersWeaponClassifier.java` `isMeleeWeapon` and `occupiesBothHands`, reached through `CompanionWeapons.isMeleeWeapon` for any main hand that is not a `SwordItem` or `DiggerItem` (a mace, a trident, modded weapons), from `CompanionEntity.wieldsMeleeWeapon` (twice per fight tick), the hotbar upgrade scan, and once per hostile reading in the active-defense and last-stand scans. The other mod's `ItemHelper.isMeleeWeapon` runs `WeaponStyle.identify` (about 22 tag lookups, a registry-name split) on every call and caches no negative result. Estimated from reading the code, not measured: 5 to 10 microseconds and about 2 KB per call, roughly 0.3 ms per second per fighting companion.
+- Fix: memoize `wieldsMeleeWeapon()` per companion per tick on the main-hand stack's identity, or keep a per-`Item` result in the classifier and clear it on `TagsUpdatedEvent`.
+- Status: Open (found in the 2026-11-07 integration review)
+
+### G11 - The Cleric rebuilds its spell candidate list on every call
+
+- Where: `compat/ironsspells/IronsSpellsBridge.java` `candidates` (the Curios `spellbook` slot and both hands, `getActiveSpells`, and `AbstractSpell.getLevelFor` per matching spell, which scans the Curios slots and posts a game-bus event) runs again in every `readiness`, `canCast`, `begin`, `ticksUntilReady`, and `manaReserve` call. A Cleric at peace no longer reaches it (the heal goal stops at the hurt-ally scan and the buff goal at the threat check), but in a fight each goal still builds it two to four times per 10 ticks and `begin` repeats `select`. Estimated at 10 to 20 microseconds per build.
+- Fix: build the role lists once per companion per game tick, keyed on the three source stacks and the profile, and let `canCast` hand its selection to `begin`.
+- Status: Open (found in the 2026-11-07 integration review)
+
 ## C - Client and network
 
 ### C1 - Remote skin download unbounded, retried forever (client)
@@ -264,9 +279,15 @@ Update the Status of an entry whenever it is fixed, dismissed, or re-measured, a
 - `entity/CompanionEntity.java` `debugCombatLog` (2072): callers box varargs before the flag is checked.
 - `entity/CompanionEntity.java` `claimedSitePositions` (1710) allocates an array per `activeWorkSitePos` call, every other tick from `CompanionJobGoal.rememberHeldSite`.
 - `entity/CompanionEntity.java` `aiStep` (1545): `CompanionRegistry.refresh` marks the saved data dirty every 20 ticks per companion, so the registry file is rewritten on every autosave even when nothing changed.
-- `entity/CompanionEntity.java` `pickUpItem` (1607): vanilla calls it for every item entity within reach every tick; with full cargo each call copies the stack and scans 27 slots. Overriding `wantsToPickUp` with a cheap capacity check avoids it.
+- `entity/CompanionEntity.java` `pickUpItem` (1607): vanilla calls it for every item entity within reach every tick; with full cargo each call copies the stack and scans 27 slots, and with a Sophisticated Backpacks pack up to 120 more. Fixed 2026-11-07 in the integration review: a refusal opens a 20-tick retry window (`pickupRetryTick`) during which the call returns at once (`aRefusedPickupIsNotRetriedEveryTick`).
 - Client: idle debug renderers begin and end empty batches every frame; `CompanionInventoryScreen` rebuilds tooltips and formats the health string per frame; auto-skin companions copy the skin list several times per frame in `SkinLibrary.pickAutoSkin`; `WorkSiteScreen` and `CompanionScreen` rebuild widgets (including geometry scans) on every scroll notch.
 - Status: Open
+
+### C9 - An open companion menu re-resolves the pack and the Curios handler every tick
+
+- Where: `inventory/CompanionMenu.java` with `inventory/BackpackWindowHandler.java` and `inventory/LiveAccessoryHandler.java`: vanilla `broadcastChanges` reads every slot each tick, and each of the 54 backpack-window slots (active or not) and each Curios slot resolves the worn pack or the Curios capability again. Estimated from reading the code, not measured: 60 to 100 resolutions, roughly 30 microseconds and 700 short-lived objects per tick per open menu with a pack worn.
+- Fix: have the window handler return an empty handler while the panel is collapsed (pass the open flag in as `scrollRow` is), and resolve the pack once per `broadcastChanges`.
+- Status: Open (found in the 2026-11-07 integration review). The visibility dots' tooltips, part of the per-frame rebuilds named in C8, are cached since that review.
 
 ## Verified fine - do not re-audit unless the code changes
 
@@ -279,7 +300,7 @@ Update the Status of an entry whenever it is fixed, dismissed, or re-measured, a
 - No `SynchedEntityData` entry is written per tick; no `ItemStack`-typed entry exists. Every debug payload (path, mining, bark) is gated by a viewer set and a 5- or 20-tick interval, and path snapshots are capped at 128 nodes.
 - `AiProfiler.start()` is one volatile read when profiling is off; `ProfiledWrappedGoal` wrappers are otherwise free. `callerLabel()` walks the stack only when profiling is on, which inflates the `scan:` buckets in a capture.
 - Server-side payload handlers bound names, skin ids, skin URLs, personality ids, and bios; bill and stock-rule lists are capped at 12.
-- `CompanionRenderer`, `SpeechBubbleRenderer` companion lookup (by cached id, not level iteration), `FishingLineRenderer`, `ItemCandidateGrid` filtering, `ScrollableTextBox` and `WrappedTextRow` splitting, `CompanionMenu` (no data slots, vanilla `broadcastChanges` only), and the worldgen pieces (one entity and one loot roll per piece, no server-side skin scanning).
+- `CompanionRenderer`, `SpeechBubbleRenderer` companion lookup (by cached id, not level iteration), `FishingLineRenderer`, `ItemCandidateGrid` filtering, `ScrollableTextBox` and `WrappedTextRow` splitting, `CompanionMenu` (apart from C9), and the worldgen pieces (one entity and one loot roll per piece, no server-side skin scanning).
 
 ## Vanilla facts relied on
 

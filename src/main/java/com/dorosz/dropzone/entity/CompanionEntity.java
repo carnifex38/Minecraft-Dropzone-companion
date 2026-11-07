@@ -595,10 +595,11 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         return stored.castsSpells() && !CompanionSpells.isPresent() ? CombatProfile.ADAPTIVE : stored;
     }
 
+    private static final CombatProfile[] PROFILES = CombatProfile.values();
+
     private CombatProfile getStoredProfile() {
         int ordinal = this.entityData.get(DATA_PROFILE);
-        CombatProfile[] profiles = CombatProfile.values();
-        return ordinal >= 0 && ordinal < profiles.length ? profiles[ordinal] : CombatProfile.MELEE;
+        return ordinal >= 0 && ordinal < PROFILES.length ? PROFILES[ordinal] : CombatProfile.MELEE;
     }
 
     public void setProfile(CombatProfile profile) {
@@ -1705,12 +1706,19 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         return true;
     }
 
+    private static final int PICKUP_RETRY_TICKS = 20;
+    private int pickupRetryTick;
+
     @Override
     public void pickUpItem(ItemEntity itemEntity) {
+        if (this.tickCount < this.pickupRetryTick) {
+            return;
+        }
         ItemStack stack = itemEntity.getItem();
         ItemStack remainder = AssignedStorage.insertIntoCargo(this, stack.copy());
         int inserted = stack.getCount() - remainder.getCount();
         if (inserted <= 0) {
+            this.pickupRetryTick = this.tickCount + PICKUP_RETRY_TICKS;
             return;
         }
         this.onItemPickup(itemEntity);
@@ -2065,6 +2073,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         if (this.level().isClientSide()) {
             return;
         }
+        CompanionSpells.forget(this);
         this.releaseWorkSiteClaims();
         for (WorkJob job : WorkJob.values()) {
             WorkJobBehavior behavior = WorkJobBehaviorRegistry.get(job);

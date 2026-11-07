@@ -89,6 +89,10 @@ final class IronsSpellsBridge implements SpellcastingIntegration {
             }
             return;
         }
+        if (!caster.isAlive()) {
+            this.cancel(caster);
+            return;
+        }
         this.advance(level, caster, magic, session);
     }
 
@@ -204,12 +208,8 @@ final class IronsSpellsBridge implements SpellcastingIntegration {
     }
 
     @Override
-    public float manaFraction(LivingEntity caster) {
-        if (!caster.hasData(DataAttachmentRegistry.MAGIC_DATA)) {
-            return 1.0F;
-        }
-        float max = (float) caster.getAttributeValue(AttributeRegistry.MAX_MANA);
-        return max <= 0.0F ? 0.0F : Mth.clamp(MagicData.getPlayerMagicData(caster).getMana() / max, 0.0F, 1.0F);
+    public void forget(LivingEntity caster) {
+        this.sessions.remove(caster);
     }
 
     @Override
@@ -239,7 +239,7 @@ final class IronsSpellsBridge implements SpellcastingIntegration {
 
     private void advance(ServerLevel level, LivingEntity caster, MagicData magic, CastSession session) {
         LivingEntity target = session.target();
-        if (this.hasLostItsTarget(caster, session, target)) {
+        if (this.hasLostItsTarget(caster, session)) {
             this.cancel(caster);
             return;
         }
@@ -253,7 +253,8 @@ final class IronsSpellsBridge implements SpellcastingIntegration {
         }
     }
 
-    private boolean hasLostItsTarget(LivingEntity caster, CastSession session, @Nullable LivingEntity target) {
+    private boolean hasLostItsTarget(LivingEntity caster, CastSession session) {
+        LivingEntity target = session.target();
         if (session.role() != Role.ATTACK) {
             return target != null && !target.isAlive();
         }
@@ -295,7 +296,25 @@ final class IronsSpellsBridge implements SpellcastingIntegration {
                 ready.add(new Selection(candidate, subject));
             }
         }
-        return ready.isEmpty() ? Optional.empty() : Optional.of(ready.get(caster.getRandom().nextInt(ready.size())));
+        if (ready.isEmpty()) {
+            return Optional.empty();
+        }
+        List<Selection> chosenFrom = role == Role.HEAL ? neediestFirst(ready) : ready;
+        return Optional.of(chosenFrom.get(caster.getRandom().nextInt(chosenFrom.size())));
+    }
+
+    private static List<Selection> neediestFirst(List<Selection> ready) {
+        float lowest = Float.MAX_VALUE;
+        for (Selection selection : ready) {
+            lowest = Math.min(lowest, healthFraction(selection.subject()));
+        }
+        List<Selection> neediest = new ArrayList<>();
+        for (Selection selection : ready) {
+            if (healthFraction(selection.subject()) <= lowest) {
+                neediest.add(selection);
+            }
+        }
+        return neediest;
     }
 
     private boolean isSpellReady(MagicData magic, Candidate candidate, float manaReserve) {

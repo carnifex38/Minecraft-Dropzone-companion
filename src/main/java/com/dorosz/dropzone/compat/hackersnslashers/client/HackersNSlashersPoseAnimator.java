@@ -77,11 +77,12 @@ public final class HackersNSlashersPoseAnimator implements CompanionPoseAnimator
         }
         try {
             float partialTick = Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(true);
+            AbstractClientPlayer viewer = Minecraft.getInstance().player;
             Iterator<Map.Entry<CompanionEntity, Playback>> entries = this.playbacks.entrySet().iterator();
             while (entries.hasNext()) {
                 Map.Entry<CompanionEntity, Playback> entry = entries.next();
                 CompanionEntity companion = entry.getKey();
-                if (companion == null || companion.isRemoved()) {
+                if (companion == null || companion.isRemoved() || entry.getValue().controller.getPlayer() != viewer) {
                     entries.remove();
                     continue;
                 }
@@ -162,7 +163,7 @@ public final class HackersNSlashersPoseAnimator implements CompanionPoseAnimator
         Playback playback = this.playbacks.get(companion);
         if (playback == null) {
             AbstractClientPlayer viewer = Minecraft.getInstance().player;
-            if (viewer == null) {
+            if (viewer == null || !ClientMobAnimationManager.getAttackInfo(companion).state.isStarted()) {
                 return null;
             }
             playback = new Playback(viewer);
@@ -288,6 +289,7 @@ public final class HackersNSlashersPoseAnimator implements CompanionPoseAnimator
             return;
         }
         this.disabled = true;
+        this.playbacks.clear();
         CompanionPoseAnimators.uninstall(this);
         Dropzone.LOGGER.warn("[dropzone] Hackers 'n Slashers player-animation playback for companions failed and is disabled; "
                 + "companions fall back to the mod's own mob animations", failure);

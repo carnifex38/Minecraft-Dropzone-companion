@@ -70,6 +70,9 @@ public class CompanionRenderer extends MobRenderer<CompanionEntity, PlayerModel<
             super.render(entity, entityYaw, partialTicks, poseStack, buffer, packedLight);
         } finally {
             entity.setArmorRenderSpoofActive(false);
+            if (this.model instanceof CompanionPlayerModel posedModel) {
+                posedModel.clearPosedCompanion();
+            }
         }
     }
 

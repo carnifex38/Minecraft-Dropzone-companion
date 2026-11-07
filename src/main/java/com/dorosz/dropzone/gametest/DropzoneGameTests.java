@@ -11792,6 +11792,32 @@ public final class DropzoneGameTests {
     }
 
     @GameTest(template = "empty")
+    public static void aRefusedPickupIsNotRetriedEveryTick(GameTestHelper helper) {
+        layStoneFloor(helper, 0, 0, 10, 10);
+        BlockPos spot = helper.absolutePos(new BlockPos(4, 2, 4));
+        CompanionEntity companion = createCompanion(helper);
+        companion.setPos(spot.getX() + 0.5, spot.getY(), spot.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+        companion.setOnGround(true);
+        SimpleContainer cargo = companion.getInventory();
+        for (int slot = CompanionEntity.HOTBAR_SIZE; slot < cargo.getContainerSize(); slot++) {
+            cargo.setItem(slot, new ItemStack(Items.DIAMOND_PICKAXE));
+        }
+        ItemEntity drop = new ItemEntity(helper.getLevel(), spot.getX() + 0.5, spot.getY(), spot.getZ() + 0.5, new ItemStack(Items.COBBLESTONE, 4));
+        helper.getLevel().addFreshEntity(drop);
+
+        companion.pickUpItem(drop);
+        helper.assertValueEqual(drop.getItem().getCount(), 4, "a full cargo refuses the stack");
+        cargo.setItem(CompanionEntity.HOTBAR_SIZE, ItemStack.EMPTY);
+        companion.pickUpItem(drop);
+        helper.assertValueEqual(drop.getItem().getCount(), 4, "a refused pickup is not retried inside its retry window, which spares scanning every slot each tick");
+        companion.tickCount += 20;
+        companion.pickUpItem(drop);
+        helper.assertTrue(drop.isRemoved(), "once the retry window has passed the freed slot takes the stack");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void hackersNSlashersStylesCountAsMeleeWeaponsAndTwoHandedStylesStowTheShield(GameTestHelper helper) {
         boolean hackersNSlashers = Dropzone.integrations().isActive(KnownModIds.HACKERS_N_SLASHERS);
         ItemStack mace = new ItemStack(Items.MACE);
@@ -11802,6 +11828,11 @@ public final class DropzoneGameTests {
         helper.assertValueEqual(CompanionWeapons.occupiesBothHands(mace), hackersNSlashers,
                 "the mace is two-handed only through Hackers 'n Slashers' mace preset");
         helper.assertFalse(CompanionWeapons.occupiesBothHands(new ItemStack(Items.IRON_SWORD)), "a sword stays one-handed");
+        for (Item notAWeapon : List.of(Items.FISHING_ROD, Items.BLAZE_ROD, Items.END_ROD, Items.LIGHTNING_ROD, Items.SUGAR_CANE, Items.STICK, Items.CARROT_ON_A_STICK)) {
+            ItemStack stack = new ItemStack(notAWeapon);
+            helper.assertFalse(CompanionEntity.isMeleeWeapon(stack), notAWeapon + " is never a melee weapon, even though Hackers 'n Slashers reads 'rod' and 'cane' as staff words");
+            helper.assertFalse(CompanionWeapons.occupiesBothHands(stack), notAWeapon + " never takes both hands, so it never stows the shield");
+        }
         helper.assertFalse(CompanionEntity.isMeleeWeapon(new ItemStack(Items.SHIELD)), "a shield is never a melee weapon");
         helper.assertFalse(CompanionEntity.isMeleeWeapon(new ItemStack(Items.BOW)), "the bow never counts as melee");
         helper.assertTrue(CompanionEntity.isRangedWeapon(new ItemStack(Items.BOW)), "the bow stays the ranged weapon");
@@ -12892,7 +12923,7 @@ public final class DropzoneGameTests {
             helper.assertFalse(CompanionSpells.begin(companion, SpellcastingIntegration.Role.HEAL, null), "no cast begins without an integration");
             helper.assertFalse(CompanionSpells.isCasting(companion), "nothing is being cast without an integration");
             helper.assertFalse(CompanionSpells.holdsStill(companion), "nothing holds the companion still without an integration");
-            helper.assertValueEqual(CompanionSpells.manaFraction(companion), 0.0F, "no mana without an integration");
+            CompanionSpells.forget(companion);
             CompanionSpells.cancel(companion);
 
             SpellStandIn standIn = new SpellStandIn();
@@ -13020,10 +13051,10 @@ public final class DropzoneGameTests {
             }, () -> CompanionSpells.cancel(companion), "cancel");
             assertSpellcastingFailureDisables(helper, new SpellcastingIntegration() {
                 @Override
-                public float manaFraction(LivingEntity caster) {
+                public void forget(LivingEntity caster) {
                     throw new IllegalStateException("magic api changed");
                 }
-            }, () -> helper.assertValueEqual(CompanionSpells.manaFraction(companion), 0.0F, "a failing lookup reads as no mana"), "manaFraction");
+            }, () -> CompanionSpells.forget(companion), "forget");
         } finally {
             CompanionSpells.install(previous);
         }
@@ -13325,6 +13356,7 @@ public final class DropzoneGameTests {
         List<LivingEntity> lastAllies = List.of();
         final Map<CombatProfile, List<SpellEntry>> classSpells = new HashMap<>();
         SpellListing listing = SpellListing.EMPTY;
+        final List<LivingEntity> forgotten = new ArrayList<>();
         int ticks;
         int cancels;
 
@@ -13381,6 +13413,11 @@ public final class DropzoneGameTests {
                 this.castingCaster = null;
                 this.cancels++;
             }
+        }
+
+        @Override
+        public void forget(LivingEntity caster) {
+            this.forgotten.add(caster);
         }
 
         void finishCast() {
@@ -13456,6 +13493,8 @@ public final class DropzoneGameTests {
             CompanionEntity behindWall = placeSpellTestCompanion(helper, team, new BlockPos(16, 2, 3), CombatProfile.MELEE, true);
             CompanionEntity stranger = placeSpellTestCompanion(helper, strangers, new BlockPos(5, 2, 7), CombatProfile.MELEE, true);
             CompanionEntity tooFar = placeSpellTestCompanion(helper, team, new BlockPos(29, 2, 10), CombatProfile.MELEE, true);
+            helper.assertFalse(new CompanionSpellcastingGoal(cleric, SpellcastingIntegration.Role.HEAL).canUse(),
+                    "nobody is hurt, so no heal starts however ready the spell is");
             wounded.setHealth(4.0F);
             bruised.setHealth(10.0F);
             behindWall.setHealth(2.0F);
@@ -13466,8 +13505,16 @@ public final class DropzoneGameTests {
             helper.assertTrue(heal.canUse(), "a cleric with allies to heal and a ready heal starts the goal");
             heal.start();
             helper.assertValueEqual(standIn.calls, List.of("begin HEAL"), "starting the goal begins one heal cast");
+            helper.assertValueEqual(standIn.lastAllies, List.of(wounded, bruised),
+                    "the cast is offered the hurt allies in sight and in range, neediest first");
+
+            standIn.finishCast();
+            cleric.setHealth(12.0F);
+            CompanionSpellcastingGoal healSelf = new CompanionSpellcastingGoal(cleric, SpellcastingIntegration.Role.HEAL);
+            helper.assertTrue(healSelf.canUse(), "a hurt cleric and hurt allies start the goal again");
+            healSelf.start();
             helper.assertValueEqual(standIn.lastAllies, List.of(wounded, bruised, cleric),
-                    "the cast is offered the allies in sight and in range, neediest first, itself included");
+                    "a cleric that is hurt itself is offered too, after the allies that are worse off");
         } finally {
             CompanionSpells.install(previous);
             helper.getLevel().getScoreboard().removePlayerTeam(team);
@@ -13502,6 +13549,24 @@ public final class DropzoneGameTests {
             helper.assertTrue(standIn.lastAllies.contains(friend) && standIn.lastAllies.contains(cleric), "the buff is offered the ally and the cleric itself");
             standIn.finishCast();
             helper.assertFalse(new CompanionSpellcastingGoal(spellcaster, SpellcastingIntegration.Role.BUFF).canUse(), "a Spellcaster never buffs, threat or not");
+        } finally {
+            CompanionSpells.install(previous);
+            helper.getLevel().getScoreboard().removePlayerTeam(team);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aCompanionRemovedFromTheLevelIsForgottenByTheSpellcastingIntegration(GameTestHelper helper) {
+        PlayerTeam team = freshTeam(helper, "dropzone_forget_caster");
+        SpellcastingIntegration previous = CompanionSpells.integration();
+        SpellStandIn standIn = new SpellStandIn();
+        try {
+            CompanionSpells.install(standIn);
+            CompanionEntity companion = placeSpellTestCompanion(helper, team, new BlockPos(2, 2, 2), CombatProfile.CLERIC, true);
+            helper.assertTrue(standIn.forgotten.isEmpty(), "nothing is forgotten while the companion is in the level");
+            companion.discard();
+            helper.assertTrue(standIn.forgotten.contains(companion), "removing the companion tells the integration to drop whatever it keeps for it, such as a cast in flight");
         } finally {
             CompanionSpells.install(previous);
             helper.getLevel().getScoreboard().removePlayerTeam(team);
@@ -13658,6 +13723,78 @@ public final class DropzoneGameTests {
             member.addEffect(new MobEffectInstance(fortify, 600, 0));
         }
         helper.assertFalse(CompanionSpells.canCast(cleric, SpellcastingIntegration.Role.BUFF, null, List.of(cleric, healthy)), "allies that already have the effect are not buffed again");
+        helper.getLevel().getScoreboard().removePlayerTeam(team);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aClericHealsTheNeediestAllyBeforeItselfWhicheverHealIsReady(GameTestHelper helper) {
+        if (!ModList.get().isLoaded(KnownModIds.IRONS_SPELLBOOKS)) {
+            helper.succeed();
+            return;
+        }
+        layStoneFloor(helper, 0, 0, 31, 12);
+        PlayerTeam team = freshTeam(helper, "dropzone_cleric_neediest");
+        CompanionEntity cleric = placeSpellTestCompanion(helper, team, new BlockPos(3, 2, 3), CombatProfile.CLERIC, true);
+        CompanionEntity ally = placeSpellTestCompanion(helper, team, new BlockPos(9, 2, 3), CombatProfile.MELEE, true);
+        ally.setHealth(4.0F);
+        cleric.setHealth(11.0F);
+        helper.assertTrue(CompanionAccessories.equip(cleric, "spellbook",
+                IronsSpellsGameTestSupport.spellbookWith(1, "irons_spellbooks:blessing_of_life", "irons_spellbooks:heal", "irons_spellbooks:healing_circle")),
+                "the spellbook fits the spellbook slot");
+        IronsSpellsGameTestSupport.raiseMaxMana(cleric, 400.0D);
+        for (int trial = 0; trial < 12; trial++) {
+            cleric.setYRot(0.0F);
+            helper.assertTrue(CompanionSpells.begin(cleric, SpellcastingIntegration.Role.HEAL, null, List.of(ally, cleric)), "a heal begins on trial " + trial);
+            helper.assertTrue(Math.abs(Mth.wrapDegrees(cleric.getYRot() + 90.0F)) < 5.0F,
+                    "trial " + trial + ": the cleric turned to the ally who is worse off instead of healing itself");
+            CompanionSpells.cancel(cleric);
+        }
+        helper.getLevel().getScoreboard().removePlayerTeam(team);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aCompanionRemovedMidCastLeavesNoCastSessionBehind(GameTestHelper helper) {
+        if (!ModList.get().isLoaded(KnownModIds.IRONS_SPELLBOOKS)) {
+            helper.succeed();
+            return;
+        }
+        layStoneFloor(helper, 0, 0, 31, 12);
+        PlayerTeam team = freshTeam(helper, "dropzone_cleric_removed_mid_cast");
+        CompanionEntity cleric = placeSpellTestCompanion(helper, team, new BlockPos(3, 2, 3), CombatProfile.CLERIC, true);
+        CompanionEntity ally = placeSpellTestCompanion(helper, team, new BlockPos(9, 2, 3), CombatProfile.MELEE, true);
+        ally.setHealth(4.0F);
+        helper.assertTrue(CompanionAccessories.equip(cleric, "spellbook", IronsSpellsGameTestSupport.spellbookWith(1, "irons_spellbooks:blessing_of_life")),
+                "the spellbook fits the spellbook slot");
+        IronsSpellsGameTestSupport.raiseMaxMana(cleric, 400.0D);
+        helper.assertTrue(CompanionSpells.begin(cleric, SpellcastingIntegration.Role.HEAL, null, List.of(ally, cleric)), "the heal begins");
+        helper.assertTrue(CompanionSpells.isCasting(cleric), "a cast is in flight");
+        cleric.discard();
+        helper.assertFalse(CompanionSpells.isCasting(cleric), "removing the caster drops its cast session, which would otherwise pin the target and its level");
+        helper.getLevel().getScoreboard().removePlayerTeam(team);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aCastInFlightEndsWhenItsCasterIsNoLongerAlive(GameTestHelper helper) {
+        if (!ModList.get().isLoaded(KnownModIds.IRONS_SPELLBOOKS)) {
+            helper.succeed();
+            return;
+        }
+        layStoneFloor(helper, 0, 0, 31, 12);
+        PlayerTeam team = freshTeam(helper, "dropzone_cleric_dying_mid_cast");
+        CompanionEntity cleric = placeSpellTestCompanion(helper, team, new BlockPos(3, 2, 3), CombatProfile.CLERIC, true);
+        CompanionEntity ally = placeSpellTestCompanion(helper, team, new BlockPos(9, 2, 3), CombatProfile.MELEE, true);
+        ally.setHealth(4.0F);
+        helper.assertTrue(CompanionAccessories.equip(cleric, "spellbook", IronsSpellsGameTestSupport.spellbookWith(1, "irons_spellbooks:blessing_of_life")),
+                "the spellbook fits the spellbook slot");
+        IronsSpellsGameTestSupport.raiseMaxMana(cleric, 400.0D);
+        helper.assertTrue(CompanionSpells.begin(cleric, SpellcastingIntegration.Role.HEAL, null, List.of(ally, cleric)), "the heal begins");
+        cleric.setHealth(0.0F);
+        CompanionSpells.tick(cleric);
+        cleric.setHealth(cleric.getMaxHealth());
+        helper.assertFalse(CompanionSpells.isCasting(cleric), "a caster that is no longer alive stops casting instead of finishing the spell");
         helper.getLevel().getScoreboard().removePlayerTeam(team);
         helper.succeed();
     }

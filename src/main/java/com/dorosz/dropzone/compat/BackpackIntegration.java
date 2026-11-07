@@ -24,7 +24,7 @@ public interface BackpackIntegration {
         return Optional.empty();
     }
 
-    default boolean open(ServerPlayer viewer, LivingEntity wearer, ItemStack backpack) {
+    default boolean open(ServerPlayer viewer, LivingEntity wearer) {
         return false;
     }
 }

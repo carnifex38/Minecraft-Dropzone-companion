@@ -23,12 +23,6 @@ public final class CompanionSpells {
         integration = spellcastingIntegration;
     }
 
-    public static void uninstall(SpellcastingIntegration spellcastingIntegration) {
-        if (integration == spellcastingIntegration) {
-            integration = SpellcastingIntegration.NONE;
-        }
-    }
-
     public static boolean isPresent() {
         return integration != SpellcastingIntegration.NONE;
     }
@@ -143,16 +137,15 @@ public final class CompanionSpells {
         }
     }
 
-    public static float manaFraction(LivingEntity caster) {
+    public static void forget(LivingEntity caster) {
         SpellcastingIntegration current = integration;
         if (current == SpellcastingIntegration.NONE) {
-            return 0.0F;
+            return;
         }
         try {
-            return current.manaFraction(caster);
+            current.forget(caster);
         } catch (RuntimeException | LinkageError failure) {
             fail(current, failure);
-            return 0.0F;
         }
     }
 
@@ -180,10 +173,6 @@ public final class CompanionSpells {
             fail(current, failure);
             return SpellcastingIntegration.SpellListing.EMPTY;
         }
-    }
-
-    public static void fail(Throwable failure) {
-        fail(integration, failure);
     }
 
     private static void fail(SpellcastingIntegration failed, Throwable failure) {

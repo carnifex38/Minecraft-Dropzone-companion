@@ -83,7 +83,7 @@ final class SophisticatedBackpacksBridge implements BackpackIntegration {
     }
 
     @Override
-    public boolean open(ServerPlayer viewer, LivingEntity wearer, ItemStack backpack) {
+    public boolean open(ServerPlayer viewer, LivingEntity wearer) {
         CompanionBackpackContext context = new CompanionBackpackContext(HANDLER_NAME, Integer.toString(wearer.getId()), wearer);
         viewer.openMenu(
                 new SimpleMenuProvider(

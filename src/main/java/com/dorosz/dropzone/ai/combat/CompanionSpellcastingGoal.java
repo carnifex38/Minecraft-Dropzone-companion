@@ -99,20 +99,17 @@ public class CompanionSpellcastingGoal extends Goal {
     }
 
     private boolean prepareClericHeal() {
-        if (CompanionSpells.readiness(this.companion, this.role) != Readiness.READY) {
+        this.allies = CompanionAllies.hurtFirst(this.companion, ALLY_SCAN_RADIUS);
+        if (this.allies.isEmpty() || CompanionSpells.readiness(this.companion, this.role) != Readiness.READY) {
             return false;
         }
         this.enemy = this.currentThreat();
-        this.allies = CompanionAllies.hurtFirst(this.companion, ALLY_SCAN_RADIUS);
         return CompanionSpells.canCast(this.companion, this.role, this.enemy, this.allies);
     }
 
     private boolean prepareBuff() {
-        if (CompanionSpells.readiness(this.companion, this.role) != Readiness.READY) {
-            return false;
-        }
         this.enemy = this.currentThreat();
-        if (this.enemy == null) {
+        if (this.enemy == null || CompanionSpells.readiness(this.companion, this.role) != Readiness.READY) {
             return false;
         }
         this.allies = CompanionAllies.ownerFirst(this.companion, ALLY_SCAN_RADIUS);
