@@ -1,0 +1,20 @@
+{
+  "animation": "hackersandslashers:hnsattack_dual_handed_scythe_spin",
+  "attack_window_start": 0.35,
+  "attack_window_end": 0.8,
+  "durationSeconds": 1.35,
+  "hitType": "SLASH",
+  "trailParticle": "hackersandslashers:trail_slash",
+  "sounds": {
+    "swing": [
+      {
+        "sound": "hackersandslashers:power_attack_swing"
+      }
+    ],
+    "impact": [
+      {
+        "sound": "hackersandslashers:medium_power_attack"
+      }
+    ]
+  }
+}

@@ -17,20 +17,27 @@ import net.dndats.hackersandslashers.common.setup.ModSounds;
 import net.dndats.hackersandslashers.config.ServerConfig;
 import net.dndats.hackersandslashers.datapacks.loaders.MobBehaviorOverrideLoader;
 import net.dndats.hackersandslashers.datapacks.loaders.MoveDefinitionLoader;
+import net.dndats.hackersandslashers.datapacks.enums.WeaponStyle;
 import net.dndats.hackersandslashers.datapacks.models.MobModifiersOverride;
+import net.dndats.hackersandslashers.datapacks.models.MovesetActionData;
 import net.dndats.hackersandslashers.datapacks.models.WeaponComboStep;
+import net.dndats.hackersandslashers.datapacks.models.WeaponStatOverride;
 import net.dndats.hackersandslashers.impl.combat.mechanics.mobs.ServerMobCombatManager;
 import net.dndats.hackersandslashers.utils.helper.DatapackHelper;
+import net.dndats.hackersandslashers.utils.helper.ItemHelper;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ChunkPos;
 import net.neoforged.neoforge.network.PacketDistributor;
 
@@ -39,6 +46,9 @@ public final class HackersNSlashersCombatBridge implements CombatIntegration {
     public static final int PARRY_STAGGER_TICKS = 30;
     public static final float RIPOSTE_DAMAGE_MULTIPLIER = 1.5F;
     public static final String JUMP_ATTACK_MOVESET_KEY = "dropzone:jump_attack";
+    public static final String STYLE_MOVESET_KEY_PREFIX = "dropzone:style/";
+    public static final String JUMP_ATTACK_EVENT = "hackersandslashers:hns_weapon_jump_attack_event";
+    public static final String ATTACK_EVENT = "hackersandslashers:hns_weapon_attack_event";
     public static final int JUMP_ATTACK_COOLDOWN_TICKS = 200;
     public static final int POWER_ATTACK_COOLDOWN_TICKS = 120;
     public static final double POWER_ATTACK_MIN_DISTANCE = 2.2D;
@@ -93,7 +103,7 @@ public final class HackersNSlashersCombatBridge implements CombatIntegration {
             if (override == null || override.combat == null) {
                 return AttackStart.NOT_HANDLED;
             }
-            List<WeaponComboStep> combo = DatapackHelper.getMobMoveset(attacker);
+            List<WeaponComboStep> combo = movesetFor(attacker, override);
             if (combo.isEmpty() || !everyTrackingPlayerHasChannel(attacker, S2C_PacketPlayMobAnimation.TYPE)) {
                 return AttackStart.NOT_HANDLED;
             }
@@ -131,7 +141,7 @@ public final class HackersNSlashersCombatBridge implements CombatIntegration {
             return null;
         }
         WeaponComboStep jump = singleStep(override, JUMP_ATTACK_MOVESET_KEY);
-        if (jump != null && now - memory.lastJumpGameTime >= JUMP_ATTACK_COOLDOWN_TICKS) {
+        if (jump != null && now - memory.lastJumpGameTime >= JUMP_ATTACK_COOLDOWN_TICKS && jumpAttackAllowed(attacker.getMainHandItem())) {
             memory.lastJumpGameTime = now;
             return jump;
         }
@@ -143,6 +153,49 @@ public final class HackersNSlashersCombatBridge implements CombatIntegration {
             return power;
         }
         return null;
+    }
+
+    public static WeaponStyle styleOf(ItemStack weapon) {
+        WeaponStatOverride preset = ItemHelper.resolvePresetStats(weapon);
+        return preset != null && preset.weaponStyle != null ? preset.weaponStyle : WeaponStyle.identify(weapon);
+    }
+
+    public static String styleMovesetKey(WeaponStyle style) {
+        return STYLE_MOVESET_KEY_PREFIX + style.getPresetJsonName();
+    }
+
+    static boolean jumpAttackAllowed(ItemStack weapon) {
+        if (weapon.isEmpty()) {
+            return true;
+        }
+        WeaponStatOverride preset = ItemHelper.resolvePresetStats(weapon);
+        if (preset == null || preset.moveset == null) {
+            return true;
+        }
+        MovesetActionData jump = preset.moveset.actions.get(JUMP_ATTACK_EVENT);
+        return jump != null && !jump.oneHanded.isEmpty();
+    }
+
+    private static List<WeaponComboStep> movesetFor(Mob attacker, MobModifiersOverride override) {
+        ItemStack weapon = attacker.getMainHandItem();
+        if (!weapon.isEmpty()) {
+            Map<String, List<WeaponComboStep>> entries = override.combat.overrides;
+            List<WeaponComboStep> byItem = entries.get(BuiltInRegistries.ITEM.getKey(weapon.getItem()).toString());
+            if (byItem != null && !byItem.isEmpty()) {
+                return byItem;
+            }
+            for (TagKey<Item> tag : weapon.getTags().toList()) {
+                List<WeaponComboStep> byTag = entries.get("#" + tag.location());
+                if (byTag != null && !byTag.isEmpty()) {
+                    return byTag;
+                }
+            }
+            List<WeaponComboStep> byStyle = entries.get(styleMovesetKey(styleOf(weapon)));
+            if (byStyle != null && !byStyle.isEmpty()) {
+                return byStyle;
+            }
+        }
+        return DatapackHelper.getMobMoveset(attacker);
     }
 
     private static WeaponComboStep powerAttackOf(List<WeaponComboStep> combo) {

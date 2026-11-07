@@ -9,6 +9,10 @@ import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.world.entity.HumanoidArm;
 
 public interface CompanionPoseAnimator {
+    int NOT_POSING = 0;
+    int BASE_POSE = 1;
+    int ACTION_POSE = 2;
+
     CompanionPoseAnimator NONE = new CompanionPoseAnimator() {
     };
 
@@ -17,6 +21,10 @@ public interface CompanionPoseAnimator {
 
     default boolean isPosing(CompanionEntity companion) {
         return false;
+    }
+
+    default int poseStrength(CompanionEntity companion) {
+        return this.isPosing(companion) ? ACTION_POSE : NOT_POSING;
     }
 
     default void poseModel(CompanionEntity companion, PlayerModel<CompanionEntity> model) {

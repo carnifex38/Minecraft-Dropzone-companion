@@ -2,6 +2,7 @@ package com.dorosz.dropzone.gametest;
 
 import java.io.BufferedReader;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -15,12 +16,14 @@ import java.util.NavigableMap;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 
 import com.dorosz.dropzone.DebugSettings;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.dorosz.dropzone.Dropzone;
@@ -12207,8 +12210,16 @@ public final class DropzoneGameTests {
                 "one-handed combo steps: the player's left and right sword swings");
         helper.assertValueEqual(moveset.getAsJsonObject("one_handed").getAsJsonArray("dual").size(), 2, "one-handed-with-shield combo steps");
         helper.assertValueEqual(moveset.getAsJsonArray("two_handed").size(), 2, "two-handed combo steps: the player's greatsword swings");
-        helper.assertValueEqual(moveset.getAsJsonArray("minecraft:mace").size(), 2, "a mace gets the player's two smash swings");
-        helper.assertValueEqual(moveset.getAsJsonArray("minecraft:trident").size(), 1, "a trident gets the player's thrust");
+        for (String style : List.of("axe", "battleaxe", "chakram", "dagger", "glaive", "greatsword", "hammer", "hoe", "katana", "mace",
+                "pickaxe", "rapier", "scythe", "shovel", "spear", "staff", "sword", "trident")) {
+            helper.assertTrue(moveset.has("dropzone:style/" + style) && moveset.getAsJsonArray("dropzone:style/" + style).size() >= 1,
+                    "the " + style + " style has its own combo, the way the player's " + style + " preset does");
+        }
+        helper.assertValueEqual(moveset.getAsJsonArray("dropzone:style/mace").size(), 2, "a mace gets the player's two smash swings");
+        helper.assertValueEqual(moveset.getAsJsonArray("dropzone:style/trident").size(), 1, "a trident gets the player's thrust");
+        helper.assertValueEqual(moveset.getAsJsonArray("dropzone:style/katana").size(), 4, "a katana gets the player's four-step combo");
+        helper.assertFalse(moveset.has("minecraft:mace") || moveset.has("minecraft:trident"),
+                "weapons are told apart by their Hackers 'n Slashers style, not by a hard-coded item id");
         helper.assertFalse(moveset.has("unarmed"), "fists keep the instant vanilla punch");
         helper.assertFalse(moveset.has("dropzone:charged_attack"),
                 "the power attack rides on each combo step like the player's preset instead of living in its own entry");
@@ -12217,10 +12228,10 @@ public final class DropzoneGameTests {
                 "a one-handed step names the player's sword thrust as its power attack");
         helper.assertValueEqual(moveset.getAsJsonArray("dropzone:jump_attack").size(), 1,
                 "the jumping opener lives in its own entry, outside the chained combo, so the bridge can put it on a cooldown");
-        for (String moveName : List.of("sword_leftswing", "sword_rightswing", "sword_thrust",
-                "greatsword_leftswing", "greatsword_rightswing", "greatsword_thrust",
-                "smash_rightswing", "smash_leftswing", "smash_thrust",
-                "trident_thrust", "trident_strong_thrust", "jump_slam")) {
+        Set<String> referencedMoves = new TreeSet<>();
+        collectCompanionMoves(moveset, referencedMoves);
+        helper.assertTrue(referencedMoves.size() >= 20, "the combos name every style's swings and power attacks, got " + referencedMoves);
+        for (String moveName : referencedMoves) {
             ResourceLocation moveFile = ResourceLocation.fromNamespaceAndPath(Dropzone.MODID, "moves/companion/" + moveName + ".json");
             Optional<Resource> moveResource = helper.getLevel().getServer().getResourceManager().getResource(moveFile);
             helper.assertTrue(moveResource.isPresent(), "move definition " + moveName + " ships in the mod jar");
@@ -12239,8 +12250,34 @@ public final class DropzoneGameTests {
             float windupStart = move.get("attack_window_start").getAsFloat();
             float windupEnd = move.get("attack_window_end").getAsFloat();
             helper.assertTrue(windupStart < windupEnd && windupEnd <= move.get("durationSeconds").getAsFloat(), moveName + " timing is ordered");
+            if (Dropzone.integrations().isActive(KnownModIds.HACKERS_N_SLASHERS)) {
+                String animationFile = animation.substring("hackersandslashers:".length());
+                helper.assertTrue(Files.exists(ModList.get().getModFileById("hackersandslashers").getFile()
+                        .findResource("assets", "hackersandslashers", "player_animations", animationFile + ".json")),
+                        moveName + " names " + animation + ", which the installed Hackers 'n Slashers must ship as a player animation");
+            }
         }
         helper.succeed();
+    }
+
+    private static void collectCompanionMoves(JsonElement element, Set<String> names) {
+        if (element.isJsonObject()) {
+            JsonObject object = element.getAsJsonObject();
+            if (object.has("attack") && object.get("attack").isJsonPrimitive()) {
+                String attack = object.get("attack").getAsString();
+                String prefix = Dropzone.MODID + ":companion/";
+                if (attack.startsWith(prefix)) {
+                    names.add(attack.substring(prefix.length()));
+                }
+            }
+            for (Map.Entry<String, JsonElement> entry : object.entrySet()) {
+                collectCompanionMoves(entry.getValue(), names);
+            }
+        } else if (element.isJsonArray()) {
+            for (JsonElement inner : element.getAsJsonArray()) {
+                collectCompanionMoves(inner, names);
+            }
+        }
     }
 
     @GameTest(template = "empty", timeoutTicks = 60)
@@ -12404,6 +12441,61 @@ public final class DropzoneGameTests {
         } else {
             helper.assertTrue(zombie.getHealth() < healthBefore, "without animated mob combat the hit lands at once");
             helper.succeed();
+        }
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 260)
+    public static void animatedSwingsFollowTheHeldWeaponStyle(GameTestHelper helper) {
+        if (!Dropzone.integrations().isActive(KnownModIds.HACKERS_N_SLASHERS) || !CompanionCombat.integration().animatedAttacksAvailable()) {
+            helper.succeed();
+            return;
+        }
+        BlockPos floorOrigin = helper.absolutePos(new BlockPos(0, 1, 0));
+        for (BlockPos pos : BlockPos.betweenClosed(floorOrigin, floorOrigin.offset(30, 0, 30))) {
+            helper.getLevel().setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState());
+        }
+        List<Item> weapons = List.of(Items.IRON_SWORD, Items.IRON_AXE, Items.IRON_PICKAXE, Items.IRON_HOE, Items.TRIDENT, Items.MACE);
+        List<List<String>> expected = List.of(
+                List.of("jump_slam", "sword_leftswing", "sword_rightswing", "sword_leftswing"),
+                List.of("jump_slam", "sword_leftswing", "sword_rightswing", "sword_leftswing"),
+                List.of("jump_slam", "sword_leftswing", "sword_rightswing", "sword_leftswing"),
+                List.of("sword_leftswing", "sword_rightswing", "sword_leftswing", "sword_rightswing"),
+                List.of("trident_thrust", "trident_thrust", "trident_thrust", "trident_thrust"),
+                List.of("jump_slam", "smash_rightswing", "smash_leftswing", "smash_rightswing"));
+        List<CompanionEntity> companions = new ArrayList<>();
+        List<Mob> targets = new ArrayList<>();
+        for (int i = 0; i < weapons.size(); i++) {
+            CompanionEntity companion = createCompanion(helper);
+            BlockPos spot = helper.absolutePos(new BlockPos(2 + i * 4, 2, 2));
+            companion.setPos(spot.getX() + 0.5, spot.getY(), spot.getZ() + 0.5);
+            companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(weapons.get(i)));
+            helper.getLevel().addFreshEntity(companion);
+            companion.setOnGround(true);
+            companion.setNoAi(true);
+            Mob zombie = EntityType.ZOMBIE.create(helper.getLevel());
+            helper.assertTrue(zombie != null, "zombie entity creation failed");
+            zombie.setNoAi(true);
+            zombie.setPos(spot.getX() + 0.5, spot.getY(), spot.getZ() + 1.6);
+            helper.getLevel().addFreshEntity(zombie);
+            zombie.getAttribute(Attributes.MAX_HEALTH).setBaseValue(2000.0D);
+            zombie.setHealth(2000.0F);
+            companions.add(companion);
+            targets.add(zombie);
+        }
+        for (int swing = 0; swing < 4; swing++) {
+            int index = swing;
+            helper.runAfterDelay(5 + swing * 45L, () -> {
+                for (int i = 0; i < weapons.size(); i++) {
+                    CompanionEntity companion = companions.get(i);
+                    String holding = weapons.get(i).getDescription().getString();
+                    helper.assertTrue(companion.doHurtTarget(targets.get(i)), "swing " + (index + 1) + " of a companion holding " + holding + " is accepted");
+                    helper.assertValueEqual(CompanionCombat.integration().describeLastAnimatedAttack(companion), "dropzone:companion/" + expected.get(i).get(index),
+                            "swing " + (index + 1) + " of a companion holding " + holding + " follows that weapon's own combo");
+                }
+                if (index == 3) {
+                    helper.succeed();
+                }
+            });
         }
     }
 

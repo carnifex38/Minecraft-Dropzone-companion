@@ -33,12 +33,16 @@ public final class CompanionPoseAnimators {
     }
 
     private static CompanionPoseAnimator posing(CompanionEntity companion) {
+        CompanionPoseAnimator strongest = CompanionPoseAnimator.NONE;
+        int strength = CompanionPoseAnimator.NOT_POSING;
         for (CompanionPoseAnimator animator : installed) {
-            if (animator.isPosing(companion)) {
-                return animator;
+            int candidate = animator.poseStrength(companion);
+            if (candidate > strength) {
+                strongest = animator;
+                strength = candidate;
             }
         }
-        return CompanionPoseAnimator.NONE;
+        return strongest;
     }
 
     private static final class Combined implements CompanionPoseAnimator {

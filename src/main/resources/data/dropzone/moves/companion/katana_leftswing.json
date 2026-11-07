@@ -1,0 +1,15 @@
+{
+  "animation": "hackersandslashers:hnsattack_one_handed_katana_leftswing",
+  "attack_window_start": 0.1,
+  "attack_window_end": 0.35,
+  "durationSeconds": 1.05,
+  "hitType": "SLASH",
+  "trailParticle": "hackersandslashers:trail_slash",
+  "sounds": {
+    "swing": [
+      {
+        "sound": "hackersandslashers:metal_light_swing"
+      }
+    ]
+  }
+}

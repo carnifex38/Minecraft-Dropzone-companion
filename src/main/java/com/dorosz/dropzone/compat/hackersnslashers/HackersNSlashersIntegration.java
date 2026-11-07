@@ -1,5 +1,6 @@
 package com.dorosz.dropzone.compat.hackersnslashers;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -9,22 +10,31 @@ import com.dorosz.dropzone.compat.OptionalModIntegration;
 import com.dorosz.dropzone.entity.CompanionCombat;
 import com.dorosz.dropzone.entity.CompanionWeapons;
 
+import net.dndats.hackersandslashers.datapacks.enums.WeaponStyle;
 import net.dndats.hackersandslashers.datapacks.loaders.MobBehaviorOverrideLoader;
 import net.dndats.hackersandslashers.datapacks.loaders.MoveDefinitionLoader;
+import net.dndats.hackersandslashers.datapacks.loaders.WeaponStatOverrideLoader;
 import net.dndats.hackersandslashers.datapacks.models.MobModifiersOverride;
+import net.dndats.hackersandslashers.datapacks.models.MovesetActionData;
+import net.dndats.hackersandslashers.datapacks.models.WeaponStatOverride;
 import net.minecraft.resources.ResourceLocation;
 
 public final class HackersNSlashersIntegration implements OptionalModIntegration {
 
     public static final ResourceLocation COMPANION_ENTITY_ID = ResourceLocation.fromNamespaceAndPath(Dropzone.MODID, "companion");
+    public static final String HNS_NAMESPACE = "hackersandslashers";
     public static final List<String> COMPANION_MOVES = List.of(
             "sword_leftswing", "sword_rightswing", "sword_thrust",
-            "greatsword_leftswing", "greatsword_rightswing", "greatsword_thrust",
+            "greatsword_leftswing", "greatsword_rightswing",
             "smash_rightswing", "smash_leftswing", "smash_thrust",
             "trident_thrust", "trident_strong_thrust",
-            "jump_slam");
-    public static final String MACE_MOVESET_KEY = "minecraft:mace";
-    public static final String TRIDENT_MOVESET_KEY = "minecraft:trident";
+            "jump_slam",
+            "dagger_leftswing", "dagger_rightswing", "dagger_strong_swing",
+            "katana_rightswing", "katana_leftswing", "katana_rightswing2", "katana_leftswing2", "katana_power",
+            "rapier_thrust",
+            "staff_leftswing", "staff_rightswing",
+            "glaive_leftswing", "glaive_rightswing", "glaive_leftswing2",
+            "scythe_spin", "battleaxe_spin");
 
     private final HackersNSlashersWeaponClassifier classifier = new HackersNSlashersWeaponClassifier();
     private final HackersNSlashersCombatBridge combatBridge = new HackersNSlashersCombatBridge();
@@ -43,6 +53,24 @@ public final class HackersNSlashersIntegration implements OptionalModIntegration
                 + "parry into a stagger and riposte, and swing with its animated combos while enable_experimental_mob_combat is on";
     }
 
+    public static List<WeaponStyle> meleeStylesWithAnAttackCombo() {
+        List<WeaponStyle> styles = new ArrayList<>();
+        for (WeaponStyle style : WeaponStyle.values()) {
+            if (style == WeaponStyle.UNKNOWN) {
+                continue;
+            }
+            WeaponStatOverride preset = WeaponStatOverrideLoader.INSTANCE.getOverride(ResourceLocation.fromNamespaceAndPath(HNS_NAMESPACE, style.getPresetJsonName()));
+            if (preset == null || preset.moveset == null) {
+                continue;
+            }
+            MovesetActionData attacks = preset.moveset.actions.get(HackersNSlashersCombatBridge.ATTACK_EVENT);
+            if (attacks != null && !attacks.oneHanded.isEmpty()) {
+                styles.add(style);
+            }
+        }
+        return styles;
+    }
+
     @Override
     public Map<String, Boolean> selfChecks() {
         Map<String, Boolean> checks = new LinkedHashMap<>();
@@ -55,14 +83,15 @@ public final class HackersNSlashersIntegration implements OptionalModIntegration
         checks.put("companion override opts out of threat retargeting", override != null && Boolean.FALSE.equals(override.perception.canSwitchTargets));
         checks.put("companion override has the player's two-step one-handed combo", override != null && override.combat != null && override.combat.oneHandedSingle.size() == 2);
         checks.put("companion override has the player's two-step two-handed combo", override != null && override.combat != null && override.combat.twoHanded.size() == 2);
-        checks.put("companion override has the player's mace combo",
-                override != null && override.combat != null && override.combat.overrides.getOrDefault(MACE_MOVESET_KEY, List.of()).size() == 2);
-        checks.put("companion override has the player's trident thrust",
-                override != null && override.combat != null && override.combat.overrides.getOrDefault(TRIDENT_MOVESET_KEY, List.of()).size() == 1);
         checks.put("companion override has a jump attack entry",
                 override != null && override.combat != null && override.combat.overrides.getOrDefault(HackersNSlashersCombatBridge.JUMP_ATTACK_MOVESET_KEY, List.of()).size() == 1);
         checks.put("companion one-handed steps carry the player's power attack",
                 override != null && override.combat != null && !override.combat.oneHandedSingle.isEmpty() && override.combat.oneHandedSingle.get(0).onPowerAttack != null);
+        for (WeaponStyle style : meleeStylesWithAnAttackCombo()) {
+            String key = HackersNSlashersCombatBridge.styleMovesetKey(style);
+            checks.put("companion override has a combo for the " + style.getPresetJsonName() + " style",
+                    override != null && override.combat != null && !override.combat.overrides.getOrDefault(key, List.of()).isEmpty());
+        }
         for (String move : COMPANION_MOVES) {
             checks.put("companion move " + move + " loaded",
                     MoveDefinitionLoader.INSTANCE.hasMove(ResourceLocation.fromNamespaceAndPath(Dropzone.MODID, "companion/" + move)));
