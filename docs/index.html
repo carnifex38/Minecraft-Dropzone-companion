@@ -698,7 +698,7 @@
   <section>
     <div class="section-head">
       <h2>Mod Integrations &middot; Backpacks, Curios &amp; Spells</h2>
-      <span class="count-pill">6 / 6 pieces, live-tested</span>
+      <span class="count-pill">7 / 7 pieces, live-tested</span>
     </div>
     <p class="section-sub">Three more mods behind the same check: a backpack for cargo, a slot column for what the companion wears, and a spellbook it casts from. Each wakes up only when its mod is installed.</p>
     <div class="items">
@@ -732,13 +732,18 @@
         <h3>A spell list for each class</h3>
         <p>Iron's has far more spells than any class uses, so the Behavior tab lists what the selected class can cast under the Profile row (Heals, Buffs, and Attacks), green with its level when the companion's book or staff holds the spell and grey when not, with a gold line for carried spells the class ignores. The Profile picker shows the same list on hover.</p>
       </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Cast animations</h3>
+        <p>A casting companion plays Iron's own animation for each spell: a quick flick for an instant spell, a held two-armed pose for a timed one, and a short release when the spell lands, faded out if the cast is interrupted. Iron's only ever animated players, so the server now announces every cast to the clients nearby and a new animator poses the companion's model from Iron's Player Animator file, next to the Hackers 'n Slashers swings.</p>
+      </div>
     </div>
   </section>
 
   <section>
     <div class="section-head">
       <h2>Hardening &middot; Review, Damage &amp; Kiting</h2>
-      <span class="count-pill">6 / 6 fixes &amp; checks, 429 GameTests</span>
+      <span class="count-pill">6 / 6 fixes &amp; checks, 440 GameTests</span>
     </div>
     <p class="section-sub">A sweep of the integration layer for leaks, lag, and dead code, a damage bug that let a companion one-shot a warden, and the first measurement of kiting against real chasing mobs.</p>
     <div class="items">
@@ -778,7 +783,7 @@
   <section>
     <div class="section-head">
       <h2>Beyond the Roadmap</h2>
-      <span class="count-pill">17 / 17, off-roadmap</span>
+      <span class="count-pill">18 / 18, off-roadmap</span>
     </div>
     <p class="section-sub">Standalone features outside the milestone roadmap — letting a companion go for good, making the one you keep look like yours, and a run of small quality-of-life extras along the way.</p>
     <div class="items">
@@ -867,6 +872,11 @@
         <h3>No more wobble after a recovery</h3>
         <p>A companion that had just been saved from death could flicker between upright and a tilt for as long as it lived, whenever a mod pushed its health to clients a tick before the recovery heal arrived. It now drops that stale dying lean itself the moment it's alive.</p>
       </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Stands still for its screens</h3>
+        <p>Shift-right-clicking a companion to open its options, its inventory, or its backpack no longer lets it walk away while you are in the screen. While any of those screens is open it stops where it is and turns to face you, and it walks on again once the last one closes. It still fights back if something attacks it, and a sleeping companion stays asleep. The options screen exists only on your side of the connection, so it now tells the server when it opens and closes. Seven automated tests cover all of this; it has not been tried in a live game yet.</p>
+      </div>
     </div>
   </section>
 
@@ -891,7 +901,7 @@
 
   <footer>
     <span>Status reflects everything confirmed working in live testing, as of November 2026.</span>
-    <span class="tags">combat &middot; homebase &middot; customization &middot; m6-foundation &middot; m6-mining &middot; m6-woodcutting &middot; m6-farming &middot; m6-fishing &middot; m6-husbandry &middot; doors-and-ladders &middot; job-optimization &middot; crafting &middot; m6-cooking &middot; polishing &middot; survival-acquisition &middot; chat-and-relationships &middot; companion-formation-v2 &middot; optimization-v3 &middot; kiting-rework &middot; integrations &middot; cleric-profile</span>
+    <span class="tags">combat &middot; homebase &middot; customization &middot; m6-foundation &middot; m6-mining &middot; m6-woodcutting &middot; m6-farming &middot; m6-fishing &middot; m6-husbandry &middot; doors-and-ladders &middot; job-optimization &middot; crafting &middot; m6-cooking &middot; polishing &middot; survival-acquisition &middot; chat-and-relationships &middot; companion-formation-v2 &middot; optimization-v3 &middot; kiting-rework &middot; integrations &middot; cleric-profile &middot; companion-attends-open-screens &middot; iron-cast-animations</span>
   </footer>
 
 </div>
