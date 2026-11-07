@@ -14,10 +14,12 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.village.poi.PoiManager;
 import net.minecraft.world.entity.ai.village.poi.PoiTypes;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BedPart;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 public class CompanionBedSleepGoal extends Goal {
@@ -36,6 +38,8 @@ public class CompanionBedSleepGoal extends Goal {
     private static final int THREAT_CHECK_INTERVAL = 10;
 
     private static final int WAKE_COOLDOWN_TICKS = 100;
+
+    private static final double SLEEPING_EYE_OFFSET_Y = 0.6875D + 0.2D;
 
     private final CompanionEntity companion;
     private final CompanionThreatSensor threatSensor;
@@ -86,21 +90,15 @@ public class CompanionBedSleepGoal extends Goal {
         if (this.companion.getMode() != CompanionMode.HOME || !isNight(this.companion.level())) {
             return false;
         }
-        if (this.companion.isSleeping()) {
-            if (--this.threatCheckTimer <= 0) {
-                this.threatCheckTimer = THREAT_CHECK_INTERVAL;
-
-                boolean visibleThreat = this.threatSensor.scanThreats(this.companion.getHomeRadius()).stream()
-                        .anyMatch(CompanionThreatSensor.ThreatReading::hasLineOfSight);
-                if (visibleThreat) {
-                    this.companion.debugCombatLog("companion bedSleep: visible threat detected, waking");
-                    return false;
-                }
+        if (--this.threatCheckTimer <= 0) {
+            this.threatCheckTimer = THREAT_CHECK_INTERVAL;
+            BlockPos bed = this.companion.isSleeping() ? this.companion.getSleepingPos().orElse(null) : this.targetBed;
+            if (bed != null && this.isInViewOfMonster(bed)) {
+                this.companion.debugCombatLog("companion bedSleep: a monster can see the bed, giving it up");
+                return false;
             }
-            return true;
         }
-
-        return this.targetBed != null;
+        return this.companion.isSleeping() || this.targetBed != null;
     }
 
     @Override
@@ -123,7 +121,7 @@ public class CompanionBedSleepGoal extends Goal {
         }
         if (this.companion.distanceToSqr(Vec3.atCenterOf(this.targetBed)) <= SLEEP_START_DISTANCE_SQR) {
 
-            if (isFreeBed(this.companion.level(), this.targetBed)) {
+            if (isFreeBed(this.companion.level(), this.targetBed) && !this.isInViewOfMonster(this.targetBed)) {
                 this.companion.startSleeping(this.targetBed);
                 this.companion.debugCombatLog("companion bedSleep: started sleeping at {}", this.targetBed);
             } else {
@@ -152,6 +150,18 @@ public class CompanionBedSleepGoal extends Goal {
 
     private static boolean isNight(Level level) {
         return level.getDayTime() % DAY_LENGTH_TICKS >= NIGHT_START_TICK;
+    }
+
+    private boolean isInViewOfMonster(BlockPos bed) {
+        Level level = this.companion.level();
+        Vec3 eyes = new Vec3(bed.getX() + 0.5D, bed.getY() + SLEEPING_EYE_OFFSET_Y, bed.getZ() + 0.5D);
+        for (CompanionThreatSensor.ThreatReading reading : this.threatSensor.scanThreats(this.companion.getHomeRadius())) {
+            ClipContext sight = new ClipContext(eyes, reading.hostile().getEyePosition(), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this.companion);
+            if (level.clip(sight).getType() == HitResult.Type.MISS) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private boolean isFreeBed(Level level, BlockPos pos) {
@@ -185,7 +195,8 @@ public class CompanionBedSleepGoal extends Goal {
                 holder -> holder.is(PoiTypes.HOME),
                 pos -> pos.getY() - home.getY() >= VERTICAL_SEARCH_MIN
                         && pos.getY() - home.getY() <= VERTICAL_SEARCH_MAX
-                        && this.isFreeBed(level, pos),
+                        && this.isFreeBed(level, pos)
+                        && !this.isInViewOfMonster(headPartOf(level, pos)),
                 home,
                 radius,
                 PoiManager.Occupancy.ANY

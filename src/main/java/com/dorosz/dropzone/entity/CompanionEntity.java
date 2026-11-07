@@ -2361,7 +2361,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         ItemStack best = ItemStack.EMPTY;
         for (int i = 0; i < HOTBAR_SIZE; i++) {
             ItemStack candidate = this.inventory.getItem(i);
-            if (candidate.isEmpty()) {
+            if (!isMeleeWeapon(candidate) && !isRangedWeapon(candidate)) {
                 continue;
             }
             if (currentIsRanged && isMeleeWeapon(candidate)) {

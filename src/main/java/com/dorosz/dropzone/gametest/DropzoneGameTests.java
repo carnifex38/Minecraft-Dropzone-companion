@@ -190,8 +190,10 @@ import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.properties.BedPart;
 import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.CropBlock;
@@ -9107,6 +9109,80 @@ public final class DropzoneGameTests {
     }
 
     @GameTest(template = "empty")
+    public static void aCompanionNeverEquipsAHotbarItemThatIsNoWeapon(GameTestHelper helper) {
+        for (CombatProfile profile : new CombatProfile[] {
+                CombatProfile.MELEE, CombatProfile.RANGED, CombatProfile.ADAPTIVE, CombatProfile.MELEE_FIRST}) {
+            CompanionEntity bareHanded = createCompanion(helper);
+            bareHanded.setProfile(profile);
+            bareHanded.getInventory().setItem(0, new ItemStack(Items.LANTERN));
+            bareHanded.getInventory().setItem(1, new ItemStack(Items.GOLDEN_APPLE, 13));
+            bareHanded.getInventory().setItem(2, new ItemStack(Items.BREAD, 4));
+            helper.assertFalse(bareHanded.trySwapToBetterMainhand(),
+                    profile + " companion with bare hands does not swap to a lantern, apples, or bread");
+            helper.assertTrue(bareHanded.getItemBySlot(EquipmentSlot.MAINHAND).isEmpty(),
+                    profile + " companion keeps an empty hand, but holds " + bareHanded.getItemBySlot(EquipmentSlot.MAINHAND));
+            helper.assertTrue(bareHanded.getInventory().getItem(0).is(Items.LANTERN), "the lantern stays in its hotbar slot");
+        }
+
+        CompanionEntity archer = createCompanion(helper);
+        archer.setProfile(CombatProfile.RANGED);
+        archer.getInventory().setItem(0, new ItemStack(Items.LANTERN));
+        archer.getInventory().setItem(1, new ItemStack(Items.BOW));
+        helper.assertTrue(archer.trySwapToBetterMainhand(), "a bow in the hotbar is equipped by a bare-handed archer");
+        helper.assertTrue(archer.getItemBySlot(EquipmentSlot.MAINHAND).is(Items.BOW), "main hand holds the bow, not the lantern");
+        helper.assertTrue(archer.getInventory().getItem(0).is(Items.LANTERN), "the lantern stays where it was");
+
+        CompanionEntity eater = createCompanion(helper);
+        eater.setProfile(CombatProfile.ADAPTIVE);
+        eater.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.APPLE));
+        eater.getInventory().setItem(0, new ItemStack(Items.LANTERN));
+        eater.getInventory().setItem(1, new ItemStack(Items.IRON_SWORD));
+        eater.getInventory().setItem(2, new ItemStack(Items.BREAD, 4));
+        helper.assertTrue(eater.trySwapToBetterMainhand(), "a sword in the hotbar still replaces a held apple");
+        helper.assertTrue(eater.getItemBySlot(EquipmentSlot.MAINHAND).is(Items.IRON_SWORD), "main hand holds the sword");
+        helper.assertTrue(eater.getInventory().getItem(1).is(Items.APPLE), "the apple went back to the slot the sword came from");
+        helper.assertTrue(eater.getInventory().getItem(0).is(Items.LANTERN), "the lantern stays where it was");
+
+        CompanionEntity swordsman = createCompanion(helper);
+        swordsman.setProfile(CombatProfile.MELEE);
+        swordsman.getInventory().setItem(0, new ItemStack(Items.LANTERN));
+        swordsman.getInventory().setItem(1, new ItemStack(Items.IRON_SWORD));
+        helper.assertTrue(swordsman.trySwapToBetterMainhand(), "a bare-handed companion picks the sword past the lantern");
+        helper.assertTrue(swordsman.getItemBySlot(EquipmentSlot.MAINHAND).is(Items.IRON_SWORD), "main hand holds the sword");
+        helper.assertTrue(swordsman.getInventory().getItem(1).isEmpty(), "the empty hand left the sword's slot empty");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void aCompanionFightingBareHandedNeverPullsJunkOutOfItsHotbar(GameTestHelper helper) {
+        layStoneFloor(helper, 0, 0, 24, 24);
+        CompanionEntity junkOnly = createCompanion(helper);
+        CompanionEntity junkAndSword = createCompanion(helper);
+        int column = 3;
+        for (CompanionEntity companion : new CompanionEntity[] {junkOnly, junkAndSword}) {
+            companion.setTame(true, false);
+            companion.setProfile(CombatProfile.ADAPTIVE);
+            BlockPos post = helper.absolutePos(new BlockPos(column, 2, 3));
+            companion.setPos(post.getX() + 0.5, post.getY(), post.getZ() + 0.5);
+            helper.getLevel().addFreshEntity(companion);
+            companion.setOnGround(true);
+            companion.getInventory().setItem(0, new ItemStack(Items.LANTERN));
+            companion.getInventory().setItem(1, new ItemStack(Items.GOLDEN_APPLE, 13));
+            companion.setTarget(spawnStillHusk(helper, new BlockPos(column, 2, 12)));
+            column += 10;
+        }
+        junkAndSword.getInventory().setItem(2, new ItemStack(Items.IRON_SWORD));
+        helper.runAfterDelay(100, () -> {
+            helper.assertTrue(junkAndSword.getItemBySlot(EquipmentSlot.MAINHAND).is(Items.IRON_SWORD),
+                    "the equipment goals do run, and take a real sword, but the hand holds " + junkAndSword.getItemBySlot(EquipmentSlot.MAINHAND));
+            helper.assertTrue(junkOnly.getItemBySlot(EquipmentSlot.MAINHAND).isEmpty(),
+                    "a companion with nothing but a lantern and apples fights bare-handed, but holds " + junkOnly.getItemBySlot(EquipmentSlot.MAINHAND));
+            helper.assertTrue(junkOnly.getInventory().getItem(0).is(Items.LANTERN), "the lantern stays in its hotbar slot");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
     public static void dimensionTravelTeleportsWithinTheSameDimension(GameTestHelper helper) {
         CompanionEntity companion = createCompanion(helper);
         BlockPos startFloor = helper.absolutePos(new BlockPos(2, 1, 2));
@@ -9667,6 +9743,20 @@ public final class DropzoneGameTests {
         husk.setPersistenceRequired();
         husk.setPos(x, y, z);
         helper.getLevel().addFreshEntity(husk);
+        return husk;
+    }
+
+    private static Mob spawnStillHusk(GameTestHelper helper, BlockPos relativePos) {
+        Mob husk = EntityType.HUSK.create(helper.getLevel());
+        helper.assertTrue(husk != null, "husk entity creation failed");
+        husk.setNoAi(true);
+        husk.setPersistenceRequired();
+        husk.getAttribute(Attributes.ARMOR).setBaseValue(10.0D);
+        BlockPos spot = helper.absolutePos(relativePos);
+        husk.setPos(spot.getX() + 0.5, spot.getY(), spot.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(husk);
+        husk.getAttribute(Attributes.MAX_HEALTH).setBaseValue(1000.0D);
+        husk.setHealth(1000.0F);
         return husk;
     }
 
@@ -11346,8 +11436,8 @@ public final class DropzoneGameTests {
         companion.getInventory().setItem(0, ItemStack.EMPTY);
         companion.setLowHealthResponse(LowHealthResponse.RETREAT_TO_HEAL);
         List<Mob> chasers = spawnChasersTargeting(helper, companion, false,
-                standingPos.getCenter().add(2.4, -0.5, 0.0),
-                standingPos.getCenter().add(-2.4, -0.5, 0.0));
+                standingPos.getCenter().add(2.4, -0.5, -0.4),
+                standingPos.getCenter().add(2.4, -0.5, 0.4));
         companion.setTarget(chasers.get(0));
         CompanionEmergencyRetreatGoal retreat = emergencyRetreatGoalOf(helper, companion);
         float startingHealth = chasers.get(0).getHealth();
@@ -11518,6 +11608,81 @@ public final class DropzoneGameTests {
                 .filter(goal -> goal instanceof CompanionAssistAllyGoal)
                 .mapToLong(goal -> ((CompanionAssistAllyGoal) goal).scanInvocations())
                 .sum();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 1700)
+    public static void sleepersWakeForAMonsterInViewStayUpWhileItIsThereAndGoBackToBedOnceItIsGone(GameTestHelper helper) {
+        layStoneFloor(helper, 0, 0, 31, 31);
+        helper.getLevel().setDayTime(14000L);
+        buildTestBedroom(helper, 0, true);
+        List<CompanionEntity> sleepers = List.of(placeBedroomCompanion(helper, 0, 2), placeBedroomCompanion(helper, 0, 3));
+        Mob zombie = EntityType.ZOMBIE.create(helper.getLevel());
+        helper.assertTrue(zombie != null, "zombie entity creation failed");
+        zombie.setNoAi(true);
+        zombie.setPersistenceRequired();
+        BlockPos watchSpot = helper.absolutePos(new BlockPos(14, 2, 2));
+        zombie.setPos(watchSpot.getX() + 0.5, watchSpot.getY(), watchSpot.getZ() + 0.5);
+
+        boolean[] sleptWhileWatched = {false};
+        boolean[] wokeAfterSettling = {false};
+        helper.onEachTick(() -> {
+            long tick = helper.getTick();
+            if (tick >= 520 && tick < 900 && sleepers.stream().anyMatch(CompanionEntity::isSleeping)) {
+                sleptWhileWatched[0] = true;
+            }
+            if (tick >= 1500 && sleepers.stream().anyMatch(sleeper -> !sleeper.isSleeping())) {
+                wokeAfterSettling[0] = true;
+            }
+        });
+        helper.runAfterDelay(440, () -> sleepers.forEach(sleeper ->
+                helper.assertTrue(sleeper.isSleeping(), "both companions are in bed before the monster shows up")));
+        helper.runAfterDelay(450, () -> helper.getLevel().addFreshEntity(zombie));
+        helper.runAfterDelay(520, () -> sleepers.forEach(sleeper ->
+                helper.assertFalse(sleeper.isSleeping(), "a monster that can see the beds wakes the sleepers")));
+        helper.runAfterDelay(900, () -> {
+            helper.assertFalse(sleptWhileWatched[0], "a companion lay down again while the monster could still see its bed");
+            zombie.discard();
+        });
+        helper.runAfterDelay(1500, () -> sleepers.forEach(sleeper ->
+                helper.assertTrue(sleeper.isSleeping(), "both companions are back in bed once the monster is gone")));
+        helper.runAfterDelay(1600, () -> {
+            helper.assertFalse(wokeAfterSettling[0], "a companion got out of bed again with nothing in view");
+            helper.succeed();
+        });
+    }
+
+    private static void buildTestBedroom(GameTestHelper helper, int z0, boolean openEast) {
+        for (int x = 0; x <= 10; x++) {
+            for (int z = z0; z <= z0 + 5; z++) {
+                boolean wall = x == 0 || (x == 10 && !openEast) || z == z0 || z == z0 + 5;
+                for (int y = 2; y <= 4; y++) {
+                    helper.getLevel().setBlock(helper.absolutePos(new BlockPos(x, y, z)),
+                            wall ? Blocks.OAK_PLANKS.defaultBlockState() : Blocks.AIR.defaultBlockState(), 18);
+                }
+                helper.getLevel().setBlock(helper.absolutePos(new BlockPos(x, 5, z)), Blocks.OAK_PLANKS.defaultBlockState(), 18);
+            }
+        }
+        placeTestBed(helper, new BlockPos(8, 2, z0 + 1));
+        placeTestBed(helper, new BlockPos(8, 2, z0 + 4));
+    }
+
+    private static void placeTestBed(GameTestHelper helper, BlockPos footRelative) {
+        BlockState foot = Blocks.RED_BED.defaultBlockState().setValue(BedBlock.FACING, Direction.EAST).setValue(BedBlock.PART, BedPart.FOOT);
+        BlockState head = foot.setValue(BedBlock.PART, BedPart.HEAD);
+        helper.getLevel().setBlock(helper.absolutePos(footRelative), foot, 18);
+        helper.getLevel().setBlock(helper.absolutePos(footRelative.east()), head, 18);
+    }
+
+    private static CompanionEntity placeBedroomCompanion(GameTestHelper helper, int z0, int relativeZ) {
+        CompanionEntity companion = createCompanion(helper);
+        companion.setHomePos(helper.absolutePos(new BlockPos(8, 2, z0 + 3)), helper.getLevel().dimension());
+        companion.setHomeRadius(6);
+        companion.setMode(CompanionMode.HOME);
+        BlockPos spot = helper.absolutePos(new BlockPos(5, 2, relativeZ));
+        companion.setPos(spot.getX() + 0.5, spot.getY(), spot.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+        companion.setOnGround(true);
+        return companion;
     }
 
     private static CompanionEntity createCompanion(GameTestHelper helper) {
