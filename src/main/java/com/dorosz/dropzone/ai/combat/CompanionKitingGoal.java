@@ -12,6 +12,7 @@ import com.dorosz.dropzone.DebugSettings;
 import com.dorosz.dropzone.ai.pathfinding.CompanionMoveControl;
 import com.dorosz.dropzone.ai.work.TickThrottle;
 import com.dorosz.dropzone.entity.CombatProfile;
+import com.dorosz.dropzone.entity.CompanionCombat;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.network.CompanionKitingDebugPayload;
 import com.dorosz.dropzone.network.DebugPacketDistribution;
@@ -66,6 +67,8 @@ public class CompanionKitingGoal extends Goal {
 
     private static final double STRIKE_REACH_MARGIN = 0.2D;
 
+    private static final double STRIKE_WEAPON_REACH_MARGIN = 0.3D;
+
     private static final double MIN_STRIKE_RANGE = 1.0D;
 
     private static final double BACK_OFF_DISTANCE = 2.0D;
@@ -116,6 +119,10 @@ public class CompanionKitingGoal extends Goal {
     }
 
     public double strikeRange() {
+        double weaponReach = CompanionCombat.integration().meleeReach(this.companion);
+        if (weaponReach > 0.0D) {
+            return Math.max(MIN_STRIKE_RANGE, weaponReach + STRIKE_WEAPON_REACH_MARGIN);
+        }
         return Math.max(MIN_STRIKE_RANGE, this.companion.getAttributeValue(Attributes.ENTITY_INTERACTION_RANGE) - STRIKE_REACH_MARGIN);
     }
 

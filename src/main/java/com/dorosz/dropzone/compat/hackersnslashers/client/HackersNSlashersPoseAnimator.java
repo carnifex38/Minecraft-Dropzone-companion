@@ -10,6 +10,8 @@ import javax.annotation.Nullable;
 import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.client.render.CompanionPoseAnimator;
 import com.dorosz.dropzone.client.render.CompanionPoseAnimators;
+import com.dorosz.dropzone.compat.hackersnslashers.HackersNSlashersCombatBridge;
+import com.dorosz.dropzone.compat.hackersnslashers.HackersNSlashersIntegration;
 import com.dorosz.dropzone.entity.CompanionCombat;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -20,23 +22,31 @@ import com.zigythebird.playeranim.util.RenderUtil;
 import com.zigythebird.playeranimcore.animation.AnimationData;
 import com.zigythebird.playeranimcore.animation.layered.AnimationStack;
 import com.zigythebird.playeranimcore.animation.layered.modifier.AbstractFadeModifier;
+import com.zigythebird.playeranimcore.animation.layered.modifier.AbstractModifier;
 import com.zigythebird.playeranimcore.animation.layered.modifier.SpeedModifier;
 import com.zigythebird.playeranimcore.bones.PlayerAnimBone;
 import com.zigythebird.playeranimcore.easing.EasingType;
 import com.zigythebird.playeranimcore.enums.PlayState;
 
 import net.dndats.hackersandslashers.client.animations.ClientMobAnimationManager;
+import net.dndats.hackersandslashers.datapacks.enums.WeaponStyle;
 import net.dndats.hackersandslashers.datapacks.loaders.MoveDefinitionLoader;
 import net.dndats.hackersandslashers.datapacks.models.MoveDefinition;
+import net.dndats.hackersandslashers.datapacks.models.MovesetActionData;
 import net.dndats.hackersandslashers.datapacks.models.StancesData;
+import net.dndats.hackersandslashers.datapacks.models.WeaponComboStep;
+import net.dndats.hackersandslashers.datapacks.models.WeaponStatOverride;
 import net.dndats.hackersandslashers.utils.helper.ItemHelper;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.PlayerModel;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.Pose;
+import net.minecraft.world.item.BowItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
@@ -48,19 +58,62 @@ public final class HackersNSlashersPoseAnimator implements CompanionPoseAnimator
     private static final int POSE_LAYER_PRIORITY = 1000;
     private static final int ATTACK_LAYER_PRIORITY = 1500;
     private static final int STANCE_FADE_TICKS = 5;
+    private static final int CHARGE_FADE_TICKS = 3;
+    private static final long CHARGE_MS = 600L;
+    private static final float EMOTE_CHARGE_SPEED = 1.0F;
+    private static final float KEYFRAMED_CHARGE_SPEED = 1.65F;
+    private static final float MAX_TORSO_AIM_YAW = (float) Math.toRadians(25.0D);
     private static final float MOVING_ENTER_SPEED = 0.06F;
     private static final float MOVING_LEAVE_SPEED = 0.02F;
+
+    private static final class BowAimModifier extends AbstractModifier {
+        boolean enabled;
+        float yawRadians;
+        float pitchRadians;
+
+        @Override
+        public PlayerAnimBone get3DTransform(PlayerAnimBone bone) {
+            bone = super.get3DTransform(bone);
+            if (!this.enabled) {
+                return bone;
+            }
+            switch (bone.getName()) {
+                case "body" -> bone.rotY += this.yawRadians * 0.25F;
+                case "torso" -> bone.rotY += Mth.clamp(this.yawRadians * 0.35F, -MAX_TORSO_AIM_YAW, MAX_TORSO_AIM_YAW);
+                case "right_arm" -> {
+                    bone.rotX += this.pitchRadians;
+                    bone.rotY += this.yawRadians;
+                    bone.setPosZ(bone.getPosZ() + this.yawRadians * 3.0F);
+                    bone.rotZ -= this.pitchRadians * 0.4F;
+                }
+                case "left_arm" -> {
+                    bone.rotX += this.pitchRadians;
+                    bone.rotY += this.yawRadians * 1.2F;
+                    bone.setPosZ(bone.getPosZ() - this.yawRadians * 3.0F);
+                    bone.rotZ += this.pitchRadians * 0.4F;
+                }
+                default -> {
+                }
+            }
+            return bone;
+        }
+    }
 
     private static final class Playback {
         final PlayerAnimationController attack;
         final PlayerAnimationController pose;
         final AnimationStack stack = new AnimationStack();
         final SpeedModifier speed = new SpeedModifier(1.0F);
+        final BowAimModifier aim = new BowAimModifier();
+        boolean drawingBow;
         final Map<String, PlayerAnimBone> bones = new HashMap<>();
         @Nullable
         ResourceLocation moveId;
         long hnsClockMs;
         boolean drivesHnsClock;
+        @Nullable
+        ResourceLocation pendingSwing;
+        float pendingSwingSpeed = 1.0F;
         @Nullable
         ResourceLocation stance;
         ItemStack stanceWeapon = ItemStack.EMPTY;
@@ -71,6 +124,7 @@ public final class HackersNSlashersPoseAnimator implements CompanionPoseAnimator
                     (controller, data, setter) -> controller.isActive() ? PlayState.CONTINUE : PlayState.STOP);
             this.attack.addModifierLast(this.speed);
             this.pose = new PlayerAnimationController(viewer, (controller, data, setter) -> PlayState.CONTINUE);
+            this.pose.addModifierLast(this.aim);
             this.stack.addAnimLayer(POSE_LAYER_PRIORITY, this.pose);
             this.stack.addAnimLayer(ATTACK_LAYER_PRIORITY, this.attack);
         }
@@ -130,9 +184,21 @@ public final class HackersNSlashersPoseAnimator implements CompanionPoseAnimator
                 return;
             }
             this.followScheduledAttack(companion, playback, partialTick);
+            updateAim(companion, playback, partialTick);
             playback.stack.setupAnim(new AnimationData(horizontalSpeed(companion), partialTick));
         } catch (RuntimeException | LinkageError failure) {
             this.disable(failure);
+        }
+    }
+
+    private static void updateAim(CompanionEntity companion, Playback playback, float partialTick) {
+        BowAimModifier aim = playback.aim;
+        aim.enabled = playback.drawingBow;
+        if (aim.enabled) {
+            float bodyYaw = Mth.rotLerp(partialTick, companion.yBodyRotO, companion.yBodyRot);
+            float headYaw = Mth.rotLerp(partialTick, companion.yHeadRotO, companion.yHeadRot);
+            aim.yawRadians = (float) Math.toRadians(Mth.wrapDegrees(headYaw - bodyYaw));
+            aim.pitchRadians = (float) Math.toRadians(Mth.lerp(partialTick, companion.xRotO, companion.getXRot()));
         }
     }
 
@@ -149,6 +215,7 @@ public final class HackersNSlashersPoseAnimator implements CompanionPoseAnimator
         playback.moving = playback.moving ? walkSpeed > MOVING_LEAVE_SPEED : walkSpeed > MOVING_ENTER_SPEED;
         ItemStack weapon = companion.getMainHandItem();
         ResourceLocation target = stancesOn ? stanceFor(companion, weapon, playback.moving) : NEUTRAL_POSE;
+        playback.drawingBow = !NEUTRAL_POSE.equals(target) && isDrawingBow(companion, weapon);
         boolean weaponChanged = !ItemStack.isSameItem(playback.stanceWeapon, weapon);
         if (!weaponChanged && target.equals(playback.stance)) {
             return;
@@ -161,15 +228,30 @@ public final class HackersNSlashersPoseAnimator implements CompanionPoseAnimator
         }
     }
 
+    private static boolean isBow(ItemStack weapon) {
+        return weapon.getItem() instanceof BowItem && HackersNSlashersCombatBridge.styleOf(weapon) == WeaponStyle.BOW;
+    }
+
+    private static boolean isDrawingBow(CompanionEntity companion, ItemStack weapon) {
+        return companion.isUsingItem() && companion.getUsedItemHand() == InteractionHand.MAIN_HAND && isBow(weapon);
+    }
+
     private static ResourceLocation stanceFor(CompanionEntity companion, ItemStack weapon, boolean moving) {
-        if (weapon.isEmpty() || !companion.wieldsMeleeWeapon() || !canHoldStance(companion)) {
+        if (weapon.isEmpty() || !canHoldStance(companion)) {
+            return NEUTRAL_POSE;
+        }
+        boolean bow = isBow(weapon);
+        boolean drawing = isDrawingBow(companion, weapon);
+        if (bow ? companion.isLeftHanded() || (companion.isUsingItem() && !drawing) : !companion.wieldsMeleeWeapon() || companion.isUsingItem()) {
             return NEUTRAL_POSE;
         }
         StancesData stances = ItemHelper.getStances(weapon);
         if (stances == null) {
             return NEUTRAL_POSE;
         }
-        String animation = companion.isSprinting() ? stances.getOnSprint(null) : moving ? stances.getOnWalk(null) : stances.getOnIdle(null);
+        String animation = drawing
+                ? stances.getOnItemUse(null)
+                : companion.isSprinting() ? stances.getOnSprint(null) : moving ? stances.getOnWalk(null) : stances.getOnIdle(null);
         if (animation == null) {
             return NEUTRAL_POSE;
         }
@@ -185,7 +267,6 @@ public final class HackersNSlashersPoseAnimator implements CompanionPoseAnimator
                 && !companion.isSleeping()
                 && companion.getPose() == Pose.STANDING
                 && !companion.isPassenger()
-                && !companion.isUsingItem()
                 && !companion.swinging;
     }
 
@@ -195,6 +276,7 @@ public final class HackersNSlashersPoseAnimator implements CompanionPoseAnimator
             if (playback.drivesHnsClock) {
                 playback.drivesHnsClock = false;
                 playback.moveId = null;
+                playback.pendingSwing = null;
                 playback.attack.stop();
             }
             return;
@@ -205,10 +287,24 @@ public final class HackersNSlashersPoseAnimator implements CompanionPoseAnimator
         if (freshSwing) {
             playback.moveId = moveId;
             playback.hnsClockMs = 0L;
+            playback.pendingSwing = null;
             ResourceLocation animation = playerAnimationOf(moveId);
             if (animation != null) {
-                playback.speed.speed = Float.isFinite(attack.speed) && attack.speed > 0.0F ? attack.speed : 1.0F;
-                playback.attack.triggerAnimation(animation);
+                float swingSpeed = Float.isFinite(attack.speed) && attack.speed > 0.0F ? attack.speed : 1.0F;
+                if (isPowerMove(moveId)) {
+                    ResourceLocation charge = chargeAnimationOf(companion);
+                    playback.pendingSwing = animation;
+                    playback.pendingSwingSpeed = swingSpeed;
+                    if (charge != null) {
+                        playback.speed.speed = chargeSpeedOf(charge);
+                        playback.attack.replaceAnimationWithFade(AbstractFadeModifier.standardFadeIn(CHARGE_FADE_TICKS, EasingType.EASE_IN_CUBIC), charge);
+                    } else {
+                        playback.attack.stop();
+                    }
+                } else {
+                    playback.speed.speed = swingSpeed;
+                    playback.attack.triggerAnimation(animation);
+                }
                 playback.drivesHnsClock = true;
             } else {
                 playback.attack.stop();
@@ -218,11 +314,51 @@ public final class HackersNSlashersPoseAnimator implements CompanionPoseAnimator
         if (playback.drivesHnsClock) {
             attack.state.updateTime(companion.tickCount + partialTick, attack.speed);
             playback.hnsClockMs = attack.state.getAccumulatedTime();
-            if (!playback.attack.isActive()) {
+            if (playback.pendingSwing != null) {
+                if (playback.hnsClockMs >= CHARGE_MS) {
+                    playback.speed.speed = playback.pendingSwingSpeed;
+                    playback.attack.replaceAnimationWithFade(AbstractFadeModifier.standardFadeIn(CHARGE_FADE_TICKS, EasingType.EASE_IN_CUBIC), playback.pendingSwing);
+                    playback.pendingSwing = null;
+                }
+            } else if (!playback.attack.isActive()) {
                 attack.state.stop();
                 playback.drivesHnsClock = false;
             }
         }
+    }
+
+    private static boolean isPowerMove(ResourceLocation moveId) {
+        return Dropzone.MODID.equals(moveId.getNamespace()) && moveId.getPath().startsWith(HackersNSlashersIntegration.POWER_MOVE_PATH_PREFIX);
+    }
+
+    private static float chargeSpeedOf(ResourceLocation charge) {
+        return charge.getPath().startsWith("charge_") ? EMOTE_CHARGE_SPEED : KEYFRAMED_CHARGE_SPEED;
+    }
+
+    @Nullable
+    private static ResourceLocation chargeAnimationOf(CompanionEntity companion) {
+        ItemStack weapon = companion.getMainHandItem();
+        if (weapon.isEmpty()) {
+            return null;
+        }
+        WeaponStatOverride preset = ItemHelper.resolvePresetStats(weapon);
+        if (preset == null || preset.moveset == null) {
+            return null;
+        }
+        MovesetActionData attacks = preset.moveset.actions.get(HackersNSlashersCombatBridge.ATTACK_EVENT);
+        if (attacks == null) {
+            return null;
+        }
+        for (WeaponComboStep step : attacks.oneHanded) {
+            if (step.onPowerAttack != null && step.onPowerAttack.chargeAnimation != null) {
+                String animation = step.onPowerAttack.chargeAnimation;
+                ResourceLocation location = animation.contains(":")
+                        ? ResourceLocation.tryParse(animation)
+                        : ResourceLocation.fromNamespaceAndPath(HNS_NAMESPACE, animation);
+                return location != null && PlayerAnimResources.hasAnimation(location) ? location : null;
+            }
+        }
+        return null;
     }
 
     @Nullable
@@ -303,8 +439,10 @@ public final class HackersNSlashersPoseAnimator implements CompanionPoseAnimator
             this.posePart(playback, model.body, model.jacket, "torso");
             this.posePart(playback, model.rightArm, model.rightSleeve, "right_arm");
             this.posePart(playback, model.leftArm, model.leftSleeve, "left_arm");
-            this.posePart(playback, model.rightLeg, model.rightPants, "right_leg");
-            this.posePart(playback, model.leftLeg, model.leftPants, "left_leg");
+            if (!playback.drawingBow || playback.attack.isActive()) {
+                this.posePart(playback, model.rightLeg, model.rightPants, "right_leg");
+                this.posePart(playback, model.leftLeg, model.leftPants, "left_leg");
+            }
         } catch (RuntimeException | LinkageError failure) {
             this.disable(failure);
         }

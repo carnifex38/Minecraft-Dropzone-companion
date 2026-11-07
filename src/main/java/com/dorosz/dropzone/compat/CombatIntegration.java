@@ -46,6 +46,10 @@ public interface CombatIntegration {
         return 1.0F;
     }
 
+    default double meleeReach(Mob attacker) {
+        return 0.0D;
+    }
+
     default void onParry(Mob defender, LivingEntity attacker) {
     }
 }

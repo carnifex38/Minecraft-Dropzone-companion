@@ -22,7 +22,7 @@
               "postAttack": 0.0
             },
             "onPowerAttack": {
-              "attack": "dropzone:companion/sword_thrust",
+              "attack": "dropzone:companion/power_sword_thrust",
               "damage_multiplier": 1.5,
               "knockback_multiplier": 1.5,
               "attack_range": 2.5,
@@ -46,7 +46,7 @@
               "postAttack": 0.0
             },
             "onPowerAttack": {
-              "attack": "dropzone:companion/sword_thrust",
+              "attack": "dropzone:companion/power_sword_thrust",
               "damage_multiplier": 1.5,
               "knockback_multiplier": 1.5,
               "attack_range": 2.5,
@@ -72,7 +72,7 @@
               "postAttack": 0.0
             },
             "onPowerAttack": {
-              "attack": "dropzone:companion/sword_thrust",
+              "attack": "dropzone:companion/power_sword_thrust",
               "damage_multiplier": 1.5,
               "knockback_multiplier": 1.5,
               "attack_range": 2.5,
@@ -96,7 +96,7 @@
               "postAttack": 0.0
             },
             "onPowerAttack": {
-              "attack": "dropzone:companion/sword_thrust",
+              "attack": "dropzone:companion/power_sword_thrust",
               "damage_multiplier": 1.5,
               "knockback_multiplier": 1.5,
               "attack_range": 2.5,
@@ -115,7 +115,7 @@
           "attack": "dropzone:companion/greatsword_leftswing",
           "damage_multiplier": 1.25,
           "knockback_multiplier": 1.25,
-          "attack_range": 2.5,
+          "attack_range": 3.5,
           "haste": 1.1,
           "attackMovespeedReduction": {
             "preAttack": 0.9,
@@ -123,10 +123,10 @@
             "postAttack": 0.0
           },
           "onPowerAttack": {
-            "attack": "dropzone:companion/jump_slam",
+            "attack": "dropzone:companion/power_slam",
             "damage_multiplier": 2.0,
             "knockback_multiplier": 2.0,
-            "attack_range": 2.5,
+            "attack_range": 3.5,
             "haste": 1.0,
             "attackMovespeedReduction": {
               "preAttack": 0.9,
@@ -139,7 +139,7 @@
           "attack": "dropzone:companion/greatsword_rightswing",
           "damage_multiplier": 1.25,
           "knockback_multiplier": 1.25,
-          "attack_range": 2.5,
+          "attack_range": 3.5,
           "haste": 1.1,
           "attackMovespeedReduction": {
             "preAttack": 0.9,
@@ -147,10 +147,10 @@
             "postAttack": 0.0
           },
           "onPowerAttack": {
-            "attack": "dropzone:companion/jump_slam",
+            "attack": "dropzone:companion/power_slam",
             "damage_multiplier": 2.0,
             "knockback_multiplier": 2.0,
-            "attack_range": 2.5,
+            "attack_range": 3.5,
             "haste": 1.0,
             "attackMovespeedReduction": {
               "preAttack": 0.9,
@@ -191,7 +191,7 @@
           "attack": "dropzone:companion/smash_rightswing",
           "damage_multiplier": 1.25,
           "knockback_multiplier": 1.5,
-          "attack_range": 2.5,
+          "attack_range": 3.3,
           "haste": 1.0,
           "attackMovespeedReduction": {
             "preAttack": 0.9,
@@ -199,10 +199,10 @@
             "postAttack": 0.0
           },
           "onPowerAttack": {
-            "attack": "dropzone:companion/battleaxe_spin",
+            "attack": "dropzone:companion/power_battleaxe_spin",
             "damage_multiplier": 2.0,
             "knockback_multiplier": 2.0,
-            "attack_range": 2.5,
+            "attack_range": 3.3,
             "haste": 1.0,
             "attackMovespeedReduction": {
               "preAttack": 0.9,
@@ -215,7 +215,7 @@
           "attack": "dropzone:companion/smash_leftswing",
           "damage_multiplier": 1.25,
           "knockback_multiplier": 1.5,
-          "attack_range": 2.5,
+          "attack_range": 3.3,
           "haste": 1.0,
           "attackMovespeedReduction": {
             "preAttack": 0.9,
@@ -223,10 +223,10 @@
             "postAttack": 0.0
           },
           "onPowerAttack": {
-            "attack": "dropzone:companion/battleaxe_spin",
+            "attack": "dropzone:companion/power_battleaxe_spin",
             "damage_multiplier": 2.0,
             "knockback_multiplier": 2.0,
-            "attack_range": 2.5,
+            "attack_range": 3.3,
             "haste": 1.0,
             "attackMovespeedReduction": {
               "preAttack": 0.9,
@@ -249,7 +249,7 @@
             "postAttack": 0.0
           },
           "onPowerAttack": {
-            "attack": "dropzone:companion/chakram_throw",
+            "attack": "dropzone:companion/power_chakram_throw",
             "damage_multiplier": 1.5,
             "knockback_multiplier": 1.0,
             "attack_range": 2.5,
@@ -273,7 +273,7 @@
             "postAttack": 0.0
           },
           "onPowerAttack": {
-            "attack": "dropzone:companion/chakram_throw",
+            "attack": "dropzone:companion/power_chakram_throw",
             "damage_multiplier": 1.5,
             "knockback_multiplier": 1.0,
             "attack_range": 2.5,
@@ -299,7 +299,7 @@
             "postAttack": 0.0
           },
           "onPowerAttack": {
-            "attack": "dropzone:companion/dagger_strong_swing",
+            "attack": "dropzone:companion/power_dagger_swing",
             "damage_multiplier": 1.5,
             "knockback_multiplier": 1.5,
             "attack_range": 2.5,
@@ -323,7 +323,7 @@
             "postAttack": 0.0
           },
           "onPowerAttack": {
-            "attack": "dropzone:companion/dagger_strong_swing",
+            "attack": "dropzone:companion/power_dagger_swing",
             "damage_multiplier": 1.5,
             "knockback_multiplier": 1.5,
             "attack_range": 2.5,
@@ -341,7 +341,7 @@
           "attack": "dropzone:companion/glaive_leftswing",
           "damage_multiplier": 1.0,
           "knockback_multiplier": 1.0,
-          "attack_range": 2.5,
+          "attack_range": 3.3,
           "haste": 1.1,
           "attackMovespeedReduction": {
             "preAttack": 0.9,
@@ -349,10 +349,10 @@
             "postAttack": 0.0
           },
           "onPowerAttack": {
-            "attack": "dropzone:companion/jump_slam",
+            "attack": "dropzone:companion/power_slam",
             "damage_multiplier": 1.5,
             "knockback_multiplier": 1.5,
-            "attack_range": 2.5,
+            "attack_range": 3.3,
             "haste": 1.0,
             "attackMovespeedReduction": {
               "preAttack": 0.9,
@@ -365,7 +365,7 @@
           "attack": "dropzone:companion/glaive_rightswing",
           "damage_multiplier": 1.0,
           "knockback_multiplier": 1.0,
-          "attack_range": 2.5,
+          "attack_range": 3.3,
           "haste": 1.1,
           "attackMovespeedReduction": {
             "preAttack": 0.9,
@@ -373,10 +373,10 @@
             "postAttack": 0.0
           },
           "onPowerAttack": {
-            "attack": "dropzone:companion/jump_slam",
+            "attack": "dropzone:companion/power_slam",
             "damage_multiplier": 1.5,
             "knockback_multiplier": 1.5,
-            "attack_range": 2.5,
+            "attack_range": 3.3,
             "haste": 1.0,
             "attackMovespeedReduction": {
               "preAttack": 0.9,
@@ -389,7 +389,7 @@
           "attack": "dropzone:companion/glaive_leftswing2",
           "damage_multiplier": 1.0,
           "knockback_multiplier": 1.0,
-          "attack_range": 2.5,
+          "attack_range": 3.3,
           "haste": 1.1,
           "attackMovespeedReduction": {
             "preAttack": 0.9,
@@ -397,10 +397,10 @@
             "postAttack": 0.0
           },
           "onPowerAttack": {
-            "attack": "dropzone:companion/jump_slam",
+            "attack": "dropzone:companion/power_slam",
             "damage_multiplier": 1.5,
             "knockback_multiplier": 1.5,
-            "attack_range": 2.5,
+            "attack_range": 3.3,
             "haste": 1.0,
             "attackMovespeedReduction": {
               "preAttack": 0.9,
@@ -413,7 +413,7 @@
           "attack": "dropzone:companion/glaive_rightswing",
           "damage_multiplier": 1.0,
           "knockback_multiplier": 1.0,
-          "attack_range": 2.5,
+          "attack_range": 3.3,
           "haste": 1.1,
           "attackMovespeedReduction": {
             "preAttack": 0.9,
@@ -421,10 +421,10 @@
             "postAttack": 0.0
           },
           "onPowerAttack": {
-            "attack": "dropzone:companion/jump_slam",
+            "attack": "dropzone:companion/power_slam",
             "damage_multiplier": 1.5,
             "knockback_multiplier": 1.5,
-            "attack_range": 2.5,
+            "attack_range": 3.3,
             "haste": 1.0,
             "attackMovespeedReduction": {
               "preAttack": 0.9,
@@ -439,7 +439,7 @@
           "attack": "dropzone:companion/greatsword_leftswing",
           "damage_multiplier": 1.25,
           "knockback_multiplier": 1.25,
-          "attack_range": 2.5,
+          "attack_range": 3.5,
           "haste": 1.1,
           "attackMovespeedReduction": {
             "preAttack": 0.9,
@@ -447,10 +447,10 @@
             "postAttack": 0.0
           },
           "onPowerAttack": {
-            "attack": "dropzone:companion/jump_slam",
+            "attack": "dropzone:companion/power_slam",
             "damage_multiplier": 2.0,
             "knockback_multiplier": 2.0,
-            "attack_range": 2.5,
+            "attack_range": 3.5,
             "haste": 1.0,
             "attackMovespeedReduction": {
               "preAttack": 0.9,
@@ -463,7 +463,7 @@
           "attack": "dropzone:companion/greatsword_rightswing",
           "damage_multiplier": 1.25,
           "knockback_multiplier": 1.25,
-          "attack_range": 2.5,
+          "attack_range": 3.5,
           "haste": 1.1,
           "attackMovespeedReduction": {
             "preAttack": 0.9,
@@ -471,10 +471,10 @@
             "postAttack": 0.0
           },
           "onPowerAttack": {
-            "attack": "dropzone:companion/jump_slam",
+            "attack": "dropzone:companion/power_slam",
             "damage_multiplier": 2.0,
             "knockback_multiplier": 2.0,
-            "attack_range": 2.5,
+            "attack_range": 3.5,
             "haste": 1.0,
             "attackMovespeedReduction": {
               "preAttack": 0.9,
@@ -489,7 +489,7 @@
           "attack": "dropzone:companion/smash_rightswing",
           "damage_multiplier": 1.25,
           "knockback_multiplier": 1.5,
-          "attack_range": 2.5,
+          "attack_range": 3.0,
           "haste": 1.75,
           "attackMovespeedReduction": {
             "preAttack": 0.9,
@@ -497,10 +497,10 @@
             "postAttack": 0.0
           },
           "onPowerAttack": {
-            "attack": "dropzone:companion/jump_slam",
+            "attack": "dropzone:companion/power_slam",
             "damage_multiplier": 1.75,
             "knockback_multiplier": 2.0,
-            "attack_range": 2.5,
+            "attack_range": 3.0,
             "haste": 1.0,
             "attackMovespeedReduction": {
               "preAttack": 0.9,
@@ -513,7 +513,7 @@
           "attack": "dropzone:companion/smash_leftswing",
           "damage_multiplier": 1.25,
           "knockback_multiplier": 1.5,
-          "attack_range": 2.5,
+          "attack_range": 3.0,
           "haste": 1.75,
           "attackMovespeedReduction": {
             "preAttack": 0.9,
@@ -521,10 +521,10 @@
             "postAttack": 0.0
           },
           "onPowerAttack": {
-            "attack": "dropzone:companion/jump_slam",
+            "attack": "dropzone:companion/power_slam",
             "damage_multiplier": 1.75,
             "knockback_multiplier": 2.0,
-            "attack_range": 2.5,
+            "attack_range": 3.0,
             "haste": 1.0,
             "attackMovespeedReduction": {
               "preAttack": 0.9,
@@ -565,7 +565,7 @@
           "attack": "dropzone:companion/katana_rightswing",
           "damage_multiplier": 1.0,
           "knockback_multiplier": 1.0,
-          "attack_range": 2.5,
+          "attack_range": 2.8,
           "haste": 3.0,
           "attackMovespeedReduction": {
             "preAttack": 0.9,
@@ -573,10 +573,10 @@
             "postAttack": 0.0
           },
           "onPowerAttack": {
-            "attack": "dropzone:companion/katana_power",
+            "attack": "dropzone:companion/power_katana_slash",
             "damage_multiplier": 1.5,
             "knockback_multiplier": 1.5,
-            "attack_range": 2.5,
+            "attack_range": 2.8,
             "haste": 1.0,
             "attackMovespeedReduction": {
               "preAttack": 0.9,
@@ -589,7 +589,7 @@
           "attack": "dropzone:companion/katana_leftswing",
           "damage_multiplier": 1.0,
           "knockback_multiplier": 1.0,
-          "attack_range": 2.5,
+          "attack_range": 2.8,
           "haste": 1.0,
           "attackMovespeedReduction": {
             "preAttack": 0.9,
@@ -597,10 +597,10 @@
             "postAttack": 0.0
           },
           "onPowerAttack": {
-            "attack": "dropzone:companion/katana_power",
+            "attack": "dropzone:companion/power_katana_slash",
             "damage_multiplier": 1.5,
             "knockback_multiplier": 1.5,
-            "attack_range": 2.5,
+            "attack_range": 2.8,
             "haste": 1.0,
             "attackMovespeedReduction": {
               "preAttack": 0.9,
@@ -613,7 +613,7 @@
           "attack": "dropzone:companion/katana_rightswing2",
           "damage_multiplier": 1.0,
           "knockback_multiplier": 1.0,
-          "attack_range": 2.5,
+          "attack_range": 2.8,
           "haste": 3.0,
           "attackMovespeedReduction": {
             "preAttack": 0.9,
@@ -621,10 +621,10 @@
             "postAttack": 0.0
           },
           "onPowerAttack": {
-            "attack": "dropzone:companion/katana_power",
+            "attack": "dropzone:companion/power_katana_slash",
             "damage_multiplier": 1.5,
             "knockback_multiplier": 1.5,
-            "attack_range": 2.5,
+            "attack_range": 2.8,
             "haste": 1.0,
             "attackMovespeedReduction": {
               "preAttack": 0.9,
@@ -637,7 +637,7 @@
           "attack": "dropzone:companion/katana_leftswing2",
           "damage_multiplier": 1.0,
           "knockback_multiplier": 1.0,
-          "attack_range": 2.5,
+          "attack_range": 2.8,
           "haste": 1.0,
           "attackMovespeedReduction": {
             "preAttack": 0.9,
@@ -645,10 +645,10 @@
             "postAttack": 0.0
           },
           "onPowerAttack": {
-            "attack": "dropzone:companion/katana_power",
+            "attack": "dropzone:companion/power_katana_slash",
             "damage_multiplier": 1.5,
             "knockback_multiplier": 1.5,
-            "attack_range": 2.5,
+            "attack_range": 2.8,
             "haste": 1.0,
             "attackMovespeedReduction": {
               "preAttack": 0.9,
@@ -663,7 +663,7 @@
           "attack": "dropzone:companion/smash_rightswing",
           "damage_multiplier": 1.25,
           "knockback_multiplier": 1.5,
-          "attack_range": 2.5,
+          "attack_range": 3.0,
           "haste": 1.0,
           "attackMovespeedReduction": {
             "preAttack": 0.9,
@@ -671,10 +671,10 @@
             "postAttack": 0.0
           },
           "onPowerAttack": {
-            "attack": "dropzone:companion/smash_thrust",
+            "attack": "dropzone:companion/power_smash_thrust",
             "damage_multiplier": 1.75,
             "knockback_multiplier": 2.0,
-            "attack_range": 2.5,
+            "attack_range": 3.0,
             "haste": 1.0,
             "attackMovespeedReduction": {
               "preAttack": 0.9,
@@ -687,7 +687,7 @@
           "attack": "dropzone:companion/smash_leftswing",
           "damage_multiplier": 1.25,
           "knockback_multiplier": 1.5,
-          "attack_range": 2.5,
+          "attack_range": 3.0,
           "haste": 1.0,
           "attackMovespeedReduction": {
             "preAttack": 0.9,
@@ -695,10 +695,10 @@
             "postAttack": 0.0
           },
           "onPowerAttack": {
-            "attack": "dropzone:companion/smash_thrust",
+            "attack": "dropzone:companion/power_smash_thrust",
             "damage_multiplier": 1.75,
             "knockback_multiplier": 2.0,
-            "attack_range": 2.5,
+            "attack_range": 3.0,
             "haste": 1.0,
             "attackMovespeedReduction": {
               "preAttack": 0.9,
@@ -739,7 +739,7 @@
           "attack": "dropzone:companion/sword_leftswing",
           "damage_multiplier": 1.0,
           "knockback_multiplier": 1.0,
-          "attack_range": 2.5,
+          "attack_range": 2.8,
           "haste": 1.2,
           "attackMovespeedReduction": {
             "preAttack": 0.9,
@@ -747,10 +747,10 @@
             "postAttack": 0.0
           },
           "onPowerAttack": {
-            "attack": "dropzone:companion/rapier_thrust",
+            "attack": "dropzone:companion/power_rapier_thrust",
             "damage_multiplier": 1.5,
             "knockback_multiplier": 1.5,
-            "attack_range": 2.5,
+            "attack_range": 2.8,
             "haste": 1.0,
             "attackMovespeedReduction": {
               "preAttack": 0.9,
@@ -763,7 +763,7 @@
           "attack": "dropzone:companion/sword_rightswing",
           "damage_multiplier": 1.0,
           "knockback_multiplier": 1.0,
-          "attack_range": 2.5,
+          "attack_range": 2.8,
           "haste": 1.2,
           "attackMovespeedReduction": {
             "preAttack": 0.9,
@@ -771,10 +771,10 @@
             "postAttack": 0.0
           },
           "onPowerAttack": {
-            "attack": "dropzone:companion/rapier_thrust",
+            "attack": "dropzone:companion/power_rapier_thrust",
             "damage_multiplier": 1.5,
             "knockback_multiplier": 1.5,
-            "attack_range": 2.5,
+            "attack_range": 2.8,
             "haste": 1.0,
             "attackMovespeedReduction": {
               "preAttack": 0.9,
@@ -787,7 +787,7 @@
           "attack": "dropzone:companion/sword_leftswing",
           "damage_multiplier": 1.0,
           "knockback_multiplier": 1.0,
-          "attack_range": 2.5,
+          "attack_range": 2.8,
           "haste": 1.2,
           "attackMovespeedReduction": {
             "preAttack": 0.9,
@@ -795,10 +795,10 @@
             "postAttack": 0.0
           },
           "onPowerAttack": {
-            "attack": "dropzone:companion/rapier_thrust",
+            "attack": "dropzone:companion/power_rapier_thrust",
             "damage_multiplier": 1.5,
             "knockback_multiplier": 1.5,
-            "attack_range": 2.5,
+            "attack_range": 2.8,
             "haste": 1.0,
             "attackMovespeedReduction": {
               "preAttack": 0.9,
@@ -811,7 +811,7 @@
           "attack": "dropzone:companion/sword_rightswing",
           "damage_multiplier": 1.0,
           "knockback_multiplier": 1.0,
-          "attack_range": 2.5,
+          "attack_range": 2.8,
           "haste": 1.2,
           "attackMovespeedReduction": {
             "preAttack": 0.9,
@@ -819,10 +819,10 @@
             "postAttack": 0.0
           },
           "onPowerAttack": {
-            "attack": "dropzone:companion/rapier_thrust",
+            "attack": "dropzone:companion/power_rapier_thrust",
             "damage_multiplier": 1.5,
             "knockback_multiplier": 1.5,
-            "attack_range": 2.5,
+            "attack_range": 2.8,
             "haste": 1.0,
             "attackMovespeedReduction": {
               "preAttack": 0.9,
@@ -837,7 +837,7 @@
           "attack": "dropzone:companion/greatsword_rightswing",
           "damage_multiplier": 1.25,
           "knockback_multiplier": 1.25,
-          "attack_range": 2.5,
+          "attack_range": 3.3,
           "haste": 1.1,
           "attackMovespeedReduction": {
             "preAttack": 0.9,
@@ -845,10 +845,10 @@
             "postAttack": 0.0
           },
           "onPowerAttack": {
-            "attack": "dropzone:companion/scythe_spin",
+            "attack": "dropzone:companion/power_scythe_spin",
             "damage_multiplier": 2.0,
             "knockback_multiplier": 2.0,
-            "attack_range": 2.5,
+            "attack_range": 3.3,
             "haste": 1.0,
             "attackMovespeedReduction": {
               "preAttack": 0.9,
@@ -861,7 +861,7 @@
           "attack": "dropzone:companion/greatsword_leftswing",
           "damage_multiplier": 1.25,
           "knockback_multiplier": 1.25,
-          "attack_range": 2.5,
+          "attack_range": 3.3,
           "haste": 1.1,
           "attackMovespeedReduction": {
             "preAttack": 0.9,
@@ -869,10 +869,10 @@
             "postAttack": 0.0
           },
           "onPowerAttack": {
-            "attack": "dropzone:companion/scythe_spin",
+            "attack": "dropzone:companion/power_scythe_spin",
             "damage_multiplier": 2.0,
             "knockback_multiplier": 2.0,
-            "attack_range": 2.5,
+            "attack_range": 3.3,
             "haste": 1.0,
             "attackMovespeedReduction": {
               "preAttack": 0.9,
@@ -913,7 +913,7 @@
           "attack": "dropzone:companion/trident_thrust",
           "damage_multiplier": 1.0,
           "knockback_multiplier": 1.0,
-          "attack_range": 2.5,
+          "attack_range": 3.3,
           "haste": 1.2,
           "attackMovespeedReduction": {
             "preAttack": 0.9,
@@ -921,10 +921,10 @@
             "postAttack": 0.0
           },
           "onPowerAttack": {
-            "attack": "dropzone:companion/trident_strong_thrust",
+            "attack": "dropzone:companion/power_trident_thrust",
             "damage_multiplier": 1.5,
             "knockback_multiplier": 1.5,
-            "attack_range": 2.5,
+            "attack_range": 3.3,
             "haste": 1.0,
             "attackMovespeedReduction": {
               "preAttack": 0.9,
@@ -939,7 +939,7 @@
           "attack": "dropzone:companion/staff_leftswing",
           "damage_multiplier": 1.0,
           "knockback_multiplier": 1.0,
-          "attack_range": 2.5,
+          "attack_range": 3.0,
           "haste": 1.1,
           "attackMovespeedReduction": {
             "preAttack": 0.9,
@@ -947,10 +947,10 @@
             "postAttack": 0.0
           },
           "onPowerAttack": {
-            "attack": "dropzone:companion/jump_slam",
+            "attack": "dropzone:companion/power_slam",
             "damage_multiplier": 1.5,
             "knockback_multiplier": 1.5,
-            "attack_range": 2.5,
+            "attack_range": 3.0,
             "haste": 1.0,
             "attackMovespeedReduction": {
               "preAttack": 0.9,
@@ -963,7 +963,7 @@
           "attack": "dropzone:companion/staff_rightswing",
           "damage_multiplier": 1.0,
           "knockback_multiplier": 1.0,
-          "attack_range": 2.5,
+          "attack_range": 3.0,
           "haste": 1.1,
           "attackMovespeedReduction": {
             "preAttack": 0.9,
@@ -971,10 +971,10 @@
             "postAttack": 0.0
           },
           "onPowerAttack": {
-            "attack": "dropzone:companion/jump_slam",
+            "attack": "dropzone:companion/power_slam",
             "damage_multiplier": 1.5,
             "knockback_multiplier": 1.5,
-            "attack_range": 2.5,
+            "attack_range": 3.0,
             "haste": 1.0,
             "attackMovespeedReduction": {
               "preAttack": 0.9,
@@ -997,7 +997,7 @@
             "postAttack": 0.0
           },
           "onPowerAttack": {
-            "attack": "dropzone:companion/sword_thrust",
+            "attack": "dropzone:companion/power_sword_thrust",
             "damage_multiplier": 1.5,
             "knockback_multiplier": 1.5,
             "attack_range": 2.5,
@@ -1021,7 +1021,7 @@
             "postAttack": 0.0
           },
           "onPowerAttack": {
-            "attack": "dropzone:companion/sword_thrust",
+            "attack": "dropzone:companion/power_sword_thrust",
             "damage_multiplier": 1.5,
             "knockback_multiplier": 1.5,
             "attack_range": 2.5,
@@ -1039,7 +1039,7 @@
           "attack": "dropzone:companion/trident_thrust",
           "damage_multiplier": 1.0,
           "knockback_multiplier": 1.0,
-          "attack_range": 2.5,
+          "attack_range": 3.3,
           "haste": 1.2,
           "attackMovespeedReduction": {
             "preAttack": 0.9,
@@ -1047,10 +1047,10 @@
             "postAttack": 0.0
           },
           "onPowerAttack": {
-            "attack": "dropzone:companion/trident_strong_thrust",
+            "attack": "dropzone:companion/power_trident_thrust",
             "damage_multiplier": 1.5,
             "knockback_multiplier": 1.5,
-            "attack_range": 2.5,
+            "attack_range": 3.3,
             "haste": 1.0,
             "attackMovespeedReduction": {
               "preAttack": 0.9,

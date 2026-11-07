@@ -1,0 +1,20 @@
+{
+  "animation": "hackersandslashers:hnsattack_one_handed_mace_slam",
+  "attack_window_start": 0.9,
+  "attack_window_end": 1.1,
+  "durationSeconds": 1.7,
+  "hitType": "SLAM",
+  "trailParticle": "hackersandslashers:trail_slash",
+  "sounds": {
+    "swing": [
+      {
+        "sound": "hackersandslashers:metal_heavy_swing"
+      }
+    ],
+    "impact": [
+      {
+        "sound": "hackersandslashers:medium_power_attack"
+      }
+    ]
+  }
+}

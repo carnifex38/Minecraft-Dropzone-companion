@@ -2390,6 +2390,10 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     @Override
     public boolean isWithinMeleeAttackRange(LivingEntity target) {
         if (this.wieldsMeleeWeapon()) {
+            double reach = CompanionCombat.integration().meleeReach(this);
+            if (reach > 0.0D) {
+                return this.distanceToSqr(target) <= reach * reach;
+            }
             return super.isWithinMeleeAttackRange(target);
         }
         return this.getAttackBoundingBox().intersects(target.getHitbox());

@@ -65,7 +65,14 @@ public final class HackersNSlashersCombatBridge implements CombatIntegration {
         String lastMoveId = "";
     }
 
+    private static final class ReachMemory {
+        Item item;
+        MobModifiersOverride override;
+        double reach;
+    }
+
     private final Map<Mob, SwingMemory> swingMemories = new WeakHashMap<>();
+    private final Map<Mob, ReachMemory> reachMemories = new WeakHashMap<>();
     private volatile boolean disabled;
 
     void probe() {
@@ -123,7 +130,7 @@ public final class HackersNSlashersCombatBridge implements CombatIntegration {
             if (!MoveDefinitionLoader.INSTANCE.hasMove(ResourceLocation.parse(step.moveId))) {
                 return AttackStart.NOT_HANDLED;
             }
-            float attackRange = override.combat.attackRange != null ? override.combat.attackRange : DEFAULT_ATTACK_RANGE;
+            float attackRange = (float) reachOf(combo, override);
             ServerMobCombatManager.scheduleAttack(attacker, target, step, attackRange);
             memory.lastSwingGameTime = now;
             memory.lastTargetId = target.getId();
@@ -153,6 +160,37 @@ public final class HackersNSlashersCombatBridge implements CombatIntegration {
             return power;
         }
         return null;
+    }
+
+    private static double reachOf(List<WeaponComboStep> combo, MobModifiersOverride override) {
+        if (!combo.isEmpty() && combo.get(0).mobAttackRange != null) {
+            return combo.get(0).mobAttackRange;
+        }
+        return override.combat.attackRange != null ? override.combat.attackRange : DEFAULT_ATTACK_RANGE;
+    }
+
+    @Override
+    public double meleeReach(Mob attacker) {
+        if (!this.animatedAttacksAvailable()) {
+            return 0.0D;
+        }
+        try {
+            MobModifiersOverride override = MobBehaviorOverrideLoader.INSTANCE.getOverride(BuiltInRegistries.ENTITY_TYPE.getKey(attacker.getType()));
+            if (override == null || override.combat == null) {
+                return 0.0D;
+            }
+            Item item = attacker.getMainHandItem().getItem();
+            ReachMemory memory = this.reachMemories.computeIfAbsent(attacker, mob -> new ReachMemory());
+            if (memory.item != item || memory.override != override) {
+                memory.item = item;
+                memory.override = override;
+                memory.reach = reachOf(movesetFor(attacker, override), override);
+            }
+            return memory.reach;
+        } catch (RuntimeException | LinkageError failure) {
+            this.disable(failure);
+            return 0.0D;
+        }
     }
 
     public static WeaponStyle styleOf(ItemStack weapon) {

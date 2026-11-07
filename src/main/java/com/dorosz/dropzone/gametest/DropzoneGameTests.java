@@ -12224,13 +12224,16 @@ public final class DropzoneGameTests {
         helper.assertFalse(moveset.has("dropzone:charged_attack"),
                 "the power attack rides on each combo step like the player's preset instead of living in its own entry");
         JsonObject firstSwing = moveset.getAsJsonObject("one_handed").getAsJsonArray("single").get(0).getAsJsonObject();
-        helper.assertValueEqual(firstSwing.getAsJsonObject("onPowerAttack").get("attack").getAsString(), "dropzone:companion/sword_thrust",
+        helper.assertValueEqual(firstSwing.getAsJsonObject("onPowerAttack").get("attack").getAsString(), "dropzone:companion/power_sword_thrust",
                 "a one-handed step names the player's sword thrust as its power attack");
         helper.assertValueEqual(moveset.getAsJsonArray("dropzone:jump_attack").size(), 1,
                 "the jumping opener lives in its own entry, outside the chained combo, so the bridge can put it on a cooldown");
         Set<String> referencedMoves = new TreeSet<>();
         collectCompanionMoves(moveset, referencedMoves);
+        Set<String> powerMoves = new TreeSet<>();
+        collectPowerMoves(moveset, powerMoves);
         helper.assertTrue(referencedMoves.size() >= 20, "the combos name every style's swings and power attacks, got " + referencedMoves);
+        helper.assertTrue(powerMoves.size() >= 8, "every style with a power attack names one, got " + powerMoves);
         for (String moveName : referencedMoves) {
             ResourceLocation moveFile = ResourceLocation.fromNamespaceAndPath(Dropzone.MODID, "moves/companion/" + moveName + ".json");
             Optional<Resource> moveResource = helper.getLevel().getServer().getResourceManager().getResource(moveFile);
@@ -12250,6 +12253,11 @@ public final class DropzoneGameTests {
             float windupStart = move.get("attack_window_start").getAsFloat();
             float windupEnd = move.get("attack_window_end").getAsFloat();
             helper.assertTrue(windupStart < windupEnd && windupEnd <= move.get("durationSeconds").getAsFloat(), moveName + " timing is ordered");
+            boolean power = powerMoves.contains(moveName);
+            helper.assertValueEqual(moveName.startsWith("power_"), power, moveName + " is named a power move exactly when a combo step uses it as its power attack");
+            if (power) {
+                helper.assertTrue(windupStart >= 0.5F, moveName + " opens its hit window after the charge-up the client plays before it");
+            }
             if (Dropzone.integrations().isActive(KnownModIds.HACKERS_N_SLASHERS)) {
                 String animationFile = animation.substring("hackersandslashers:".length());
                 helper.assertTrue(Files.exists(ModList.get().getModFileById("hackersandslashers").getFile()
@@ -12258,6 +12266,22 @@ public final class DropzoneGameTests {
             }
         }
         helper.succeed();
+    }
+
+    private static void collectPowerMoves(JsonElement element, Set<String> names) {
+        if (element.isJsonObject()) {
+            JsonObject object = element.getAsJsonObject();
+            if (object.has("onPowerAttack") && object.get("onPowerAttack").isJsonObject()) {
+                collectCompanionMoves(object.get("onPowerAttack"), names);
+            }
+            for (Map.Entry<String, JsonElement> entry : object.entrySet()) {
+                collectPowerMoves(entry.getValue(), names);
+            }
+        } else if (element.isJsonArray()) {
+            for (JsonElement inner : element.getAsJsonArray()) {
+                collectPowerMoves(inner, names);
+            }
+        }
     }
 
     private static void collectCompanionMoves(JsonElement element, Set<String> names) {
@@ -12497,6 +12521,76 @@ public final class DropzoneGameTests {
                 }
             });
         }
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 120)
+    public static void aPowerAttackChargesBeforeItLands(GameTestHelper helper) {
+        if (!Dropzone.integrations().isActive(KnownModIds.HACKERS_N_SLASHERS) || !CompanionCombat.integration().animatedAttacksAvailable()) {
+            helper.succeed();
+            return;
+        }
+        layFormationFloor(helper, 1);
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos spot = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(spot.getX() + 0.5, spot.getY(), spot.getZ() + 0.5);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.TRIDENT));
+        helper.getLevel().addFreshEntity(companion);
+        companion.setOnGround(true);
+        companion.setNoAi(true);
+        Mob zombie = EntityType.ZOMBIE.create(helper.getLevel());
+        helper.assertTrue(zombie != null, "zombie entity creation failed");
+        zombie.setNoAi(true);
+        zombie.setPos(spot.getX() + 0.5, spot.getY(), spot.getZ() + 0.5 + 2.4D);
+        helper.getLevel().addFreshEntity(zombie);
+        zombie.getAttribute(Attributes.MAX_HEALTH).setBaseValue(2000.0D);
+        zombie.setHealth(2000.0F);
+        float healthBefore = zombie.getHealth();
+
+        helper.assertTrue(companion.doHurtTarget(zombie), "the opening swing is accepted");
+        helper.assertValueEqual(CompanionCombat.integration().describeLastAnimatedAttack(companion), "dropzone:companion/power_trident_thrust",
+                "a trident has no jump attack, so a target still more than two blocks away is opened on with the power attack");
+        helper.runAfterDelay(10, () -> helper.assertValueEqual(zombie.getHealth(), healthBefore,
+                "ten ticks in, the power attack is still charging and has not hit"));
+        helper.runAfterDelay(40, () -> {
+            helper.assertTrue(zombie.getHealth() < healthBefore, "the power attack lands once the charge-up and the swing's own wind-up are over");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void animatedReachFollowsTheHeldWeapon(GameTestHelper helper) {
+        if (!Dropzone.integrations().isActive(KnownModIds.HACKERS_N_SLASHERS) || !CompanionCombat.integration().animatedAttacksAvailable()) {
+            helper.succeed();
+            return;
+        }
+        layFormationFloor(helper, 1);
+        List<Item> weapons = List.of(Items.IRON_SWORD, Items.IRON_HOE, Items.MACE, Items.TRIDENT);
+        List<Double> reaches = List.of(2.5D, 2.5D, 3.0D, 3.3D);
+        for (int i = 0; i < weapons.size(); i++) {
+            double reach = reaches.get(i);
+            String holding = weapons.get(i).getDescription().getString();
+            CompanionEntity companion = createCompanion(helper);
+            BlockPos spot = helper.absolutePos(new BlockPos(2 + i * 3, 2, 8));
+            companion.setPos(spot.getX() + 0.5, spot.getY(), spot.getZ() + 0.5);
+            companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(weapons.get(i)));
+            helper.getLevel().addFreshEntity(companion);
+            companion.setNoAi(true);
+            Mob inside = EntityType.ZOMBIE.create(helper.getLevel());
+            Mob outside = EntityType.ZOMBIE.create(helper.getLevel());
+            helper.assertTrue(inside != null && outside != null, "zombie entity creation failed");
+            inside.setNoAi(true);
+            outside.setNoAi(true);
+            inside.setPos(spot.getX() + 0.5, spot.getY(), spot.getZ() + 0.5 + reach - 0.1D);
+            outside.setPos(spot.getX() + 0.5, spot.getY(), spot.getZ() + 0.5 - reach - 0.1D);
+            helper.getLevel().addFreshEntity(inside);
+            helper.getLevel().addFreshEntity(outside);
+            helper.assertTrue(companion.isWithinMeleeAttackRange(inside), "a companion holding " + holding + " reaches a target " + (reach - 0.1D) + " blocks away");
+            helper.assertFalse(companion.isWithinMeleeAttackRange(outside), "a companion holding " + holding + " does not reach a target " + (reach + 0.1D) + " blocks away");
+            CompanionKitingGoal goal = new CompanionKitingGoal(companion);
+            helper.assertTrue(Math.abs(goal.strikeRange() - (reach + 0.3D)) < 1.0E-6D,
+                    "the kiting strike range of a companion holding " + holding + " is its reach plus 0.3, got " + goal.strikeRange());
+        }
+        helper.succeed();
     }
 
     @GameTest(template = "empty")

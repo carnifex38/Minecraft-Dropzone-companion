@@ -23,18 +23,19 @@ public final class HackersNSlashersIntegration implements OptionalModIntegration
 
     public static final ResourceLocation COMPANION_ENTITY_ID = ResourceLocation.fromNamespaceAndPath(Dropzone.MODID, "companion");
     public static final String HNS_NAMESPACE = "hackersandslashers";
+    public static final String POWER_MOVE_PATH_PREFIX = "companion/power_";
     public static final List<String> COMPANION_MOVES = List.of(
-            "sword_leftswing", "sword_rightswing", "sword_thrust",
+            "sword_leftswing", "sword_rightswing", "power_sword_thrust",
             "greatsword_leftswing", "greatsword_rightswing",
-            "smash_rightswing", "smash_leftswing", "smash_thrust",
-            "trident_thrust", "trident_strong_thrust",
-            "jump_slam",
-            "dagger_leftswing", "dagger_rightswing", "dagger_strong_swing",
-            "katana_rightswing", "katana_leftswing", "katana_rightswing2", "katana_leftswing2", "katana_power",
-            "rapier_thrust",
+            "smash_rightswing", "smash_leftswing", "power_smash_thrust",
+            "trident_thrust", "power_trident_thrust",
+            "jump_slam", "power_slam",
+            "dagger_leftswing", "dagger_rightswing", "power_dagger_swing",
+            "katana_rightswing", "katana_leftswing", "katana_rightswing2", "katana_leftswing2", "power_katana_slash",
+            "power_rapier_thrust",
             "staff_leftswing", "staff_rightswing",
             "glaive_leftswing", "glaive_rightswing", "glaive_leftswing2",
-            "scythe_spin", "battleaxe_spin", "chakram_throw");
+            "power_scythe_spin", "power_battleaxe_spin", "power_chakram_throw");
 
     private final HackersNSlashersWeaponClassifier classifier = new HackersNSlashersWeaponClassifier();
     private final HackersNSlashersCombatBridge combatBridge = new HackersNSlashersCombatBridge();
