@@ -11393,8 +11393,8 @@ public final class DropzoneGameTests {
         companion.getInventory().setItem(0, ItemStack.EMPTY);
         companion.setLowHealthResponse(LowHealthResponse.RETREAT_TO_HEAL);
         List<Mob> chasers = spawnChasersTargeting(helper, companion, false,
-                standingPos.getCenter().add(2.4, -0.5, 0.0),
-                standingPos.getCenter().add(-2.4, -0.5, 0.0));
+                standingPos.getCenter().add(2.4, -0.5, -0.4),
+                standingPos.getCenter().add(2.4, -0.5, 0.4));
         companion.setTarget(chasers.get(0));
         CompanionEmergencyRetreatGoal retreat = emergencyRetreatGoalOf(helper, companion);
         float startingHealth = chasers.get(0).getHealth();
