@@ -13,6 +13,8 @@ import com.dorosz.dropzone.compat.SpellcastingIntegration;
 import com.dorosz.dropzone.entity.CombatProfile;
 import com.dorosz.dropzone.entity.CompanionAccessories;
 import com.dorosz.dropzone.entity.CompanionEntity;
+import com.dorosz.dropzone.entity.CompanionSpellAnimations;
+import com.dorosz.dropzone.network.CompanionSpellAnimationPayload;
 import com.google.common.collect.MapMaker;
 
 import io.redspace.ironsspellbooks.api.magic.MagicData;
@@ -134,6 +136,7 @@ final class IronsSpellsBridge implements SpellcastingIntegration {
         magic.initiateCast(spell, spellLevel, spell.getEffectiveCastTime(spellLevel, caster), CastSource.MOB, SpellSelectionManager.MAINHAND);
         spell.onServerPreCast(level, spellLevel, caster, magic);
         this.sessions.put(caster, new CastSession(spell, spellLevel, role, aimedAt));
+        CompanionSpellAnimations.announce(caster, spell.getSpellId(), CompanionSpellAnimationPayload.Phase.START);
         this.log(caster, "spell cast begun: {} level {} role={} subject={} mana={}", spell.getSpellId(), spellLevel, role, subject.getName().getString(), magic.getMana());
         return true;
     }
@@ -195,6 +198,9 @@ final class IronsSpellsBridge implements SpellcastingIntegration {
     @Override
     public void cancel(LivingEntity caster) {
         CastSession session = this.sessions.remove(caster);
+        if (session != null) {
+            CompanionSpellAnimations.announce(caster, session.spell().getSpellId(), CompanionSpellAnimationPayload.Phase.CANCEL);
+        }
         if (!(caster.level() instanceof ServerLevel level) || !caster.hasData(DataAttachmentRegistry.MAGIC_DATA)) {
             return;
         }
@@ -268,14 +274,18 @@ final class IronsSpellsBridge implements SpellcastingIntegration {
         this.sessions.remove(caster);
         AbstractSpell spell = session.spell();
         int spellLevel = session.level();
+        boolean cast = false;
         try {
             spell.onCast(level, spellLevel, caster, CastSource.MOB, magic);
             magic.setMana(Math.max(0.0F, magic.getMana() - spell.getManaCost(spellLevel)));
             magic.getPlayerCooldowns().addCooldown(spell, effectiveCooldownTicks(caster, spell));
             caster.swing(InteractionHand.MAIN_HAND);
             this.log(caster, "spell cast: {} level {} mana now {}", spell.getSpellId(), spellLevel, magic.getMana());
+            cast = true;
         } finally {
             spell.onServerCastComplete(level, spellLevel, caster, magic, false);
+            CompanionSpellAnimations.announce(caster, spell.getSpellId(),
+                    cast ? CompanionSpellAnimationPayload.Phase.FINISH : CompanionSpellAnimationPayload.Phase.CANCEL);
         }
     }
 

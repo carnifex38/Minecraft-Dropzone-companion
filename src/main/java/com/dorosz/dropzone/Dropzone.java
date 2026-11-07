@@ -64,6 +64,8 @@ import com.dorosz.dropzone.network.CompanionPathDebugClearPayload;
 import com.dorosz.dropzone.network.CompanionPathDebugSink;
 import com.dorosz.dropzone.network.CompanionScreenPresencePayload;
 import com.dorosz.dropzone.network.CompanionSpeechPayload;
+import com.dorosz.dropzone.network.CompanionSpellAnimationPayload;
+import com.dorosz.dropzone.network.CompanionSpellAnimationSink;
 import com.dorosz.dropzone.network.CompanionSpeechSink;
 import com.dorosz.dropzone.worksite.ModWorkSiteBlockEntities;
 import com.dorosz.dropzone.worksite.ModWorkSiteBlocks;
@@ -347,6 +349,11 @@ public class Dropzone {
                         CompanionAttention.onOptionsScreenPresence(serverPlayer, payload.entityId(), payload.open());
                     }
                 }
+        );
+        event.registrar("1").playToClient(
+                CompanionSpellAnimationPayload.TYPE,
+                CompanionSpellAnimationPayload.STREAM_CODEC,
+                (payload, context) -> CompanionSpellAnimationSink.handle(payload)
         );
         event.registrar("1").playToServer(
                 OpenCompanionBackpackPayload.TYPE,

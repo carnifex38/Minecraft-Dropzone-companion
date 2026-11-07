@@ -95,6 +95,7 @@ import com.dorosz.dropzone.entity.CompanionAttention;
 import com.dorosz.dropzone.entity.CompanionBackpacks;
 import com.dorosz.dropzone.entity.CompanionCombat;
 import com.dorosz.dropzone.entity.CompanionEntity;
+import com.dorosz.dropzone.entity.CompanionSpellAnimations;
 import com.dorosz.dropzone.entity.CompanionSpells;
 import com.dorosz.dropzone.entity.CompanionWeapons;
 import com.dorosz.dropzone.entity.LowHealthResponse;
@@ -121,6 +122,7 @@ import com.dorosz.dropzone.homebase.StandingSpots;
 import com.dorosz.dropzone.inventory.AccessorySlot;
 import com.dorosz.dropzone.inventory.CompanionMenu;
 import com.dorosz.dropzone.network.CompanionPathDebugPayload;
+import com.dorosz.dropzone.network.CompanionSpellAnimationPayload;
 import com.dorosz.dropzone.network.PersonalityRosterPayload;
 import com.dorosz.dropzone.profiling.AiProfiler;
 import com.dorosz.dropzone.profiling.ProfiledWrappedGoal;
@@ -14791,6 +14793,103 @@ public final class DropzoneGameTests {
         companion.startSleeping(companion.blockPosition());
         helper.assertTrue(companion.isSleeping(), "test setup: the companion is asleep");
         helper.assertFalse(attendance.canUse(), "a sleeping companion is already still, so an open menu must not wake it");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void theSpellAnimationPayloadSurvivesAnEncodeAndDecode(GameTestHelper helper) {
+        for (CompanionSpellAnimationPayload.Phase phase : CompanionSpellAnimationPayload.Phase.values()) {
+            CompanionSpellAnimationPayload sent = new CompanionSpellAnimationPayload(1234, "irons_spellbooks:heal", phase);
+            net.minecraft.network.FriendlyByteBuf buffer = new net.minecraft.network.FriendlyByteBuf(io.netty.buffer.Unpooled.buffer());
+            CompanionSpellAnimationPayload.STREAM_CODEC.encode(buffer, sent);
+            helper.assertValueEqual(CompanionSpellAnimationPayload.STREAM_CODEC.decode(buffer), sent, "the " + phase + " announcement after a round trip");
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void aCastingCompanionAnnouncesTheStartAndTheFinishOfItsSpellForTheClientAnimation(GameTestHelper helper) {
+        if (!ModList.get().isLoaded(KnownModIds.IRONS_SPELLBOOKS)) {
+            helper.succeed();
+            return;
+        }
+        layStoneFloor(helper, 0, 0, 8, 8);
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos post = helper.absolutePos(new BlockPos(3, 2, 3));
+        companion.setPos(post.getX() + 0.5, post.getY(), post.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+        companion.setOnGround(true);
+        helper.assertTrue(CompanionAccessories.equip(companion, "spellbook", IronsSpellsGameTestSupport.spellbookWith(2, "irons_spellbooks:heal")),
+                "the spellbook fits the spellbook slot");
+        companion.setHealth(4.0F);
+        List<CompanionSpellAnimationPayload> heard = new ArrayList<>();
+        Runnable stopListening = CompanionSpellAnimations.listen(payload -> {
+            if (payload.entityId() == companion.getId()) {
+                heard.add(payload);
+            }
+        });
+        helper.runAfterDelay(80, () -> {
+            stopListening.run();
+            List<CompanionSpellAnimationPayload.Phase> phases = heard.stream().map(CompanionSpellAnimationPayload::phase).toList();
+            helper.assertTrue(!phases.isEmpty() && phases.get(0) == CompanionSpellAnimationPayload.Phase.START,
+                    "the first announcement of a cast must be its start, but the companion announced " + phases);
+            helper.assertTrue(heard.stream().allMatch(payload -> payload.spellId().equals("irons_spellbooks:heal")), "every announcement names the spell it cast");
+            helper.assertTrue(phases.contains(CompanionSpellAnimationPayload.Phase.FINISH), "a finished cast must be announced, but the companion announced " + phases);
+            helper.assertFalse(phases.contains(CompanionSpellAnimationPayload.Phase.CANCEL), "nothing interrupted this cast, so no cancel may be announced");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void aCancelledCastAnnouncesTheCancelForTheClientAnimation(GameTestHelper helper) {
+        if (!ModList.get().isLoaded(KnownModIds.IRONS_SPELLBOOKS)) {
+            helper.succeed();
+            return;
+        }
+        layStoneFloor(helper, 0, 0, 14, 14);
+        IronsSpellsGameTestSupport.TimedSpell timed = IronsSpellsGameTestSupport.firstTimedSpell();
+        String timedSpell = timed.id();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setProfile(CombatProfile.SPELLCASTER);
+        BlockPos post = helper.absolutePos(new BlockPos(3, 2, 3));
+        companion.setPos(post.getX() + 0.5, post.getY(), post.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+        companion.setOnGround(true);
+        companion.setNoAi(true);
+        helper.assertTrue(CompanionAccessories.equip(companion, "spellbook", IronsSpellsGameTestSupport.spellbookWith(3, timedSpell)),
+                "the spellbook fits the spellbook slot");
+        IronsSpellsGameTestSupport.raiseMaxMana(companion, 400.0D);
+        companion.setHealth(4.0F);
+        Mob target = spawnStillHusk(helper, new BlockPos(3, 2, 12));
+        List<CompanionSpellAnimationPayload> heard = new ArrayList<>();
+        Runnable stopListening = CompanionSpellAnimations.listen(payload -> {
+            if (payload.entityId() == companion.getId()) {
+                heard.add(payload);
+            }
+        });
+        try {
+            helper.assertTrue(CompanionSpells.begin(companion, timed.role(), timed.role() == SpellcastingIntegration.Role.ATTACK ? target : null, List.of(companion)),
+                    "test setup: the timed spell " + timedSpell + " begins");
+            CompanionSpells.cancel(companion);
+        } finally {
+            stopListening.run();
+        }
+        helper.assertValueEqual(heard.stream().map(CompanionSpellAnimationPayload::phase).toList(),
+                List.of(CompanionSpellAnimationPayload.Phase.START, CompanionSpellAnimationPayload.Phase.CANCEL), "the announcements of a timed cast that was cancelled");
+        helper.assertTrue(heard.stream().allMatch(payload -> payload.spellId().equals(timedSpell)), "both announcements name the spell " + timedSpell);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void everyCastAnimationTheRoleTablesNameIsOneIronsShips(GameTestHelper helper) {
+        if (!ModList.get().isLoaded(KnownModIds.IRONS_SPELLBOOKS)) {
+            helper.succeed();
+            return;
+        }
+        List<String> missing = IronsSpellsGameTestSupport.castAnimationsMissingFromIronsFile();
+        helper.assertTrue(missing.isEmpty(), "spells whose cast animation Iron's animation file does not define: " + missing);
+        int animated = IronsSpellsGameTestSupport.castAnimationCountInTheTables();
+        helper.assertTrue(animated >= 8, "test setup: expected most spells of the two tables to carry a cast animation, but only " + animated + " do");
         helper.succeed();
     }
 }

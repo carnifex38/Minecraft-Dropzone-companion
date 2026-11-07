@@ -17,6 +17,17 @@ repositories {
             includeGroup 'curse.maven'
         }
     }
+    exclusiveContent {
+        forRepository {
+            maven {
+                name = 'KosmX'
+                url = 'https://maven.kosmx.dev/'
+            }
+        }
+        filter {
+            includeGroup 'dev.kosmx.player-anim'
+        }
+    }
 }
 
 dependencies {
@@ -26,6 +37,9 @@ dependencies {
     compileOnly "curse.maven:sophisticated-core-${sophisticated_core_curseforge_project_id}:${sophisticated_core_curseforge_file_id}"
     compileOnly "curse.maven:curios-api-${curios_curseforge_project_id}:${curios_curseforge_file_id}"
     compileOnly "curse.maven:irons-spells-n-spellbooks-${irons_spellbooks_curseforge_project_id}:${irons_spellbooks_curseforge_file_id}"
+    compileOnly("dev.kosmx.player-anim:player-animation-lib-forge:${player_animator_version}") {
+        transitive = false
+    }
     testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }

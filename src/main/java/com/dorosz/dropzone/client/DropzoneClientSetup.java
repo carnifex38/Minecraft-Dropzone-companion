@@ -11,6 +11,7 @@ import com.dorosz.dropzone.client.render.ClientFishingHookCache;
 import com.dorosz.dropzone.client.render.CompanionRenderer;
 import com.dorosz.dropzone.compat.curios.client.CuriosCompanionLayer;
 import com.dorosz.dropzone.compat.hackersnslashers.client.HackersNSlashersPoseAnimator;
+import com.dorosz.dropzone.compat.ironsspells.client.IronsSpellsPoseAnimator;
 import com.dorosz.dropzone.compat.sophisticatedbackpacks.client.CompanionBackpackScreenButtons;
 import com.dorosz.dropzone.compat.KnownModIds;
 import com.dorosz.dropzone.client.render.CompanionPoseAnimators;
@@ -52,6 +53,7 @@ public class DropzoneClientSetup {
         SkinLibrary.scan();
         event.registerEntityRenderer(ModEntityTypes.COMPANION.get(), CompanionRenderer::new);
         installCompanionPoseAnimator();
+        installSpellCastAnimator();
         installBackpackScreenButtons();
 
         ModList.get().getModContainerById(Dropzone.MODID).ifPresent(container ->
@@ -97,6 +99,20 @@ public class DropzoneClientSetup {
         } catch (RuntimeException | LinkageError failure) {
             Dropzone.LOGGER.warn("[dropzone] Hackers 'n Slashers player-animation playback for companions is unavailable; "
                     + "companions keep the mod's mob animations", failure);
+        }
+    }
+
+    private static void installSpellCastAnimator() {
+        ModList mods = ModList.get();
+        if (!mods.isLoaded(KnownModIds.IRONS_SPELLBOOKS) || !mods.isLoaded(KnownModIds.PLAYER_ANIMATOR)) {
+            return;
+        }
+        try {
+            CompanionPoseAnimators.install(IronsSpellsPoseAnimator.create());
+            Dropzone.LOGGER.info("[dropzone] companions play Iron's Spells 'n Spellbooks' own cast animations through Player Animator");
+        } catch (RuntimeException | LinkageError failure) {
+            Dropzone.LOGGER.warn("[dropzone] Iron's Spells 'n Spellbooks cast animations for companions are unavailable; "
+                    + "companions keep casting without them", failure);
         }
     }
 
