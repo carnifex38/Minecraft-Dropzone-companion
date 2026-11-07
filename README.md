@@ -6,14 +6,14 @@ The repository has moved well beyond the original M0-M4 outline that used to be 
 
 This is still a development project rather than a finished player release. See [Current state](#current-state) for what works and the important gaps.
 
-## Two release lines
+## Release lines
 
-The mod ships as two lines that are never merged into each other:
+Until 2026-11-07 the mod shipped as two lines that were never merged into each other. `master` now carries the integration layer as well, and the vanilla-only state stays in its history:
 
-- **Vanilla baseline** on `master`: the companion on its own, with no other mods involved. Tags `vanilla-v*`, jar `dropzone-<version>.jar`.
-- **Mod integrations** on `integrations`: the same companion plus an optional integration layer that only activates when a supported mod is installed (currently Hackers 'n Slashers 2.0-beta3 with Player Animation Library 1.1.6, Sophisticated Backpacks 3.26.3, Curios 9.5.1, and Iron's Spells 'n Spellbooks 3.16.3). Without that mod the jar behaves exactly like the vanilla baseline. Tags `integrations-v*`, jar `dropzone-<version>-integrations.jar`.
+- **Vanilla baseline**: the companion on its own, with no other mods involved. The last vanilla-only commit of `master` is `abde914`. Tags `vanilla-v*` (latest `vanilla-v0.1.0`), jar `dropzone-<version>.jar`.
+- **Mod integrations** (what `master` builds now): the same companion plus an optional integration layer that only activates when a supported mod is installed (currently Hackers 'n Slashers 2.0-beta3 with Player Animation Library 1.1.6, Sophisticated Backpacks 3.26.3, Curios 9.5.1, and Iron's Spells 'n Spellbooks 3.16.3). Without that mod the jar behaves exactly like the vanilla baseline. Tags `integrations-v*`, jar `dropzone-<version>-integrations.jar`, which is also the name a build of `master` gets while the classifier stays in `build.gradle`. The `integrations` branch stays at `e9d705d`, an ancestor of `master`.
 
-Fixes land on `master` and are merged forward into `integrations`; nothing flows the other way. Both jars carry the mod id `dropzone`, so install one or the other, never both. Builds for each tag are published under [Releases](https://github.com/carnifex38/Minecraft-Dropzone-companion/releases).
+Both jars carry the mod id `dropzone`, so install one or the other, never both. Builds for each tag are published under [Releases](https://github.com/carnifex38/Minecraft-Dropzone-companion/releases).
 
 ## Highlights
 

@@ -69,7 +69,7 @@ Other configured tasks:
 - `runData` runs data generation into `src/generated/resources`.
 - `launch-test-client.bat` is a Windows convenience wrapper for `gradlew.bat runClient`.
 
-The first build needs network access and may spend several minutes preparing Minecraft/NeoForge artifacts. A successful build writes `build/libs/dropzone-0.1.0-integrations.jar` on the `integrations` line; `master` sets no jar classifier and writes `dropzone-0.1.0.jar`, so the two lines' jars are never mistaken for each other. The development client uses the ignored `run/` directory.
+The first build needs network access and may spend several minutes preparing Minecraft/NeoForge artifacts. A successful build writes `build/libs/dropzone-0.1.0-integrations.jar` on both `master` and `integrations`, because `master` took the integration layer on 2026-11-07; the vanilla jar `dropzone-0.1.0.jar` comes only from commits before that (`abde914` is the last), so the two kinds of jar are never mistaken for each other. The development client uses the ignored `run/` directory.
 
 ### Build structure
 
