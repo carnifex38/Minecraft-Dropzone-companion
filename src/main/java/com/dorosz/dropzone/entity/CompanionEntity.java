@@ -140,6 +140,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.TamableAnimal;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
@@ -179,6 +180,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     public static final int SAFE_FALL_HEIGHT = 3;
 
     public static final int HOTBAR_SIZE = 9;
+    public static final double BASE_ATTACK_DAMAGE = 4.0D;
     public static final int MAIN_INV_SIZE = 27;
     private final SimpleContainer inventory = new SimpleContainer(MAIN_INV_SIZE + HOTBAR_SIZE);
     private final Map<UUID, RelationshipData> relationships = new HashMap<>();
@@ -406,7 +408,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         return Mob.createMobAttributes()
                 .add(Attributes.MAX_HEALTH, 20.0D)
                 .add(Attributes.MOVEMENT_SPEED, 0.3D)
-                .add(Attributes.ATTACK_DAMAGE, 4.0D)
+                .add(Attributes.ATTACK_DAMAGE, BASE_ATTACK_DAMAGE)
 
                 .add(Attributes.FOLLOW_RANGE, 64.0D)
 
@@ -1639,6 +1641,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         if (!this.level().isClientSide()) {
             this.dropDeadTarget();
             CompanionSpells.tick(this);
+            this.pinBaseAttackDamage();
             this.syncMovementRestriction();
             if (this.tickCount % 20 == 0) {
                 CompanionRegistry.refresh(this);
@@ -2143,7 +2146,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             this.swing(InteractionHand.MAIN_HAND);
         }
 
-        float damage = (float) this.getAttributeValue(Attributes.ATTACK_DAMAGE);
+        float damage = (float) this.attackDamageThisHit();
         DamageSource damageSource = this.damageSources().mobAttack(this);
         if (this.level() instanceof ServerLevel serverLevel) {
             damage = EnchantmentHelper.modifyDamage(serverLevel, this.getWeaponItem(), target, damageSource, damage);
@@ -2213,6 +2216,22 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
                 target, landed, damage, isCrit, canSweep
         );
         return landed;
+    }
+
+    private void pinBaseAttackDamage() {
+        AttributeInstance attackDamage = this.getAttribute(Attributes.ATTACK_DAMAGE);
+        if (attackDamage != null && attackDamage.getBaseValue() != BASE_ATTACK_DAMAGE) {
+            this.debugCombatLog("combat attack damage: base pulled back from {} to {}", attackDamage.getBaseValue(), BASE_ATTACK_DAMAGE);
+            attackDamage.setBaseValue(BASE_ATTACK_DAMAGE);
+        }
+    }
+
+    private double attackDamageThisHit() {
+        AttributeInstance attackDamage = this.getAttribute(Attributes.ATTACK_DAMAGE);
+        if (attackDamage != null && CompanionCombat.integration().isDeliveringAnimatedHit()) {
+            return attackDamage.getBaseValue();
+        }
+        return this.getAttributeValue(Attributes.ATTACK_DAMAGE);
     }
 
     public void debugCombatLog(String message, Object... args) {

@@ -4,6 +4,7 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -242,6 +243,7 @@ import net.minecraft.world.scores.Scoreboard;
 import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.ServerChatEvent;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -11815,6 +11817,69 @@ public final class DropzoneGameTests {
         companion.pickUpItem(drop);
         helper.assertTrue(drop.isRemoved(), "once the retry window has passed the freed slot takes the stack");
         helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aCompanionsBaseAttackDamageIsPinnedToItsDesignValue(GameTestHelper helper) {
+        CompanionEntity corrupted = createCompanion(helper);
+        corrupted.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(998.0D);
+        CompanionEntity reloaded = loadCopy(helper, corrupted);
+        helper.assertValueEqual(reloaded.getAttributeBaseValue(Attributes.ATTACK_DAMAGE), 998.0D, "test setup: a saved companion keeps the base it was saved with");
+        BlockPos spot = helper.absolutePos(new BlockPos(2, 2, 2));
+        reloaded.setPos(spot.getX() + 0.5, spot.getY(), spot.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(reloaded);
+        CompanionEntity live = createCompanion(helper);
+        live.setPos(spot.getX() + 2.5, spot.getY(), spot.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(live);
+        live.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(703.0D);
+        helper.runAfterDelay(3, () -> {
+            helper.assertValueEqual(reloaded.getAttributeBaseValue(Attributes.ATTACK_DAMAGE), 4.0D, "a companion loaded with a grown base attack damage is back to 4 within a tick or two");
+            helper.assertValueEqual(live.getAttributeBaseValue(Attributes.ATTACK_DAMAGE), 4.0D, "a companion whose base attack damage grows while it lives is pulled back to 4");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 700)
+    public static void animatedSwingsDoNotCompoundTheCompanionsAttackDamage(GameTestHelper helper) {
+        if (!Dropzone.integrations().isActive(KnownModIds.HACKERS_N_SLASHERS) || !CompanionCombat.integration().animatedAttacksAvailable()) {
+            helper.succeed();
+            return;
+        }
+        BlockPos floorOrigin = helper.absolutePos(new BlockPos(0, 1, 0));
+        for (BlockPos pos : BlockPos.betweenClosed(floorOrigin, floorOrigin.offset(10, 0, 10))) {
+            helper.getLevel().setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState());
+        }
+        BlockPos post = helper.absolutePos(new BlockPos(4, 2, 4));
+        CompanionEntity companion = createCompanion(helper);
+        companion.setTame(true, false);
+        companion.setPos(post.getX() + 0.5, post.getY(), post.getZ() + 0.5);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.DIAMOND_SWORD));
+        helper.getLevel().addFreshEntity(companion);
+        companion.setOnGround(true);
+        Mob husk = EntityType.HUSK.create(helper.getLevel());
+        helper.assertTrue(husk != null, "husk entity creation failed");
+        husk.setNoAi(true);
+        husk.setPersistenceRequired();
+        husk.setPos(post.getX() + 0.5, post.getY(), post.getZ() + 1.6);
+        helper.getLevel().addFreshEntity(husk);
+        husk.getAttribute(Attributes.MAX_HEALTH).setBaseValue(100000.0D);
+        husk.setHealth(100000.0F);
+        List<Float> hits = new ArrayList<>();
+        Consumer<LivingIncomingDamageEvent> recorder = event -> {
+            if (event.getEntity() == husk && event.getSource().getEntity() == companion) {
+                hits.add(event.getAmount());
+            }
+        };
+        NeoForge.EVENT_BUS.addListener(LivingIncomingDamageEvent.class, recorder);
+        companion.setTarget(husk);
+        helper.runAfterDelay(500, () -> {
+            NeoForge.EVENT_BUS.unregister(recorder);
+            helper.assertTrue(hits.size() >= 8, "the companion lands at least eight animated hits in 500 ticks, but landed " + hits);
+            helper.assertTrue(Collections.max(hits) <= 40.0F,
+                    "no hit deals more than the diamond sword's 10 damage times the move's multiplier of at most 2, but the hits were " + hits);
+            helper.assertValueEqual(companion.getAttributeBaseValue(Attributes.ATTACK_DAMAGE), 4.0D, "swinging leaves the base attack damage alone");
+            helper.succeed();
+        });
     }
 
     @GameTest(template = "empty")
