@@ -22,11 +22,11 @@ public class CompanionRangedAttackGoal extends RangedBowAttackGoal<CompanionEnti
 
     @Override
     public boolean canUse() {
-        return this.companion.getProfile() != CombatProfile.MELEE && super.canUse();
+        return this.companion.getProfile() != CombatProfile.MELEE && !this.companion.fightsAsCaster() && super.canUse();
     }
 
     @Override
     public boolean canContinueToUse() {
-        return this.companion.getProfile() != CombatProfile.MELEE && super.canContinueToUse();
+        return this.companion.getProfile() != CombatProfile.MELEE && !this.companion.fightsAsCaster() && super.canContinueToUse();
     }
 }

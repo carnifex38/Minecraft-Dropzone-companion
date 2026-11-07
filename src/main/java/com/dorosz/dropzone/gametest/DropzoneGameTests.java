@@ -4,7 +4,9 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -13,6 +15,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 
@@ -30,6 +33,8 @@ import com.dorosz.dropzone.ai.combat.CompanionTargetReachabilityGoal;
 import com.dorosz.dropzone.ai.combat.CompanionThreatSensor;
 import com.dorosz.dropzone.ai.combat.CompanionMeleeAttackGoal;
 import com.dorosz.dropzone.ai.combat.CompanionShieldGuardGoal;
+import com.dorosz.dropzone.ai.combat.CompanionSpellcasterGoal;
+import com.dorosz.dropzone.ai.combat.CompanionSpellcastingGoal;
 import com.dorosz.dropzone.ai.combat.CompanionWeaponSelectionGoal;
 import com.dorosz.dropzone.ai.combat.TargetCompanionGoal;
 import com.dorosz.dropzone.ai.pathfinding.CompanionNodeEvaluator;
@@ -72,16 +77,21 @@ import com.dorosz.dropzone.ai.work.CompanionBreakController;
 import com.dorosz.dropzone.ai.work.CompanionJobGoal;
 import com.dorosz.dropzone.ai.work.ControlLossReason;
 import com.dorosz.dropzone.ai.work.WorkJobBehavior;
+import com.dorosz.dropzone.compat.AccessoryIntegration;
+import com.dorosz.dropzone.compat.AccessorySlotGroup;
 import com.dorosz.dropzone.compat.BackpackIntegration;
 import com.dorosz.dropzone.compat.KnownModIds;
+import com.dorosz.dropzone.compat.SpellcastingIntegration;
 import com.dorosz.dropzone.compat.WeaponClassifier;
 import com.dorosz.dropzone.entity.CombatDuty;
 import com.dorosz.dropzone.entity.CombatProfile;
 import com.dorosz.dropzone.entity.CombatStance;
 import com.dorosz.dropzone.compat.hackersnslashers.HackersNSlashersCombatBridge;
+import com.dorosz.dropzone.entity.CompanionAccessories;
 import com.dorosz.dropzone.entity.CompanionBackpacks;
 import com.dorosz.dropzone.entity.CompanionCombat;
 import com.dorosz.dropzone.entity.CompanionEntity;
+import com.dorosz.dropzone.entity.CompanionSpells;
 import com.dorosz.dropzone.entity.CompanionWeapons;
 import com.dorosz.dropzone.entity.LowHealthResponse;
 import com.dorosz.dropzone.entity.CompanionInfoPanelEvent;
@@ -104,6 +114,7 @@ import com.dorosz.dropzone.homebase.ContainerAnimation;
 import com.dorosz.dropzone.homebase.HomePositioning;
 import com.dorosz.dropzone.homebase.PendingAssignmentState;
 import com.dorosz.dropzone.homebase.StandingSpots;
+import com.dorosz.dropzone.inventory.AccessorySlot;
 import com.dorosz.dropzone.inventory.CompanionMenu;
 import com.dorosz.dropzone.network.CompanionPathDebugPayload;
 import com.dorosz.dropzone.network.PersonalityRosterPayload;
@@ -186,6 +197,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.goal.OpenDoorGoal;
 import net.minecraft.world.entity.ai.goal.WrappedGoal;
 import net.minecraft.world.entity.animal.Chicken;
@@ -196,6 +208,7 @@ import net.minecraft.world.entity.animal.Sheep;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.AxeItem;
 import net.minecraft.world.item.ItemStack;
@@ -204,8 +217,10 @@ import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.properties.BedPart;
 import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.CropBlock;
@@ -227,6 +242,7 @@ import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import net.neoforged.neoforge.items.IItemHandler;
+import net.neoforged.neoforge.items.IItemHandlerModifiable;
 import net.neoforged.neoforge.items.ItemStackHandler;
 
 @GameTestHolder(Dropzone.MODID)
@@ -3977,7 +3993,17 @@ public final class DropzoneGameTests {
         Player player = helper.makeMockPlayer(GameType.CREATIVE);
         CompanionEntity companion = createCompanion(helper);
         companion.setOwnerUUID(player.getUUID());
-        CompanionMenu menu = new CompanionMenu(1, new Inventory(player), companion);
+        AccessoryIntegration previousAccessories = CompanionAccessories.integration();
+        BackpackIntegration previousBackpacks = CompanionBackpacks.integration();
+        CompanionMenu menu;
+        try {
+            CompanionAccessories.install(AccessoryIntegration.NONE);
+            CompanionBackpacks.install(BackpackIntegration.NONE);
+            menu = new CompanionMenu(1, new Inventory(player), companion);
+        } finally {
+            CompanionAccessories.install(previousAccessories);
+            CompanionBackpacks.install(previousBackpacks);
+        }
 
         helper.assertValueEqual(menu.slots.size(), 83, "menu slot count");
         assertSlot(helper, menu, 6, 9);
@@ -11504,6 +11530,12 @@ public final class DropzoneGameTests {
         boolean sophisticatedBackpacksLoaded = ModList.get().isLoaded(KnownModIds.SOPHISTICATED_BACKPACKS);
         helper.assertValueEqual(Dropzone.integrations().isActive(KnownModIds.SOPHISTICATED_BACKPACKS), sophisticatedBackpacksLoaded,
                 "Sophisticated Backpacks integration active exactly when the mod is loaded");
+        boolean curiosLoaded = ModList.get().isLoaded(KnownModIds.CURIOS);
+        helper.assertValueEqual(Dropzone.integrations().isActive(KnownModIds.CURIOS), curiosLoaded,
+                "Curios integration active exactly when the mod is loaded");
+        boolean ironsSpellbooksLoaded = ModList.get().isLoaded(KnownModIds.IRONS_SPELLBOOKS);
+        helper.assertValueEqual(Dropzone.integrations().isActive(KnownModIds.IRONS_SPELLBOOKS), ironsSpellbooksLoaded,
+                "Iron's Spells 'n Spellbooks integration active exactly when the mod is loaded");
         helper.assertTrue(Dropzone.integrations().failures().isEmpty(),
                 "no optional integration may fail to activate, but these did: " + Dropzone.integrations().failures());
         helper.assertValueEqual(CompanionWeapons.classifiers().size(), hackersNSlashersLoaded ? 1 : 0,
@@ -11784,6 +11816,80 @@ public final class DropzoneGameTests {
     }
 
     @GameTest(template = "empty")
+    public static void aCompanionNeverEquipsAHotbarItemThatIsNoWeapon(GameTestHelper helper) {
+        for (CombatProfile profile : new CombatProfile[] {
+                CombatProfile.MELEE, CombatProfile.RANGED, CombatProfile.ADAPTIVE, CombatProfile.MELEE_FIRST}) {
+            CompanionEntity bareHanded = createCompanion(helper);
+            bareHanded.setProfile(profile);
+            bareHanded.getInventory().setItem(0, new ItemStack(Items.LANTERN));
+            bareHanded.getInventory().setItem(1, new ItemStack(Items.GOLDEN_APPLE, 13));
+            bareHanded.getInventory().setItem(2, new ItemStack(Items.BREAD, 4));
+            helper.assertFalse(bareHanded.trySwapToBetterMainhand(),
+                    profile + " companion with bare hands does not swap to a lantern, apples, or bread");
+            helper.assertTrue(bareHanded.getItemBySlot(EquipmentSlot.MAINHAND).isEmpty(),
+                    profile + " companion keeps an empty hand, but holds " + bareHanded.getItemBySlot(EquipmentSlot.MAINHAND));
+            helper.assertTrue(bareHanded.getInventory().getItem(0).is(Items.LANTERN), "the lantern stays in its hotbar slot");
+        }
+
+        CompanionEntity archer = createCompanion(helper);
+        archer.setProfile(CombatProfile.RANGED);
+        archer.getInventory().setItem(0, new ItemStack(Items.LANTERN));
+        archer.getInventory().setItem(1, new ItemStack(Items.BOW));
+        helper.assertTrue(archer.trySwapToBetterMainhand(), "a bow in the hotbar is equipped by a bare-handed archer");
+        helper.assertTrue(archer.getItemBySlot(EquipmentSlot.MAINHAND).is(Items.BOW), "main hand holds the bow, not the lantern");
+        helper.assertTrue(archer.getInventory().getItem(0).is(Items.LANTERN), "the lantern stays where it was");
+
+        CompanionEntity eater = createCompanion(helper);
+        eater.setProfile(CombatProfile.ADAPTIVE);
+        eater.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.APPLE));
+        eater.getInventory().setItem(0, new ItemStack(Items.LANTERN));
+        eater.getInventory().setItem(1, new ItemStack(Items.IRON_SWORD));
+        eater.getInventory().setItem(2, new ItemStack(Items.BREAD, 4));
+        helper.assertTrue(eater.trySwapToBetterMainhand(), "a sword in the hotbar still replaces a held apple");
+        helper.assertTrue(eater.getItemBySlot(EquipmentSlot.MAINHAND).is(Items.IRON_SWORD), "main hand holds the sword");
+        helper.assertTrue(eater.getInventory().getItem(1).is(Items.APPLE), "the apple went back to the slot the sword came from");
+        helper.assertTrue(eater.getInventory().getItem(0).is(Items.LANTERN), "the lantern stays where it was");
+
+        CompanionEntity swordsman = createCompanion(helper);
+        swordsman.setProfile(CombatProfile.MELEE);
+        swordsman.getInventory().setItem(0, new ItemStack(Items.LANTERN));
+        swordsman.getInventory().setItem(1, new ItemStack(Items.IRON_SWORD));
+        helper.assertTrue(swordsman.trySwapToBetterMainhand(), "a bare-handed companion picks the sword past the lantern");
+        helper.assertTrue(swordsman.getItemBySlot(EquipmentSlot.MAINHAND).is(Items.IRON_SWORD), "main hand holds the sword");
+        helper.assertTrue(swordsman.getInventory().getItem(1).isEmpty(), "the empty hand left the sword's slot empty");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void aCompanionFightingBareHandedNeverPullsJunkOutOfItsHotbar(GameTestHelper helper) {
+        layStoneFloor(helper, 0, 0, 24, 24);
+        CompanionEntity junkOnly = createCompanion(helper);
+        CompanionEntity junkAndSword = createCompanion(helper);
+        int column = 3;
+        for (CompanionEntity companion : new CompanionEntity[] {junkOnly, junkAndSword}) {
+            companion.setTame(true, false);
+            companion.setProfile(CombatProfile.ADAPTIVE);
+            BlockPos post = helper.absolutePos(new BlockPos(column, 2, 3));
+            companion.setPos(post.getX() + 0.5, post.getY(), post.getZ() + 0.5);
+            helper.getLevel().addFreshEntity(companion);
+            companion.setOnGround(true);
+            companion.getInventory().setItem(0, new ItemStack(Items.LANTERN));
+            companion.getInventory().setItem(1, new ItemStack(Items.GOLDEN_APPLE, 13));
+            companion.setTarget(spawnStillHusk(helper, new BlockPos(column, 2, 12)));
+            column += 10;
+        }
+        junkAndSword.getInventory().setItem(2, new ItemStack(Items.IRON_SWORD));
+        helper.runAfterDelay(100, () -> {
+            helper.assertTrue(junkAndSword.getItemBySlot(EquipmentSlot.MAINHAND).is(Items.IRON_SWORD),
+                    "the equipment goals do run, and take a real sword, but the hand holds " + junkAndSword.getItemBySlot(EquipmentSlot.MAINHAND));
+            helper.assertTrue(junkOnly.getItemBySlot(EquipmentSlot.MAINHAND).isEmpty(),
+                    "a companion with nothing but a lantern and apples fights bare-handed, but holds " + junkOnly.getItemBySlot(EquipmentSlot.MAINHAND));
+            helper.assertTrue(junkOnly.getInventory().getItem(0).is(Items.LANTERN), "the lantern stays in its hotbar slot");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
     public static void weaponUpgradesCompareHackersNSlashersWeaponsByAttackDamage(GameTestHelper helper) {
         boolean hackersNSlashers = Dropzone.integrations().isActive(KnownModIds.HACKERS_N_SLASHERS);
 
@@ -12038,6 +12144,59 @@ public final class DropzoneGameTests {
         }
     }
 
+    @GameTest(template = "empty")
+    public static void aCompanionWithoutAMeleeWeaponPunchesInsteadOfSwingingTheSwordMoves(GameTestHelper helper) {
+        layFormationFloor(helper, 1);
+        List<ItemStack> unarmedHands = List.of(ItemStack.EMPTY, new ItemStack(Items.BREAD), new ItemStack(Items.BOOK));
+        for (int i = 0; i < unarmedHands.size(); i++) {
+            ItemStack held = unarmedHands.get(i);
+            CompanionEntity companion = createCompanion(helper);
+            BlockPos companionPos = helper.absolutePos(new BlockPos(2 + i * 6, 2, 2));
+            companion.setPos(companionPos.getX() + 0.5, companionPos.getY(), companionPos.getZ() + 0.5);
+            companion.setItemSlot(EquipmentSlot.MAINHAND, held.copy());
+            helper.getLevel().addFreshEntity(companion);
+            companion.setOnGround(true);
+            companion.setNoAi(true);
+
+            Mob zombie = EntityType.ZOMBIE.create(helper.getLevel());
+            helper.assertTrue(zombie != null, "zombie entity creation failed");
+            zombie.setNoAi(true);
+            zombie.setPos(companionPos.getX() + 0.5, companionPos.getY(), companionPos.getZ() + 1.6);
+            helper.getLevel().addFreshEntity(zombie);
+            makeDurable(zombie);
+            zombie.getAttribute(Attributes.MAX_HEALTH).setBaseValue(400.0D);
+            zombie.setHealth(400.0F);
+            float healthBefore = zombie.getHealth();
+
+            String holding = held.isEmpty() ? "nothing" : held.getHoverName().getString();
+            helper.assertTrue(companion.doHurtTarget(zombie), "a companion holding " + holding + " still punches");
+            helper.assertFalse(CompanionCombat.integration().isWindingUp(companion),
+                    "a companion holding " + holding + " must not wind up an animated sword swing");
+            helper.assertValueEqual(CompanionCombat.integration().animatedSwingCount(companion), 0,
+                    "a companion holding " + holding + " must not have started a sword move ("
+                            + CompanionCombat.integration().describeLastAnimatedAttack(companion) + ")");
+            helper.assertTrue(zombie.getHealth() < healthBefore, "the punch of a companion holding " + holding + " lands at once");
+        }
+
+        boolean extendedReach = CompanionCombat.integration().animatedAttacksAvailable();
+        CompanionEntity armed = createCompanion(helper);
+        CompanionEntity unarmed = createCompanion(helper);
+        for (int i = 0; i < 2; i++) {
+            CompanionEntity companion = i == 0 ? armed : unarmed;
+            BlockPos spot = helper.absolutePos(new BlockPos(2 + i * 6, 2, 8));
+            companion.setPos(spot.getX() + 0.5, spot.getY(), spot.getZ() + 0.5);
+            companion.setItemSlot(EquipmentSlot.MAINHAND, i == 0 ? new ItemStack(Items.IRON_SWORD) : ItemStack.EMPTY);
+            helper.getLevel().addFreshEntity(companion);
+            companion.setNoAi(true);
+        }
+        Mob nearArmed = spawnStillHusk(helper, new BlockPos(2, 2, 10));
+        Mob nearUnarmed = spawnStillHusk(helper, new BlockPos(8, 2, 10));
+        helper.assertValueEqual(armed.isWithinMeleeAttackRange(nearArmed), extendedReach,
+                "a companion with a sword reaches 2 blocks exactly when Hackers 'n Slashers mob combat extends the reach to 2.5");
+        helper.assertFalse(unarmed.isWithinMeleeAttackRange(nearUnarmed), "a companion without a weapon reaches only as far as a fist, with or without Hackers 'n Slashers");
+        helper.succeed();
+    }
+
     @GameTest(template = "empty", timeoutTicks = 260)
     public static void animatedFlurryKeepsAdvancingAgainstALiveAttacker(GameTestHelper helper) {
         layFormationFloor(helper, 1);
@@ -12172,6 +12331,1315 @@ public final class DropzoneGameTests {
         });
     }
 
+    @GameTest(template = "empty")
+    public static void accessoriesAreAbsentUntilAnAccessoryIntegrationIsInstalled(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        AccessoryIntegration previous = CompanionAccessories.integration();
+        try {
+            CompanionAccessories.install(AccessoryIntegration.NONE);
+            helper.assertFalse(CompanionAccessories.isPresent(), "nothing is present without an integration");
+            helper.assertTrue(CompanionAccessories.slotGroups(companion).isEmpty(), "no slot groups without an integration");
+            helper.assertTrue(CompanionAccessories.wornIn(companion, CompanionAccessories.BACK_SLOT).isEmpty(), "nothing is worn without an integration");
+            helper.assertFalse(CompanionAccessories.equip(companion, "ring", new ItemStack(Items.GOLD_INGOT)), "nothing is equipped without an integration");
+
+            AccessoryStandIn standIn = new AccessoryStandIn().withGroup("ring", 2, Items.GOLD_INGOT).withGroup("back", 1, Items.CHEST);
+            CompanionAccessories.install(standIn);
+            helper.assertValueEqual(CompanionAccessories.slotGroups(companion).stream().map(AccessorySlotGroup::id).toList(), List.of("ring", "back"),
+                    "slot groups keep the order the integration gave them");
+            helper.assertTrue(CompanionAccessories.equip(companion, "ring", new ItemStack(Items.GOLD_INGOT)), "a valid item is equipped");
+            helper.assertFalse(CompanionAccessories.equip(companion, "ring", new ItemStack(Items.DIRT)), "an item the group refuses is not equipped");
+            helper.assertTrue(CompanionAccessories.equip(companion, "ring", new ItemStack(Items.GOLD_INGOT)), "the second ring slot takes a second ring");
+            helper.assertFalse(CompanionAccessories.equip(companion, "ring", new ItemStack(Items.GOLD_INGOT)), "a full group takes no more");
+            helper.assertValueEqual(CompanionAccessories.wornIn(companion, "ring").size(), 2, "both rings are worn");
+            helper.assertTrue(CompanionAccessories.wornIn(companion, "back").isEmpty(), "an empty group wears nothing");
+            helper.assertTrue(CompanionAccessories.wornIn(companion, "belt").isEmpty(), "an unknown group wears nothing");
+
+            AccessorySlotGroup ring = CompanionAccessories.slotGroups(companion).get(0);
+            helper.assertTrue(ring.renderVisible().test(1), "worn items are shown on the model by default");
+            CompanionAccessories.setRenderVisible(companion, "ring", 1, false);
+            helper.assertFalse(CompanionAccessories.slotGroups(companion).get(0).renderVisible().test(1), "hiding one slot model is remembered");
+            helper.assertTrue(CompanionAccessories.slotGroups(companion).get(0).renderVisible().test(0), "the other slot keeps its model");
+        } finally {
+            CompanionAccessories.install(previous);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aBackpackInTheBackAccessorySlotIsPreferredOverOneInTheChestSlot(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        ItemStackHandler chestStorage = new ItemStackHandler(2);
+        ItemStackHandler barrelStorage = new ItemStackHandler(2);
+        BackpackIntegration twoKinds = new BackpackIntegration() {
+            @Override
+            public boolean isBackpack(ItemStack stack) {
+                return stack.is(Items.CHEST) || stack.is(Items.BARREL);
+            }
+
+            @Override
+            public Optional<IItemHandler> storage(ItemStack backpack) {
+                return Optional.of(backpack.is(Items.BARREL) ? barrelStorage : chestStorage);
+            }
+        };
+        AccessoryIntegration previousAccessories = CompanionAccessories.integration();
+        BackpackIntegration previousBackpacks = CompanionBackpacks.integration();
+        try {
+            AccessoryStandIn standIn = new AccessoryStandIn().withGroup("back", 1, Items.BARREL);
+            CompanionAccessories.install(standIn);
+            CompanionBackpacks.install(twoKinds);
+            companion.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.CHEST));
+            helper.assertTrue(CompanionBackpacks.worn(companion).is(Items.CHEST), "with an empty back slot the chest-slot backpack still counts");
+
+            standIn.handler("back").setStackInSlot(0, new ItemStack(Items.BARREL));
+            helper.assertTrue(CompanionBackpacks.worn(companion).is(Items.BARREL), "a backpack in the back slot wins over the chest slot");
+            helper.assertTrue(AssignedStorage.insertIntoCargo(companion, new ItemStack(Items.COBBLESTONE, 30)).isEmpty(), "the stack fits");
+            helper.assertValueEqual(countInHandler(barrelStorage, Items.COBBLESTONE), 30, "cargo goes into the back-slot backpack");
+            helper.assertValueEqual(countInHandler(chestStorage, Items.COBBLESTONE), 0, "the chest-slot backpack is left alone");
+
+            standIn.handler("back").setStackInSlot(0, new ItemStack(Items.GOLD_INGOT));
+            helper.assertTrue(CompanionBackpacks.worn(companion).is(Items.CHEST), "a back-slot item that is no backpack is ignored");
+
+            standIn.handler("back").setStackInSlot(0, new ItemStack(Items.BARREL));
+            companion.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.IRON_CHESTPLATE));
+            helper.assertTrue(CompanionBackpacks.worn(companion).is(Items.BARREL), "the back-slot backpack works while armor fills the chest slot");
+
+            CompanionAccessories.install(AccessoryIntegration.NONE);
+            helper.assertTrue(CompanionBackpacks.worn(companion).isEmpty(), "without the accessory integration the back slot does not exist");
+            companion.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.CHEST));
+            helper.assertTrue(CompanionBackpacks.worn(companion).is(Items.CHEST), "without the accessory integration the chest slot is the only place");
+        } finally {
+            CompanionAccessories.install(previousAccessories);
+            CompanionBackpacks.install(previousBackpacks);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aFailingAccessoryIntegrationDisablesItselfAndLeavesEquipmentVanilla(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        AccessoryIntegration previousAccessories = CompanionAccessories.integration();
+        BackpackIntegration previousBackpacks = CompanionBackpacks.integration();
+        try {
+            CompanionAccessories.install(new AccessoryIntegration() {
+                @Override
+                public List<AccessorySlotGroup> slotGroups(LivingEntity wearer) {
+                    throw new IllegalStateException("accessory api changed");
+                }
+            });
+            helper.assertTrue(CompanionAccessories.isPresent(), "the failing stand-in is installed");
+            helper.assertTrue(CompanionAccessories.slotGroups(companion).isEmpty(), "a failing integration offers no slots");
+            helper.assertFalse(CompanionAccessories.isPresent(), "a failure disables the integration");
+
+            CompanionAccessories.install(new AccessoryIntegration() {
+                @Override
+                public List<ItemStack> wornIn(LivingEntity wearer, String slotId) {
+                    throw new NoClassDefFoundError("accessory classes are gone");
+                }
+            });
+            helper.assertTrue(CompanionAccessories.wornIn(companion, "back").isEmpty(), "a linkage failure reads as nothing worn");
+            helper.assertFalse(CompanionAccessories.isPresent(), "a linkage failure disables the integration");
+
+            CompanionAccessories.install(new AccessoryIntegration() {
+                @Override
+                public List<AccessorySlotGroup> slotGroups(LivingEntity wearer) {
+                    return List.of(new AccessorySlotGroup("ring", Component.literal("ring"), () -> {
+                        throw new IllegalStateException("handler lookup failed");
+                    }, null, true, index -> true));
+                }
+            });
+            AccessorySlotGroup group = CompanionAccessories.slotGroups(companion).get(0);
+            helper.assertTrue(CompanionAccessories.isPresent(), "building the group alone does not fail");
+            helper.assertTrue(group.stacks().get() == AccessorySlotGroup.NO_STACKS, "a failing handler lookup reads as an empty group");
+            helper.assertFalse(CompanionAccessories.isPresent(), "a failing handler lookup disables the integration");
+
+            CompanionAccessories.install(new AccessoryIntegration() {
+                @Override
+                public List<ItemStack> wornIn(LivingEntity wearer, String slotId) {
+                    throw new IllegalStateException("accessory api changed");
+                }
+            });
+            CompanionBackpacks.install(chestBackedBackpackStandIn(new ItemStackHandler(2)));
+            companion.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.CHEST));
+            helper.assertFalse(CompanionBackpacks.worn(companion).isEmpty(), "a failing accessory lookup still leaves the chest-slot backpack");
+            helper.assertFalse(CompanionAccessories.isPresent(), "the accessory integration disabled itself");
+            helper.assertTrue(CompanionBackpacks.isPresent(), "the backpack integration is unaffected");
+        } finally {
+            CompanionAccessories.install(previousAccessories);
+            CompanionBackpacks.install(previousBackpacks);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void theCompanionMenuAppendsAccessorySlotsAsAColumnLeftOfTheCompanionPanel(GameTestHelper helper) {
+        Player player = helper.makeMockPlayer(GameType.CREATIVE);
+        CompanionEntity companion = createCompanion(helper);
+        AccessoryIntegration previousAccessories = CompanionAccessories.integration();
+        BackpackIntegration previousBackpacks = CompanionBackpacks.integration();
+        try {
+            CompanionBackpacks.install(BackpackIntegration.NONE);
+            CompanionAccessories.install(AccessoryIntegration.NONE);
+            helper.assertValueEqual(new CompanionMenu(1, new Inventory(player), companion).slots.size(), 83, "without integrations the menu keeps only its documented slots");
+
+            AccessoryStandIn standIn = new AccessoryStandIn()
+                    .withGroup("ring", 2, Items.GOLD_INGOT).withGroup("back", 1, Items.CHEST).withGroup("curio", 9, Items.EMERALD);
+            CompanionAccessories.install(standIn);
+            Inventory inventory = new Inventory(player);
+            CompanionMenu menu = new CompanionMenu(1, inventory, companion);
+
+            helper.assertValueEqual(menu.slots.size(), 83 + 12, "twelve accessory slots follow the documented ones");
+            helper.assertValueEqual(menu.accessorySlots().size(), 12, "one menu slot per accessory slot");
+            helper.assertValueEqual(menu.slots.indexOf(menu.accessorySlots().get(0)), 83, "accessory slots start right after the documented indices");
+            helper.assertValueEqual(menu.accessoryPanelWidth(), 2 * 18 + 14, "twelve slots need two columns");
+            helper.assertValueEqual(menu.accessoryPanelX(), -2 - (2 * 18 + 14), "the panel sits two pixels left of the companion panel");
+            helper.assertValueEqual(menu.accessoryPanelHeight(), 8 * 18 + 14, "a full column is eight slots tall");
+            AccessorySlot first = menu.accessorySlots().get(0);
+            helper.assertValueEqual(first.x, menu.accessoryPanelX() + 8, "first slot x");
+            helper.assertValueEqual(first.y, 8, "first slot y lines up with the armor column");
+            helper.assertValueEqual(menu.accessorySlots().get(7).y, 8 + 7 * 18, "the eighth slot ends the first column");
+            helper.assertValueEqual(menu.accessorySlots().get(7).x, first.x, "the first column keeps one x");
+            helper.assertValueEqual(menu.accessorySlots().get(8).x, first.x + 18, "the ninth slot starts the second column");
+            helper.assertValueEqual(menu.accessorySlots().get(8).y, 8, "the second column starts at the top");
+            helper.assertValueEqual(menu.accessorySlots().get(2).group().id(), "back", "the third slot belongs to the back group");
+            helper.assertValueEqual(menu.accessorySlots().get(1).indexInGroup(), 1, "the second slot is the second ring");
+            helper.assertTrue(menu.slots.get(83).mayPlace(new ItemStack(Items.GOLD_INGOT)), "a ring fits a ring slot");
+            helper.assertFalse(menu.slots.get(83).mayPlace(new ItemStack(Items.DIRT)), "dirt fits no ring slot");
+            helper.assertFalse(menu.slots.get(85).mayPlace(new ItemStack(Items.GOLD_INGOT)), "a ring does not fit the back slot");
+
+            inventory.setItem(0, new ItemStack(Items.GOLD_INGOT));
+            inventory.setItem(1, new ItemStack(Items.DIRT));
+            helper.assertTrue(menu.quickMoveStack(player, 74).is(Items.GOLD_INGOT), "shift-clicking a ring moves it");
+            helper.assertTrue(standIn.handler("ring").getStackInSlot(0).is(Items.GOLD_INGOT), "the ring lands in a ring slot");
+            helper.assertValueEqual(countInInventory(inventory, Items.GOLD_INGOT), 0, "the ring left the inventory of the viewer");
+            menu.quickMoveStack(player, 75);
+            helper.assertTrue(standIn.handler("ring").getStackInSlot(1).isEmpty(), "dirt never lands in an accessory slot");
+            helper.assertValueEqual(countInInventory(inventory, Items.DIRT), 1, "the dirt stays with the viewer");
+
+            helper.assertTrue(menu.quickMoveStack(player, 83).is(Items.GOLD_INGOT), "shift-clicking a worn ring takes it off");
+            helper.assertTrue(standIn.handler("ring").getStackInSlot(0).isEmpty(), "the ring slot is empty again");
+            helper.assertValueEqual(countInInventory(inventory, Items.GOLD_INGOT), 1, "the ring is back in the inventory of the viewer");
+        } finally {
+            CompanionAccessories.install(previousAccessories);
+            CompanionBackpacks.install(previousBackpacks);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void accessorySlotsFollowAReplacedHandlerAndSurviveAShrunkenOne(GameTestHelper helper) {
+        Player player = helper.makeMockPlayer(GameType.CREATIVE);
+        CompanionEntity companion = createCompanion(helper);
+        AtomicReference<ItemStackHandler> live = new AtomicReference<>(new ItemStackHandler(2));
+        live.get().setStackInSlot(1, new ItemStack(Items.GOLD_INGOT));
+        AccessoryIntegration previousAccessories = CompanionAccessories.integration();
+        BackpackIntegration previousBackpacks = CompanionBackpacks.integration();
+        try {
+            CompanionBackpacks.install(BackpackIntegration.NONE);
+            CompanionAccessories.install(new AccessoryIntegration() {
+                @Override
+                public List<AccessorySlotGroup> slotGroups(LivingEntity wearer) {
+                    return List.of(new AccessorySlotGroup("ring", Component.literal("ring"), live::get, null, false, index -> true));
+                }
+            });
+            CompanionMenu menu = new CompanionMenu(1, new Inventory(player), companion);
+            helper.assertTrue(menu.slots.get(84).getItem().is(Items.GOLD_INGOT), "a slot reads the content of its handler");
+
+            ItemStackHandler replacement = new ItemStackHandler(2);
+            replacement.setStackInSlot(1, new ItemStack(Items.EMERALD));
+            live.set(replacement);
+            helper.assertTrue(menu.slots.get(84).getItem().is(Items.EMERALD), "a slot follows a replaced handler");
+
+            live.set(new ItemStackHandler(1));
+            helper.assertTrue(menu.slots.get(84).getItem().isEmpty(), "a slot beyond a shrunken handler reads empty");
+            helper.assertFalse(menu.slots.get(84).mayPlace(new ItemStack(Items.GOLD_INGOT)), "a slot beyond a shrunken handler refuses items");
+            helper.assertFalse(menu.slots.get(84).mayPickup(player), "a slot beyond a shrunken handler gives nothing");
+            menu.slots.get(84).set(new ItemStack(Items.GOLD_INGOT));
+            helper.assertTrue(live.get().getStackInSlot(0).isEmpty(), "a write beyond a shrunken handler is ignored");
+        } finally {
+            CompanionAccessories.install(previousAccessories);
+            CompanionBackpacks.install(previousBackpacks);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void theAccessoryColumnsStopAtFortyEightSlots(GameTestHelper helper) {
+        Player player = helper.makeMockPlayer(GameType.CREATIVE);
+        CompanionEntity companion = createCompanion(helper);
+        AccessoryIntegration previousAccessories = CompanionAccessories.integration();
+        BackpackIntegration previousBackpacks = CompanionBackpacks.integration();
+        try {
+            CompanionBackpacks.install(BackpackIntegration.NONE);
+            CompanionAccessories.install(new AccessoryStandIn().withGroup("curio", 60, Items.GOLD_INGOT));
+            CompanionMenu menu = new CompanionMenu(1, new Inventory(player), companion);
+            helper.assertValueEqual(menu.accessorySlots().size(), CompanionMenu.MAX_ACCESSORY_SLOTS, "extra slots are left out");
+            helper.assertValueEqual(menu.slots.size(), 83 + 48, "the documented slots plus the capped column set");
+            helper.assertValueEqual(menu.accessoryPanelWidth(), 6 * 18 + 14, "forty-eight slots fill six columns");
+        } finally {
+            CompanionAccessories.install(previousAccessories);
+            CompanionBackpacks.install(previousBackpacks);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void theBackpackWindowOpensScrollsAndWritesThroughToTheWornPack(GameTestHelper helper) {
+        Player player = helper.makeMockPlayer(GameType.CREATIVE);
+        CompanionEntity companion = createCompanion(helper);
+        ItemStackHandler contents = new ItemStackHandler(81);
+        contents.setStackInSlot(0, new ItemStack(Items.COBBLESTONE, 5));
+        contents.setStackInSlot(30, new ItemStack(Items.EMERALD, 2));
+        contents.setStackInSlot(80, new ItemStack(Items.DIAMOND, 1));
+        AccessoryIntegration previousAccessories = CompanionAccessories.integration();
+        BackpackIntegration previousBackpacks = CompanionBackpacks.integration();
+        try {
+            CompanionAccessories.install(AccessoryIntegration.NONE);
+            CompanionBackpacks.install(backpackStandInWithContents(contents));
+            companion.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.CHEST));
+            CompanionMenu menu = new CompanionMenu(1, new Inventory(player), companion);
+
+            helper.assertValueEqual(menu.slots.size(), 83 + 54, "the backpack window adds fifty-four slots");
+            helper.assertValueEqual(menu.backpackWindowSlots().size(), 54, "the window is nine columns by six rows");
+            helper.assertValueEqual(menu.backpackSlotCount(), 81, "the menu knows the size of the worn pack when it is created");
+            helper.assertTrue(menu.backpackAvailable(), "a worn pack makes the backpack button available");
+            helper.assertFalse(menu.backpackPanelShown(), "the panel starts closed");
+            helper.assertTrue(menu.backpackWindowSlots().stream().noneMatch(Slot::isActive), "closed window slots are inactive");
+            helper.assertFalse(menu.canTakeItemForPickAll(new ItemStack(Items.COBBLESTONE), menu.backpackWindowSlots().get(0)), "a double click cannot pull from a closed window");
+
+            helper.assertTrue(menu.clickMenuButton(player, CompanionMenu.OPEN_BACKPACK_PANEL), "the open request is accepted");
+            helper.assertTrue(menu.backpackPanelShown(), "the panel is open");
+            helper.assertValueEqual(menu.backpackVisibleRows(), 6, "a nine-row pack shows six rows");
+            helper.assertTrue(menu.backpackScrollable(), "a nine-row pack scrolls");
+            Slot first = menu.backpackWindowSlots().get(0);
+            helper.assertTrue(first.isActive(), "open window slots are active");
+            helper.assertTrue(first.getItem().is(Items.COBBLESTONE), "window slot 0 shows pack slot 0");
+            helper.assertValueEqual(first.x, 8, "first window slot x");
+            helper.assertValueEqual(first.y, 166 + 17, "first window slot y sits below the companion panel header");
+            helper.assertValueEqual(menu.backpackWindowSlots().get(53).x, 8 + 8 * 18, "last window slot x");
+            helper.assertValueEqual(menu.backpackWindowSlots().get(53).y, 166 + 17 + 5 * 18, "last window slot y");
+            helper.assertTrue(menu.canTakeItemForPickAll(new ItemStack(Items.COBBLESTONE), first), "a double click may pull from an open window");
+
+            helper.assertTrue(menu.clickMenuButton(player, CompanionMenu.SCROLL_BACKPACK_BASE + 3), "the scroll request is accepted");
+            helper.assertValueEqual(menu.backpackScrollRow(), 3, "the window scrolled three rows");
+            helper.assertTrue(menu.backpackWindowSlots().get(3).getItem().is(Items.EMERALD), "window slot 3 now shows pack slot 30");
+            helper.assertTrue(menu.backpackWindowSlots().get(53).getItem().is(Items.DIAMOND), "the last window slot shows the last pack slot");
+            menu.clickMenuButton(player, CompanionMenu.SCROLL_BACKPACK_BASE + 99);
+            helper.assertValueEqual(menu.backpackScrollRow(), 3, "scrolling stops at the end");
+
+            menu.backpackWindowSlots().get(0).set(new ItemStack(Items.GOLD_INGOT, 3));
+            helper.assertTrue(contents.getStackInSlot(27).is(Items.GOLD_INGOT), "a write lands in the scrolled pack slot");
+            helper.assertValueEqual(contents.getStackInSlot(27).getCount(), 3, "the written count is kept");
+            helper.assertTrue(contents.getStackInSlot(0).is(Items.COBBLESTONE), "the first pack slot is untouched");
+
+            companion.setItemSlot(EquipmentSlot.CHEST, ItemStack.EMPTY);
+            menu.broadcastChanges();
+            helper.assertValueEqual(menu.backpackSlotCount(), 0, "taking the pack off empties the window");
+            helper.assertFalse(menu.backpackPanelShown(), "the panel closes with the pack");
+            helper.assertValueEqual(menu.backpackScrollRow(), 0, "the scroll position resets with the pack");
+            helper.assertTrue(menu.backpackWindowSlots().get(0).getItem().isEmpty(), "a window without a pack reads empty");
+        } finally {
+            CompanionAccessories.install(previousAccessories);
+            CompanionBackpacks.install(previousBackpacks);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void theBackpackWindowClosesRowsPastTheEndOfThePack(GameTestHelper helper) {
+        Player player = helper.makeMockPlayer(GameType.CREATIVE);
+        CompanionEntity companion = createCompanion(helper);
+        AccessoryIntegration previousAccessories = CompanionAccessories.integration();
+        BackpackIntegration previousBackpacks = CompanionBackpacks.integration();
+        try {
+            CompanionAccessories.install(AccessoryIntegration.NONE);
+            companion.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.CHEST));
+
+            CompanionBackpacks.install(backpackStandInWithContents(new ItemStackHandler(45)));
+            CompanionMenu small = new CompanionMenu(1, new Inventory(player), companion);
+            small.clickMenuButton(player, CompanionMenu.OPEN_BACKPACK_PANEL);
+            helper.assertValueEqual(small.backpackVisibleRows(), 5, "a forty-five slot pack shows five rows");
+            helper.assertFalse(small.backpackScrollable(), "a pack of up to six rows does not scroll");
+            helper.assertTrue(small.backpackWindowSlots().get(44).isActive(), "the last pack slot is shown");
+            helper.assertFalse(small.backpackWindowSlots().get(45).isActive(), "the sixth row does not exist for this pack");
+
+            CompanionBackpacks.install(backpackStandInWithContents(new ItemStackHandler(120)));
+            CompanionMenu large = new CompanionMenu(2, new Inventory(player), companion);
+            large.clickMenuButton(player, CompanionMenu.OPEN_BACKPACK_PANEL);
+            helper.assertValueEqual(CompanionMenu.maxScrollRow(120), 8, "a 120 slot pack scrolls eight rows");
+            large.clickMenuButton(player, CompanionMenu.SCROLL_BACKPACK_BASE + 8);
+            helper.assertTrue(large.backpackWindowSlots().get(47).isActive(), "pack slot 119 is the last real slot");
+            helper.assertFalse(large.backpackWindowSlots().get(48).isActive(), "pack slot 120 does not exist");
+            helper.assertFalse(large.backpackWindowSlots().get(53).isActive(), "the rest of the last row is closed");
+            helper.assertFalse(large.backpackWindowSlots().get(48).mayPlace(new ItemStack(Items.COBBLESTONE)), "a closed slot refuses items");
+        } finally {
+            CompanionAccessories.install(previousAccessories);
+            CompanionBackpacks.install(previousBackpacks);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void shiftClickingMovesItemsBetweenTheOpenBackpackAndTheViewer(GameTestHelper helper) {
+        Player player = helper.makeMockPlayer(GameType.CREATIVE);
+        CompanionEntity companion = createCompanion(helper);
+        ItemStackHandler contents = new ItemStackHandler(27);
+        AccessoryIntegration previousAccessories = CompanionAccessories.integration();
+        BackpackIntegration previousBackpacks = CompanionBackpacks.integration();
+        try {
+            CompanionAccessories.install(AccessoryIntegration.NONE);
+            CompanionBackpacks.install(backpackStandInWithContents(contents));
+            companion.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.CHEST));
+            Inventory inventory = new Inventory(player);
+            CompanionMenu menu = new CompanionMenu(1, inventory, companion);
+
+            inventory.setItem(0, new ItemStack(Items.COBBLESTONE, 20));
+            menu.quickMoveStack(player, 74);
+            helper.assertValueEqual(countInHandler(contents, Items.COBBLESTONE), 0, "a closed panel leaves the pack alone");
+            helper.assertValueEqual(countInInventory(inventory, Items.COBBLESTONE), 20, "the stack only moved inside the viewer inventory");
+
+            menu.clickMenuButton(player, CompanionMenu.OPEN_BACKPACK_PANEL);
+            inventory.clearContent();
+            inventory.setItem(2, new ItemStack(Items.COBBLESTONE, 20));
+            helper.assertTrue(menu.quickMoveStack(player, 76).is(Items.COBBLESTONE), "shift-clicking into an open panel moves the stack");
+            helper.assertValueEqual(countInHandler(contents, Items.COBBLESTONE), 20, "the pack received the stack");
+            helper.assertValueEqual(countInInventory(inventory, Items.COBBLESTONE), 0, "the viewer gave it up");
+
+            helper.assertTrue(menu.quickMoveStack(player, 83).is(Items.COBBLESTONE), "shift-clicking a window slot takes the stack out");
+            helper.assertValueEqual(countInHandler(contents, Items.COBBLESTONE), 0, "the pack gave the stack up");
+            helper.assertValueEqual(countInInventory(inventory, Items.COBBLESTONE), 20, "the viewer got it back");
+        } finally {
+            CompanionAccessories.install(previousAccessories);
+            CompanionBackpacks.install(previousBackpacks);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aFailingBackpackContentsLookupClosesTheWindowAndDisablesTheIntegration(GameTestHelper helper) {
+        Player player = helper.makeMockPlayer(GameType.CREATIVE);
+        CompanionEntity companion = createCompanion(helper);
+        AccessoryIntegration previousAccessories = CompanionAccessories.integration();
+        BackpackIntegration previousBackpacks = CompanionBackpacks.integration();
+        try {
+            CompanionAccessories.install(AccessoryIntegration.NONE);
+            companion.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.CHEST));
+            CompanionBackpacks.install(new BackpackIntegration() {
+                @Override
+                public boolean isBackpack(ItemStack stack) {
+                    return stack.is(Items.CHEST);
+                }
+
+                @Override
+                public Optional<IItemHandlerModifiable> contents(ItemStack backpack) {
+                    throw new IllegalStateException("backpack api changed");
+                }
+            });
+            CompanionMenu menu = new CompanionMenu(1, new Inventory(player), companion);
+            helper.assertFalse(CompanionBackpacks.isPresent(), "the failing lookup disabled the integration");
+            helper.assertValueEqual(menu.backpackSlotCount(), 0, "no pack size is reported");
+            helper.assertFalse(menu.backpackAvailable(), "the backpack button stays unavailable");
+            helper.assertTrue(menu.backpackWindowSlots().get(0).getItem().isEmpty(), "the window reads empty");
+
+            ItemStackHandler broken = new ItemStackHandler(27) {
+                @Override
+                public ItemStack getStackInSlot(int slot) {
+                    throw new IllegalStateException("handler failed");
+                }
+            };
+            CompanionBackpacks.install(backpackStandInWithContents(broken));
+            CompanionMenu second = new CompanionMenu(2, new Inventory(player), companion);
+            second.clickMenuButton(player, CompanionMenu.OPEN_BACKPACK_PANEL);
+            helper.assertTrue(second.backpackWindowSlots().get(0).getItem().isEmpty(), "a failing handler call reads as an empty slot");
+            helper.assertFalse(CompanionBackpacks.isPresent(), "a failing handler call disables the integration");
+        } finally {
+            CompanionAccessories.install(previousAccessories);
+            CompanionBackpacks.install(previousBackpacks);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aSophisticatedBackpackOpensInlineInTheCompanionMenu(GameTestHelper helper) {
+        if (!ModList.get().isLoaded(KnownModIds.SOPHISTICATED_BACKPACKS)) {
+            helper.succeed();
+            return;
+        }
+        Player player = helper.makeMockPlayer(GameType.CREATIVE);
+        Item backpackItem = BuiltInRegistries.ITEM.get(ResourceLocation.fromNamespaceAndPath(KnownModIds.SOPHISTICATED_BACKPACKS, "backpack"));
+        CompanionEntity companion = createCompanion(helper);
+        companion.setItemSlot(EquipmentSlot.CHEST, new ItemStack(backpackItem));
+        Inventory inventory = new Inventory(player);
+        CompanionMenu menu = new CompanionMenu(1, inventory, companion);
+        helper.assertValueEqual(menu.backpackSlotCount(), 27, "a leather backpack has 27 slots by default");
+        helper.assertTrue(menu.clickMenuButton(player, CompanionMenu.OPEN_BACKPACK_PANEL), "the panel opens for a real pack");
+        Slot first = menu.backpackWindowSlots().get(0);
+        helper.assertTrue(first.isActive(), "the first window slot is shown");
+        helper.assertTrue(first.mayPlace(new ItemStack(Items.COBBLESTONE)), "the real pack accepts cobblestone");
+        first.set(new ItemStack(Items.DIAMOND, 7));
+        helper.assertValueEqual(AssignedStorage.cargoCounts(companion).getOrDefault(Items.DIAMOND, 0), 7, "a window write reaches the real pack");
+        helper.assertValueEqual(first.getMaxStackSize(new ItemStack(Items.DIAMOND)), 64, "an unupgraded pack stacks to the normal limit");
+        helper.assertValueEqual(AssignedStorage.cargoCounts(companion).getOrDefault(Items.DIAMOND, 0), 7, "asking for the limit leaves the contents alone");
+
+        helper.assertTrue(menu.quickMoveStack(player, first.index).is(Items.DIAMOND), "shift-clicking a window slot takes the stack out");
+        helper.assertValueEqual(countInInventory(inventory, Items.DIAMOND), 7, "the viewer received it");
+        helper.assertTrue(AssignedStorage.cargoCounts(companion).isEmpty(), "the pack gave it up");
+
+        inventory.setItem(0, new ItemStack(Items.COBBLESTONE, 30));
+        menu.quickMoveStack(player, 74);
+        helper.assertValueEqual(AssignedStorage.cargoCounts(companion).getOrDefault(Items.COBBLESTONE, 0), 30, "shift-clicking into the open panel fills the real pack");
+        helper.succeed();
+    }
+
+    private static BackpackIntegration backpackStandInWithContents(IItemHandlerModifiable contents) {
+        return new BackpackIntegration() {
+            @Override
+            public boolean isBackpack(ItemStack stack) {
+                return stack.is(Items.CHEST);
+            }
+
+            @Override
+            public Optional<IItemHandler> storage(ItemStack backpack) {
+                return Optional.of(contents);
+            }
+
+            @Override
+            public Optional<IItemHandlerModifiable> contents(ItemStack backpack) {
+                return Optional.of(contents);
+            }
+        };
+    }
+
+    @GameTest(template = "empty")
+    public static void curiosGivesCompanionsTheirDatapackSlotsAndKeepsAndDropsWhatTheyWear(GameTestHelper helper) {
+        boolean loaded = ModList.get().isLoaded(KnownModIds.CURIOS);
+        helper.assertValueEqual(CompanionAccessories.isPresent(), loaded, "the accessory seam is installed exactly when Curios is loaded");
+        if (!loaded) {
+            helper.succeed();
+            return;
+        }
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos spot = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(spot.getX() + 0.5, spot.getY(), spot.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        List<String> ids = CompanionAccessories.slotGroups(companion).stream().map(AccessorySlotGroup::id).toList();
+        helper.assertTrue(ids.containsAll(List.of("head", "necklace", "back", "body", "bracelet", "hands", "ring", "belt", "charm", "curio")),
+                "the datapack gives a companion every default Curios slot, but it has " + ids);
+        CuriosGameTestSupport.registerAsGenericCurio(Items.GOLD_INGOT);
+        helper.assertFalse(CompanionAccessories.equip(companion, "curio", new ItemStack(Items.DIRT)), "an item that is no curio fits no slot");
+        helper.assertFalse(CompanionAccessories.equip(companion, "ring", new ItemStack(Items.GOLD_INGOT)), "a generic curio does not fit a ring slot, which wants the ring tag");
+        helper.assertTrue(CompanionAccessories.equip(companion, "curio", new ItemStack(Items.GOLD_INGOT)), "the generic curio slot takes a curio");
+        helper.assertValueEqual(CompanionAccessories.wornIn(companion, "curio").size(), 1, "the worn item is listed");
+
+        CompanionEntity reloaded = loadCopy(helper, companion);
+        helper.assertValueEqual(CompanionAccessories.wornIn(reloaded, "curio").size(), 1, "the worn item survives saving and loading the companion");
+        helper.assertTrue(CompanionAccessories.wornIn(reloaded, "curio").get(0).is(Items.GOLD_INGOT), "it is the same item");
+
+        AccessorySlotGroup curioGroup = CompanionAccessories.slotGroups(companion).stream().filter(group -> group.id().equals("curio")).findFirst().orElseThrow();
+        helper.assertTrue(curioGroup.renderToggleable(), "the model of a curio can be hidden");
+        helper.assertTrue(curioGroup.renderVisible().test(0), "a worn curio is shown by default");
+        CompanionAccessories.setRenderVisible(companion, "curio", 0, false);
+        helper.assertFalse(CompanionAccessories.slotGroups(companion).stream().filter(group -> group.id().equals("curio")).findFirst().orElseThrow()
+                .renderVisible().test(0), "hiding the model is stored in Curios");
+
+        companion.hurt(helper.getLevel().damageSources().genericKill(), 1000.0F);
+        helper.runAfterDelay(5, () -> {
+            boolean dropped = helper.getLevel().getEntitiesOfClass(ItemEntity.class, companion.getBoundingBox().inflate(4.0D)).stream()
+                    .anyMatch(drop -> drop.getItem().is(Items.GOLD_INGOT));
+            helper.assertTrue(dropped, "what a companion wears drops where it dies");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void aSophisticatedBackpackWornInTheCuriosBackSlotCarriesTheCargo(GameTestHelper helper) {
+        boolean bothLoaded = ModList.get().isLoaded(KnownModIds.CURIOS) && ModList.get().isLoaded(KnownModIds.SOPHISTICATED_BACKPACKS);
+        if (!bothLoaded) {
+            helper.succeed();
+            return;
+        }
+        Item backpackItem = BuiltInRegistries.ITEM.get(ResourceLocation.fromNamespaceAndPath(KnownModIds.SOPHISTICATED_BACKPACKS, "backpack"));
+        helper.assertFalse(backpackItem == Items.AIR, "Sophisticated Backpacks registers its backpack item");
+        CompanionEntity companion = createCompanion(helper);
+        helper.getLevel().addFreshEntity(companion);
+        helper.assertTrue(CompanionBackpacks.worn(companion).isEmpty(), "a companion without a backpack wears none");
+        helper.assertTrue(CompanionAccessories.equip(companion, CompanionAccessories.BACK_SLOT, new ItemStack(backpackItem)),
+                "Curios accepts a Sophisticated Backpack in the back slot");
+        helper.assertTrue(companion.getItemBySlot(EquipmentSlot.CHEST).isEmpty(), "the chest slot stays free for armor");
+        helper.assertFalse(CompanionBackpacks.worn(companion).isEmpty(), "the back-slot backpack is the backpack of the companion");
+        helper.assertTrue(AssignedStorage.insertIntoCargo(companion, new ItemStack(Items.COBBLESTONE, 200)).isEmpty(), "the backpack takes the stack");
+        helper.assertValueEqual(companion.getInventory().countItem(Items.COBBLESTONE), 0, "the own cargo of the companion stays empty while the backpack has room");
+
+        CompanionEntity reloaded = loadCopy(helper, companion);
+        helper.assertValueEqual(AssignedStorage.cargoCounts(reloaded).getOrDefault(Items.COBBLESTONE, 0), 200, "the contents survive saving and loading the companion");
+        helper.assertValueEqual(AssignedStorage.extractFromCargo(companion, Items.COBBLESTONE, 50).getCount(), 50, "extraction works through the back-slot backpack");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void spellcastingIsAbsentUntilASpellcastingIntegrationIsInstalled(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        SpellcastingIntegration previous = CompanionSpells.integration();
+        try {
+            CompanionSpells.install(SpellcastingIntegration.NONE);
+            helper.assertFalse(CompanionSpells.isPresent(), "nothing is present without an integration");
+            CompanionSpells.tick(companion);
+            helper.assertFalse(CompanionSpells.canCast(companion, SpellcastingIntegration.Role.ATTACK, companion), "nothing can be cast without an integration");
+            helper.assertFalse(CompanionSpells.begin(companion, SpellcastingIntegration.Role.HEAL, null), "no cast begins without an integration");
+            helper.assertFalse(CompanionSpells.isCasting(companion), "nothing is being cast without an integration");
+            helper.assertFalse(CompanionSpells.holdsStill(companion), "nothing holds the companion still without an integration");
+            helper.assertValueEqual(CompanionSpells.manaFraction(companion), 0.0F, "no mana without an integration");
+            CompanionSpells.cancel(companion);
+
+            SpellStandIn standIn = new SpellStandIn();
+            CompanionSpells.install(standIn);
+            helper.assertTrue(CompanionSpells.isPresent(), "the stand-in is installed");
+            CompanionSpells.tick(companion);
+            helper.assertValueEqual(standIn.ticks, 1, "the holder forwards the per-tick call");
+            standIn.ready.put(SpellcastingIntegration.Role.HEAL, true);
+            helper.assertTrue(CompanionSpells.begin(companion, SpellcastingIntegration.Role.HEAL, null), "the holder forwards a cast");
+            helper.assertTrue(CompanionSpells.isCasting(companion), "the cast is reported");
+            CompanionSpells.cancel(companion);
+            helper.assertFalse(CompanionSpells.isCasting(companion), "a cancelled cast stops");
+        } finally {
+            CompanionSpells.install(previous);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void theSpellcastingGoalCastsAtTargetsItCanSeeAndHealsWhenHurt(GameTestHelper helper) {
+        layStoneFloor(helper, 0, 0, 12, 12);
+        fillWith(helper, helper.absolutePos(new BlockPos(5, 2, 1)), helper.absolutePos(new BlockPos(5, 5, 3)), Blocks.STONE.defaultBlockState());
+        CompanionEntity companion = createCompanion(helper);
+        companion.setTame(true, false);
+        BlockPos post = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(post.getX() + 0.5, post.getY(), post.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+        Mob visible = spawnStillHusk(helper, new BlockPos(2, 2, 9));
+        Mob hidden = spawnStillHusk(helper, new BlockPos(9, 2, 2));
+
+        SpellcastingIntegration previous = CompanionSpells.integration();
+        SpellStandIn standIn = new SpellStandIn();
+        try {
+            CompanionSpells.install(standIn);
+            standIn.ready.put(SpellcastingIntegration.Role.ATTACK, true);
+            helper.assertFalse(new CompanionSpellcastingGoal(companion, SpellcastingIntegration.Role.ATTACK).canUse(), "an attack spell needs a target");
+
+            companion.setTarget(hidden);
+            helper.assertFalse(new CompanionSpellcastingGoal(companion, SpellcastingIntegration.Role.ATTACK).canUse(), "an attack spell needs a clear line to the target");
+
+            companion.setTarget(visible);
+            standIn.ready.put(SpellcastingIntegration.Role.ATTACK, false);
+            helper.assertFalse(new CompanionSpellcastingGoal(companion, SpellcastingIntegration.Role.ATTACK).canUse(), "nothing happens while no spell is ready");
+            standIn.ready.put(SpellcastingIntegration.Role.ATTACK, true);
+            CompanionSpellcastingGoal attack = new CompanionSpellcastingGoal(companion, SpellcastingIntegration.Role.ATTACK);
+            helper.assertTrue(attack.canUse(), "a ready attack spell and a target in sight start the goal");
+            helper.assertFalse(attack.canUse(), "the goal does not look again before its check interval has passed");
+            attack.start();
+            helper.assertValueEqual(standIn.calls, List.of("begin ATTACK"), "starting the goal begins one attack cast");
+            helper.assertTrue(standIn.lastTarget == visible, "the cast is aimed at the target of the companion");
+            helper.assertTrue(attack.canContinueToUse(), "the goal runs while the cast does");
+            attack.stop();
+            helper.assertValueEqual(standIn.cancels, 1, "interrupting the goal cancels the cast");
+            helper.assertFalse(attack.canContinueToUse(), "the goal ends with the cast");
+
+            standIn.ready.put(SpellcastingIntegration.Role.HEAL, true);
+            helper.assertFalse(new CompanionSpellcastingGoal(companion, SpellcastingIntegration.Role.HEAL).canUse(), "a healthy companion does not heal");
+            companion.setHealth(companion.getMaxHealth() * 0.4F);
+            CompanionSpellcastingGoal heal = new CompanionSpellcastingGoal(companion, SpellcastingIntegration.Role.HEAL);
+            helper.assertTrue(heal.canUse(), "a companion below half health heals");
+            heal.start();
+            helper.assertValueEqual(standIn.calls, List.of("begin ATTACK", "begin HEAL"), "the heal begins as a heal cast");
+            standIn.finishCast();
+            helper.assertFalse(heal.canContinueToUse(), "the heal goal ends when the cast completes by itself");
+            heal.stop();
+            helper.assertValueEqual(standIn.cancels, 1, "a completed cast is not cancelled again");
+        } finally {
+            CompanionSpells.install(previous);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aFailingSpellcastingIntegrationDisablesItselfAndLeavesCombatVanilla(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        SpellcastingIntegration previous = CompanionSpells.integration();
+        try {
+            assertSpellcastingFailureDisables(helper, new SpellcastingIntegration() {
+                @Override
+                public void tick(LivingEntity caster) {
+                    throw new IllegalStateException("magic api changed");
+                }
+            }, () -> CompanionSpells.tick(companion), "tick");
+            assertSpellcastingFailureDisables(helper, new SpellcastingIntegration() {
+                @Override
+                public boolean canCast(LivingEntity caster, Role role, LivingEntity target) {
+                    throw new NoClassDefFoundError("spell classes are gone");
+                }
+            }, () -> helper.assertFalse(CompanionSpells.canCast(companion, SpellcastingIntegration.Role.ATTACK, companion), "a failing check reads as nothing castable"), "canCast");
+            assertSpellcastingFailureDisables(helper, new SpellcastingIntegration() {
+                @Override
+                public boolean begin(LivingEntity caster, Role role, LivingEntity target) {
+                    throw new IllegalStateException("magic api changed");
+                }
+            }, () -> helper.assertFalse(CompanionSpells.begin(companion, SpellcastingIntegration.Role.HEAL, null), "a failing begin reads as no cast"), "begin");
+            assertSpellcastingFailureDisables(helper, new SpellcastingIntegration() {
+                @Override
+                public boolean isCasting(LivingEntity caster) {
+                    throw new IllegalStateException("magic api changed");
+                }
+            }, () -> helper.assertFalse(CompanionSpells.isCasting(companion), "a failing lookup reads as not casting"), "isCasting");
+            assertSpellcastingFailureDisables(helper, new SpellcastingIntegration() {
+                @Override
+                public boolean holdsStill(LivingEntity caster) {
+                    throw new IllegalStateException("magic api changed");
+                }
+            }, () -> helper.assertFalse(CompanionSpells.holdsStill(companion), "a failing lookup holds nothing still"), "holdsStill");
+            assertSpellcastingFailureDisables(helper, new SpellcastingIntegration() {
+                @Override
+                public void cancel(LivingEntity caster) {
+                    throw new IllegalStateException("magic api changed");
+                }
+            }, () -> CompanionSpells.cancel(companion), "cancel");
+            assertSpellcastingFailureDisables(helper, new SpellcastingIntegration() {
+                @Override
+                public float manaFraction(LivingEntity caster) {
+                    throw new IllegalStateException("magic api changed");
+                }
+            }, () -> helper.assertValueEqual(CompanionSpells.manaFraction(companion), 0.0F, "a failing lookup reads as no mana"), "manaFraction");
+        } finally {
+            CompanionSpells.install(previous);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void theSpellcasterProfileNeedsTheIntegrationAndStepsAsideForSpells(GameTestHelper helper) {
+        layStoneFloor(helper, 0, 0, 24, 24);
+        SpellcastingIntegration previous = CompanionSpells.integration();
+        SpellStandIn standIn = new SpellStandIn();
+        try {
+            CompanionSpells.install(SpellcastingIntegration.NONE);
+            CompanionEntity bare = spawnSpellcaster(helper, 2, 2, 6);
+            helper.assertValueEqual(bare.getProfile(), CombatProfile.ADAPTIVE, "without the spellcasting integration the Spellcaster profile reads as Adaptive");
+            helper.assertFalse(bare.fightsAsCaster(), "nobody fights as a caster without the integration");
+
+            CompanionSpells.install(standIn);
+            standIn.readiness.put(SpellcastingIntegration.Role.ATTACK, SpellcastingIntegration.Readiness.NO_SPELLS);
+            CompanionEntity spellless = spawnSpellcaster(helper, 6, 2, 6);
+            helper.assertValueEqual(spellless.getProfile(), CombatProfile.SPELLCASTER, "with the integration the profile is the Spellcaster profile");
+            helper.assertFalse(spellless.fightsAsCaster(), "a spellcaster with no spell of its own fights like an adaptive companion");
+            helper.assertTrue(new CompanionMeleeAttackGoal(spellless, 1.0D, true).canUse(), "and the melee goal runs for it");
+
+            standIn.readiness.put(SpellcastingIntegration.Role.ATTACK, SpellcastingIntegration.Readiness.WAITING);
+            CompanionEntity waiting = spawnSpellcaster(helper, 10, 2, 6);
+            helper.assertFalse(waiting.fightsAsCaster(), "a spellcaster whose spells are all on cooldown or out of mana does not start a caster fight");
+            helper.assertTrue(new CompanionMeleeAttackGoal(waiting, 1.0D, true).canUse(), "and fights in melee meanwhile");
+
+            standIn.readiness.put(SpellcastingIntegration.Role.ATTACK, SpellcastingIntegration.Readiness.READY);
+            CompanionEntity ready = spawnSpellcaster(helper, 14, 2, 6);
+            helper.assertTrue(ready.fightsAsCaster(), "a spellcaster with a ready attack spell fights as a caster");
+            helper.assertFalse(new CompanionMeleeAttackGoal(ready, 1.0D, true).canUse(), "the melee goal leaves the fight to the caster goal");
+            ready.getInventory().setItem(0, new ItemStack(Items.LANTERN));
+            ready.getInventory().setItem(1, new ItemStack(Items.IRON_SWORD));
+            helper.assertTrue(ready.leavesMainHandAlone(), "the spellcaster profile leaves the main hand to the player");
+            helper.assertFalse(ready.trySwapToBetterMainhand(), "a bare-handed spellcaster does not pick up the hotbar sword by itself");
+            helper.assertTrue(ready.getItemBySlot(EquipmentSlot.MAINHAND).isEmpty(), "and its hand stays empty");
+            ready.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.BOOK));
+            helper.assertFalse(ready.trySwapToBetterMainhand(), "nor does it trade the book in its hand for the sword");
+            helper.assertTrue(ready.getItemBySlot(EquipmentSlot.MAINHAND).is(Items.BOOK), "the book stays in hand");
+            ready.setProfile(CombatProfile.MELEE);
+            helper.assertFalse(ready.leavesMainHandAlone(), "other profiles manage their own main hand");
+            helper.assertTrue(ready.trySwapToBetterMainhand(), "a melee companion does trade the book for the sword");
+            helper.assertFalse(ready.fightsAsCaster(), "other profiles never fight as a caster");
+        } finally {
+            CompanionSpells.install(previous);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void theSpellcasterGoalKeepsACastingDistanceAndCastsFirst(GameTestHelper helper) {
+        layStoneFloor(helper, 0, 0, 28, 28);
+        SpellcastingIntegration previous = CompanionSpells.integration();
+        SpellStandIn standIn = new SpellStandIn();
+        try {
+            CompanionSpells.install(standIn);
+            standIn.readiness.put(SpellcastingIntegration.Role.ATTACK, SpellcastingIntegration.Readiness.READY);
+            standIn.ready.put(SpellcastingIntegration.Role.ATTACK, true);
+            int[][] casterAndTargetZ = {{14, 17}, {2, 12}, {2, 22}};
+            String[] labels = {"too close", "at a good distance", "too far away"};
+            for (int i = 0; i < casterAndTargetZ.length; i++) {
+                CompanionEntity caster = spawnSpellcaster(helper, 3 + i * 8, casterAndTargetZ[i][0], casterAndTargetZ[i][1] - casterAndTargetZ[i][0]);
+                LivingEntity husk = caster.getTarget();
+                standIn.calls.clear();
+                CompanionSpellcasterGoal goal = new CompanionSpellcasterGoal(caster);
+                helper.assertTrue(goal.canUse(), "the caster goal starts for a target " + labels[i]);
+                goal.start();
+                goal.tick();
+                helper.assertValueEqual(standIn.calls, List.of("begin ATTACK"), "the first thing a caster does with a target " + labels[i] + " is cast");
+                standIn.finishCast();
+                goal.tick();
+                double distance = caster.distanceTo(husk);
+                switch (i) {
+                    case 0 -> {
+                        helper.assertTrue(caster.getNavigation().isInProgress(), "a caster " + labels[i] + " steps away");
+                        helper.assertTrue(caster.getNavigation().getPath().getEndNode().asBlockPos().distSqr(husk.blockPosition()) > distance * distance,
+                                "and steps away from the target, not toward it");
+                    }
+                    case 1 -> helper.assertFalse(caster.getNavigation().isInProgress(), "a caster " + labels[i] + " holds its ground");
+                    default -> {
+                        helper.assertTrue(caster.getNavigation().isInProgress(), "a caster " + labels[i] + " closes in");
+                        helper.assertTrue(caster.getNavigation().getPath().getEndNode().asBlockPos().distSqr(husk.blockPosition()) < distance * distance,
+                                "and closes in on the target, not away from it");
+                    }
+                }
+                goal.stop();
+                helper.assertFalse(caster.getNavigation().isInProgress(), "stopping the goal stops the walking");
+            }
+        } finally {
+            CompanionSpells.install(previous);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aSpellcasterThatCannotCastSoonHandsTheFightToMeleeButWaitsOutAShortCooldown(GameTestHelper helper) {
+        layStoneFloor(helper, 0, 0, 24, 24);
+        SpellcastingIntegration previous = CompanionSpells.integration();
+        SpellStandIn standIn = new SpellStandIn();
+        try {
+            CompanionSpells.install(standIn);
+            standIn.readiness.put(SpellcastingIntegration.Role.ATTACK, SpellcastingIntegration.Readiness.READY);
+
+            CompanionEntity briefWait = spawnSpellcaster(helper, 4, 4, 10);
+            CompanionSpellcasterGoal briefGoal = new CompanionSpellcasterGoal(briefWait);
+            helper.assertTrue(briefGoal.canUse(), "the caster goal starts while a spell is ready");
+            briefGoal.start();
+            standIn.readiness.put(SpellcastingIntegration.Role.ATTACK, SpellcastingIntegration.Readiness.WAITING);
+            standIn.waitTicks = 10;
+            briefGoal.tick();
+            helper.assertTrue(briefWait.fightsAsCaster(), "a spellcaster whose next spell is ready within half a second keeps the fight");
+            helper.assertTrue(briefGoal.canContinueToUse(), "and its caster goal keeps running");
+
+            CompanionEntity longWait = spawnSpellcaster(helper, 12, 4, 10);
+            CompanionSpellcasterGoal longGoal = new CompanionSpellcasterGoal(longWait);
+            standIn.readiness.put(SpellcastingIntegration.Role.ATTACK, SpellcastingIntegration.Readiness.READY);
+            helper.assertTrue(longGoal.canUse(), "the caster goal starts while a spell is ready");
+            longGoal.start();
+            standIn.readiness.put(SpellcastingIntegration.Role.ATTACK, SpellcastingIntegration.Readiness.WAITING);
+            standIn.waitTicks = 140;
+            longGoal.tick();
+            helper.assertFalse(longWait.fightsAsCaster(), "a spellcaster that cannot cast for seven seconds fights in melee instead");
+            helper.assertFalse(longGoal.canContinueToUse(), "its caster goal lets go");
+            helper.assertTrue(new CompanionMeleeAttackGoal(longWait, 1.0D, true).canUse(), "and the melee goal takes over");
+        } finally {
+            CompanionSpells.install(previous);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 280)
+    public static void aSpellcasterCompanionHoldsItsDistanceAndCastsInsteadOfCharging(GameTestHelper helper) {
+        if (!ModList.get().isLoaded(KnownModIds.IRONS_SPELLBOOKS)) {
+            helper.succeed();
+            return;
+        }
+        layStoneFloor(helper, 0, 0, 24, 24);
+        CompanionEntity companion = createCompanion(helper);
+        companion.setTame(true, false);
+        companion.setProfile(CombatProfile.SPELLCASTER);
+        BlockPos post = helper.absolutePos(new BlockPos(3, 2, 3));
+        companion.setPos(post.getX() + 0.5, post.getY(), post.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+        companion.setOnGround(true);
+        helper.assertTrue(CompanionAccessories.equip(companion, "spellbook", IronsSpellsGameTestSupport.spellbookWith(3, "irons_spellbooks:firebolt", "irons_spellbooks:icicle", "irons_spellbooks:magic_missile")),
+                "the spellbook fits the spellbook slot");
+        Mob target = spawnStillHusk(helper, new BlockPos(3, 2, 15));
+        companion.setTarget(target);
+        IronsSpellsGameTestSupport.ManaWatch manaWatch = new IronsSpellsGameTestSupport.ManaWatch(companion);
+        double[] closest = {Double.MAX_VALUE};
+        helper.onEachTick(() -> {
+            manaWatch.sample();
+            closest[0] = Math.min(closest[0], companion.distanceTo(target));
+        });
+        helper.runAfterDelay(45, () -> {
+            helper.assertTrue(manaWatch.spent(), "a spellcaster casts at its target");
+            helper.assertTrue(closest[0] > 8.0D, "a spellcaster holds its ground instead of charging, but came as near as " + closest[0] + " blocks");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 280)
+    public static void aSpellcasterWithoutManaFightsInMeleeUntilItCanCastAgain(GameTestHelper helper) {
+        if (!ModList.get().isLoaded(KnownModIds.IRONS_SPELLBOOKS)) {
+            helper.succeed();
+            return;
+        }
+        layStoneFloor(helper, 0, 0, 24, 24);
+        CompanionEntity companion = createCompanion(helper);
+        companion.setTame(true, false);
+        companion.setProfile(CombatProfile.SPELLCASTER);
+        BlockPos post = helper.absolutePos(new BlockPos(3, 2, 3));
+        companion.setPos(post.getX() + 0.5, post.getY(), post.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+        companion.setOnGround(true);
+        helper.assertTrue(CompanionAccessories.equip(companion, "spellbook", IronsSpellsGameTestSupport.spellbookWith(3, "irons_spellbooks:firebolt")),
+                "the spellbook fits the spellbook slot");
+        IronsSpellsGameTestSupport.setMana(companion, 0.0F);
+        Mob target = spawnStillHusk(helper, new BlockPos(3, 2, 13));
+        companion.setTarget(target);
+        helper.succeedWhen(() -> helper.assertTrue(companion.distanceTo(target) < 3.0D,
+                "a spellcaster with no mana walks up to fight in melee, but is " + companion.distanceTo(target) + " blocks away"));
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void aSpellcasterKeepsTheStaffInItsHandInsteadOfSwappingToASword(GameTestHelper helper) {
+        if (!ModList.get().isLoaded(KnownModIds.IRONS_SPELLBOOKS)) {
+            helper.succeed();
+            return;
+        }
+        layStoneFloor(helper, 0, 0, 24, 24);
+        CompanionEntity companion = createCompanion(helper);
+        companion.setTame(true, false);
+        companion.setProfile(CombatProfile.SPELLCASTER);
+        BlockPos post = helper.absolutePos(new BlockPos(3, 2, 3));
+        companion.setPos(post.getX() + 0.5, post.getY(), post.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+        companion.setOnGround(true);
+        ItemStack staff = IronsSpellsGameTestSupport.staffWith(2, "irons_spellbooks:magic_missile");
+        companion.setItemSlot(EquipmentSlot.MAINHAND, staff);
+        companion.getInventory().setItem(0, new ItemStack(Items.IRON_SWORD));
+        Mob target = spawnStillHusk(helper, new BlockPos(3, 2, 12));
+        companion.setTarget(target);
+        helper.runAfterDelay(100, () -> {
+            helper.assertTrue(companion.getItemBySlot(EquipmentSlot.MAINHAND).is(staff.getItem()),
+                    "a spellcaster keeps its spell staff in hand, but holds " + companion.getItemBySlot(EquipmentSlot.MAINHAND));
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void aSpellcasterWithTheSavedGoldBookKillsAChargingHuskFromRange(GameTestHelper helper) {
+        if (!ModList.get().isLoaded(KnownModIds.IRONS_SPELLBOOKS)) {
+            helper.succeed();
+            return;
+        }
+        layStoneFloor(helper, 0, 0, 31, 31);
+        CompanionEntity companion = createCompanion(helper);
+        companion.setTame(true, false);
+        companion.setProfile(CombatProfile.SPELLCASTER);
+        BlockPos post = helper.absolutePos(new BlockPos(15, 2, 14));
+        companion.setPos(post.getX() + 0.5, post.getY(), post.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+        companion.setOnGround(true);
+        ItemStack book = IronsSpellsGameTestSupport.parseItem(helper.getLevel().registryAccess(), IronsSpellsGameTestSupport.SAVED_GOLD_BOOK_ARGUMENT);
+        helper.assertValueEqual(IronsSpellsGameTestSupport.spellIdsIn(book), List.of("irons_spellbooks:magic_missile"),
+                "the gold book as saved in the dev world holds only Magic Missile");
+        helper.assertTrue(CompanionAccessories.equip(companion, "spellbook", book), "the gold book fits the spellbook slot");
+        Mob husk = EntityType.HUSK.create(helper.getLevel());
+        helper.assertTrue(husk != null, "husk entity creation failed");
+        husk.setPersistenceRequired();
+        BlockPos spot = helper.absolutePos(new BlockPos(15, 2, 30));
+        husk.setPos(spot.getX() + 0.5, spot.getY(), spot.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(husk);
+        husk.setOnGround(true);
+        husk.setTarget(companion);
+        companion.setTarget(husk);
+        IronsSpellsGameTestSupport.ManaWatch manaWatch = new IronsSpellsGameTestSupport.ManaWatch(companion);
+        double[] closest = {Double.MAX_VALUE};
+        helper.onEachTick(() -> {
+            manaWatch.sample();
+            IronsSpellsGameTestSupport.trimCooldownsTo(companion, 25);
+            if (husk.isAlive()) {
+                closest[0] = Math.min(closest[0], companion.distanceTo(husk));
+            }
+        });
+        helper.succeedWhen(() -> {
+            helper.assertFalse(husk.isAlive(), "the spellcaster has not killed the charging husk yet");
+            helper.assertTrue(manaWatch.spent(), "the husk died without the spellcaster casting");
+            helper.assertTrue(closest[0] > 2.5D, "the husk reached punching range, as near as " + closest[0] + " blocks");
+            helper.assertTrue(companion.getItemBySlot(EquipmentSlot.MAINHAND).isEmpty(),
+                    "the spellcaster's hand stayed empty, but holds " + companion.getItemBySlot(EquipmentSlot.MAINHAND));
+        });
+    }
+
+    private static CompanionEntity spawnSpellcaster(GameTestHelper helper, int x, int z, int targetOffsetZ) {
+        CompanionEntity caster = createCompanion(helper);
+        caster.setProfile(CombatProfile.SPELLCASTER);
+        BlockPos spot = helper.absolutePos(new BlockPos(x, 2, z));
+        caster.setPos(spot.getX() + 0.5, spot.getY(), spot.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(caster);
+        caster.setOnGround(true);
+        caster.setNoAi(true);
+        Mob husk = spawnStillHusk(helper, new BlockPos(x, 2, z + targetOffsetZ));
+        caster.setTarget(husk);
+        return caster;
+    }
+
+    private static void assertSpellcastingFailureDisables(GameTestHelper helper, SpellcastingIntegration failing, Runnable call, String what) {
+        CompanionSpells.install(failing);
+        helper.assertTrue(CompanionSpells.isPresent(), "the failing " + what + " stand-in is installed");
+        call.run();
+        helper.assertFalse(CompanionSpells.isPresent(), "a failing " + what + " disables the integration");
+    }
+
+    private static Mob spawnStillHusk(GameTestHelper helper, BlockPos relativePos) {
+        Mob husk = EntityType.HUSK.create(helper.getLevel());
+        helper.assertTrue(husk != null, "husk entity creation failed");
+        husk.setNoAi(true);
+        husk.setPersistenceRequired();
+        husk.getAttribute(Attributes.ARMOR).setBaseValue(10.0D);
+        BlockPos spot = helper.absolutePos(relativePos);
+        husk.setPos(spot.getX() + 0.5, spot.getY(), spot.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(husk);
+        husk.getAttribute(Attributes.MAX_HEALTH).setBaseValue(1000.0D);
+        husk.setHealth(1000.0F);
+        return husk;
+    }
+
+    private static final class SpellStandIn implements SpellcastingIntegration {
+        final Map<Role, Boolean> ready = new HashMap<>();
+        final Map<Role, Readiness> readiness = new HashMap<>();
+        int waitTicks = Integer.MAX_VALUE;
+        final List<String> calls = new ArrayList<>();
+        LivingEntity castingCaster;
+        LivingEntity lastTarget;
+        int ticks;
+        int cancels;
+
+        @Override
+        public void tick(LivingEntity caster) {
+            this.ticks++;
+        }
+
+        @Override
+        public boolean canCast(LivingEntity caster, Role role, LivingEntity target) {
+            return this.castingCaster == null && this.ready.getOrDefault(role, false);
+        }
+
+        @Override
+        public boolean begin(LivingEntity caster, Role role, LivingEntity target) {
+            if (!this.canCast(caster, role, target)) {
+                return false;
+            }
+            this.castingCaster = caster;
+            this.lastTarget = target;
+            this.calls.add("begin " + role);
+            return true;
+        }
+
+        @Override
+        public Readiness readiness(LivingEntity caster, Role role) {
+            return this.readiness.getOrDefault(role, Readiness.NO_SPELLS);
+        }
+
+        @Override
+        public int ticksUntilReady(LivingEntity caster, Role role) {
+            return this.waitTicks;
+        }
+
+        @Override
+        public boolean isCasting(LivingEntity caster) {
+            return this.castingCaster == caster;
+        }
+
+        @Override
+        public void cancel(LivingEntity caster) {
+            if (this.castingCaster == caster) {
+                this.castingCaster = null;
+                this.cancels++;
+            }
+        }
+
+        void finishCast() {
+            this.castingCaster = null;
+        }
+    }
+
+    @GameTest(template = "empty")
+    public static void ironsSpellbooksGivesCompanionsASpellbookSlotAndTheManaAttribute(GameTestHelper helper) {
+        boolean loaded = ModList.get().isLoaded(KnownModIds.IRONS_SPELLBOOKS);
+        helper.assertValueEqual(CompanionSpells.isPresent(), loaded, "the spellcasting seam is installed exactly when Iron's Spells 'n Spellbooks is loaded");
+        if (!loaded) {
+            helper.succeed();
+            return;
+        }
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos spot = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(spot.getX() + 0.5, spot.getY(), spot.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        List<String> ids = CompanionAccessories.slotGroups(companion).stream().map(AccessorySlotGroup::id).toList();
+        helper.assertTrue(ids.contains("spellbook"), "the datapack gives a companion the spellbook slot, but it has " + ids);
+        helper.assertValueEqual(IronsSpellsGameTestSupport.maxMana(companion), 100.0D, "a companion has the default mana pool");
+        helper.assertFalse(CompanionAccessories.equip(companion, "spellbook", new ItemStack(Items.DIRT)), "an item that is no spellbook fits no spellbook slot");
+        helper.assertTrue(CompanionAccessories.equip(companion, "spellbook", IronsSpellsGameTestSupport.spellbookWith(1, "irons_spellbooks:firebolt")),
+                "a spellbook fits the spellbook slot");
+        helper.assertValueEqual(CompanionAccessories.wornIn(companion, "spellbook").size(), 1, "the worn spellbook is listed");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void theDocumentedGiveCommandBuildsASpellbookWithItsSpells(GameTestHelper helper) {
+        if (!ModList.get().isLoaded(KnownModIds.IRONS_SPELLBOOKS)) {
+            helper.succeed();
+            return;
+        }
+        ItemStack book = IronsSpellsGameTestSupport.parseItem(helper.getLevel().registryAccess(), IronsSpellsGameTestSupport.DOCUMENTED_GIVE_ARGUMENT);
+        helper.assertValueEqual(IronsSpellsGameTestSupport.spellIdsIn(book),
+                List.of("irons_spellbooks:firebolt", "irons_spellbooks:magic_missile", "irons_spellbooks:icicle", "irons_spellbooks:heal"),
+                "the book from the documented give command holds its four spells");
+        CompanionEntity companion = createCompanion(helper);
+        helper.getLevel().addFreshEntity(companion);
+        helper.assertTrue(CompanionAccessories.equip(companion, "spellbook", book), "a companion accepts the book from the documented give command");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 260)
+    public static void aCompanionWithAFireboltSpellbookCastsAtItsTargetAndPaysMana(GameTestHelper helper) {
+        if (!ModList.get().isLoaded(KnownModIds.IRONS_SPELLBOOKS)) {
+            helper.succeed();
+            return;
+        }
+        layStoneFloor(helper, 0, 0, 14, 14);
+        CompanionEntity companion = createCompanion(helper);
+        companion.setTame(true, false);
+        BlockPos post = helper.absolutePos(new BlockPos(3, 2, 3));
+        companion.setPos(post.getX() + 0.5, post.getY(), post.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+        companion.setOnGround(true);
+        helper.assertTrue(CompanionAccessories.equip(companion, "spellbook", IronsSpellsGameTestSupport.spellbookWith(3, "irons_spellbooks:firebolt")),
+                "the spellbook fits the spellbook slot");
+        Mob target = spawnStillHusk(helper, new BlockPos(3, 2, 12));
+        companion.setTarget(target);
+        IronsSpellsGameTestSupport.ManaWatch manaWatch = new IronsSpellsGameTestSupport.ManaWatch(companion);
+        helper.succeedWhen(() -> {
+            manaWatch.sample();
+            helper.assertTrue(CompanionSpells.isPresent(), "the integration disabled itself during real casts");
+            helper.assertTrue(manaWatch.spent(), "the companion has not spent mana on a spell yet");
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 260)
+    public static void aStaffInTheMainHandCastsItsImbuedSpell(GameTestHelper helper) {
+        if (!ModList.get().isLoaded(KnownModIds.IRONS_SPELLBOOKS)) {
+            helper.succeed();
+            return;
+        }
+        layStoneFloor(helper, 0, 0, 14, 14);
+        CompanionEntity companion = createCompanion(helper);
+        companion.setTame(true, false);
+        BlockPos post = helper.absolutePos(new BlockPos(3, 2, 3));
+        companion.setPos(post.getX() + 0.5, post.getY(), post.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+        companion.setOnGround(true);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, IronsSpellsGameTestSupport.staffWith(2, "irons_spellbooks:magic_missile"));
+        helper.assertTrue(CompanionAccessories.wornIn(companion, "spellbook").isEmpty(), "the companion wears no spellbook");
+        Mob target = spawnStillHusk(helper, new BlockPos(3, 2, 12));
+        companion.setTarget(target);
+        IronsSpellsGameTestSupport.ManaWatch manaWatch = new IronsSpellsGameTestSupport.ManaWatch(companion);
+        helper.succeedWhen(() -> {
+            manaWatch.sample();
+            helper.assertTrue(CompanionSpells.isPresent(), "the integration disabled itself during real casts");
+            helper.assertTrue(manaWatch.spent(), "the staff has not cost mana yet");
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void aHurtCompanionHealsItselfWithAHealingSpellFromItsSpellbook(GameTestHelper helper) {
+        if (!ModList.get().isLoaded(KnownModIds.IRONS_SPELLBOOKS)) {
+            helper.succeed();
+            return;
+        }
+        layStoneFloor(helper, 0, 0, 8, 8);
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos post = helper.absolutePos(new BlockPos(3, 2, 3));
+        companion.setPos(post.getX() + 0.5, post.getY(), post.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+        companion.setOnGround(true);
+        helper.assertTrue(CompanionAccessories.equip(companion, "spellbook", IronsSpellsGameTestSupport.spellbookWith(2, "irons_spellbooks:heal")),
+                "the spellbook fits the spellbook slot");
+        companion.setHealth(4.0F);
+        helper.runAfterDelay(80, () -> {
+            helper.assertTrue(companion.getHealth() > 8.0F, "the heal spell restored health, but the companion has " + companion.getHealth());
+            helper.assertTrue(IronsSpellsGameTestSupport.mana(companion) < IronsSpellsGameTestSupport.maxMana(companion), "the heal cost mana");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 320)
+    public static void everySpellInTheRoleTableCastsWithoutDisablingTheIntegration(GameTestHelper helper) {
+        if (!ModList.get().isLoaded(KnownModIds.IRONS_SPELLBOOKS)) {
+            helper.succeed();
+            return;
+        }
+        layStoneFloor(helper, 0, 0, 30, 30);
+        List<String> attackSpells = IronsSpellsGameTestSupport.spellIdsWithRole(SpellcastingIntegration.Role.ATTACK);
+        List<String> healSpells = IronsSpellsGameTestSupport.spellIdsWithRole(SpellcastingIntegration.Role.HEAL);
+        helper.assertFalse(attackSpells.isEmpty() || healSpells.isEmpty(), "the role table has both attack and heal spells");
+        List<String> spellIds = new ArrayList<>(attackSpells);
+        spellIds.addAll(healSpells);
+        List<CompanionEntity> casters = new ArrayList<>();
+        for (int i = 0; i < spellIds.size(); i++) {
+            casters.add(spawnStillCaster(helper, i, spellIds.get(i)));
+        }
+        boolean[] spentMana = new boolean[casters.size()];
+        helper.runAfterDelay(4, () -> {
+            for (int i = 0; i < casters.size(); i++) {
+                CompanionEntity caster = casters.get(i);
+                boolean attack = attackSpells.contains(spellIds.get(i));
+                Mob target = null;
+                if (attack) {
+                    target = spawnStillHusk(helper, relativeCasterSlot(i).offset(0, 0, 6));
+                    caster.setTarget(target);
+                } else {
+                    caster.setHealth(2.0F);
+                }
+                helper.assertTrue(CompanionSpells.begin(caster, attack ? SpellcastingIntegration.Role.ATTACK : SpellcastingIntegration.Role.HEAL, target),
+                        spellIds.get(i) + " begins when its caster is ready and the target is in range");
+            }
+        });
+        helper.succeedWhen(() -> {
+            for (int i = 0; i < casters.size(); i++) {
+                CompanionEntity caster = casters.get(i);
+                if (IronsSpellsGameTestSupport.mana(caster) < IronsSpellsGameTestSupport.maxMana(caster) - 1.0D) {
+                    spentMana[i] = true;
+                }
+            }
+            helper.assertTrue(CompanionSpells.isPresent(), "a spell of the role table disabled the integration");
+            for (int i = 0; i < casters.size(); i++) {
+                helper.assertTrue(spentMana[i], spellIds.get(i) + " has not cost mana yet");
+                helper.assertFalse(CompanionSpells.isCasting(casters.get(i)), spellIds.get(i) + " is still casting");
+            }
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void spellManaRegeneratesAndASavedCastingStateIsClearedWhenACompanionLoads(GameTestHelper helper) {
+        if (!ModList.get().isLoaded(KnownModIds.IRONS_SPELLBOOKS)) {
+            helper.succeed();
+            return;
+        }
+        layStoneFloor(helper, 0, 0, 8, 8);
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos post = helper.absolutePos(new BlockPos(3, 2, 3));
+        companion.setPos(post.getX() + 0.5, post.getY(), post.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+        IronsSpellsGameTestSupport.setMana(companion, 0.0F);
+        IronsSpellsGameTestSupport.markSavedAsCasting(companion, "irons_spellbooks:firebolt");
+        helper.assertTrue(IronsSpellsGameTestSupport.isMarkedAsCasting(companion), "the saved casting state is in place");
+
+        CompanionEntity reloaded = loadCopy(helper, companion);
+        helper.assertTrue(IronsSpellsGameTestSupport.isMarkedAsCasting(reloaded), "the stale casting state survives saving and loading");
+        reloaded.setUUID(UUID.randomUUID());
+        reloaded.setPos(post.getX() + 2.5, post.getY(), post.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(reloaded);
+        helper.runAfterDelay(100, () -> {
+            helper.assertTrue(IronsSpellsGameTestSupport.mana(companion) >= 8.0F, "mana regenerates, but the companion has " + IronsSpellsGameTestSupport.mana(companion));
+            helper.assertFalse(IronsSpellsGameTestSupport.isMarkedAsCasting(companion), "a casting state without a cast of this session is cleared");
+            helper.assertFalse(IronsSpellsGameTestSupport.isMarkedAsCasting(reloaded), "a reloaded companion is not stuck in a stale cast");
+            helper.succeed();
+        });
+    }
+
+    private static CompanionEntity spawnStillCaster(GameTestHelper helper, int slot, String spellId) {
+        CompanionEntity caster = createCompanion(helper);
+        caster.setTame(true, false);
+        BlockPos spot = helper.absolutePos(relativeCasterSlot(slot));
+        caster.setPos(spot.getX() + 0.5, spot.getY(), spot.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(caster);
+        caster.setOnGround(true);
+        caster.setNoAi(true);
+        caster.getAttribute(Attributes.MAX_HEALTH).setBaseValue(400.0D);
+        caster.setHealth(400.0F);
+        helper.assertTrue(CompanionAccessories.equip(caster, "spellbook", IronsSpellsGameTestSupport.spellbookWith(1, spellId)),
+                "the spellbook of " + spellId + " fits the spellbook slot");
+        IronsSpellsGameTestSupport.setMana(caster, (float) IronsSpellsGameTestSupport.maxMana(caster));
+        return caster;
+    }
+
+    private static BlockPos relativeCasterSlot(int slot) {
+        return new BlockPos(2 + (slot % 4) * 7, 2, 2 + (slot / 4) * 7);
+    }
+
+    private static final class AccessoryStandIn implements AccessoryIntegration {
+        private final Map<String, ItemStackHandler> handlers = new LinkedHashMap<>();
+        private final Map<String, boolean[]> renders = new HashMap<>();
+
+        AccessoryStandIn withGroup(String id, int size, Item accepted) {
+            this.handlers.put(id, new ItemStackHandler(size) {
+                @Override
+                public boolean isItemValid(int slot, ItemStack stack) {
+                    return stack.is(accepted);
+                }
+            });
+            boolean[] visible = new boolean[size];
+            for (int index = 0; index < size; index++) {
+                visible[index] = true;
+            }
+            this.renders.put(id, visible);
+            return this;
+        }
+
+        ItemStackHandler handler(String id) {
+            return this.handlers.get(id);
+        }
+
+        @Override
+        public List<AccessorySlotGroup> slotGroups(LivingEntity wearer) {
+            List<AccessorySlotGroup> groups = new ArrayList<>();
+            this.handlers.forEach((id, handler) -> groups.add(new AccessorySlotGroup(
+                    id, Component.literal(id), () -> handler, null, true, index -> this.renders.get(id)[index])));
+            return groups;
+        }
+
+        @Override
+        public List<ItemStack> wornIn(LivingEntity wearer, String slotId) {
+            ItemStackHandler handler = this.handlers.get(slotId);
+            List<ItemStack> worn = new ArrayList<>();
+            if (handler != null) {
+                for (int slot = 0; slot < handler.getSlots(); slot++) {
+                    if (!handler.getStackInSlot(slot).isEmpty()) {
+                        worn.add(handler.getStackInSlot(slot));
+                    }
+                }
+            }
+            return worn;
+        }
+
+        @Override
+        public boolean equip(LivingEntity wearer, String slotId, ItemStack stack) {
+            ItemStackHandler handler = this.handlers.get(slotId);
+            if (handler == null) {
+                return false;
+            }
+            for (int slot = 0; slot < handler.getSlots(); slot++) {
+                if (handler.getStackInSlot(slot).isEmpty() && handler.isItemValid(slot, stack)) {
+                    handler.setStackInSlot(slot, stack.copy());
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        @Override
+        public void setRenderVisible(LivingEntity wearer, String slotId, int index, boolean visible) {
+            this.renders.get(slotId)[index] = visible;
+        }
+    }
+
+    private static int countInInventory(Inventory inventory, Item item) {
+        int total = 0;
+        for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
+            if (inventory.getItem(slot).is(item)) {
+                total += inventory.getItem(slot).getCount();
+            }
+        }
+        return total;
+    }
+
     private static CompanionEntity spawnLowHealthCompanionWithBread(GameTestHelper helper, BlockPos standingPos, boolean hovering) {
         CompanionEntity companion = createCompanion(helper);
         companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
@@ -12215,6 +13683,81 @@ public final class DropzoneGameTests {
                 .filter(goal -> goal instanceof CompanionAssistAllyGoal)
                 .mapToLong(goal -> ((CompanionAssistAllyGoal) goal).scanInvocations())
                 .sum();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 1700)
+    public static void sleepersWakeForAMonsterInViewStayUpWhileItIsThereAndGoBackToBedOnceItIsGone(GameTestHelper helper) {
+        layStoneFloor(helper, 0, 0, 31, 31);
+        helper.getLevel().setDayTime(14000L);
+        buildTestBedroom(helper, 0, true);
+        List<CompanionEntity> sleepers = List.of(placeBedroomCompanion(helper, 0, 2), placeBedroomCompanion(helper, 0, 3));
+        Mob zombie = EntityType.ZOMBIE.create(helper.getLevel());
+        helper.assertTrue(zombie != null, "zombie entity creation failed");
+        zombie.setNoAi(true);
+        zombie.setPersistenceRequired();
+        BlockPos watchSpot = helper.absolutePos(new BlockPos(14, 2, 2));
+        zombie.setPos(watchSpot.getX() + 0.5, watchSpot.getY(), watchSpot.getZ() + 0.5);
+
+        boolean[] sleptWhileWatched = {false};
+        boolean[] wokeAfterSettling = {false};
+        helper.onEachTick(() -> {
+            long tick = helper.getTick();
+            if (tick >= 520 && tick < 900 && sleepers.stream().anyMatch(CompanionEntity::isSleeping)) {
+                sleptWhileWatched[0] = true;
+            }
+            if (tick >= 1500 && sleepers.stream().anyMatch(sleeper -> !sleeper.isSleeping())) {
+                wokeAfterSettling[0] = true;
+            }
+        });
+        helper.runAfterDelay(440, () -> sleepers.forEach(sleeper ->
+                helper.assertTrue(sleeper.isSleeping(), "both companions are in bed before the monster shows up")));
+        helper.runAfterDelay(450, () -> helper.getLevel().addFreshEntity(zombie));
+        helper.runAfterDelay(520, () -> sleepers.forEach(sleeper ->
+                helper.assertFalse(sleeper.isSleeping(), "a monster that can see the beds wakes the sleepers")));
+        helper.runAfterDelay(900, () -> {
+            helper.assertFalse(sleptWhileWatched[0], "a companion lay down again while the monster could still see its bed");
+            zombie.discard();
+        });
+        helper.runAfterDelay(1500, () -> sleepers.forEach(sleeper ->
+                helper.assertTrue(sleeper.isSleeping(), "both companions are back in bed once the monster is gone")));
+        helper.runAfterDelay(1600, () -> {
+            helper.assertFalse(wokeAfterSettling[0], "a companion got out of bed again with nothing in view");
+            helper.succeed();
+        });
+    }
+
+    private static void buildTestBedroom(GameTestHelper helper, int z0, boolean openEast) {
+        for (int x = 0; x <= 10; x++) {
+            for (int z = z0; z <= z0 + 5; z++) {
+                boolean wall = x == 0 || (x == 10 && !openEast) || z == z0 || z == z0 + 5;
+                for (int y = 2; y <= 4; y++) {
+                    helper.getLevel().setBlock(helper.absolutePos(new BlockPos(x, y, z)),
+                            wall ? Blocks.OAK_PLANKS.defaultBlockState() : Blocks.AIR.defaultBlockState(), 18);
+                }
+                helper.getLevel().setBlock(helper.absolutePos(new BlockPos(x, 5, z)), Blocks.OAK_PLANKS.defaultBlockState(), 18);
+            }
+        }
+        placeTestBed(helper, new BlockPos(8, 2, z0 + 1));
+        placeTestBed(helper, new BlockPos(8, 2, z0 + 4));
+    }
+
+    private static void placeTestBed(GameTestHelper helper, BlockPos footRelative) {
+        BlockState foot = Blocks.RED_BED.defaultBlockState().setValue(BedBlock.FACING, Direction.EAST).setValue(BedBlock.PART, BedPart.FOOT);
+        BlockState head = foot.setValue(BedBlock.PART, BedPart.HEAD);
+        helper.getLevel().setBlock(helper.absolutePos(footRelative), foot, 18);
+        helper.getLevel().setBlock(helper.absolutePos(footRelative.east()), head, 18);
+    }
+
+    private static CompanionEntity placeBedroomCompanion(GameTestHelper helper, int z0, int relativeZ) {
+        CompanionEntity companion = createCompanion(helper);
+        companion.setHomePos(helper.absolutePos(new BlockPos(8, 2, z0 + 3)), helper.getLevel().dimension());
+        companion.setHomeRadius(6);
+        companion.setMode(CompanionMode.HOME);
+        BlockPos spot = helper.absolutePos(new BlockPos(5, 2, relativeZ));
+        companion.setPos(spot.getX() + 0.5, spot.getY(), spot.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+        companion.setOnGround(true);
+        return companion;
     }
 
     private static CompanionEntity createCompanion(GameTestHelper helper) {

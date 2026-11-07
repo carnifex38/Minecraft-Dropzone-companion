@@ -32,7 +32,7 @@ public class CompanionMeleeAttackGoal extends MeleeAttackGoal {
 
     @Override
     protected boolean canPerformAttack(LivingEntity target) {
-        boolean bridged = CompanionCombat.integration().isPresent();
+        boolean bridged = CompanionCombat.integration().isPresent() && this.companion.wieldsMeleeWeapon();
         boolean swingReady = bridged
                 ? this.companion.isAttackReady() && !this.companion.isHoldingGuard()
                 : this.isTimeToAttack();
@@ -52,6 +52,7 @@ public class CompanionMeleeAttackGoal extends MeleeAttackGoal {
 
     private boolean canWieldMelee() {
         return this.companion.getProfile() != CombatProfile.RANGED
+                && !this.companion.fightsAsCaster()
                 && !CompanionEntity.isRangedWeapon(this.companion.getItemBySlot(EquipmentSlot.MAINHAND));
     }
 }

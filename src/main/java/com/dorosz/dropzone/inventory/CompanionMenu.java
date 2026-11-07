@@ -1,7 +1,15 @@
 package com.dorosz.dropzone.inventory;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Optional;
+
 import javax.annotation.Nullable;
 
+import com.dorosz.dropzone.compat.AccessorySlotGroup;
+import com.dorosz.dropzone.entity.CompanionAccessories;
+import com.dorosz.dropzone.entity.CompanionBackpacks;
 import com.dorosz.dropzone.entity.CompanionEntity;
 
 import net.minecraft.resources.ResourceLocation;
@@ -9,9 +17,13 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.DataSlot;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.items.IItemHandlerModifiable;
+import net.neoforged.neoforge.items.ItemHandlerHelper;
+import net.neoforged.neoforge.items.ItemStackHandler;
 
 public class CompanionMenu extends AbstractContainerMenu {
 
@@ -51,13 +63,47 @@ public class CompanionMenu extends AbstractContainerMenu {
     private static final int PLAYER_INV_SIZE = 27;
     private static final int PLAYER_HOTBAR_START = PLAYER_INV_START + PLAYER_INV_SIZE;
     private static final int PLAYER_HOTBAR_SIZE = 9;
-    private static final int TOTAL_SLOTS = PLAYER_HOTBAR_START + PLAYER_HOTBAR_SIZE;
+    private static final int BASE_SLOT_COUNT = PLAYER_HOTBAR_START + PLAYER_HOTBAR_SIZE;
+
+    public static final int PANEL_HEIGHT = 166;
+    public static final int SLOT_PITCH = 18;
+
+    public static final int ACCESSORY_SLOTS_PER_COLUMN = 8;
+    public static final int MAX_ACCESSORY_SLOTS = 48;
+    private static final int ACCESSORY_PANEL_GAP = 2;
+    private static final int ACCESSORY_PANEL_PADDING = 7;
+    private static final int ACCESSORY_GRID_Y = 8;
+
+    public static final int BACKPACK_COLUMNS = 9;
+    public static final int BACKPACK_MAX_VISIBLE_ROWS = 6;
+    public static final int BACKPACK_WINDOW_SLOTS = BACKPACK_COLUMNS * BACKPACK_MAX_VISIBLE_ROWS;
+    public static final int BACKPACK_HEADER_HEIGHT = 17;
+    public static final int BACKPACK_FOOTER_HEIGHT = 7;
+    public static final int BACKPACK_GRID_X = 8;
+    public static final int BACKPACK_GRID_Y = PANEL_HEIGHT + BACKPACK_HEADER_HEIGHT;
+
+    public static final int CLOSE_BACKPACK_PANEL = 0;
+    public static final int OPEN_BACKPACK_PANEL = 1;
+    public static final int SCROLL_BACKPACK_BASE = 2;
+
+    private record AccessoryPlacement(AccessorySlotGroup group, LiveAccessoryHandler handler, int index) {}
 
     private final CompanionEntity companion;
+    private final boolean clientSide;
+    private final List<AccessorySlot> accessorySlots = new ArrayList<>();
+    private final List<Slot> backpackWindowSlots = new ArrayList<>();
+    private final int accessoryColumns;
+    private final int accessoryStart;
+    private final int backpackStart;
+    private final boolean hasBackpackWindow;
+    private final DataSlot backpackSlotCount = DataSlot.standalone();
+    private final DataSlot backpackExpanded = DataSlot.standalone();
+    private final DataSlot backpackScrollRow = DataSlot.standalone();
 
     public CompanionMenu(int containerId, Inventory playerInventory, CompanionEntity companion) {
         super(ModMenuTypes.COMPANION_MENU.get(), containerId);
         this.companion = companion;
+        this.clientSide = playerInventory.player.level().isClientSide;
         Player player = playerInventory.player;
 
         this.addSlot(new LivingEquipmentSlot(
@@ -106,10 +152,181 @@ public class CompanionMenu extends AbstractContainerMenu {
         for (int col = 0; col < 9; col++) {
             this.addSlot(new Slot(playerInventory, col, PLAYER_PANEL_X + HOTBAR_X + col * 18, HOTBAR_Y));
         }
+
+        this.accessoryStart = this.slots.size();
+        this.accessoryColumns = this.addAccessorySlots(companion);
+        this.backpackStart = this.slots.size();
+        this.hasBackpackWindow = CompanionBackpacks.isPresent();
+        if (this.hasBackpackWindow) {
+            this.addBackpackWindowSlots(companion);
+        }
+
+        this.addDataSlot(this.backpackSlotCount);
+        this.addDataSlot(this.backpackExpanded);
+        this.addDataSlot(this.backpackScrollRow);
+        if (!this.clientSide) {
+            this.backpackSlotCount.set(this.currentBackpackSlotCount());
+        }
+    }
+
+    private int addAccessorySlots(CompanionEntity companion) {
+        List<AccessoryPlacement> placements = new ArrayList<>();
+        for (AccessorySlotGroup group : CompanionAccessories.slotGroups(companion)) {
+            LiveAccessoryHandler handler = new LiveAccessoryHandler(group.stacks());
+            for (int index = 0; index < handler.getSlots() && placements.size() < MAX_ACCESSORY_SLOTS; index++) {
+                placements.add(new AccessoryPlacement(group, handler, index));
+            }
+        }
+        int columns = (placements.size() + ACCESSORY_SLOTS_PER_COLUMN - 1) / ACCESSORY_SLOTS_PER_COLUMN;
+        int panelLeft = -ACCESSORY_PANEL_GAP - (columns * SLOT_PITCH + 2 * ACCESSORY_PANEL_PADDING);
+        for (int position = 0; position < placements.size(); position++) {
+            AccessoryPlacement placement = placements.get(position);
+            int x = panelLeft + ACCESSORY_PANEL_PADDING + 1 + (position / ACCESSORY_SLOTS_PER_COLUMN) * SLOT_PITCH;
+            int y = ACCESSORY_GRID_Y + (position % ACCESSORY_SLOTS_PER_COLUMN) * SLOT_PITCH;
+            AccessorySlot slot = new AccessorySlot(placement.group(), placement.handler(), placement.index(), x, y);
+            this.accessorySlots.add(slot);
+            this.addSlot(slot);
+        }
+        return columns;
+    }
+
+    private void addBackpackWindowSlots(CompanionEntity companion) {
+        IItemHandlerModifiable handler = this.clientSide
+                ? new ItemStackHandler(BACKPACK_WINDOW_SLOTS)
+                : new BackpackWindowHandler(companion, this.backpackScrollRow::get);
+        for (int window = 0; window < BACKPACK_WINDOW_SLOTS; window++) {
+            BackpackWindowSlot slot = new BackpackWindowSlot(
+                    handler, window,
+                    BACKPACK_GRID_X + (window % BACKPACK_COLUMNS) * SLOT_PITCH,
+                    BACKPACK_GRID_Y + (window / BACKPACK_COLUMNS) * SLOT_PITCH,
+                    this::windowSlotActive
+            );
+            this.backpackWindowSlots.add(slot);
+            this.addSlot(slot);
+        }
+    }
+
+    private int currentBackpackSlotCount() {
+        return CompanionBackpacks.contents(this.companion).map(IItemHandlerModifiable::getSlots).orElse(0);
+    }
+
+    private boolean windowSlotActive(int window) {
+        int total = this.backpackSlotCount.get();
+        return this.backpackExpanded.get() != 0
+                && window / BACKPACK_COLUMNS < visibleRows(total)
+                && this.backpackScrollRow.get() * BACKPACK_COLUMNS + window < total;
+    }
+
+    public static int visibleRows(int total) {
+        return Math.min(BACKPACK_MAX_VISIBLE_ROWS, rowsFor(total));
+    }
+
+    public static int maxScrollRow(int total) {
+        return Math.max(0, rowsFor(total) - visibleRows(total));
+    }
+
+    private static int rowsFor(int total) {
+        return (Math.max(total, 0) + BACKPACK_COLUMNS - 1) / BACKPACK_COLUMNS;
     }
 
     public CompanionEntity getCompanion() {
         return this.companion;
+    }
+
+    public List<AccessorySlot> accessorySlots() {
+        return Collections.unmodifiableList(this.accessorySlots);
+    }
+
+    public List<Slot> backpackWindowSlots() {
+        return Collections.unmodifiableList(this.backpackWindowSlots);
+    }
+
+    public int accessoryPanelWidth() {
+        return this.accessoryColumns == 0 ? 0 : this.accessoryColumns * SLOT_PITCH + 2 * ACCESSORY_PANEL_PADDING;
+    }
+
+    public int accessoryPanelX() {
+        return -ACCESSORY_PANEL_GAP - this.accessoryPanelWidth();
+    }
+
+    public int accessoryPanelHeight() {
+        int rows = Math.min(ACCESSORY_SLOTS_PER_COLUMN, this.accessorySlots.size());
+        return rows == 0 ? 0 : rows * SLOT_PITCH + 2 * ACCESSORY_PANEL_PADDING;
+    }
+
+    public boolean backpackAvailable() {
+        return this.hasBackpackWindow && this.backpackSlotCount.get() > 0;
+    }
+
+    public boolean backpackPanelShown() {
+        return this.backpackAvailable() && this.backpackExpanded.get() != 0;
+    }
+
+    public int backpackSlotCount() {
+        return this.backpackSlotCount.get();
+    }
+
+    public int backpackScrollRow() {
+        return this.backpackScrollRow.get();
+    }
+
+    public int backpackVisibleRows() {
+        return visibleRows(this.backpackSlotCount.get());
+    }
+
+    public boolean backpackScrollable() {
+        return maxScrollRow(this.backpackSlotCount.get()) > 0;
+    }
+
+    public void setBackpackPanelLocal(boolean open) {
+        this.backpackExpanded.set(open ? 1 : 0);
+    }
+
+    public void setBackpackScrollRowLocal(int row) {
+        this.backpackScrollRow.set(Math.max(0, Math.min(row, maxScrollRow(this.backpackSlotCount.get()))));
+    }
+
+    @Override
+    public void broadcastChanges() {
+        if (!this.clientSide) {
+            int total = this.currentBackpackSlotCount();
+            this.backpackSlotCount.set(total);
+            if (total == 0) {
+                this.backpackExpanded.set(0);
+            }
+            this.backpackScrollRow.set(Math.min(this.backpackScrollRow.get(), maxScrollRow(total)));
+        }
+        super.broadcastChanges();
+    }
+
+    @Override
+    public boolean clickMenuButton(Player player, int id) {
+        if (!this.hasBackpackWindow) {
+            return false;
+        }
+        int total = this.currentBackpackSlotCount();
+        if (id == CLOSE_BACKPACK_PANEL) {
+            this.backpackExpanded.set(0);
+            return true;
+        }
+        if (id == OPEN_BACKPACK_PANEL) {
+            if (total <= 0) {
+                return false;
+            }
+            this.backpackSlotCount.set(total);
+            this.backpackExpanded.set(1);
+            return true;
+        }
+        if (id >= SCROLL_BACKPACK_BASE) {
+            this.backpackScrollRow.set(Math.min(id - SCROLL_BACKPACK_BASE, maxScrollRow(total)));
+            return true;
+        }
+        return false;
+    }
+
+    @Override
+    public boolean canTakeItemForPickAll(ItemStack stack, Slot slot) {
+        return slot.isActive() && super.canTakeItemForPickAll(stack, slot);
     }
 
     @Override
@@ -127,36 +344,12 @@ public class CompanionMenu extends AbstractContainerMenu {
             ItemStack stackInSlot = slot.getItem();
             result = stackInSlot.copy();
 
-            if (index < COMPANION_EQUIP_COUNT) {
-
-                if (!this.moveItemStackTo(stackInSlot, PLAYER_INV_START, TOTAL_SLOTS, true)) {
+            if (index < PLAYER_INV_START || index >= BASE_SLOT_COUNT) {
+                if (!this.moveItemStackTo(stackInSlot, PLAYER_INV_START, BASE_SLOT_COUNT, true)) {
                     return ItemStack.EMPTY;
                 }
-            } else if (index < PLAYER_ARMOR_START) {
-
-                if (!this.moveItemStackTo(stackInSlot, PLAYER_INV_START, TOTAL_SLOTS, true)) {
-                    return ItemStack.EMPTY;
-                }
-            } else if (index < PLAYER_INV_START) {
-
-                if (!this.moveItemStackTo(stackInSlot, PLAYER_INV_START, TOTAL_SLOTS, true)) {
-                    return ItemStack.EMPTY;
-                }
-            } else {
-
-                EquipmentSlot equipmentSlot = this.companion.getEquipmentSlotForItem(stackInSlot);
-                int targetIndex = findEmptyEquipSlot(equipmentSlot);
-                if (targetIndex >= 0) {
-                    if (!this.moveItemStackTo(stackInSlot, targetIndex, targetIndex + 1, false)) {
-                        return ItemStack.EMPTY;
-                    }
-                } else if (index < PLAYER_HOTBAR_START) {
-                    if (!this.moveItemStackTo(stackInSlot, PLAYER_HOTBAR_START, TOTAL_SLOTS, false)) {
-                        return ItemStack.EMPTY;
-                    }
-                } else if (!this.moveItemStackTo(stackInSlot, PLAYER_INV_START, PLAYER_HOTBAR_START, false)) {
-                    return ItemStack.EMPTY;
-                }
+            } else if (!this.quickMoveFromPlayerInventory(stackInSlot, index)) {
+                return ItemStack.EMPTY;
             }
 
             if (stackInSlot.isEmpty()) {
@@ -170,6 +363,43 @@ public class CompanionMenu extends AbstractContainerMenu {
             slot.onTake(player, stackInSlot);
         }
         return result;
+    }
+
+    private boolean quickMoveFromPlayerInventory(ItemStack stackInSlot, int index) {
+        if (!this.accessorySlots.isEmpty()
+                && this.moveItemStackTo(stackInSlot, this.accessoryStart, this.accessoryStart + this.accessorySlots.size(), false)) {
+            return true;
+        }
+        EquipmentSlot equipmentSlot = this.companion.getEquipmentSlotForItem(stackInSlot);
+        int targetIndex = findEmptyEquipSlot(equipmentSlot);
+        if (targetIndex >= 0) {
+            return this.moveItemStackTo(stackInSlot, targetIndex, targetIndex + 1, false);
+        }
+        if (this.backpackPanelShown() && this.moveIntoBackpack(stackInSlot)) {
+            return true;
+        }
+        if (index < PLAYER_HOTBAR_START) {
+            return this.moveItemStackTo(stackInSlot, PLAYER_HOTBAR_START, BASE_SLOT_COUNT, false);
+        }
+        return this.moveItemStackTo(stackInSlot, PLAYER_INV_START, PLAYER_HOTBAR_START, false);
+    }
+
+    private boolean moveIntoBackpack(ItemStack stack) {
+        Optional<IItemHandlerModifiable> pack = CompanionBackpacks.contents(this.companion);
+        if (pack.isEmpty()) {
+            return false;
+        }
+        try {
+            ItemStack remainder = ItemHandlerHelper.insertItemStacked(pack.get(), stack.copy(), false);
+            if (remainder.getCount() == stack.getCount()) {
+                return false;
+            }
+            stack.setCount(remainder.getCount());
+            return true;
+        } catch (RuntimeException | LinkageError failure) {
+            CompanionBackpacks.fail(failure);
+            return false;
+        }
     }
 
     private int findEmptyEquipSlot(@Nullable EquipmentSlot equipmentSlot) {

@@ -1,21 +1,20 @@
 package com.dorosz.dropzone.client.gui;
 
-import java.util.function.BooleanSupplier;
-import java.util.function.Consumer;
+import java.util.ArrayList;
+import java.util.List;
 
-import com.dorosz.dropzone.entity.CompanionBackpacks;
+import com.dorosz.dropzone.compat.AccessorySlotGroup;
+import com.dorosz.dropzone.entity.CompanionAccessories;
 import com.dorosz.dropzone.entity.CompanionEntity;
+import com.dorosz.dropzone.inventory.AccessorySlot;
 import com.dorosz.dropzone.inventory.CompanionMenu;
 import com.dorosz.dropzone.network.OpenCompanionBackpackPayload;
 import com.dorosz.dropzone.network.SetArmorVisibilityPayload;
+import com.dorosz.dropzone.network.SetCompanionAccessoryRenderPayload;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.Tooltip;
-import net.minecraft.client.gui.narration.NarratedElementType;
-import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.network.chat.Component;
@@ -24,12 +23,14 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.Slot;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 public class CompanionInventoryScreen extends AbstractContainerScreen<CompanionMenu> {
     private static final ResourceLocation TEXTURE = ResourceLocation.withDefaultNamespace("textures/gui/container/inventory.png");
+    private static final ResourceLocation SCROLLER_SPRITE = ResourceLocation.withDefaultNamespace("container/villager/scroller");
     private static final int PANEL_WIDTH = 176;
-    private static final int PANEL_HEIGHT = 166;
+    private static final int PANEL_HEIGHT = CompanionMenu.PANEL_HEIGHT;
 
     private float xMouse;
     private float yMouse;
@@ -42,8 +43,23 @@ public class CompanionInventoryScreen extends AbstractContainerScreen<CompanionM
     }
 
     private static final int VISIBILITY_DOT_SIZE = 7;
+    private static final int ACCESSORY_DOT_OFFSET_X = 11;
+    private static final int ACCESSORY_DOT_OFFSET_Y = -1;
+    private static final int SCROLL_TRACK_X = CompanionMenu.BACKPACK_GRID_X + CompanionMenu.BACKPACK_COLUMNS * CompanionMenu.SLOT_PITCH + 3;
+    private static final int SCROLL_TRACK_WIDTH = 8;
+    private static final int SCROLL_THUMB_WIDTH = 6;
+    private static final int SCROLL_THUMB_HEIGHT = 27;
+    private static final int SCROLL_EXTRA_WIDTH = 12;
+    private static final int FULL_SCREEN_BUTTON_WIDTH = 66;
+    private static final int FULL_SCREEN_BUTTON_HEIGHT = 13;
+    private static final int TRACK_BORDER_COLOR = 0xFF373737;
+    private static final int TRACK_FILL_COLOR = 0xFF8B8B8B;
+    private static final int PANEL_HEADER_TEXT_COLOR = 0x404040;
 
     private Button backpackButton;
+    private Button fullScreenButton;
+    private final List<VisibilityDot> accessoryDots = new ArrayList<>();
+    private boolean draggingScrollbar;
 
     @Override
     protected void init() {
@@ -53,11 +69,17 @@ public class CompanionInventoryScreen extends AbstractContainerScreen<CompanionM
                 .build();
         this.addRenderableWidget(backButton);
 
-        this.backpackButton = Button.builder(Component.translatable("dropzone.screen.inventory.backpack"), b -> this.openBackpack())
+        this.backpackButton = Button.builder(Component.translatable("dropzone.screen.inventory.backpack"),
+                        b -> this.setBackpackPanel(!this.getMenu().backpackPanelShown()))
                 .bounds(58, 4, 62, 14)
                 .build();
         this.addRenderableWidget(this.backpackButton);
-        this.refreshBackpackButton();
+
+        this.fullScreenButton = Button.builder(Component.translatable("dropzone.screen.inventory.backpack_full"), b -> this.openFullBackpackScreen())
+                .bounds(0, 0, FULL_SCREEN_BUTTON_WIDTH, FULL_SCREEN_BUTTON_HEIGHT)
+                .build();
+        this.addRenderableWidget(this.fullScreenButton);
+        this.refreshIntegrationButtons();
 
         CompanionEntity companion = this.getMenu().getCompanion();
         for (int i = 0; i < CompanionMenu.ARMOR_ORDER.length; i++) {
@@ -67,8 +89,9 @@ public class CompanionInventoryScreen extends AbstractContainerScreen<CompanionM
 
             int dotX = slotX + 18 - VISIBILITY_DOT_SIZE / 2;
             int dotY = slotY - VISIBILITY_DOT_SIZE / 2;
-            this.addRenderableWidget(new ArmorVisibilityDot(
+            this.addRenderableWidget(new VisibilityDot(
                     dotX, dotY, VISIBILITY_DOT_SIZE, armorPieceName(slot),
+                    "dropzone.tooltip.armor_hidden", "dropzone.tooltip.armor_shown",
                     () -> companion.isArmorHidden(slot),
                     hidden -> {
                         companion.setArmorHidden(slot, hidden);
@@ -76,21 +99,65 @@ public class CompanionInventoryScreen extends AbstractContainerScreen<CompanionM
                     }
             ));
         }
+
+        this.accessoryDots.clear();
+        for (AccessorySlot slot : this.getMenu().accessorySlots()) {
+            AccessorySlotGroup group = slot.group();
+            if (!group.renderToggleable()) {
+                continue;
+            }
+            int index = slot.indexInGroup();
+            VisibilityDot dot = new VisibilityDot(
+                    this.leftPos + slot.x + ACCESSORY_DOT_OFFSET_X, this.topPos + slot.y + ACCESSORY_DOT_OFFSET_Y, VISIBILITY_DOT_SIZE, group.name(),
+                    "dropzone.tooltip.accessory_hidden", "dropzone.tooltip.accessory_shown",
+                    () -> !group.renderVisible().test(index),
+                    hidden -> {
+                        CompanionAccessories.setRenderVisible(companion, group.id(), index, !hidden);
+                        PacketDistributor.sendToServer(new SetCompanionAccessoryRenderPayload(companion.getId(), group.id(), index, !hidden));
+                    }
+            );
+            this.accessoryDots.add(dot);
+            this.addWidget(dot);
+        }
     }
 
     @Override
     protected void containerTick() {
         super.containerTick();
-        this.refreshBackpackButton();
+        this.refreshIntegrationButtons();
     }
 
-    private void refreshBackpackButton() {
-        boolean wearsBackpack = !CompanionBackpacks.worn(this.getMenu().getCompanion()).isEmpty();
-        this.backpackButton.visible = wearsBackpack;
-        this.backpackButton.active = wearsBackpack;
+    private void refreshIntegrationButtons() {
+        CompanionMenu menu = this.getMenu();
+        this.backpackButton.visible = menu.backpackAvailable();
+        this.backpackButton.active = menu.backpackAvailable();
+        boolean panelShown = menu.backpackPanelShown();
+        this.fullScreenButton.visible = panelShown;
+        this.fullScreenButton.active = panelShown;
+        this.fullScreenButton.setPosition(
+                this.leftPos + this.backpackPanelWidth() - CompanionMenu.BACKPACK_GRID_X - FULL_SCREEN_BUTTON_WIDTH,
+                this.topPos + PANEL_HEIGHT + 2
+        );
     }
 
-    private void openBackpack() {
+    private void setBackpackPanel(boolean open) {
+        CompanionMenu menu = this.getMenu();
+        menu.setBackpackPanelLocal(open);
+        this.minecraft.gameMode.handleInventoryButtonClick(
+                menu.containerId, open ? CompanionMenu.OPEN_BACKPACK_PANEL : CompanionMenu.CLOSE_BACKPACK_PANEL);
+    }
+
+    private void setScrollRow(int row) {
+        CompanionMenu menu = this.getMenu();
+        int clamped = Math.max(0, Math.min(row, CompanionMenu.maxScrollRow(menu.backpackSlotCount())));
+        if (clamped == menu.backpackScrollRow()) {
+            return;
+        }
+        menu.setBackpackScrollRowLocal(clamped);
+        this.minecraft.gameMode.handleInventoryButtonClick(menu.containerId, CompanionMenu.SCROLL_BACKPACK_BASE + clamped);
+    }
+
+    private void openFullBackpackScreen() {
         PacketDistributor.sendToServer(new OpenCompanionBackpackPayload(this.getMenu().getCompanion().getId()));
     }
 
@@ -152,6 +219,8 @@ public class CompanionInventoryScreen extends AbstractContainerScreen<CompanionM
                 PANEL_BACKGROUND_COLOR
         );
         this.renderCompanionStats(graphics, x + CompanionMenu.COMPANION_PANEL_X, y);
+        this.renderAccessoryPanel(graphics, x, y);
+        this.renderBackpackPanel(graphics, x, y);
 
         Player viewer = Minecraft.getInstance().player;
         InventoryScreen.renderEntityInInventoryFollowsMouse(
@@ -206,6 +275,135 @@ public class CompanionInventoryScreen extends AbstractContainerScreen<CompanionM
         return 0xFF000000 | (r << 16) | (g << 8) | b;
     }
 
+    private int backpackPanelWidth() {
+        return PANEL_WIDTH + (this.getMenu().backpackScrollable() ? SCROLL_EXTRA_WIDTH : 0);
+    }
+
+    private int backpackPanelHeight() {
+        return CompanionMenu.BACKPACK_HEADER_HEIGHT + this.getMenu().backpackVisibleRows() * CompanionMenu.SLOT_PITCH + CompanionMenu.BACKPACK_FOOTER_HEIGHT;
+    }
+
+    private boolean insideAccessoryPanel(double mouseX, double mouseY) {
+        CompanionMenu menu = this.getMenu();
+        return !menu.accessorySlots().isEmpty()
+                && mouseX >= this.leftPos + menu.accessoryPanelX() && mouseX < this.leftPos + menu.accessoryPanelX() + menu.accessoryPanelWidth()
+                && mouseY >= this.topPos && mouseY < this.topPos + menu.accessoryPanelHeight();
+    }
+
+    private boolean insideBackpackPanel(double mouseX, double mouseY) {
+        return this.getMenu().backpackPanelShown()
+                && mouseX >= this.leftPos && mouseX < this.leftPos + this.backpackPanelWidth()
+                && mouseY >= this.topPos + PANEL_HEIGHT && mouseY < this.topPos + PANEL_HEIGHT + this.backpackPanelHeight();
+    }
+
+    private void renderAccessoryPanel(GuiGraphics graphics, int x, int y) {
+        CompanionMenu menu = this.getMenu();
+        if (menu.accessorySlots().isEmpty()) {
+            return;
+        }
+        InventoryPanelPainter.drawPanel(graphics, TEXTURE, x + menu.accessoryPanelX(), y, menu.accessoryPanelWidth(), menu.accessoryPanelHeight());
+        for (AccessorySlot slot : menu.accessorySlots()) {
+            InventoryPanelPainter.drawSlotFrame(graphics, TEXTURE, x + slot.x - 1, y + slot.y - 1);
+        }
+    }
+
+    private void renderBackpackPanel(GuiGraphics graphics, int x, int y) {
+        CompanionMenu menu = this.getMenu();
+        if (!menu.backpackPanelShown()) {
+            return;
+        }
+        InventoryPanelPainter.drawPanel(graphics, TEXTURE, x, y + PANEL_HEIGHT, this.backpackPanelWidth(), this.backpackPanelHeight());
+        for (Slot slot : menu.backpackWindowSlots()) {
+            if (slot.isActive()) {
+                InventoryPanelPainter.drawSlotFrame(graphics, TEXTURE, x + slot.x - 1, y + slot.y - 1);
+            }
+        }
+        if (menu.backpackScrollable()) {
+            int trackLeft = x + SCROLL_TRACK_X;
+            int trackTop = y + CompanionMenu.BACKPACK_GRID_Y;
+            int trackHeight = menu.backpackVisibleRows() * CompanionMenu.SLOT_PITCH;
+            graphics.fill(trackLeft, trackTop, trackLeft + SCROLL_TRACK_WIDTH, trackTop + trackHeight, TRACK_BORDER_COLOR);
+            graphics.fill(trackLeft + 1, trackTop + 1, trackLeft + SCROLL_TRACK_WIDTH - 1, trackTop + trackHeight - 1, TRACK_FILL_COLOR);
+            int travel = trackHeight - 2 - SCROLL_THUMB_HEIGHT;
+            int maxRow = CompanionMenu.maxScrollRow(menu.backpackSlotCount());
+            int thumbTop = trackTop + 1 + (maxRow == 0 ? 0 : travel * menu.backpackScrollRow() / maxRow);
+            graphics.blitSprite(SCROLLER_SPRITE, trackLeft + 1, thumbTop, SCROLL_THUMB_WIDTH, SCROLL_THUMB_HEIGHT);
+        }
+    }
+
+    private boolean overScrollbar(double mouseX, double mouseY) {
+        CompanionMenu menu = this.getMenu();
+        if (!menu.backpackPanelShown() || !menu.backpackScrollable()) {
+            return false;
+        }
+        int trackLeft = this.leftPos + SCROLL_TRACK_X;
+        int trackTop = this.topPos + CompanionMenu.BACKPACK_GRID_Y;
+        return mouseX >= trackLeft && mouseX < trackLeft + SCROLL_TRACK_WIDTH
+                && mouseY >= trackTop && mouseY < trackTop + menu.backpackVisibleRows() * CompanionMenu.SLOT_PITCH;
+    }
+
+    private void scrollToMouse(double mouseY) {
+        CompanionMenu menu = this.getMenu();
+        int trackTop = this.topPos + CompanionMenu.BACKPACK_GRID_Y;
+        int travel = menu.backpackVisibleRows() * CompanionMenu.SLOT_PITCH - 2 - SCROLL_THUMB_HEIGHT;
+        double ratio = Mth.clamp((mouseY - trackTop - 1 - SCROLL_THUMB_HEIGHT / 2.0D) / travel, 0.0D, 1.0D);
+        this.setScrollRow((int) Math.round(ratio * CompanionMenu.maxScrollRow(menu.backpackSlotCount())));
+    }
+
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (button == 0 && this.overScrollbar(mouseX, mouseY)) {
+            this.draggingScrollbar = true;
+            this.scrollToMouse(mouseY);
+            return true;
+        }
+        return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    @Override
+    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        if (this.draggingScrollbar) {
+            this.scrollToMouse(mouseY);
+            return true;
+        }
+        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+    }
+
+    @Override
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (this.draggingScrollbar && button == 0) {
+            this.draggingScrollbar = false;
+            return true;
+        }
+        return super.mouseReleased(mouseX, mouseY, button);
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        CompanionMenu menu = this.getMenu();
+        if (menu.backpackScrollable() && this.insideBackpackPanel(mouseX, mouseY) && scrollY != 0.0D) {
+            this.setScrollRow(menu.backpackScrollRow() - (int) Math.signum(scrollY));
+            return true;
+        }
+        return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+    }
+
+    @Override
+    protected boolean hasClickedOutside(double mouseX, double mouseY, int guiLeft, int guiTop, int mouseButton) {
+        return super.hasClickedOutside(mouseX, mouseY, guiLeft, guiTop, mouseButton)
+                && !this.insideAccessoryPanel(mouseX, mouseY)
+                && !this.insideBackpackPanel(mouseX, mouseY);
+    }
+
+    @Override
+    protected void renderTooltip(GuiGraphics graphics, int mouseX, int mouseY) {
+        if (this.getMenu().getCarried().isEmpty() && this.hoveredSlot instanceof AccessorySlot slot && !slot.hasItem()) {
+            graphics.renderTooltip(this.font, slot.group().name(), mouseX, mouseY);
+            return;
+        }
+        super.renderTooltip(graphics, mouseX, mouseY);
+    }
+
     private static final int TITLE_Y = -12;
 
     @Override
@@ -213,6 +411,10 @@ public class CompanionInventoryScreen extends AbstractContainerScreen<CompanionM
 
         graphics.drawString(this.font, this.getMenu().getCompanion().getDisplayName(), CompanionMenu.COMPANION_PANEL_X + 8, TITLE_Y, 0xFFFFFF, false);
         graphics.drawString(this.font, Component.translatable("container.inventory"), CompanionMenu.PLAYER_PANEL_X + 8, TITLE_Y, 0xFFFFFF, false);
+        if (this.getMenu().backpackPanelShown()) {
+            graphics.drawString(this.font, Component.translatable("dropzone.screen.inventory.backpack"),
+                    CompanionMenu.BACKPACK_GRID_X, PANEL_HEIGHT + 6, PANEL_HEADER_TEXT_COLOR, false);
+        }
     }
 
     @Override
@@ -221,46 +423,9 @@ public class CompanionInventoryScreen extends AbstractContainerScreen<CompanionM
         this.yMouse = (float) mouseY;
 
         super.render(graphics, mouseX, mouseY, partialTick);
+        for (VisibilityDot dot : this.accessoryDots) {
+            dot.render(graphics, mouseX, mouseY, partialTick);
+        }
         this.renderTooltip(graphics, mouseX, mouseY);
-    }
-
-    private static final class ArmorVisibilityDot extends AbstractWidget {
-        private static final int BORDER_COLOR = 0xFF000000;
-        private static final int SHOWN_COLOR = 0xFFFFFFFF;
-        private static final int HIDDEN_COLOR = 0xFF3F3F3F;
-
-        private final BooleanSupplier isHidden;
-        private final Consumer<Boolean> onToggle;
-
-        ArmorVisibilityDot(int x, int y, int size, Component narrationName, BooleanSupplier isHidden, Consumer<Boolean> onToggle) {
-            super(x, y, size, size, narrationName);
-            this.isHidden = isHidden;
-            this.onToggle = onToggle;
-        }
-
-        @Override
-        protected void renderWidget(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
-            boolean hidden = this.isHidden.getAsBoolean();
-
-            this.setTooltip(Tooltip.create(Component.translatable(
-                    hidden ? "dropzone.tooltip.armor_hidden" : "dropzone.tooltip.armor_shown", this.getMessage()
-            )));
-            guiGraphics.fill(this.getX(), this.getY(), this.getX() + this.width, this.getY() + this.height, BORDER_COLOR);
-            guiGraphics.fill(this.getX() + 1, this.getY() + 1, this.getX() + this.width - 1, this.getY() + this.height - 1, hidden ? HIDDEN_COLOR : SHOWN_COLOR);
-        }
-
-        @Override
-        public boolean mouseClicked(double mouseX, double mouseY, int button) {
-            if (this.active && this.visible && button == 0 && this.isMouseOver(mouseX, mouseY)) {
-                this.onToggle.accept(!this.isHidden.getAsBoolean());
-                return true;
-            }
-            return false;
-        }
-
-        @Override
-        protected void updateWidgetNarration(NarrationElementOutput narrationElementOutput) {
-            narrationElementOutput.add(NarratedElementType.TITLE, this.getMessage());
-        }
     }
 }

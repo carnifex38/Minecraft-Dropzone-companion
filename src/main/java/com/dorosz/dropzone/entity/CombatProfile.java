@@ -8,5 +8,7 @@ public enum CombatProfile {
 
     ADAPTIVE,
 
-    MELEE_FIRST
+    MELEE_FIRST,
+
+    SPELLCASTER
 }

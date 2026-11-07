@@ -10,6 +10,7 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.items.IItemHandler;
+import net.neoforged.neoforge.items.IItemHandlerModifiable;
 
 public final class CompanionBackpacks {
 
@@ -40,12 +41,14 @@ public final class CompanionBackpacks {
         if (current == BackpackIntegration.NONE) {
             return ItemStack.EMPTY;
         }
-        ItemStack chest = wearer.getItemBySlot(EquipmentSlot.CHEST);
-        if (chest.isEmpty()) {
-            return ItemStack.EMPTY;
-        }
         try {
-            return current.isBackpack(chest) ? chest : ItemStack.EMPTY;
+            for (ItemStack accessory : CompanionAccessories.wornIn(wearer, CompanionAccessories.BACK_SLOT)) {
+                if (current.isBackpack(accessory)) {
+                    return accessory;
+                }
+            }
+            ItemStack chest = wearer.getItemBySlot(EquipmentSlot.CHEST);
+            return !chest.isEmpty() && current.isBackpack(chest) ? chest : ItemStack.EMPTY;
         } catch (RuntimeException | LinkageError failure) {
             fail(current, failure);
             return ItemStack.EMPTY;
@@ -63,6 +66,23 @@ public final class CompanionBackpacks {
         }
         try {
             return current.storage(backpack);
+        } catch (RuntimeException | LinkageError failure) {
+            fail(current, failure);
+            return Optional.empty();
+        }
+    }
+
+    public static Optional<IItemHandlerModifiable> contents(LivingEntity wearer) {
+        BackpackIntegration current = integration;
+        if (current == BackpackIntegration.NONE) {
+            return Optional.empty();
+        }
+        ItemStack backpack = worn(wearer);
+        if (backpack.isEmpty()) {
+            return Optional.empty();
+        }
+        try {
+            return current.contents(backpack);
         } catch (RuntimeException | LinkageError failure) {
             fail(current, failure);
             return Optional.empty();

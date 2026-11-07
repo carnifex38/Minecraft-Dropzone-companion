@@ -9,6 +9,7 @@ import com.dorosz.dropzone.client.gui.ChatConfigScreen;
 import com.dorosz.dropzone.client.gui.CompanionInventoryScreen;
 import com.dorosz.dropzone.client.render.ClientFishingHookCache;
 import com.dorosz.dropzone.client.render.CompanionRenderer;
+import com.dorosz.dropzone.compat.curios.client.CuriosCompanionLayer;
 import com.dorosz.dropzone.compat.hackersnslashers.client.HackersNSlashersPoseAnimator;
 import com.dorosz.dropzone.compat.sophisticatedbackpacks.client.CompanionBackpackScreenButtons;
 import com.dorosz.dropzone.compat.KnownModIds;
@@ -56,6 +57,21 @@ public class DropzoneClientSetup {
         ModList.get().getModContainerById(Dropzone.MODID).ifPresent(container ->
                 container.registerExtensionPoint(IConfigScreenFactory.class,
                         (IConfigScreenFactory) (c, modListScreen) -> new ChatConfigScreen(modListScreen)));
+    }
+
+    @SubscribeEvent
+    static void addRendererLayers(EntityRenderersEvent.AddLayers event) {
+        if (!Dropzone.integrations().isActive(KnownModIds.CURIOS)) {
+            return;
+        }
+        try {
+            if (CuriosCompanionLayer.install(event)) {
+                Dropzone.LOGGER.info("[dropzone] companions render the Curios items they wear");
+            }
+        } catch (RuntimeException | LinkageError failure) {
+            Dropzone.LOGGER.warn("[dropzone] Curios models on companions are unavailable; "
+                    + "the Curios slots and screen still work", failure);
+        }
     }
 
     private static void installBackpackScreenButtons() {

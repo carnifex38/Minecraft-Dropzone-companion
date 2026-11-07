@@ -33,6 +33,7 @@ import com.dorosz.dropzone.entity.LowHealthResponse;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.CompanionInfoPanelEvent;
 import com.dorosz.dropzone.entity.CompanionMode;
+import com.dorosz.dropzone.entity.CompanionSpells;
 import com.dorosz.dropzone.entity.HomeDuty;
 import com.dorosz.dropzone.entity.TetherDistance;
 import com.dorosz.dropzone.entity.WorkJob;
@@ -159,6 +160,9 @@ public class CompanionScreen extends Screen {
             new ProfileOption(CombatProfile.ADAPTIVE, Component.translatable("dropzone.profile.adaptive")),
             new ProfileOption(CombatProfile.MELEE_FIRST, Component.translatable("dropzone.profile.melee_first"))
     );
+
+    private static final ProfileOption SPELLCASTER_PROFILE_OPTION =
+            new ProfileOption(CombatProfile.SPELLCASTER, Component.translatable("dropzone.profile.spellcaster"));
 
     private static final List<DutyOption> DUTY_OPTIONS = List.of(
             new DutyOption(HomeDuty.DEFEND_HOME, Component.translatable("dropzone.duty.defend_home"))
@@ -623,6 +627,15 @@ public class CompanionScreen extends Screen {
         this.rebuild();
     }
 
+    private static List<ProfileOption> profileOptions() {
+        if (!CompanionSpells.isPresent()) {
+            return PROFILE_OPTIONS;
+        }
+        List<ProfileOption> options = new ArrayList<>(PROFILE_OPTIONS);
+        options.add(SPELLCASTER_PROFILE_OPTION);
+        return options;
+    }
+
     private static <T> int indexOfCurrent(List<T> options, Predicate<T> matches) {
         for (int i = 0; i < options.size(); i++) {
             if (matches.test(options.get(i))) {
@@ -717,10 +730,11 @@ public class CompanionScreen extends Screen {
         ));
 
         CombatProfile profile = this.companion.getProfile();
-        int profileIndex = indexOfCurrent(PROFILE_OPTIONS, o -> o.profile() == profile);
-        y = this.addFieldRow(x, y, w, "dropzone.screen.behavior.profile_label", PROFILE_OPTIONS.get(profileIndex).label(), () -> this.openFieldPicker(
-                "dropzone.screen.behavior.profile_label", PROFILE_OPTIONS.stream().map(ProfileOption::label).toList(), profileIndex,
-                picked -> this.selectProfile(PROFILE_OPTIONS.get(picked).profile())
+        List<ProfileOption> profileOptions = profileOptions();
+        int profileIndex = indexOfCurrent(profileOptions, o -> o.profile() == profile);
+        y = this.addFieldRow(x, y, w, "dropzone.screen.behavior.profile_label", profileOptions.get(profileIndex).label(), () -> this.openFieldPicker(
+                "dropzone.screen.behavior.profile_label", profileOptions.stream().map(ProfileOption::label).toList(), profileIndex,
+                picked -> this.selectProfile(profileOptions.get(picked).profile())
         ));
 
         this.addCardWidget(new RadiusSlider(

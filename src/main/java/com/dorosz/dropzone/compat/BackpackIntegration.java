@@ -6,6 +6,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.items.IItemHandler;
+import net.neoforged.neoforge.items.IItemHandlerModifiable;
 
 public interface BackpackIntegration {
 
@@ -16,6 +17,10 @@ public interface BackpackIntegration {
     }
 
     default Optional<IItemHandler> storage(ItemStack backpack) {
+        return Optional.empty();
+    }
+
+    default Optional<IItemHandlerModifiable> contents(ItemStack backpack) {
         return Optional.empty();
     }
 

@@ -31,7 +31,7 @@ public class CompanionWeaponSelectionGoal extends Goal {
         this.lastCheck = time;
 
         LivingEntity target = this.companion.getTarget();
-        if (target == null) {
+        if (target == null || this.companion.leavesMainHandAlone()) {
             return false;
         }
 
@@ -70,7 +70,7 @@ public class CompanionWeaponSelectionGoal extends Goal {
 
     private boolean desiresRanged(LivingEntity target) {
         return switch (this.companion.getProfile()) {
-            case MELEE -> false;
+            case MELEE, SPELLCASTER -> false;
             case RANGED -> true;
             case ADAPTIVE -> this.desiresRangedAdaptive(target);
             case MELEE_FIRST -> !this.canReachTarget(target);

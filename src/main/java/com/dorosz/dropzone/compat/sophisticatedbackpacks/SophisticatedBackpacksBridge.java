@@ -15,6 +15,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.items.IItemHandler;
+import net.neoforged.neoforge.items.IItemHandlerModifiable;
 import net.p3pp3rf1y.sophisticatedbackpacks.backpack.BackpackItem;
 import net.p3pp3rf1y.sophisticatedbackpacks.backpack.wrapper.BackpackWrapper;
 import net.p3pp3rf1y.sophisticatedbackpacks.backpack.wrapper.IBackpackWrapper;
@@ -70,6 +71,15 @@ final class SophisticatedBackpacksBridge implements BackpackIntegration {
             return Optional.empty();
         }
         return Optional.of(wrapper.getInventoryForInputOutput());
+    }
+
+    @Override
+    public Optional<IItemHandlerModifiable> contents(ItemStack backpack) {
+        IBackpackWrapper wrapper = BackpackWrapper.fromStack(backpack);
+        if (wrapper instanceof IBackpackWrapper.Noop) {
+            return Optional.empty();
+        }
+        return Optional.of(wrapper.getInventoryHandler());
     }
 
     @Override

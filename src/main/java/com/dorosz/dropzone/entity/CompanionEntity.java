@@ -24,6 +24,7 @@ import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.chat.ChatConfigRegistry;
 import com.dorosz.dropzone.chat.DialogueCategory;
 import com.dorosz.dropzone.compat.CombatIntegration;
+import com.dorosz.dropzone.compat.SpellcastingIntegration;
 import com.dorosz.dropzone.ai.CompanionBedSleepGoal;
 import com.dorosz.dropzone.ai.CompanionDismissalGoal;
 import com.dorosz.dropzone.ai.CompanionFollowGoal;
@@ -63,6 +64,8 @@ import com.dorosz.dropzone.ai.combat.CompanionLookAtThreatGoal;
 import com.dorosz.dropzone.ai.combat.CompanionMeleeAttackGoal;
 import com.dorosz.dropzone.ai.combat.CompanionRangedAttackGoal;
 import com.dorosz.dropzone.ai.combat.CompanionSelfDefenseGoal;
+import com.dorosz.dropzone.ai.combat.CompanionSpellcasterGoal;
+import com.dorosz.dropzone.ai.combat.CompanionSpellcastingGoal;
 import com.dorosz.dropzone.ai.combat.CompanionTargetReachabilityGoal;
 import com.dorosz.dropzone.ai.combat.CompanionShieldGuardGoal;
 import com.dorosz.dropzone.ai.combat.CompanionWeaponSelectionGoal;
@@ -590,7 +593,8 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     public CombatProfile getProfile() {
         int ordinal = this.entityData.get(DATA_PROFILE);
         CombatProfile[] profiles = CombatProfile.values();
-        return ordinal >= 0 && ordinal < profiles.length ? profiles[ordinal] : CombatProfile.MELEE;
+        CombatProfile stored = ordinal >= 0 && ordinal < profiles.length ? profiles[ordinal] : CombatProfile.MELEE;
+        return stored == CombatProfile.SPELLCASTER && !CompanionSpells.isPresent() ? CombatProfile.ADAPTIVE : stored;
     }
 
     public void setProfile(CombatProfile profile) {
@@ -1629,6 +1633,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.tickWellFedRegen();
         if (!this.level().isClientSide()) {
             this.dropDeadTarget();
+            CompanionSpells.tick(this);
             this.syncMovementRestriction();
             if (this.tickCount % 20 == 0) {
                 CompanionRegistry.refresh(this);
@@ -1872,6 +1877,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.goalSelector.addGoal(0, new FloatGoal(this));
         this.goalSelector.addGoal(1, new CompanionSitWhenOrderedToGoal(this));
 
+        this.goalSelector.addGoal(2, new CompanionSpellcastingGoal(this, SpellcastingIntegration.Role.HEAL));
         this.goalSelector.addGoal(2, new CompanionEmergencyRetreatGoal(this));
         this.goalSelector.addGoal(2, new CompanionReturnToPostGoal(this));
 
@@ -1911,7 +1917,9 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.goalSelector.addGoal(4, new LookAtPlayerGoal(this, Player.class, 8.0F));
 
         this.goalSelector.addGoal(3, new CompanionKitingGoal(this));
+        this.goalSelector.addGoal(3, new CompanionSpellcastingGoal(this, SpellcastingIntegration.Role.ATTACK));
 
+        this.goalSelector.addGoal(4, new CompanionSpellcasterGoal(this));
         this.goalSelector.addGoal(4, new CompanionMeleeAttackGoal(this, 1.0D, true));
         this.goalSelector.addGoal(4, new CompanionRangedAttackGoal(this));
 
@@ -2105,7 +2113,9 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         }
         this.lowerShield();
         if (!CompanionCombat.integration().isDeliveringAnimatedHit()) {
-            CombatIntegration.AttackStart animatedStart = CompanionCombat.integration().beginAnimatedAttack(this, target);
+            CombatIntegration.AttackStart animatedStart = this.wieldsMeleeWeapon()
+                    ? CompanionCombat.integration().beginAnimatedAttack(this, target)
+                    : CombatIntegration.AttackStart.NOT_HANDLED;
             if (animatedStart == CombatIntegration.AttackStart.SCHEDULED) {
                 this.attackStrengthTicker = 0;
                 this.debugCombatLog("combat attack: animated swing {} scheduled against {}",
@@ -2295,6 +2305,55 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         return this.attackStrengthTicker >= this.getCompanionAttackStrengthDelay();
     }
 
+    public boolean wieldsMeleeWeapon() {
+        return isMeleeWeapon(this.getItemBySlot(EquipmentSlot.MAINHAND));
+    }
+
+    private static final int CASTER_READINESS_REFRESH_TICKS = 10;
+    private long casterMeleeFallbackUntil;
+    private boolean casterEngaged;
+    private long casterReadinessCheckTick = Long.MIN_VALUE / 4;
+    private boolean casterKnowsSpells;
+    private boolean casterHasReadySpell;
+
+    public boolean fightsAsCaster() {
+        if (this.getProfile() != CombatProfile.SPELLCASTER) {
+            return false;
+        }
+        long now = this.level().getGameTime();
+        if (now < this.casterMeleeFallbackUntil) {
+            return false;
+        }
+        if (now - this.casterReadinessCheckTick >= CASTER_READINESS_REFRESH_TICKS) {
+            this.casterReadinessCheckTick = now;
+            SpellcastingIntegration.Readiness readiness = CompanionSpells.readiness(this, SpellcastingIntegration.Role.ATTACK);
+            this.casterKnowsSpells = readiness != SpellcastingIntegration.Readiness.NO_SPELLS;
+            this.casterHasReadySpell = readiness == SpellcastingIntegration.Readiness.READY;
+        }
+        return this.casterKnowsSpells && (this.casterEngaged || this.casterHasReadySpell);
+    }
+
+    public void setCasterEngaged(boolean engaged) {
+        this.casterEngaged = engaged;
+    }
+
+    public void fallBackToMeleeUntil(long gameTime) {
+        this.casterMeleeFallbackUntil = gameTime;
+        this.casterEngaged = false;
+    }
+
+    public boolean leavesMainHandAlone() {
+        return this.getProfile() == CombatProfile.SPELLCASTER;
+    }
+
+    @Override
+    public boolean isWithinMeleeAttackRange(LivingEntity target) {
+        if (this.wieldsMeleeWeapon()) {
+            return super.isWithinMeleeAttackRange(target);
+        }
+        return this.getAttackBoundingBox().intersects(target.getHitbox());
+    }
+
     public static final int PARRY_WINDOW_TICKS = 12;
     private long shieldRaisedGameTime = Long.MIN_VALUE / 4;
 
@@ -2445,6 +2504,9 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     }
 
     public boolean trySwapToBetterMainhand() {
+        if (this.leavesMainHandAlone()) {
+            return false;
+        }
         ItemStack currentMainhand = this.getItemBySlot(EquipmentSlot.MAINHAND);
 
         boolean currentIsRanged = isRangedWeapon(currentMainhand);
@@ -2453,7 +2515,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         ItemStack best = ItemStack.EMPTY;
         for (int i = 0; i < HOTBAR_SIZE; i++) {
             ItemStack candidate = this.inventory.getItem(i);
-            if (candidate.isEmpty()) {
+            if (!isMeleeWeapon(candidate) && !isRangedWeapon(candidate)) {
                 continue;
             }
             if (currentIsRanged && isMeleeWeapon(candidate)) {

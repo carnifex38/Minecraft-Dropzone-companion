@@ -1,0 +1,17 @@
+{
+  "entities": [
+    "dropzone:companion"
+  ],
+  "slots": [
+    "head",
+    "necklace",
+    "back",
+    "body",
+    "bracelet",
+    "hands",
+    "ring",
+    "belt",
+    "charm",
+    "curio"
+  ]
+}

@@ -28,12 +28,17 @@ import com.dorosz.dropzone.ai.work.WorkJobBehaviorRegistry;
 import com.dorosz.dropzone.chat.ChatConfigRegistry;
 import com.dorosz.dropzone.client.ChatDisplayConfig;
 import com.dorosz.dropzone.compat.KnownModIds;
+import com.dorosz.dropzone.compat.curios.CuriosIntegration;
 import com.dorosz.dropzone.compat.ModIntegrations;
 import com.dorosz.dropzone.compat.hackersnslashers.HackersNSlashersIntegration;
+import com.dorosz.dropzone.compat.ironsspells.IronsSpellsIntegration;
 import com.dorosz.dropzone.compat.sophisticatedbackpacks.SophisticatedBackpacksIntegration;
+import com.dorosz.dropzone.entity.CombatProfile;
+import com.dorosz.dropzone.entity.CompanionAccessories;
 import com.dorosz.dropzone.entity.CompanionBackpacks;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.CompanionMode;
+import com.dorosz.dropzone.entity.CompanionSpells;
 import com.dorosz.dropzone.entity.ModEntityAttributes;
 import com.dorosz.dropzone.entity.ModEntityTypes;
 import com.dorosz.dropzone.entity.WorkJob;
@@ -91,6 +96,7 @@ import com.dorosz.dropzone.network.SetWorkSiteStockRulesPayload;
 import com.dorosz.dropzone.network.SetWorkSiteIntFieldPayload;
 import com.dorosz.dropzone.network.SetWorkSiteMiningTaskPayload;
 import com.dorosz.dropzone.network.SetArmorVisibilityPayload;
+import com.dorosz.dropzone.network.SetCompanionAccessoryRenderPayload;
 import com.dorosz.dropzone.network.RequestDismissalPayload;
 import com.dorosz.dropzone.network.SetCombatProfilePayload;
 import com.dorosz.dropzone.network.SetCombatStancePayload;
@@ -165,7 +171,9 @@ public class Dropzone {
 
         integrations = ModIntegrations.detect(ModList.get()::isLoaded, List.of(
                 new ModIntegrations.Candidate(KnownModIds.HACKERS_N_SLASHERS, () -> new HackersNSlashersIntegration()),
-                new ModIntegrations.Candidate(KnownModIds.SOPHISTICATED_BACKPACKS, () -> new SophisticatedBackpacksIntegration())
+                new ModIntegrations.Candidate(KnownModIds.SOPHISTICATED_BACKPACKS, () -> new SophisticatedBackpacksIntegration()),
+                new ModIntegrations.Candidate(KnownModIds.CURIOS, () -> new CuriosIntegration()),
+                new ModIntegrations.Candidate(KnownModIds.IRONS_SPELLBOOKS, () -> new IronsSpellsIntegration())
         ));
         integrations.activeModIds().forEach(modId -> LOGGER.info(
                 "[dropzone] optional mod integration active for {}: {}", modId, integrations.get(modId).orElseThrow().summary()));
@@ -311,7 +319,8 @@ public class Dropzone {
                 (payload, context) -> {
                     if (context.player() instanceof ServerPlayer serverPlayer
                             && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
-                            && companion.isOwnedBy(serverPlayer)) {
+                            && companion.isOwnedBy(serverPlayer)
+                            && (payload.profile() != CombatProfile.SPELLCASTER || CompanionSpells.isPresent())) {
                         companion.setProfile(payload.profile());
                     }
                 }
@@ -339,6 +348,18 @@ public class Dropzone {
                             && serverPlayer.canInteractWithEntity(companion, 4.0D)
                             && !CompanionBackpacks.open(serverPlayer, companion)) {
                         serverPlayer.displayClientMessage(Component.translatable("dropzone.message.no_backpack"), true);
+                    }
+                }
+        );
+        event.registrar("1").playToServer(
+                SetCompanionAccessoryRenderPayload.TYPE,
+                SetCompanionAccessoryRenderPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
+                            && companion.isOwnedBy(serverPlayer)
+                            && serverPlayer.canInteractWithEntity(companion, 4.0D)) {
+                        CompanionAccessories.setRenderVisible(companion, payload.slotId(), payload.index(), payload.visible());
                     }
                 }
         );
