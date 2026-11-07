@@ -4,6 +4,7 @@ import java.util.EnumSet;
 
 import com.dorosz.dropzone.compat.SpellcastingIntegration.Readiness;
 import com.dorosz.dropzone.compat.SpellcastingIntegration.Role;
+import com.dorosz.dropzone.entity.CombatProfile;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.CompanionMode;
 import com.dorosz.dropzone.entity.CompanionSpells;
@@ -24,6 +25,7 @@ public class CompanionSpellcasterGoal extends Goal {
     private static final int MAX_CAST_INTERVAL_TICKS = 35;
     private static final double RETREAT_BELOW_DISTANCE = 6.0D;
     private static final double APPROACH_BEYOND_DISTANCE = 14.0D;
+    private static final double OWNER_LEASH_DISTANCE = 14.0D;
     private static final double[] RETREAT_ANGLES_DEGREES = {0.0D, 45.0D, -45.0D};
     private static final double[] RETREAT_STEPS = {8.0D, 5.0D};
     private static final double RETREAT_MIN_GAIN = 2.0D;
@@ -147,12 +149,24 @@ public class CompanionSpellcasterGoal extends Goal {
         if (sees && distance < RETREAT_BELOW_DISTANCE) {
             this.retreat(target, now);
         } else if (!sees || distance > APPROACH_BEYOND_DISTANCE) {
-            if (now >= this.nextMoveTick) {
+            if (this.companion.getProfile() == CombatProfile.CLERIC) {
+                this.stayWithOwner(now);
+            } else if (now >= this.nextMoveTick) {
                 this.nextMoveTick = now + APPROACH_INTERVAL_TICKS;
                 this.companion.getNavigation().moveTo(target, APPROACH_SPEED);
             }
         } else {
             this.companion.getNavigation().stop();
+        }
+    }
+
+    private void stayWithOwner(long now) {
+        LivingEntity owner = this.companion.getOwner();
+        if (owner == null || this.companion.distanceTo(owner) <= OWNER_LEASH_DISTANCE) {
+            this.companion.getNavigation().stop();
+        } else if (now >= this.nextMoveTick) {
+            this.nextMoveTick = now + APPROACH_INTERVAL_TICKS;
+            this.companion.getNavigation().moveTo(owner, APPROACH_SPEED);
         }
     }
 

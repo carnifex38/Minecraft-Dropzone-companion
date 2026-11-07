@@ -25,8 +25,8 @@ public final class IronsSpellsIntegration implements OptionalModIntegration {
 
     @Override
     public String summary() {
-        return "companions cast the attack and healing spells of a spellbook worn in the Curios spellbook slot or of a staff in hand, "
-                + "paying with their own mana and cooldowns";
+        return "companions cast the attack, healing and support spells their combat profile allows from a spellbook worn in the Curios spellbook slot "
+                + "or from a staff in hand, paying with their own mana and cooldowns";
     }
 
     @Override

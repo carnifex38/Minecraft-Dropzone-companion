@@ -33,7 +33,6 @@ import com.dorosz.dropzone.compat.ModIntegrations;
 import com.dorosz.dropzone.compat.hackersnslashers.HackersNSlashersIntegration;
 import com.dorosz.dropzone.compat.ironsspells.IronsSpellsIntegration;
 import com.dorosz.dropzone.compat.sophisticatedbackpacks.SophisticatedBackpacksIntegration;
-import com.dorosz.dropzone.entity.CombatProfile;
 import com.dorosz.dropzone.entity.CompanionAccessories;
 import com.dorosz.dropzone.entity.CompanionBackpacks;
 import com.dorosz.dropzone.entity.CompanionEntity;
@@ -320,7 +319,7 @@ public class Dropzone {
                     if (context.player() instanceof ServerPlayer serverPlayer
                             && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
                             && companion.isOwnedBy(serverPlayer)
-                            && (payload.profile() != CombatProfile.SPELLCASTER || CompanionSpells.isPresent())) {
+                            && (!payload.profile().castsSpells() || CompanionSpells.isPresent())) {
                         companion.setProfile(payload.profile());
                     }
                 }

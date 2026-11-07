@@ -84,6 +84,7 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Checkbox;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.MultiLineEditBox;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.narration.NarratedElementType;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.screens.Screen;
@@ -161,8 +162,10 @@ public class CompanionScreen extends Screen {
             new ProfileOption(CombatProfile.MELEE_FIRST, Component.translatable("dropzone.profile.melee_first"))
     );
 
-    private static final ProfileOption SPELLCASTER_PROFILE_OPTION =
-            new ProfileOption(CombatProfile.SPELLCASTER, Component.translatable("dropzone.profile.spellcaster"));
+    private static final List<ProfileOption> SPELL_PROFILE_OPTIONS = List.of(
+            new ProfileOption(CombatProfile.SPELLCASTER, Component.translatable("dropzone.profile.spellcaster")),
+            new ProfileOption(CombatProfile.CLERIC, Component.translatable("dropzone.profile.cleric"))
+    );
 
     private static final List<DutyOption> DUTY_OPTIONS = List.of(
             new DutyOption(HomeDuty.DEFEND_HOME, Component.translatable("dropzone.duty.defend_home"))
@@ -425,7 +428,7 @@ public class CompanionScreen extends Screen {
     private String itemPickerFilter = "";
     private ItemCandidateGrid itemCandidateGrid;
 
-    private record FieldPickerContext(String title, List<Component> optionLabels, int currentIndex, IntConsumer onPick) {}
+    private record FieldPickerContext(String title, List<Component> optionLabels, int currentIndex, IntConsumer onPick, @Nullable List<Component> optionTooltips) {}
 
     private FieldPickerContext fieldPicker;
 
@@ -632,7 +635,7 @@ public class CompanionScreen extends Screen {
             return PROFILE_OPTIONS;
         }
         List<ProfileOption> options = new ArrayList<>(PROFILE_OPTIONS);
-        options.add(SPELLCASTER_PROFILE_OPTION);
+        options.addAll(SPELL_PROFILE_OPTIONS);
         return options;
     }
 
@@ -734,8 +737,10 @@ public class CompanionScreen extends Screen {
         int profileIndex = indexOfCurrent(profileOptions, o -> o.profile() == profile);
         y = this.addFieldRow(x, y, w, "dropzone.screen.behavior.profile_label", profileOptions.get(profileIndex).label(), () -> this.openFieldPicker(
                 "dropzone.screen.behavior.profile_label", profileOptions.stream().map(ProfileOption::label).toList(), profileIndex,
-                picked -> this.selectProfile(profileOptions.get(picked).profile())
+                picked -> this.selectProfile(profileOptions.get(picked).profile()),
+                profileOptions.stream().map(option -> option.profile().castsSpells() ? SpellListText.tooltip(option.profile()) : null).toList()
         ));
+        y = this.addSpellRows(x, y, w, profile);
 
         this.addCardWidget(new RadiusSlider(
                 x, y, w, SLIDER_HEIGHT, "dropzone.screen.behavior.wander_radius",
@@ -771,6 +776,21 @@ public class CompanionScreen extends Screen {
         Component releaseLabel = Component.translatable(this.releaseArmed ? "dropzone.screen.behavior.release_confirm" : "dropzone.screen.behavior.release");
         this.addCardWidget(new ConfirmButton(x, y, w, ROW_HEIGHT, releaseLabel, this.releaseArmed, this::releaseCompanion));
         y += ROW_HEIGHT;
+        return y;
+    }
+
+    private int addSpellRows(int x, int y, int w, CombatProfile profile) {
+        if (!profile.castsSpells() || !CompanionSpells.isPresent()) {
+            return y;
+        }
+        List<Component> rows = SpellListText.rows(this.companion, profile);
+        if (rows.isEmpty()) {
+            return y;
+        }
+        y = this.addSectionLabel(x, y, w, SpellListText.title(profile));
+        for (Component row : rows) {
+            y = this.addWrappedTextRow(x, y, w, row);
+        }
         return y;
     }
 
@@ -1049,7 +1069,13 @@ public class CompanionScreen extends Screen {
     }
 
     private void openFieldPicker(String title, List<Component> optionLabels, int currentIndex, IntConsumer onPick) {
-        this.fieldPicker = new FieldPickerContext(title, optionLabels, currentIndex, onPick);
+        this.openFieldPicker(title, optionLabels, currentIndex, onPick, null);
+    }
+
+    private void openFieldPicker(
+            String title, List<Component> optionLabels, int currentIndex, IntConsumer onPick, @Nullable List<Component> optionTooltips
+    ) {
+        this.fieldPicker = new FieldPickerContext(title, optionLabels, currentIndex, onPick, optionTooltips);
         this.itemPicker = null;
         this.cardScrollOffset = 0;
         this.rebuild();
@@ -1071,10 +1097,15 @@ public class CompanionScreen extends Screen {
         for (int i = 0; i < context.optionLabels().size(); i++) {
             boolean current = i == context.currentIndex();
             int picked = i;
-            this.addCardWidget(new DropdownOptionRow(x, y, w, ROW_HEIGHT, context.optionLabels().get(i), current, () -> {
+            DropdownOptionRow row = new DropdownOptionRow(x, y, w, ROW_HEIGHT, context.optionLabels().get(i), current, () -> {
                 context.onPick().accept(picked);
                 this.closeFieldPicker();
-            }));
+            });
+            Component tooltip = context.optionTooltips() == null ? null : context.optionTooltips().get(i);
+            if (tooltip != null) {
+                row.setTooltip(Tooltip.create(tooltip));
+            }
+            this.addCardWidget(row);
             y += ROW_HEIGHT + ROW_GAP;
         }
 

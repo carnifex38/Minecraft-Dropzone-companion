@@ -1,5 +1,9 @@
 package com.dorosz.dropzone.entity;
 
+import java.util.List;
+
+import javax.annotation.Nullable;
+
 import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.compat.SpellcastingIntegration;
 
@@ -41,26 +45,34 @@ public final class CompanionSpells {
         }
     }
 
-    public static boolean canCast(LivingEntity caster, SpellcastingIntegration.Role role, LivingEntity target) {
+    public static boolean canCast(LivingEntity caster, SpellcastingIntegration.Role role, @Nullable LivingEntity enemy) {
+        return canCast(caster, role, enemy, List.of(caster));
+    }
+
+    public static boolean canCast(LivingEntity caster, SpellcastingIntegration.Role role, @Nullable LivingEntity enemy, List<LivingEntity> allies) {
         SpellcastingIntegration current = integration;
         if (current == SpellcastingIntegration.NONE) {
             return false;
         }
         try {
-            return current.canCast(caster, role, target);
+            return current.canCast(caster, role, enemy, allies);
         } catch (RuntimeException | LinkageError failure) {
             fail(current, failure);
             return false;
         }
     }
 
-    public static boolean begin(LivingEntity caster, SpellcastingIntegration.Role role, LivingEntity target) {
+    public static boolean begin(LivingEntity caster, SpellcastingIntegration.Role role, @Nullable LivingEntity enemy) {
+        return begin(caster, role, enemy, List.of(caster));
+    }
+
+    public static boolean begin(LivingEntity caster, SpellcastingIntegration.Role role, @Nullable LivingEntity enemy, List<LivingEntity> allies) {
         SpellcastingIntegration current = integration;
         if (current == SpellcastingIntegration.NONE) {
             return false;
         }
         try {
-            return current.begin(caster, role, target);
+            return current.begin(caster, role, enemy, allies);
         } catch (RuntimeException | LinkageError failure) {
             fail(current, failure);
             return false;
@@ -141,6 +153,32 @@ public final class CompanionSpells {
         } catch (RuntimeException | LinkageError failure) {
             fail(current, failure);
             return 0.0F;
+        }
+    }
+
+    public static List<SpellcastingIntegration.SpellEntry> classSpells(CombatProfile profile) {
+        SpellcastingIntegration current = integration;
+        if (current == SpellcastingIntegration.NONE) {
+            return List.of();
+        }
+        try {
+            return current.classSpells(profile);
+        } catch (RuntimeException | LinkageError failure) {
+            fail(current, failure);
+            return List.of();
+        }
+    }
+
+    public static SpellcastingIntegration.SpellListing listing(LivingEntity caster, CombatProfile profile) {
+        SpellcastingIntegration current = integration;
+        if (current == SpellcastingIntegration.NONE) {
+            return SpellcastingIntegration.SpellListing.EMPTY;
+        }
+        try {
+            return current.listing(caster, profile);
+        } catch (RuntimeException | LinkageError failure) {
+            fail(current, failure);
+            return SpellcastingIntegration.SpellListing.EMPTY;
         }
     }
 

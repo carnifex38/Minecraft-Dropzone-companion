@@ -1,12 +1,19 @@
 package com.dorosz.dropzone.compat;
 
+import java.util.List;
+
+import javax.annotation.Nullable;
+
+import com.dorosz.dropzone.entity.CombatProfile;
+
 import net.minecraft.world.entity.LivingEntity;
 
 public interface SpellcastingIntegration {
 
     enum Role {
         ATTACK,
-        HEAL
+        HEAL,
+        BUFF
     }
 
     enum Readiness {
@@ -15,15 +22,21 @@ public interface SpellcastingIntegration {
         READY
     }
 
+    record SpellEntry(String spellId, Role role, int level) {}
+
+    record SpellListing(List<SpellEntry> usable, List<String> ignored) {
+        public static final SpellListing EMPTY = new SpellListing(List.of(), List.of());
+    }
+
     SpellcastingIntegration NONE = new SpellcastingIntegration() {};
 
     default void tick(LivingEntity caster) {}
 
-    default boolean canCast(LivingEntity caster, Role role, LivingEntity target) {
+    default boolean canCast(LivingEntity caster, Role role, @Nullable LivingEntity enemy, List<LivingEntity> allies) {
         return false;
     }
 
-    default boolean begin(LivingEntity caster, Role role, LivingEntity target) {
+    default boolean begin(LivingEntity caster, Role role, @Nullable LivingEntity enemy, List<LivingEntity> allies) {
         return false;
     }
 
@@ -47,5 +60,13 @@ public interface SpellcastingIntegration {
 
     default float manaFraction(LivingEntity caster) {
         return 0.0F;
+    }
+
+    default List<SpellEntry> classSpells(CombatProfile profile) {
+        return List.of();
+    }
+
+    default SpellListing listing(LivingEntity caster, CombatProfile profile) {
+        return SpellListing.EMPTY;
     }
 }

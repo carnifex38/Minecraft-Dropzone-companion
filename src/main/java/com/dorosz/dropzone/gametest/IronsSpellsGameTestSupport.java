@@ -1,9 +1,11 @@
 package com.dorosz.dropzone.gametest;
 
 import java.util.List;
+import java.util.Map;
 
 import com.dorosz.dropzone.compat.SpellcastingIntegration.Role;
 import com.dorosz.dropzone.compat.ironsspells.SpellRoles;
+import com.dorosz.dropzone.entity.CombatProfile;
 
 import com.mojang.brigadier.StringReader;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
@@ -26,6 +28,11 @@ final class IronsSpellsGameTestSupport {
     static final String DOCUMENTED_GIVE_ARGUMENT = "irons_spellbooks:iron_spell_book[irons_spellbooks:spell_container={maxSpells:6,spellWheel:true,mustEquip:false,data:["
             + "{id:\"irons_spellbooks:firebolt\",index:0,level:3},{id:\"irons_spellbooks:magic_missile\",index:1,level:3},"
             + "{id:\"irons_spellbooks:icicle\",index:2,level:3},{id:\"irons_spellbooks:heal\",index:3,level:3}]}]";
+    static final String DOCUMENTED_CLERIC_GIVE_ARGUMENT = "irons_spellbooks:iron_spell_book[irons_spellbooks:spell_container={maxSpells:8,spellWheel:true,mustEquip:false,data:["
+            + "{id:\"irons_spellbooks:blessing_of_life\",index:0,level:3},{id:\"irons_spellbooks:heal\",index:1,level:2},"
+            + "{id:\"irons_spellbooks:healing_circle\",index:2,level:2},{id:\"irons_spellbooks:fortify\",index:3,level:1},"
+            + "{id:\"irons_spellbooks:haste\",index:4,level:1},{id:\"irons_spellbooks:guiding_bolt\",index:5,level:3},"
+            + "{id:\"irons_spellbooks:wisp\",index:6,level:3}]}]";
     static final String SAVED_GOLD_BOOK_ARGUMENT = "irons_spellbooks:gold_spell_book[irons_spellbooks:spell_container={maxSpells:8,spellWheel:true,mustEquip:true,data:["
             + "{id:\"irons_spellbooks:magic_missile\",index:0,level:1}]}]";
 
@@ -63,7 +70,14 @@ final class IronsSpellsGameTestSupport {
     }
 
     static List<String> spellIdsWithRole(Role role) {
-        return SpellRoles.spellIds().stream().filter(spellId -> SpellRoles.forSpell(spellId).role() == role).toList();
+        return spellIdsWithRole(CombatProfile.SPELLCASTER, role);
+    }
+
+    static List<String> spellIdsWithRole(CombatProfile profile, Role role) {
+        return SpellRoles.table(profile).entrySet().stream()
+                .filter(entry -> entry.getValue().role() == role)
+                .map(Map.Entry::getKey)
+                .toList();
     }
 
     static void trimCooldownsTo(LivingEntity caster, int maxTicks) {
@@ -75,6 +89,10 @@ final class IronsSpellsGameTestSupport {
         if (excess > 0) {
             cooldowns.tick(excess);
         }
+    }
+
+    static int manaCost(String spellId, int level) {
+        return SpellRegistry.getSpell(spellId).getManaCost(level);
     }
 
     static float mana(LivingEntity caster) {

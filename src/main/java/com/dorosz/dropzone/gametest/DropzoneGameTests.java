@@ -83,6 +83,7 @@ import com.dorosz.dropzone.compat.BackpackIntegration;
 import com.dorosz.dropzone.compat.KnownModIds;
 import com.dorosz.dropzone.compat.SpellcastingIntegration;
 import com.dorosz.dropzone.compat.WeaponClassifier;
+import com.dorosz.dropzone.compat.ironsspells.SpellRoles;
 import com.dorosz.dropzone.entity.CombatDuty;
 import com.dorosz.dropzone.entity.CombatProfile;
 import com.dorosz.dropzone.entity.CombatStance;
@@ -192,6 +193,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.effect.MobEffect;
+import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -235,6 +237,8 @@ import net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity;
 import net.minecraft.world.level.pathfinder.Node;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.scores.PlayerTeam;
+import net.minecraft.world.scores.Scoreboard;
 import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.ServerChatEvent;
@@ -12974,16 +12978,28 @@ public final class DropzoneGameTests {
             }, () -> CompanionSpells.tick(companion), "tick");
             assertSpellcastingFailureDisables(helper, new SpellcastingIntegration() {
                 @Override
-                public boolean canCast(LivingEntity caster, Role role, LivingEntity target) {
+                public boolean canCast(LivingEntity caster, Role role, LivingEntity enemy, List<LivingEntity> allies) {
                     throw new NoClassDefFoundError("spell classes are gone");
                 }
             }, () -> helper.assertFalse(CompanionSpells.canCast(companion, SpellcastingIntegration.Role.ATTACK, companion), "a failing check reads as nothing castable"), "canCast");
             assertSpellcastingFailureDisables(helper, new SpellcastingIntegration() {
                 @Override
-                public boolean begin(LivingEntity caster, Role role, LivingEntity target) {
+                public boolean begin(LivingEntity caster, Role role, LivingEntity enemy, List<LivingEntity> allies) {
                     throw new IllegalStateException("magic api changed");
                 }
             }, () -> helper.assertFalse(CompanionSpells.begin(companion, SpellcastingIntegration.Role.HEAL, null), "a failing begin reads as no cast"), "begin");
+            assertSpellcastingFailureDisables(helper, new SpellcastingIntegration() {
+                @Override
+                public List<SpellEntry> classSpells(CombatProfile profile) {
+                    throw new IllegalStateException("magic api changed");
+                }
+            }, () -> helper.assertTrue(CompanionSpells.classSpells(CombatProfile.CLERIC).isEmpty(), "a failing class lookup reads as no spells"), "classSpells");
+            assertSpellcastingFailureDisables(helper, new SpellcastingIntegration() {
+                @Override
+                public SpellListing listing(LivingEntity caster, CombatProfile profile) {
+                    throw new NoClassDefFoundError("spell classes are gone");
+                }
+            }, () -> helper.assertTrue(CompanionSpells.listing(companion, CombatProfile.CLERIC).usable().isEmpty(), "a failing listing reads as no spells"), "listing");
             assertSpellcastingFailureDisables(helper, new SpellcastingIntegration() {
                 @Override
                 public boolean isCasting(LivingEntity caster) {
@@ -13306,6 +13322,9 @@ public final class DropzoneGameTests {
         final List<String> calls = new ArrayList<>();
         LivingEntity castingCaster;
         LivingEntity lastTarget;
+        List<LivingEntity> lastAllies = List.of();
+        final Map<CombatProfile, List<SpellEntry>> classSpells = new HashMap<>();
+        SpellListing listing = SpellListing.EMPTY;
         int ticks;
         int cancels;
 
@@ -13315,19 +13334,30 @@ public final class DropzoneGameTests {
         }
 
         @Override
-        public boolean canCast(LivingEntity caster, Role role, LivingEntity target) {
+        public boolean canCast(LivingEntity caster, Role role, LivingEntity enemy, List<LivingEntity> allies) {
             return this.castingCaster == null && this.ready.getOrDefault(role, false);
         }
 
         @Override
-        public boolean begin(LivingEntity caster, Role role, LivingEntity target) {
-            if (!this.canCast(caster, role, target)) {
+        public boolean begin(LivingEntity caster, Role role, LivingEntity enemy, List<LivingEntity> allies) {
+            if (!this.canCast(caster, role, enemy, allies)) {
                 return false;
             }
             this.castingCaster = caster;
-            this.lastTarget = target;
+            this.lastTarget = enemy;
+            this.lastAllies = allies;
             this.calls.add("begin " + role);
             return true;
+        }
+
+        @Override
+        public List<SpellEntry> classSpells(CombatProfile profile) {
+            return this.classSpells.getOrDefault(profile, List.of());
+        }
+
+        @Override
+        public SpellListing listing(LivingEntity caster, CombatProfile profile) {
+            return this.listing;
         }
 
         @Override
@@ -13356,6 +13386,422 @@ public final class DropzoneGameTests {
         void finishCast() {
             this.castingCaster = null;
         }
+    }
+
+    @GameTest(template = "empty")
+    public static void theClericProfileNeedsTheIntegrationAndFightsAsACasterWithAnAttackSpell(GameTestHelper helper) {
+        layStoneFloor(helper, 0, 0, 24, 24);
+        helper.assertTrue(CombatProfile.CLERIC.castsSpells() && CombatProfile.SPELLCASTER.castsSpells(), "both spell profiles cast spells");
+        helper.assertFalse(CombatProfile.ADAPTIVE.castsSpells() || CombatProfile.MELEE.castsSpells(), "the weapon profiles do not");
+        PlayerTeam team = freshTeam(helper, "dropzone_cleric_profile");
+        SpellcastingIntegration previous = CompanionSpells.integration();
+        SpellStandIn standIn = new SpellStandIn();
+        try {
+            CompanionSpells.install(SpellcastingIntegration.NONE);
+            CompanionEntity bare = placeSpellTestCompanion(helper, team, new BlockPos(2, 2, 2), CombatProfile.CLERIC, true);
+            helper.assertValueEqual(bare.getProfile(), CombatProfile.ADAPTIVE, "without the spellcasting integration the Cleric profile reads as Adaptive");
+
+            CompanionSpells.install(standIn);
+            standIn.readiness.put(SpellcastingIntegration.Role.ATTACK, SpellcastingIntegration.Readiness.READY);
+            CompanionEntity cleric = placeSpellTestCompanion(helper, team, new BlockPos(8, 2, 2), CombatProfile.CLERIC, true);
+            helper.assertValueEqual(cleric.getProfile(), CombatProfile.CLERIC, "with the integration the profile is the Cleric profile");
+            helper.assertTrue(cleric.fightsAsCaster(), "a cleric with a ready attack spell fights as a caster");
+            helper.assertTrue(cleric.leavesMainHandAlone(), "the Cleric profile leaves the main hand to the player");
+            cleric.getInventory().setItem(0, new ItemStack(Items.IRON_SWORD));
+            helper.assertFalse(cleric.trySwapToBetterMainhand(), "a bare-handed cleric does not pick up the hotbar sword by itself");
+        } finally {
+            CompanionSpells.install(previous);
+            helper.getLevel().getScoreboard().removePlayerTeam(team);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void theClericHealGoalOffersEveryAllyInSightNeediestFirst(GameTestHelper helper) {
+        layStoneFloor(helper, 0, 0, 30, 12);
+        fillWith(helper, helper.absolutePos(new BlockPos(12, 2, 1)), helper.absolutePos(new BlockPos(12, 5, 5)), Blocks.STONE.defaultBlockState());
+        PlayerTeam team = freshTeam(helper, "dropzone_cleric_heal_goal");
+        PlayerTeam strangers = freshTeam(helper, "dropzone_cleric_heal_goal_strangers");
+        SpellcastingIntegration previous = CompanionSpells.integration();
+        SpellStandIn standIn = new SpellStandIn();
+        try {
+            CompanionSpells.install(standIn);
+            standIn.ready.put(SpellcastingIntegration.Role.HEAL, true);
+            standIn.readiness.put(SpellcastingIntegration.Role.HEAL, SpellcastingIntegration.Readiness.READY);
+            CompanionEntity cleric = placeSpellTestCompanion(helper, team, new BlockPos(2, 2, 3), CombatProfile.CLERIC, true);
+            CompanionEntity wounded = placeSpellTestCompanion(helper, team, new BlockPos(6, 2, 3), CombatProfile.MELEE, true);
+            CompanionEntity bruised = placeSpellTestCompanion(helper, team, new BlockPos(8, 2, 5), CombatProfile.MELEE, true);
+            CompanionEntity behindWall = placeSpellTestCompanion(helper, team, new BlockPos(16, 2, 3), CombatProfile.MELEE, true);
+            CompanionEntity stranger = placeSpellTestCompanion(helper, strangers, new BlockPos(5, 2, 7), CombatProfile.MELEE, true);
+            CompanionEntity tooFar = placeSpellTestCompanion(helper, team, new BlockPos(29, 2, 10), CombatProfile.MELEE, true);
+            wounded.setHealth(4.0F);
+            bruised.setHealth(10.0F);
+            behindWall.setHealth(2.0F);
+            stranger.setHealth(2.0F);
+            tooFar.setHealth(2.0F);
+
+            CompanionSpellcastingGoal heal = new CompanionSpellcastingGoal(cleric, SpellcastingIntegration.Role.HEAL);
+            helper.assertTrue(heal.canUse(), "a cleric with allies to heal and a ready heal starts the goal");
+            heal.start();
+            helper.assertValueEqual(standIn.calls, List.of("begin HEAL"), "starting the goal begins one heal cast");
+            helper.assertValueEqual(standIn.lastAllies, List.of(wounded, bruised, cleric),
+                    "the cast is offered the allies in sight and in range, neediest first, itself included");
+        } finally {
+            CompanionSpells.install(previous);
+            helper.getLevel().getScoreboard().removePlayerTeam(team);
+            helper.getLevel().getScoreboard().removePlayerTeam(strangers);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void theClericBuffGoalWaitsForAThreatAndOnlyClericsBuff(GameTestHelper helper) {
+        layStoneFloor(helper, 0, 0, 20, 20);
+        PlayerTeam team = freshTeam(helper, "dropzone_cleric_buff_goal");
+        SpellcastingIntegration previous = CompanionSpells.integration();
+        SpellStandIn standIn = new SpellStandIn();
+        try {
+            CompanionSpells.install(standIn);
+            standIn.ready.put(SpellcastingIntegration.Role.BUFF, true);
+            standIn.readiness.put(SpellcastingIntegration.Role.BUFF, SpellcastingIntegration.Readiness.READY);
+            CompanionEntity cleric = placeSpellTestCompanion(helper, team, new BlockPos(3, 2, 3), CombatProfile.CLERIC, true);
+            CompanionEntity friend = placeSpellTestCompanion(helper, team, new BlockPos(6, 2, 3), CombatProfile.MELEE, true);
+            CompanionEntity spellcaster = placeSpellTestCompanion(helper, team, new BlockPos(3, 2, 10), CombatProfile.SPELLCASTER, true);
+            CompanionEntity calmCleric = placeSpellTestCompanion(helper, team, new BlockPos(3, 2, 28), CombatProfile.CLERIC, true);
+            Mob husk = spawnStillHusk(helper, new BlockPos(14, 2, 3));
+            husk.setTarget(friend);
+
+            helper.assertFalse(new CompanionSpellcastingGoal(calmCleric, SpellcastingIntegration.Role.BUFF).canUse(), "a cleric with no hostile within sixteen blocks does not buff");
+            CompanionSpellcastingGoal buff = new CompanionSpellcastingGoal(cleric, SpellcastingIntegration.Role.BUFF);
+            helper.assertTrue(buff.canUse(), "a hostile that targets an ally within sixteen blocks starts the buff goal");
+            buff.start();
+            helper.assertValueEqual(standIn.calls, List.of("begin BUFF"), "starting the goal begins one buff cast");
+            helper.assertTrue(standIn.lastTarget == husk, "the threat is passed as the enemy, which decides how close a timed cast may be");
+            helper.assertTrue(standIn.lastAllies.contains(friend) && standIn.lastAllies.contains(cleric), "the buff is offered the ally and the cleric itself");
+            standIn.finishCast();
+            helper.assertFalse(new CompanionSpellcastingGoal(spellcaster, SpellcastingIntegration.Role.BUFF).canUse(), "a Spellcaster never buffs, threat or not");
+        } finally {
+            CompanionSpells.install(previous);
+            helper.getLevel().getScoreboard().removePlayerTeam(team);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void eachSpellClassOwnsAnExplicitSpellList(GameTestHelper helper) {
+        Map<String, SpellRoles.Entry> spellcaster = SpellRoles.table(CombatProfile.SPELLCASTER);
+        helper.assertValueEqual(spellcaster.size(), 14, "the Spellcaster list keeps its twelve attacks and two heals");
+        helper.assertValueEqual(spellIdsWithRole(spellcaster, SpellcastingIntegration.Role.ATTACK).size(), 12, "twelve attack spells");
+        helper.assertValueEqual(spellIdsWithRole(spellcaster, SpellcastingIntegration.Role.HEAL),
+                List.of("irons_spellbooks:heal", "irons_spellbooks:greater_heal"), "the two self heals");
+        helper.assertTrue(spellIdsWithRole(spellcaster, SpellcastingIntegration.Role.BUFF).isEmpty(), "the Spellcaster casts no buffs");
+        for (CombatProfile profile : List.of(CombatProfile.MELEE, CombatProfile.RANGED, CombatProfile.ADAPTIVE, CombatProfile.MELEE_FIRST)) {
+            helper.assertTrue(SpellRoles.table(profile) == spellcaster, profile + " casts from the Spellcaster list, as it did before the Cleric existed");
+        }
+
+        Map<String, SpellRoles.Entry> cleric = SpellRoles.table(CombatProfile.CLERIC);
+        helper.assertValueEqual(spellIdsWithRole(cleric, SpellcastingIntegration.Role.HEAL),
+                List.of("irons_spellbooks:blessing_of_life", "irons_spellbooks:heal", "irons_spellbooks:healing_circle", "irons_spellbooks:greater_heal"),
+                "the Cleric heals with Blessing of Life, Heal, Healing Circle and Greater Heal");
+        helper.assertValueEqual(spellIdsWithRole(cleric, SpellcastingIntegration.Role.BUFF),
+                List.of("irons_spellbooks:fortify", "irons_spellbooks:haste"), "the Cleric buffs with Fortify and Haste");
+        helper.assertValueEqual(spellIdsWithRole(cleric, SpellcastingIntegration.Role.ATTACK),
+                List.of("irons_spellbooks:guiding_bolt", "irons_spellbooks:wisp", "irons_spellbooks:sunbeam"), "the Cleric attacks with holy spells only");
+        helper.assertFalse(cleric.containsKey("irons_spellbooks:firebolt"), "the Cleric does not cast the Spellcaster's elemental attacks");
+        helper.assertTrue(cleric.values().stream().filter(entry -> entry.role() == SpellcastingIntegration.Role.BUFF).allMatch(entry -> entry.effect() != null),
+                "every buff names the effect that shows it is active");
+        helper.assertTrue(SpellRoles.spellIds().containsAll(cleric.keySet()) && SpellRoles.spellIds().containsAll(spellcaster.keySet()),
+                "the combined list covers both classes");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 260)
+    public static void aClericHealsAnHurtAllyWithBlessingOfLife(GameTestHelper helper) {
+        if (!ModList.get().isLoaded(KnownModIds.IRONS_SPELLBOOKS)) {
+            helper.succeed();
+            return;
+        }
+        layStoneFloor(helper, 0, 0, 16, 16);
+        PlayerTeam team = freshTeam(helper, "dropzone_cleric_blessing");
+        CompanionEntity cleric = placeSpellTestCompanion(helper, team, new BlockPos(3, 2, 3), CombatProfile.CLERIC, false);
+        CompanionEntity patient = placeSpellTestCompanion(helper, team, new BlockPos(9, 2, 3), CombatProfile.MELEE, true);
+        helper.assertTrue(CompanionAccessories.equip(cleric, "spellbook", IronsSpellsGameTestSupport.spellbookWith(2, "irons_spellbooks:blessing_of_life")),
+                "the spellbook fits the spellbook slot");
+        IronsSpellsGameTestSupport.ManaWatch manaWatch = new IronsSpellsGameTestSupport.ManaWatch(cleric);
+        patient.setHealth(4.0F);
+        helper.succeedWhen(() -> {
+            manaWatch.sample();
+            helper.assertTrue(patient.getHealth() > 8.0F, "the cleric healed its hurt ally, which has " + patient.getHealth());
+            helper.assertTrue(manaWatch.spent(), "the heal cost mana");
+            helper.assertTrue(cleric.getHealth() >= cleric.getMaxHealth(), "the cleric itself was never hurt");
+            helper.getLevel().getScoreboard().removePlayerTeam(team);
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 500)
+    public static void aClericBuffsItsAlliesWithFortifyAndHasteWhenAHostileTargetsTheGroup(GameTestHelper helper) {
+        if (!ModList.get().isLoaded(KnownModIds.IRONS_SPELLBOOKS)) {
+            helper.succeed();
+            return;
+        }
+        layStoneFloor(helper, 0, 0, 20, 20);
+        PlayerTeam team = freshTeam(helper, "dropzone_cleric_buffs");
+        CompanionEntity cleric = placeSpellTestCompanion(helper, team, new BlockPos(3, 2, 3), CombatProfile.CLERIC, false);
+        CompanionEntity friend = placeSpellTestCompanion(helper, team, new BlockPos(7, 2, 3), CombatProfile.MELEE, true);
+        helper.assertTrue(CompanionAccessories.equip(cleric, "spellbook", IronsSpellsGameTestSupport.spellbookWith(1, "irons_spellbooks:fortify", "irons_spellbooks:haste")),
+                "the spellbook fits the spellbook slot");
+        IronsSpellsGameTestSupport.raiseMaxMana(cleric, 400.0D);
+        Mob husk = spawnStillHusk(helper, new BlockPos(3, 2, 14));
+        husk.setTarget(friend);
+        Holder<MobEffect> fortify = effectHolder("irons_spellbooks:fortify");
+        Holder<MobEffect> hastened = effectHolder("irons_spellbooks:hastened");
+        helper.succeedWhen(() -> {
+            helper.assertTrue(friend.hasEffect(fortify), "the ally is fortified");
+            helper.assertTrue(friend.hasEffect(hastened), "the ally is hastened");
+            helper.assertTrue(cleric.hasEffect(fortify), "the fortify area includes the cleric itself");
+            helper.getLevel().getScoreboard().removePlayerTeam(team);
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void aClericKeepsItsBuffsForAFightAndItsManaForHealing(GameTestHelper helper) {
+        if (!ModList.get().isLoaded(KnownModIds.IRONS_SPELLBOOKS)) {
+            helper.succeed();
+            return;
+        }
+        layStoneFloor(helper, 0, 0, 20, 20);
+        PlayerTeam team = freshTeam(helper, "dropzone_cleric_peace");
+        CompanionEntity cleric = placeSpellTestCompanion(helper, team, new BlockPos(3, 2, 3), CombatProfile.CLERIC, false);
+        CompanionEntity friend = placeSpellTestCompanion(helper, team, new BlockPos(7, 2, 3), CombatProfile.MELEE, true);
+        helper.assertTrue(CompanionAccessories.equip(cleric, "spellbook", IronsSpellsGameTestSupport.spellbookWith(1, "irons_spellbooks:fortify", "irons_spellbooks:haste")),
+                "the spellbook fits the spellbook slot");
+        IronsSpellsGameTestSupport.raiseMaxMana(cleric, 400.0D);
+
+        CompanionEntity reservingCleric = placeSpellTestCompanion(helper, team, new BlockPos(3, 2, 12), CombatProfile.CLERIC, true);
+        CompanionEntity freeSpellcaster = placeSpellTestCompanion(helper, team, new BlockPos(9, 2, 12), CombatProfile.SPELLCASTER, true);
+        for (CompanionEntity caster : List.of(reservingCleric, freeSpellcaster)) {
+            helper.assertTrue(CompanionAccessories.equip(caster, "spellbook", IronsSpellsGameTestSupport.spellbookWith(1, "irons_spellbooks:guiding_bolt", "irons_spellbooks:heal")),
+                    "the spellbook fits the spellbook slot");
+        }
+        int boltCost = IronsSpellsGameTestSupport.manaCost("irons_spellbooks:guiding_bolt", 1);
+        int healCost = IronsSpellsGameTestSupport.manaCost("irons_spellbooks:heal", 1);
+        IronsSpellsGameTestSupport.setMana(freeSpellcaster, boltCost);
+        helper.assertValueEqual(CompanionSpells.readiness(freeSpellcaster, SpellcastingIntegration.Role.ATTACK), SpellcastingIntegration.Readiness.READY,
+                "a Spellcaster spends its last mana on an attack");
+        IronsSpellsGameTestSupport.setMana(reservingCleric, boltCost);
+        helper.assertValueEqual(CompanionSpells.readiness(reservingCleric, SpellcastingIntegration.Role.ATTACK), SpellcastingIntegration.Readiness.WAITING,
+                "a cleric keeps the price of its cheapest heal in reserve");
+        IronsSpellsGameTestSupport.setMana(reservingCleric, boltCost + healCost);
+        helper.assertValueEqual(CompanionSpells.readiness(reservingCleric, SpellcastingIntegration.Role.ATTACK), SpellcastingIntegration.Readiness.READY,
+                "a cleric attacks again once the reserve is covered");
+
+        Holder<MobEffect> fortify = effectHolder("irons_spellbooks:fortify");
+        Holder<MobEffect> hastened = effectHolder("irons_spellbooks:hastened");
+        helper.runAfterDelay(120, () -> {
+            helper.assertFalse(friend.hasEffect(fortify) || friend.hasEffect(hastened) || cleric.hasEffect(fortify), "a cleric does not buff while nothing threatens the group");
+            helper.assertTrue(IronsSpellsGameTestSupport.mana(cleric) >= 399.0D, "and spends no mana on it");
+            helper.getLevel().getScoreboard().removePlayerTeam(team);
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void theClericBridgeChoosesSpellsByWhoNeedsThem(GameTestHelper helper) {
+        if (!ModList.get().isLoaded(KnownModIds.IRONS_SPELLBOOKS)) {
+            helper.succeed();
+            return;
+        }
+        layStoneFloor(helper, 0, 0, 31, 12);
+        PlayerTeam team = freshTeam(helper, "dropzone_cleric_choice");
+        CompanionEntity cleric = placeSpellTestCompanion(helper, team, new BlockPos(3, 2, 3), CombatProfile.CLERIC, true);
+        CompanionEntity healthy = placeSpellTestCompanion(helper, team, new BlockPos(8, 2, 3), CombatProfile.MELEE, true);
+        CompanionEntity hurt = placeSpellTestCompanion(helper, team, new BlockPos(14, 2, 3), CombatProfile.MELEE, true);
+        CompanionEntity distant = placeSpellTestCompanion(helper, team, new BlockPos(30, 2, 3), CombatProfile.MELEE, true);
+        hurt.setHealth(5.0F);
+        distant.setHealth(5.0F);
+        helper.assertTrue(CompanionAccessories.equip(cleric, "spellbook", IronsSpellsGameTestSupport.spellbookWith(1, "irons_spellbooks:blessing_of_life", "irons_spellbooks:fortify")),
+                "the spellbook fits the spellbook slot");
+        IronsSpellsGameTestSupport.raiseMaxMana(cleric, 400.0D);
+
+        helper.assertFalse(CompanionSpells.canCast(cleric, SpellcastingIntegration.Role.HEAL, null, List.of(cleric, healthy)), "nobody is hurt, so nothing is healed");
+        helper.assertTrue(CompanionSpells.canCast(cleric, SpellcastingIntegration.Role.HEAL, null, List.of(hurt, cleric)), "a hurt ally in range is healed");
+        helper.assertFalse(CompanionSpells.canCast(cleric, SpellcastingIntegration.Role.HEAL, null, List.of(distant)), "a hurt ally beyond twenty-four blocks is out of reach");
+        helper.assertTrue(CompanionSpells.canCast(cleric, SpellcastingIntegration.Role.BUFF, null, List.of(cleric, healthy)), "fortify covers allies within eight blocks");
+        helper.assertFalse(CompanionSpells.canCast(cleric, SpellcastingIntegration.Role.BUFF, null, List.of(hurt)), "fortify does not reach an ally eleven blocks away");
+        helper.assertValueEqual(CompanionSpells.readiness(cleric, SpellcastingIntegration.Role.ATTACK), SpellcastingIntegration.Readiness.NO_SPELLS,
+                "a book without holy attacks gives the cleric nothing to attack with");
+
+        Holder<MobEffect> fortify = effectHolder("irons_spellbooks:fortify");
+        for (CompanionEntity member : List.of(cleric, healthy)) {
+            member.addEffect(new MobEffectInstance(fortify, 600, 0));
+        }
+        helper.assertFalse(CompanionSpells.canCast(cleric, SpellcastingIntegration.Role.BUFF, null, List.of(cleric, healthy)), "allies that already have the effect are not buffed again");
+        helper.getLevel().getScoreboard().removePlayerTeam(team);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 420)
+    public static void everySpellInTheClericTableCastsAndDoesItsJob(GameTestHelper helper) {
+        if (!ModList.get().isLoaded(KnownModIds.IRONS_SPELLBOOKS)) {
+            helper.succeed();
+            return;
+        }
+        layStoneFloor(helper, 0, 0, 30, 30);
+        PlayerTeam team = freshTeam(helper, "dropzone_cleric_table");
+        List<String> spellIds = new ArrayList<>(SpellRoles.table(CombatProfile.CLERIC).keySet());
+        List<CompanionEntity> casters = new ArrayList<>();
+        List<CompanionEntity> allies = new ArrayList<>();
+        for (int i = 0; i < spellIds.size(); i++) {
+            BlockPos slot = relativeCasterSlot(i);
+            CompanionEntity caster = placeSpellTestCompanion(helper, team, slot, CombatProfile.CLERIC, true);
+            caster.getAttribute(Attributes.MAX_HEALTH).setBaseValue(400.0D);
+            caster.setHealth(400.0F);
+            helper.assertTrue(CompanionAccessories.equip(caster, "spellbook", IronsSpellsGameTestSupport.spellbookWith(1, spellIds.get(i))),
+                    "the spellbook of " + spellIds.get(i) + " fits the spellbook slot");
+            IronsSpellsGameTestSupport.setMana(caster, (float) IronsSpellsGameTestSupport.maxMana(caster));
+            casters.add(caster);
+            allies.add(placeSpellTestCompanion(helper, team, slot.offset(3, 0, 0), CombatProfile.MELEE, true));
+        }
+        Holder<MobEffect> fortify = effectHolder("irons_spellbooks:fortify");
+        Holder<MobEffect> hastened = effectHolder("irons_spellbooks:hastened");
+        boolean[] spentMana = new boolean[casters.size()];
+        helper.runAfterDelay(4, () -> {
+            for (int i = 0; i < casters.size(); i++) {
+                CompanionEntity caster = casters.get(i);
+                CompanionEntity ally = allies.get(i);
+                SpellRoles.Entry entry = SpellRoles.forSpell(spellIds.get(i), CombatProfile.CLERIC);
+                Mob husk = spawnStillHusk(helper, relativeCasterSlot(i).offset(0, 0, 6));
+                boolean began;
+                switch (entry.role()) {
+                    case ATTACK -> {
+                        caster.setTarget(husk);
+                        began = CompanionSpells.begin(caster, SpellcastingIntegration.Role.ATTACK, husk, List.of(caster));
+                    }
+                    case HEAL -> {
+                        boolean healsSelf = entry.aim() == SpellRoles.Aim.SELF;
+                        (healsSelf ? caster : ally).setHealth(healsSelf ? 2.0F : 4.0F);
+                        began = CompanionSpells.begin(caster, SpellcastingIntegration.Role.HEAL, null, List.of(healsSelf ? caster : ally, caster));
+                    }
+                    case BUFF -> began = CompanionSpells.begin(caster, SpellcastingIntegration.Role.BUFF, husk, List.of(ally, caster));
+                    default -> began = false;
+                }
+                helper.assertTrue(began, spellIds.get(i) + " begins when its caster is ready and its subject is in range");
+            }
+        });
+        helper.succeedWhen(() -> {
+            for (int i = 0; i < casters.size(); i++) {
+                if (IronsSpellsGameTestSupport.mana(casters.get(i)) < IronsSpellsGameTestSupport.maxMana(casters.get(i)) - 1.0D) {
+                    spentMana[i] = true;
+                }
+            }
+            helper.assertTrue(CompanionSpells.isPresent(), "a spell of the Cleric table disabled the integration");
+            for (int i = 0; i < casters.size(); i++) {
+                String spellId = spellIds.get(i);
+                CompanionEntity caster = casters.get(i);
+                CompanionEntity ally = allies.get(i);
+                helper.assertTrue(spentMana[i], spellId + " has not cost mana yet");
+                helper.assertFalse(CompanionSpells.isCasting(caster), spellId + " is still casting");
+                switch (spellId) {
+                    case "irons_spellbooks:blessing_of_life" -> helper.assertTrue(ally.getHealth() > 6.0F, "Blessing of Life healed the ally, which has " + ally.getHealth());
+                    case "irons_spellbooks:healing_circle" -> helper.assertTrue(ally.getHealth() > 6.0F, "Healing Circle healed the ally standing in it, which has " + ally.getHealth());
+                    case "irons_spellbooks:heal" -> helper.assertTrue(caster.getHealth() > 5.0F, "Heal restored the cleric, which has " + caster.getHealth());
+                    case "irons_spellbooks:greater_heal" -> helper.assertTrue(caster.getHealth() >= 399.0F, "Greater Heal restored the cleric fully, which has " + caster.getHealth());
+                    case "irons_spellbooks:fortify" -> helper.assertTrue(ally.hasEffect(fortify) && caster.hasEffect(fortify), "Fortify reached the ally and the cleric");
+                    case "irons_spellbooks:haste" -> helper.assertTrue(ally.hasEffect(hastened), "Haste reached the ally");
+                    default -> { }
+                }
+            }
+            helper.getLevel().getScoreboard().removePlayerTeam(team);
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void theSpellListShowsWhatEachClassCarriesAndIgnores(GameTestHelper helper) {
+        if (!ModList.get().isLoaded(KnownModIds.IRONS_SPELLBOOKS)) {
+            helper.succeed();
+            return;
+        }
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos spot = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(spot.getX() + 0.5, spot.getY(), spot.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+        helper.assertTrue(CompanionAccessories.equip(companion, "spellbook", IronsSpellsGameTestSupport.spellbookWith(2, "irons_spellbooks:heal", "irons_spellbooks:firebolt", "irons_spellbooks:fortify")),
+                "the spellbook fits the spellbook slot");
+
+        SpellcastingIntegration.SpellListing cleric = CompanionSpells.listing(companion, CombatProfile.CLERIC);
+        helper.assertValueEqual(spellLevel(cleric, "irons_spellbooks:heal"), 2, "the cleric carries Heal at level two");
+        helper.assertValueEqual(spellLevel(cleric, "irons_spellbooks:fortify"), 2, "the cleric carries Fortify at level two");
+        helper.assertValueEqual(spellLevel(cleric, "irons_spellbooks:wisp"), 0, "a spell the class can cast and the companion lacks is listed with level zero");
+        helper.assertValueEqual(cleric.usable().size(), 9, "the Cleric list has nine spells");
+        helper.assertValueEqual(cleric.ignored(), List.of("irons_spellbooks:firebolt"), "Firebolt is in the book but never cast by a cleric");
+
+        SpellcastingIntegration.SpellListing spellcaster = CompanionSpells.listing(companion, CombatProfile.SPELLCASTER);
+        helper.assertValueEqual(spellLevel(spellcaster, "irons_spellbooks:firebolt"), 2, "the Spellcaster carries Firebolt at level two");
+        helper.assertValueEqual(spellcaster.ignored(), List.of("irons_spellbooks:fortify"), "Fortify is in the book but never cast by a Spellcaster");
+
+        List<SpellcastingIntegration.SpellEntry> clericClass = CompanionSpells.classSpells(CombatProfile.CLERIC);
+        helper.assertValueEqual(clericClass.size(), 9, "the class list for tooltips has nine spells");
+        helper.assertTrue(clericClass.stream().allMatch(entry -> entry.level() == 0), "the class list does not depend on any companion");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void theDocumentedClericBookGivesAClericEverythingItCanUseWithoutIgnoredSpells(GameTestHelper helper) {
+        if (!ModList.get().isLoaded(KnownModIds.IRONS_SPELLBOOKS)) {
+            helper.succeed();
+            return;
+        }
+        ItemStack book = IronsSpellsGameTestSupport.parseItem(helper.getLevel().registryAccess(), IronsSpellsGameTestSupport.DOCUMENTED_CLERIC_GIVE_ARGUMENT);
+        helper.assertValueEqual(IronsSpellsGameTestSupport.spellIdsIn(book),
+                List.of("irons_spellbooks:blessing_of_life", "irons_spellbooks:heal", "irons_spellbooks:healing_circle", "irons_spellbooks:fortify",
+                        "irons_spellbooks:haste", "irons_spellbooks:guiding_bolt", "irons_spellbooks:wisp"),
+                "the book from the documented Cleric give command holds its seven spells");
+        CompanionEntity companion = createCompanion(helper);
+        companion.setProfile(CombatProfile.CLERIC);
+        helper.getLevel().addFreshEntity(companion);
+        helper.assertTrue(CompanionAccessories.equip(companion, "spellbook", book), "a companion accepts the book from the documented Cleric give command");
+        SpellcastingIntegration.SpellListing listing = CompanionSpells.listing(companion, CombatProfile.CLERIC);
+        helper.assertTrue(listing.ignored().isEmpty(), "a Cleric ignores nothing in its own book, but ignores " + listing.ignored());
+        helper.assertValueEqual(listing.usable().stream().filter(entry -> entry.level() > 0).count(), 7L, "seven of the nine Cleric spells are in the book");
+        helper.assertValueEqual(listing.usable().stream().filter(entry -> entry.level() == 0).map(SpellcastingIntegration.SpellEntry::spellId).toList(),
+                List.of("irons_spellbooks:greater_heal", "irons_spellbooks:sunbeam"), "the two spells the book leaves out show as not carried");
+        helper.succeed();
+    }
+
+    private static int spellLevel(SpellcastingIntegration.SpellListing listing, String spellId) {
+        return listing.usable().stream().filter(entry -> entry.spellId().equals(spellId)).mapToInt(SpellcastingIntegration.SpellEntry::level).findFirst().orElse(-1);
+    }
+
+    private static List<String> spellIdsWithRole(Map<String, SpellRoles.Entry> table, SpellcastingIntegration.Role role) {
+        return table.entrySet().stream().filter(entry -> entry.getValue().role() == role).map(Map.Entry::getKey).toList();
+    }
+
+    private static Holder<MobEffect> effectHolder(String effectId) {
+        return BuiltInRegistries.MOB_EFFECT.getHolder(ResourceLocation.parse(effectId)).orElseThrow();
+    }
+
+    private static PlayerTeam freshTeam(GameTestHelper helper, String name) {
+        Scoreboard scoreboard = helper.getLevel().getScoreboard();
+        PlayerTeam team = scoreboard.getPlayerTeam(name);
+        if (team == null) {
+            team = scoreboard.addPlayerTeam(name);
+        }
+        for (String member : List.copyOf(team.getPlayers())) {
+            scoreboard.removePlayerFromTeam(member, team);
+        }
+        return team;
+    }
+
+    private static CompanionEntity placeSpellTestCompanion(GameTestHelper helper, PlayerTeam team, BlockPos relative, CombatProfile profile, boolean noAi) {
+        CompanionEntity companion = createCompanion(helper);
+        companion.setProfile(profile);
+        BlockPos spot = helper.absolutePos(relative);
+        companion.setPos(spot.getX() + 0.5, spot.getY(), spot.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+        companion.setOnGround(true);
+        companion.setNoAi(noAi);
+        helper.getLevel().getScoreboard().addPlayerToTeam(companion.getScoreboardName(), team);
+        return companion;
     }
 
     @GameTest(template = "empty")

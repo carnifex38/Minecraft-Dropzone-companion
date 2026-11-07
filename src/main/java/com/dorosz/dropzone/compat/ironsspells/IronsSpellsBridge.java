@@ -1,12 +1,16 @@
 package com.dorosz.dropzone.compat.ironsspells;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
+import javax.annotation.Nullable;
+
 import com.dorosz.dropzone.compat.SpellcastingIntegration;
+import com.dorosz.dropzone.entity.CombatProfile;
 import com.dorosz.dropzone.entity.CompanionAccessories;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.google.common.collect.MapMaker;
@@ -23,8 +27,11 @@ import io.redspace.ironsspellbooks.api.spells.SpellSlot;
 import io.redspace.ironsspellbooks.api.util.Utils;
 import io.redspace.ironsspellbooks.capabilities.magic.CooldownInstance;
 import io.redspace.ironsspellbooks.capabilities.magic.PlayerCooldowns;
+import io.redspace.ironsspellbooks.capabilities.magic.TargetEntityCastData;
 import io.redspace.ironsspellbooks.config.ServerConfigs;
 import io.redspace.ironsspellbooks.registries.DataAttachmentRegistry;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
@@ -41,10 +48,13 @@ final class IronsSpellsBridge implements SpellcastingIntegration {
     private static final int MANA_REGEN_INTERVAL_TICKS = 10;
     private static final double TIMED_CAST_MIN_ATTACK_DISTANCE = 5.0D;
     private static final double TIMED_CAST_MIN_HEAL_DISTANCE = 10.0D;
+    private static final double TIMED_CAST_MIN_SUPPORT_DISTANCE = 5.0D;
 
     private record Candidate(AbstractSpell spell, int level, SpellRoles.Entry entry) {}
 
-    private record CastSession(AbstractSpell spell, int level, Role role, LivingEntity target) {}
+    private record Selection(Candidate candidate, LivingEntity subject) {}
+
+    private record CastSession(AbstractSpell spell, int level, Role role, @Nullable LivingEntity target) {}
 
     private final Map<LivingEntity, CastSession> sessions = new MapMaker().weakKeys().makeMap();
 
@@ -56,6 +66,7 @@ final class IronsSpellsBridge implements SpellcastingIntegration {
         Objects.requireNonNull(CastType.INSTANT);
         Objects.requireNonNull(SpellSelectionManager.MAINHAND);
         ISpellContainer.isSpellContainer(ItemStack.EMPTY);
+        Objects.requireNonNull(TargetEntityCastData.class);
     }
 
     @Override
@@ -82,16 +93,16 @@ final class IronsSpellsBridge implements SpellcastingIntegration {
     }
 
     @Override
-    public boolean canCast(LivingEntity caster, Role role, LivingEntity target) {
-        return !this.sessions.containsKey(caster) && this.select(caster, role, target).isPresent();
+    public boolean canCast(LivingEntity caster, Role role, @Nullable LivingEntity enemy, List<LivingEntity> allies) {
+        return !this.sessions.containsKey(caster) && this.select(caster, role, enemy, allies).isPresent();
     }
 
     @Override
-    public boolean begin(LivingEntity caster, Role role, LivingEntity target) {
+    public boolean begin(LivingEntity caster, Role role, @Nullable LivingEntity enemy, List<LivingEntity> allies) {
         if (!(caster.level() instanceof ServerLevel level) || this.sessions.containsKey(caster)) {
             return false;
         }
-        Optional<Candidate> chosen = this.select(caster, role, target);
+        Optional<Selection> chosen = this.select(caster, role, enemy, allies);
         if (chosen.isEmpty()) {
             return false;
         }
@@ -99,20 +110,27 @@ final class IronsSpellsBridge implements SpellcastingIntegration {
         if (magic.isCasting()) {
             magic.resetCastingState();
         }
-        AbstractSpell spell = chosen.get().spell();
-        int spellLevel = chosen.get().level();
-        LivingEntity aimedAt = role == Role.ATTACK ? target : null;
+        Candidate candidate = chosen.get().candidate();
+        AbstractSpell spell = candidate.spell();
+        int spellLevel = candidate.level();
+        LivingEntity subject = chosen.get().subject();
+        LivingEntity aimedAt = subject == caster ? null : subject;
         if (aimedAt != null) {
             face(caster, aimedAt);
         }
-        if (!spell.checkPreCastConditions(level, spellLevel, caster, magic)) {
+        SpellRoles.Aim aim = candidate.entry().aim();
+        boolean explicitTarget = aim == SpellRoles.Aim.ALLY || aim == SpellRoles.Aim.ALLY_AREA;
+        magic.resetAdditionalCastData();
+        if (explicitTarget) {
+            magic.setAdditionalCastData(new TargetEntityCastData(subject));
+        } else if (!spell.checkPreCastConditions(level, spellLevel, caster, magic)) {
             magic.resetAdditionalCastData();
             return false;
         }
         magic.initiateCast(spell, spellLevel, spell.getEffectiveCastTime(spellLevel, caster), CastSource.MOB, SpellSelectionManager.MAINHAND);
         spell.onServerPreCast(level, spellLevel, caster, magic);
         this.sessions.put(caster, new CastSession(spell, spellLevel, role, aimedAt));
-        this.log(caster, "spell cast begun: {} level {} role={} mana={}", spell.getSpellId(), spellLevel, role, magic.getMana());
+        this.log(caster, "spell cast begun: {} level {} role={} subject={} mana={}", spell.getSpellId(), spellLevel, role, subject.getName().getString(), magic.getMana());
         return true;
     }
 
@@ -123,8 +141,9 @@ final class IronsSpellsBridge implements SpellcastingIntegration {
             return Readiness.NO_SPELLS;
         }
         MagicData magic = this.magicFor(caster);
+        float reserve = this.manaReserve(caster, role);
         for (Candidate candidate : candidates) {
-            if (this.isSpellReady(magic, candidate)) {
+            if (this.isSpellReady(magic, candidate, reserve)) {
                 return Readiness.READY;
             }
         }
@@ -138,6 +157,7 @@ final class IronsSpellsBridge implements SpellcastingIntegration {
             return Integer.MAX_VALUE;
         }
         MagicData magic = this.magicFor(caster);
+        float reserve = this.manaReserve(caster, role);
         double regenerationPerTick = manaRegenerationPerTick(caster);
         int soonest = Integer.MAX_VALUE;
         for (Candidate candidate : candidates) {
@@ -148,7 +168,7 @@ final class IronsSpellsBridge implements SpellcastingIntegration {
             }
             CooldownInstance cooldown = magic.getPlayerCooldowns().getSpellCooldowns().get(spell.getSpellId());
             int cooldownTicks = cooldown == null ? 0 : Math.max(0, cooldown.getCooldownRemaining());
-            double manaShortfall = spell.getManaCost(candidate.level()) - magic.getMana();
+            double manaShortfall = spell.getManaCost(candidate.level()) + reserve - magic.getMana();
             int manaTicks = manaShortfall <= 0.0D
                     ? 0
                     : regenerationPerTick <= 0.0D ? Integer.MAX_VALUE : (int) Math.min(Integer.MAX_VALUE - 1, Math.ceil(manaShortfall / regenerationPerTick));
@@ -192,9 +212,34 @@ final class IronsSpellsBridge implements SpellcastingIntegration {
         return max <= 0.0F ? 0.0F : Mth.clamp(MagicData.getPlayerMagicData(caster).getMana() / max, 0.0F, 1.0F);
     }
 
+    @Override
+    public List<SpellEntry> classSpells(CombatProfile profile) {
+        List<SpellEntry> entries = new ArrayList<>();
+        SpellRoles.table(profile).forEach((spellId, entry) -> entries.add(new SpellEntry(spellId, entry.role(), 0)));
+        return entries;
+    }
+
+    @Override
+    public SpellListing listing(LivingEntity caster, CombatProfile profile) {
+        Map<String, Integer> carried = new LinkedHashMap<>();
+        for (ItemStack source : this.spellSources(caster)) {
+            if (!ISpellContainer.isSpellContainer(source)) {
+                continue;
+            }
+            for (SpellSlot slot : ISpellContainer.get(source).getActiveSpells()) {
+                carried.merge(slot.getSpell().getSpellId(), slot.getLevel(), Math::max);
+            }
+        }
+        Map<String, SpellRoles.Entry> table = SpellRoles.table(profile);
+        List<SpellEntry> usable = new ArrayList<>();
+        table.forEach((spellId, entry) -> usable.add(new SpellEntry(spellId, entry.role(), carried.getOrDefault(spellId, 0))));
+        List<String> ignored = carried.keySet().stream().filter(spellId -> !table.containsKey(spellId)).toList();
+        return new SpellListing(usable, ignored);
+    }
+
     private void advance(ServerLevel level, LivingEntity caster, MagicData magic, CastSession session) {
         LivingEntity target = session.target();
-        if (session.role() == Role.ATTACK && this.hasLostItsTarget(caster, session, target)) {
+        if (this.hasLostItsTarget(caster, session, target)) {
             this.cancel(caster);
             return;
         }
@@ -208,7 +253,10 @@ final class IronsSpellsBridge implements SpellcastingIntegration {
         }
     }
 
-    private boolean hasLostItsTarget(LivingEntity caster, CastSession session, LivingEntity target) {
+    private boolean hasLostItsTarget(LivingEntity caster, CastSession session, @Nullable LivingEntity target) {
+        if (session.role() != Role.ATTACK) {
+            return target != null && !target.isAlive();
+        }
         if (target == null || !target.isAlive()) {
             return true;
         }
@@ -230,53 +278,128 @@ final class IronsSpellsBridge implements SpellcastingIntegration {
         }
     }
 
-    private Optional<Candidate> select(LivingEntity caster, Role role, LivingEntity target) {
+    private Optional<Selection> select(LivingEntity caster, Role role, @Nullable LivingEntity enemy, List<LivingEntity> allies) {
         List<Candidate> candidates = this.candidates(caster, role);
         if (candidates.isEmpty()) {
             return Optional.empty();
         }
         MagicData magic = this.magicFor(caster);
-        List<Candidate> ready = new ArrayList<>();
+        float reserve = this.manaReserve(caster, role);
+        List<Selection> ready = new ArrayList<>();
         for (Candidate candidate : candidates) {
-            if (this.isReady(caster, magic, candidate, target)) {
-                ready.add(candidate);
+            if (!this.isSpellReady(magic, candidate, reserve)) {
+                continue;
+            }
+            LivingEntity subject = this.subjectFor(caster, candidate, enemy, allies);
+            if (subject != null) {
+                ready.add(new Selection(candidate, subject));
             }
         }
         return ready.isEmpty() ? Optional.empty() : Optional.of(ready.get(caster.getRandom().nextInt(ready.size())));
     }
 
-    private boolean isSpellReady(MagicData magic, Candidate candidate) {
+    private boolean isSpellReady(MagicData magic, Candidate candidate, float manaReserve) {
         AbstractSpell spell = candidate.spell();
         CastType castType = spell.getCastType();
         return (castType == CastType.INSTANT || castType == CastType.LONG)
                 && spell.isEnabled()
                 && !magic.getPlayerCooldowns().isOnCooldown(spell)
-                && magic.getMana() >= spell.getManaCost(candidate.level());
+                && magic.getMana() >= spell.getManaCost(candidate.level()) + manaReserve;
     }
 
-    private boolean isReady(LivingEntity caster, MagicData magic, Candidate candidate, LivingEntity target) {
-        if (!this.isSpellReady(magic, candidate)) {
-            return false;
+    @Nullable
+    private LivingEntity subjectFor(LivingEntity caster, Candidate candidate, @Nullable LivingEntity enemy, List<LivingEntity> allies) {
+        return switch (candidate.entry().aim()) {
+            case ENEMY -> this.enemySubject(caster, candidate, enemy);
+            case SELF -> this.selfSubject(caster, candidate, enemy, allies);
+            case ALLY, ALLY_AREA -> this.allySubject(caster, candidate, enemy, allies);
+            case SELF_AREA -> this.areaSubject(caster, candidate, enemy, allies);
+        };
+    }
+
+    @Nullable
+    private LivingEntity enemySubject(LivingEntity caster, Candidate candidate, @Nullable LivingEntity enemy) {
+        if (enemy == null) {
+            return null;
         }
-        AbstractSpell spell = candidate.spell();
-        CastType castType = spell.getCastType();
-        Role role = candidate.entry().role();
-        if (target == null) {
-            return role != Role.ATTACK;
+        double distance = caster.distanceTo(enemy);
+        if (distance > candidate.entry().maxRange() || this.spellAdvisesAgainst(caster, candidate, enemy)) {
+            return null;
         }
-        double distance = caster.distanceTo(target);
-        if (role == Role.ATTACK && (distance > candidate.entry().maxRange() || this.spellAdvisesAgainst(caster, candidate, target))) {
-            return false;
+        return this.timedCastAllowed(caster, candidate, enemy) ? enemy : null;
+    }
+
+    @Nullable
+    private LivingEntity selfSubject(LivingEntity caster, Candidate candidate, @Nullable LivingEntity enemy, List<LivingEntity> allies) {
+        if (!allies.contains(caster) || healthFraction(caster) > candidate.entry().healBelow()) {
+            return null;
         }
-        double minimumDistance = role == Role.ATTACK ? TIMED_CAST_MIN_ATTACK_DISTANCE : TIMED_CAST_MIN_HEAL_DISTANCE;
-        return castType == CastType.INSTANT || distance >= minimumDistance;
+        return this.timedCastAllowed(caster, candidate, enemy) ? caster : null;
+    }
+
+    @Nullable
+    private LivingEntity allySubject(LivingEntity caster, Candidate candidate, @Nullable LivingEntity enemy, List<LivingEntity> allies) {
+        SpellRoles.Entry entry = candidate.entry();
+        if (!this.timedCastAllowed(caster, candidate, enemy)) {
+            return null;
+        }
+        for (LivingEntity ally : allies) {
+            if (!ally.isAlive() || caster.distanceTo(ally) > entry.maxRange()) {
+                continue;
+            }
+            if (entry.role() == Role.HEAL && healthFraction(ally) > entry.healBelow()) {
+                continue;
+            }
+            if (entry.role() == Role.BUFF && hasEffect(ally, entry.effect())) {
+                continue;
+            }
+            return ally;
+        }
+        return null;
+    }
+
+    @Nullable
+    private LivingEntity areaSubject(LivingEntity caster, Candidate candidate, @Nullable LivingEntity enemy, List<LivingEntity> allies) {
+        SpellRoles.Entry entry = candidate.entry();
+        if (!this.timedCastAllowed(caster, candidate, enemy)) {
+            return null;
+        }
+        for (LivingEntity ally : allies) {
+            if (ally.isAlive() && caster.distanceTo(ally) <= entry.maxRange() && !hasEffect(ally, entry.effect())) {
+                return caster;
+            }
+        }
+        return null;
+    }
+
+    private boolean timedCastAllowed(LivingEntity caster, Candidate candidate, @Nullable LivingEntity enemy) {
+        if (enemy == null || candidate.spell().getCastType() == CastType.INSTANT) {
+            return true;
+        }
+        double minimum = switch (candidate.entry().role()) {
+            case ATTACK -> TIMED_CAST_MIN_ATTACK_DISTANCE;
+            case HEAL, BUFF -> profileOf(caster) == CombatProfile.CLERIC ? TIMED_CAST_MIN_SUPPORT_DISTANCE : TIMED_CAST_MIN_HEAL_DISTANCE;
+        };
+        return caster.distanceTo(enemy) >= minimum;
     }
 
     private boolean spellAdvisesAgainst(LivingEntity caster, Candidate candidate, LivingEntity target) {
         return caster instanceof Mob mob && candidate.spell().shouldAIStopCasting(candidate.level(), mob, target);
     }
 
+    private float manaReserve(LivingEntity caster, Role role) {
+        if (role == Role.HEAL || profileOf(caster) != CombatProfile.CLERIC) {
+            return 0.0F;
+        }
+        float cheapest = Float.MAX_VALUE;
+        for (Candidate heal : this.candidates(caster, Role.HEAL)) {
+            cheapest = Math.min(cheapest, heal.spell().getManaCost(heal.level()));
+        }
+        return cheapest == Float.MAX_VALUE ? 0.0F : cheapest;
+    }
+
     private List<Candidate> candidates(LivingEntity caster, Role role) {
+        CombatProfile profile = profileOf(caster);
         List<Candidate> found = new ArrayList<>();
         for (ItemStack source : this.spellSources(caster)) {
             if (!ISpellContainer.isSpellContainer(source)) {
@@ -284,7 +407,7 @@ final class IronsSpellsBridge implements SpellcastingIntegration {
             }
             for (SpellSlot slot : ISpellContainer.get(source).getActiveSpells()) {
                 AbstractSpell spell = slot.getSpell();
-                SpellRoles.Entry entry = SpellRoles.forSpell(spell.getSpellId());
+                SpellRoles.Entry entry = SpellRoles.forSpell(spell.getSpellId(), profile);
                 if (entry != null && entry.role() == role) {
                     found.add(new Candidate(spell, spell.getLevelFor(slot.getLevel(), caster), entry));
                 }
@@ -298,6 +421,21 @@ final class IronsSpellsBridge implements SpellcastingIntegration {
         sources.add(caster.getItemBySlot(EquipmentSlot.MAINHAND));
         sources.add(caster.getItemBySlot(EquipmentSlot.OFFHAND));
         return sources;
+    }
+
+    private static CombatProfile profileOf(LivingEntity caster) {
+        return caster instanceof CompanionEntity companion ? companion.getProfile() : CombatProfile.SPELLCASTER;
+    }
+
+    private static float healthFraction(LivingEntity entity) {
+        return entity.getHealth() / Math.max(1.0F, entity.getMaxHealth());
+    }
+
+    private static boolean hasEffect(LivingEntity entity, @Nullable String effectId) {
+        if (effectId == null) {
+            return false;
+        }
+        return BuiltInRegistries.MOB_EFFECT.getHolder(ResourceLocation.parse(effectId)).map(entity::hasEffect).orElse(false);
     }
 
     private MagicData magicFor(LivingEntity caster) {

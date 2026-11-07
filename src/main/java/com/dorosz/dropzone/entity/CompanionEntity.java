@@ -594,7 +594,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         int ordinal = this.entityData.get(DATA_PROFILE);
         CombatProfile[] profiles = CombatProfile.values();
         CombatProfile stored = ordinal >= 0 && ordinal < profiles.length ? profiles[ordinal] : CombatProfile.MELEE;
-        return stored == CombatProfile.SPELLCASTER && !CompanionSpells.isPresent() ? CombatProfile.ADAPTIVE : stored;
+        return stored.castsSpells() && !CompanionSpells.isPresent() ? CombatProfile.ADAPTIVE : stored;
     }
 
     public void setProfile(CombatProfile profile) {
@@ -1917,6 +1917,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.goalSelector.addGoal(4, new LookAtPlayerGoal(this, Player.class, 8.0F));
 
         this.goalSelector.addGoal(3, new CompanionKitingGoal(this));
+        this.goalSelector.addGoal(3, new CompanionSpellcastingGoal(this, SpellcastingIntegration.Role.BUFF));
         this.goalSelector.addGoal(3, new CompanionSpellcastingGoal(this, SpellcastingIntegration.Role.ATTACK));
 
         this.goalSelector.addGoal(4, new CompanionSpellcasterGoal(this));
@@ -2317,7 +2318,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     private boolean casterHasReadySpell;
 
     public boolean fightsAsCaster() {
-        if (this.getProfile() != CombatProfile.SPELLCASTER) {
+        if (!this.getProfile().castsSpells()) {
             return false;
         }
         long now = this.level().getGameTime();
@@ -2343,7 +2344,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     }
 
     public boolean leavesMainHandAlone() {
-        return this.getProfile() == CombatProfile.SPELLCASTER;
+        return this.getProfile().castsSpells();
     }
 
     @Override

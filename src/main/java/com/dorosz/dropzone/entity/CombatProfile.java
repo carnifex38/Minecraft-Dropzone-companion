@@ -10,5 +10,11 @@ public enum CombatProfile {
 
     MELEE_FIRST,
 
-    SPELLCASTER
+    SPELLCASTER,
+
+    CLERIC;
+
+    public boolean castsSpells() {
+        return this == SPELLCASTER || this == CLERIC;
+    }
 }
