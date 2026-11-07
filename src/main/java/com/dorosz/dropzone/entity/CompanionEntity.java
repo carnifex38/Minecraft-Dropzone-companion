@@ -591,10 +591,14 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     }
 
     public CombatProfile getProfile() {
+        CombatProfile stored = this.getStoredProfile();
+        return stored.castsSpells() && !CompanionSpells.isPresent() ? CombatProfile.ADAPTIVE : stored;
+    }
+
+    private CombatProfile getStoredProfile() {
         int ordinal = this.entityData.get(DATA_PROFILE);
         CombatProfile[] profiles = CombatProfile.values();
-        CombatProfile stored = ordinal >= 0 && ordinal < profiles.length ? profiles[ordinal] : CombatProfile.MELEE;
-        return stored.castsSpells() && !CompanionSpells.isPresent() ? CombatProfile.ADAPTIVE : stored;
+        return ordinal >= 0 && ordinal < profiles.length ? profiles[ordinal] : CombatProfile.MELEE;
     }
 
     public void setProfile(CombatProfile profile) {
@@ -2837,7 +2841,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             tag.put("StayPost", NbtUtils.writeBlockPos(this.stayPost));
         }
         tag.putString("Stance", this.getStance().name());
-        tag.putString("Profile", this.getProfile().name());
+        tag.putString("Profile", this.getStoredProfile().name());
         tag.putString("TetherDistance", this.getTetherDistance().name());
         tag.putString("LowHealthResponse", this.getLowHealthResponse().name());
         if (this.manualFormationSlot != null) {

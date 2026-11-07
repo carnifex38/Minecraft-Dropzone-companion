@@ -13417,6 +13417,28 @@ public final class DropzoneGameTests {
     }
 
     @GameTest(template = "empty")
+    public static void aSavedCasterProfileIsKeptWhenTheSpellcastingIntegrationIsMissing(GameTestHelper helper) {
+        SpellcastingIntegration previous = CompanionSpells.integration();
+        try {
+            for (CombatProfile caster : List.of(CombatProfile.SPELLCASTER, CombatProfile.CLERIC)) {
+                CompanionSpells.install(SpellcastingIntegration.NONE);
+                CompanionEntity companion = createCompanion(helper);
+                companion.setProfile(caster);
+                helper.assertValueEqual(companion.getProfile(), CombatProfile.ADAPTIVE, caster + " reads as Adaptive without the integration");
+                CompanionEntity reloaded = loadCopy(helper, companion);
+                helper.assertValueEqual(reloaded.getProfile(), CombatProfile.ADAPTIVE,
+                        caster + " still reads as Adaptive after a save and load without the integration");
+                CompanionSpells.install(new SpellStandIn());
+                helper.assertValueEqual(reloaded.getProfile(), caster,
+                        caster + " comes back once the integration returns, because the save kept it");
+            }
+        } finally {
+            CompanionSpells.install(previous);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void theClericHealGoalOffersEveryAllyInSightNeediestFirst(GameTestHelper helper) {
         layStoneFloor(helper, 0, 0, 30, 12);
         fillWith(helper, helper.absolutePos(new BlockPos(12, 2, 1)), helper.absolutePos(new BlockPos(12, 5, 5)), Blocks.STONE.defaultBlockState());
