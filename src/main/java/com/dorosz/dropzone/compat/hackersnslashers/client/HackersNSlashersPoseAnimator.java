@@ -22,7 +22,6 @@ import com.zigythebird.playeranim.util.RenderUtil;
 import com.zigythebird.playeranimcore.animation.AnimationData;
 import com.zigythebird.playeranimcore.animation.layered.AnimationStack;
 import com.zigythebird.playeranimcore.animation.layered.modifier.AbstractFadeModifier;
-import com.zigythebird.playeranimcore.animation.layered.modifier.AbstractModifier;
 import com.zigythebird.playeranimcore.animation.layered.modifier.SpeedModifier;
 import com.zigythebird.playeranimcore.bones.PlayerAnimBone;
 import com.zigythebird.playeranimcore.easing.EasingType;
@@ -42,7 +41,6 @@ import net.minecraft.client.model.PlayerModel;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.Pose;
@@ -62,49 +60,14 @@ public final class HackersNSlashersPoseAnimator implements CompanionPoseAnimator
     private static final long CHARGE_MS = 600L;
     private static final float EMOTE_CHARGE_SPEED = 1.0F;
     private static final float KEYFRAMED_CHARGE_SPEED = 1.65F;
-    private static final float MAX_TORSO_AIM_YAW = (float) Math.toRadians(25.0D);
     private static final float MOVING_ENTER_SPEED = 0.06F;
     private static final float MOVING_LEAVE_SPEED = 0.02F;
-
-    private static final class BowAimModifier extends AbstractModifier {
-        boolean enabled;
-        float yawRadians;
-        float pitchRadians;
-
-        @Override
-        public PlayerAnimBone get3DTransform(PlayerAnimBone bone) {
-            bone = super.get3DTransform(bone);
-            if (!this.enabled) {
-                return bone;
-            }
-            switch (bone.getName()) {
-                case "body" -> bone.rotY += this.yawRadians * 0.25F;
-                case "torso" -> bone.rotY += Mth.clamp(this.yawRadians * 0.35F, -MAX_TORSO_AIM_YAW, MAX_TORSO_AIM_YAW);
-                case "right_arm" -> {
-                    bone.rotX += this.pitchRadians;
-                    bone.rotY += this.yawRadians;
-                    bone.setPosZ(bone.getPosZ() + this.yawRadians * 3.0F);
-                    bone.rotZ -= this.pitchRadians * 0.4F;
-                }
-                case "left_arm" -> {
-                    bone.rotX += this.pitchRadians;
-                    bone.rotY += this.yawRadians * 1.2F;
-                    bone.setPosZ(bone.getPosZ() - this.yawRadians * 3.0F);
-                    bone.rotZ += this.pitchRadians * 0.4F;
-                }
-                default -> {
-                }
-            }
-            return bone;
-        }
-    }
 
     private static final class Playback {
         final PlayerAnimationController attack;
         final PlayerAnimationController pose;
         final AnimationStack stack = new AnimationStack();
         final SpeedModifier speed = new SpeedModifier(1.0F);
-        final BowAimModifier aim = new BowAimModifier();
         boolean drawingBow;
         final Map<String, PlayerAnimBone> bones = new HashMap<>();
         @Nullable
@@ -124,7 +87,6 @@ public final class HackersNSlashersPoseAnimator implements CompanionPoseAnimator
                     (controller, data, setter) -> controller.isActive() ? PlayState.CONTINUE : PlayState.STOP);
             this.attack.addModifierLast(this.speed);
             this.pose = new PlayerAnimationController(viewer, (controller, data, setter) -> PlayState.CONTINUE);
-            this.pose.addModifierLast(this.aim);
             this.stack.addAnimLayer(POSE_LAYER_PRIORITY, this.pose);
             this.stack.addAnimLayer(ATTACK_LAYER_PRIORITY, this.attack);
         }
@@ -184,21 +146,9 @@ public final class HackersNSlashersPoseAnimator implements CompanionPoseAnimator
                 return;
             }
             this.followScheduledAttack(companion, playback, partialTick);
-            updateAim(companion, playback, partialTick);
             playback.stack.setupAnim(new AnimationData(horizontalSpeed(companion), partialTick));
         } catch (RuntimeException | LinkageError failure) {
             this.disable(failure);
-        }
-    }
-
-    private static void updateAim(CompanionEntity companion, Playback playback, float partialTick) {
-        BowAimModifier aim = playback.aim;
-        aim.enabled = playback.drawingBow;
-        if (aim.enabled) {
-            float bodyYaw = Mth.rotLerp(partialTick, companion.yBodyRotO, companion.yBodyRot);
-            float headYaw = Mth.rotLerp(partialTick, companion.yHeadRotO, companion.yHeadRot);
-            aim.yawRadians = (float) Math.toRadians(Mth.wrapDegrees(headYaw - bodyYaw));
-            aim.pitchRadians = (float) Math.toRadians(Mth.lerp(partialTick, companion.xRotO, companion.getXRot()));
         }
     }
 
@@ -432,6 +382,8 @@ public final class HackersNSlashersPoseAnimator implements CompanionPoseAnimator
         if (playback == null) {
             return;
         }
+        float headPitch = model.head.xRot;
+        float headYaw = model.head.yRot;
         try {
             if (playback.attack.isActive()) {
                 this.posePart(playback, model.head, model.hat, "head");
@@ -439,6 +391,10 @@ public final class HackersNSlashersPoseAnimator implements CompanionPoseAnimator
             this.posePart(playback, model.body, model.jacket, "torso");
             this.posePart(playback, model.rightArm, model.rightSleeve, "right_arm");
             this.posePart(playback, model.leftArm, model.leftSleeve, "left_arm");
+            if (playback.drawingBow) {
+                turnWithHead(model.rightArm, headPitch, headYaw);
+                turnWithHead(model.leftArm, headPitch, headYaw);
+            }
             if (!playback.drawingBow || playback.attack.isActive()) {
                 this.posePart(playback, model.rightLeg, model.rightPants, "right_leg");
                 this.posePart(playback, model.leftLeg, model.leftPants, "left_leg");
@@ -453,6 +409,11 @@ public final class HackersNSlashersPoseAnimator implements CompanionPoseAnimator
         bone = playback.stack.get3DTransform(bone);
         RenderUtil.translatePartToBone(part, bone, part.getInitialPose());
         RenderUtil.translatePartToBone(outerLayer, bone, part.getInitialPose());
+    }
+
+    private static void turnWithHead(ModelPart arm, float headPitch, float headYaw) {
+        arm.xRot += headPitch;
+        arm.yRot += headYaw;
     }
 
     @Override
