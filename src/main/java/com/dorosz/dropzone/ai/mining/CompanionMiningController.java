@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiPredicate;
+import java.util.function.Supplier;
 
 import javax.annotation.Nullable;
 
@@ -24,6 +25,7 @@ import com.dorosz.dropzone.homebase.ToolSupply;
 import com.dorosz.dropzone.network.CompanionMiningDebugClearPayload;
 import com.dorosz.dropzone.network.CompanionMiningDebugPayload;
 import com.dorosz.dropzone.network.DebugPacketDistribution;
+import com.dorosz.dropzone.profiling.AiProfiler;
 import com.dorosz.dropzone.worksite.BranchGeometry;
 import com.dorosz.dropzone.worksite.QuarryGeometry;
 import com.dorosz.dropzone.worksite.StaircaseMaterials;
@@ -60,6 +62,7 @@ public final class CompanionMiningController {
     private CompanionMiningController() {}
 
     public static final int[] SEARCH_RADIUS_STEPS = {16, 32, 48, 64};
+    public static final int BLOCKED_SITE_SCAN_RETRY_TICKS = 40;
 
     private static final TagKey<Item> ORES_TAG = TagKey.create(Registries.ITEM, ResourceLocation.fromNamespaceAndPath("c", "ores"));
     private static final Direction[] FACES = Direction.values();
@@ -78,6 +81,8 @@ public final class CompanionMiningController {
     private static final int MAX_REACHABILITY_CHECKS = 5;
     private static final int DEBUG_PACKET_INTERVAL_TICKS = 5;
     private static final int RECURRING_LOG_SAMPLE_TICKS = 100;
+    private static final String SITE_SCAN_BUCKET = AiProfiler.SCAN_PREFIX + "miningSiteScan";
+    private static final String SCOUT_SCAN_BUCKET = AiProfiler.SCAN_PREFIX + "miningScoutScan";
 
     public static boolean isActive(CompanionEntity companion) {
         if (!(companion.level() instanceof ServerLevel serverLevel)) {
@@ -359,15 +364,50 @@ public final class CompanionMiningController {
         if (quarryTarget.isPresent()) {
             return quarryTarget;
         }
+        if (companion.getMiningState().activeSitePos() != null) {
+            return Optional.empty();
+        }
         if (!isFreeRoamMiningEnabled(companion) || !ToolSupply.hasOrCanFetch(companion, PickaxeItem.class)) {
             return Optional.empty();
         }
-        return findScoutTarget(companion);
+        long started = AiProfiler.start();
+        Optional<BlockPos> scoutTarget = findScoutTarget(companion);
+        AiProfiler.record(SCOUT_SCAN_BUCKET, started);
+        return scoutTarget;
     }
 
     private static boolean isFreeRoamMiningEnabled(CompanionEntity companion) {
         boolean[] toggles = companion.getWorkJobSettings(WorkJob.MINING).taskToggles();
         return FREE_ROAM_TOGGLE_INDEX >= toggles.length || toggles[FREE_ROAM_TOGGLE_INDEX];
+    }
+
+    private record SiteScanKey(BlockPos site, int settingsVersion, int stage, boolean building, @Nullable Block material) {}
+
+    private static boolean isSiteScanBackedOff(CompanionMiningState state, ServerLevel level, SiteScanKey key) {
+        return state.siteScanBackoff().isWaiting(key, level.getGameTime());
+    }
+
+    private static void recordSiteScan(
+            CompanionMiningState state, ServerLevel level, SiteScanKey key, TunnelGeometry.ScanOutcome outcome, Runnable logLine
+    ) {
+        boolean blocked = outcome == TunnelGeometry.ScanOutcome.BLOCKED_BY_UNLOADED_CHUNK
+                || outcome == TunnelGeometry.ScanOutcome.BLOCKED_BY_RECENT_FAILURE;
+        if (!blocked) {
+            state.siteScanBackoff().clear();
+            logLine.run();
+            return;
+        }
+        boolean startsNewStreak = state.siteScanBackoff().blockUntil(key, level.getGameTime() + BLOCKED_SITE_SCAN_RETRY_TICKS);
+        if (startsNewStreak) {
+            logLine.run();
+        }
+    }
+
+    private static <T> T timedSiteScan(Supplier<T> scan) {
+        long started = AiProfiler.start();
+        T result = scan.get();
+        AiProfiler.record(SITE_SCAN_BUCKET, started);
+        return result;
     }
 
     private record SiteClaim(WorkSiteMarkerBlockEntity site, boolean freshlyClaimed) {}
@@ -426,14 +466,16 @@ public final class CompanionMiningController {
         }
         CompanionMiningState state = companion.getMiningState();
 
-        TunnelGeometry.ScanResult scan = TunnelGeometry.findNextUnclearedPosition(
-                site, level, companion.blockPosition(), state.failedTargets()::isPermanentlyFailed, state.failedTargets()::isRecentlyFailed
-        );
-        boolean recurringOutcome = scan.outcome() == TunnelGeometry.ScanOutcome.BLOCKED_BY_UNLOADED_CHUNK
-                || scan.outcome() == TunnelGeometry.ScanOutcome.BLOCKED_BY_RECENT_FAILURE;
-        if (!recurringOutcome || level.getGameTime() % RECURRING_LOG_SAMPLE_TICKS == 0) {
-            Dropzone.LOGGER.info("[dropzone-tunnel] {} scan at site {} -> {} {}", companion.getUUID(), site.getBlockPos(), scan.outcome(), scan.pos());
+        SiteScanKey scanKey = new SiteScanKey(site.getBlockPos(), site.settingsVersion(), 0, false, null);
+        if (isSiteScanBackedOff(state, level, scanKey)) {
+            return Optional.empty();
         }
+        TunnelGeometry.ScanResult scan = timedSiteScan(() -> TunnelGeometry.findNextUnclearedPosition(
+                site, level, companion.blockPosition(), state.failedTargets()::isPermanentlyFailed, state.failedTargets()::isRecentlyFailed
+        ));
+        recordSiteScan(state, level, scanKey, scan.outcome(), () -> Dropzone.LOGGER.info(
+                "[dropzone-tunnel] {} scan at site {} -> {} {}", companion.getUUID(), site.getBlockPos(), scan.outcome(), scan.pos()
+        ));
         if (scan.outcome() == TunnelGeometry.ScanOutcome.COMPLETE) {
             site.markComplete();
             site.release(companion);
@@ -458,14 +500,16 @@ public final class CompanionMiningController {
         CompanionMiningState state = companion.getMiningState();
 
         if (site.floorCount() <= 1) {
-            TunnelGeometry.ScanResult scan = BranchGeometry.findNextUnclearedPosition(
-                    site, level, companion.blockPosition(), state.failedTargets()::isPermanentlyFailed, state.failedTargets()::isRecentlyFailed
-            );
-            boolean recurringOutcome = scan.outcome() == TunnelGeometry.ScanOutcome.BLOCKED_BY_UNLOADED_CHUNK
-                    || scan.outcome() == TunnelGeometry.ScanOutcome.BLOCKED_BY_RECENT_FAILURE;
-            if (!recurringOutcome || level.getGameTime() % RECURRING_LOG_SAMPLE_TICKS == 0) {
-                Dropzone.LOGGER.info("[dropzone-branch] {} scan at site {} -> {} {}", companion.getUUID(), site.getBlockPos(), scan.outcome(), scan.pos());
+            SiteScanKey scanKey = new SiteScanKey(site.getBlockPos(), site.settingsVersion(), 0, false, null);
+            if (isSiteScanBackedOff(state, level, scanKey)) {
+                return Optional.empty();
             }
+            TunnelGeometry.ScanResult scan = timedSiteScan(() -> BranchGeometry.findNextUnclearedPosition(
+                    site, level, companion.blockPosition(), state.failedTargets()::isPermanentlyFailed, state.failedTargets()::isRecentlyFailed
+            ));
+            recordSiteScan(state, level, scanKey, scan.outcome(), () -> Dropzone.LOGGER.info(
+                    "[dropzone-branch] {} scan at site {} -> {} {}", companion.getUUID(), site.getBlockPos(), scan.outcome(), scan.pos()
+            ));
             if (scan.outcome() == TunnelGeometry.ScanOutcome.COMPLETE) {
                 site.markComplete();
                 site.release(companion);
@@ -492,17 +536,17 @@ public final class CompanionMiningController {
     private static Optional<BlockPos> findFloorDigTarget(
             CompanionEntity companion, ServerLevel level, WorkSiteMarkerBlockEntity site, CompanionMiningState state, BranchBuildState build
     ) {
-        TunnelGeometry.ScanResult scan = BranchGeometry.findNextUnclearedPositionForFloor(
-                site, build.floorIndex(), level, companion.blockPosition(), state.failedTargets()::isPermanentlyFailed, state.failedTargets()::isRecentlyFailed
-        );
-        boolean recurringOutcome = scan.outcome() == TunnelGeometry.ScanOutcome.BLOCKED_BY_UNLOADED_CHUNK
-                || scan.outcome() == TunnelGeometry.ScanOutcome.BLOCKED_BY_RECENT_FAILURE;
-        if (!recurringOutcome || level.getGameTime() % RECURRING_LOG_SAMPLE_TICKS == 0) {
-            Dropzone.LOGGER.info(
-                    "[dropzone-branch] {} floor {} scan at site {} -> {} {}",
-                    companion.getUUID(), build.floorIndex(), site.getBlockPos(), scan.outcome(), scan.pos()
-            );
+        SiteScanKey scanKey = new SiteScanKey(site.getBlockPos(), site.settingsVersion(), build.floorIndex(), false, null);
+        if (isSiteScanBackedOff(state, level, scanKey)) {
+            return Optional.empty();
         }
+        TunnelGeometry.ScanResult scan = timedSiteScan(() -> BranchGeometry.findNextUnclearedPositionForFloor(
+                site, build.floorIndex(), level, companion.blockPosition(), state.failedTargets()::isPermanentlyFailed, state.failedTargets()::isRecentlyFailed
+        ));
+        recordSiteScan(state, level, scanKey, scan.outcome(), () -> Dropzone.LOGGER.info(
+                "[dropzone-branch] {} floor {} scan at site {} -> {} {}",
+                companion.getUUID(), build.floorIndex(), site.getBlockPos(), scan.outcome(), scan.pos()
+        ));
         if (scan.outcome() == TunnelGeometry.ScanOutcome.COMPLETE) {
             build.setPhase(DigBuildPhase.BUILDING);
             return findStaircaseBuildTarget(companion, level, site, state, build);
@@ -537,17 +581,17 @@ public final class CompanionMiningController {
             Dropzone.LOGGER.info("[dropzone-branch] {} selected {} to build the staircase at site {}", companion.getUUID(), selected.get(), site.getBlockPos());
         }
 
-        BranchGeometry.StaircaseScanResult scan = BranchGeometry.findNextIncompleteStaircaseCellForFloor(
-                site, build.floorIndex(), level, companion.blockPosition(), build.material(), state.failedTargets()::isPermanentlyFailed, state.failedTargets()::isRecentlyFailed
-        );
-        boolean recurringOutcome = scan.outcome() == TunnelGeometry.ScanOutcome.BLOCKED_BY_UNLOADED_CHUNK
-                || scan.outcome() == TunnelGeometry.ScanOutcome.BLOCKED_BY_RECENT_FAILURE;
-        if (!recurringOutcome || level.getGameTime() % RECURRING_LOG_SAMPLE_TICKS == 0) {
-            Dropzone.LOGGER.info(
-                    "[dropzone-branch] {} floor {} staircase scan at site {} -> {} {}",
-                    companion.getUUID(), build.floorIndex(), site.getBlockPos(), scan.outcome(), scan.pos()
-            );
+        SiteScanKey scanKey = new SiteScanKey(site.getBlockPos(), site.settingsVersion(), build.floorIndex(), true, build.material());
+        if (isSiteScanBackedOff(state, level, scanKey)) {
+            return Optional.empty();
         }
+        BranchGeometry.StaircaseScanResult scan = timedSiteScan(() -> BranchGeometry.findNextIncompleteStaircaseCellForFloor(
+                site, build.floorIndex(), level, companion.blockPosition(), build.material(), state.failedTargets()::isPermanentlyFailed, state.failedTargets()::isRecentlyFailed
+        ));
+        recordSiteScan(state, level, scanKey, scan.outcome(), () -> Dropzone.LOGGER.info(
+                "[dropzone-branch] {} floor {} staircase scan at site {} -> {} {}",
+                companion.getUUID(), build.floorIndex(), site.getBlockPos(), scan.outcome(), scan.pos()
+        ));
         if (scan.outcome() == TunnelGeometry.ScanOutcome.COMPLETE) {
             if (build.floorIndex() >= site.floorCount() - 1) {
                 site.markComplete();
@@ -618,17 +662,17 @@ public final class CompanionMiningController {
             return Optional.empty();
         }
 
-        TunnelGeometry.ScanResult scan = QuarryGeometry.findNextUnclearedLayerPosition(
-                site, quarry.layerIndex(), level, companion.blockPosition(), state.failedTargets()::isPermanentlyFailed, state.failedTargets()::isRecentlyFailed
-        );
-        boolean recurringOutcome = scan.outcome() == TunnelGeometry.ScanOutcome.BLOCKED_BY_UNLOADED_CHUNK
-                || scan.outcome() == TunnelGeometry.ScanOutcome.BLOCKED_BY_RECENT_FAILURE;
-        if (!recurringOutcome || level.getGameTime() % RECURRING_LOG_SAMPLE_TICKS == 0) {
-            Dropzone.LOGGER.info(
-                    "[dropzone-quarry] {} layer {} scan at site {} -> {} {}",
-                    companion.getUUID(), quarry.layerIndex(), site.getBlockPos(), scan.outcome(), scan.pos()
-            );
+        SiteScanKey scanKey = new SiteScanKey(site.getBlockPos(), site.settingsVersion(), quarry.layerIndex(), false, null);
+        if (isSiteScanBackedOff(state, level, scanKey)) {
+            return Optional.empty();
         }
+        TunnelGeometry.ScanResult scan = timedSiteScan(() -> QuarryGeometry.findNextUnclearedLayerPosition(
+                site, quarry.layerIndex(), level, companion.blockPosition(), state.failedTargets()::isPermanentlyFailed, state.failedTargets()::isRecentlyFailed
+        ));
+        recordSiteScan(state, level, scanKey, scan.outcome(), () -> Dropzone.LOGGER.info(
+                "[dropzone-quarry] {} layer {} scan at site {} -> {} {}",
+                companion.getUUID(), quarry.layerIndex(), site.getBlockPos(), scan.outcome(), scan.pos()
+        ));
         if (scan.outcome() == TunnelGeometry.ScanOutcome.COMPLETE) {
             quarry.setPhase(DigBuildPhase.BUILDING);
             return findQuarryStaircaseTarget(companion, level, site, state, quarry);
@@ -663,17 +707,17 @@ public final class CompanionMiningController {
             Dropzone.LOGGER.info("[dropzone-quarry] {} selected {} to build the staircase at site {}", companion.getUUID(), selected.get(), site.getBlockPos());
         }
 
-        QuarryGeometry.StaircaseScanResult scan = QuarryGeometry.findNextIncompleteStaircaseCellForLayer(
-                site, quarry.layerIndex(), level, quarry.material(), state.failedTargets()::isPermanentlyFailed, state.failedTargets()::isRecentlyFailed
-        );
-        boolean recurringOutcome = scan.outcome() == TunnelGeometry.ScanOutcome.BLOCKED_BY_UNLOADED_CHUNK
-                || scan.outcome() == TunnelGeometry.ScanOutcome.BLOCKED_BY_RECENT_FAILURE;
-        if (!recurringOutcome || level.getGameTime() % RECURRING_LOG_SAMPLE_TICKS == 0) {
-            Dropzone.LOGGER.info(
-                    "[dropzone-quarry] {} layer {} staircase scan at site {} -> {} {}",
-                    companion.getUUID(), quarry.layerIndex(), site.getBlockPos(), scan.outcome(), scan.pos()
-            );
+        SiteScanKey scanKey = new SiteScanKey(site.getBlockPos(), site.settingsVersion(), quarry.layerIndex(), true, quarry.material());
+        if (isSiteScanBackedOff(state, level, scanKey)) {
+            return Optional.empty();
         }
+        QuarryGeometry.StaircaseScanResult scan = timedSiteScan(() -> QuarryGeometry.findNextIncompleteStaircaseCellForLayer(
+                site, quarry.layerIndex(), level, quarry.material(), state.failedTargets()::isPermanentlyFailed, state.failedTargets()::isRecentlyFailed
+        ));
+        recordSiteScan(state, level, scanKey, scan.outcome(), () -> Dropzone.LOGGER.info(
+                "[dropzone-quarry] {} layer {} staircase scan at site {} -> {} {}",
+                companion.getUUID(), quarry.layerIndex(), site.getBlockPos(), scan.outcome(), scan.pos()
+        ));
         if (scan.outcome() == TunnelGeometry.ScanOutcome.COMPLETE) {
             if (quarry.layerIndex() >= site.quarryDepth() - 1) {
                 site.markComplete();

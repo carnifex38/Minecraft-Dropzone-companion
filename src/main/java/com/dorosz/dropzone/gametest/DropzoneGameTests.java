@@ -3386,6 +3386,104 @@ public final class DropzoneGameTests {
         helper.succeed();
     }
 
+    private static void blockTheFirstTunnelCell(GameTestHelper helper, CompanionEntity companion) {
+        BlockPos blocked = helper.absolutePos(new BlockPos(1, 2, 0));
+        helper.getLevel().setBlockAndUpdate(blocked, Blocks.STONE.defaultBlockState());
+        for (int attempt = 0; attempt < 3; attempt++) {
+            companion.getMiningState().failedTargets().recordFailure(blocked);
+        }
+    }
+
+    private static WorkSiteMarkerBlockEntity prepareBlockedTunnelSite(GameTestHelper helper, CompanionEntity companion, BlockPos markerPos) {
+        WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
+        site.setWidth(1);
+        site.setHeight(2);
+        site.setLength(4);
+        blockTheFirstTunnelCell(helper, companion);
+        return site;
+    }
+
+    @GameTest(template = "empty")
+    public static void aBlockedTunnelSiteIsNotRescannedUntilItsRetryWindowEnds(GameTestHelper helper) {
+        helper.assertTrue(CompanionMiningController.BLOCKED_SITE_SCAN_RETRY_TICKS > 1, "a blocked site must wait more than a tick before it is scanned again");
+        CompanionEntity companion = setUpHomeMiner(helper);
+        companion.getInventory().setItem(0, new ItemStack(Items.IRON_PICKAXE));
+        BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
+        helper.getLevel().setBlockAndUpdate(markerPos, placed);
+        BlockPos newCell = helper.absolutePos(new BlockPos(1, 2, -1));
+        long[] firstScanTick = {-1L};
+
+        helper.onEachTick(() -> {
+            if (helper.getTick() < 1) {
+                return;
+            }
+            if (firstScanTick[0] < 0) {
+                prepareBlockedTunnelSite(helper, companion, markerPos);
+                helper.assertTrue(CompanionMiningController.isActive(companion), "a held site whose only uncleared cell is blocked keeps the job active");
+                helper.assertTrue(companion.getMiningState().targetPos() == null, "a blocked site offers no target");
+                firstScanTick[0] = helper.getLevel().getGameTime();
+                helper.getLevel().setBlockAndUpdate(newCell, Blocks.STONE.defaultBlockState());
+                return;
+            }
+            CompanionMiningController.isActive(companion);
+            BlockPos target = companion.getMiningState().targetPos();
+            long elapsed = helper.getLevel().getGameTime() - firstScanTick[0];
+            if (elapsed < CompanionMiningController.BLOCKED_SITE_SCAN_RETRY_TICKS) {
+                helper.assertTrue(target == null, "a blocked site was scanned again " + elapsed + " ticks after it came back blocked");
+                return;
+            }
+            helper.assertValueEqual(target, newCell, "once the retry window ends the site is scanned again and finds the cell that appeared");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void aSettingsChangeOnABlockedMiningSiteIsScannedForAtOnce(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeMiner(helper);
+        companion.getInventory().setItem(0, new ItemStack(Items.IRON_PICKAXE));
+        BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
+        helper.getLevel().setBlockAndUpdate(markerPos, placed);
+
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = prepareBlockedTunnelSite(helper, companion, markerPos);
+            helper.assertTrue(CompanionMiningController.isActive(companion), "a held site whose only uncleared cell is blocked keeps the job active");
+            helper.assertTrue(companion.getMiningState().targetPos() == null, "a blocked site offers no target");
+
+            BlockPos newCell = helper.absolutePos(new BlockPos(1, 2, -1));
+            helper.getLevel().setBlockAndUpdate(newCell, Blocks.STONE.defaultBlockState());
+            site.setWidth(1);
+            helper.assertTrue(CompanionMiningController.isActive(companion), "the held site stays active after its settings change");
+            helper.assertValueEqual(
+                    companion.getMiningState().targetPos(), newCell, "editing a blocked site must be scanned for at once instead of waiting out the retry window"
+            );
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void aHeldMiningSiteNeverFallsThroughToAFreeRoamOreTarget(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeMiner(helper);
+        companion.setWorkRadius(CompanionEntity.MIN_WORK_RADIUS);
+        companion.getInventory().setItem(0, new ItemStack(Items.IRON_PICKAXE));
+        placeExposedOre(helper, helper.absolutePos(new BlockPos(2, 2, 2)), Blocks.IRON_ORE.defaultBlockState());
+        BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
+        helper.getLevel().setBlockAndUpdate(markerPos, placed);
+
+        helper.runAfterDelay(1, () -> {
+            prepareBlockedTunnelSite(helper, companion, markerPos);
+            helper.assertTrue(CompanionMiningController.isActive(companion), "a held site whose only uncleared cell is blocked keeps the job active");
+            helper.assertValueEqual(companion.getMiningState().activeSitePos(), markerPos, "the companion holds the blocked site");
+            helper.assertTrue(
+                    companion.getMiningState().targetPos() == null,
+                    "a held site's job must not take a free-roam ore target, which the held site's own validity check rejects at once"
+            );
+            helper.succeed();
+        });
+    }
+
     @GameTest(template = "empty")
     public static void tunnelApproachWaypointStaysOnTheFloorEvenForAnOverheadTarget(GameTestHelper helper) {
         BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
