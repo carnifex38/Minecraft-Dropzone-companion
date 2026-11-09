@@ -19,7 +19,7 @@ Update the Status of an entry whenever it is fixed, dismissed, or re-measured, a
 
 | ID | Severity | Area | Routine | Status |
 | --- | --- | --- | --- | --- |
-| F1 | High | chat/social | Chat "nearest X" runs `/locate` and `/locate biome` synchronously | Open |
+| F1 | High | chat/social | Chat "nearest X" runs `/locate` and `/locate biome` synchronously | Fixed (9deac3c) |
 | F2 | High | homebase | `CompanionRegistry.wake` blocks on `getChunk`; fan-out on dimension change | Fixed (16025c1) |
 | F3 | Medium-High | jobs | Unguarded `getBlockEntity(activeSitePos)` in five site resolvers | Fixed (92544c2) |
 | F4 | Low | social | Structure discovery can load structure-start chunks | Open |
@@ -62,7 +62,9 @@ Update the Status of an entry whenever it is fixed, dismissed, or re-measured, a
 - Why: hundreds of milliseconds to seconds of server freeze from one chat line, no permission required. Fuzzy matching widens the trigger surface: "here" matches "where", "keep" matches "deep" (DEEP_DARK), "town" matches VILLAGE.
 - Fix: answer from the companion's own memory (`hasFoundStructure` / `hasSeenBiome`, already used by `handleRecall`) unless it has actually seen the target; if a real search stays, drop MINESHAFT from `searchHolders`, cut the radii (about 16 chunks / 512 blocks), and make the cooldown per player.
 - Measure: no profiler bucket; time `handleLocate` with `System.nanoTime`, or watch tick time when asking "where is the nearest mineshaft" beside an explored base.
-- Status: Open
+- Measured 2026-11-08 in the GameTest world (flat, so a real noise world costs more per cell): a village search that finds nothing took 19 ms at 1 ring, 56 ms at 4, 216 ms at 8, 1.1 s at 16 and 5.1 s at 32, about 4-5x per doubling, so the shipped 50 rings (placement rings, not chunks) was well over ten seconds. The other structures and every biome read 0 ms there because that world has only village and stronghold structure sets and one biome; STRONGHOLD's one-time ring computation is vanilla's lazy first-chunk-generation cost, not a per-query cost.
+- Fixed: the memory-only answer was not taken, because it would remove the real locate this feature was built to give (a companion's memory records that it saw a structure type, never where). Instead `WorldQueryLocator.searchWithBudget` deepens the search (1 ring or 160 blocks, growing by half per step, capped at the old 50 rings / 3200 blocks) and stops at the first hit or once a step ends past a 30 ms budget; MINESHAFT stays, since the budget bounds it like everything else. The cooldown is now also per player (`chat/WorldQueryCooldown`), and `handleLocate` records the `scan:worldQueryLocate` profiler bucket. Contract and reasoning: `docs/IMPLEMENTATION.md`, the 2026-11-08 follow-up under "milestone 7 slice 7d: world-state query layer". The fuzzy trigger widening ("here" matching "where") is untouched and still open as a way to start a search by accident.
+- Status: Fixed (9deac3c)
 
 ### F2 - `CompanionRegistry.wake` blocks on a chunk load; dimension change fans it out
 

@@ -1,6 +1,8 @@
 package com.dorosz.dropzone.social;
 
 import java.util.Optional;
+import java.util.function.IntFunction;
+import java.util.function.LongSupplier;
 
 import com.mojang.datafixers.util.Pair;
 
@@ -16,8 +18,11 @@ import net.minecraft.world.level.levelgen.structure.BuiltinStructures;
 import net.minecraft.world.level.levelgen.structure.Structure;
 
 public final class WorldQueryLocator {
-    private static final int STRUCTURE_SEARCH_RADIUS_CHUNKS = 50;
-    private static final int BIOME_SEARCH_RADIUS_BLOCKS = 3200;
+    public static final long SEARCH_BUDGET_NANOS = 30_000_000L;
+    private static final int STRUCTURE_FIRST_RINGS = 1;
+    private static final int STRUCTURE_MAX_RINGS = 50;
+    private static final int BIOME_FIRST_RADIUS_BLOCKS = 160;
+    private static final int BIOME_MAX_RADIUS_BLOCKS = 3200;
     private static final int BIOME_SEARCH_HORIZONTAL_STEP = 32;
     private static final int BIOME_SEARCH_VERTICAL_STEP = 64;
     private static final String[] COMPASS_POINTS = {
@@ -30,17 +35,37 @@ public final class WorldQueryLocator {
     public static Optional<String> locateStructure(ServerLevel level, BlockPos from, NotableStructure structure) {
         Registry<Structure> registry = level.registryAccess().registryOrThrow(Registries.STRUCTURE);
         HolderSet<Structure> targets = searchHolders(registry, structure);
-        Pair<BlockPos, Holder<Structure>> found = level.getChunkSource()
-                .getGenerator()
-                .findNearestMapStructure(level, targets, from, STRUCTURE_SEARCH_RADIUS_CHUNKS, false);
-        return found == null ? Optional.empty() : Optional.of(describe(from, found.getFirst()));
+        return searchWithBudget(STRUCTURE_FIRST_RINGS, STRUCTURE_MAX_RINGS, SEARCH_BUDGET_NANOS, System::nanoTime, rings -> {
+            Pair<BlockPos, Holder<Structure>> found = level.getChunkSource()
+                    .getGenerator()
+                    .findNearestMapStructure(level, targets, from, rings, false);
+            return found == null ? null : found.getFirst();
+        }).map(position -> describe(from, position));
     }
 
     public static Optional<String> locateBiome(ServerLevel level, BlockPos from, NotableBiome biome) {
-        Pair<BlockPos, Holder<Biome>> found = level.findClosestBiome3d(
-                holder -> NotableBiome.fromBiome(holder).filter(candidate -> candidate == biome).isPresent(),
-                from, BIOME_SEARCH_RADIUS_BLOCKS, BIOME_SEARCH_HORIZONTAL_STEP, BIOME_SEARCH_VERTICAL_STEP);
-        return found == null ? Optional.empty() : Optional.of(describe(from, found.getFirst()));
+        return searchWithBudget(BIOME_FIRST_RADIUS_BLOCKS, BIOME_MAX_RADIUS_BLOCKS, SEARCH_BUDGET_NANOS, System::nanoTime, radius -> {
+            Pair<BlockPos, Holder<Biome>> found = level.findClosestBiome3d(
+                    holder -> NotableBiome.fromBiome(holder).filter(candidate -> candidate == biome).isPresent(),
+                    from, radius, BIOME_SEARCH_HORIZONTAL_STEP, BIOME_SEARCH_VERTICAL_STEP);
+            return found == null ? null : found.getFirst();
+        }).map(position -> describe(from, position));
+    }
+
+    public static Optional<BlockPos> searchWithBudget(
+            int firstRadius, int maxRadius, long budgetNanos, LongSupplier nanoClock, IntFunction<BlockPos> searchAt) {
+        long deadline = nanoClock.getAsLong() + budgetNanos;
+        int radius = Math.min(firstRadius, maxRadius);
+        while (true) {
+            BlockPos found = searchAt.apply(radius);
+            if (found != null) {
+                return Optional.of(found);
+            }
+            if (radius >= maxRadius || nanoClock.getAsLong() >= deadline) {
+                return Optional.empty();
+            }
+            radius = Math.min(maxRadius, Math.max(radius + 1, radius + radius / 2));
+        }
     }
 
     private static HolderSet<Structure> searchHolders(Registry<Structure> registry, NotableStructure structure) {

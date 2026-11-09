@@ -147,6 +147,7 @@ import com.dorosz.dropzone.chat.ConversationState;
 import com.dorosz.dropzone.chat.DialogueCategory;
 import com.dorosz.dropzone.chat.FuzzyMatch;
 import com.dorosz.dropzone.chat.NearbyCompanionResolver;
+import com.dorosz.dropzone.chat.WorldQueryCooldown;
 import com.dorosz.dropzone.social.GiftAffinity;
 import com.dorosz.dropzone.social.GiftCategory;
 import com.dorosz.dropzone.social.GiftCategoryResolver;
@@ -189,6 +190,7 @@ import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.level.ServerLevel;
@@ -10317,6 +10319,125 @@ public final class DropzoneGameTests {
         BlockPos from = new BlockPos(0, 64, 0);
         helper.assertValueEqual(WorldQueryLocator.describe(from, new BlockPos(30, 90, 40)), "50 blocks to the south-east", "distance should be the real horizontal-equivalent 3D distance, rounded, with the correct direction");
         helper.assertValueEqual(WorldQueryLocator.describe(from, from), "right here", "the exact same column position must not be reported as a fabricated direction");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void worldQuerySearchDeepensUntilFoundAndStillReachesTheMaximumWhenNothingExists(GameTestHelper helper) {
+        BlockPos target = new BlockPos(7, 64, 7);
+        List<Integer> asked = new ArrayList<>();
+        Optional<BlockPos> found = WorldQueryLocator.searchWithBudget(1, 50, Long.MAX_VALUE / 2, () -> 0L, radius -> {
+            asked.add(radius);
+            return radius >= 9 ? target : null;
+        });
+        helper.assertValueEqual(found, Optional.of(target), "the search must return the first radius that finds something");
+        helper.assertValueEqual(asked, List.of(1, 2, 3, 4, 6, 9), "the radius must grow by about half each step and stop as soon as something is found");
+
+        List<Integer> never = new ArrayList<>();
+        Optional<BlockPos> none = WorldQueryLocator.searchWithBudget(1, 50, Long.MAX_VALUE / 2, () -> 0L, radius -> {
+            never.add(radius);
+            return null;
+        });
+        helper.assertTrue(none.isEmpty(), "a search that finds nothing must report nothing");
+        helper.assertValueEqual(never.get(never.size() - 1), 50, "a cheap search must still reach the configured maximum radius");
+        for (int i = 1; i < never.size(); i++) {
+            helper.assertTrue(never.get(i) > never.get(i - 1) && never.get(i) <= 50, "every step must grow the radius and never pass the maximum");
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void worldQuerySearchStopsDeepeningOnceItsTimeBudgetIsSpent(GameTestHelper helper) {
+        long[] now = {0L};
+        List<Integer> asked = new ArrayList<>();
+        Optional<BlockPos> none = WorldQueryLocator.searchWithBudget(1, 50, 30_000_000L, () -> now[0], radius -> {
+            asked.add(radius);
+            now[0] += 20_000_000L;
+            return null;
+        });
+        helper.assertTrue(none.isEmpty(), "a search that runs out of budget without a hit must report nothing");
+        helper.assertValueEqual(asked, List.of(1, 2), "two 20 ms steps spend a 30 ms budget, so the search must stop instead of deepening into a multi-second one");
+
+        BlockPos target = new BlockPos(3, 64, 3);
+        long[] late = {0L};
+        Optional<BlockPos> lateHit = WorldQueryLocator.searchWithBudget(1, 50, 10_000_000L, () -> late[0], radius -> {
+            late[0] += 50_000_000L;
+            return target;
+        });
+        helper.assertValueEqual(lateHit, Optional.of(target), "a hit found on a step that overran the budget is still a real answer and must be returned");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void worldQueryCooldownIsPerPlayerExpiresAndClears(GameTestHelper helper) {
+        UUID playerA = UUID.randomUUID();
+        UUID playerB = UUID.randomUUID();
+        long start = 1000L;
+        helper.assertTrue(WorldQueryCooldown.tryConsume(playerA, start), "a player's first search must be allowed");
+        helper.assertFalse(WorldQueryCooldown.isReady(playerA, start + 1), "checking readiness must not need the cooldown consumed again");
+        helper.assertFalse(WorldQueryCooldown.tryConsume(playerA, start + WorldQueryCooldown.COOLDOWN_TICKS - 1), "a second search inside the window must be refused");
+        helper.assertTrue(WorldQueryCooldown.tryConsume(playerB, start + 1), "one player's cooldown must not affect another player");
+        helper.assertTrue(WorldQueryCooldown.tryConsume(playerA, start + WorldQueryCooldown.COOLDOWN_TICKS), "the cooldown must expire after its full window");
+        WorldQueryCooldown.clear(playerA);
+        helper.assertTrue(WorldQueryCooldown.isReady(playerA, start + WorldQueryCooldown.COOLDOWN_TICKS + 1), "clearing a player on logout must reset their cooldown");
+        WorldQueryCooldown.clear(playerB);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void chatQueryHandlerLocateIsRateLimitedPerPlayerAcrossCompanionsWithoutBurningTheCompanionCooldown(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity first = createCompanion(helper);
+        CompanionEntity second = createCompanion(helper);
+        int offset = 2;
+        for (CompanionEntity companion : List.of(first, second)) {
+            companion.setOwnerUUID(player.getUUID());
+            companion.setTame(true, false);
+            BlockPos pos = helper.absolutePos(new BlockPos(offset++, 2, 2));
+            companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+            helper.getLevel().addFreshEntity(companion);
+        }
+        WorldQueryCooldown.clear(player.getUUID());
+
+        helper.assertTrue(ChatQueryHandler.handle(first, player, ChatQuery.VILLAGE, true).isPresent(), "the first locate query from a player must be answered");
+        helper.assertTrue(
+                ChatQueryHandler.handle(second, player, ChatQuery.VILLAGE, true).isEmpty(),
+                "a different companion asked by the same player inside the window must not start another world search"
+        );
+
+        WorldQueryCooldown.clear(player.getUUID());
+        helper.assertTrue(
+                ChatQueryHandler.handle(second, player, ChatQuery.VILLAGE, true).isPresent(),
+                "a refused query must not have used up the second companion's own cooldown"
+        );
+        WorldQueryCooldown.clear(player.getUUID());
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void companionDialogueIsPrefixedWithTheCompanionsNameLikeAPlayersChatLine(GameTestHelper helper) {
+        CompanionEntity alpha = createCompanion(helper);
+        alpha.setCustomName(Component.literal("Alpha"));
+        CompanionEntity bravo = createCompanion(helper);
+        bravo.setCustomName(Component.literal("Bravo"));
+        CompanionEntity unnamed = createCompanion(helper);
+
+        for (CompanionEntity speaker : List.of(alpha, bravo, unnamed)) {
+            Component message = speaker.formatDialogueMessage("On my way.");
+            helper.assertTrue(message.getContents() instanceof TranslatableContents, "a spoken line must use vanilla's chat format so it reads like a player's");
+            TranslatableContents contents = (TranslatableContents) message.getContents();
+            helper.assertValueEqual(contents.getKey(), "chat.type.text", "the line must use the same translation key as a player's chat message");
+            helper.assertValueEqual(((Component) contents.getArgs()[0]).getString(), speaker.getName().getString(), "the speaker's own name must lead the line");
+            helper.assertValueEqual(contents.getArgs()[1], "On my way.", "the spoken text must follow the name unchanged");
+        }
+        helper.assertValueEqual(
+                ((Component) ((TranslatableContents) alpha.formatDialogueMessage("Hi").getContents()).getArgs()[0]).getString(), "Alpha",
+                "a named companion must show its custom name"
+        );
+        helper.assertFalse(
+                alpha.formatDialogueMessage("Hi").getString().equals(bravo.formatDialogueMessage("Hi").getString()),
+                "two companions saying the same words must be distinguishable in chat"
+        );
         helper.succeed();
     }
 

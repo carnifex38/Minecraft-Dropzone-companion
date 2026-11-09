@@ -815,11 +815,15 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         return this.distanceToSqr(other) <= DIALOGUE_HEARING_RANGE * DIALOGUE_HEARING_RANGE;
     }
 
+    public Component formatDialogueMessage(String line) {
+        return Component.translatable("chat.type.text", this.getDisplayName(), line);
+    }
+
     private void broadcastDialogueToNearbyPlayers(DialogueCategory category, String line) {
         if (!(this.level() instanceof ServerLevel serverLevel)) {
             return;
         }
-        Component message = Component.literal(line);
+        Component message = this.formatDialogueMessage(line);
         CompanionSpeechPayload speechPayload = new CompanionSpeechPayload(this.getId(), line);
         for (ServerPlayer nearbyPlayer : serverLevel.players()) {
             if (!this.isWithinDialogueHearingRange(nearbyPlayer)) {
