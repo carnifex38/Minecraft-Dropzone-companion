@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.LongSupplier;
 import java.util.stream.Collectors;
 
 import javax.annotation.Nullable;
@@ -54,6 +55,8 @@ public final class CompanionWoodCuttingController {
     private static final double SPEED_MODIFIER = 1.0D;
     private static final double CHOP_RANGE = 5.0D;
     private static final double CHOP_RANGE_SQR = CHOP_RANGE * CHOP_RANGE;
+    private static final int REACH_RINGS = (int) Math.ceil(CHOP_RANGE);
+    private static final int MIN_POSITIONS_BEFORE_DEADLINE = (2 * REACH_RINGS + 1) * (2 * REACH_RINGS + 1) * (2 * SEARCH_HEIGHT_SPAN + 1);
     private static final int APPROACH_TIMEOUT_TICKS = 100;
 
     private static final Map<Block, Block> LOG_TO_SAPLING = Map.ofEntries(
@@ -269,7 +272,7 @@ public final class CompanionWoodCuttingController {
         if (!isFreeRoamWoodCuttingEnabled(companion)) {
             return Optional.empty();
         }
-        return findScanTarget(companion, level);
+        return findScanTarget(companion, level, System::nanoTime);
     }
 
     private static boolean isFreeRoamWoodCuttingEnabled(CompanionEntity companion) {
@@ -383,7 +386,7 @@ public final class CompanionWoodCuttingController {
         return Optional.empty();
     }
 
-    private static Optional<BlockPos> findScanTarget(CompanionEntity companion, ServerLevel level) {
+    public static Optional<BlockPos> findScanTarget(CompanionEntity companion, ServerLevel level, LongSupplier nanoClock) {
         BlockPos origin = companion.blockPosition();
         CompanionWoodCuttingState state = companion.getWoodCuttingState();
         int radius = searchRadiusBlocks(companion);
@@ -391,7 +394,7 @@ public final class CompanionWoodCuttingController {
         boolean boundToHome = home.isPresent() && companion.getHomeDimension() != null
                 && level.dimension().equals(companion.getHomeDimension());
         double workRadiusSqr = (double) companion.getWorkRadius() * companion.getWorkRadius();
-        long deadline = System.nanoTime() + MAX_SCAN_NANOS;
+        long deadline = nanoClock.getAsLong() + MAX_SCAN_NANOS;
 
         int visited = 0;
         int reachabilityChecks = 0;
@@ -406,7 +409,7 @@ public final class CompanionWoodCuttingController {
                         if (visited >= MAX_BLOCKS_PER_SCAN) {
                             return Optional.empty();
                         }
-                        if (visited % DEADLINE_CHECK_INTERVAL == 0 && System.nanoTime() >= deadline) {
+                        if (visited % DEADLINE_CHECK_INTERVAL == 0 && visited >= MIN_POSITIONS_BEFORE_DEADLINE && nanoClock.getAsLong() >= deadline) {
                             return Optional.empty();
                         }
                         BlockPos pos = origin.offset(dx, dy, dz);
@@ -422,7 +425,7 @@ public final class CompanionWoodCuttingController {
                         if (!isChoppable(companion, level.getBlockState(pos))) {
                             continue;
                         }
-                        if (System.nanoTime() >= deadline) {
+                        if (nanoClock.getAsLong() >= deadline && !isWithinChopRange(companion, pos)) {
                             return Optional.empty();
                         }
                         BlockPos immutable = pos.immutable();
@@ -440,11 +443,12 @@ public final class CompanionWoodCuttingController {
         return Optional.empty();
     }
 
+    private static boolean isWithinChopRange(CompanionEntity companion, BlockPos pos) {
+        return companion.getEyePosition().distanceToSqr(Vec3.atCenterOf(pos)) <= CHOP_RANGE_SQR;
+    }
+
     private static boolean isReachable(CompanionEntity companion, BlockPos pos) {
-        if (companion.getEyePosition().distanceToSqr(Vec3.atCenterOf(pos)) <= CHOP_RANGE_SQR) {
-            return true;
-        }
-        return companion.isWorkTargetReachable(pos, CHOP_RANGE_SQR);
+        return isWithinChopRange(companion, pos) || companion.isWorkTargetReachable(pos, CHOP_RANGE_SQR);
     }
 
     private static boolean isStillValidTarget(CompanionEntity companion, BlockPos pos) {
