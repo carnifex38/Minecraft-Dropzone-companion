@@ -9,6 +9,7 @@ import net.minecraft.world.level.block.state.BlockState;
 
 public final class CompanionMiningState {
     private final FailedTargetTracker failedTargets = new FailedTargetTracker();
+    private final ScanBackoff siteScanBackoff = new ScanBackoff();
 
     @Nullable
     private BlockPos targetPos;
@@ -41,6 +42,7 @@ public final class CompanionMiningState {
     public void setActiveSite(BlockPos pos, WorkSiteJobType task) {
         this.activeSitePos = pos;
         this.activeSiteTask = task;
+        this.siteScanBackoff.clear();
     }
 
     public void clearActiveSite() {
@@ -49,6 +51,11 @@ public final class CompanionMiningState {
         this.branchBuildState = null;
         this.quarryDigState = null;
         this.failedTargets.clear();
+        this.siteScanBackoff.clear();
+    }
+
+    public ScanBackoff siteScanBackoff() {
+        return this.siteScanBackoff;
     }
 
     @Nullable
