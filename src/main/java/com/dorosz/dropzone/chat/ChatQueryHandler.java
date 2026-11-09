@@ -4,6 +4,7 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 
 import com.dorosz.dropzone.entity.CompanionEntity;
+import com.dorosz.dropzone.profiling.AiProfiler;
 import com.dorosz.dropzone.social.NotableBiome;
 import com.dorosz.dropzone.social.NotableStructure;
 import com.dorosz.dropzone.social.WorldQueryLocator;
@@ -30,13 +31,17 @@ public final class ChatQueryHandler {
         if (!(companion.level() instanceof ServerLevel serverLevel)) {
             return Optional.empty();
         }
-        if (!companion.tryConsumeWorldQueryCooldown()) {
+        long gameTime = serverLevel.getGameTime();
+        if (!WorldQueryCooldown.isReady(player.getUUID(), gameTime) || !companion.tryConsumeWorldQueryCooldown()) {
             return Optional.empty();
         }
+        WorldQueryCooldown.tryConsume(player.getUUID(), gameTime);
+        long started = AiProfiler.start();
         Optional<String> located = query.structure()
                 .flatMap(structure -> WorldQueryLocator.locateStructure(serverLevel, companion.blockPosition(), structure))
                 .or(() -> query.biome()
                         .flatMap(biome -> WorldQueryLocator.locateBiome(serverLevel, companion.blockPosition(), biome)));
+        AiProfiler.record(AiProfiler.SCAN_PREFIX + "worldQueryLocate", started);
         if (located.isPresent()) {
             return companion.speakLine(player, DialogueCategory.CHAT_RESPONSE, "chat.query.locate_found", query.phrase() + " is about " + located.get());
         }
