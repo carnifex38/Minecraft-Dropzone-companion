@@ -6,5 +6,6 @@ public enum DialogueCategory {
     BANTER,
     CHAT_RESPONSE,
     COMMAND_ACKNOWLEDGMENT,
+    NOTICING,
     UNGATED
 }

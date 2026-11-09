@@ -1513,6 +1513,75 @@
       "bonded": [
         "Still thinking of %s getting hurt that bad, friend. Just glad they made it back."
       ]
+    },
+    "notice.return.brief": {
+      "friend": [
+        "You're back! The current just shifted. That's you, I'm fairly sure.",
+        "Ah, there you are. I have a theory about where you went.",
+        "Back already? The current predicted you'd be a bit longer."
+      ],
+      "close": [
+        "There you are. The current was dull without you.",
+        "Welcome back. I kept notes, naturally.",
+        "You're back. The evening makes more sense now."
+      ],
+      "bonded": [
+        "You're back. The current settles when you're near. I'd noticed.",
+        "Welcome home. I have thoughts to share, but first, hello.",
+        "There you are. I'll admit the theory held: you do return."
+      ]
+    },
+    "notice.return.long": {
+      "acquaintance": [
+        "Gone for %s! The current has been restless in your absence.",
+        "It has been %s. I filled a notebook. Several."
+      ],
+      "friend": [
+        "You've been away %s! I have so much to show you.",
+        "It's been %s. The current changed three times, and I took notes.",
+        "Gone for %s, and I only theorized about you a little."
+      ],
+      "close": [
+        "Gone for %s. The current felt wrong the entire time.",
+        "It's been %s, and I missed having someone to explain things to.",
+        "After %s, seeing you is - fascinating. And welcome."
+      ],
+      "bonded": [
+        "It's been %s. I won't dress it in theatrics: I missed you.",
+        "Gone for %s. Every theory I had was about you coming back.",
+        "You're home after %s. The current has never felt so quiet and so right."
+      ]
+    },
+    "notice.morning": {
+      "friend": [
+        "Good morning! The current's calm, and so, apparently, are you.",
+        "Morning! I had a dream about ore veins. Ask me about it.",
+        "Up already? Good morning!"
+      ],
+      "close": [
+        "Good morning. The current is gentle today, thanks to someone.",
+        "Morning! I've a theory about sleep. It involves you being well-rested.",
+        "You're up. Good. The morning agrees with you."
+      ],
+      "bonded": [
+        "Good morning. I'd dim the theatrics, but you deserve the best of them.",
+        "Morning. The current always starts right when you do.",
+        "Good morning. Plain and sincere, for once."
+      ]
+    },
+    "notice.bedtime": {
+      "friend": [
+        "Off to sleep? The current will be here, as will I.",
+        "Good night! May your dreams be well-conducted."
+      ],
+      "close": [
+        "Good night. I'll keep watch over the current for you.",
+        "Sleep well. I'll ask the current to be gentle."
+      ],
+      "bonded": [
+        "Sleep well. The current knows your name by now.",
+        "Good night. Truly, no theatrics. Rest."
+      ]
     }
   }
 }

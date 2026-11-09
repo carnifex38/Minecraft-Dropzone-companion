@@ -1527,6 +1527,75 @@
       "bonded": [
         "Still thinking about %s being hurt that badly. Glad they made it back regardless."
       ]
+    },
+    "notice.return.brief": {
+      "friend": [
+        "You're back. Efficient.",
+        "Return noted. Good.",
+        "Back. The work resumes."
+      ],
+      "close": [
+        "Good, you're back. The place was suboptimal without you.",
+        "You've returned. I'll admit that was noted with some relief.",
+        "There you are. Statistically, you were due."
+      ],
+      "bonded": [
+        "You're back. I'd tallied the hours, which I'll deny.",
+        "Good to see you. That's a data point I enjoy.",
+        "Welcome back. I was, unusually, waiting."
+      ]
+    },
+    "notice.return.long": {
+      "acquaintance": [
+        "You've been away %s. The place held up. Acceptable.",
+        "It has been %s. Noted, and logged."
+      ],
+      "friend": [
+        "Gone for %s. I've compiled a short report. It's mostly 'nothing happened'.",
+        "It's been %s. Good that you're back; the numbers weren't improving.",
+        "You were absent %s. I won't pretend that was ideal."
+      ],
+      "close": [
+        "Gone for %s. I did not worry. I calculated. Same thing, apparently.",
+        "It's been %s. I'll admit, that was longer than I'd have preferred.",
+        "After %s, I find I'm pleased to see you. That's data."
+      ],
+      "bonded": [
+        "It's been %s. I missed you. That's not an expression I use often.",
+        "Gone for %s. I kept the records. Mostly of how long you'd been gone.",
+        "You're back after %s. Good. Genuinely good."
+      ]
+    },
+    "notice.morning": {
+      "friend": [
+        "Good morning. Sleep cycle complete, I assume.",
+        "Morning. The day's schedule is clear.",
+        "You're up. Good. Let's begin."
+      ],
+      "close": [
+        "Good morning. I took the liberty of keeping the night quiet.",
+        "Morning. You look rested, which is statistically good.",
+        "Good morning. The day improves with you in it. Noted."
+      ],
+      "bonded": [
+        "Good morning. I'll skip the analysis: I'm glad you're up.",
+        "Morning. I'd say something statistical, but it's just good to see you.",
+        "Good morning. Genuinely."
+      ]
+    },
+    "notice.bedtime": {
+      "friend": [
+        "Sleep well. Rest is efficient.",
+        "Good night. The watch continues."
+      ],
+      "close": [
+        "Good night. I'll monitor things.",
+        "Sleep well. Tomorrow's workload is manageable."
+      ],
+      "bonded": [
+        "Sleep well. I'll keep an eye on things.",
+        "Good night. No analysis. Just rest."
+      ]
     }
   }
 }

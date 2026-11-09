@@ -1528,6 +1528,75 @@
       "bonded": [
         "Still thinking about %s getting hurt that bad. Just glad they made it back."
       ]
+    },
+    "notice.return.brief": {
+      "friend": [
+        "Oh! You're back. Um, hi.",
+        "Hi! I, uh, kept things tidy.",
+        "You're back. That's... nice. Really."
+      ],
+      "close": [
+        "Hey, you. I noticed you were gone. Is that weird?",
+        "There you are! I was, um, a little worried.",
+        "You're back. I'm glad. Don't tell anyone I said that."
+      ],
+      "bonded": [
+        "Finally. Slowpoke.",
+        "Hey, you. Missed you. There, I said it.",
+        "About time. I kept your spot warm."
+      ]
+    },
+    "notice.return.long": {
+      "acquaintance": [
+        "Oh - you're back. It's been %s. I, um, noticed.",
+        "It's been %s. I wasn't counting. Hi again."
+      ],
+      "friend": [
+        "It's been %s! I may have counted. A little.",
+        "You were gone %s. I, um, kept busy. Welcome back.",
+        "Hi! After %s, I almost didn't believe it was you."
+      ],
+      "close": [
+        "It's been %s. I counted every one, sorry, that's strange.",
+        "You're back after %s. I really missed you.",
+        "Gone for %s. I... didn't like it. Welcome back."
+      ],
+      "bonded": [
+        "It's been %s, and I missed you every one. Welcome back.",
+        "Gone for %s. I counted. Don't laugh. I'm so glad you're home.",
+        "You were gone %s, slowpoke. Don't do that to me again."
+      ]
+    },
+    "notice.morning": {
+      "friend": [
+        "Oh, um, good morning!",
+        "Morning! Did you sleep okay?",
+        "Hi. Good morning. I, um, kept the quiet for you."
+      ],
+      "close": [
+        "Good morning. I hoped you'd sleep well.",
+        "Morning! You look... rested. Is that okay to say?",
+        "Hey. Good morning. It's nicer when you're up."
+      ],
+      "bonded": [
+        "Morning, sleepyhead.",
+        "Good morning. Finally up, huh?",
+        "Hey, you. Morning. Best part of my day, honestly."
+      ]
+    },
+    "notice.bedtime": {
+      "friend": [
+        "Oh, going to bed? Sleep well!",
+        "Night! Um, sweet dreams."
+      ],
+      "close": [
+        "Good night. I hope you sleep really well.",
+        "Sleep well. I'll be right here, um, if you need anything."
+      ],
+      "bonded": [
+        "Night, you. Sleep tight.",
+        "Good night. Don't let the bed bugs bite. That was a joke, okay?"
+      ]
     }
   }
 }

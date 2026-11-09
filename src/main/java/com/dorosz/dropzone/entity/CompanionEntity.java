@@ -23,6 +23,7 @@ import com.dorosz.dropzone.DebugSettings;
 import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.chat.ChatConfigRegistry;
 import com.dorosz.dropzone.chat.DialogueCategory;
+import com.dorosz.dropzone.chat.DialogueDelivery;
 import com.dorosz.dropzone.compat.CombatIntegration;
 import com.dorosz.dropzone.compat.SpellcastingIntegration;
 import com.dorosz.dropzone.ai.CompanionAttendOwnerGoal;
@@ -101,6 +102,7 @@ import com.dorosz.dropzone.social.RelationshipData;
 import com.dorosz.dropzone.social.RelationshipMemoryEntry;
 import com.dorosz.dropzone.social.RelationshipTier;
 import com.dorosz.dropzone.social.RelationshipTierChangeEvent;
+import com.dorosz.dropzone.social.notice.LineMemory;
 import com.dorosz.dropzone.worksite.ItemIdSets;
 import com.dorosz.dropzone.worksite.WorkSiteMarkerBlockEntity;
 
@@ -199,6 +201,8 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> DATA_LOW_HEALTH_RESPONSE =
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Integer> DATA_ATTENTIVENESS =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.INT);
 
     private static final EntityDataAccessor<String> DATA_SKIN_ID =
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.STRING);
@@ -238,6 +242,9 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     private static final int RESPONSE_DELAY_MAX_TICKS = 25;
     private static final int BANTER_REPLY_DELAY_MIN_TICKS = 30;
     private static final int BANTER_REPLY_DELAY_MAX_TICKS = 50;
+    private static final int NOTICE_DELAY_MIN_TICKS = 20;
+    private static final int NOTICE_DELAY_MAX_TICKS = 50;
+    private static final int NOTICING_CHECK_INTERVAL_TICKS = 40;
 
     private final TickThrottle barkThrottle;
     private final TickThrottle callbackThrottle;
@@ -253,7 +260,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     private boolean undergroundExtendedBarked;
     private final List<PendingSpeech> pendingSpeeches = new ArrayList<>(2);
 
-    private record PendingSpeech(DialogueCategory category, String line, long fireAtTick) {}
+    private record PendingSpeech(DialogueCategory category, String line, long fireAtTick, boolean bubbleOnly) {}
 
     private static final EntityDataAccessor<Boolean> DATA_LANTERN_ENABLED =
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
@@ -428,6 +435,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         builder.define(DATA_PROFILE, CombatProfile.MELEE.ordinal());
         builder.define(DATA_TETHER_DISTANCE, TetherDistance.DEFAULT.ordinal());
         builder.define(DATA_LOW_HEALTH_RESPONSE, LowHealthResponse.RETREAT_TO_HEAL.ordinal());
+        builder.define(DATA_ATTENTIVENESS, Attentiveness.NORMAL.ordinal());
         builder.define(DATA_SKIN_ID, "");
         builder.define(DATA_SKIN_URL, "");
         builder.define(DATA_SKIN_URL_SLIM, false);
@@ -581,6 +589,16 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
     public void setLowHealthResponse(LowHealthResponse response) {
         this.entityData.set(DATA_LOW_HEALTH_RESPONSE, response.ordinal());
+    }
+
+    public Attentiveness getAttentiveness() {
+        int ordinal = this.entityData.get(DATA_ATTENTIVENESS);
+        Attentiveness[] levels = Attentiveness.values();
+        return ordinal >= 0 && ordinal < levels.length ? levels[ordinal] : Attentiveness.NORMAL;
+    }
+
+    public void setAttentiveness(Attentiveness attentiveness) {
+        this.entityData.set(DATA_ATTENTIVENESS, attentiveness.ordinal());
     }
 
     public static final float RETREAT_HEALTH_FRACTION = 0.35F;
@@ -745,6 +763,24 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     }
 
     private Optional<String> speakLineAtTier(DialogueCategory category, String triggerKey, String detail, RelationshipTier tier, long explicitDelayTicks) {
+        Optional<String> line = this.chooseLine(triggerKey, detail, tier);
+        if (line.isEmpty()) {
+            return Optional.empty();
+        }
+        long delayTicks = explicitDelayTicks >= 0 ? explicitDelayTicks : this.defaultResponseDelayTicks(category);
+        this.scheduleOrSpeak(category, line.get(), delayTicks, false);
+        return line;
+    }
+
+    Optional<String> chooseNoticeLine(RelationshipTier tier, String triggerKey, String detail) {
+        return this.chooseLine(triggerKey, detail, tier);
+    }
+
+    void deliverNoticeLine(String line, boolean alsoToChat) {
+        this.scheduleOrSpeak(DialogueCategory.NOTICING, line, this.defaultResponseDelayTicks(DialogueCategory.NOTICING), !alsoToChat);
+    }
+
+    private Optional<String> chooseLine(String triggerKey, String detail, RelationshipTier tier) {
         PersonalityDefinition personality = this.resolvePersonality().orElseGet(() -> {
             List<Map.Entry<ResourceLocation, PersonalityDefinition>> candidates = List.copyOf(PersonalityRegistry.all().entrySet());
             if (candidates.isEmpty()) {
@@ -761,7 +797,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         if (lines.isEmpty()) {
             return Optional.empty();
         }
-        String line = lines.get(this.getRandom().nextInt(lines.size()));
+        String line = this.lineMemory.pick(triggerKey + "@" + tier.name(), lines, this.getRandom()::nextInt);
         if (!detail.isEmpty()) {
             try {
                 line = String.format(line, detail.toLowerCase(Locale.ROOT));
@@ -769,8 +805,6 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
                 Dropzone.LOGGER.warn("Personality dialogue line for trigger '{}' is not a valid format string for detail '{}', speaking it unsubstituted: {}", triggerKey, detail, line);
             }
         }
-        long delayTicks = explicitDelayTicks >= 0 ? explicitDelayTicks : this.defaultResponseDelayTicks(category);
-        this.scheduleOrSpeak(category, line, delayTicks);
         return Optional.of(line);
     }
 
@@ -778,16 +812,18 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         return switch (category) {
             case CHAT_RESPONSE, COMMAND_ACKNOWLEDGMENT, BANTER ->
                     RESPONSE_DELAY_MIN_TICKS + this.getRandom().nextInt(RESPONSE_DELAY_MAX_TICKS - RESPONSE_DELAY_MIN_TICKS + 1);
+            case NOTICING ->
+                    NOTICE_DELAY_MIN_TICKS + this.getRandom().nextInt(NOTICE_DELAY_MAX_TICKS - NOTICE_DELAY_MIN_TICKS + 1);
             case EVENT_BARK, MEMORY_CALLBACK, UNGATED -> 0L;
         };
     }
 
-    private void scheduleOrSpeak(DialogueCategory category, String line, long delayTicks) {
+    private void scheduleOrSpeak(DialogueCategory category, String line, long delayTicks, boolean bubbleOnly) {
         if (delayTicks <= 0) {
-            this.broadcastDialogueToNearbyPlayers(category, line);
+            this.broadcastDialogueToNearbyPlayers(category, line, bubbleOnly);
             return;
         }
-        this.pendingSpeeches.add(new PendingSpeech(category, line, this.level().getGameTime() + delayTicks));
+        this.pendingSpeeches.add(new PendingSpeech(category, line, this.level().getGameTime() + delayTicks, bubbleOnly));
     }
 
     public int pendingSpeechCount() {
@@ -804,7 +840,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             if (gameTime < pending.fireAtTick()) {
                 continue;
             }
-            this.broadcastDialogueToNearbyPlayers(pending.category(), pending.line());
+            this.broadcastDialogueToNearbyPlayers(pending.category(), pending.line(), pending.bubbleOnly());
             iterator.remove();
         }
     }
@@ -819,7 +855,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         return Component.translatable("chat.type.text", this.getDisplayName(), line);
     }
 
-    private void broadcastDialogueToNearbyPlayers(DialogueCategory category, String line) {
+    private void broadcastDialogueToNearbyPlayers(DialogueCategory category, String line, boolean bubbleOnly) {
         if (!(this.level() instanceof ServerLevel serverLevel)) {
             return;
         }
@@ -832,8 +868,13 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             if (!ChatConfigRegistry.allows(nearbyPlayer.getUUID(), category, this.getRandom())) {
                 continue;
             }
-            nearbyPlayer.displayClientMessage(message, false);
-            if (ChatConfigRegistry.allowsBubble(nearbyPlayer.getUUID()) && nearbyPlayer.connection.hasChannel(CompanionSpeechPayload.TYPE)) {
+            boolean bubbleAvailable = ChatConfigRegistry.allowsBubble(nearbyPlayer.getUUID())
+                    && nearbyPlayer.connection.hasChannel(CompanionSpeechPayload.TYPE);
+            DialogueDelivery delivery = DialogueDelivery.of(bubbleOnly, bubbleAvailable);
+            if (delivery.chat()) {
+                nearbyPlayer.displayClientMessage(message, false);
+            }
+            if (delivery.bubble()) {
                 PacketDistributor.sendToPlayer(nearbyPlayer, speechPayload);
             }
         }
@@ -1718,9 +1759,15 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     private int pickupRetryTick;
 
     private final CompanionAttention attention = new CompanionAttention(this);
+    private final CompanionNoticing noticing = new CompanionNoticing(this);
+    private final LineMemory lineMemory = new LineMemory();
 
     public CompanionAttention attention() {
         return this.attention;
+    }
+
+    public CompanionNoticing noticing() {
+        return this.noticing;
     }
 
     @Override
@@ -1932,6 +1979,8 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
         this.goalSelector.addGoal(2, new CompanionPeriodicSocialGoal(this, CompanionEntity::tryReactToNearbyCombat));
 
+        this.goalSelector.addGoal(2, new CompanionPeriodicSocialGoal(this, NOTICING_CHECK_INTERVAL_TICKS, companion -> companion.noticing().tickPresence()));
+
         this.goalSelector.addGoal(2, new CompanionPendingSpeechGoal(this));
         this.goalSelector.addGoal(2, new CompanionMoveFlagWatchGoal(this));
 
@@ -2035,6 +2084,8 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         }
         this.setCombatDutyEnabled(CombatDuty.ASSIST_STRANGERS, false);
         this.setCombatDutyEnabled(CombatDuty.RETALIATE_AGAINST_PLAYERS, true);
+        this.setAttentiveness(Attentiveness.NORMAL);
+        this.noticing.reset();
         this.setAllJobsEnabled(false);
         this.resetJobTiers();
         this.lastServedTicks.clear();
@@ -2888,6 +2939,8 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         tag.putString("Profile", this.getStoredProfile().name());
         tag.putString("TetherDistance", this.getTetherDistance().name());
         tag.putString("LowHealthResponse", this.getLowHealthResponse().name());
+        tag.putString("Attentiveness", this.getAttentiveness().name());
+        tag.putLongArray("Noticing", this.noticing.ledger().toArray());
         if (this.manualFormationSlot != null) {
             tag.putInt("FormationSlotCol", this.manualFormationSlot.col());
             tag.putInt("FormationSlotRow", this.manualFormationSlot.row());
@@ -3003,6 +3056,14 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
                 this.setLowHealthResponse(LowHealthResponse.RETREAT_TO_HEAL);
             }
         }
+        if (tag.contains("Attentiveness")) {
+            try {
+                this.setAttentiveness(Attentiveness.valueOf(tag.getString("Attentiveness")));
+            } catch (IllegalArgumentException ignored) {
+                this.setAttentiveness(Attentiveness.NORMAL);
+            }
+        }
+        this.noticing.ledger().restore(tag.getLongArray("Noticing"));
         if (tag.contains("TetherDistance")) {
             try {
                 this.setTetherDistance(TetherDistance.valueOf(tag.getString("TetherDistance")));

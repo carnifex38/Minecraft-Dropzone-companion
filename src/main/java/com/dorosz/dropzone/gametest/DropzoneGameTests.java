@@ -3,6 +3,8 @@ package com.dorosz.dropzone.gametest;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.nio.file.Files;
+import io.netty.buffer.Unpooled;
+
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -93,11 +95,13 @@ import com.dorosz.dropzone.entity.CombatDuty;
 import com.dorosz.dropzone.entity.CombatProfile;
 import com.dorosz.dropzone.entity.CombatStance;
 import com.dorosz.dropzone.compat.hackersnslashers.HackersNSlashersCombatBridge;
+import com.dorosz.dropzone.entity.Attentiveness;
 import com.dorosz.dropzone.entity.CompanionAccessories;
 import com.dorosz.dropzone.entity.CompanionAttention;
 import com.dorosz.dropzone.entity.CompanionBackpacks;
 import com.dorosz.dropzone.entity.CompanionCombat;
 import com.dorosz.dropzone.entity.CompanionEntity;
+import com.dorosz.dropzone.entity.CompanionNoticing;
 import com.dorosz.dropzone.entity.CompanionSpellAnimations;
 import com.dorosz.dropzone.entity.CompanionSpells;
 import com.dorosz.dropzone.entity.CompanionWeapons;
@@ -159,6 +163,11 @@ import com.dorosz.dropzone.social.RelationshipTierChangeEvent;
 import com.dorosz.dropzone.social.ThresholdLevels;
 import com.dorosz.dropzone.social.RelationshipMemoryEntry;
 import com.dorosz.dropzone.social.RelationshipTier;
+import com.dorosz.dropzone.social.notice.NoticeFloor;
+import com.dorosz.dropzone.social.notice.NoticeLedger;
+import com.dorosz.dropzone.social.notice.NoticeMoment;
+import com.dorosz.dropzone.social.notice.NoticePlanner;
+import com.dorosz.dropzone.network.SyncChatConfigPayload;
 import com.dorosz.dropzone.worksite.BranchGeometry;
 import com.dorosz.dropzone.worksite.ModWorkSiteBlocks;
 import com.dorosz.dropzone.worksite.QuarryGeometry;
@@ -219,6 +228,7 @@ import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.animal.Sheep;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.Item;
@@ -253,7 +263,9 @@ import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.ServerChatEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
+import net.neoforged.neoforge.event.entity.player.CanPlayerSleepEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerWakeUpEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import net.neoforged.neoforge.items.IItemHandler;
@@ -15316,6 +15328,307 @@ public final class DropzoneGameTests {
         helper.assertTrue(missing.isEmpty(), "spells whose cast animation Iron's animation file does not define: " + missing);
         int animated = IronsSpellsGameTestSupport.castAnimationCountInTheTables();
         helper.assertTrue(animated >= 8, "test setup: expected most spells of the two tables to carry a cast animation, but only " + animated + " do");
+        helper.succeed();
+    }
+
+    private static CompanionEntity attentiveBondedCompanion(GameTestHelper helper, ServerPlayer owner, int x, int z) {
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(owner.getUUID());
+        companion.setTame(true, false);
+        companion.setMode(CompanionMode.HOME);
+        companion.setPersonalityId("dropzone:reluctant_pragmatist");
+        companion.adjustRelationshipPoints(owner.getUUID(), RelationshipTier.BONDED.minPoints());
+        companion.setAttentiveness(Attentiveness.ATTENTIVE);
+        BlockPos pos = helper.absolutePos(new BlockPos(x, 2, z));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+        return companion;
+    }
+
+    @GameTest(template = "empty")
+    public static void attentivenessDefaultsToNormalAndItsNoticingHistorySurvivesSaveAndLoad(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        helper.assertValueEqual(companion.getAttentiveness(), Attentiveness.NORMAL, "default attentiveness");
+        companion.setAttentiveness(Attentiveness.ATTENTIVE);
+        companion.noticing().ledger().markPresent(4321L);
+        companion.noticing().ledger().recordAbsence(8000L);
+
+        CompanionEntity copy = loadCopy(helper, companion);
+
+        helper.assertValueEqual(copy.getAttentiveness(), Attentiveness.ATTENTIVE, "attentiveness after save and load");
+        helper.assertValueEqual(copy.noticing().ledger().lastPresentTick(), 4321L, "last present tick after save and load");
+        helper.assertValueEqual(copy.noticing().ledger().usualAbsenceTicks(), 8000L, "usual absence after save and load");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aSavedCompanionWithoutOrWithBrokenNoticingDataLoadsWithDefaults(GameTestHelper helper) {
+        CompanionEntity source = createCompanion(helper);
+        source.setAttentiveness(Attentiveness.RESERVED);
+        source.noticing().ledger().markPresent(99L);
+        CompoundTag tag = source.saveWithoutId(new CompoundTag());
+        tag.remove("Attentiveness");
+        tag.remove("Noticing");
+        CompanionEntity older = createCompanion(helper);
+        older.load(tag);
+        helper.assertValueEqual(older.getAttentiveness(), Attentiveness.NORMAL, "a save from before attentiveness existed");
+        helper.assertValueEqual(older.noticing().ledger().lastPresentTick(), NoticeLedger.UNKNOWN, "a save from before noticing existed");
+
+        tag.putString("Attentiveness", "SHOUTY");
+        tag.putLongArray("Noticing", new long[] {1L, 2L});
+        CompanionEntity broken = createCompanion(helper);
+        broken.load(tag);
+        helper.assertValueEqual(broken.getAttentiveness(), Attentiveness.NORMAL, "an unknown attentiveness name");
+        helper.assertValueEqual(broken.noticing().ledger().lastPresentTick(), NoticeLedger.UNKNOWN, "a noticing array of the wrong length");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void releasingACompanionForgetsItsAttentivenessAndNoticingHistory(GameTestHelper helper) {
+        ServerPlayer owner = placeMockOwner(helper, 3, 3);
+        CompanionEntity companion = attentiveBondedCompanion(helper, owner, 4, 3);
+        companion.noticing().ledger().markPresent(500L);
+        companion.noticing().ledger().recordAbsence(9000L);
+
+        companion.release();
+
+        helper.assertValueEqual(companion.getAttentiveness(), Attentiveness.NORMAL, "attentiveness after release");
+        helper.assertValueEqual(companion.noticing().ledger().lastPresentTick(), NoticeLedger.UNKNOWN, "noticing history after release");
+        helper.assertValueEqual(companion.noticing().ledger().usualAbsenceTicks(), 0L, "usual absence after release");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void everyPersonalityHasNoticingLinesForEveryTierThatCanReachThem(GameTestHelper helper) {
+        Map<String, List<RelationshipTier>> required = new LinkedHashMap<>();
+        required.put("notice.return.brief", List.of(RelationshipTier.FRIEND, RelationshipTier.CLOSE, RelationshipTier.BONDED));
+        required.put("notice.return.long", List.of(RelationshipTier.ACQUAINTANCE, RelationshipTier.FRIEND, RelationshipTier.CLOSE, RelationshipTier.BONDED));
+        required.put("notice.morning", List.of(RelationshipTier.FRIEND, RelationshipTier.CLOSE, RelationshipTier.BONDED));
+        required.put("notice.bedtime", List.of(RelationshipTier.FRIEND, RelationshipTier.CLOSE, RelationshipTier.BONDED));
+        for (Map.Entry<ResourceLocation, PersonalityDefinition> entry : PersonalityRegistry.all().entrySet()) {
+            for (Map.Entry<String, List<RelationshipTier>> pool : required.entrySet()) {
+                for (RelationshipTier tier : pool.getValue()) {
+                    List<String> lines = entry.getValue().linesFor(pool.getKey(), tier);
+                    helper.assertFalse(lines.isEmpty(), entry.getKey() + " is missing a " + pool.getKey() + " line for " + tier);
+                    for (String line : lines) {
+                        int placeholders = line.split("%s", -1).length - 1;
+                        helper.assertTrue(placeholders == (pool.getKey().equals("notice.return.long") ? 1 : 0),
+                                entry.getKey() + " " + pool.getKey() + " " + tier + " has " + placeholders + " placeholders: " + line);
+                    }
+                }
+            }
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aLineIsNeverSaidTwiceInARowWhileItsPoolHasAnAlternative(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        companion.setPersonalityId("dropzone:reluctant_pragmatist");
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        String previous = companion.speakLineAtTier(DialogueCategory.EVENT_BARK, "greeting", "", RelationshipTier.STRANGER).orElseThrow();
+        for (int i = 0; i < 30; i++) {
+            String next = companion.speakLineAtTier(DialogueCategory.EVENT_BARK, "greeting", "", RelationshipTier.STRANGER).orElseThrow();
+            helper.assertFalse(next.equals(previous), "the same greeting was spoken twice in a row: " + next);
+            previous = next;
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aNoticingLineWaitsAMomentAndNamesTheDuration(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        companion.setPersonalityId("dropzone:reluctant_pragmatist");
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        Optional<String> line = companion.speakLineAtTier(DialogueCategory.NOTICING, "notice.return.long", "three days", RelationshipTier.FRIEND);
+
+        helper.assertTrue(line.isPresent() && line.get().contains("three days"), "the long-return line should name the duration: " + line);
+        helper.assertValueEqual(companion.pendingSpeechCount(), 1, "a noticing line must wait a moment instead of landing the instant the owner arrives");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aWaitingCompanionSpeaksWhenItsOwnerReturnsAfterALongAbsence(GameTestHelper helper) {
+        ServerPlayer owner = placeMockOwner(helper, 3, 3);
+        CompanionEntity companion = attentiveBondedCompanion(helper, owner, 4, 3);
+        try {
+            long now = companion.level().getGameTime();
+            companion.noticing().onOwnerReturned(3L * NoticePlanner.LONG_ABSENCE_TICKS, () -> 1.0D);
+
+            helper.assertValueEqual(companion.pendingSpeechCount(), 1, "a bonded, attentive companion should speak after three days away");
+            helper.assertValueEqual(companion.noticing().ledger().ticksSinceFired(NoticeMoment.RETURN, now), 0L, "the return should be on record");
+            helper.assertValueEqual(companion.noticing().ledger().linesOn(NoticePlanner.dayIndex(helper.getLevel().getDayTime())), 1, "the line should count against today's cap");
+        } finally {
+            NoticeFloor.clear(owner.getUUID());
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aFollowingCompanionDoesNotGreetItsOwnerAsIfTheyHadBeenApart(GameTestHelper helper) {
+        ServerPlayer owner = placeMockOwner(helper, 3, 3);
+        CompanionEntity companion = attentiveBondedCompanion(helper, owner, 4, 3);
+        companion.setMode(CompanionMode.FOLLOW);
+        try {
+            companion.noticing().onOwnerReturned(3L * NoticePlanner.LONG_ABSENCE_TICKS, () -> 1.0D);
+
+            helper.assertValueEqual(companion.pendingSpeechCount(), 0, "a companion that follows its owner has nothing to welcome them back from");
+        } finally {
+            NoticeFloor.clear(owner.getUUID());
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aSleepingCompanionStaysQuietButStillLearnsHowLongTheOwnerWasAway(GameTestHelper helper) {
+        ServerPlayer owner = placeMockOwner(helper, 3, 3);
+        CompanionEntity companion = attentiveBondedCompanion(helper, owner, 4, 3);
+        companion.startSleeping(companion.blockPosition());
+        try {
+            companion.noticing().onOwnerReturned(3L * NoticePlanner.LONG_ABSENCE_TICKS, () -> 1.0D);
+
+            helper.assertValueEqual(companion.pendingSpeechCount(), 0, "a sleeping companion cannot greet anyone");
+            helper.assertValueEqual(companion.noticing().ledger().usualAbsenceTicks(), 3L * NoticePlanner.LONG_ABSENCE_TICKS, "the absence should still teach the usual absence");
+        } finally {
+            NoticeFloor.clear(owner.getUUID());
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void onlyOneCompanionSpeaksPerMomentAndTheOthersJustLookUp(GameTestHelper helper) {
+        ServerPlayer owner = placeMockOwner(helper, 3, 3);
+        CompanionEntity first = attentiveBondedCompanion(helper, owner, 4, 3);
+        CompanionEntity second = attentiveBondedCompanion(helper, owner, 5, 3);
+        try {
+            first.noticing().onOwnerReturned(3L * NoticePlanner.LONG_ABSENCE_TICKS, () -> 1.0D);
+            second.noticing().onOwnerReturned(3L * NoticePlanner.LONG_ABSENCE_TICKS, () -> 1.0D);
+
+            helper.assertValueEqual(first.pendingSpeechCount(), 1, "the first companion to react should speak");
+            helper.assertValueEqual(second.pendingSpeechCount(), 0, "a second companion must not talk over the first");
+            helper.assertTrue(second.attention().lookTarget() == owner, "the second companion should still look up at its owner");
+        } finally {
+            NoticeFloor.clear(owner.getUUID());
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aWaitingCompanionNoticesItsOwnerArrivingThroughItsPeriodicCheck(GameTestHelper helper) {
+        ServerPlayer owner = placeMockOwner(helper, 3, 3);
+        CompanionEntity companion = attentiveBondedCompanion(helper, owner, 4, 3);
+        long now = companion.level().getGameTime();
+        companion.noticing().ledger().markPresent(now - 30000L);
+        try {
+            companion.noticing().tickPresence();
+
+            helper.assertValueEqual(companion.noticing().ledger().lastPresentTick(), now, "the owner is here again, so the companion has seen them just now");
+            helper.assertValueEqual(companion.noticing().ledger().usualAbsenceTicks(), 30000L, "the absence that just ended should be on record");
+        } finally {
+            NoticeFloor.clear(owner.getUUID());
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void anOwnerWakingInTheMorningIsEvaluatedOncePerDayAndNeverAtNight(GameTestHelper helper) {
+        ServerPlayer owner = placeMockOwner(helper, 3, 3);
+        CompanionEntity companion = attentiveBondedCompanion(helper, owner, 4, 3);
+        try {
+            helper.getLevel().setDayTime(30000L);
+            NeoForge.EVENT_BUS.post(new PlayerWakeUpEvent(owner, false, false));
+            helper.assertTrue(companion.noticing().ledger().wasEvaluatedOn(NoticeMoment.MORNING, 1L), "waking at dawn should have rolled the morning");
+            helper.assertFalse(companion.noticing().ledger().wasEvaluatedOn(NoticeMoment.MORNING, 2L), "tomorrow's morning must not be used up in advance");
+
+            helper.getLevel().setDayTime(24000L * 2L + 15000L);
+            NeoForge.EVENT_BUS.post(new PlayerWakeUpEvent(owner, false, false));
+            helper.assertFalse(companion.noticing().ledger().wasEvaluatedOn(NoticeMoment.MORNING, 2L), "getting out of bed in the middle of the night is not a morning");
+        } finally {
+            NoticeFloor.clear(owner.getUUID());
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aMorningThatFindsTheCompanionAsleepWaitsForItToWakeUp(GameTestHelper helper) {
+        ServerPlayer owner = placeMockOwner(helper, 3, 3);
+        CompanionEntity companion = attentiveBondedCompanion(helper, owner, 4, 3);
+        companion.startSleeping(companion.blockPosition());
+        try {
+            helper.getLevel().setDayTime(30000L);
+            NeoForge.EVENT_BUS.post(new PlayerWakeUpEvent(owner, false, false));
+            helper.assertFalse(companion.noticing().ledger().wasEvaluatedOn(NoticeMoment.MORNING, 1L), "a sleeping companion cannot notice the morning yet");
+
+            companion.stopSleeping();
+            companion.noticing().tickPresence();
+            helper.assertTrue(companion.noticing().ledger().wasEvaluatedOn(NoticeMoment.MORNING, 1L), "once awake, the companion should still have its morning");
+        } finally {
+            NoticeFloor.clear(owner.getUUID());
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void anOwnerGoingToBedIsEvaluatedOncePerNightAndTeachesTheUsualBedtime(GameTestHelper helper) {
+        ServerPlayer owner = placeMockOwner(helper, 3, 3);
+        CompanionEntity companion = attentiveBondedCompanion(helper, owner, 4, 3);
+        BlockPos bed = helper.absolutePos(new BlockPos(2, 2, 2));
+        try {
+            helper.getLevel().setDayTime(14000L);
+            NeoForge.EVENT_BUS.post(new CanPlayerSleepEvent(owner, bed, null));
+            helper.assertTrue(companion.noticing().ledger().wasEvaluatedOn(NoticeMoment.BEDTIME, 0L), "going to bed should have rolled the bedtime");
+            helper.assertValueEqual(companion.noticing().ledger().bedtimeLatenessTicks(15500L), 1500, "the usual bedtime should now be 14000");
+
+            helper.getLevel().setDayTime(24000L + 14000L);
+            NeoForge.EVENT_BUS.post(new CanPlayerSleepEvent(owner, bed, Player.BedSleepingProblem.NOT_POSSIBLE_NOW));
+            helper.assertFalse(companion.noticing().ledger().wasEvaluatedOn(NoticeMoment.BEDTIME, 1L), "a refused attempt to sleep is not going to bed");
+        } finally {
+            NoticeFloor.clear(owner.getUUID());
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aGlanceTurnsTheHeadTowardTheOwnerBrieflyWithoutHoldingTheCompanionStill(GameTestHelper helper) {
+        ServerPlayer owner = placeMockOwner(helper, 3, 3);
+        CompanionEntity companion = attentiveBondedCompanion(helper, owner, 4, 3);
+        long now = companion.level().getGameTime();
+
+        companion.attention().glanceAtOwner(now + CompanionNoticing.GLANCE_TICKS);
+        helper.assertTrue(companion.attention().lookTarget() == owner, "a glance should name the owner as the thing to look at");
+        helper.assertTrue(companion.attention().viewer() == null, "a glance must not stand the companion still the way an open screen does");
+
+        companion.attention().glanceAtOwner(now - 1L);
+        helper.assertTrue(companion.attention().lookTarget() == null, "an expired glance should stop drawing the head");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void noticingHasItsOwnConfigToggleThatTravelsThroughTheSyncPayload(GameTestHelper helper) {
+        ChatConfigSnapshot snapshot = new ChatConfigSnapshot(true, false, Map.of(DialogueCategory.NOTICING, false), Map.of(DialogueCategory.BANTER, 0.5));
+        helper.assertFalse(snapshot.allows(DialogueCategory.NOTICING), "a muted noticing category must be blocked");
+        helper.assertTrue(snapshot.allows(DialogueCategory.EVENT_BARK), "muting noticing must not mute other dialogue");
+
+        FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer());
+        SyncChatConfigPayload.STREAM_CODEC.encode(buffer, new SyncChatConfigPayload(snapshot));
+        ChatConfigSnapshot decoded = SyncChatConfigPayload.STREAM_CODEC.decode(buffer).snapshot();
+
+        helper.assertFalse(decoded.allows(DialogueCategory.NOTICING), "the noticing toggle should survive the sync payload");
+        helper.assertTrue(decoded.allows(DialogueCategory.COMMAND_ACKNOWLEDGMENT), "the other toggles should survive the sync payload too");
+        helper.assertFalse(decoded.bubbleEnabled(), "the bubble switch should survive the sync payload");
+        helper.assertValueEqual(decoded.frequencyFor(DialogueCategory.BANTER), 0.5, "a configured frequency should survive the sync payload");
         helper.succeed();
     }
 }

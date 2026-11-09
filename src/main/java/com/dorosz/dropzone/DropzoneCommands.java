@@ -12,6 +12,11 @@ import com.dorosz.dropzone.network.CompanionMiningDebugClearPayload;
 import com.dorosz.dropzone.network.CompanionPathDebugClearPayload;
 import com.dorosz.dropzone.profiling.AiProfiler;
 import com.dorosz.dropzone.social.RelationshipTier;
+import com.dorosz.dropzone.social.notice.NoticeFloor;
+import com.dorosz.dropzone.social.notice.NoticeLevel;
+import com.dorosz.dropzone.social.notice.NoticePlanner;
+
+import java.util.Locale;
 
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -71,6 +76,14 @@ public class DropzoneCommands {
                                 Commands.literal("debugpersonality")
                                         .requires(source -> source.isPlayer() && source.hasPermission(2))
                                         .executes(DropzoneCommands::debugPersonalityGreeting)
+                        )
+                        .then(
+                                Commands.literal("debugnotice")
+                                        .requires(source -> source.isPlayer() && source.hasPermission(2))
+                                        .then(
+                                                Commands.argument("moment", StringArgumentType.word())
+                                                        .executes(DropzoneCommands::debugNoticeForce)
+                                        )
                         )
                         .then(
                                 Commands.literal("debugrelationship")
@@ -190,6 +203,38 @@ public class DropzoneCommands {
                     "No personality data loaded, or no '" + trigger + "' line for this companion's current tier."));
             return 0;
         }
+        return 1;
+    }
+
+    private static int debugNoticeForce(com.mojang.brigadier.context.CommandContext<CommandSourceStack> context)
+            throws CommandSyntaxException {
+        ServerPlayer player = context.getSource().getPlayerOrException();
+        CompanionEntity companion = NearbyCompanionResolver.nearest(player).orElse(null);
+        if (companion == null) {
+            context.getSource().sendFailure(Component.literal("No owned companion nearby."));
+            return 0;
+        }
+
+        String moment = StringArgumentType.getString(context, "moment").toLowerCase(Locale.ROOT);
+        NoticeLevel level;
+        companion.noticing().ledger().reset();
+        NoticeFloor.clear(player.getUUID());
+        switch (moment) {
+            case "return" -> level = companion.noticing().onOwnerReturned(3L * NoticePlanner.LONG_ABSENCE_TICKS, () -> 1.0D);
+            case "morning" -> level = companion.noticing().onOwnerWokeUp(() -> 1.0D);
+            case "bedtime" -> level = companion.noticing().onOwnerWentToBed(() -> 1.0D);
+            default -> {
+                context.getSource().sendFailure(Component.literal("Unknown moment '" + moment + "'. Use return, morning or bedtime."));
+                return 0;
+            }
+        }
+        NoticeLevel forced = level;
+        context.getSource().sendSuccess(
+                () -> Component.literal("Forced " + moment + " with the highest roll: " + forced.name() + " (tier "
+                        + companion.getRelationship(player.getUUID()).tier().name() + ", attentiveness "
+                        + companion.getAttentiveness().name() + ")"),
+                false
+        );
         return 1;
     }
 

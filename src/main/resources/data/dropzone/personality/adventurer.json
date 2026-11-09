@@ -1513,6 +1513,75 @@
       "bonded": [
         "Still thinking about %s getting hurt that bad, friend. Just glad they made it back."
       ]
+    },
+    "notice.return.brief": {
+      "friend": [
+        "You're back! Perfect, I've got a story.",
+        "Hey! Anything exciting out there?",
+        "Back already? I was just getting to the good part of my day."
+      ],
+      "close": [
+        "There you are! The day just got better.",
+        "You're back! I was making up stories about where you went.",
+        "Hey! Nothing's as fun without you around."
+      ],
+      "bonded": [
+        "You're back! I don't even need a reason to be happy about it.",
+        "Hey, you. Every story worth telling starts with you showing up.",
+        "There you are. Best part of my day."
+      ]
+    },
+    "notice.return.long": {
+      "acquaintance": [
+        "Gone for %s! I've got stories piling up.",
+        "It's been %s! Where did you go? Tell me everything."
+      ],
+      "friend": [
+        "You've been gone %s! I need every detail.",
+        "It's been %s. I made up three stories about where you were. They were good.",
+        "Gone for %s? You have to tell me where."
+      ],
+      "close": [
+        "Gone for %s! Nothing was fun without you, honestly.",
+        "It's been %s. I saved every story for you, so sit down.",
+        "After %s, I almost went looking. Almost. Welcome back!"
+      ],
+      "bonded": [
+        "It's been %s. I won't make a story of it: I missed you.",
+        "Gone for %s, and every adventure felt half as good. Welcome home.",
+        "You're back after %s! The best story all week is you showing up."
+      ]
+    },
+    "notice.morning": {
+      "friend": [
+        "Morning! Big day, I can feel it.",
+        "Good morning! Sleep well? I've got ideas.",
+        "Up already? Morning! What's the plan?"
+      ],
+      "close": [
+        "Good morning! Today feels like a good one.",
+        "Morning! I dreamed of caves again. Don't ask.",
+        "You're up! Morning! The day's wide open."
+      ],
+      "bonded": [
+        "Good morning. Best part of any adventure is the start, with you.",
+        "Morning, you! I was hoping you'd wake up soon.",
+        "Morning! Every day with you is a story."
+      ]
+    },
+    "notice.bedtime": {
+      "friend": [
+        "Off to bed? Good night! Tomorrow's going to be great.",
+        "Night! Dream of something good."
+      ],
+      "close": [
+        "Good night! Sleep well. Tomorrow's a new one.",
+        "Sleep tight! I'll keep the stories warm."
+      ],
+      "bonded": [
+        "Sleep well, you. Tomorrow we do something good.",
+        "Good night. Today was a good one. They all are, with you."
+      ]
     }
   }
 }

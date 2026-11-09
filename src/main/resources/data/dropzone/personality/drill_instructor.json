@@ -1528,6 +1528,75 @@
       "bonded": [
         "Still thinking about %s getting hurt that bad. Glad they made it back."
       ]
+    },
+    "notice.return.brief": {
+      "friend": [
+        "You're back. Good. Move.",
+        "Took you long enough. On your feet.",
+        "Back already? Don't slow down now."
+      ],
+      "close": [
+        "There you are. Don't stand about.",
+        "Back in one piece. That's all I ask.",
+        "Good. You're here. I wasn't worried. Much."
+      ],
+      "bonded": [
+        "You're back. Good. I'm not going to pretend I didn't notice.",
+        "Welcome back. Don't read into it.",
+        "Back safe. That's all that matters, understood?"
+      ]
+    },
+    "notice.return.long": {
+      "acquaintance": [
+        "Gone for %s. That's a long time to leave a post.",
+        "Where were you for %s? Never mind. Back to work."
+      ],
+      "friend": [
+        "You've been gone %s. I kept the place standing. You're welcome.",
+        "It's been %s. Don't make a habit of that.",
+        "Gone for %s. Good to see you in one piece."
+      ],
+      "close": [
+        "Gone for %s. I didn't worry. I drilled instead.",
+        "It's been %s. Next time, tell me where you're going.",
+        "Back after %s. Good. Don't do that again."
+      ],
+      "bonded": [
+        "It's been %s. I missed you. Don't make me say it again.",
+        "Gone for %s and I stayed on the post the whole time. Welcome back.",
+        "You're back after %s. Good. Very good."
+      ]
+    },
+    "notice.morning": {
+      "friend": [
+        "Up. Good. Day's wasting.",
+        "Morning. Don't dawdle.",
+        "Rise and shine. Mostly rise."
+      ],
+      "close": [
+        "Morning. Slept? Good. Today we work.",
+        "You're up. Good. The day won't wait, but I did.",
+        "Morning. Sleep well? Don't answer, just move."
+      ],
+      "bonded": [
+        "Morning. Good to see you up. Don't make a thing of it.",
+        "Morning. Sleep well. I mean that.",
+        "Up and about. Good. I like mornings with you in them. Don't repeat that."
+      ]
+    },
+    "notice.bedtime": {
+      "friend": [
+        "Lights out. Sleep. That's an order.",
+        "Get some rest. You'll need it."
+      ],
+      "close": [
+        "Sleep. You've earned it.",
+        "Bed. Now. Good night."
+      ],
+      "bonded": [
+        "Sleep well. I mean it.",
+        "Good night. I'll hold the line."
+      ]
     }
   }
 }

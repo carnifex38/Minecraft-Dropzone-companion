@@ -1531,6 +1531,75 @@
       "bonded": [
         "Still thinking about %s getting hurt that bad, partner. Just glad they made it back."
       ]
+    },
+    "notice.return.brief": {
+      "friend": [
+        "Back already. Good.",
+        "Hey, partner. The work's still where you left it.",
+        "Wondered where you'd got to."
+      ],
+      "close": [
+        "There you are, partner. Place felt quiet.",
+        "Back. Good. I'd started talking to the furnace.",
+        "Right on time, more or less."
+      ],
+      "bonded": [
+        "You're back. Good. It was quieter without you, don't make a thing of it.",
+        "Hey, partner. Glad you made it back.",
+        "Didn't think I'd notice you were gone. I noticed."
+      ]
+    },
+    "notice.return.long": {
+      "acquaintance": [
+        "Gone for %s. Thought you might've moved on.",
+        "It's been %s. The place held up, no thanks needed."
+      ],
+      "friend": [
+        "Gone for %s, partner. I'd started to wonder.",
+        "It's been %s. Good to see you in one piece.",
+        "Took you %s. Don't do that to me."
+      ],
+      "close": [
+        "Gone for %s. I won't say I counted. I counted.",
+        "It's been %s, partner. Too long, if you're asking.",
+        "Spent %s without you. The work got done, but it was dull."
+      ],
+      "bonded": [
+        "It's been %s. I won't pretend I didn't miss you.",
+        "Gone for %s. Don't do that again without telling me.",
+        "Welcome back, partner. Gone for %s - too long."
+      ]
+    },
+    "notice.morning": {
+      "friend": [
+        "Morning. Sun's up, so we are too.",
+        "Morning, partner. Plenty to do.",
+        "Slept alright? Good. Work's waiting."
+      ],
+      "close": [
+        "Morning, partner. Slept well, I hope.",
+        "You're up. Good. Quiet morning so far.",
+        "Morning. Don't rush on my account."
+      ],
+      "bonded": [
+        "Morning. Glad to see you up and in one piece.",
+        "Hey, partner. Good morning. I mean that.",
+        "Morning. I like the mornings with you around."
+      ]
+    },
+    "notice.bedtime": {
+      "friend": [
+        "Turning in? Sleep well.",
+        "Night, partner."
+      ],
+      "close": [
+        "Get some rest, partner. I'll keep an eye out.",
+        "Good night. Early start tomorrow, probably."
+      ],
+      "bonded": [
+        "Sleep well, partner. I'll be here.",
+        "Night. Glad you're back in one piece."
+      ]
     }
   }
 }

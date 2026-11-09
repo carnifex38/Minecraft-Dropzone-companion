@@ -47,7 +47,7 @@ public final class ChatConfigScreen extends Screen {
         rows += ChatDisplayConfig.EVENT_BARKS_ENABLED.get() ? 2 : 1;
         rows += ChatDisplayConfig.MEMORY_CALLBACKS_ENABLED.get() ? 2 : 1;
         rows += ChatDisplayConfig.BANTER_ENABLED.get() ? 2 : 1;
-        rows += 2;
+        rows += 3;
         rows += 1;
         return PANEL_PADDING * 2 + TITLE_HEIGHT + rows * ROW_HEIGHT + (rows - 1) * ROW_GAP;
     }
@@ -71,6 +71,7 @@ public final class ChatConfigScreen extends Screen {
 
         y = this.addToggle(x, y, w, "dropzone.screen.chat_config.chat_responses", ChatDisplayConfig.CHAT_RESPONSES_ENABLED);
         y = this.addToggle(x, y, w, "dropzone.screen.chat_config.command_acknowledgments", ChatDisplayConfig.COMMAND_ACKNOWLEDGMENTS_ENABLED);
+        y = this.addToggle(x, y, w, "dropzone.screen.chat_config.noticing", ChatDisplayConfig.NOTICING_ENABLED);
 
         this.addRenderableWidget(Button.builder(Component.translatable("gui.done"), b -> this.onClose())
                 .bounds(x, y, w, ROW_HEIGHT).build());

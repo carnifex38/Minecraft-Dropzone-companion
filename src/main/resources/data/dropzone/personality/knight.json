@@ -1513,6 +1513,75 @@
       "bonded": [
         "Still I think of %s being hurt that gravely, friend. Simply glad they made it back."
       ]
+    },
+    "notice.return.brief": {
+      "friend": [
+        "Welcome back. The post held in your absence.",
+        "You return. I confess I was watching the road.",
+        "Well met again, friend. Nothing is amiss here."
+      ],
+      "close": [
+        "You are back. The hall is the better for it.",
+        "Safe return, friend. I kept watch.",
+        "There you are. I did not look at the door more than twice."
+      ],
+      "bonded": [
+        "You're back. No formal speech - just glad.",
+        "Hey. Yeah, I watched the door. Don't tell anyone.",
+        "Welcome home. I mean that plainly."
+      ]
+    },
+    "notice.return.long": {
+      "acquaintance": [
+        "You have been gone %s. I held the post as I was able.",
+        "It has been %s. I am glad to see you safe."
+      ],
+      "friend": [
+        "Gone for %s, friend. I kept watch the entire time.",
+        "It has been %s. I confess I feared the worst, then I trusted you.",
+        "You return after %s. The post is yours, as ever."
+      ],
+      "close": [
+        "Gone for %s. I counted every day, and I will not deny it.",
+        "It has been %s, friend. No watch I have kept felt longer.",
+        "After %s, seeing you walk back is no small relief."
+      ],
+      "bonded": [
+        "It's been %s. I won't dress that up in formality - I missed you.",
+        "Gone for %s, and I kept the post every day. Welcome home.",
+        "You're back after %s. Glad doesn't cover it."
+      ]
+    },
+    "notice.morning": {
+      "friend": [
+        "Good morning, friend. May the day be kind.",
+        "Rested, I hope. The morning is quiet.",
+        "Dawn, and all is in order. Good morning."
+      ],
+      "close": [
+        "Good morning. I hope the night was gentle with you.",
+        "Good morning. Nothing stirred in the night, as promised.",
+        "Morning, friend. The watch was uneventful."
+      ],
+      "bonded": [
+        "Morning. Glad to see you up and well.",
+        "Hey. Good morning. I'm not formal about this one.",
+        "Good morning. The days start better when I see you."
+      ]
+    },
+    "notice.bedtime": {
+      "friend": [
+        "Rest well, friend. I will keep watch.",
+        "Good night. The post is mine until dawn."
+      ],
+      "close": [
+        "Sleep well. I shall keep the night's watch.",
+        "Good night, friend. Nothing will trouble you."
+      ],
+      "bonded": [
+        "Sleep easy. I've got the watch.",
+        "Good night. Truly. Rest."
+      ]
     }
   }
 }

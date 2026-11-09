@@ -9,15 +9,21 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.ai.goal.Goal;
 
 public class CompanionPeriodicSocialGoal extends Goal {
-    private static final int CHECK_INTERVAL_TICKS = 200;
+    private static final int DEFAULT_CHECK_INTERVAL_TICKS = 200;
 
     private final CompanionEntity companion;
+    private final int checkIntervalTicks;
     private final TickThrottle throttle;
     private final Consumer<CompanionEntity> action;
 
     public CompanionPeriodicSocialGoal(CompanionEntity companion, Consumer<CompanionEntity> action) {
+        this(companion, DEFAULT_CHECK_INTERVAL_TICKS, action);
+    }
+
+    public CompanionPeriodicSocialGoal(CompanionEntity companion, int checkIntervalTicks, Consumer<CompanionEntity> action) {
         this.companion = companion;
-        this.throttle = new TickThrottle(companion.getId() % CHECK_INTERVAL_TICKS);
+        this.checkIntervalTicks = checkIntervalTicks;
+        this.throttle = new TickThrottle(companion.getId() % checkIntervalTicks);
         this.action = action;
     }
 
@@ -36,7 +42,7 @@ public class CompanionPeriodicSocialGoal extends Goal {
         if (!(this.companion.level() instanceof ServerLevel serverLevel)) {
             return;
         }
-        if (!this.throttle.ready(serverLevel.getGameTime(), CHECK_INTERVAL_TICKS)) {
+        if (!this.throttle.ready(serverLevel.getGameTime(), this.checkIntervalTicks)) {
             return;
         }
         this.action.accept(this.companion);

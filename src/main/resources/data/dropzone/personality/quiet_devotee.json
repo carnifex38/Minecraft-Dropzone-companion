@@ -1513,6 +1513,75 @@
       "bonded": [
         "Still thinking about %s getting hurt that bad. Just glad they made it back."
       ]
+    },
+    "notice.return.brief": {
+      "friend": [
+        "Oh, you're back. Good. I kept busy.",
+        "Hi. I hope everything went okay.",
+        "You're back. That's... good to see."
+      ],
+      "close": [
+        "Welcome back. I noticed it was quiet without you.",
+        "Hey. I'm glad you're back. I mean that.",
+        "You're back. I kept things ready, just in case."
+      ],
+      "bonded": [
+        "Welcome back. I won't downplay it, I'm really glad.",
+        "You're back. I was hoping you would be.",
+        "Hey, you. Missed you. That's not small for me to say."
+      ]
+    },
+    "notice.return.long": {
+      "acquaintance": [
+        "You've been gone %s. I kept things running, mostly.",
+        "It's been %s. Nothing exciting, I just kept going."
+      ],
+      "friend": [
+        "It's been %s. I kept things steady for you.",
+        "You were gone %s. I hoped you were safe.",
+        "Gone for %s... I'm glad you're back."
+      ],
+      "close": [
+        "It's been %s. I won't pretend I didn't miss you.",
+        "Gone for %s. I kept your things just as you left them.",
+        "After %s, I'm so glad it's you walking in."
+      ],
+      "bonded": [
+        "It's been %s. I'm not going to downplay this one: I missed you.",
+        "Gone for %s, and I kept hoping. Welcome home.",
+        "You're back after %s. That means more than I can say out loud."
+      ]
+    },
+    "notice.morning": {
+      "friend": [
+        "Good morning. I hope you slept okay.",
+        "Morning. No rush, I've got things handled.",
+        "Hi. Good morning."
+      ],
+      "close": [
+        "Good morning. I hoped you'd sleep well.",
+        "Morning. I made sure things were quiet for you.",
+        "Hey. Good morning. It's nice when you're up."
+      ],
+      "bonded": [
+        "Good morning. I'm really glad to see you.",
+        "Morning, you. That's a good start to the day.",
+        "Hey. Morning. I'll admit I waited for you to wake up."
+      ]
+    },
+    "notice.bedtime": {
+      "friend": [
+        "Goodnight. Sleep well.",
+        "Night. I'll keep things quiet."
+      ],
+      "close": [
+        "Sleep well. I'll be nearby.",
+        "Good night. I hope it's a gentle one."
+      ],
+      "bonded": [
+        "Sleep well, you. I'll keep things quiet.",
+        "Good night. I'm glad you're here."
+      ]
     }
   }
 }

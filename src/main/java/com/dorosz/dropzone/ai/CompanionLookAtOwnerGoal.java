@@ -16,7 +16,7 @@ public class CompanionLookAtOwnerGoal extends LookAtPlayerGoal {
 
     @Override
     public boolean canUse() {
-        ServerPlayer viewer = this.companion.attention().viewer();
+        ServerPlayer viewer = this.companion.attention().lookTarget();
         if (viewer == null) {
             return false;
         }

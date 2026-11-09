@@ -14,7 +14,8 @@ public record ChatConfigSnapshot(
             DialogueCategory.MEMORY_CALLBACK,
             DialogueCategory.BANTER,
             DialogueCategory.CHAT_RESPONSE,
-            DialogueCategory.COMMAND_ACKNOWLEDGMENT
+            DialogueCategory.COMMAND_ACKNOWLEDGMENT,
+            DialogueCategory.NOTICING
     };
 
     public static final ChatConfigSnapshot DEFAULT = defaultSnapshot();

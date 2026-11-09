@@ -101,6 +101,7 @@ import com.dorosz.dropzone.network.SetWorkSiteMiningTaskPayload;
 import com.dorosz.dropzone.network.SetArmorVisibilityPayload;
 import com.dorosz.dropzone.network.SetCompanionAccessoryRenderPayload;
 import com.dorosz.dropzone.network.RequestDismissalPayload;
+import com.dorosz.dropzone.network.SetAttentivenessPayload;
 import com.dorosz.dropzone.network.SetCombatProfilePayload;
 import com.dorosz.dropzone.network.SetCombatStancePayload;
 import com.dorosz.dropzone.network.SetLowHealthResponsePayload;
@@ -313,6 +314,17 @@ public class Dropzone {
                             && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
                             && companion.isOwnedBy(serverPlayer)) {
                         companion.setLowHealthResponse(payload.response());
+                    }
+                }
+        );
+        event.registrar("1").playToServer(
+                SetAttentivenessPayload.TYPE,
+                SetAttentivenessPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
+                            && companion.isOwnedBy(serverPlayer)) {
+                        companion.setAttentiveness(payload.attentiveness());
                     }
                 }
         );

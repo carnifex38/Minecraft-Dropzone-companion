@@ -1513,6 +1513,75 @@
       "bonded": [
         "Still I think of %s being hurt that gravely, friend. Simply glad they made it back."
       ]
+    },
+    "notice.return.brief": {
+      "friend": [
+        "You return! The day brightens.",
+        "Hail, friend! The post held in your absence.",
+        "Welcome back! Glory awaits."
+      ],
+      "close": [
+        "There you are! My days are duller without you.",
+        "You have returned, dear friend. I kept the banner high.",
+        "Well met again! I did not worry. Not much."
+      ],
+      "bonded": [
+        "You've returned to me. I say it with every ounce of sincerity.",
+        "Every homecoming with you is a small victory.",
+        "Welcome back. The banner never flew higher."
+      ]
+    },
+    "notice.return.long": {
+      "acquaintance": [
+        "Gone for %s! The road has been long, and now you are here.",
+        "It has been %s. I kept the faith, as ever."
+      ],
+      "friend": [
+        "You return after %s! Cause for celebration!",
+        "Gone for %s, friend! I kept the banner flying in your name.",
+        "It has been %s! The song of your return is worth singing."
+      ],
+      "close": [
+        "Gone for %s, and I counted every dawn. Welcome back, dear friend!",
+        "After %s, your return is a victory beyond any I've won in battle.",
+        "It has been %s. I would have marched to find you, had you stayed longer."
+      ],
+      "bonded": [
+        "It has been %s. I won't dress it in glory: I missed you.",
+        "Gone for %s. Every day I kept faith that you would return. Welcome home.",
+        "You return after %s. No song could do this justice, so I'll just say it: I'm glad."
+      ]
+    },
+    "notice.morning": {
+      "friend": [
+        "Good morning, friend! A new day for glory!",
+        "Dawn breaks, and so do you! Good morning!",
+        "Hail the morning! Did you rest well?"
+      ],
+      "close": [
+        "Good morning, dear friend! The sun rises in your honor, I'm sure.",
+        "You rise! Splendid. I kept the day warm for you.",
+        "Morning, dear friend. May it be a gentle one."
+      ],
+      "bonded": [
+        "Good morning. I'd shout it, but quieter suits this one. I'm glad you're up.",
+        "Morning. Every dawn with you feels like a victory.",
+        "Good morning. Truly."
+      ]
+    },
+    "notice.bedtime": {
+      "friend": [
+        "Rest well, friend! Tomorrow awaits!",
+        "Good night! I shall guard the dream."
+      ],
+      "close": [
+        "Sleep well, dear friend. I stand watch till dawn.",
+        "Good night! May your dreams be glorious."
+      ],
+      "bonded": [
+        "Sleep well. I'll keep watch, as ever.",
+        "Good night. No fanfare, just: rest."
+      ]
     }
   }
 }

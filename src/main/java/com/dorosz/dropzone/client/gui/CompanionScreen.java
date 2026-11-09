@@ -26,6 +26,7 @@ import com.dorosz.dropzone.ai.woodcutting.CompanionWoodCuttingController;
 import com.dorosz.dropzone.client.debug.HomeRadiusDebugState;
 import com.dorosz.dropzone.client.debug.WorkRadiusDebugState;
 import com.dorosz.dropzone.client.skin.SkinLibrary;
+import com.dorosz.dropzone.entity.Attentiveness;
 import com.dorosz.dropzone.entity.CombatDuty;
 import com.dorosz.dropzone.entity.CombatProfile;
 import com.dorosz.dropzone.entity.CombatStance;
@@ -50,6 +51,7 @@ import com.dorosz.dropzone.network.SetCompanionPersonalityPayload;
 import com.dorosz.dropzone.network.ReleaseCompanionPayload;
 import com.dorosz.dropzone.network.RequestDismissalPayload;
 import com.dorosz.dropzone.network.SetAllWorkJobsEnabledPayload;
+import com.dorosz.dropzone.network.SetAttentivenessPayload;
 import com.dorosz.dropzone.network.SetCombatDutyPayload;
 import com.dorosz.dropzone.network.SetCombatProfilePayload;
 import com.dorosz.dropzone.network.SetCombatStancePayload;
@@ -133,6 +135,8 @@ public class CompanionScreen extends Screen {
 
     private record ProfileOption(CombatProfile profile, Component label) {}
 
+    private record AttentivenessOption(Attentiveness level, Component label, Component description) {}
+
     private record DutyOption(HomeDuty duty, Component label) {}
 
     private record TetherDistanceOption(TetherDistance value, Component label) {}
@@ -154,6 +158,15 @@ public class CompanionScreen extends Screen {
             new LowHealthOption(LowHealthResponse.RETREAT_TO_HEAL, Component.translatable("dropzone.low_health.retreat_to_heal")),
             new LowHealthOption(LowHealthResponse.ALWAYS_RETREAT, Component.translatable("dropzone.low_health.always_retreat")),
             new LowHealthOption(LowHealthResponse.STAND_GROUND, Component.translatable("dropzone.low_health.stand_ground"))
+    );
+
+    private static final List<AttentivenessOption> ATTENTIVENESS_OPTIONS = List.of(
+            new AttentivenessOption(Attentiveness.RESERVED, Component.translatable("dropzone.attentiveness.reserved"),
+                    Component.translatable("dropzone.attentiveness.reserved.description")),
+            new AttentivenessOption(Attentiveness.NORMAL, Component.translatable("dropzone.attentiveness.normal"),
+                    Component.translatable("dropzone.attentiveness.normal.description")),
+            new AttentivenessOption(Attentiveness.ATTENTIVE, Component.translatable("dropzone.attentiveness.attentive"),
+                    Component.translatable("dropzone.attentiveness.attentive.description"))
     );
 
     private static final List<ProfileOption> PROFILE_OPTIONS = List.of(
@@ -742,6 +755,14 @@ public class CompanionScreen extends Screen {
                 profileOptions.stream().map(option -> option.profile().castsSpells() ? SpellListText.tooltip(option.profile()) : null).toList()
         ));
         y = this.addSpellRows(x, y, w, profile);
+
+        Attentiveness attentiveness = this.companion.getAttentiveness();
+        int attentivenessIndex = indexOfCurrent(ATTENTIVENESS_OPTIONS, o -> o.level() == attentiveness);
+        y = this.addFieldRow(x, y, w, "dropzone.screen.behavior.attentiveness_label", ATTENTIVENESS_OPTIONS.get(attentivenessIndex).label(), () -> this.openFieldPicker(
+                "dropzone.screen.behavior.attentiveness_label", ATTENTIVENESS_OPTIONS.stream().map(AttentivenessOption::label).toList(), attentivenessIndex,
+                picked -> this.selectAttentiveness(ATTENTIVENESS_OPTIONS.get(picked).level()),
+                ATTENTIVENESS_OPTIONS.stream().map(AttentivenessOption::description).toList()
+        ));
 
         this.addCardWidget(new RadiusSlider(
                 x, y, w, SLIDER_HEIGHT, "dropzone.screen.behavior.wander_radius",
@@ -1636,6 +1657,12 @@ public class CompanionScreen extends Screen {
     private void selectLowHealthResponse(LowHealthResponse response) {
         this.companion.setLowHealthResponse(response);
         PacketDistributor.sendToServer(new SetLowHealthResponsePayload(this.companion.getId(), response));
+        this.rebuild();
+    }
+
+    private void selectAttentiveness(Attentiveness attentiveness) {
+        this.companion.setAttentiveness(attentiveness);
+        PacketDistributor.sendToServer(new SetAttentivenessPayload(this.companion.getId(), attentiveness));
         this.rebuild();
     }
 

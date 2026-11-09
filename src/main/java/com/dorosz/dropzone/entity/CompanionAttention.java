@@ -14,6 +14,7 @@ public final class CompanionAttention {
 
     private final CompanionEntity companion;
     private boolean optionsScreenOpen;
+    private long glanceUntilTick = -1L;
     @Nullable
     private AbstractContainerMenu backpackMenu;
 
@@ -33,6 +34,27 @@ public final class CompanionAttention {
 
     public void watchBackpackMenu(AbstractContainerMenu menu) {
         this.backpackMenu = menu;
+    }
+
+    public void glanceAtOwner(long untilTick) {
+        this.glanceUntilTick = untilTick;
+    }
+
+    @Nullable
+    public ServerPlayer lookTarget() {
+        ServerPlayer viewer = this.viewer();
+        return viewer != null ? viewer : this.glanceTarget();
+    }
+
+    @Nullable
+    private ServerPlayer glanceTarget() {
+        if (this.companion.level().getGameTime() >= this.glanceUntilTick) {
+            return null;
+        }
+        if (!(this.companion.getOwner() instanceof ServerPlayer owner) || !owner.isAlive() || owner.level() != this.companion.level()) {
+            return null;
+        }
+        return owner;
     }
 
     @Nullable

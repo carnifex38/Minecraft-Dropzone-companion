@@ -773,6 +773,17 @@ Live-tested across five original rounds plus three further live-testing passes (
 - Confirm the line is audible to any nearby player within normal dialogue range, not just the owner (same proximity-broadcast behavior as every other bark), and that a nearby player who has muted Event Barks in their own Chat Config screen simply doesn't hear it, while everyone else still does.
 - Try this with a few different personalities and confirm each one's tier-change line actually sounds like that personality (compare against its ordinary greeting-line voice) rather than generic placeholder text.
 
+### Chat/Relationship/Behavior M11 - noticing: return, morning, and bedtime
+
+- Raise a companion to Bonded with `/dropzone debugrelationship 700`, put it in Home mode, and on its Behavior tab confirm an "Attentiveness" row (default Normal) whose picker shows Reserved, Normal, and Attentive with a tooltip describing each. Pick Attentive and reopen the screen: it must stick, and survive a save and reload.
+- Force each moment with `/dropzone debugnotice return`, then `morning`, then `bedtime`. The command prints the level delivered. A return must show a speech bubble and the same line in chat, naming a duration ("three days"); a morning and a bedtime must show a bubble only, with nothing in chat. Run each a few times: the wording must differ from the previous run and sound like the companion's personality.
+- With Reserved, `debugnotice morning` and `debugnotice bedtime` must report SILENT and `return` must still speak (it is a three-day absence); with Strangers nothing speaks at all.
+- Natural return: with the companion in Home mode and Attentive, walk more than 48 blocks away (or `/tp` away), wait at least two minutes, and come back within 16 blocks. Expect nothing, a head turn toward you for a second or two, or rarely a bubble; never a chat line for a short trip. A trip of a day or more of game time should usually speak. The companion must keep working or walking through a glance and must not be held still.
+- Natural morning and bedtime: stand near an awake Attentive companion, set the time to night, and sleep. Expect a bedtime bubble now and then and a morning bubble every few days, never on two mornings in a row. A companion that is asleep itself when you wake should still greet you shortly after it wakes.
+- Two companions at Bonded and Attentive near the bed: only one of them may speak at a time; the other at most looks up.
+- In the Config screen turn "Companion Noticing" off: bubbles and chat lines for these moments stop, but the head turn still happens. Turn Speech Bubble off instead: the bubble-only lines must not appear in chat as a substitute.
+- Release a companion and re-tame it: Attentiveness must be back to Normal and it must not greet you as if you had been away since before the release.
+
 ### Cross-player assist and retaliate
 
 - Needs two players (or two clients) with their own separate companions. With Assist Strangers enabled on companion A and companion B's owner nowhere near, have a hostile mob target and attack companion B (or its owner). Confirm A joins in against the mob, not against B or B's owner, and confirm A leaves B/its owner alone if the "threat" is another player instead of a mob.

@@ -23,6 +23,7 @@ public final class ChatDisplayConfig {
     public static final ModConfigSpec.DoubleValue BANTER_FREQUENCY;
     public static final ModConfigSpec.BooleanValue CHAT_RESPONSES_ENABLED;
     public static final ModConfigSpec.BooleanValue COMMAND_ACKNOWLEDGMENTS_ENABLED;
+    public static final ModConfigSpec.BooleanValue NOTICING_ENABLED;
 
     public static final ModConfigSpec SPEC;
 
@@ -76,6 +77,12 @@ public final class ChatDisplayConfig {
                 .define("enabled", true);
         builder.pop();
 
+        builder.push("noticing");
+        NOTICING_ENABLED = builder
+                .comment("A companion noticing you: a few words when you come back after a while, wake up, or go to bed. Its glance is unaffected.")
+                .define("enabled", true);
+        builder.pop();
+
         builder.pop();
 
         SPEC = builder.build();
@@ -95,6 +102,8 @@ public final class ChatDisplayConfig {
         frequency.put(DialogueCategory.CHAT_RESPONSE, 1.0);
         enabled.put(DialogueCategory.COMMAND_ACKNOWLEDGMENT, COMMAND_ACKNOWLEDGMENTS_ENABLED.get());
         frequency.put(DialogueCategory.COMMAND_ACKNOWLEDGMENT, 1.0);
+        enabled.put(DialogueCategory.NOTICING, NOTICING_ENABLED.get());
+        frequency.put(DialogueCategory.NOTICING, 1.0);
 
         return new ChatConfigSnapshot(MASTER_ENABLED.get(), BUBBLE_ENABLED.get(), Map.copyOf(enabled), Map.copyOf(frequency));
     }

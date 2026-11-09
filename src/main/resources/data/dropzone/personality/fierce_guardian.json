@@ -1530,6 +1530,75 @@
       "bonded": [
         "Still thinking about %s getting hurt that bad, partner. Glad they made it back."
       ]
+    },
+    "notice.return.brief": {
+      "friend": [
+        "Back already? Thought you'd last longer.",
+        "Hey! You missed a fight. Kidding. Sort of.",
+        "About time. I was getting bored."
+      ],
+      "close": [
+        "There's my troublemaker.",
+        "Back in one piece. Good. That's the only way I'll allow it.",
+        "Good, you're here. Place was too quiet."
+      ],
+      "bonded": [
+        "You're back. Good. Don't tell anyone I looked for you.",
+        "Hey. Glad you're back. Don't let it go to your head.",
+        "Back safe. That's all I wanted."
+      ]
+    },
+    "notice.return.long": {
+      "acquaintance": [
+        "Gone for %s. Thought something got you.",
+        "It's been %s. I held the place. Don't expect thanks from me either."
+      ],
+      "friend": [
+        "Gone for %s? I almost came looking for you.",
+        "It's been %s. Don't make me come get you next time.",
+        "You vanish for %s and walk in like nothing happened. Typical."
+      ],
+      "close": [
+        "Gone for %s. I almost went looking. Almost.",
+        "It's been %s, troublemaker. Don't do that again.",
+        "After %s, you walk in grinning. Good. Glad you're okay."
+      ],
+      "bonded": [
+        "It's been %s. I missed you. Don't make me say it twice.",
+        "Gone for %s and I held the line every day. Welcome back.",
+        "You're back after %s. I'm genuinely glad, so don't push your luck."
+      ]
+    },
+    "notice.morning": {
+      "friend": [
+        "Up already? Good. Let's go break something.",
+        "Morning. Don't sleep through the good fights.",
+        "Morning. Slept? Good. We've got things to hit."
+      ],
+      "close": [
+        "Morning, troublemaker.",
+        "You're up. Good. I wasn't waiting for you. Much.",
+        "Morning. Nothing tried to eat you. You're welcome."
+      ],
+      "bonded": [
+        "Morning. Good to see you up. Don't let it go to your head.",
+        "Hey. Morning. Slept well? I made sure of it.",
+        "Morning. Safest night's sleep in the world, courtesy of me."
+      ]
+    },
+    "notice.bedtime": {
+      "friend": [
+        "Sleep. I've got the watch.",
+        "Go on, rest. Nothing's getting past me."
+      ],
+      "close": [
+        "Sleep well, troublemaker. I'm on the door.",
+        "Night. I'll handle anything that comes knocking."
+      ],
+      "bonded": [
+        "Sleep. I've got you covered.",
+        "Good night. Nothing gets in. Promise."
+      ]
     }
   }
 }
