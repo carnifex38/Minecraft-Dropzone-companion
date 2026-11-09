@@ -4170,10 +4170,25 @@ public final class DropzoneGameTests {
         helper.succeed();
     }
 
+    private static BlockPos anglerPoolCenter(GameTestHelper helper) {
+        return helper.absolutePos(new BlockPos(16, 2, 16));
+    }
+
+    private static boolean anyHookHasNeverTicked(GameTestHelper helper, BlockPos center) {
+        for (net.minecraft.world.entity.Entity entity : helper.getLevel().getEntities(
+                (net.minecraft.world.entity.Entity) null, new net.minecraft.world.phys.AABB(center).inflate(8)
+        )) {
+            if (entity instanceof net.minecraft.world.entity.projectile.FishingHook hook && hook.tickCount == 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     @GameTest(template = "empty")
     public static void anglerRigReportsNoRodThenCastsOnceOneIsEquipped(GameTestHelper helper) {
         CompanionEntity companion = createCompanion(helper);
-        BlockPos spot = helper.absolutePos(new BlockPos(3, 2, 0));
+        BlockPos spot = anglerPoolCenter(helper);
         companion.setPos(spot.getX(), spot.getY(), spot.getZ() - 2);
 
         helper.assertValueEqual(
@@ -4193,7 +4208,7 @@ public final class DropzoneGameTests {
     @GameTest(template = "empty")
     public static void anglerRigReusesTheSameHookAcrossRepeatedTicks(GameTestHelper helper) {
         CompanionEntity companion = createCompanion(helper);
-        BlockPos poolCenter = helper.absolutePos(new BlockPos(0, 2, 0));
+        BlockPos poolCenter = anglerPoolCenter(helper);
         for (int dx = -2; dx <= 2; dx++) {
             for (int dz = -2; dz <= 2; dz++) {
                 helper.getLevel().setBlockAndUpdate(poolCenter.offset(dx, -1, dz), Blocks.STONE.defaultBlockState());
@@ -4222,7 +4237,7 @@ public final class DropzoneGameTests {
 
     @GameTest(template = "empty", timeoutTicks = 900)
     public static void anglerRigCastsFromASafeApproachDistanceReliablyLandInWater(GameTestHelper helper) {
-        BlockPos poolCenter = helper.absolutePos(new BlockPos(0, 2, 0));
+        BlockPos poolCenter = anglerPoolCenter(helper);
         for (int dx = -1; dx <= 1; dx++) {
             for (int dz = -1; dz <= 1; dz++) {
                 helper.getLevel().setBlockAndUpdate(poolCenter.offset(dx, -1, dz), Blocks.STONE.defaultBlockState());
@@ -4270,7 +4285,7 @@ public final class DropzoneGameTests {
     @GameTest(template = "empty", timeoutTicks = 1000)
     public static void anglerRigCatchesFishFromOpenWater(GameTestHelper helper) {
         CompanionEntity companion = createCompanion(helper);
-        BlockPos poolCenter = helper.absolutePos(new BlockPos(0, 2, 0));
+        BlockPos poolCenter = anglerPoolCenter(helper);
         for (int dx = -2; dx <= 2; dx++) {
             for (int dz = -2; dz <= 2; dz++) {
                 helper.getLevel().setBlockAndUpdate(poolCenter.offset(dx, -1, dz), Blocks.STONE.defaultBlockState());
@@ -4284,6 +4299,9 @@ public final class DropzoneGameTests {
         List<ItemStack> caught = new ArrayList<>();
         helper.succeedWhen(() -> {
             CompanionAnglerRig.CastState state = CompanionAnglerRig.tick(companion, poolCenter, caught::addAll);
+            if (helper.getTick() > 5) {
+                helper.assertFalse(anyHookHasNeverTicked(helper, poolCenter), "the hook was never ticked: a cast must start and stay inside the test box");
+            }
             helper.assertTrue(state == CompanionAnglerRig.CastState.CAUGHT, "no catch yet");
             helper.assertFalse(caught.isEmpty(), "reeling in produced no items");
         });
@@ -4329,7 +4347,7 @@ public final class DropzoneGameTests {
     @GameTest(template = "empty", timeoutTicks = 350)
     public static void anglerRigKeepsTheHookFromDriftingOutOfATightPool(GameTestHelper helper) {
         CompanionEntity companion = createCompanion(helper);
-        BlockPos poolCenter = helper.absolutePos(new BlockPos(0, 2, 0));
+        BlockPos poolCenter = anglerPoolCenter(helper);
         for (int dx = -1; dx <= 1; dx++) {
             for (int dz = -1; dz <= 1; dz++) {
                 helper.getLevel().setBlockAndUpdate(poolCenter.offset(dx, -1, dz), Blocks.STONE.defaultBlockState());
@@ -4343,6 +4361,9 @@ public final class DropzoneGameTests {
         long startTick = helper.getLevel().getGameTime();
         helper.succeedWhen(() -> {
             CompanionAnglerRig.tick(companion, poolCenter, drops -> {});
+            if (helper.getTick() > 5) {
+                helper.assertFalse(anyHookHasNeverTicked(helper, poolCenter), "the hook was never ticked: a cast must start and stay inside the test box");
+            }
             for (net.minecraft.world.entity.Entity entity : helper.getLevel().getEntities(
                     (net.minecraft.world.entity.Entity) null, new net.minecraft.world.phys.AABB(poolCenter).inflate(4)
             )) {
