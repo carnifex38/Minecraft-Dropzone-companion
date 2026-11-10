@@ -141,6 +141,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.TamableAnimal;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
@@ -327,6 +328,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     public static final int STAY_GUARD_RADIUS = 16;
     private static final double STAY_GUARD_RADIUS_SQR = (double) STAY_GUARD_RADIUS * STAY_GUARD_RADIUS;
     private static final double AT_STAY_POST_DISTANCE_SQR = 1.0D;
+    private static final double BED_REACH = 1.0D;
 
     @Nullable
     private BlockPos stayPost;
@@ -1685,6 +1687,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.attackStrengthTicker++;
         this.tickWellFedRegen();
         if (!this.level().isClientSide()) {
+            this.settleSleepState();
             this.dropDeadTarget();
             CompanionSpells.tick(this);
             this.pinBaseAttackDamage();
@@ -1709,6 +1712,49 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     private void dropDyingLeanWhileAlive() {
         if (this.deathTime > 0 && !this.isDeadOrDying()) {
             this.deathTime = 0;
+        }
+    }
+
+    private void settleSleepState() {
+        if (!this.isSleeping()) {
+            if (this.getPose() == Pose.SLEEPING) {
+                this.setPose(Pose.STANDING);
+            }
+            return;
+        }
+        boolean bedtime = CompanionBedSleepGoal.isBedtimeFor(this);
+        boolean inBed = this.isLyingInItsBed();
+        if (!bedtime || !inBed) {
+            this.debugCombatLog("sleep settle: waking a sleeper that should not be asleep (mode={}, bedtime={}, inBed={})", this.getMode(), bedtime, inBed);
+            this.stopSleeping();
+        }
+    }
+
+    @Override
+    public void stopSleeping() {
+        if (this.isSleeping() && !this.isLyingInItsBed()) {
+            this.getSleepingPos().filter(this.level()::hasChunkAt).ifPresent(this::releaseBed);
+            Vec3 where = this.position();
+            this.setPose(Pose.STANDING);
+            this.setPos(where.x, where.y, where.z);
+            this.clearSleepingPos();
+            return;
+        }
+        super.stopSleeping();
+    }
+
+    private boolean isLyingInItsBed() {
+        BlockPos bed = this.getSleepingPos().orElse(null);
+        return bed != null
+                && Math.abs(this.getX() - (bed.getX() + 0.5D)) <= BED_REACH
+                && Math.abs(this.getZ() - (bed.getZ() + 0.5D)) <= BED_REACH
+                && Math.abs(this.getY() - bed.getY()) <= BED_REACH;
+    }
+
+    private void releaseBed(BlockPos bed) {
+        BlockState state = this.level().getBlockState(bed);
+        if (state.isBed(this.level(), bed, this)) {
+            state.setBedOccupied(this.level(), bed, this, false);
         }
     }
 

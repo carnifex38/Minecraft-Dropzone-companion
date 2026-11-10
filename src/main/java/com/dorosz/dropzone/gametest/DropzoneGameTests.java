@@ -217,6 +217,7 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.goal.OpenDoorGoal;
@@ -14994,6 +14995,311 @@ public final class DropzoneGameTests {
         helper.runAfterDelay(1600, () -> {
             helper.assertFalse(wokeAfterSettling[0], "a companion got out of bed again with nothing in view");
             helper.succeed();
+        });
+    }
+
+    private static CompanionEntity bedroomSleeper(GameTestHelper helper) {
+        layStoneFloor(helper, 0, 0, 31, 31);
+        helper.getLevel().setDayTime(14000L);
+        buildTestBedroom(helper, 0, false);
+        return placeBedroomCompanion(helper, 0, 2);
+    }
+
+    private static void assertAwakeAndUpright(GameTestHelper helper, CompanionEntity companion, String moment) {
+        helper.assertFalse(companion.isSleeping(), moment + ": the companion is still marked asleep");
+        helper.assertTrue(companion.getPose() == Pose.STANDING, moment + ": the companion's pose is " + companion.getPose());
+    }
+
+    private static void assertSleepStateIsCoherent(GameTestHelper helper, CompanionEntity companion, String moment) {
+        helper.assertTrue(companion.isSleeping() == (companion.getPose() == Pose.SLEEPING),
+                moment + ": isSleeping=" + companion.isSleeping() + " but the pose is " + companion.getPose());
+        BlockPos bed = companion.getSleepingPos().orElse(null);
+        if (bed != null) {
+            helper.assertTrue(Math.abs(companion.getX() - (bed.getX() + 0.5D)) <= 1.0D
+                            && Math.abs(companion.getZ() - (bed.getZ() + 0.5D)) <= 1.0D
+                            && Math.abs(companion.getY() - (bed.getY() + 0.6875D)) <= 1.0D,
+                    moment + ": the companion lies at " + companion.position() + " but its bed is at " + bed);
+        }
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void aSleeperGetsUpWhenItsModeLeavesHome(GameTestHelper helper) {
+        CompanionEntity sleeper = bedroomSleeper(helper);
+        long[] changedAt = {-1L};
+        helper.onEachTick(() -> {
+            long tick = helper.getTick();
+            if (changedAt[0] < 0L) {
+                if (sleeper.isSleeping()) {
+                    changedAt[0] = tick;
+                    sleeper.setMode(CompanionMode.FOLLOW);
+                } else {
+                    helper.assertTrue(tick < 300L, "test setup: the companion never went to bed");
+                }
+                return;
+            }
+            if (tick >= changedAt[0] + 5L) {
+                assertSleepStateIsCoherent(helper, sleeper, "after the mode left Home");
+            }
+            if (tick == changedAt[0] + 20L) {
+                assertAwakeAndUpright(helper, sleeper, "20 ticks after the mode left Home");
+            }
+            if (tick == changedAt[0] + 120L) {
+                assertAwakeAndUpright(helper, sleeper, "120 ticks after the mode left Home");
+                helper.succeed();
+            }
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void aSleeperSummonedAwayStandsAtItsDestinationNotBackAtTheBed(GameTestHelper helper) {
+        CompanionEntity sleeper = bedroomSleeper(helper);
+        BlockPos destination = helper.absolutePos(new BlockPos(24, 2, 24));
+        long[] changedAt = {-1L};
+        helper.onEachTick(() -> {
+            long tick = helper.getTick();
+            if (changedAt[0] < 0L) {
+                if (sleeper.isSleeping()) {
+                    changedAt[0] = tick;
+                    helper.assertTrue(CompanionDimensionTravel.travelTo(sleeper, helper.getLevel(), destination) == sleeper,
+                            "test setup: the summon finds a safe spot");
+                    sleeper.setMode(CompanionMode.FOLLOW);
+                } else {
+                    helper.assertTrue(tick < 300L, "test setup: the companion never went to bed");
+                }
+                return;
+            }
+            if (tick >= changedAt[0] + 5L) {
+                assertSleepStateIsCoherent(helper, sleeper, "after the summon");
+            }
+            if (tick == changedAt[0] + 40L) {
+                assertAwakeAndUpright(helper, sleeper, "40 ticks after the summon");
+                helper.assertTrue(sleeper.distanceToSqr(Vec3.atBottomCenterOf(destination)) < 16.0D,
+                        "the summoned companion should stand with the summoner, but is at " + sleeper.position());
+                helper.succeed();
+            }
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void aSleeperSummonedTheMomentItLoadsStandsAtItsDestination(GameTestHelper helper) {
+        CompanionEntity original = bedroomSleeper(helper);
+        BlockPos destination = helper.absolutePos(new BlockPos(24, 2, 24));
+        CompanionEntity[] subject = {original};
+        long[] changedAt = {-1L};
+        helper.onEachTick(() -> {
+            long tick = helper.getTick();
+            if (changedAt[0] < 0L) {
+                if (original.isSleeping()) {
+                    changedAt[0] = tick;
+                    CompanionEntity reloaded = loadCopy(helper, original);
+                    original.discard();
+                    helper.getLevel().addFreshEntity(reloaded);
+                    subject[0] = reloaded;
+                    helper.assertTrue(reloaded.isSleeping() && reloaded.getPose() == Pose.SLEEPING, "test setup: the reloaded companion is still asleep");
+                    helper.assertTrue(CompanionDimensionTravel.travelTo(reloaded, helper.getLevel(), destination) == reloaded,
+                            "test setup: the summon finds a safe spot");
+                    reloaded.setMode(CompanionMode.FOLLOW);
+                } else {
+                    helper.assertTrue(tick < 300L, "test setup: the companion never went to bed");
+                }
+                return;
+            }
+            if (tick >= changedAt[0] + 5L) {
+                assertSleepStateIsCoherent(helper, subject[0], "after the summon of a freshly loaded sleeper");
+            }
+            if (tick == changedAt[0] + 40L) {
+                assertAwakeAndUpright(helper, subject[0], "40 ticks after the summon of a freshly loaded sleeper");
+                helper.assertTrue(subject[0].distanceToSqr(Vec3.atBottomCenterOf(destination)) < 16.0D,
+                        "the summoned companion should stand with the summoner, but is at " + subject[0].position());
+                helper.succeed();
+            }
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 700)
+    public static void aSleeperSentHomeWhileAsleepWakesThereAndWalksBackToBed(GameTestHelper helper) {
+        CompanionEntity sleeper = bedroomSleeper(helper);
+        BlockPos home = helper.absolutePos(new BlockPos(3, 2, 3));
+        long[] changedAt = {-1L};
+        helper.onEachTick(() -> {
+            long tick = helper.getTick();
+            if (changedAt[0] < 0L) {
+                if (sleeper.isSleeping()) {
+                    changedAt[0] = tick;
+                    helper.assertTrue(CompanionDimensionTravel.travelTo(sleeper, helper.getLevel(), home) == sleeper,
+                            "test setup: the trip home finds a safe spot");
+                    sleeper.setMode(CompanionMode.HOME);
+                } else {
+                    helper.assertTrue(tick < 300L, "test setup: the companion never went to bed");
+                }
+                return;
+            }
+            long since = tick - changedAt[0];
+            assertSleepStateIsCoherent(helper, sleeper, "after being sent home");
+            if (since == 5L) {
+                assertAwakeAndUpright(helper, sleeper, "5 ticks after being sent home");
+                helper.assertTrue(sleeper.distanceToSqr(Vec3.atBottomCenterOf(home)) < 4.0D,
+                        "she should wake where she was sent, but is at " + sleeper.position());
+            }
+            if (since == 400L) {
+                helper.assertTrue(sleeper.isSleeping(), "at night a companion sent home should walk back to bed");
+                helper.succeed();
+            }
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void aSleeperMovedAwayFromItsBedWakesWhereItLies(GameTestHelper helper) {
+        CompanionEntity sleeper = bedroomSleeper(helper);
+        BlockPos moved = helper.absolutePos(new BlockPos(3, 2, 3));
+        long[] changedAt = {-1L};
+        helper.onEachTick(() -> {
+            long tick = helper.getTick();
+            if (changedAt[0] < 0L) {
+                if (sleeper.isSleeping()) {
+                    changedAt[0] = tick;
+                    sleeper.setPos(moved.getX() + 0.5D, moved.getY(), moved.getZ() + 0.5D);
+                } else {
+                    helper.assertTrue(tick < 300L, "test setup: the companion never went to bed");
+                }
+                return;
+            }
+            if (tick == changedAt[0] + 3L) {
+                assertAwakeAndUpright(helper, sleeper, "3 ticks after being moved off its bed");
+                helper.assertTrue(sleeper.distanceToSqr(Vec3.atBottomCenterOf(moved)) < 4.0D,
+                        "a companion moved off its bed should wake where it lies, but is at " + sleeper.position());
+                helper.succeed();
+            }
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void aLyingPoseWithNoBedBehindItIsDropped(GameTestHelper helper) {
+        layStoneFloor(helper, 0, 0, 8, 8);
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos spot = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(spot.getX() + 0.5D, spot.getY(), spot.getZ() + 0.5D);
+        helper.getLevel().addFreshEntity(companion);
+        companion.setPose(Pose.SLEEPING);
+        helper.runAfterDelay(3, () -> {
+            helper.assertTrue(companion.getPose() == Pose.STANDING, "a lying pose with no sleeping position must be dropped, but the pose is " + companion.getPose());
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void aSleeperLoadedOutOfHomeModeGetsUp(GameTestHelper helper) {
+        CompanionEntity original = bedroomSleeper(helper);
+        CompanionEntity[] subject = {original};
+        long[] changedAt = {-1L};
+        helper.onEachTick(() -> {
+            long tick = helper.getTick();
+            if (changedAt[0] < 0L) {
+                if (original.isSleeping()) {
+                    changedAt[0] = tick;
+                    CompanionEntity reloaded = loadCopy(helper, original);
+                    original.discard();
+                    reloaded.setMode(CompanionMode.WANDER);
+                    helper.getLevel().addFreshEntity(reloaded);
+                    subject[0] = reloaded;
+                } else {
+                    helper.assertTrue(tick < 300L, "test setup: the companion never went to bed");
+                }
+                return;
+            }
+            if (tick >= changedAt[0] + 5L) {
+                assertSleepStateIsCoherent(helper, subject[0], "after loading out of Home mode");
+            }
+            if (tick == changedAt[0] + 40L) {
+                assertAwakeAndUpright(helper, subject[0], "40 ticks after loading out of Home mode");
+                helper.succeed();
+            }
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 400, batch = "sleepLoadedAfterDawn")
+    public static void aSleeperLoadedAfterDawnGetsUp(GameTestHelper helper) {
+        CompanionEntity original = bedroomSleeper(helper);
+        CompanionEntity[] subject = {original};
+        long[] changedAt = {-1L};
+        helper.onEachTick(() -> {
+            long tick = helper.getTick();
+            if (changedAt[0] < 0L) {
+                if (original.isSleeping()) {
+                    changedAt[0] = tick;
+                    CompanionEntity reloaded = loadCopy(helper, original);
+                    original.discard();
+                    helper.getLevel().setDayTime(1000L);
+                    helper.getLevel().addFreshEntity(reloaded);
+                    subject[0] = reloaded;
+                } else {
+                    helper.assertTrue(tick < 300L, "test setup: the companion never went to bed");
+                }
+                return;
+            }
+            if (tick >= changedAt[0] + 5L) {
+                assertSleepStateIsCoherent(helper, subject[0], "after loading in daylight");
+            }
+            if (tick == changedAt[0] + 40L) {
+                assertAwakeAndUpright(helper, subject[0], "40 ticks after loading in daylight");
+                helper.getLevel().setDayTime(14000L);
+                helper.succeed();
+            }
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 400, batch = "sleepDawn")
+    public static void aSleeperGetsUpAtDawnAndStaysUp(GameTestHelper helper) {
+        CompanionEntity sleeper = bedroomSleeper(helper);
+        long[] changedAt = {-1L};
+        helper.onEachTick(() -> {
+            long tick = helper.getTick();
+            if (changedAt[0] < 0L) {
+                if (sleeper.isSleeping()) {
+                    changedAt[0] = tick;
+                    helper.getLevel().setDayTime(1000L);
+                } else {
+                    helper.assertTrue(tick < 300L, "test setup: the companion never went to bed");
+                }
+                return;
+            }
+            if (tick >= changedAt[0] + 5L) {
+                assertSleepStateIsCoherent(helper, sleeper, "after dawn");
+            }
+            if (tick == changedAt[0] + 20L) {
+                assertAwakeAndUpright(helper, sleeper, "20 ticks after dawn");
+            }
+            if (tick == changedAt[0] + 120L) {
+                assertAwakeAndUpright(helper, sleeper, "120 ticks after dawn");
+                helper.getLevel().setDayTime(14000L);
+                helper.succeed();
+            }
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void aSleeperWhoseBedIsBrokenIsNotLeftLying(GameTestHelper helper) {
+        CompanionEntity sleeper = bedroomSleeper(helper);
+        long[] changedAt = {-1L};
+        helper.onEachTick(() -> {
+            long tick = helper.getTick();
+            if (changedAt[0] < 0L) {
+                if (sleeper.isSleeping()) {
+                    changedAt[0] = tick;
+                    BlockPos head = sleeper.getSleepingPos().orElseThrow();
+                    helper.getLevel().setBlock(head, Blocks.AIR.defaultBlockState(), 3);
+                    helper.getLevel().setBlock(head.west(), Blocks.AIR.defaultBlockState(), 3);
+                } else {
+                    helper.assertTrue(tick < 300L, "test setup: the companion never went to bed");
+                }
+                return;
+            }
+            if (tick >= changedAt[0] + 5L) {
+                assertSleepStateIsCoherent(helper, sleeper, "after its bed was broken");
+            }
+            if (tick == changedAt[0] + 100L) {
+                helper.succeed();
+            }
         });
     }
 

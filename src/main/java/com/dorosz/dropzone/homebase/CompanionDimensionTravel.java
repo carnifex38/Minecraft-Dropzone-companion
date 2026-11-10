@@ -23,6 +23,10 @@ public final class CompanionDimensionTravel {
         }
         BlockPos pos = safePos.get();
 
+        if (companion.isSleeping()) {
+            companion.stopSleeping();
+        }
+
         if (companion.level().dimension().equals(destinationLevel.dimension())) {
             companion.teleportTo(pos.getX() + 0.5D, pos.getY(), pos.getZ() + 0.5D);
             return companion;

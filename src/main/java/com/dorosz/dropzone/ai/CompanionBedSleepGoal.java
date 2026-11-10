@@ -56,9 +56,13 @@ public class CompanionBedSleepGoal extends Goal {
         this.setFlags(EnumSet.of(Goal.Flag.MOVE));
     }
 
+    public static boolean isBedtimeFor(CompanionEntity companion) {
+        return companion.getMode() == CompanionMode.HOME && isNight(companion.level());
+    }
+
     @Override
     public boolean canUse() {
-        if (this.companion.getMode() != CompanionMode.HOME || !isNight(this.companion.level())) {
+        if (!isBedtimeFor(this.companion)) {
             return false;
         }
         if (this.companion.isSleeping()) {
@@ -87,7 +91,7 @@ public class CompanionBedSleepGoal extends Goal {
 
     @Override
     public boolean canContinueToUse() {
-        if (this.companion.getMode() != CompanionMode.HOME || !isNight(this.companion.level())) {
+        if (!isBedtimeFor(this.companion)) {
             return false;
         }
         if (--this.threatCheckTimer <= 0) {
@@ -123,6 +127,7 @@ public class CompanionBedSleepGoal extends Goal {
 
             if (isFreeBed(this.companion.level(), this.targetBed) && !this.isInViewOfMonster(this.targetBed)) {
                 this.companion.startSleeping(this.targetBed);
+                this.companion.getNavigation().stop();
                 this.companion.debugCombatLog("companion bedSleep: started sleeping at {}", this.targetBed);
             } else {
                 this.targetBed = null;
