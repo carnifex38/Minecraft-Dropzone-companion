@@ -72,6 +72,7 @@ Known gaps:
 - the integration layer supports four mods so far, Hackers 'n Slashers 2.0-beta3 with Player Animation Library 1.1.6, Sophisticated Backpacks 3.26.3, Curios 9.5.1, and Iron's Spells 'n Spellbooks 3.16.3, and the GameTest run with any of them installed is read against a known set of failures caused by that mod's own join-time network payload rather than coming back fully green;
 - the noticing layer (a companion reacting to its owner coming back, waking, and going to bed) is pinned by unit tests, a 300-day simulation, and GameTests but has not been seen in a live game yet: the head turn, the bubble-only lines, the Attentiveness row on the Behavior tab, and the Config switch. It has no romance or partner lines, no variants of a line by context, and no animation beyond the head turn;
 - the sleep-state fix (a companion left asleep across an unloaded night now wakes, and Summon and Home no longer leave one lying) is pinned by tests but has not been seen on a dedicated server yet, and a sleeper's travel between dimensions has no automated test;
+- the 2026-11-11 dedicated-server fixes are pinned by GameTests and not yet seen on that server: a home set on top of a bed now stays in its room or tunnel, Summon works for an owner standing on a carpet, slab, or path, Home from far away waits for the home's chunk, a companion gives up her bed with growing waits instead of flickering in and out of it, and the Set Home prompt names the player's own sneak key. A Summon from far away that still fails there was not reproduced; it now logs a warning, and that line is what to report;
 - a companion made with `/summon` has no auto-skin and shows plain Steve until a skin is chosen; only a house or camp companion picks one of your local skins on its own, and each client makes that pick from its own skin folder;
 - automated JUnit and NeoForge GameTests cover core state contracts; rendering, full multiplayer behavior, and broad gameplay still require the manual matrices in the development guide.
 
@@ -140,7 +141,7 @@ Ordinary survival play needs none of this: craft a Work Site marker in a craftin
 
 For an existing single-player world without commands, use **Open to LAN**, enable cheats, and start the LAN world before summoning. `/summon minecraft:pig ~ ~ ~` is a useful permission sanity check: if it fails too, the problem is command access rather than Dropzone's entity registration.
 
-Home assignment is a two-step action: click “Set Home” in the Home Base tab, then sneak-right-click the desired block; the adjacent standing space selected by the clicked face becomes the home. Storage is never assigned per companion: put chests within 4 blocks of a Work Site marker for that site, or inside a Storehouse marker's box for everyone.
+Home assignment is a two-step action: click “Set Home” in the Home Base tab, then sneak-right-click the desired block (the prompt shows whichever key you bound to sneak); the nearest standing space to the one beside the clicked face, inside the same open space, becomes the home, so clicking the top of a bed in a room or a tunnel lands in that room or tunnel and never on the roof or the hillside above it. Storage is never assigned per companion: put chests within 4 blocks of a Work Site marker for that site, or inside a Storehouse marker's box for everyone.
 
 ## Local skins
 

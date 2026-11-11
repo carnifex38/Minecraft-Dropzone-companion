@@ -5,6 +5,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import javax.annotation.Nullable;
+
 import com.dorosz.dropzone.DebugSettings;
 import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.entity.CompanionEntity;
@@ -16,6 +18,7 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -28,19 +31,40 @@ public final class PendingCompanionCommandQueue {
 
     public enum Action { SUMMON, HOME, AUTO_RECALL }
 
-    private record Command(UUID companionId, UUID requesterId, Action action, long expiresAtTick) {}
+    public static final int WAIT_WINDOW_TICKS = 20 * 30;
+    public static final int WAKE_REFRESH_TICKS = CompanionRegistry.WAKE_TICKET_TIMEOUT_TICKS / 2;
 
-    private static final int TIMEOUT_TICKS = CompanionRegistry.WAKE_TICKET_TIMEOUT_TICKS;
+    private record Command(UUID companionId, UUID requesterId, Action action, long expiresAtTick, long nextWakeAtTick,
+                           boolean waitingForDestination) {
+        Command withNextWake(long tick) {
+            return new Command(this.companionId, this.requesterId, this.action, this.expiresAtTick, tick, this.waitingForDestination);
+        }
+
+        Command waitingForDestinationFrom(long tick) {
+            return new Command(this.companionId, this.requesterId, this.action, tick + WAIT_WINDOW_TICKS, tick + WAKE_REFRESH_TICKS, true);
+        }
+    }
+
     private static final List<Command> PENDING = new ArrayList<>();
 
     public static void enqueue(MinecraftServer server, UUID companionId, UUID requesterId, Action action) {
         PENDING.removeIf(command -> command.companionId().equals(companionId) && command.action() == action);
-        if (CompanionRegistry.tryGetLoaded(server, companionId) == null) {
+        boolean alreadyLoaded = CompanionRegistry.tryGetLoaded(server, companionId) != null;
+        if (!alreadyLoaded) {
             CompanionRegistry.wake(server, companionId);
         }
-        PENDING.add(new Command(companionId, requesterId, action, server.getTickCount() + TIMEOUT_TICKS));
+        long currentTick = server.getTickCount();
+        PENDING.add(new Command(companionId, requesterId, action, currentTick + WAIT_WINDOW_TICKS, currentTick + WAKE_REFRESH_TICKS, false));
+        if (!alreadyLoaded && action == Action.SUMMON) {
+            ServerPlayer requester = server.getPlayerList().getPlayer(requesterId);
+            CompanionRegistry.Entry entry = CompanionRegistry.ownedBy(server, requesterId).get(companionId);
+            if (requester != null && entry != null) {
+                requester.displayClientMessage(Component.translatable("dropzone.message.summon_pending", entry.name()), true);
+            }
+        }
         if (DebugSettings.isCombatDebugEnabled()) {
-            Dropzone.LOGGER.info("[dropzone-recall] enqueued {} for companion {} (requested by {})", action, companionId, requesterId);
+            Dropzone.LOGGER.info("[dropzone-recall] enqueued {} for companion {} (requested by {}, already loaded: {})",
+                    action, companionId, requesterId, alreadyLoaded);
         }
     }
 
@@ -52,10 +76,17 @@ public final class PendingCompanionCommandQueue {
         List<Command> stillWaiting = new ArrayList<>();
         for (Command command : PENDING) {
             CompanionEntity companion = CompanionRegistry.tryGetLoaded(server, command.companionId());
-            if (companion != null) {
-                perform(server, command, companion);
-            } else if (currentTick >= command.expiresAtTick()) {
+            boolean expired = currentTick >= command.expiresAtTick();
+            if (companion != null && !(command.waitingForDestination() && expired)) {
+                Command remaining = perform(server, command, companion, currentTick);
+                if (remaining != null) {
+                    stillWaiting.add(remaining);
+                }
+            } else if (expired) {
                 notifyTimeout(server, command);
+            } else if (currentTick >= command.nextWakeAtTick()) {
+                CompanionRegistry.wake(server, command.companionId());
+                stillWaiting.add(command.withNextWake(currentTick + WAKE_REFRESH_TICKS));
             } else {
                 stillWaiting.add(command);
             }
@@ -64,13 +95,14 @@ public final class PendingCompanionCommandQueue {
         PENDING.addAll(stillWaiting);
     }
 
-    private static void perform(MinecraftServer server, Command command, CompanionEntity companion) {
+    @Nullable
+    private static Command perform(MinecraftServer server, Command command, CompanionEntity companion, long currentTick) {
         ServerPlayer requester = server.getPlayerList().getPlayer(command.requesterId());
         if (requester == null || !requester.getUUID().equals(companion.getOwnerUUID())) {
             if (DebugSettings.isCombatDebugEnabled()) {
                 Dropzone.LOGGER.info("[dropzone-recall] dropping {} for companion {} - requester offline or not the owner", command.action(), command.companionId());
             }
-            return;
+            return null;
         }
         switch (command.action()) {
             case SUMMON -> performSummon(command, companion, requester, true);
@@ -87,8 +119,11 @@ public final class PendingCompanionCommandQueue {
                     performSummon(command, companion, requester, false);
                 }
             }
-            case HOME -> performHome(server, command, companion, requester);
+            case HOME -> {
+                return performHome(server, command, companion, requester, currentTick);
+            }
         }
+        return null;
     }
 
     private static void performSummon(Command command, CompanionEntity companion, ServerPlayer requester, boolean explicit) {
@@ -112,13 +147,17 @@ public final class PendingCompanionCommandQueue {
         }
     }
 
-    private static void performHome(MinecraftServer server, Command command, CompanionEntity companion, ServerPlayer requester) {
+    @Nullable
+    private static Command performHome(MinecraftServer server, Command command, CompanionEntity companion, ServerPlayer requester, long currentTick) {
         Optional<BlockPos> homePos = companion.getHomePos();
         ResourceKey<Level> homeDimension = companion.getHomeDimension();
         ServerLevel homeLevel = homeDimension != null ? server.getLevel(homeDimension) : null;
         if (homePos.isEmpty() || homeLevel == null) {
             requester.displayClientMessage(Component.translatable("dropzone.message.no_home_set"), false);
-            return;
+            return null;
+        }
+        if (!homeLevel.hasChunkAt(homePos.get())) {
+            return keepWaitingForTheHomeChunk(server, command, companion, homeLevel, homePos.get(), currentTick);
         }
         CompanionEntity arrived = CompanionDimensionTravel.travelTo(companion, homeLevel, homePos.get());
         if (DebugSettings.isCombatDebugEnabled()) {
@@ -130,19 +169,38 @@ public final class PendingCompanionCommandQueue {
         } else {
             requester.displayClientMessage(Component.translatable("dropzone.message.home_blocked"), false);
         }
+        return null;
+    }
+
+    private static Command keepWaitingForTheHomeChunk(MinecraftServer server, Command command, CompanionEntity companion,
+                                                      ServerLevel homeLevel, BlockPos homePos, long currentTick) {
+        if (!command.waitingForDestination()) {
+            if (DebugSettings.isCombatDebugEnabled()) {
+                Dropzone.LOGGER.info("[dropzone-recall] HOME for companion {}: the home chunk at {} in {} is not loaded, waiting for it",
+                        command.companionId(), homePos, homeLevel.dimension().location());
+            }
+            CompanionRegistry.wake(homeLevel, new ChunkPos(homePos));
+            return command.waitingForDestinationFrom(currentTick);
+        }
+        if (currentTick < command.nextWakeAtTick()) {
+            return command;
+        }
+        CompanionRegistry.wake(homeLevel, new ChunkPos(homePos));
+        CompanionRegistry.wake(server, companion.getUUID());
+        return command.withNextWake(currentTick + WAKE_REFRESH_TICKS);
     }
 
     private static void notifyTimeout(MinecraftServer server, Command command) {
-        if (DebugSettings.isCombatDebugEnabled()) {
-            Dropzone.LOGGER.info("[dropzone-recall] {} for companion {} timed out - never became loaded within {} ticks",
-                    command.action(), command.companionId(), TIMEOUT_TICKS);
-        }
+        Dropzone.LOGGER.warn("[dropzone-recall] {} for companion {} timed out after waiting for {} (requested by {})",
+                command.action(), command.companionId(),
+                command.waitingForDestination() ? "the home chunk to load" : "the companion's chunk to load", command.requesterId());
         if (command.action() == Action.AUTO_RECALL) {
             return;
         }
         ServerPlayer requester = server.getPlayerList().getPlayer(command.requesterId());
         if (requester != null) {
-            requester.displayClientMessage(Component.translatable("dropzone.message.companion_unreachable"), false);
+            requester.displayClientMessage(Component.translatable(command.waitingForDestination()
+                    ? "dropzone.message.home_blocked" : "dropzone.message.companion_unreachable"), false);
         }
     }
 

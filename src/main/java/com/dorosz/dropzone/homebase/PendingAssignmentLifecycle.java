@@ -10,6 +10,10 @@ import net.minecraft.server.level.ServerPlayer;
 public final class PendingAssignmentLifecycle {
     private PendingAssignmentLifecycle() {}
 
+    public static Component homeInstruction() {
+        return Component.translatable("dropzone.message.sneak_right_click_home", Component.keybind("key.sneak"));
+    }
+
     public static void cancelForCompanion(MinecraftServer server, UUID companionId, Component message) {
         notifyPlayers(server, PendingAssignmentState.cancelForCompanion(companionId), message);
     }

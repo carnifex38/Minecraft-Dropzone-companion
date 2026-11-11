@@ -20,6 +20,7 @@
   "dropzone.message.no_backpack": "This companion is not wearing a backpack.",
   "dropzone.message.home_blocked": "Home is blocked. Clear a safe standing space and try again.",
   "dropzone.message.companion_unreachable": "Could not reach that companion right now. Try again in a moment.",
+  "dropzone.message.summon_pending": "Calling %s. This can take a few seconds when they are far away.",
   "dropzone.message.recovered_home": "Your companion was defeated, but made it home to recover!",
   "dropzone.message.recovered_field": "Your companion was defeated, but recovered!",
   "dropzone.message.work_site_not_placer": "Only the player who placed this Work Site can configure it.",
@@ -29,7 +30,7 @@
   "dropzone.message.party_full": "Your party is full (%s/%s). Set one of your companions to Stay, Wander, or Home to free a slot before adding another.",
   "dropzone.message.party_full_tamed": "%s is yours now, but your party is full (%s/%s) - they will stay here until you free a slot.",
   "dropzone.message.stance_set": "Companion stance set to %s.",
-  "dropzone.message.shift_right_click_home": "Shift + Right-Click a space to set as Home",
+  "dropzone.message.sneak_right_click_home": "%s + Right-Click a space to set as Home",
   "dropzone.message.job_auto_enabled": "%s had that job disabled - it has been enabled for this Work Site.",
 
   "dropzone.widget.item_picker": "Item picker",

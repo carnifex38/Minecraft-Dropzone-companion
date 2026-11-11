@@ -66,12 +66,12 @@ public final class BlockAssignmentListener {
         }
 
         BlockPos requestedPos = pos.relative(event.getHitVec().getDirection());
-        Optional<BlockPos> standingPos = HomePositioning.resolveSafeStandingPos(level, companion, requestedPos);
-        if (standingPos.isEmpty()) {
+        Optional<HomePositioning.StandingSpot> standingSpot = HomePositioning.resolveSafeStandingSpot(level, companion, requestedPos);
+        if (standingSpot.isEmpty()) {
             serverPlayer.displayClientMessage(Component.translatable("dropzone.message.no_safe_standing_space"), true);
             return;
         }
-        companion.setHomePos(standingPos.get(), level.dimension());
+        companion.setHomePos(standingSpot.get().cell(), level.dimension());
 
         PendingAssignmentState.complete(serverPlayer.getUUID(), assignment);
         event.setCanceled(true);

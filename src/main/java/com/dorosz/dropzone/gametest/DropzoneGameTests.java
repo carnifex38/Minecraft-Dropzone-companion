@@ -24,12 +24,15 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 
+import javax.annotation.Nullable;
+
 import com.dorosz.dropzone.DebugSettings;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.ai.CompanionAttendOwnerGoal;
+import com.dorosz.dropzone.ai.CompanionBedSleepGoal;
 import com.dorosz.dropzone.ai.CompanionFollowGoal;
 import com.dorosz.dropzone.ai.CompanionHomeWanderGoal;
 import com.dorosz.dropzone.ai.combat.CompanionAssistAllyGoal;
@@ -124,6 +127,7 @@ import com.dorosz.dropzone.homebase.ToolSupply;
 import com.dorosz.dropzone.homebase.CargoSupplyController;
 import com.dorosz.dropzone.homebase.ContainerAnimation;
 import com.dorosz.dropzone.homebase.HomePositioning;
+import com.dorosz.dropzone.homebase.PendingAssignmentLifecycle;
 import com.dorosz.dropzone.homebase.PendingAssignmentState;
 import com.dorosz.dropzone.homebase.StandingSpots;
 import com.dorosz.dropzone.inventory.AccessorySlot;
@@ -199,6 +203,7 @@ import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.KeybindContents;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.Resource;
@@ -237,6 +242,7 @@ import net.minecraft.world.item.AxeItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.RecipeType;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
@@ -257,6 +263,7 @@ import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity;
 import net.minecraft.world.level.pathfinder.Node;
 import net.minecraft.world.level.pathfinder.Path;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.scores.PlayerTeam;
 import net.minecraft.world.scores.Scoreboard;
@@ -266,6 +273,7 @@ import net.neoforged.neoforge.event.ServerChatEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.entity.player.CanPlayerSleepEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerWakeUpEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -4101,16 +4109,166 @@ public final class DropzoneGameTests {
         BlockPos standing = floor.above();
         helper.getLevel().setBlockAndUpdate(floor, Blocks.STONE.defaultBlockState());
 
-        Optional<BlockPos> safe = HomePositioning.resolveSafeStandingPos(helper.getLevel(), companion, standing);
+        Optional<HomePositioning.StandingSpot> safe = HomePositioning.resolveSafeStandingSpot(helper.getLevel(), companion, standing);
         helper.assertTrue(safe.isPresent(), "safe home position was not found");
-        helper.assertTrue(safe.get().getY() >= standing.getY(), "safe home position moved downward");
-        helper.assertTrue(safe.get().getY() <= standing.getY() + 16, "safe home position exceeded search range");
+        helper.assertValueEqual(safe.get().cell(), standing, "an open cell on solid ground is its own standing spot");
 
-        for (int i = 0; i <= 16; i++) {
-            helper.getLevel().setBlockAndUpdate(standing.above(i), Blocks.STONE.defaultBlockState());
+        BlockPos buried = helper.absolutePos(new BlockPos(10, 8, 10));
+        fillWith(helper, buried.offset(-6, -6, -6), buried.offset(6, 6, 6), Blocks.STONE.defaultBlockState());
+        Optional<HomePositioning.StandingSpot> blocked = HomePositioning.resolveSafeStandingSpot(helper.getLevel(), companion, buried);
+        helper.assertTrue(blocked.isEmpty(), "a home buried deeper in rock than the search reaches unexpectedly resolved to " + blocked);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aHomeInsideARockWallResolvesToTheOpenSpaceBesideItNotTheSurfaceAbove(GameTestHelper helper) {
+        layStoneFloor(helper, 0, 0, 20, 20);
+        CompanionEntity companion = createCompanion(helper);
+        fillWith(helper, helper.absolutePos(new BlockPos(0, 2, 0)), helper.absolutePos(new BlockPos(20, 12, 20)), Blocks.STONE.defaultBlockState());
+        fillWith(helper, helper.absolutePos(new BlockPos(3, 2, 3)), helper.absolutePos(new BlockPos(8, 4, 8)), Blocks.AIR.defaultBlockState());
+        BlockPos insideTheWall = helper.absolutePos(new BlockPos(9, 3, 5));
+
+        Optional<HomePositioning.StandingSpot> resolved = HomePositioning.resolveSafeStandingSpot(helper.getLevel(), companion, insideTheWall);
+        helper.assertTrue(resolved.isPresent(), "a home in the wall of a room should resolve to the room");
+        BlockPos roomLow = helper.absolutePos(new BlockPos(3, 2, 3));
+        BlockPos roomHigh = helper.absolutePos(new BlockPos(8, 4, 8));
+        BlockPos cell = resolved.get().cell();
+        helper.assertTrue(cell.getX() >= roomLow.getX() && cell.getX() <= roomHigh.getX()
+                        && cell.getY() >= roomLow.getY() && cell.getY() <= roomHigh.getY()
+                        && cell.getZ() >= roomLow.getZ() && cell.getZ() <= roomHigh.getZ(),
+                "the standing spot " + cell + " is not in the room " + roomLow + " to " + roomHigh);
+        helper.succeed();
+    }
+
+    private static final BlockPos ROCK_BED_FOOT = new BlockPos(5, 2, 7);
+
+    private static void buildRockWithABedroom(GameTestHelper helper) {
+        layStoneFloor(helper, 0, 0, 14, 14);
+        fillWith(helper, helper.absolutePos(new BlockPos(0, 2, 0)), helper.absolutePos(new BlockPos(14, 10, 14)), Blocks.STONE.defaultBlockState());
+        fillWith(helper, helper.absolutePos(new BlockPos(3, 2, 3)), helper.absolutePos(new BlockPos(11, 4, 11)), Blocks.AIR.defaultBlockState());
+        placeTestBed(helper, ROCK_BED_FOOT);
+    }
+
+    private static void assertInsideTheRockBedroom(GameTestHelper helper, BlockPos spot, String what) {
+        BlockPos low = helper.absolutePos(new BlockPos(3, 2, 3));
+        BlockPos high = helper.absolutePos(new BlockPos(11, 4, 11));
+        helper.assertTrue(spot.getX() >= low.getX() && spot.getX() <= high.getX()
+                        && spot.getY() >= low.getY() && spot.getY() <= high.getY()
+                        && spot.getZ() >= low.getZ() && spot.getZ() <= high.getZ(),
+                what + " is " + spot + ", outside the bedroom that spans " + low + " to " + high);
+    }
+
+    @GameTest(template = "empty")
+    public static void aHomeOnTopOfABedStaysInsideItsRoomInsteadOfClimbingOntoTheRoof(GameTestHelper helper) {
+        buildRockWithABedroom(helper);
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos bedHead = helper.absolutePos(ROCK_BED_FOOT.east());
+
+        Optional<HomePositioning.StandingSpot> resolved = HomePositioning.resolveSafeStandingSpot(helper.getLevel(), companion, bedHead.above());
+        helper.assertTrue(resolved.isPresent(), "a bed in a room is a safe place to stand beside");
+        assertInsideTheRockBedroom(helper, resolved.get().cell(), "the standing spot for a home set on top of a bed");
+        helper.succeed();
+    }
+
+    private static void buildRockWithABedInATunnel(GameTestHelper helper) {
+        layStoneFloor(helper, 0, 0, 14, 14);
+        fillWith(helper, helper.absolutePos(new BlockPos(0, 2, 0)), helper.absolutePos(new BlockPos(14, 10, 14)), Blocks.STONE.defaultBlockState());
+        fillWith(helper, helper.absolutePos(new BlockPos(3, 2, 5)), helper.absolutePos(new BlockPos(11, 3, 5)), Blocks.AIR.defaultBlockState());
+        placeTestBed(helper, new BlockPos(5, 2, 5));
+    }
+
+    @GameTest(template = "empty")
+    public static void aHomeOnABedInANarrowTunnelStaysInsideTheTunnel(GameTestHelper helper) {
+        buildRockWithABedInATunnel(helper);
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos bedHead = helper.absolutePos(new BlockPos(6, 2, 5));
+
+        Optional<HomePositioning.StandingSpot> resolved = HomePositioning.resolveSafeStandingSpot(helper.getLevel(), companion, bedHead.above());
+        helper.assertTrue(resolved.isPresent(), "a bed in a tunnel has standing room beside it");
+        BlockPos tunnelLow = helper.absolutePos(new BlockPos(3, 2, 5));
+        BlockPos tunnelHigh = helper.absolutePos(new BlockPos(11, 3, 5));
+        BlockPos cell = resolved.get().cell();
+        helper.assertTrue(cell.getX() >= tunnelLow.getX() && cell.getX() <= tunnelHigh.getX()
+                        && cell.getY() >= tunnelLow.getY() && cell.getY() <= tunnelHigh.getY()
+                        && cell.getZ() == tunnelLow.getZ(),
+                "the standing spot " + cell + " is outside the tunnel " + tunnelLow + " to " + tunnelHigh);
+        helper.assertTrue(resolved.get().position().y - cell.getY() < 0.2D,
+                "a companion 1.8 blocks tall cannot stand on the bed in a two-block tunnel, but the spot is " + resolved.get().position());
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100, batch = "farRecall")
+    public static void aCompanionThatIsAlreadyLoadedIsSummonedAtOnce(GameTestHelper helper) {
+        layStoneFloor(helper, 0, 0, 31, 31);
+        ServerPlayer owner = placeMockOwner(helper, 4, 4);
+        ServerLevel level = helper.getLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(owner.getUUID());
+        companion.setTame(true, false);
+        BlockPos start = helper.absolutePos(new BlockPos(26, 2, 26));
+        companion.setPos(start.getX() + 0.5D, start.getY(), start.getZ() + 0.5D);
+        companion.setMode(CompanionMode.STAY);
+        level.addFreshEntity(companion);
+
+        PendingCompanionCommandQueue.enqueue(level.getServer(), companion.getUUID(), owner.getUUID(), PendingCompanionCommandQueue.Action.SUMMON);
+        helper.runAfterDelay(3, () -> {
+            helper.assertTrue(companion.distanceToSqr(owner) < 16.0D, "a loaded companion should be at its owner's side within a tick or two, but is at " + companion.position());
+            helper.assertValueEqual(companion.getMode(), CompanionMode.FOLLOW, "a summoned companion follows");
+            CompanionRegistry.forget(level.getServer(), companion.getUUID());
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void sneakClickingTheTopOfABedSetsTheHomeInsideItsRoom(GameTestHelper helper) {
+        buildRockWithABedroom(helper);
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        BlockPos start = helper.absolutePos(new BlockPos(8, 2, 5));
+        companion.setPos(start.getX() + 0.5D, start.getY(), start.getZ() + 0.5D);
+        helper.getLevel().addFreshEntity(companion);
+        BlockPos bedHead = helper.absolutePos(ROCK_BED_FOOT.east());
+
+        try {
+            PendingAssignmentState.begin(player.getUUID(), companion.getUUID(), PendingAssignmentState.AssignmentType.HOME,
+                    helper.getLevel().dimension(), helper.getLevel().getServer().getTickCount());
+            player.setShiftKeyDown(true);
+            BlockHitResult topOfTheBed = new BlockHitResult(Vec3.atCenterOf(bedHead).add(0.0D, 0.28D, 0.0D), Direction.UP, bedHead, false);
+            NeoForge.EVENT_BUS.post(new PlayerInteractEvent.RightClickBlock(player, InteractionHand.MAIN_HAND, bedHead, topOfTheBed));
+
+            helper.assertTrue(companion.getHomePos().isPresent(), "the sneak-click should have set a home");
+            assertInsideTheRockBedroom(helper, companion.getHomePos().get(), "the home set by sneak-clicking the top of a bed");
+        } finally {
+            PendingAssignmentState.cancel(player.getUUID());
         }
-        Optional<BlockPos> blocked = HomePositioning.resolveSafeStandingPos(helper.getLevel(), companion, standing);
-        helper.assertTrue(blocked.isEmpty(), "blocked home unexpectedly resolved");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aCompanionCanBeBroughtToAnOwnerStandingOnCarpetSlabsPathsAndFarmland(GameTestHelper helper) {
+        layStoneFloor(helper, 0, 0, 31, 31);
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos start = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(start.getX() + 0.5D, start.getY(), start.getZ() + 0.5D);
+        helper.getLevel().addFreshEntity(companion);
+
+        List<BlockState> floors = List.of(
+                Blocks.WHITE_CARPET.defaultBlockState(),
+                Blocks.STONE_SLAB.defaultBlockState(),
+                Blocks.DIRT_PATH.defaultBlockState(),
+                Blocks.FARMLAND.defaultBlockState(),
+                Blocks.SOUL_SAND.defaultBlockState(),
+                Blocks.SNOW.defaultBlockState().setValue(net.minecraft.world.level.block.SnowLayerBlock.LAYERS, 3));
+        for (int i = 0; i < floors.size(); i++) {
+            BlockPos ownerCell = helper.absolutePos(new BlockPos(6 + i * 4, 2, 12));
+            helper.getLevel().setBlock(ownerCell, floors.get(i), 18);
+            CompanionEntity arrived = CompanionDimensionTravel.travelTo(companion, helper.getLevel(), ownerCell);
+            helper.assertTrue(arrived == companion, "no safe spot was found beside an owner standing on " + floors.get(i));
+            helper.assertTrue(companion.position().distanceTo(Vec3.atBottomCenterOf(ownerCell)) < 4.0D,
+                    "the companion should land with an owner standing on " + floors.get(i) + " but is at " + companion.position());
+        }
         helper.succeed();
     }
 
@@ -8288,6 +8446,7 @@ public final class DropzoneGameTests {
         Mob chaser = EntityType.ZOMBIE.create(helper.getLevel());
         helper.assertTrue(chaser != null, "zombie entity creation failed");
         chaser.setPos(chaserPos.getX() + 0.5, chaserPos.getY(), chaserPos.getZ() + 0.5);
+        chaser.setPersistenceRequired();
         helper.getLevel().addFreshEntity(chaser);
         chaser.setOnGround(true);
         chaser.setTarget(companion);
@@ -8297,7 +8456,8 @@ public final class DropzoneGameTests {
         helper.runAfterDelay(5, () -> {
             Path chaserPath = chaser.getNavigation().getPath();
             helper.assertTrue(chaserPath != null && chaserPath.canReach(),
-                    "test setup: the chasing zombie should have computed a complete path to the companion by now");
+                    "test setup: the chasing zombie should have computed a complete path to the companion by now (removed: "
+                            + chaser.getRemovalReason() + ", target: " + chaser.getTarget() + ", on ground: " + chaser.onGround() + ")");
             helper.assertTrue(companion.distanceToSqr(chaser) > 9.0D, "test setup: the zombie must still be outside melee reach");
             helper.assertTrue(companion.getSensing().hasLineOfSight(chaser), "test setup: the zombie must be visible across the open floor");
             helper.assertTrue(sensor.canReachByMelee(chaser), "a chaser whose own path reaches the companion must count as melee-reachable");
@@ -8982,6 +9142,29 @@ public final class DropzoneGameTests {
         InteractionResult plainResult = companion.mobInteract(player, InteractionHand.MAIN_HAND);
         helper.assertValueEqual(plainResult, InteractionResult.SUCCESS, "plain interact with an owned companion should succeed");
         helper.assertFalse(companion.getPersonalityId().isEmpty(), "plain interact should have triggered speech, auto-assigning a personality as a side effect");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void theHomePromptNamesWhicheverKeyThePlayerBoundToSneakInsteadOfAFixedKey(GameTestHelper helper) {
+        Component prompt = PendingAssignmentLifecycle.homeInstruction();
+        helper.assertTrue(prompt.getContents() instanceof TranslatableContents, "the home prompt must be a translatable component");
+        TranslatableContents contents = (TranslatableContents) prompt.getContents();
+        helper.assertValueEqual(contents.getArgs().length, 1, "the home prompt carries the key binding as its one argument");
+        helper.assertTrue(contents.getArgs()[0] instanceof Component argument
+                        && argument.getContents() instanceof KeybindContents binding
+                        && binding.getName().equals("key.sneak"),
+                "the home prompt must name the sneak key binding so the client shows the player's own key, but its argument is " + contents.getArgs()[0]);
+
+        String template;
+        try (BufferedReader reader = new BufferedReader(new java.io.InputStreamReader(
+                Dropzone.class.getResourceAsStream("/assets/dropzone/lang/en_us.json"), java.nio.charset.StandardCharsets.UTF_8))) {
+            template = JsonParser.parseReader(reader).getAsJsonObject().get(contents.getKey()).getAsString();
+        } catch (IOException failure) {
+            throw new GameTestAssertException("could not read the English language file: " + failure);
+        }
+        helper.assertTrue(template.contains("%s") && !template.toLowerCase(Locale.ROOT).contains("shift"),
+                "the English text must show the key binding in place of a hardcoded key, but reads: " + template);
         helper.succeed();
     }
 
@@ -11289,6 +11472,162 @@ public final class DropzoneGameTests {
             CompanionRegistry.forget(server, homebody.getUUID());
         }
         helper.succeed();
+    }
+
+    private static BlockPos preparePlatformInFarChunk(ServerLevel level, ChunkPos chunk) {
+        level.setChunkForced(chunk.x, chunk.z, true);
+        level.getChunk(chunk.x, chunk.z);
+        BlockPos floor = new BlockPos(chunk.getMiddleBlockX(), 200, chunk.getMiddleBlockZ());
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                level.setBlock(floor.offset(dx, 0, dz), Blocks.STONE.defaultBlockState(), 3);
+            }
+        }
+        return floor.above();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 800, batch = "farRecall")
+    public static void aCompanionWhoseChunkHasUnloadedIsWokenAndSummonedToItsOwner(GameTestHelper helper) {
+        layStoneFloor(helper, 0, 0, 31, 31);
+        ServerPlayer owner = placeMockOwner(helper, 4, 4);
+        ServerLevel level = helper.getLevel();
+        ChunkPos farChunk = new ChunkPos(300, 300);
+        BlockPos farSpot = preparePlatformInFarChunk(level, farChunk);
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(owner.getUUID());
+        companion.setTame(true, false);
+        companion.setPos(farSpot.getX() + 0.5D, farSpot.getY(), farSpot.getZ() + 0.5D);
+        companion.setMode(CompanionMode.STAY);
+        level.addFreshEntity(companion);
+        UUID companionId = companion.getUUID();
+        awaitSummonOfAnUnloadedCompanion(helper, owner, companionId, farSpot, null, farChunk);
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 800, batch = "farRecall")
+    public static void aCompanionWhoseRegisteredChunkIsNextToHerRealOneIsStillSummoned(GameTestHelper helper) {
+        layStoneFloor(helper, 0, 0, 31, 31);
+        ServerPlayer owner = placeMockOwner(helper, 4, 4);
+        ServerLevel level = helper.getLevel();
+        ChunkPos registeredChunk = new ChunkPos(400, 400);
+        ChunkPos realChunk = new ChunkPos(401, 400);
+        BlockPos registeredSpot = preparePlatformInFarChunk(level, registeredChunk);
+        BlockPos realSpot = preparePlatformInFarChunk(level, realChunk);
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(owner.getUUID());
+        companion.setTame(true, false);
+        companion.setPos(registeredSpot.getX() + 0.5D, registeredSpot.getY(), registeredSpot.getZ() + 0.5D);
+        companion.setMode(CompanionMode.STAY);
+        level.addFreshEntity(companion);
+        companion.setPos(realSpot.getX() + 0.5D, realSpot.getY(), realSpot.getZ() + 0.5D);
+        UUID companionId = companion.getUUID();
+        awaitSummonOfAnUnloadedCompanion(helper, owner, companionId, realSpot, registeredChunk, registeredChunk, realChunk);
+    }
+
+    private static void awaitSummonOfAnUnloadedCompanion(GameTestHelper helper, ServerPlayer owner, UUID companionId, BlockPos whereSheIs,
+                                                         @Nullable ChunkPos chunkTheRegistryMustStillHold, ChunkPos... heldChunks) {
+        ServerLevel level = helper.getLevel();
+        MinecraftServer server = level.getServer();
+        Runnable cleanUp = () -> {
+            CompanionRegistry.forget(server, companionId);
+            for (ChunkPos chunk : heldChunks) {
+                level.setChunkForced(chunk.x, chunk.z, false);
+            }
+        };
+        int[] phase = {0};
+        long[] enqueuedAt = {-1L};
+        helper.onEachTick(() -> {
+            long tick = helper.getTick();
+            try {
+                if (phase[0] == 0) {
+                    if (level.getEntity(companionId) != null) {
+                        for (ChunkPos chunk : heldChunks) {
+                            level.setChunkForced(chunk.x, chunk.z, false);
+                        }
+                        phase[0] = 1;
+                    } else {
+                        helper.assertTrue(tick < 100L, "test setup: the companion never became reachable in her forced chunk");
+                    }
+                    return;
+                }
+                if (phase[0] == 1) {
+                    boolean unloaded = level.getEntity(companionId) == null
+                            && Arrays.stream(heldChunks).noneMatch(chunk -> level.hasChunk(chunk.x, chunk.z));
+                    if (!unloaded) {
+                        helper.assertTrue(tick < 300L, "test setup: the far chunks never unloaded");
+                        return;
+                    }
+                    if (chunkTheRegistryMustStillHold != null) {
+                        helper.assertValueEqual(CompanionRegistry.ownedBy(server, owner.getUUID()).get(companionId).chunkPos(), chunkTheRegistryMustStillHold,
+                                "test setup: the registry should still hold the chunk she was in when she joined");
+                    }
+                    enqueuedAt[0] = tick;
+                    phase[0] = 2;
+                    PendingCompanionCommandQueue.enqueue(server, companionId, owner.getUUID(), PendingCompanionCommandQueue.Action.SUMMON);
+                    return;
+                }
+                if (level.getEntity(companionId) instanceof CompanionEntity arrived && arrived.distanceToSqr(owner) < 100.0D) {
+                    helper.assertValueEqual(arrived.getMode(), CompanionMode.FOLLOW, "a summoned companion follows");
+                    cleanUp.run();
+                    helper.succeed();
+                } else {
+                    helper.assertTrue(tick - enqueuedAt[0] < 250L, "the summoned companion never reached its owner within 250 ticks of the request; she was at " + whereSheIs);
+                }
+            } catch (RuntimeException failure) {
+                cleanUp.run();
+                throw failure;
+            }
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 900, batch = "farRecall")
+    public static void aCompanionSentHomeToAnUnloadedChunkWaitsForItAndThenArrives(GameTestHelper helper) {
+        layStoneFloor(helper, 0, 0, 31, 31);
+        ServerPlayer owner = placeMockOwner(helper, 4, 4);
+        ServerLevel level = helper.getLevel();
+        MinecraftServer server = level.getServer();
+        ChunkPos homeChunk = new ChunkPos(350, 350);
+        BlockPos homeSpot = preparePlatformInFarChunk(level, homeChunk);
+        level.setChunkForced(homeChunk.x, homeChunk.z, false);
+
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(owner.getUUID());
+        companion.setTame(true, false);
+        BlockPos start = helper.absolutePos(new BlockPos(6, 2, 6));
+        companion.setPos(start.getX() + 0.5D, start.getY(), start.getZ() + 0.5D);
+        level.addFreshEntity(companion);
+        companion.setMode(CompanionMode.FOLLOW);
+        companion.setHomePos(homeSpot, level.dimension());
+        UUID companionId = companion.getUUID();
+        Runnable cleanUp = () -> {
+            CompanionRegistry.forget(server, companionId);
+            companion.discard();
+            level.setChunkForced(homeChunk.x, homeChunk.z, false);
+        };
+
+        long[] enqueuedAt = {-1L};
+        helper.onEachTick(() -> {
+            long tick = helper.getTick();
+            try {
+                if (enqueuedAt[0] < 0L) {
+                    if (!level.hasChunkAt(homeSpot)) {
+                        enqueuedAt[0] = tick;
+                        PendingCompanionCommandQueue.enqueue(server, companionId, owner.getUUID(), PendingCompanionCommandQueue.Action.HOME);
+                    } else {
+                        helper.assertTrue(tick < 200L, "test setup: the home chunk never unloaded");
+                    }
+                    return;
+                }
+                if (companion.getMode() == CompanionMode.HOME && companion.position().distanceToSqr(Vec3.atBottomCenterOf(homeSpot)) < 9.0D) {
+                    cleanUp.run();
+                    helper.succeed();
+                } else {
+                    helper.assertTrue(tick - enqueuedAt[0] < 250L, "the companion never reached a home in an unloaded chunk within 250 ticks of the request; she is at " + companion.position());
+                }
+            } catch (RuntimeException failure) {
+                cleanUp.run();
+                throw failure;
+            }
+        });
     }
 
     @GameTest(template = "empty")
@@ -15301,6 +15640,58 @@ public final class DropzoneGameTests {
                 helper.succeed();
             }
         });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 1700)
+    public static void aMonsterThatKeepsComingAndGoingDoesNotMakeASleeperFlicker(GameTestHelper helper) {
+        layStoneFloor(helper, 0, 0, 31, 31);
+        helper.getLevel().setDayTime(14000L);
+        buildTestBedroom(helper, 0, true);
+        CompanionEntity sleeper = placeBedroomCompanion(helper, 0, 2);
+        Mob zombie = EntityType.ZOMBIE.create(helper.getLevel());
+        helper.assertTrue(zombie != null, "zombie entity creation failed");
+        zombie.setNoAi(true);
+        zombie.setPersistenceRequired();
+        BlockPos watchSpot = helper.absolutePos(new BlockPos(14, 2, 2));
+        BlockPos awaySpot = helper.absolutePos(new BlockPos(14, 2, 28));
+        zombie.setPos(awaySpot.getX() + 0.5, awaySpot.getY(), awaySpot.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(zombie);
+
+        int[] lieDowns = {0};
+        int[] wakes = {0};
+        boolean[] wasSleeping = {false};
+        helper.onEachTick(() -> {
+            long tick = helper.getTick();
+            boolean visible = tick >= 450L && (tick - 450L) % 120L < 40L;
+            BlockPos spot = visible ? watchSpot : awaySpot;
+            zombie.setPos(spot.getX() + 0.5, spot.getY(), spot.getZ() + 0.5);
+            boolean sleeping = sleeper.isSleeping();
+            if (sleeping && !wasSleeping[0]) {
+                lieDowns[0]++;
+            }
+            if (!sleeping && wasSleeping[0]) {
+                wakes[0]++;
+            }
+            wasSleeping[0] = sleeping;
+            if (tick == 1650L) {
+                zombie.discard();
+                helper.assertTrue(lieDowns[0] >= 1, "the companion never went to bed even though the monster was away for most of the night");
+                helper.assertTrue(lieDowns[0] <= 6, "a monster that keeps showing up and leaving made the companion lie down " + lieDowns[0]
+                        + " times and get up " + wakes[0] + " times in 1650 ticks");
+                helper.succeed();
+            }
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void eachRepeatedGiveUpOfTheBedWaitsTwiceAsLongUpToTheCap(GameTestHelper helper) {
+        long[] expected = {100L, 200L, 400L, 800L, 1600L, 1600L, 1600L};
+        for (int streak = 1; streak <= expected.length; streak++) {
+            helper.assertValueEqual(CompanionBedSleepGoal.giveUpCooldownTicks(streak), expected[streak - 1], "cooldown after give-up number " + streak);
+        }
+        helper.assertValueEqual(CompanionBedSleepGoal.giveUpCooldownTicks(Integer.MAX_VALUE), (long) CompanionBedSleepGoal.LONGEST_GIVE_UP_COOLDOWN_TICKS,
+                "a huge streak must stay at the cap instead of overflowing");
+        helper.succeed();
     }
 
     private static void buildTestBedroom(GameTestHelper helper, int z0, boolean openEast) {

@@ -17,24 +17,24 @@ public final class CompanionDimensionTravel {
 
     @Nullable
     public static CompanionEntity travelTo(CompanionEntity companion, ServerLevel destinationLevel, BlockPos nearPos) {
-        Optional<BlockPos> safePos = HomePositioning.resolveSafeStandingPos(destinationLevel, companion, nearPos);
-        if (safePos.isEmpty()) {
+        Optional<HomePositioning.StandingSpot> standingSpot = HomePositioning.resolveSafeStandingSpot(destinationLevel, companion, nearPos);
+        if (standingSpot.isEmpty()) {
             return null;
         }
-        BlockPos pos = safePos.get();
+        Vec3 position = standingSpot.get().position();
 
         if (companion.isSleeping()) {
             companion.stopSleeping();
         }
 
         if (companion.level().dimension().equals(destinationLevel.dimension())) {
-            companion.teleportTo(pos.getX() + 0.5D, pos.getY(), pos.getZ() + 0.5D);
+            companion.teleportTo(position.x, position.y, position.z);
             return companion;
         }
 
         DimensionTransition transition = new DimensionTransition(
                 destinationLevel,
-                Vec3.atBottomCenterOf(pos),
+                position,
                 Vec3.ZERO,
                 companion.getYRot(),
                 companion.getXRot(),

@@ -28,7 +28,7 @@ import net.minecraft.world.level.saveddata.SavedData;
 public final class CompanionRegistry extends SavedData {
     private static final String DATA_ID = "dropzone_companion_registry";
     public static final int WAKE_TICKET_TIMEOUT_TICKS = 20 * 10;
-    private static final int WAKE_TICKET_DISTANCE = 3;
+    private static final int WAKE_TICKET_DISTANCE = 1;
     private static final int LEGACY_ENTRY_Y = 64;
     private static final TicketType<ChunkPos> WAKE_TICKET = TicketType.create(
             "dropzone_recall_wake", Comparator.comparingLong(ChunkPos::toLong), WAKE_TICKET_TIMEOUT_TICKS);

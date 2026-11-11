@@ -5,15 +5,20 @@ import java.util.Optional;
 
 import javax.annotation.Nullable;
 
+import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.ai.combat.CompanionThreatSensor;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.CompanionMode;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.village.poi.PoiManager;
 import net.minecraft.world.entity.ai.village.poi.PoiTypes;
+import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BedBlock;
@@ -39,6 +44,12 @@ public class CompanionBedSleepGoal extends Goal {
 
     private static final int WAKE_COOLDOWN_TICKS = 100;
 
+    public static final int CALM_BEFORE_BED_TICKS = 200;
+    public static final int FIRST_GIVE_UP_COOLDOWN_TICKS = 100;
+    public static final int LONGEST_GIVE_UP_COOLDOWN_TICKS = 1600;
+    public static final int GIVE_UP_STREAK_FORGOTTEN_AFTER_TICKS = 2400;
+    private static final int GIVE_UP_STREAK_WORTH_A_LOG_LINE = 3;
+
     private static final double SLEEPING_EYE_OFFSET_Y = 0.6875D + 0.2D;
 
     private final CompanionEntity companion;
@@ -49,6 +60,9 @@ public class CompanionBedSleepGoal extends Goal {
     private long nextScanAtTick;
     private int threatCheckTimer;
     private long wakeCooldownUntilTick;
+    private long calmAgainAtTick;
+    private long lastGiveUpTick;
+    private int giveUpStreak;
 
     public CompanionBedSleepGoal(CompanionEntity companion) {
         this.companion = companion;
@@ -58,6 +72,11 @@ public class CompanionBedSleepGoal extends Goal {
 
     public static boolean isBedtimeFor(CompanionEntity companion) {
         return companion.getMode() == CompanionMode.HOME && isNight(companion.level());
+    }
+
+    public static long giveUpCooldownTicks(int streak) {
+        int doublings = Math.max(0, Math.min(streak - 1, 30));
+        return Math.min((long) FIRST_GIVE_UP_COOLDOWN_TICKS << doublings, LONGEST_GIVE_UP_COOLDOWN_TICKS);
     }
 
     @Override
@@ -86,6 +105,9 @@ public class CompanionBedSleepGoal extends Goal {
         }
         this.nextScanAtTick = gameTime + SCAN_INTERVAL_TICKS;
         this.targetBed = findNearbyBed();
+        if (gameTime < this.calmAgainAtTick) {
+            this.targetBed = null;
+        }
         return this.targetBed != null;
     }
 
@@ -97,8 +119,9 @@ public class CompanionBedSleepGoal extends Goal {
         if (--this.threatCheckTimer <= 0) {
             this.threatCheckTimer = THREAT_CHECK_INTERVAL;
             BlockPos bed = this.companion.isSleeping() ? this.companion.getSleepingPos().orElse(null) : this.targetBed;
-            if (bed != null && this.isInViewOfMonster(bed)) {
-                this.companion.debugCombatLog("companion bedSleep: a monster can see the bed, giving it up");
+            Monster watcher = bed != null ? this.monsterInViewOf(bed) : null;
+            if (watcher != null) {
+                this.giveUpBedBecauseOf(watcher);
                 return false;
             }
         }
@@ -125,7 +148,7 @@ public class CompanionBedSleepGoal extends Goal {
         }
         if (this.companion.distanceToSqr(Vec3.atCenterOf(this.targetBed)) <= SLEEP_START_DISTANCE_SQR) {
 
-            if (isFreeBed(this.companion.level(), this.targetBed) && !this.isInViewOfMonster(this.targetBed)) {
+            if (isFreeBed(this.companion.level(), this.targetBed) && this.monsterInViewOf(this.targetBed) == null) {
                 this.companion.startSleeping(this.targetBed);
                 this.companion.getNavigation().stop();
                 this.companion.debugCombatLog("companion bedSleep: started sleeping at {}", this.targetBed);
@@ -146,7 +169,7 @@ public class CompanionBedSleepGoal extends Goal {
     public void stop() {
         if (this.companion.isSleeping()) {
             this.companion.stopSleeping();
-            this.wakeCooldownUntilTick = this.companion.level().getGameTime() + WAKE_COOLDOWN_TICKS;
+            this.wakeCooldownUntilTick = Math.max(this.wakeCooldownUntilTick, this.companion.level().getGameTime() + WAKE_COOLDOWN_TICKS);
             this.companion.debugCombatLog("companion bedSleep: stopped sleeping (still night={})", isNight(this.companion.level()));
         }
         this.companion.getNavigation().stop();
@@ -157,16 +180,45 @@ public class CompanionBedSleepGoal extends Goal {
         return level.getDayTime() % DAY_LENGTH_TICKS >= NIGHT_START_TICK;
     }
 
-    private boolean isInViewOfMonster(BlockPos bed) {
+    private void giveUpBedBecauseOf(Monster watcher) {
+        long now = this.companion.level().getGameTime();
+        boolean followsAnother = now - this.lastGiveUpTick <= GIVE_UP_STREAK_FORGOTTEN_AFTER_TICKS && this.giveUpStreak > 0;
+        this.giveUpStreak = followsAnother ? this.giveUpStreak + 1 : 1;
+        this.lastGiveUpTick = now;
+        long cooldown = giveUpCooldownTicks(this.giveUpStreak);
+        this.wakeCooldownUntilTick = Math.max(this.wakeCooldownUntilTick, now + cooldown);
+        ResourceLocation watcherType = BuiltInRegistries.ENTITY_TYPE.getKey(watcher.getType());
+        this.companion.debugCombatLog("companion bedSleep: {} can see the bed, giving it up for {} ticks (give-up number {} in a row)",
+                watcherType, cooldown, this.giveUpStreak);
+        if (this.giveUpStreak == GIVE_UP_STREAK_WORTH_A_LOG_LINE) {
+            Dropzone.LOGGER.info("[dropzone] companion {} at {} has had to give up her bed {} times in a row because a monster keeps coming into view of it (latest: {} at {}); she waits longer after each",
+                    this.companion.getUUID(), this.companion.blockPosition(), this.giveUpStreak, watcherType, watcher.blockPosition());
+        }
+    }
+
+    @Nullable
+    private Monster monsterInViewOf(BlockPos bed) {
         Level level = this.companion.level();
         Vec3 eyes = new Vec3(bed.getX() + 0.5D, bed.getY() + SLEEPING_EYE_OFFSET_Y, bed.getZ() + 0.5D);
         for (CompanionThreatSensor.ThreatReading reading : this.threatSensor.scanThreats(this.companion.getHomeRadius())) {
-            ClipContext sight = new ClipContext(eyes, reading.hostile().getEyePosition(), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this.companion);
+            Monster hostile = reading.hostile();
+            if (!this.keepsASleeperUp(hostile)) {
+                continue;
+            }
+            ClipContext sight = new ClipContext(eyes, hostile.getEyePosition(), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this.companion);
             if (level.clip(sight).getType() == HitResult.Type.MISS) {
-                return true;
+                this.calmAgainAtTick = level.getGameTime() + CALM_BEFORE_BED_TICKS;
+                return hostile;
             }
         }
-        return false;
+        return null;
+    }
+
+    private boolean keepsASleeperUp(Monster hostile) {
+        if (!hostile.isAlive() || hostile.isAlliedTo(this.companion)) {
+            return false;
+        }
+        return !(this.companion.getOwner() instanceof Player owner) || hostile.isPreventingPlayerRest(owner);
     }
 
     private boolean isFreeBed(Level level, BlockPos pos) {
@@ -201,7 +253,7 @@ public class CompanionBedSleepGoal extends Goal {
                 pos -> pos.getY() - home.getY() >= VERTICAL_SEARCH_MIN
                         && pos.getY() - home.getY() <= VERTICAL_SEARCH_MAX
                         && this.isFreeBed(level, pos)
-                        && !this.isInViewOfMonster(headPartOf(level, pos)),
+                        && this.monsterInViewOf(headPartOf(level, pos)) == null,
                 home,
                 radius,
                 PoiManager.Occupancy.ANY

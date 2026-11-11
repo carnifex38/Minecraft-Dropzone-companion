@@ -44,6 +44,7 @@ import com.dorosz.dropzone.entity.ModEntityTypes;
 import com.dorosz.dropzone.entity.WorkJob;
 import com.dorosz.dropzone.entity.WorkJobSettings;
 import com.dorosz.dropzone.homebase.CompanionListing;
+import com.dorosz.dropzone.homebase.PendingAssignmentLifecycle;
 import com.dorosz.dropzone.homebase.PendingAssignmentState;
 import com.dorosz.dropzone.homebase.CompanionParty;
 import com.dorosz.dropzone.homebase.PendingCompanionCommandQueue;
@@ -404,9 +405,7 @@ public class Dropzone {
                                 serverPlayer.getUUID(), companion.getUUID(), PendingAssignmentState.AssignmentType.HOME,
                                 serverPlayer.level().dimension(), serverPlayer.getServer().getTickCount()
                         );
-                        serverPlayer.displayClientMessage(
-                                Component.translatable("dropzone.message.shift_right_click_home"), true
-                        );
+                        serverPlayer.displayClientMessage(PendingAssignmentLifecycle.homeInstruction(), true);
                     }
                 }
         );
