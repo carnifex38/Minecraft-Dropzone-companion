@@ -18,12 +18,12 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.PlayerFaceRenderer;
 import net.minecraft.client.gui.components.Renderable;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.FormattedCharSequence;
 import net.neoforged.neoforge.network.PacketDistributor;
 
-public class CompanionListScreen extends Screen {
+public class CompanionListScreen extends DialogScreen {
     private enum View { MAIN, PICKER, FORMATION }
 
     private static final int PANEL_WIDTH = 260;
@@ -31,7 +31,8 @@ public class CompanionListScreen extends Screen {
     private static final int TITLE_HEIGHT = 20;
     private static final int ROW_HEIGHT = 20;
     private static final int ROW_GAP = 6;
-    private static final int INFO_HEIGHT = 14;
+    private static final int INFO_MIN_HEIGHT = 14;
+    private static final int INFO_VERTICAL_PADDING = 5;
     private static final int ICON_SIZE = ROW_HEIGHT;
     private static final int ICON_GUTTER = ICON_SIZE + 8;
     private static final int PANEL_FILL_COLOR = 0xF0101010;
@@ -42,6 +43,9 @@ public class CompanionListScreen extends Screen {
     private View view = View.MAIN;
     private View pickerReturnView = View.MAIN;
     private int ticksSinceRefreshRequest;
+    private CanvasLayout.Panel panel = new CanvasLayout.Panel(0, 0, 0, 0);
+    private List<FormattedCharSequence> infoLines = List.of();
+    private int infoHeight = INFO_MIN_HEIGHT;
 
     protected CompanionListScreen() {
         super(Component.translatable("dropzone.screen.companion_list.title"));
@@ -82,33 +86,49 @@ public class CompanionListScreen extends Screen {
         return 0;
     }
 
-    private int panelLeft() {
-        return (this.width - PANEL_WIDTH) / 2;
+    private int innerWidth() {
+        return CanvasLayout.dialogWidth(this.width, PANEL_WIDTH) - PANEL_PADDING * 2;
     }
 
-    private int panelTop() {
-        return Math.max(24, (this.height - this.panelHeight()) / 2);
-    }
-
-    private int panelHeight() {
-        List<CompanionListPayload.Entry> entries = this.entries();
-        int contentHeight;
-        if (entries.isEmpty()) {
-            contentHeight = ROW_HEIGHT;
-        } else if (this.view == View.PICKER) {
-            int rows = entries.size() + 1;
-            contentHeight = rows * ROW_HEIGHT + (rows - 1) * ROW_GAP;
-        } else if (this.view == View.FORMATION) {
-            contentHeight = ROW_HEIGHT + ROW_GAP + INFO_HEIGHT + ROW_GAP + FormationGridWidget.SIZE + ROW_GAP + ROW_HEIGHT;
-        } else {
-            contentHeight = ROW_HEIGHT + ROW_GAP + INFO_HEIGHT + ROW_GAP + ROW_HEIGHT + ROW_GAP + ROW_HEIGHT + ROW_GAP + ROW_HEIGHT;
+    private Component infoText(CompanionListPayload.Entry selected) {
+        if (this.view == View.FORMATION) {
+            return Component.translatable(selected.following()
+                    ? "dropzone.screen.companion_list.formation_following"
+                    : "dropzone.screen.companion_list.formation_not_following");
         }
-        return PANEL_PADDING * 2 + TITLE_HEIGHT + contentHeight;
+        return Component.translatable("dropzone.screen.companion_list.location", dimensionLabel(selected.dimensionId()),
+                selected.position().getX(), selected.position().getY(), selected.position().getZ());
+    }
+
+    private void measureInfo(List<CompanionListPayload.Entry> entries) {
+        if (entries.isEmpty() || this.view == View.PICKER) {
+            this.infoLines = List.of();
+            this.infoHeight = INFO_MIN_HEIGHT;
+            return;
+        }
+        CompanionListPayload.Entry selected = entries.get(this.selectedIndex(entries));
+        this.infoLines = this.font.split(this.infoText(selected), this.innerWidth());
+        this.infoHeight = Math.max(INFO_MIN_HEIGHT, this.infoLines.size() * this.font.lineHeight + INFO_VERTICAL_PADDING);
+    }
+
+    private int bodyContentHeight(List<CompanionListPayload.Entry> entries) {
+        if (entries.isEmpty()) {
+            return ROW_HEIGHT;
+        }
+        if (this.view == View.PICKER) {
+            return entries.size() * ROW_HEIGHT + (entries.size() - 1) * ROW_GAP;
+        }
+        int selectorAndInfo = ROW_HEIGHT + ROW_GAP + this.infoHeight + ROW_GAP;
+        if (this.view == View.FORMATION) {
+            return selectorAndInfo + FormationGridWidget.SIZE;
+        }
+        return selectorAndInfo + ROW_HEIGHT + ROW_GAP + ROW_HEIGHT;
     }
 
     private void showView(View next) {
         this.view = next;
         this.ticksSinceRefreshRequest = 0;
+        this.resetBodyScroll();
         this.rebuild();
     }
 
@@ -118,18 +138,27 @@ public class CompanionListScreen extends Screen {
         }
     }
 
-    private void rebuild() {
-        this.clearWidgets();
+    @Override
+    protected void rebuild() {
+        this.resetWidgets();
         this.lastSeenRevision = CompanionListSink.revision();
 
         List<CompanionListPayload.Entry> entries = this.entries();
-        int x = this.panelLeft() + PANEL_PADDING;
-        int w = PANEL_WIDTH - PANEL_PADDING * 2;
-        int y = this.panelTop() + PANEL_PADDING + TITLE_HEIGHT;
+        this.measureInfo(entries);
+        int bodyContent = this.bodyContentHeight(entries);
+        int desiredHeight = PANEL_PADDING * 2 + TITLE_HEIGHT + bodyContent + ROW_GAP + ROW_HEIGHT;
+        this.panel = CanvasLayout.dialog(this.width, this.height, PANEL_WIDTH, desiredHeight);
+
+        int x = this.panel.left() + PANEL_PADDING;
+        int w = this.panel.width() - PANEL_PADDING * 2;
+        int bodyTop = this.panel.top() + PANEL_PADDING + TITLE_HEIGHT;
+        int footerY = this.panel.bottom() - PANEL_PADDING - ROW_HEIGHT;
+        this.layoutBody(x, bodyTop, w, footerY - ROW_GAP - bodyTop, bodyContent);
+        int y = bodyTop - this.bodyScrollPixels();
 
         if (entries.isEmpty()) {
             this.addRenderableWidget(Button.builder(Component.translatable("gui.done"), b -> this.onClose())
-                    .bounds(x, y, w, ROW_HEIGHT).build());
+                    .bounds(x, footerY, w, ROW_HEIGHT).build());
             return;
         }
         CompanionListPayload.Entry selected = entries.get(this.selectedIndex(entries));
@@ -138,7 +167,7 @@ public class CompanionListScreen extends Screen {
         if (this.view == View.PICKER) {
             for (CompanionListPayload.Entry entry : entries) {
                 boolean current = entry.companionId().equals(this.selectedId);
-                this.addRenderableWidget(new DropdownOptionRow(x + ICON_GUTTER, y, w - ICON_GUTTER, ROW_HEIGHT,
+                this.addBodyWidget(new DropdownOptionRow(x + ICON_GUTTER, y, w - ICON_GUTTER, ROW_HEIGHT,
                         Component.literal(entry.name()), current, () -> {
                     this.selectedId = entry.companionId();
                     this.showView(this.pickerReturnView);
@@ -146,44 +175,42 @@ public class CompanionListScreen extends Screen {
                 y += ROW_HEIGHT + ROW_GAP;
             }
             this.addRenderableWidget(Button.builder(Component.translatable("gui.cancel"), b -> this.showView(this.pickerReturnView))
-                    .bounds(x, y, w, ROW_HEIGHT).build());
+                    .bounds(x, footerY, w, ROW_HEIGHT).build());
             return;
         }
 
-        this.addRenderableWidget(new FieldRow(x + ICON_GUTTER, y, w - ICON_GUTTER, ROW_HEIGHT, Component.translatable("dropzone.screen.companion_list.companion_label"),
+        this.addBodyWidget(new FieldRow(x + ICON_GUTTER, y, w - ICON_GUTTER, ROW_HEIGHT, Component.translatable("dropzone.screen.companion_list.companion_label"),
                 Component.literal(selected.name()), () -> {
             this.pickerReturnView = this.view;
             this.showView(View.PICKER);
         }));
-        y += ROW_HEIGHT + ROW_GAP + INFO_HEIGHT + ROW_GAP;
+        y += ROW_HEIGHT + ROW_GAP + this.infoHeight + ROW_GAP;
 
         int gap = 6;
         if (this.view == View.FORMATION) {
-            int gridX = this.panelLeft() + (PANEL_WIDTH - FormationGridWidget.SIZE) / 2;
-            this.addRenderableWidget(new FormationGridWidget(gridX, y, this::entries, () -> this.selectedId, this::assign));
-            y += FormationGridWidget.SIZE + ROW_GAP;
+            int gridX = this.panel.left() + (this.panel.width() - FormationGridWidget.SIZE) / 2;
+            this.addBodyWidget(new FormationGridWidget(gridX, y, this::entries, () -> this.selectedId, this::assign));
 
             Button auto = Button.builder(Component.translatable("dropzone.screen.companion_list.formation_auto"), b -> this.assign(0, 0))
-                    .bounds(x, y, (w - gap) / 2, ROW_HEIGHT).build();
+                    .bounds(x, footerY, (w - gap) / 2, ROW_HEIGHT).build();
             auto.active = selected.manualSlot();
             this.addRenderableWidget(auto);
             this.addRenderableWidget(Button.builder(Component.translatable("gui.back"), b -> this.showView(View.MAIN))
-                    .bounds(x + (w - gap) / 2 + gap, y, (w - gap) / 2, ROW_HEIGHT).build());
+                    .bounds(x + (w - gap) / 2 + gap, footerY, (w - gap) / 2, ROW_HEIGHT).build());
             return;
         }
 
-        this.addRenderableWidget(Button.builder(Component.translatable("dropzone.screen.companion_list.summon"), b -> this.summon(selected))
+        this.addBodyWidget(Button.builder(Component.translatable("dropzone.screen.companion_list.summon"), b -> this.summon(selected))
                 .bounds(x, y, (w - gap) / 2, ROW_HEIGHT).build());
-        this.addRenderableWidget(Button.builder(Component.translatable("dropzone.screen.companion_list.home"), b -> this.sendHome(selected))
+        this.addBodyWidget(Button.builder(Component.translatable("dropzone.screen.companion_list.home"), b -> this.sendHome(selected))
                 .bounds(x + (w - gap) / 2 + gap, y, (w - gap) / 2, ROW_HEIGHT).build());
         y += ROW_HEIGHT + ROW_GAP;
 
-        this.addRenderableWidget(Button.builder(Component.translatable("dropzone.screen.companion_list.formation"), b -> this.showView(View.FORMATION))
+        this.addBodyWidget(Button.builder(Component.translatable("dropzone.screen.companion_list.formation"), b -> this.showView(View.FORMATION))
                 .bounds(x, y, w, ROW_HEIGHT).build());
-        y += ROW_HEIGHT + ROW_GAP;
 
         this.addRenderableWidget(Button.builder(Component.translatable("gui.done"), b -> this.onClose())
-                .bounds(x, y, w, ROW_HEIGHT).build());
+                .bounds(x, footerY, w, ROW_HEIGHT).build());
     }
 
     private void summon(CompanionListPayload.Entry entry) {
@@ -195,46 +222,49 @@ public class CompanionListScreen extends Screen {
     }
 
     @Override
+    protected void renderBodyDecorations(GuiGraphics guiGraphics) {
+        List<CompanionListPayload.Entry> entries = this.entries();
+        int top = this.bodyTop() - this.bodyScrollPixels();
+        int left = this.panel.left() + PANEL_PADDING;
+        int centerX = this.panel.left() + this.panel.width() / 2;
+        if (entries.isEmpty()) {
+            GuiText.drawCentered(guiGraphics, this.font, Component.translatable("dropzone.screen.companion_list.empty"),
+                    centerX, top + (ROW_HEIGHT - this.font.lineHeight) / 2, this.innerWidth(), 0xFFAAAAAA);
+            return;
+        }
+        if (this.view == View.PICKER) {
+            int rowY = top;
+            for (CompanionListPayload.Entry entry : entries) {
+                ResourceLocation rowTexture = SkinLibrary.textureFor(entry.skinId(), entry.skinUrl());
+                PlayerFaceRenderer.draw(guiGraphics, rowTexture, left, rowY, ICON_SIZE);
+                rowY += ROW_HEIGHT + ROW_GAP;
+            }
+            return;
+        }
+        CompanionListPayload.Entry selected = entries.get(this.selectedIndex(entries));
+        ResourceLocation texture = SkinLibrary.textureFor(selected.skinId(), selected.skinUrl());
+        PlayerFaceRenderer.draw(guiGraphics, texture, left, top, ICON_SIZE);
+
+        int textY = top + ROW_HEIGHT + ROW_GAP + (this.infoHeight - this.infoLines.size() * this.font.lineHeight) / 2;
+        for (FormattedCharSequence line : this.infoLines) {
+            guiGraphics.drawCenteredString(this.font, line, centerX, textY, 0xFFAAAAAA);
+            textY += this.font.lineHeight;
+        }
+    }
+
+    @Override
     public void render(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
-        int left = this.panelLeft();
-        int top = this.panelTop();
-        int right = left + PANEL_WIDTH;
-        int bottom = top + this.panelHeight();
-        guiGraphics.fill(left, top, right, bottom, PANEL_FILL_COLOR);
-        drawPanelBorder(guiGraphics, left, top, right, bottom);
+        guiGraphics.fill(this.panel.left(), this.panel.top(), this.panel.right(), this.panel.bottom(), PANEL_FILL_COLOR);
+        drawPanelBorder(guiGraphics, this.panel.left(), this.panel.top(), this.panel.right(), this.panel.bottom());
         Component heading = switch (this.view) {
             case PICKER -> Component.translatable("dropzone.screen.companion_list.picker_heading");
             case FORMATION -> Component.translatable("dropzone.screen.companion_list.formation_heading");
             case MAIN -> this.title;
         };
-        guiGraphics.drawCenteredString(this.font, heading, left + PANEL_WIDTH / 2, top + PANEL_PADDING, 0xFFFFFFFF);
+        GuiText.drawCentered(guiGraphics, this.font, heading, this.panel.left() + this.panel.width() / 2, this.panel.top() + PANEL_PADDING,
+                this.innerWidth(), 0xFFFFFFFF);
 
-        List<CompanionListPayload.Entry> entries = this.entries();
-        int contentTop = top + PANEL_PADDING + TITLE_HEIGHT;
-        if (entries.isEmpty()) {
-            guiGraphics.drawCenteredString(this.font, Component.translatable("dropzone.screen.companion_list.empty"),
-                    left + PANEL_WIDTH / 2, contentTop + 6, 0xFFAAAAAA);
-        } else if (this.view == View.PICKER) {
-            int rowY = contentTop;
-            for (CompanionListPayload.Entry entry : entries) {
-                ResourceLocation rowTexture = SkinLibrary.textureFor(entry.skinId(), entry.skinUrl());
-                PlayerFaceRenderer.draw(guiGraphics, rowTexture, left + PANEL_PADDING, rowY, ICON_SIZE);
-                rowY += ROW_HEIGHT + ROW_GAP;
-            }
-        } else {
-            CompanionListPayload.Entry selected = entries.get(this.selectedIndex(entries));
-            ResourceLocation texture = SkinLibrary.textureFor(selected.skinId(), selected.skinUrl());
-            PlayerFaceRenderer.draw(guiGraphics, texture, left + PANEL_PADDING, contentTop, ICON_SIZE);
-
-            int textY = contentTop + ROW_HEIGHT + ROW_GAP + (INFO_HEIGHT - this.font.lineHeight) / 2;
-            Component info = this.view == View.FORMATION
-                    ? Component.translatable(selected.following()
-                            ? "dropzone.screen.companion_list.formation_following"
-                            : "dropzone.screen.companion_list.formation_not_following")
-                    : Component.translatable("dropzone.screen.companion_list.location", dimensionLabel(selected.dimensionId()),
-                            selected.position().getX(), selected.position().getY(), selected.position().getZ());
-            guiGraphics.drawCenteredString(this.font, info, left + PANEL_WIDTH / 2, textY, 0xFFAAAAAA);
-        }
+        this.renderBody(guiGraphics, mouseX, mouseY, partialTick);
 
         for (Renderable renderable : this.renderables) {
             renderable.render(guiGraphics, mouseX, mouseY, partialTick);

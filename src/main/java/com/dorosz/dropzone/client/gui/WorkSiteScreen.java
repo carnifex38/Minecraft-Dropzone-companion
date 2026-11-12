@@ -117,6 +117,7 @@ public class WorkSiteScreen extends Screen {
     private static final int STATION_ICON_SIZE = 32;
     private static final int STATION_ICON_GAP = 6;
     private static final int CARD_MARGIN = 20;
+    private static final int TIGHT_CARD_MARGIN = 8;
     private static final int SCROLLBAR_WIDTH = 3;
     private static final double SCROLL_STEP = 16.0;
 
@@ -188,10 +189,11 @@ public class WorkSiteScreen extends Screen {
             contentHeight = this.computeMainHeight();
         }
         this.cardContentHeight = contentHeight + CARD_PADDING * 2;
-        this.cardHeight = Math.min(this.cardContentHeight, Math.max(ROW_HEIGHT * 4, this.height - CARD_MARGIN * 2));
+        int margin = this.cardMargin();
+        this.cardHeight = Math.min(this.cardContentHeight, Math.max(ROW_HEIGHT * 4, this.height - margin * 2));
         this.cardMaxScroll = Math.max(0, this.cardContentHeight - this.cardHeight);
         this.cardScrollOffset = Mth.clamp(this.cardScrollOffset, 0, this.cardMaxScroll);
-        this.cardTop = Math.max(CARD_MARGIN, (this.height - this.cardHeight) / 2);
+        this.cardTop = Math.max(margin, (this.height - this.cardHeight) / 2);
 
         int x = this.cardX() + CARD_PADDING;
         int w = this.cardWidth() - CARD_PADDING * 2;
@@ -258,8 +260,13 @@ public class WorkSiteScreen extends Screen {
     }
 
 
+    private int cardMargin() {
+        return CanvasLayout.isTight(this.height) ? TIGHT_CARD_MARGIN : CARD_MARGIN;
+    }
+
     private int cardWidth() {
-        return this.site.category() == WorkJob.CRAFTING || FurnaceWorkProfile.isFurnaceJob(this.site.category()) ? CRAFTING_CARD_WIDTH : CARD_WIDTH;
+        int desired = this.site.category() == WorkJob.CRAFTING || FurnaceWorkProfile.isFurnaceJob(this.site.category()) ? CRAFTING_CARD_WIDTH : CARD_WIDTH;
+        return CanvasLayout.dialogWidth(this.width, desired);
     }
 
     private int cardX() {

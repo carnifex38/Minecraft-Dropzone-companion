@@ -77,7 +77,7 @@ The first build needs network access and may spend several minutes preparing Min
 - `src/generated/resources` participates in the main resource set. Blockbench `.bbmodel` files and data-generator cache files are excluded from packaged output.
 - Mod metadata is expanded from `src/main/templates/META-INF/neoforge.mods.toml` by `generateModMetadata`; IDE synchronization runs that task automatically.
 - Configured development launches are client, server, GameTest server, and data generation. Client/server logging enables the `REGISTRIES` marker at debug level.
-- JUnit 5 covers pure Java state machines - this is enforced by the build, not just convention: the test source set has no Minecraft/NeoForge classes on its compile classpath at all (confirmed directly: referencing `net.minecraft.core.BlockPos` from a JUnit test fails with "package net.minecraft.core does not exist"), so anything needing even a simple Minecraft value type belongs in a GameTest instead. NeoForge GameTests live in `DropzoneGameTests`; the text fixture at `src/gametest/empty.nbt.base64` is decoded into the generated main resource set so binary NBT remains reproducible and reviewable.
+- JUnit 5 covers pure Java state machines and pure layout arithmetic (`CanvasLayoutTest` pins the GUI layout over every canvas from 320x240 up) - this is enforced by the build, not just convention: the test source set has no Minecraft/NeoForge classes on its compile classpath at all (confirmed directly: referencing `net.minecraft.core.BlockPos` from a JUnit test fails with "package net.minecraft.core does not exist"), so anything needing even a simple Minecraft value type belongs in a GameTest instead. NeoForge GameTests live in `DropzoneGameTests`; the text fixture at `src/gametest/empty.nbt.base64` is decoded into the generated main resource set so binary NBT remains reproducible and reviewable.
 - `localRuntime` extends the runtime classpath for development-only optional mods without publishing them as transitive dependencies. It is currently empty.
 - Hackers 'n Slashers is a `compileOnly` dependency resolved from CurseMaven (`curse.maven:hackers-n-slashers-<project id>:<file id>`; both ids and the version are in `gradle.properties`, and the repository declaration only answers for the `curse.maven` group). It is never on a runtime classpath: a dev run or the GameTest server sees it only when `hackersandslashers-2.0-beta3.jar` and its required `PlayerAnimationLibNeoforge-1.1.6+mc.1.21.1.jar` are copied into that run's `mods/` folder (`run/mods/` for the client, `build/gameTestServer/mods/` for the GameTest server). The generated metadata declares it `optional` with `ordering="AFTER"`. The jars themselves are never committed; the maintainer's CurseForge test instance already carries both.
 - Sophisticated Backpacks and its required Sophisticated Core are `compileOnly` CurseMaven dependencies the same way (`sophisticated_backpacks_*` and `sophisticated_core_*` in `gradle.properties`; the CurseForge ids of the files a test instance runs are in that instance's `minecraftinstance.json`). A run sees them only when `sophisticatedbackpacks-1.21.1-3.26.3.2158.jar` and `sophisticatedcore-1.21.1-1.5.1.2341.jar` are copied into that run's `mods/` folder; the metadata declares both `optional` with `ordering="AFTER"`, and the maintainer's test instance already carries both.
@@ -131,6 +131,30 @@ Use `runClient` for behavior work and report exactly what was exercised.
 - Verify a non-owner cannot apply the request.
 - Verify values are clamped/capped server-side, not only in the screen.
 - Run a dedicated server when common/client loading or payload registration changes; an integrated client is not proof of dedicated-server safety.
+
+### GUI at other scales and window sizes
+
+Every screen lays itself out from the GUI-scaled canvas, so a layout change has to be looked at on more than the maintainer's GUI scale 3 on 1080p (a 640x360 canvas, which the layout keeps unchanged). The canvases that matter are the ones Minecraft's own scales produce:
+
+| Canvas | How a player gets it |
+| --- | --- |
+| 320x240 | the smallest Auto ever gives; a 640x480 window at scale 2 |
+| 427x240 | the default 854x480 window at scale 2 |
+| 456x256 | a 1366x768 screen at scale 3 |
+| 480x270 | a 1080p screen at Auto (scale 4) |
+| 533x300 | a 1600x900 screen at scale 3 |
+| 640x360 | a 1080p screen at scale 3, the reference |
+| 960x540 | a 1080p screen at scale 2 |
+
+Set Options > Video Settings > GUI Scale and resize the window to reach each one: the canvas is the window's pixel size (the F3 screen's Display line) divided by the GUI scale, rounded up, and the dev client's default 854x480 window at scale 2 is already the 427x240 row. Walk every screen at each size. `CanvasLayoutTest` pins the arithmetic, but nothing automated shows the rendering.
+
+What to look for, at 320x240, 427x240, 480x270, and 533x300 especially:
+
+- Control screen, every tab: nothing runs past the canvas edge; below 498 wide the nav rail shows icons only (hover a tab for its name); the Customize tab shows both columns with the preview, name, Rename, skin URL, Slim, and Apply controls fully on screen; on the Work tab no job name runs under its tier badge or enable dot (a clipped name ends in an ellipsis and shows its full name on hover); long values and labels (Low Health, Free-Roam Mining) end in an ellipsis with a tooltip instead of overlapping; the hint lines on Courier, Fishing, Crafting, Cooking, and Smelting wrap instead of being cut off.
+- Inventory: with Curios slots, the accessory column is fully on screen; open the Backpack panel with a 27-slot and a 108-slot pack: where the panel's slot rows fit it opens inline and the screen moves up just enough, where they do not the Backpack button opens the full backpack screen instead, and the companion's name never sits under the Back/Backpack buttons.
+- Companion list (default `K`): with a dozen companions the picker scrolls and Cancel stays on screen; the Formation view's hint wraps inside the panel and Auto/Back stay on screen; with no companions the empty message is readable above Done.
+- Chat Settings (Mods > Dropzone > Config): with every category on, the rows scroll between a fixed title and a fixed Done; the title is not blurred and the sliders read "Frequency: N%".
+- Work Site marker screen: the card is never wider than the canvas and scrolls inside it.
 
 ### Skins
 

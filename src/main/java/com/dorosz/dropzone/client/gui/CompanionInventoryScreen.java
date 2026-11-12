@@ -42,6 +42,13 @@ public class CompanionInventoryScreen extends AbstractContainerScreen<CompanionM
         this.inventoryLabelY = 10000;
     }
 
+    private static final int BUTTON_ROW_X = 4;
+    private static final int BUTTON_ROW_Y = 4;
+    private static final int BUTTON_ROW_GAP = 4;
+    private static final int BUTTON_ROW_HEIGHT = 14;
+    private static final int BACK_BUTTON_WIDTH = 50;
+    private static final int BACKPACK_BUTTON_WIDTH = 62;
+    private static final int TITLE_CLEARANCE = 6;
     private static final int VISIBILITY_DOT_SIZE = 7;
     private static final int ACCESSORY_DOT_OFFSET_X = 11;
     private static final int ACCESSORY_DOT_OFFSET_Y = -1;
@@ -60,18 +67,20 @@ public class CompanionInventoryScreen extends AbstractContainerScreen<CompanionM
     private Button fullScreenButton;
     private final List<VisibilityDot> accessoryDots = new ArrayList<>();
     private boolean draggingScrollbar;
+    private int placedBottomPanelHeight;
+    private int placedAccessoryExtent;
 
     @Override
     protected void init() {
         super.init();
+        this.applyPlacement();
         Button backButton = Button.builder(Component.translatable("dropzone.screen.inventory.back"), b -> this.goBack())
-                .bounds(4, 4, 50, 14)
+                .bounds(BUTTON_ROW_X, BUTTON_ROW_Y, BACK_BUTTON_WIDTH, BUTTON_ROW_HEIGHT)
                 .build();
         this.addRenderableWidget(backButton);
 
-        this.backpackButton = Button.builder(Component.translatable("dropzone.screen.inventory.backpack"),
-                        b -> this.setBackpackPanel(!this.getMenu().backpackPanelShown()))
-                .bounds(58, 4, 62, 14)
+        this.backpackButton = Button.builder(Component.translatable("dropzone.screen.inventory.backpack"), b -> this.toggleBackpack())
+                .bounds(BUTTON_ROW_X + BACK_BUTTON_WIDTH + BUTTON_ROW_GAP, BUTTON_ROW_Y, BACKPACK_BUTTON_WIDTH, BUTTON_ROW_HEIGHT)
                 .build();
         this.addRenderableWidget(this.backpackButton);
 
@@ -125,6 +134,47 @@ public class CompanionInventoryScreen extends AbstractContainerScreen<CompanionM
     protected void containerTick() {
         super.containerTick();
         this.refreshIntegrationButtons();
+        this.syncPlacement();
+    }
+
+    private int accessoryExtent() {
+        CompanionMenu menu = this.getMenu();
+        return menu.accessorySlots().isEmpty() ? 0 : -menu.accessoryPanelX();
+    }
+
+    private int shownBackpackPanelHeight() {
+        return this.getMenu().backpackPanelShown() ? this.backpackPanelHeight() : 0;
+    }
+
+    private boolean backpackPanelFits() {
+        return CanvasLayout.bottomPanelFits(this.height, PANEL_HEIGHT, this.backpackPanelHeight(), CompanionMenu.BACKPACK_FOOTER_HEIGHT);
+    }
+
+    private void applyPlacement() {
+        this.placedAccessoryExtent = this.accessoryExtent();
+        this.placedBottomPanelHeight = this.shownBackpackPanelHeight();
+        this.leftPos = CanvasLayout.inventoryLeft(this.width, this.imageWidth, this.placedAccessoryExtent);
+        this.topPos = CanvasLayout.inventoryTop(this.height, this.imageHeight, this.placedBottomPanelHeight);
+    }
+
+    private void syncPlacement() {
+        if (this.getMenu().backpackPanelShown() && !this.backpackPanelFits()) {
+            this.setBackpackPanel(false);
+            return;
+        }
+        if (this.placedBottomPanelHeight != this.shownBackpackPanelHeight() || this.placedAccessoryExtent != this.accessoryExtent()) {
+            this.rebuildWidgets();
+        }
+    }
+
+    private void toggleBackpack() {
+        if (this.getMenu().backpackPanelShown()) {
+            this.setBackpackPanel(false);
+        } else if (this.backpackPanelFits()) {
+            this.setBackpackPanel(true);
+        } else {
+            this.openFullBackpackScreen();
+        }
     }
 
     private void refreshIntegrationButtons() {
@@ -145,6 +195,7 @@ public class CompanionInventoryScreen extends AbstractContainerScreen<CompanionM
         menu.setBackpackPanelLocal(open);
         this.minecraft.gameMode.handleInventoryButtonClick(
                 menu.containerId, open ? CompanionMenu.OPEN_BACKPACK_PANEL : CompanionMenu.CLOSE_BACKPACK_PANEL);
+        this.syncPlacement();
     }
 
     private void setScrollRow(int row) {
@@ -406,10 +457,22 @@ public class CompanionInventoryScreen extends AbstractContainerScreen<CompanionM
 
     private static final int TITLE_Y = -12;
 
+    private int companionTitleX() {
+        int base = CompanionMenu.COMPANION_PANEL_X + 8;
+        if (this.topPos + TITLE_Y >= BUTTON_ROW_Y + BUTTON_ROW_HEIGHT) {
+            return base;
+        }
+        int buttonsRight = BUTTON_ROW_X + BACK_BUTTON_WIDTH;
+        if (this.getMenu().backpackAvailable()) {
+            buttonsRight += BUTTON_ROW_GAP + BACKPACK_BUTTON_WIDTH;
+        }
+        return Math.max(base, buttonsRight + TITLE_CLEARANCE - this.leftPos);
+    }
+
     @Override
     protected void renderLabels(GuiGraphics graphics, int mouseX, int mouseY) {
 
-        graphics.drawString(this.font, this.getMenu().getCompanion().getDisplayName(), CompanionMenu.COMPANION_PANEL_X + 8, TITLE_Y, 0xFFFFFF, false);
+        graphics.drawString(this.font, this.getMenu().getCompanion().getDisplayName(), this.companionTitleX(), TITLE_Y, 0xFFFFFF, false);
         graphics.drawString(this.font, Component.translatable("container.inventory"), CompanionMenu.PLAYER_PANEL_X + 8, TITLE_Y, 0xFFFFFF, false);
         if (this.getMenu().backpackPanelShown()) {
             graphics.drawString(this.font, Component.translatable("dropzone.screen.inventory.backpack"),

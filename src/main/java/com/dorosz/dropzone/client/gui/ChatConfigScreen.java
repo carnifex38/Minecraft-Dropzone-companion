@@ -14,7 +14,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 import net.neoforged.neoforge.common.ModConfigSpec;
 
-public final class ChatConfigScreen extends Screen {
+public final class ChatConfigScreen extends DialogScreen {
     private static final int PANEL_WIDTH = 280;
     private static final int PANEL_PADDING = 14;
     private static final int TITLE_HEIGHT = 20;
@@ -23,6 +23,7 @@ public final class ChatConfigScreen extends Screen {
     private static final int PANEL_FILL_COLOR = 0xF0101010;
 
     private final Screen parent;
+    private CanvasLayout.Panel panel = new CanvasLayout.Panel(0, 0, 0, 0);
 
     public ChatConfigScreen(Screen parent) {
         super(Component.translatable("dropzone.screen.chat_config.title"));
@@ -34,30 +35,33 @@ public final class ChatConfigScreen extends Screen {
         this.rebuild();
     }
 
-    private int panelLeft() {
-        return (this.width - PANEL_WIDTH) / 2;
-    }
-
-    private int panelTop() {
-        return Math.max(24, (this.height - this.panelHeight()) / 2);
-    }
-
-    private int panelHeight() {
+    private int rowCount() {
         int rows = 2;
         rows += ChatDisplayConfig.EVENT_BARKS_ENABLED.get() ? 2 : 1;
         rows += ChatDisplayConfig.MEMORY_CALLBACKS_ENABLED.get() ? 2 : 1;
         rows += ChatDisplayConfig.BANTER_ENABLED.get() ? 2 : 1;
         rows += 3;
         rows += 1;
+        return rows;
+    }
+
+    private int desiredHeight() {
+        int rows = this.rowCount();
         return PANEL_PADDING * 2 + TITLE_HEIGHT + rows * ROW_HEIGHT + (rows - 1) * ROW_GAP;
     }
 
-    private void rebuild() {
-        this.clearWidgets();
+    @Override
+    protected void rebuild() {
+        this.resetWidgets();
+        this.panel = CanvasLayout.dialog(this.width, this.height, PANEL_WIDTH, this.desiredHeight());
 
-        int x = this.panelLeft() + PANEL_PADDING;
-        int w = PANEL_WIDTH - PANEL_PADDING * 2;
-        int y = this.panelTop() + PANEL_PADDING + TITLE_HEIGHT;
+        int x = this.panel.left() + PANEL_PADDING;
+        int w = this.panel.width() - PANEL_PADDING * 2;
+        int bodyTop = this.panel.top() + PANEL_PADDING + TITLE_HEIGHT;
+        int footerY = this.panel.bottom() - PANEL_PADDING - ROW_HEIGHT;
+        int bodyRows = this.rowCount() - 1;
+        this.layoutBody(x, bodyTop, w, footerY - ROW_GAP - bodyTop, bodyRows * ROW_HEIGHT + (bodyRows - 1) * ROW_GAP);
+        int y = bodyTop - this.bodyScrollPixels();
 
         y = this.addToggle(x, y, w, "dropzone.screen.chat_config.master", ChatDisplayConfig.MASTER_ENABLED);
         y = this.addToggle(x, y, w, "dropzone.screen.chat_config.bubble", ChatDisplayConfig.BUBBLE_ENABLED);
@@ -71,14 +75,14 @@ public final class ChatConfigScreen extends Screen {
 
         y = this.addToggle(x, y, w, "dropzone.screen.chat_config.chat_responses", ChatDisplayConfig.CHAT_RESPONSES_ENABLED);
         y = this.addToggle(x, y, w, "dropzone.screen.chat_config.command_acknowledgments", ChatDisplayConfig.COMMAND_ACKNOWLEDGMENTS_ENABLED);
-        y = this.addToggle(x, y, w, "dropzone.screen.chat_config.noticing", ChatDisplayConfig.NOTICING_ENABLED);
+        this.addToggle(x, y, w, "dropzone.screen.chat_config.noticing", ChatDisplayConfig.NOTICING_ENABLED);
 
         this.addRenderableWidget(Button.builder(Component.translatable("gui.done"), b -> this.onClose())
-                .bounds(x, y, w, ROW_HEIGHT).build());
+                .bounds(x, footerY, w, ROW_HEIGHT).build());
     }
 
     private int addToggle(int x, int y, int w, String labelKey, ModConfigSpec.BooleanValue value) {
-        this.addRenderableWidget(new ToggleRow(x, y, w, ROW_HEIGHT, Component.translatable(labelKey), value.get(), on -> {
+        this.addBodyWidget(new ToggleRow(x, y, w, ROW_HEIGHT, Component.translatable(labelKey), value.get(), on -> {
             value.set(on);
             value.save();
             this.applyAndRebuild();
@@ -89,7 +93,7 @@ public final class ChatConfigScreen extends Screen {
     private int addCategory(int x, int y, int w, String labelKey, ModConfigSpec.BooleanValue enabled, ModConfigSpec.DoubleValue frequency) {
         y = this.addToggle(x, y, w, labelKey, enabled);
         if (enabled.get()) {
-            this.addRenderableWidget(new PercentSlider(x, y, w, ROW_HEIGHT,
+            this.addBodyWidget(new PercentSlider(x, y, w, ROW_HEIGHT,
                     "dropzone.screen.chat_config.frequency", frequency.get(), value -> {
                 frequency.set(value);
                 frequency.save();
@@ -111,16 +115,17 @@ public final class ChatConfigScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
-        int left = this.panelLeft();
-        int top = this.panelTop();
-        int right = left + PANEL_WIDTH;
-        int bottom = top + this.panelHeight();
-        guiGraphics.fill(left, top, right, bottom, PANEL_FILL_COLOR);
-        drawPanelBorder(guiGraphics, left, top, right, bottom);
-        guiGraphics.drawCenteredString(this.font, this.title, left + PANEL_WIDTH / 2, top + PANEL_PADDING, 0xFFFFFFFF);
+    public void renderBackground(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
+        super.renderBackground(guiGraphics, mouseX, mouseY, partialTick);
+        guiGraphics.fill(this.panel.left(), this.panel.top(), this.panel.right(), this.panel.bottom(), PANEL_FILL_COLOR);
+        drawPanelBorder(guiGraphics, this.panel.left(), this.panel.top(), this.panel.right(), this.panel.bottom());
+        guiGraphics.drawCenteredString(this.font, this.title, this.panel.left() + this.panel.width() / 2, this.panel.top() + PANEL_PADDING, 0xFFFFFFFF);
+    }
 
+    @Override
+    public void render(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
         super.render(guiGraphics, mouseX, mouseY, partialTick);
+        this.renderBody(guiGraphics, mouseX, mouseY, partialTick);
     }
 
     private static final class PercentSlider extends AbstractSliderButton {

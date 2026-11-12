@@ -98,6 +98,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.TagKey;
 import net.minecraft.tags.ItemTags;
+import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
@@ -376,29 +377,15 @@ public class CompanionScreen extends Screen {
         }
     }
 
-    private static final int SIDE_MARGIN = 10;
-    private static final int TITLE_Y = 12;
-    private static final int CONTENT_TOP = 34;
-    private static final int BOTTOM_MARGIN = 10;
-    private static final int COLUMN_GAP = 10;
-    private static final int MAX_PANEL_HEIGHT = 360;
-
-    private static final int NAV_RAIL_MAX = 132;
-    private static final int NAV_RAIL_MIN = 98;
     private static final int NAV_ROW_HEIGHT = 24;
     private static final int NAV_ROW_GAP = 4;
     private static final int NAV_ICON_SIZE = 16;
 
-    private static final int WORK_LIST_MAX = 150;
-    private static final int WORK_LIST_MIN = 112;
     private static final int WORK_ROW_HEIGHT = 22;
     private static final int WORK_ROW_GAP = 4;
     private static final int WORK_LIST_PADDING_X = 8;
     private static final int WORK_LIST_TOP_PADDING = 10;
 
-    private static final int CARD_TARGET_MIN_WIDTH = 240;
-    private static final int CARD_ABS_MIN_WIDTH = 170;
-    private static final int CARD_MAX_WIDTH = 360;
     private static final int CARD_PADDING = 14;
     private static final int SCROLLBAR_WIDTH = 3;
     private static final double SCROLL_STEP = 16.0;
@@ -408,17 +395,17 @@ public class CompanionScreen extends Screen {
     private static final int TITLE_ROW_HEIGHT = 16;
     private static final int SLIDER_HEIGHT = 30;
 
-    private static final int CUSTOMIZE_GAP = 24;
-    private static final int CUSTOMIZE_LEFT_WIDTH = 190;
-    private static final int CUSTOMIZE_RIGHT_WIDTH = 180;
     private static final int SEARCH_HEIGHT = 18;
     private static final int REFRESH_BUTTON_WIDTH = 60;
     private static final int CUSTOMIZE_GRID_MIN_HEIGHT = 62;
     private static final int CUSTOMIZE_PREVIEW_MIN_SIZE = 70;
+    private static final int CUSTOMIZE_TIGHT_PREVIEW_MIN_SIZE = 48;
     private static final int CUSTOMIZE_PREVIEW_MAX_SIZE = 220;
     private static final int CUSTOMIZE_NAME_SECTION_HEIGHT = TITLE_ROW_HEIGHT + ROW_HEIGHT + ROW_GAP + ROW_HEIGHT;
     private static final int CUSTOMIZE_SKIN_URL_SECTION_HEIGHT = ROW_GAP + TITLE_ROW_HEIGHT + ROW_HEIGHT + ROW_GAP + ROW_HEIGHT;
     private static final int SKIN_URL_CHECKBOX_WIDTH = 90;
+    private static final int SKIN_URL_APPLY_MIN_WIDTH = 60;
+    private static final int EDIT_BOX_TEXT_INSET = 8;
 
     private final CompanionEntity companion;
 
@@ -446,12 +433,9 @@ public class CompanionScreen extends Screen {
 
     private FieldPickerContext fieldPicker;
 
-    private int layoutRailWidth = NAV_RAIL_MAX;
-    private int layoutWorkListWidth = WORK_LIST_MAX;
-    private int layoutCardWidth = CARD_TARGET_MIN_WIDTH;
-    private int layoutClusterX = SIDE_MARGIN;
-    private int layoutPanelTop = CONTENT_TOP;
-    private int layoutPanelBottom = CONTENT_TOP + MAX_PANEL_HEIGHT;
+    private CanvasLayout.Cluster layout = CanvasLayout.cluster(
+            CanvasLayout.COMFORTABLE_WIDTH, CanvasLayout.COMFORTABLE_HEIGHT, CanvasLayout.ContentKind.CARD
+    );
 
     private final List<AbstractWidget> cardWidgets = new ArrayList<>();
     private double cardScrollOffset;
@@ -518,78 +502,47 @@ public class CompanionScreen extends Screen {
     }
 
     private void recomputeLayout() {
-        boolean workVisible = this.activeTab == Tab.WORK;
-        int rail = NAV_RAIL_MAX;
-        int workList = workVisible ? WORK_LIST_MAX : 0;
-        int gapCount = workVisible ? 2 : 1;
-        int fixed = 2 * SIDE_MARGIN + rail + workList + gapCount * COLUMN_GAP;
-        int available = this.width - fixed;
+        this.layout = CanvasLayout.cluster(this.width, this.height, this.layoutKind());
+    }
 
-        if (available < CARD_TARGET_MIN_WIDTH) {
-            int deficit = CARD_TARGET_MIN_WIDTH - available;
-            int railShrink = Math.min(deficit, NAV_RAIL_MAX - NAV_RAIL_MIN);
-            rail -= railShrink;
-            deficit -= railShrink;
-            if (workVisible && deficit > 0) {
-                int workShrink = Math.min(deficit, WORK_LIST_MAX - WORK_LIST_MIN);
-                workList -= workShrink;
-                deficit -= workShrink;
-            }
-            fixed = 2 * SIDE_MARGIN + rail + workList + gapCount * COLUMN_GAP;
-            available = this.width - fixed;
-        }
-
-        this.layoutRailWidth = rail;
-        this.layoutWorkListWidth = workList;
-        this.layoutCardWidth = Mth.clamp(available, CARD_ABS_MIN_WIDTH, CARD_MAX_WIDTH);
-
-        int contentWidth = this.activeTab == Tab.CUSTOMIZE
-                ? rail + COLUMN_GAP + CUSTOMIZE_LEFT_WIDTH + CUSTOMIZE_GAP + CUSTOMIZE_RIGHT_WIDTH
-                : rail + gapCount * COLUMN_GAP + workList + this.layoutCardWidth;
-        this.layoutClusterX = Math.max(SIDE_MARGIN, (this.width - contentWidth) / 2);
-
-        int availableHeight = this.height - CONTENT_TOP - BOTTOM_MARGIN;
-        int panelHeight = Math.min(availableHeight, MAX_PANEL_HEIGHT);
-        this.layoutPanelTop = CONTENT_TOP + Math.max(0, (availableHeight - panelHeight) / 2);
-        this.layoutPanelBottom = this.layoutPanelTop + panelHeight;
+    private CanvasLayout.ContentKind layoutKind() {
+        return switch (this.activeTab) {
+            case WORK -> CanvasLayout.ContentKind.WORK;
+            case CUSTOMIZE -> CanvasLayout.ContentKind.CUSTOMIZE;
+            default -> CanvasLayout.ContentKind.CARD;
+        };
     }
 
     private int railX() {
-        return this.layoutClusterX;
+        return this.layout.railX();
     }
 
     private int railWidth() {
-        return this.layoutRailWidth;
-    }
-
-    private int contentAreaX() {
-        return this.railX() + this.railWidth() + COLUMN_GAP;
+        return this.layout.railWidth();
     }
 
     private int workListX() {
-        return this.contentAreaX();
+        return this.layout.workListX();
     }
 
     private int workListWidth() {
-        return this.layoutWorkListWidth;
+        return this.layout.workListWidth();
     }
 
     private int cardX() {
-        return this.activeTab == Tab.WORK
-                ? this.workListX() + this.workListWidth() + COLUMN_GAP
-                : this.contentAreaX();
+        return this.layout.cardX();
     }
 
     private int cardWidth() {
-        return this.layoutCardWidth;
+        return this.layout.cardWidth();
     }
 
     private int cardTop() {
-        return this.layoutPanelTop;
+        return this.layout.panelTop();
     }
 
     private int cardBottom() {
-        return this.layoutPanelBottom;
+        return this.layout.panelBottom();
     }
 
     private boolean isOverCard(double mouseX, double mouseY) {
@@ -624,7 +577,7 @@ public class CompanionScreen extends Screen {
         for (Tab tab : Tab.values()) {
             boolean active = tab == this.activeTab;
             this.addRenderableWidget(new NavRailButton(
-                    x, y, this.railWidth(), NAV_ROW_HEIGHT, tab.label, tab.icon, active, () -> this.selectTab(tab)
+                    x, y, this.railWidth(), NAV_ROW_HEIGHT, tab.label, tab.icon, active, this.layout.rail().showsLabels(), () -> this.selectTab(tab)
             ));
             y += NAV_ROW_HEIGHT + NAV_ROW_GAP;
         }
@@ -1203,16 +1156,16 @@ public class CompanionScreen extends Screen {
 
         y = this.addSectionLabel(x, y, w, Component.translatable("dropzone.screen.work.category_title", Component.translatable(def.label())));
         if (def.job() == WorkJob.CRAFTING) {
-            y = this.addSectionLabel(x, y, w, "dropzone.screen.work.crafting_bills_1");
-            return this.addSectionLabel(x, y, w, "dropzone.screen.work.crafting_bills_2");
+            y = this.addWrappedTextRow(x, y, w, Component.translatable("dropzone.screen.work.crafting_bills_1"));
+            return this.addWrappedTextRow(x, y, w, Component.translatable("dropzone.screen.work.crafting_bills_2"));
         }
         if (def.job() == WorkJob.COOKING) {
-            y = this.addSectionLabel(x, y, w, "dropzone.screen.work.cooking_bills_1");
-            return this.addSectionLabel(x, y, w, "dropzone.screen.work.station_bills_2");
+            y = this.addWrappedTextRow(x, y, w, Component.translatable("dropzone.screen.work.cooking_bills_1"));
+            return this.addWrappedTextRow(x, y, w, Component.translatable("dropzone.screen.work.station_bills_2"));
         }
         if (def.job() == WorkJob.SMELTING) {
-            y = this.addSectionLabel(x, y, w, "dropzone.screen.work.smelting_bills_1");
-            return this.addSectionLabel(x, y, w, "dropzone.screen.work.station_bills_2");
+            y = this.addWrappedTextRow(x, y, w, Component.translatable("dropzone.screen.work.smelting_bills_1"));
+            return this.addWrappedTextRow(x, y, w, Component.translatable("dropzone.screen.work.station_bills_2"));
         }
 
         List<String> fieldLabels = def.field().optionLabels();
@@ -1223,7 +1176,7 @@ public class CompanionScreen extends Screen {
         ));
 
         if (def.hint() != null) {
-            y = this.addSectionLabel(x, y, w, def.hint());
+            y = this.addWrappedTextRow(x, y, w, Component.translatable(def.hint()));
         }
 
         for (int sliderIndex = 0; sliderIndex < def.sliders().size(); sliderIndex++) {
@@ -1342,11 +1295,23 @@ public class CompanionScreen extends Screen {
     }
 
     private int customizeLeftX() {
-        return this.contentAreaX();
+        return this.layout.customizeLeftX();
+    }
+
+    private int customizeLeftWidth() {
+        return this.layout.customizeLeftWidth();
     }
 
     private int customizeRightX() {
-        return this.customizeLeftX() + CUSTOMIZE_LEFT_WIDTH + CUSTOMIZE_GAP;
+        return this.layout.customizeRightX();
+    }
+
+    private int customizeRightWidth() {
+        return this.layout.customizeRightWidth();
+    }
+
+    private Component clippedHint(String translationKey, int boxWidth) {
+        return GuiText.clip(this.font, Component.translatable(translationKey), boxWidth - EDIT_BOX_TEXT_INSET);
     }
 
     private void buildCustomizeCard() {
@@ -1357,14 +1322,17 @@ public class CompanionScreen extends Screen {
 
         int top = this.cardTop() + CARD_PADDING;
         int leftX = this.customizeLeftX();
+        int leftWidth = this.customizeLeftWidth();
         int rightX = this.customizeRightX();
-        int searchWidth = CUSTOMIZE_LEFT_WIDTH - REFRESH_BUTTON_WIDTH - ROW_GAP;
+        int rightWidth = this.customizeRightWidth();
+        int refreshWidth = Math.min(REFRESH_BUTTON_WIDTH, leftWidth / 3);
+        int searchWidth = leftWidth - refreshWidth - ROW_GAP;
 
-        this.addRenderableWidget(new SectionLabel(leftX, top - 12, CUSTOMIZE_LEFT_WIDTH, Component.translatable("dropzone.screen.customize.skins_title")));
+        this.addRenderableWidget(new SectionLabel(leftX, top - 12, leftWidth, Component.translatable("dropzone.screen.customize.skins_title")));
 
         EditBox searchBox = new EditBox(this.font, leftX, top, searchWidth, SEARCH_HEIGHT, Component.translatable("dropzone.screen.item_picker.search"));
         searchBox.setMaxLength(64);
-        searchBox.setHint(Component.translatable("dropzone.screen.skin_picker.search_hint"));
+        searchBox.setHint(this.clippedHint("dropzone.screen.skin_picker.search_hint", searchWidth));
         searchBox.setResponder(query -> {
             if (this.skinPickerGrid != null) {
                 this.skinPickerGrid.setFilter(query);
@@ -1373,58 +1341,58 @@ public class CompanionScreen extends Screen {
         this.addRenderableWidget(searchBox);
 
         Button refreshButton = Button.builder(Component.translatable("dropzone.screen.customize.refresh"), b -> this.refreshSkins())
-                .bounds(leftX + searchWidth + ROW_GAP, top, REFRESH_BUTTON_WIDTH, SEARCH_HEIGHT)
+                .bounds(leftX + searchWidth + ROW_GAP, top, refreshWidth, SEARCH_HEIGHT)
                 .build();
         this.addRenderableWidget(refreshButton);
 
         int gridTop = top + SEARCH_HEIGHT + ROW_GAP;
         int gridBottom = this.cardBottom();
         this.skinPickerGrid = new SkinPickerGrid(
-                leftX, gridTop, CUSTOMIZE_LEFT_WIDTH, Math.max(CUSTOMIZE_GRID_MIN_HEIGHT, gridBottom - gridTop),
+                leftX, gridTop, leftWidth, Math.max(CUSTOMIZE_GRID_MIN_HEIGHT, gridBottom - gridTop),
                 this.companion::getSkinId, this::pickSkin
         );
         this.addRenderableWidget(this.skinPickerGrid);
 
         int previewSize = this.customizePreviewSize();
-        int previewX = rightX + (CUSTOMIZE_RIGHT_WIDTH - previewSize) / 2;
+        int previewX = rightX + (rightWidth - previewSize) / 2;
         this.addRenderableWidget(new EntityPreviewPanel(previewX, top, previewSize, this.companion));
 
         int renameTop = top + previewSize + ROW_GAP + TITLE_ROW_HEIGHT;
-        this.addRenderableWidget(new SectionLabel(rightX, renameTop - TITLE_ROW_HEIGHT, CUSTOMIZE_RIGHT_WIDTH, Component.translatable("dropzone.screen.customize.name_title")));
-        this.renameBox = new EditBox(this.font, rightX, renameTop, CUSTOMIZE_RIGHT_WIDTH, ROW_HEIGHT, Component.translatable("dropzone.screen.customize.name_title"));
+        this.addRenderableWidget(new SectionLabel(rightX, renameTop - TITLE_ROW_HEIGHT, rightWidth, Component.translatable("dropzone.screen.customize.name_title")));
+        this.renameBox = new EditBox(this.font, rightX, renameTop, rightWidth, ROW_HEIGHT, Component.translatable("dropzone.screen.customize.name_title"));
         this.renameBox.setMaxLength(CompanionEntity.MAX_NAME_LENGTH);
         Component existingName = this.companion.getCustomName();
         this.renameBox.setValue(existingName != null ? existingName.getString() : "");
-        this.renameBox.setHint(Component.translatable("dropzone.screen.customize.name_hint"));
+        this.renameBox.setHint(this.clippedHint("dropzone.screen.customize.name_hint", rightWidth));
         this.addRenderableWidget(this.renameBox);
 
         Button renameButton = Button.builder(Component.translatable("dropzone.screen.customize.rename"), b -> this.renameCompanion())
-                .bounds(rightX, renameTop + ROW_HEIGHT + ROW_GAP, CUSTOMIZE_RIGHT_WIDTH, ROW_HEIGHT)
+                .bounds(rightX, renameTop + ROW_HEIGHT + ROW_GAP, rightWidth, ROW_HEIGHT)
                 .build();
         this.addRenderableWidget(renameButton);
 
         int urlTop = renameTop + ROW_HEIGHT + ROW_GAP + ROW_HEIGHT + ROW_GAP + TITLE_ROW_HEIGHT;
-        this.addRenderableWidget(new SectionLabel(rightX, urlTop - TITLE_ROW_HEIGHT, CUSTOMIZE_RIGHT_WIDTH, Component.translatable("dropzone.screen.customize.skin_url_title")));
-        this.skinUrlBox = new EditBox(this.font, rightX, urlTop, CUSTOMIZE_RIGHT_WIDTH, ROW_HEIGHT, Component.translatable("dropzone.screen.customize.skin_url_title"));
+        this.addRenderableWidget(new SectionLabel(rightX, urlTop - TITLE_ROW_HEIGHT, rightWidth, Component.translatable("dropzone.screen.customize.skin_url_title")));
+        this.skinUrlBox = new EditBox(this.font, rightX, urlTop, rightWidth, ROW_HEIGHT, Component.translatable("dropzone.screen.customize.skin_url_title"));
         this.skinUrlBox.setMaxLength(CompanionEntity.MAX_SKIN_URL_LENGTH);
         this.skinUrlBox.setValue(this.companion.getSkinUrl());
-        this.skinUrlBox.setHint(Component.translatable("dropzone.screen.customize.skin_url_hint"));
+        this.skinUrlBox.setHint(this.clippedHint("dropzone.screen.customize.skin_url_hint", rightWidth));
         this.addRenderableWidget(this.skinUrlBox);
 
         int urlControlsTop = urlTop + ROW_HEIGHT + ROW_GAP;
+        int slimWidth = rightWidth >= SKIN_URL_CHECKBOX_WIDTH + ROW_GAP + SKIN_URL_APPLY_MIN_WIDTH
+                ? SKIN_URL_CHECKBOX_WIDTH
+                : (rightWidth - ROW_GAP) / 2;
         Checkbox slimCheckbox = Checkbox.builder(Component.translatable("dropzone.screen.customize.slim"), this.font)
                 .pos(rightX, urlControlsTop)
                 .selected(this.companion.isSkinUrlSlim())
-                .maxWidth(SKIN_URL_CHECKBOX_WIDTH)
+                .maxWidth(slimWidth)
                 .onValueChange((checkbox, value) -> this.setSkinUrlSlim(value))
                 .build();
         this.addRenderableWidget(slimCheckbox);
 
         Button applySkinUrlButton = Button.builder(Component.translatable("dropzone.screen.customize.apply"), b -> this.applySkinUrl())
-                .bounds(
-                        rightX + SKIN_URL_CHECKBOX_WIDTH + ROW_GAP, urlControlsTop,
-                        CUSTOMIZE_RIGHT_WIDTH - SKIN_URL_CHECKBOX_WIDTH - ROW_GAP, ROW_HEIGHT
-                )
+                .bounds(rightX + slimWidth + ROW_GAP, urlControlsTop, rightWidth - slimWidth - ROW_GAP, ROW_HEIGHT)
                 .build();
         this.addRenderableWidget(applySkinUrlButton);
     }
@@ -1639,7 +1607,8 @@ public class CompanionScreen extends Screen {
     private int customizePreviewSize() {
         int top = this.cardTop() + CARD_PADDING;
         int available = this.cardBottom() - top - ROW_GAP - CUSTOMIZE_NAME_SECTION_HEIGHT - CUSTOMIZE_SKIN_URL_SECTION_HEIGHT;
-        return Mth.clamp(available, CUSTOMIZE_PREVIEW_MIN_SIZE, Math.min(CUSTOMIZE_PREVIEW_MAX_SIZE, CUSTOMIZE_RIGHT_WIDTH));
+        int minimumSize = this.layout.tight() ? CUSTOMIZE_TIGHT_PREVIEW_MIN_SIZE : CUSTOMIZE_PREVIEW_MIN_SIZE;
+        return Mth.clamp(available, minimumSize, Math.min(CUSTOMIZE_PREVIEW_MAX_SIZE, this.customizeRightWidth()));
     }
 
     private void selectMode(CompanionMode mode) {
@@ -1749,7 +1718,7 @@ public class CompanionScreen extends Screen {
         this.renderWorkListBorder(guiGraphics);
         this.renderCardBackgrounds(guiGraphics);
         this.renderCardWidgets(guiGraphics, mouseX, mouseY, partialTick);
-        guiGraphics.drawCenteredString(this.font, this.companion.getDisplayName(), this.width / 2, TITLE_Y, 0xFFFFFF);
+        guiGraphics.drawCenteredString(this.font, this.companion.getDisplayName(), this.width / 2, this.layout.titleY(), 0xFFFFFF);
         this.renderWorkListTooltips(guiGraphics, mouseX, mouseY);
     }
 
@@ -1760,6 +1729,15 @@ public class CompanionScreen extends Screen {
         for (AbstractWidget widget : this.workListWidgets) {
             if (widget instanceof WorkJobRow row && row.isTierBadgeHovered(mouseX, mouseY)) {
                 guiGraphics.renderTooltip(this.font, row.tierTooltip(), Optional.empty(), mouseX, mouseY);
+                return;
+            }
+        }
+        if (!this.isOverWorkListColumn(mouseX, mouseY)) {
+            return;
+        }
+        for (AbstractWidget widget : this.workListWidgets) {
+            if (widget instanceof WorkJobRow row && row.isLabelClipped() && row.isMouseOver(mouseX, mouseY)) {
+                guiGraphics.renderTooltip(this.font, row.getMessage(), mouseX, mouseY);
                 return;
             }
         }
@@ -1775,7 +1753,9 @@ public class CompanionScreen extends Screen {
         int y2 = this.cardBottom();
         guiGraphics.enableScissor(x1, y1, x2, y2);
         for (AbstractWidget widget : this.workListWidgets) {
-            widget.render(guiGraphics, mouseX, mouseY, partialTick);
+            if (widget.getBottom() > y1 && widget.getY() < y2) {
+                widget.render(guiGraphics, mouseX, mouseY, partialTick);
+            }
         }
         guiGraphics.disableScissor();
 
@@ -1802,7 +1782,9 @@ public class CompanionScreen extends Screen {
         int y2 = this.cardBottom();
         guiGraphics.enableScissor(x1, y1, x2, y2);
         for (AbstractWidget widget : this.cardWidgets) {
-            widget.render(guiGraphics, mouseX, mouseY, partialTick);
+            if (widget.getBottom() > y1 && widget.getY() < y2) {
+                widget.render(guiGraphics, mouseX, mouseY, partialTick);
+            }
         }
         guiGraphics.disableScissor();
 
@@ -1837,11 +1819,11 @@ public class CompanionScreen extends Screen {
         if (this.activeTab == Tab.CUSTOMIZE) {
             int leftX = this.customizeLeftX();
             int top = this.cardTop() + CARD_PADDING;
-            drawPanel(guiGraphics, leftX - 4, top - 4, leftX + CUSTOMIZE_LEFT_WIDTH + 4, this.cardBottom() + 4);
+            drawPanel(guiGraphics, leftX - 4, top - 4, leftX + this.customizeLeftWidth() + 4, this.cardBottom() + 4);
             int rightX = this.customizeRightX();
             int previewSize = this.customizePreviewSize();
             drawPanel(
-                    guiGraphics, rightX - 4, top - 4, rightX + CUSTOMIZE_RIGHT_WIDTH + 4,
+                    guiGraphics, rightX - 4, top - 4, rightX + this.customizeRightWidth() + 4,
                     top + previewSize + ROW_GAP + CUSTOMIZE_NAME_SECTION_HEIGHT + CUSTOMIZE_SKIN_URL_SECTION_HEIGHT + 4
             );
             return;
@@ -1878,15 +1860,27 @@ public class CompanionScreen extends Screen {
     }
 
     private static final class NavRailButton extends AbstractWidget {
+        private static final int ICON_INSET = 6;
+        private static final int ICON_TEXT_GAP = 8;
+
         private final Item icon;
         private final boolean active;
+        private final boolean showsLabel;
+        private final FormattedCharSequence label;
         private final Runnable onClick;
 
-        NavRailButton(int x, int y, int width, int height, Component label, Item icon, boolean active, Runnable onClick) {
+        NavRailButton(int x, int y, int width, int height, Component label, Item icon, boolean active, boolean showsLabel, Runnable onClick) {
             super(x, y, width, height, label);
             this.icon = icon;
             this.active = active;
+            this.showsLabel = showsLabel;
             this.onClick = onClick;
+            Font font = Minecraft.getInstance().font;
+            int labelSpace = width - ICON_INSET - NAV_ICON_SIZE - ICON_TEXT_GAP - ICON_INSET;
+            this.label = GuiText.fit(font, label, labelSpace);
+            if (!showsLabel || !GuiText.fits(font, label, labelSpace)) {
+                this.setTooltip(Tooltip.create(label));
+            }
         }
 
         @Override
@@ -1898,14 +1892,17 @@ public class CompanionScreen extends Screen {
                 g.fill(this.getX(), this.getY(), this.getX() + this.width, this.getY() + this.height, 0x1AFFFFFF);
             }
 
-            int iconX = this.getX() + 6;
+            int iconX = this.showsLabel ? this.getX() + ICON_INSET : this.getX() + (this.width - NAV_ICON_SIZE) / 2;
             int iconY = this.getY() + (this.height - NAV_ICON_SIZE) / 2;
             g.renderItem(new ItemStack(this.icon), iconX, iconY);
 
+            if (!this.showsLabel) {
+                return;
+            }
             Font font = Minecraft.getInstance().font;
-            int textX = iconX + NAV_ICON_SIZE + 8;
+            int textX = iconX + NAV_ICON_SIZE + ICON_TEXT_GAP;
             int textY = centeredTextY(this.getY(), this.height, font.lineHeight);
-            g.drawString(font, this.getMessage(), textX, textY, this.active ? 0xFFFFFFFF : 0xFFCCCCCC, false);
+            g.drawString(font, this.label, textX, textY, this.active ? 0xFFFFFFFF : 0xFFCCCCCC, false);
         }
 
         @Override
@@ -1929,6 +1926,9 @@ public class CompanionScreen extends Screen {
         private static final int TIER_BADGE_HEIGHT = 12;
         private static final int TIER_BADGE_GAP_TO_DOT = 6;
 
+        private static final int LABEL_OFFSET = ICON_INSET + 18;
+        private static final int LABEL_GAP_TO_BADGE = 4;
+
         private final Item icon;
         private final boolean enabled;
         private final boolean active;
@@ -1936,6 +1936,8 @@ public class CompanionScreen extends Screen {
         private final Consumer<Boolean> onToggleEnabled;
         private final IntConsumer onSetTier;
         private final Runnable onSelect;
+        private final FormattedCharSequence label;
+        private final boolean labelClipped;
 
         WorkJobRow(
                 int x, int y, int w, int h, Component label, Item icon, boolean enabled, boolean active, int tier,
@@ -1949,6 +1951,14 @@ public class CompanionScreen extends Screen {
             this.onToggleEnabled = onToggleEnabled;
             this.onSetTier = onSetTier;
             this.onSelect = onSelect;
+            Font font = Minecraft.getInstance().font;
+            int labelSpace = tierBadgeX(x, w) - LABEL_GAP_TO_BADGE - (x + LABEL_OFFSET);
+            this.label = GuiText.fit(font, label, labelSpace);
+            this.labelClipped = !GuiText.fits(font, label, labelSpace);
+        }
+
+        boolean isLabelClipped() {
+            return this.labelClipped;
         }
 
         private int dotX() {
@@ -2047,7 +2057,7 @@ public class CompanionScreen extends Screen {
             Font font = Minecraft.getInstance().font;
             int textX = iconX + 18;
             int textY = centeredTextY(this.getY(), this.height, font.lineHeight);
-            g.drawString(font, this.getMessage(), textX, textY, this.enabled ? 0xFFFFFFFF : 0xFFAAAAAA, false);
+            g.drawString(font, this.label, textX, textY, this.enabled ? 0xFFFFFFFF : 0xFFAAAAAA, false);
 
             int dotX = this.dotX();
             int dotY = this.getY() + (this.height - this.dotSize()) / 2;
@@ -2152,7 +2162,7 @@ public class CompanionScreen extends Screen {
 
         @Override
         public void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-            g.drawCenteredString(Minecraft.getInstance().font, this.getMessage(), this.getX() + this.width / 2, this.getY(), 0xFFFFFF);
+            GuiText.drawCentered(g, Minecraft.getInstance().font, this.getMessage(), this.getX() + this.width / 2, this.getY(), this.width, 0xFFFFFF);
             int trackY = this.getY() + 20;
             drawTrack(g, this.getX(), trackY, this.width, this.value);
             int knobX = this.getX() + (int) Math.round(this.width * this.value);
@@ -2202,7 +2212,7 @@ public class CompanionScreen extends Screen {
 
         @Override
         public void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-            g.drawCenteredString(Minecraft.getInstance().font, this.getMessage(), this.getX() + this.width / 2, this.getY(), 0xFFFFFF);
+            GuiText.drawCentered(g, Minecraft.getInstance().font, this.getMessage(), this.getX() + this.width / 2, this.getY(), this.width, 0xFFFFFF);
             int trackY = this.getY() + 20;
             drawTrack(g, this.getX(), trackY, this.width, this.value);
             int currentIndex = this.currentIndex();
