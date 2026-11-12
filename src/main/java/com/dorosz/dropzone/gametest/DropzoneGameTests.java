@@ -1001,6 +1001,7 @@ public final class DropzoneGameTests {
     @GameTest(template = "empty")
     public static void miningTargetsOreWithAtLeastOneSafeFace(GameTestHelper helper) {
         CompanionEntity companion = setUpHomeMiner(helper);
+        companion.setWorkRadius(CompanionEntity.MIN_WORK_RADIUS);
         companion.getInventory().setItem(0, new ItemStack(Items.IRON_PICKAXE));
 
         BlockPos orePos = helper.absolutePos(new BlockPos(2, 2, 0));
