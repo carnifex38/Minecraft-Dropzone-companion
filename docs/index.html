@@ -763,9 +763,9 @@
   <section>
     <div class="section-head">
       <h2>Hardening &middot; Review, Damage &amp; Kiting</h2>
-      <span class="count-pill">6 / 6 fixes &amp; checks, 489 GameTests</span>
+      <span class="count-pill">7 / 7 fixes &amp; checks, 495 GameTests</span>
     </div>
-    <p class="section-sub">A sweep of the integration layer for leaks, lag, and dead code, a damage bug that let a companion one-shot a warden, and the first measurement of kiting against real chasing mobs.</p>
+    <p class="section-sub">A sweep of the integration layer for leaks, lag, and dead code, a damage bug that let a companion one-shot a warden, the first measurement of kiting against real chasing mobs, and a work scan that could drop an ore or log right beside the companion.</p>
     <div class="items">
       <div class="item">
         <span class="status done">Done</span>
@@ -797,13 +797,18 @@
         <h3>Archers are not a swarm</h3>
         <p>Skeletons and other ranged attackers no longer count as pursuers. A group of them used to put the companion into kiting with nothing to back away from, so it stood still in the arrows, or ran from archers nine to twelve blocks away, while its sword goal could not run. With the animated swings on, against four skeletons it took 54 to 78 damage and left some standing; with kiting out of the way it takes 25 to 44 and finishes all four.</p>
       </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>A scan that keeps what is beside it</h3>
+        <p>A miner or woodcutter roaming for work searches outward for a target, and stops after three milliseconds of wall-clock time so a big search cannot stall the server. It also checked that clock right after finding a candidate, so a hiccup of that length in the middle of a scan, most likely a garbage-collection pause, threw away an ore or log it could have worked without taking a step. Two runs of the automated tests failed on 2026-11-09 because a companion missed an ore or a log one or two blocks away; the pause itself was never caught, so that is the likeliest cause, not a proven one. A scan now looks at its nearest two thousand positions before it consults the clock at all, and returns anything within reach whatever the clock says; the budget still ends the search beyond that. Six automated tests hand the scans a clock that is already spent.</p>
+      </div>
     </div>
   </section>
 
   <section>
     <div class="section-head">
       <h2>Beyond the Roadmap</h2>
-      <span class="count-pill">21 / 21, off-roadmap</span>
+      <span class="count-pill">24 / 24, off-roadmap</span>
     </div>
     <p class="section-sub">Standalone features outside the milestone roadmap — letting a companion go for good, making the one you keep look like yours, and a run of small quality-of-life extras along the way.</p>
     <div class="items">
@@ -912,6 +917,21 @@
         <h3>Fits any screen size</h3>
         <p>Every screen was laid out for one setup, GUI scale 3 on a 1080p monitor, and ran off the edge or overlapped on anything smaller. In Minecraft's default window the Customize tab lost its preview and skin fields past the right edge, the Work tab's job names ran under their priority badges, the inventory's backpack and Curios panels hung off the screen, and the Companion List and Chat Settings ran off the bottom with no way to scroll. Each screen now works out its layout from the size of the game window, down to the smallest Minecraft allows. On narrower windows the tab rail shrinks to icons with the names as tooltips, text that does not fit ends in an ellipsis and a tooltip instead of overlapping, the Customize tab keeps both its columns, the Companion List and Chat Settings keep their title and Done button in place while the rows between them scroll, and the inventory shifts just far enough to keep its side panels visible, handing a big backpack to its own screen when the slots cannot fit. Long hints wrap, and the Chat Settings sliders read Frequency instead of a raw key. On a 1080p screen at GUI scale 3 the layout is otherwise as it was. Nineteen unit tests pin the arithmetic and every screen was checked by screenshot at eight window sizes from 320x240 to 1280x720; hover tooltips and a hands-on click-through have not been tried in a live game yet.</p>
       </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Home and Summon land on solid ground</h3>
+        <p>Sneak-clicking the top of a bed to set Home could store the spot on the roof of the room, or on the hillside above a tunnel: the search for somewhere to stand looked upward through solid blocks for a full-height floor, and a bed is shorter than a block, so it climbed through the ceiling. Summon had a related fault and refused to bring a companion to an owner standing on carpet, a slab, a path, farmland, soul sand, or snow (&ldquo;No safe spot&rdquo;). Both now use the check Minecraft applies when a rider gets off a mount: it tries the spot asked for first, then takes the nearest valid spot within four blocks, never through a wall or ceiling. The Set Home prompt, which always said Shift, now names whichever key you bound to sneak. A Home set before the fix keeps its old spot until you set it again. Six automated tests cover it; it has not been tried on a dedicated server yet.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Going to bed without the flicker</h3>
+        <p>A companion heading for bed could lie down and get up again every few seconds when a monster kept coming into view and leaving it: in a test with a monster in view for 40 of every 120 ticks she lay down 11 times in 1,650 ticks. She now waits ten quiet seconds before she tries, waits twice as long each time she gives up in a row (from 5 seconds up to 80), and ignores monsters that are dead, allied with her, or that would not stop a player sleeping anyway, such as an Enderman or Zombified Piglin nobody has angered. The same test now sees 4 lie-downs, no longer a few seconds apart; a monster that keeps seeing her bed still keeps her up. The third give-up in a row writes one line to the server log naming the monster. The monsters on the server where this was reported were never seen, so this is the likeliest cause, not a proven one. Two automated tests cover it; it has not been tried on that server yet.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Far Summon and Home wait for the chunk</h3>
+        <p>Summon from far away was reported to fail on a dedicated server while it worked in single player. It could not be reproduced: a test that waits until the companion's chunk has really unloaded, then summons her, passes, so this is a precaution and not a confirmed cure. A Summon now waits thirty seconds instead of ten, renews its hold on her chunk every five seconds, wakes a smaller patch of land around her so she arrives sooner (33 ticks against 50 in the slowest test case), and says on the action bar that it is calling her. A timeout always leaves a warning line in the server log, and that line is what to report if it still fails. Home had a hole of its own: nothing loaded the home's chunk, so sending a companion home from far away ended in &ldquo;Home is blocked&rdquo;; it now wakes that chunk and waits for it. Four automated tests cover it; none of it has been tried on the server yet.</p>
+      </div>
     </div>
   </section>
 
@@ -936,7 +956,7 @@
 
   <footer>
     <span>Status reflects everything confirmed working in live testing, as of November 2026.</span>
-    <span class="tags">combat &middot; homebase &middot; customization &middot; m6-foundation &middot; m6-mining &middot; m6-woodcutting &middot; m6-farming &middot; m6-fishing &middot; m6-husbandry &middot; doors-and-ladders &middot; job-optimization &middot; crafting &middot; m6-cooking &middot; polishing &middot; survival-acquisition &middot; chat-and-relationships &middot; companion-formation-v2 &middot; optimization-v3 &middot; kiting-rework &middot; integrations &middot; cleric-profile &middot; companion-attends-open-screens &middot; iron-cast-animations &middot; hns-weapon-style-animations &middot; noticing-engine &middot; sleep-state-fix &middot; gui-scale-independence</span>
+    <span class="tags">combat &middot; homebase &middot; customization &middot; m6-foundation &middot; m6-mining &middot; m6-woodcutting &middot; m6-farming &middot; m6-fishing &middot; m6-husbandry &middot; doors-and-ladders &middot; job-optimization &middot; crafting &middot; m6-cooking &middot; polishing &middot; survival-acquisition &middot; chat-and-relationships &middot; companion-formation-v2 &middot; optimization-v3 &middot; kiting-rework &middot; integrations &middot; cleric-profile &middot; companion-attends-open-screens &middot; iron-cast-animations &middot; hns-weapon-style-animations &middot; noticing-engine &middot; sleep-state-fix &middot; gui-scale-independence &middot; dedicated-server-fixes &middot; scan-deadline-fix</span>
   </footer>
 
 </div>
