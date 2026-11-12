@@ -22,6 +22,7 @@ import java.util.TreeSet;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
+import java.util.function.LongSupplier;
 import java.util.function.Predicate;
 
 import javax.annotation.Nullable;
@@ -1142,6 +1143,56 @@ public final class DropzoneGameTests {
         helper.succeed();
     }
 
+    private static LongSupplier expiredScanClock() {
+        long[] calls = {0L};
+        return () -> calls[0]++ == 0L ? 0L : 10_000_000L;
+    }
+
+    private static CompanionEntity setUpHomeMinerWithAPickaxe(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeMiner(helper);
+        companion.setWorkRadius(CompanionEntity.MIN_WORK_RADIUS);
+        companion.getInventory().setItem(0, new ItemStack(Items.IRON_PICKAXE));
+        return companion;
+    }
+
+    @GameTest(template = "empty")
+    public static void miningScoutStillFindsTheOreBesideItAfterItsTimeBudgetHasRunOut(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeMinerWithAPickaxe(helper);
+        BlockPos orePos = helper.absolutePos(new BlockPos(1, 2, 0));
+        placeExposedOre(helper, orePos, Blocks.IRON_ORE.defaultBlockState());
+
+        helper.assertValueEqual(
+                CompanionMiningController.findScoutTarget(companion, expiredScanClock()), Optional.of(orePos),
+                "an ore beside the companion must be found even when the scan's time budget is already spent"
+        );
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void miningScoutStillFindsAnOreWithinReachAfterItsTimeBudgetHasRunOut(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeMinerWithAPickaxe(helper);
+        BlockPos orePos = helper.absolutePos(new BlockPos(4, 2, 0));
+        placeExposedOre(helper, orePos, Blocks.IRON_ORE.defaultBlockState());
+
+        helper.assertValueEqual(
+                CompanionMiningController.findScoutTarget(companion, expiredScanClock()), Optional.of(orePos),
+                "the scan must examine everything the companion can mine from where it stands before it honors its time budget"
+        );
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void miningScoutStopsForAnOreBeyondReachOnceItsTimeBudgetHasRunOut(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeMinerWithAPickaxe(helper);
+        placeExposedOre(helper, helper.absolutePos(new BlockPos(5, 2, 0)), Blocks.IRON_ORE.defaultBlockState());
+
+        helper.assertValueEqual(
+                CompanionMiningController.findScoutTarget(companion, expiredScanClock()), Optional.empty(),
+                "an ore beyond reach must not be pursued, and its path probe must not start, once the time budget is spent"
+        );
+        helper.succeed();
+    }
+
     private static CompanionEntity setUpHomeWoodcutter(GameTestHelper helper) {
         CompanionEntity companion = createCompanion(helper);
         BlockPos home = helper.absolutePos(new BlockPos(0, 2, 0));
@@ -1350,6 +1401,51 @@ public final class DropzoneGameTests {
         helper.getLevel().setBlockAndUpdate(sprucePos, Blocks.SPRUCE_LOG.defaultBlockState());
         helper.assertTrue(CompanionWoodCuttingController.isActive(companion), "whitelisted log should be targeted");
         helper.assertValueEqual(companion.getWoodCuttingState().targetPos(), sprucePos, "whitelisted log was not selected as the target");
+        helper.succeed();
+    }
+
+    private static CompanionEntity setUpHomeWoodcutterWithAnAxe(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeWoodcutter(helper);
+        companion.setWorkRadius(CompanionEntity.MIN_WORK_RADIUS);
+        companion.getInventory().setItem(0, new ItemStack(Items.IRON_AXE));
+        return companion;
+    }
+
+    @GameTest(template = "empty")
+    public static void woodCuttingScanStillFindsTheLogBesideItAfterItsTimeBudgetHasRunOut(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeWoodcutterWithAnAxe(helper);
+        BlockPos logPos = helper.absolutePos(new BlockPos(1, 2, 0));
+        helper.getLevel().setBlockAndUpdate(logPos, Blocks.OAK_LOG.defaultBlockState());
+
+        helper.assertValueEqual(
+                CompanionWoodCuttingController.findScanTarget(companion, helper.getLevel(), expiredScanClock()), Optional.of(logPos),
+                "a log beside the companion must be found even when the scan's time budget is already spent"
+        );
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void woodCuttingScanStillFindsALogWithinReachAfterItsTimeBudgetHasRunOut(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeWoodcutterWithAnAxe(helper);
+        BlockPos logPos = helper.absolutePos(new BlockPos(4, 2, 0));
+        helper.getLevel().setBlockAndUpdate(logPos, Blocks.OAK_LOG.defaultBlockState());
+
+        helper.assertValueEqual(
+                CompanionWoodCuttingController.findScanTarget(companion, helper.getLevel(), expiredScanClock()), Optional.of(logPos),
+                "the scan must examine everything the companion can chop from where it stands before it honors its time budget"
+        );
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void woodCuttingScanStopsForALogBeyondReachOnceItsTimeBudgetHasRunOut(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeWoodcutterWithAnAxe(helper);
+        helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(5, 2, 0)), Blocks.OAK_LOG.defaultBlockState());
+
+        helper.assertValueEqual(
+                CompanionWoodCuttingController.findScanTarget(companion, helper.getLevel(), expiredScanClock()), Optional.empty(),
+                "a log beyond reach must not be pursued, and its path probe must not start, once the time budget is spent"
+        );
         helper.succeed();
     }
 

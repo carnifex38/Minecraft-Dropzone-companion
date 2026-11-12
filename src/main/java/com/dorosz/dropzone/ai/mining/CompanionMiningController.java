@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiPredicate;
+import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
 import javax.annotation.Nullable;
@@ -73,6 +74,8 @@ public final class CompanionMiningController {
     private static final double SPEED_MODIFIER = 1.0D;
     private static final double MINE_RANGE = 5.0D;
     private static final double MINE_RANGE_SQR = MINE_RANGE * MINE_RANGE;
+    private static final int REACH_RINGS = (int) Math.ceil(MINE_RANGE);
+    private static final int MIN_POSITIONS_BEFORE_DEADLINE = (2 * REACH_RINGS + 1) * (2 * REACH_RINGS + 1) * (2 * SEARCH_HEIGHT_SPAN + 1);
     private static final float SCOUT_PROBE_RANGE = 72.0F;
     private static final int SCOUT_PROBE_NODES = 1024;
     private static final int APPROACH_TIMEOUT_TICKS = 100;
@@ -371,7 +374,7 @@ public final class CompanionMiningController {
             return Optional.empty();
         }
         long started = AiProfiler.start();
-        Optional<BlockPos> scoutTarget = findScoutTarget(companion);
+        Optional<BlockPos> scoutTarget = findScoutTarget(companion, System::nanoTime);
         AiProfiler.record(SCOUT_SCAN_BUCKET, started);
         return scoutTarget;
     }
@@ -781,7 +784,7 @@ public final class CompanionMiningController {
         return site;
     }
 
-    private static Optional<BlockPos> findScoutTarget(CompanionEntity companion) {
+    public static Optional<BlockPos> findScoutTarget(CompanionEntity companion, LongSupplier nanoClock) {
         Level level = companion.level();
         BlockPos origin = companion.blockPosition();
         CompanionMiningState state = companion.getMiningState();
@@ -790,7 +793,7 @@ public final class CompanionMiningController {
         boolean boundToHome = home.isPresent() && companion.getHomeDimension() != null
                 && level.dimension().equals(companion.getHomeDimension());
         double workRadiusSqr = (double) companion.getWorkRadius() * companion.getWorkRadius();
-        long deadline = System.nanoTime() + MAX_SCAN_NANOS;
+        long deadline = nanoClock.getAsLong() + MAX_SCAN_NANOS;
 
         int visited = 0;
         int reachabilityChecks = 0;
@@ -805,7 +808,7 @@ public final class CompanionMiningController {
                         if (visited >= MAX_BLOCKS_PER_SCAN) {
                             return Optional.empty();
                         }
-                        if (visited % DEADLINE_CHECK_INTERVAL == 0 && System.nanoTime() >= deadline) {
+                        if (visited % DEADLINE_CHECK_INTERVAL == 0 && visited >= MIN_POSITIONS_BEFORE_DEADLINE && nanoClock.getAsLong() >= deadline) {
                             return Optional.empty();
                         }
                         BlockPos pos = origin.offset(dx, dy, dz);
@@ -821,7 +824,7 @@ public final class CompanionMiningController {
                         if (!isStillValidScoutTarget(companion, pos)) {
                             continue;
                         }
-                        if (System.nanoTime() >= deadline) {
+                        if (nanoClock.getAsLong() >= deadline && !isWithinMineRange(companion, pos)) {
                             return Optional.empty();
                         }
                         BlockPos immutable = pos.immutable();
@@ -839,11 +842,12 @@ public final class CompanionMiningController {
         return Optional.empty();
     }
 
+    private static boolean isWithinMineRange(CompanionEntity companion, BlockPos pos) {
+        return companion.getEyePosition().distanceToSqr(Vec3.atCenterOf(pos)) <= MINE_RANGE_SQR;
+    }
+
     private static boolean isReachable(CompanionEntity companion, BlockPos pos) {
-        if (companion.getEyePosition().distanceToSqr(Vec3.atCenterOf(pos)) <= MINE_RANGE_SQR) {
-            return true;
-        }
-        return isReachableByPath(companion, pos);
+        return isWithinMineRange(companion, pos) || isReachableByPath(companion, pos);
     }
 
     private static boolean isReachableByPath(CompanionEntity companion, BlockPos pos) {
