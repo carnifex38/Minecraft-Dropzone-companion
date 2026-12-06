@@ -276,8 +276,7 @@ public final class CompanionWoodCuttingController {
     }
 
     private static boolean isFreeRoamWoodCuttingEnabled(CompanionEntity companion) {
-        boolean[] toggles = companion.getWorkJobSettings(WorkJob.WOOD_CUTTING).taskToggles();
-        return FREE_ROAM_TOGGLE_INDEX < toggles.length && toggles[FREE_ROAM_TOGGLE_INDEX];
+        return companion.isWorkToggleOn(WorkJob.WOOD_CUTTING, FREE_ROAM_TOGGLE_INDEX);
     }
 
     private static Optional<BlockPos> findGroveTarget(CompanionEntity companion, ServerLevel level) {

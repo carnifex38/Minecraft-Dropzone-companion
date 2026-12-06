@@ -3,6 +3,25 @@ package com.dorosz.dropzone.entity;
 public record WorkJobSettings(int fieldIndex, int[] sliderIndices, boolean[] taskToggles) {
     public static final WorkJobSettings EMPTY = new WorkJobSettings(0, new int[0], new boolean[0]);
 
+    public boolean isTaskToggleOn(WorkJob job, int toggleIndex) {
+        if (toggleIndex >= 0 && toggleIndex < this.taskToggles.length) {
+            return this.taskToggles[toggleIndex];
+        }
+        return job.defaultTaskToggle(toggleIndex);
+    }
+
+    public WorkJobSettings withTaskToggle(WorkJob job, int toggleIndex, boolean on) {
+        if (toggleIndex < 0 || toggleIndex >= job.taskToggleCount()) {
+            return this;
+        }
+        boolean[] updated = new boolean[Math.max(this.taskToggles.length, job.taskToggleCount())];
+        for (int i = 0; i < updated.length; i++) {
+            updated[i] = this.isTaskToggleOn(job, i);
+        }
+        updated[toggleIndex] = on;
+        return new WorkJobSettings(this.fieldIndex, this.sliderIndices, updated);
+    }
+
     public String encode() {
         StringBuilder builder = new StringBuilder();
         builder.append(this.fieldIndex).append(';');

@@ -1,6 +1,8 @@
 package com.dorosz.dropzone.ai;
 
 import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Optional;
 
 import javax.annotation.Nullable;
@@ -8,12 +10,14 @@ import javax.annotation.Nullable;
 import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.ai.combat.CompanionThreatSensor;
 import com.dorosz.dropzone.entity.CompanionEntity;
-import com.dorosz.dropzone.entity.CompanionMode;
+import com.dorosz.dropzone.entity.CompanionSleep;
+import com.dorosz.dropzone.entity.CompanionSleep.WakeCause;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.village.poi.PoiManager;
 import net.minecraft.world.entity.ai.village.poi.PoiTypes;
@@ -24,12 +28,16 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BedPart;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 public class CompanionBedSleepGoal extends Goal {
-    private static final long NIGHT_START_TICK = 13000L;
-    private static final long DAY_LENGTH_TICKS = 24000L;
+    private enum Phase {
+        WALKING_TO_BED,
+        LYING_IN_BED
+    }
+
     private static final double WALK_SPEED_MODIFIER = 1.0D;
 
     private static final double SLEEP_START_DISTANCE = 2.0D;
@@ -39,30 +47,29 @@ public class CompanionBedSleepGoal extends Goal {
     private static final int VERTICAL_SEARCH_MAX = 6;
 
     private static final int SCAN_INTERVAL_TICKS = 100;
-
     private static final int THREAT_CHECK_INTERVAL = 10;
-
-    private static final int WAKE_COOLDOWN_TICKS = 100;
-
-    public static final int CALM_BEFORE_BED_TICKS = 200;
-    public static final int FIRST_GIVE_UP_COOLDOWN_TICKS = 100;
-    public static final int LONGEST_GIVE_UP_COOLDOWN_TICKS = 1600;
-    public static final int GIVE_UP_STREAK_FORGOTTEN_AFTER_TICKS = 2400;
-    private static final int GIVE_UP_STREAK_WORTH_A_LOG_LINE = 3;
+    private static final int REPATH_INTERVAL_TICKS = 20;
+    private static final int MAX_REPATHS_WITHOUT_PROGRESS = 2;
+    private static final double PROGRESS_SQR = 0.25D;
+    private static final int WALK_TIMEOUT_TICKS = 400;
+    private static final int UNREACHABLE_BED_MEMORY_TICKS = 2400;
 
     private static final double SLEEPING_EYE_OFFSET_Y = 0.6875D + 0.2D;
 
     private final CompanionEntity companion;
     private final CompanionThreatSensor threatSensor;
+    private final Map<Long, Long> unreachableBedsUntilTick = new HashMap<>();
 
+    private Phase phase = Phase.WALKING_TO_BED;
     @Nullable
     private BlockPos targetBed;
+    private WakeCause wakeCauseIfStoppedNow = WakeCause.PREEMPTED;
     private long nextScanAtTick;
     private int threatCheckTimer;
-    private long wakeCooldownUntilTick;
-    private long calmAgainAtTick;
-    private long lastGiveUpTick;
-    private int giveUpStreak;
+    private long walkStartedAtTick;
+    private long nextRepathAtTick;
+    private double closestApproachSqr;
+    private int repathsWithoutProgress;
 
     public CompanionBedSleepGoal(CompanionEntity companion) {
         this.companion = companion;
@@ -70,129 +77,155 @@ public class CompanionBedSleepGoal extends Goal {
         this.setFlags(EnumSet.of(Goal.Flag.MOVE));
     }
 
-    public static boolean isBedtimeFor(CompanionEntity companion) {
-        return companion.getMode() == CompanionMode.HOME && isNight(companion.level());
-    }
-
-    public static long giveUpCooldownTicks(int streak) {
-        int doublings = Math.max(0, Math.min(streak - 1, 30));
-        return Math.min((long) FIRST_GIVE_UP_COOLDOWN_TICKS << doublings, LONGEST_GIVE_UP_COOLDOWN_TICKS);
-    }
-
     @Override
     public boolean canUse() {
-        if (!isBedtimeFor(this.companion)) {
+        if (!CompanionSleep.isBedtime(this.companion)) {
             return false;
         }
         if (this.companion.isSleeping()) {
-
             BlockPos sleepingPos = this.companion.getSleepingPos().orElse(null);
             if (sleepingPos == null) {
                 return false;
             }
-
-            BlockPos correctedPos = headPartOf(this.companion.level(), sleepingPos);
-            if (!correctedPos.equals(sleepingPos)) {
-                this.companion.startSleeping(correctedPos);
-                this.companion.debugCombatLog("companion bedSleep: corrected stale foot-anchored sleepingPos {} -> {}", sleepingPos, correctedPos);
-            }
-            this.targetBed = correctedPos;
+            this.targetBed = sleepingPos;
+            this.phase = Phase.LYING_IN_BED;
             return true;
         }
-        long gameTime = this.companion.level().getGameTime();
-        if (gameTime < this.wakeCooldownUntilTick || gameTime < this.nextScanAtTick) {
+        long now = this.companion.level().getGameTime();
+        CompanionSleep sleep = this.companion.sleep();
+        if (now < this.nextScanAtTick || !sleep.mayGoToBed(now)) {
             return false;
         }
-        this.nextScanAtTick = gameTime + SCAN_INTERVAL_TICKS;
-        this.targetBed = findNearbyBed();
-        if (gameTime < this.calmAgainAtTick) {
-            this.targetBed = null;
+        this.nextScanAtTick = now + SCAN_INTERVAL_TICKS;
+        BlockPos bed = this.findNearbyBed(now);
+        if (bed == null || !sleep.mayGoToBed(now)) {
+            return false;
         }
-        return this.targetBed != null;
+        this.targetBed = bed;
+        this.phase = Phase.WALKING_TO_BED;
+        return true;
     }
 
     @Override
     public boolean canContinueToUse() {
-        if (!isBedtimeFor(this.companion)) {
+        this.wakeCauseIfStoppedNow = WakeCause.PREEMPTED;
+        if (!CompanionSleep.isBedtime(this.companion)) {
+            this.wakeCauseIfStoppedNow = WakeCause.NOT_BEDTIME;
+            return false;
+        }
+        boolean lying = this.companion.isSleeping();
+        if (this.phase == Phase.LYING_IN_BED && !lying) {
+            return false;
+        }
+        if (lying) {
+            this.phase = Phase.LYING_IN_BED;
+        } else if (this.targetBed == null) {
             return false;
         }
         if (--this.threatCheckTimer <= 0) {
             this.threatCheckTimer = THREAT_CHECK_INTERVAL;
-            BlockPos bed = this.companion.isSleeping() ? this.companion.getSleepingPos().orElse(null) : this.targetBed;
+            BlockPos bed = lying ? this.companion.getSleepingPos().orElse(null) : this.targetBed;
             Monster watcher = bed != null ? this.monsterInViewOf(bed) : null;
             if (watcher != null) {
                 this.giveUpBedBecauseOf(watcher);
+                this.wakeCauseIfStoppedNow = WakeCause.MONSTER_IN_VIEW;
                 return false;
             }
         }
-        return this.companion.isSleeping() || this.targetBed != null;
+        return true;
     }
 
     @Override
     public void start() {
+        long now = this.companion.level().getGameTime();
         this.threatCheckTimer = THREAT_CHECK_INTERVAL;
-        if (this.companion.isSleeping() || this.targetBed == null) {
+        this.wakeCauseIfStoppedNow = WakeCause.PREEMPTED;
+        this.walkStartedAtTick = now;
+        this.nextRepathAtTick = now + REPATH_INTERVAL_TICKS;
+        this.closestApproachSqr = Double.MAX_VALUE;
+        this.repathsWithoutProgress = 0;
+        if (this.phase == Phase.WALKING_TO_BED) {
+            this.walkToBed();
+        }
+    }
 
+    @Override
+    public void tick() {
+        if (this.companion.isSleeping()) {
+            this.phase = Phase.LYING_IN_BED;
             return;
         }
+        if (this.phase == Phase.LYING_IN_BED || this.targetBed == null) {
+            return;
+        }
+        long now = this.companion.level().getGameTime();
+        double distanceSqr = this.companion.distanceToSqr(Vec3.atCenterOf(this.targetBed));
+        if (distanceSqr <= SLEEP_START_DISTANCE_SQR) {
+            this.lieDownOrLeaveTheBed();
+        } else if (now - this.walkStartedAtTick > WALK_TIMEOUT_TICKS) {
+            this.giveUpOnUnreachableBed();
+        } else if (this.companion.getNavigation().isDone() && now >= this.nextRepathAtTick) {
+            this.nextRepathAtTick = now + REPATH_INTERVAL_TICKS;
+            this.repathTowardBed(distanceSqr);
+        }
+    }
+
+    private void repathTowardBed(double distanceSqr) {
+        if (distanceSqr < this.closestApproachSqr - PROGRESS_SQR) {
+            this.closestApproachSqr = distanceSqr;
+            this.repathsWithoutProgress = 0;
+        } else {
+            this.repathsWithoutProgress++;
+        }
+        if (this.repathsWithoutProgress >= MAX_REPATHS_WITHOUT_PROGRESS) {
+            this.giveUpOnUnreachableBed();
+            return;
+        }
+        this.walkToBed();
+    }
+
+    @Override
+    public void stop() {
+        this.companion.wakeUp(this.wakeCauseIfStoppedNow);
+        this.companion.getNavigation().stop();
+        this.targetBed = null;
+        this.phase = Phase.WALKING_TO_BED;
+        this.wakeCauseIfStoppedNow = WakeCause.PREEMPTED;
+    }
+
+    private void lieDownOrLeaveTheBed() {
+        BlockPos bed = this.targetBed;
+        if (this.isFreeBed(this.companion.level(), bed) && this.monsterInViewOf(bed) == null) {
+            this.companion.getNavigation().stop();
+            this.companion.startSleeping(bed);
+            this.phase = Phase.LYING_IN_BED;
+            this.companion.debugCombatLog("companion bedSleep: started sleeping at {}", bed);
+        } else {
+            this.targetBed = null;
+        }
+    }
+
+    private void walkToBed() {
         this.companion.getNavigation().moveTo(
                 this.targetBed.getX() + 0.5D, this.targetBed.getY() + 1D, this.targetBed.getZ() + 0.5D, WALK_SPEED_MODIFIER
         );
     }
 
-    @Override
-    public void tick() {
-        if (this.companion.isSleeping() || this.targetBed == null) {
-
-            return;
-        }
-        if (this.companion.distanceToSqr(Vec3.atCenterOf(this.targetBed)) <= SLEEP_START_DISTANCE_SQR) {
-
-            if (isFreeBed(this.companion.level(), this.targetBed) && this.monsterInViewOf(this.targetBed) == null) {
-                this.companion.startSleeping(this.targetBed);
-                this.companion.getNavigation().stop();
-                this.companion.debugCombatLog("companion bedSleep: started sleeping at {}", this.targetBed);
-            } else {
-                this.targetBed = null;
-            }
-            return;
-        }
-        if (this.companion.getNavigation().isDone()) {
-
-            this.companion.getNavigation().moveTo(
-                    this.targetBed.getX() + 0.5D, this.targetBed.getY() + 1D, this.targetBed.getZ() + 0.5D, WALK_SPEED_MODIFIER
-            );
-        }
-    }
-
-    @Override
-    public void stop() {
-        if (this.companion.isSleeping()) {
-            this.companion.stopSleeping();
-            this.wakeCooldownUntilTick = Math.max(this.wakeCooldownUntilTick, this.companion.level().getGameTime() + WAKE_COOLDOWN_TICKS);
-            this.companion.debugCombatLog("companion bedSleep: stopped sleeping (still night={})", isNight(this.companion.level()));
-        }
+    private void giveUpOnUnreachableBed() {
+        long now = this.companion.level().getGameTime();
+        this.unreachableBedsUntilTick.put(this.targetBed.asLong(), now + UNREACHABLE_BED_MEMORY_TICKS);
+        this.companion.debugCombatLog("companion bedSleep: cannot get to the bed at {}, trying another one", this.targetBed);
         this.companion.getNavigation().stop();
         this.targetBed = null;
     }
 
-    private static boolean isNight(Level level) {
-        return level.getDayTime() % DAY_LENGTH_TICKS >= NIGHT_START_TICK;
-    }
-
     private void giveUpBedBecauseOf(Monster watcher) {
-        long now = this.companion.level().getGameTime();
-        boolean followsAnother = now - this.lastGiveUpTick <= GIVE_UP_STREAK_FORGOTTEN_AFTER_TICKS && this.giveUpStreak > 0;
-        this.giveUpStreak = followsAnother ? this.giveUpStreak + 1 : 1;
-        this.lastGiveUpTick = now;
-        long cooldown = giveUpCooldownTicks(this.giveUpStreak);
-        this.wakeCooldownUntilTick = Math.max(this.wakeCooldownUntilTick, now + cooldown);
+        int streak = this.companion.sleep().giveUp(this.companion.level().getGameTime());
         ResourceLocation watcherType = BuiltInRegistries.ENTITY_TYPE.getKey(watcher.getType());
-        this.companion.debugCombatLog("companion bedSleep: {} can see the bed, giving it up for {} ticks (give-up number {} in a row)",
-                watcherType, cooldown, this.giveUpStreak);
-        if (this.giveUpStreak == GIVE_UP_STREAK_WORTH_A_LOG_LINE) {
-            Dropzone.LOGGER.info("[dropzone] companion {} at {} has had to give up her bed {} times in a row because a monster keeps coming into view of it (latest: {} at {}); she waits longer after each",
-                    this.companion.getUUID(), this.companion.blockPosition(), this.giveUpStreak, watcherType, watcher.blockPosition());
+        this.companion.debugCombatLog("companion bedSleep: {} can see the bed, giving it up (give-up number {} in a row)", watcherType, streak);
+        if (streak == CompanionSleep.GIVE_UP_STREAK_WORTH_A_LOG_LINE) {
+            Dropzone.LOGGER.info("[dropzone-sleep] companion {} at {} has had to give up her bed {} times in a row because a monster keeps coming into view of it (latest: {} at {}); she waits longer after each",
+                    this.companion.getUUID(), this.companion.blockPosition(), streak, watcherType, watcher.blockPosition());
         }
     }
 
@@ -207,7 +240,7 @@ public class CompanionBedSleepGoal extends Goal {
             }
             ClipContext sight = new ClipContext(eyes, hostile.getEyePosition(), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this.companion);
             if (level.clip(sight).getType() == HitResult.Type.MISS) {
-                this.calmAgainAtTick = level.getGameTime() + CALM_BEFORE_BED_TICKS;
+                this.companion.sleep().noteMonsterInView(level.getGameTime());
                 return hostile;
             }
         }
@@ -223,10 +256,10 @@ public class CompanionBedSleepGoal extends Goal {
 
     private boolean isFreeBed(Level level, BlockPos pos) {
         BlockState state = level.getBlockState(pos);
-        return state.isBed(level, pos, this.companion)
-                && state.hasProperty(BedBlock.FACING)
-                && state.hasProperty(BedBlock.OCCUPIED)
-                && !state.getValue(BedBlock.OCCUPIED);
+        if (!state.isBed(level, pos, this.companion) || !state.hasProperty(BedBlock.FACING) || !state.hasProperty(BedBlock.OCCUPIED)) {
+            return false;
+        }
+        return !state.getValue(BedBlock.OCCUPIED) || level.getEntitiesOfClass(LivingEntity.class, new AABB(pos), LivingEntity::isSleeping).isEmpty();
     }
 
     private static BlockPos headPartOf(Level level, BlockPos pos) {
@@ -238,7 +271,7 @@ public class CompanionBedSleepGoal extends Goal {
     }
 
     @Nullable
-    private BlockPos findNearbyBed() {
+    private BlockPos findNearbyBed(long now) {
         Optional<BlockPos> homePos = this.companion.getHomePos();
         if (homePos.isEmpty()) {
             return null;
@@ -248,11 +281,13 @@ public class CompanionBedSleepGoal extends Goal {
         if (!(this.companion.level() instanceof ServerLevel level)) {
             return null;
         }
+        this.unreachableBedsUntilTick.values().removeIf(until -> until <= now);
         return level.getPoiManager().findClosest(
                 holder -> holder.is(PoiTypes.HOME),
                 pos -> pos.getY() - home.getY() >= VERTICAL_SEARCH_MIN
                         && pos.getY() - home.getY() <= VERTICAL_SEARCH_MAX
                         && this.isFreeBed(level, pos)
+                        && !this.unreachableBedsUntilTick.containsKey(headPartOf(level, pos).asLong())
                         && this.monsterInViewOf(headPartOf(level, pos)) == null,
                 home,
                 radius,

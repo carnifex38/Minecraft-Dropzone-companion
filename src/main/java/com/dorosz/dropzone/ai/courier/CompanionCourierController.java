@@ -55,8 +55,7 @@ public final class CompanionCourierController {
     }
 
     public static boolean isCollectingSiteChests(CompanionEntity companion) {
-        boolean[] toggles = companion.getWorkJobSettings(WorkJob.COURIER).taskToggles();
-        return COLLECT_CHESTS_TOGGLE_INDEX >= toggles.length || toggles[COLLECT_CHESTS_TOGGLE_INDEX];
+        return companion.isWorkToggleOn(WorkJob.COURIER, COLLECT_CHESTS_TOGGLE_INDEX);
     }
 
     private static boolean beginDelivery(

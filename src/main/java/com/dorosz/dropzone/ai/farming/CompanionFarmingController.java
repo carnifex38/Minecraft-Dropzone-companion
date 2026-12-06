@@ -15,6 +15,7 @@ import com.dorosz.dropzone.homebase.CargoSupplyController;
 import com.dorosz.dropzone.homebase.ChestTripController;
 import com.dorosz.dropzone.homebase.StorageNetwork;
 import com.dorosz.dropzone.worksite.FieldGeometry;
+import com.dorosz.dropzone.worksite.FieldWater;
 import com.dorosz.dropzone.worksite.WorkSiteFinder;
 import com.dorosz.dropzone.worksite.WorkSiteMarkerBlockEntity;
 
@@ -213,6 +214,7 @@ public final class CompanionFarmingController {
                 return Optional.empty();
             }
             state.setActiveSite(candidate.getBlockPos());
+            FieldWater.ensureBeneathMarker(level, candidate.getBlockPos());
             Dropzone.LOGGER.info(
                     "[dropzone-field] {} claimed site at {} (width={}, length={}, crop={})",
                     companion.getUUID(), candidate.getBlockPos(), candidate.fieldWidth(), candidate.fieldLength(), candidate.cropBlockId()
@@ -499,6 +501,7 @@ public final class CompanionFarmingController {
         if (tool.isDamageableItem()) {
             tool.hurtAndBreak(1, companion, EquipmentSlot.MAINHAND);
         }
+        tryPlant(companion, level, pos.above());
         return true;
     }
 

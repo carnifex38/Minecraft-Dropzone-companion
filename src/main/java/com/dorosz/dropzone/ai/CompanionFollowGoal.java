@@ -54,7 +54,7 @@ public class CompanionFollowGoal extends FollowOwnerGoal {
             return false;
         }
         LivingEntity owner = this.companion.getOwner();
-        if (owner == null || this.companion.unableToMoveToOwner()) {
+        if (owner == null || this.companion.unableToMoveToOwner() || this.companion.isFollowSuspended()) {
             return false;
         }
         double distSqr = this.companion.distanceToSqr(followTarget(this.companion, owner));

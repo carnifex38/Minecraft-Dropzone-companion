@@ -72,8 +72,8 @@ public final class CompanionMiningController {
     private static final long MAX_SCAN_NANOS = 3_000_000L;
     private static final int DEADLINE_CHECK_INTERVAL = 512;
     private static final double SPEED_MODIFIER = 1.0D;
-    private static final double MINE_RANGE = 5.0D;
-    private static final double MINE_RANGE_SQR = MINE_RANGE * MINE_RANGE;
+    static final double MINE_RANGE = 5.0D;
+    static final double MINE_RANGE_SQR = MINE_RANGE * MINE_RANGE;
     private static final int REACH_RINGS = (int) Math.ceil(MINE_RANGE);
     private static final int MIN_POSITIONS_BEFORE_DEADLINE = (2 * REACH_RINGS + 1) * (2 * REACH_RINGS + 1) * (2 * SEARCH_HEIGHT_SPAN + 1);
     private static final float SCOUT_PROBE_RANGE = 72.0F;
@@ -380,8 +380,7 @@ public final class CompanionMiningController {
     }
 
     private static boolean isFreeRoamMiningEnabled(CompanionEntity companion) {
-        boolean[] toggles = companion.getWorkJobSettings(WorkJob.MINING).taskToggles();
-        return FREE_ROAM_TOGGLE_INDEX >= toggles.length || toggles[FREE_ROAM_TOGGLE_INDEX];
+        return companion.isWorkToggleOn(WorkJob.MINING, FREE_ROAM_TOGGLE_INDEX);
     }
 
     private record SiteScanKey(BlockPos site, int settingsVersion, int stage, boolean building, @Nullable Block material) {}
@@ -1141,7 +1140,7 @@ public final class CompanionMiningController {
         return material != null && !BranchGeometry.staircaseCellAlreadyMatchesExpected(site, level, pos, material);
     }
 
-    private static boolean tryMineScoutBlock(CompanionEntity companion, ServerLevel level, BlockPos pos) {
+    static boolean tryMineScoutBlock(CompanionEntity companion, ServerLevel level, BlockPos pos) {
         if (!level.getGameRules().getBoolean(GameRules.RULE_MOBGRIEFING)) {
             return false;
         }

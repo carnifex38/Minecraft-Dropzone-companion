@@ -164,6 +164,7 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
                 this.becomeStorehouse();
             }
         }
+        this.placeFieldWaterIfFarming();
         this.clearCompletion();
         this.syncToClients();
     }
@@ -172,8 +173,15 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
         if (isValidCategory(category)) {
             this.category = category;
             this.kind = WorkSiteKind.WORK;
+            this.placeFieldWaterIfFarming();
             this.clearCompletion();
             this.syncToClients();
+        }
+    }
+
+    private void placeFieldWaterIfFarming() {
+        if (this.category == WorkJob.FARMING && this.kind == WorkSiteKind.WORK && this.level instanceof ServerLevel serverLevel) {
+            FieldWater.ensureBeneathMarker(serverLevel, this.worldPosition);
         }
     }
 

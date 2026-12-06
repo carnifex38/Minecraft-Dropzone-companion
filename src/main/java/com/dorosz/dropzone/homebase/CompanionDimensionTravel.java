@@ -5,6 +5,7 @@ import java.util.Optional;
 import javax.annotation.Nullable;
 
 import com.dorosz.dropzone.entity.CompanionEntity;
+import com.dorosz.dropzone.entity.CompanionSleep;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -23,9 +24,7 @@ public final class CompanionDimensionTravel {
         }
         Vec3 position = standingSpot.get().position();
 
-        if (companion.isSleeping()) {
-            companion.stopSleeping();
-        }
+        companion.wakeUp(CompanionSleep.WakeCause.TRAVEL);
 
         if (companion.level().dimension().equals(destinationLevel.dimension())) {
             companion.teleportTo(position.x, position.y, position.z);

@@ -657,8 +657,7 @@ public final class CompanionHusbandryController {
     }
 
     private static boolean isTaskEnabled(CompanionEntity companion, int toggleIndex) {
-        boolean[] toggles = companion.getWorkJobSettings(WorkJob.HUSBANDRY).taskToggles();
-        return toggleIndex >= toggles.length || toggles[toggleIndex];
+        return companion.isWorkToggleOn(WorkJob.HUSBANDRY, toggleIndex);
     }
 
     private static boolean tryMilk(CompanionEntity companion, ServerLevel level, Cow cow) {

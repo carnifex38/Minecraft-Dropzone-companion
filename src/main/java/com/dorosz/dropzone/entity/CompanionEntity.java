@@ -45,6 +45,7 @@ import com.dorosz.dropzone.ai.fishing.CompanionFishingState;
 import com.dorosz.dropzone.ai.husbandry.CompanionHusbandryState;
 import com.dorosz.dropzone.ai.fishing.CompanionOpportunisticFishingGoal;
 import com.dorosz.dropzone.ai.mining.CompanionMiningState;
+import com.dorosz.dropzone.ai.mining.CompanionOpportunisticMiningGoal;
 import com.dorosz.dropzone.ai.woodcutting.CompanionWoodCuttingState;
 import com.dorosz.dropzone.ai.work.CompanionJobGoal;
 import com.dorosz.dropzone.ai.work.WorkJobBehavior;
@@ -669,6 +670,20 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         LivingEntity owner = this.getOwner();
         double threshold = this.getTetherDistance().blocks();
         return owner != null && this.distanceToSqr(owner) >= threshold * threshold;
+    }
+
+    private long followSuspendedUntilTick;
+
+    public void suspendFollowFor(int ticks) {
+        this.followSuspendedUntilTick = this.level().getGameTime() + ticks;
+    }
+
+    public void resumeFollow() {
+        this.followSuspendedUntilTick = 0L;
+    }
+
+    public boolean isFollowSuspended() {
+        return this.level().getGameTime() < this.followSuspendedUntilTick;
     }
 
     public String getSkinId() {
@@ -1539,6 +1554,10 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.entityData.set(workJobSettingsAccessor(job), settings.encode());
     }
 
+    public boolean isWorkToggleOn(WorkJob job, int toggleIndex) {
+        return this.getWorkJobSettings(job).isTaskToggleOn(job, toggleIndex);
+    }
+
     private static EntityDataAccessor<String> workJobSettingsAccessor(WorkJob job) {
         return switch (job) {
             case MINING -> DATA_WORK_MINING_SETTINGS;
@@ -1722,25 +1741,44 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             }
             return;
         }
-        boolean bedtime = CompanionBedSleepGoal.isBedtimeFor(this);
-        boolean inBed = this.isLyingInItsBed();
-        if (!bedtime || !inBed) {
-            this.debugCombatLog("sleep settle: waking a sleeper that should not be asleep (mode={}, bedtime={}, inBed={})", this.getMode(), bedtime, inBed);
+        if (!CompanionSleep.isBedtime(this)) {
+            this.wakeUp(CompanionSleep.WakeCause.NOT_BEDTIME);
+        } else if (!this.isLyingInItsBed()) {
+            this.wakeUp(CompanionSleep.WakeCause.NOT_IN_BED);
+        }
+    }
+
+    public void wakeUp(CompanionSleep.WakeCause cause) {
+        if (this.isSleeping()) {
+            this.sleep.expectWake(cause);
             this.stopSleeping();
         }
     }
 
     @Override
+    public void startSleeping(BlockPos pos) {
+        boolean wasAsleep = this.isSleeping();
+        super.startSleeping(pos);
+        if (!wasAsleep && !this.level().isClientSide()) {
+            this.sleep.onLaidDown(this.level().getGameTime());
+        }
+    }
+
+    @Override
     public void stopSleeping() {
-        if (this.isSleeping() && !this.isLyingInItsBed()) {
+        boolean wasAsleep = this.isSleeping();
+        if (wasAsleep && !this.isLyingInItsBed()) {
             this.getSleepingPos().filter(this.level()::hasChunkAt).ifPresent(this::releaseBed);
             Vec3 where = this.position();
             this.setPose(Pose.STANDING);
             this.setPos(where.x, where.y, where.z);
             this.clearSleepingPos();
-            return;
+        } else {
+            super.stopSleeping();
         }
-        super.stopSleeping();
+        if (wasAsleep && !this.level().isClientSide()) {
+            this.sleep.onWoke(this.level().getGameTime());
+        }
     }
 
     private boolean isLyingInItsBed() {
@@ -1806,10 +1844,15 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
     private final CompanionAttention attention = new CompanionAttention(this);
     private final CompanionNoticing noticing = new CompanionNoticing(this);
+    private final CompanionSleep sleep = new CompanionSleep(this);
     private final LineMemory lineMemory = new LineMemory();
 
     public CompanionAttention attention() {
         return this.attention;
+    }
+
+    public CompanionSleep sleep() {
+        return this.sleep;
     }
 
     public CompanionNoticing noticing() {
@@ -2053,6 +2096,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
         this.goalSelector.addGoal(6, new CompanionEquipmentUpgradeGoal(this));
         this.goalSelector.addGoal(6, new CompanionOpportunisticFishingGoal(this));
+        this.goalSelector.addGoal(6, new CompanionOpportunisticMiningGoal(this));
         this.goalSelector.addGoal(7, new CompanionWanderGoal(this, 1.0D));
 
         this.goalSelector.addGoal(8, new CompanionBedSleepGoal(this));

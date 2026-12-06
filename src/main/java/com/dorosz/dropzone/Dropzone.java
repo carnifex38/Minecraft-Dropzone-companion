@@ -784,14 +784,10 @@ public class Dropzone {
                             && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
                             && companion.isOwnedBy(serverPlayer)) {
                         WorkJobSettings current = companion.getWorkJobSettings(payload.job());
-                        if (payload.toggleIndex() >= 0 && payload.toggleIndex() < current.taskToggles().length) {
-                            boolean[] taskToggles = current.taskToggles().clone();
-                            taskToggles[payload.toggleIndex()] = payload.on();
-                            companion.setWorkJobSettings(
-                                    payload.job(),
-                                    new WorkJobSettings(current.fieldIndex(), current.sliderIndices(), taskToggles)
-                            );
-                        }
+                        companion.setWorkJobSettings(
+                                payload.job(),
+                                current.withTaskToggle(payload.job(), payload.toggleIndex(), payload.on())
+                        );
                     }
                 }
         );

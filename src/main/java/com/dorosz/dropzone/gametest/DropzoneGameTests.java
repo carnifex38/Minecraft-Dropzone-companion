@@ -33,7 +33,6 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.ai.CompanionAttendOwnerGoal;
-import com.dorosz.dropzone.ai.CompanionBedSleepGoal;
 import com.dorosz.dropzone.ai.CompanionFollowGoal;
 import com.dorosz.dropzone.ai.CompanionHomeWanderGoal;
 import com.dorosz.dropzone.ai.combat.CompanionAssistAllyGoal;
@@ -68,6 +67,7 @@ import com.dorosz.dropzone.ai.husbandry.CompanionHusbandryController;
 import com.dorosz.dropzone.ai.husbandry.CompanionHusbandryState;
 import com.dorosz.dropzone.ai.mining.BranchBuildState;
 import com.dorosz.dropzone.ai.mining.CompanionMiningController;
+import com.dorosz.dropzone.ai.mining.CompanionOpportunisticMiningGoal;
 import com.dorosz.dropzone.ai.mining.FailedTargetTracker;
 import com.dorosz.dropzone.ai.mining.QuarryDigState;
 import com.dorosz.dropzone.ai.pathfinding.CompanionFenceGateGoal;
@@ -112,6 +112,7 @@ import com.dorosz.dropzone.entity.CompanionWeapons;
 import com.dorosz.dropzone.entity.LowHealthResponse;
 import com.dorosz.dropzone.entity.CompanionInfoPanelEvent;
 import com.dorosz.dropzone.entity.CompanionMode;
+import com.dorosz.dropzone.entity.CompanionSleep;
 import com.dorosz.dropzone.entity.ModEntityTypes;
 import com.dorosz.dropzone.entity.WorkJob;
 import com.dorosz.dropzone.entity.WorkJobSettings;
@@ -179,6 +180,7 @@ import com.dorosz.dropzone.worksite.QuarryGeometry;
 import com.dorosz.dropzone.worksite.StaircaseMaterials;
 import com.dorosz.dropzone.worksite.TunnelGeometry;
 import com.dorosz.dropzone.worksite.WorkSiteFinder;
+import com.dorosz.dropzone.worksite.WorkSiteGuide;
 import com.dorosz.dropzone.worksite.WorkSiteIntField;
 import com.dorosz.dropzone.worksite.WorkSiteMarkerBlock;
 import com.dorosz.dropzone.worksite.CraftingBill;
@@ -1968,6 +1970,163 @@ public final class DropzoneGameTests {
     }
 
     @GameTest(template = "empty")
+    public static void farmingSowsAFreshlyTilledTileAtOnceWhenSeedsAreInCargo(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeFarmer(helper);
+        companion.getInventory().setItem(0, new ItemStack(Items.IRON_HOE));
+        companion.getInventory().setItem(CompanionEntity.HOTBAR_SIZE, new ItemStack(Items.WHEAT_SEEDS, 2));
+
+        BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        placeFieldMarker(helper, markerPos);
+
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
+            site.setCategory(WorkJob.FARMING);
+            site.setFieldWidth(3);
+            site.setFieldLength(3);
+
+            BlockPos ground = helper.absolutePos(new BlockPos(1, 1, 0));
+            helper.getLevel().setBlockAndUpdate(ground, Blocks.DIRT.defaultBlockState());
+            helper.getLevel().setBlockAndUpdate(ground.above(), Blocks.AIR.defaultBlockState());
+
+            helper.assertTrue(CompanionFarmingController.isActive(companion), "expected the companion to target the bare dirt for tilling");
+            CompanionFarmingController.tick(companion);
+
+            helper.assertTrue(helper.getLevel().getBlockState(ground).is(Blocks.FARMLAND), "dirt should have been tilled into farmland");
+            helper.assertTrue(
+                    helper.getLevel().getBlockState(ground.above()).is(Blocks.WHEAT),
+                    "dry farmland left bare turns back into dirt within a minute or two, so a tilled tile must be sown in the same visit"
+            );
+            helper.assertTrue(
+                    companion.getInventory().getItem(CompanionEntity.HOTBAR_SIZE).getCount() == 1, "exactly one seed should have been used"
+            );
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void farmingStillTillsWhenThereAreNoSeedsToSow(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeFarmer(helper);
+        companion.getInventory().setItem(0, new ItemStack(Items.IRON_HOE));
+
+        BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        placeFieldMarker(helper, markerPos);
+
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
+            site.setCategory(WorkJob.FARMING);
+            site.setFieldWidth(3);
+            site.setFieldLength(3);
+
+            BlockPos ground = helper.absolutePos(new BlockPos(1, 1, 0));
+            helper.getLevel().setBlockAndUpdate(ground, Blocks.DIRT.defaultBlockState());
+            helper.getLevel().setBlockAndUpdate(ground.above(), Blocks.AIR.defaultBlockState());
+
+            helper.assertTrue(CompanionFarmingController.isActive(companion), "expected the companion to target the bare dirt for tilling");
+            CompanionFarmingController.tick(companion);
+
+            helper.assertTrue(helper.getLevel().getBlockState(ground).is(Blocks.FARMLAND), "tilling must not wait for seeds");
+            helper.assertTrue(helper.getLevel().getBlockState(ground.above()).isAir(), "with no seeds there is nothing to sow");
+            helper.succeed();
+        });
+    }
+
+    private static void layDirtRingAroundTheMarker(GameTestHelper helper) {
+        fillWith(
+                helper, helper.absolutePos(new BlockPos(0, 1, 0)), helper.absolutePos(new BlockPos(2, 1, 2)), Blocks.DIRT.defaultBlockState()
+        );
+    }
+
+    @GameTest(template = "empty")
+    public static void assigningAMarkerToFarmingPutsWaterInTheGroundBeneathIt(GameTestHelper helper) {
+        layDirtRingAroundTheMarker(helper);
+        BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        placeFieldMarker(helper, markerPos);
+
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
+            helper.assertTrue(helper.getLevel().getFluidState(markerPos.below()).isEmpty(), "nothing is watered before the marker is assigned to farming");
+            site.setCategory(WorkJob.FARMING);
+            BlockState below = helper.getLevel().getBlockState(markerPos.below());
+            helper.assertTrue(below.is(Blocks.WATER) && below.getFluidState().isSource(), "expected a water source under the marker but found " + below);
+            helper.assertTrue(helper.getLevel().getBlockState(markerPos).getBlock() == ModWorkSiteBlocks.WORK_SITE_MARKER.get(), "the marker itself must stay in place");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void aMarkerAssignedToAnythingButFarmingLeavesTheGroundAlone(GameTestHelper helper) {
+        layDirtRingAroundTheMarker(helper);
+        BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        placeFieldMarker(helper, markerPos);
+
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
+            for (WorkJob category : WorkSiteMarkerBlockEntity.SITE_CATEGORIES) {
+                if (category != WorkJob.FARMING) {
+                    site.setCategory(category);
+                    helper.assertTrue(helper.getLevel().getBlockState(markerPos.below()).is(Blocks.DIRT), category + " must not touch the ground under its marker");
+                }
+            }
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void aFarmingMarkerNeverDigsThroughHardGround(GameTestHelper helper) {
+        fillWith(
+                helper, helper.absolutePos(new BlockPos(0, 1, 0)), helper.absolutePos(new BlockPos(2, 1, 2)), Blocks.STONE.defaultBlockState()
+        );
+        BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        placeFieldMarker(helper, markerPos);
+
+        helper.runAfterDelay(1, () -> {
+            markerAt(helper, markerPos).setCategory(WorkJob.FARMING);
+            helper.assertTrue(helper.getLevel().getBlockState(markerPos.below()).is(Blocks.STONE), "stone is not soft ground and must be left alone");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void aFarmingMarkerNeverMakesWaterThatWouldFlowAway(GameTestHelper helper) {
+        BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        helper.getLevel().setBlockAndUpdate(markerPos.below(), Blocks.DIRT.defaultBlockState());
+        placeFieldMarker(helper, markerPos);
+
+        helper.runAfterDelay(1, () -> {
+            markerAt(helper, markerPos).setCategory(WorkJob.FARMING);
+            helper.assertTrue(
+                    helper.getLevel().getBlockState(markerPos.below()).is(Blocks.DIRT),
+                    "open air beside the ground would let the water run off, so no water source may be made"
+            );
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void aCompanionClaimingAFieldRestoresItsMissingWater(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeFarmer(helper);
+        companion.getInventory().setItem(0, new ItemStack(Items.IRON_HOE));
+        layDirtRingAroundTheMarker(helper);
+        BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        placeFieldMarker(helper, markerPos);
+
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
+            site.setFieldWidth(3);
+            site.setFieldLength(3);
+            site.setCategory(WorkJob.FARMING);
+            helper.getLevel().setBlockAndUpdate(markerPos.below(), Blocks.DIRT.defaultBlockState());
+
+            helper.assertTrue(CompanionFarmingController.isActive(companion), "there is dirt to till, so the companion should claim the field");
+            helper.assertTrue(
+                    helper.getLevel().getBlockState(markerPos.below()).is(Blocks.WATER),
+                    "claiming a field that predates the water source must give it one"
+            );
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
     public static void farmingDoesNotTillWithoutAHoeInHotbar(GameTestHelper helper) {
         CompanionEntity companion = setUpHomeFarmer(helper);
 
@@ -2361,6 +2520,21 @@ public final class DropzoneGameTests {
         helper.assertValueEqual(reloaded.miningTask(), WorkSiteJobType.TUNNEL, "mining task did not round-trip through save/load");
 
         site.setCategory(WorkJob.WOOD_CUTTING);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void everyWorkSiteGuideIconIsARegisteredItem(GameTestHelper helper) {
+        int checked = 0;
+        for (WorkSiteGuide.Section section : WorkSiteGuide.sections()) {
+            for (WorkSiteGuide.Step step : section.steps()) {
+                ResourceLocation id = ResourceLocation.parse(step.iconItemId());
+                helper.assertTrue(BuiltInRegistries.ITEM.containsKey(id), step.iconItemId() + " is not a registered item");
+                helper.assertTrue(BuiltInRegistries.ITEM.get(id) != Items.AIR, step.iconItemId() + " resolves to air");
+                checked++;
+            }
+        }
+        helper.assertTrue(checked > 0, "the guide has no steps to check");
         helper.succeed();
     }
 
@@ -4088,7 +4262,7 @@ public final class DropzoneGameTests {
             );
 
             WorkSiteMarkerBlockEntity tunnelSite = markerAt(helper, tunnelPos);
-            tunnelSite.tryClaim(createCompanion(helper), 0L);
+            tunnelSite.tryClaim(createCompanion(helper), helper.getLevel().getGameTime());
             Optional<WorkSiteMarkerBlockEntity> foundAfterClaim =
                     WorkSiteFinder.findClaimableSite(companion, helper.getLevel(), WorkJob.MINING, WorkSiteJobType.TUNNEL, 6);
             helper.assertTrue(
@@ -4809,6 +4983,207 @@ public final class DropzoneGameTests {
                     CompanionFishingController.isActive(companion), "a rod appearing in the storehouse should make the fishing hole workable again"
             );
             helper.succeed();
+        });
+    }
+
+    private record AdventureScene(ServerPlayer owner, CompanionEntity companion, BlockPos orePos) {}
+
+    private static AdventureScene adventureScene(GameTestHelper helper) {
+        layStoneFloor(helper, 0, 0, 24, 24);
+        ServerPlayer owner = placeMockOwner(helper, 4, 4);
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(owner.getUUID());
+        companion.setTame(true, false);
+        BlockPos start = helper.absolutePos(new BlockPos(5, 2, 4));
+        companion.setPos(start.getX() + 0.5D, start.getY(), start.getZ() + 0.5D);
+        companion.setMode(CompanionMode.FOLLOW);
+        companion.setJobEnabled(WorkJob.MINING, true);
+        companion.getInventory().setItem(0, new ItemStack(Items.IRON_PICKAXE));
+        BlockPos orePos = helper.absolutePos(new BlockPos(8, 2, 4));
+        helper.getLevel().setBlockAndUpdate(orePos, Blocks.IRON_ORE.defaultBlockState());
+        return new AdventureScene(owner, companion, orePos);
+    }
+
+    private static void assertAdventureMiningStaysOff(GameTestHelper helper, CompanionEntity companion, String why) {
+        CompanionOpportunisticMiningGoal goal = new CompanionOpportunisticMiningGoal(companion);
+        helper.assertFalse(goal.canUse(), "the goal must never start the instant a companion becomes eligible");
+        helper.runAfterDelay(CompanionOpportunisticMiningGoal.SETTLE_TICKS + 10, () -> {
+            helper.assertFalse(goal.canUse(), why);
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void aFollowingCompanionWithAPickaxeAndSafeOreNearbyStartsMiningOnceItHasSettled(GameTestHelper helper) {
+        AdventureScene scene = adventureScene(helper);
+        CompanionOpportunisticMiningGoal goal = new CompanionOpportunisticMiningGoal(scene.companion());
+        helper.assertFalse(goal.canUse(), "the goal should wait for the companion to settle before it leaves the owner's side");
+        helper.runAfterDelay(CompanionOpportunisticMiningGoal.SETTLE_TICKS + 10, () -> {
+            helper.assertTrue(goal.canUse(), "a settled Following companion with a pickaxe and safe ore in range should start mining");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void aFollowingCompanionLeavesOreAloneWhenTheMiningJobIsOff(GameTestHelper helper) {
+        AdventureScene scene = adventureScene(helper);
+        scene.companion().setJobEnabled(WorkJob.MINING, false);
+        assertAdventureMiningStaysOff(helper, scene.companion(), "mining while following belongs to the Mining job, so it must stay off with the job off");
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void aFollowingCompanionLeavesOreAloneWhenMineWhileFollowingIsToggledOff(GameTestHelper helper) {
+        AdventureScene scene = adventureScene(helper);
+        WorkJobSettings fresh = scene.companion().getWorkJobSettings(WorkJob.MINING);
+        scene.companion().setWorkJobSettings(
+                WorkJob.MINING, fresh.withTaskToggle(WorkJob.MINING, CompanionOpportunisticMiningGoal.WHILE_FOLLOWING_TOGGLE_INDEX, false)
+        );
+        assertAdventureMiningStaysOff(helper, scene.companion(), "the Mine While Following toggle must switch the behavior off");
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void aCompanionThatIsNotFollowingNeverMinesOnTheOwnersAdventure(GameTestHelper helper) {
+        AdventureScene scene = adventureScene(helper);
+        CompanionOpportunisticMiningGoal goal = new CompanionOpportunisticMiningGoal(scene.companion());
+        helper.assertFalse(goal.canUse(), "the goal must never start the instant a companion becomes eligible");
+        helper.runAfterDelay(CompanionOpportunisticMiningGoal.SETTLE_TICKS + 10, () -> {
+            for (CompanionMode mode : CompanionMode.values()) {
+                if (mode != CompanionMode.FOLLOW) {
+                    scene.companion().setMode(mode);
+                    helper.assertFalse(goal.canUse(), "mining on the owner's adventure is a Follow behavior, but it started in " + mode);
+                }
+            }
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void aFollowingCompanionWithoutAPickaxeLeavesOreAlone(GameTestHelper helper) {
+        AdventureScene scene = adventureScene(helper);
+        scene.companion().getInventory().setItem(0, ItemStack.EMPTY);
+        assertAdventureMiningStaysOff(helper, scene.companion(), "without a pickaxe there is nothing to mine with");
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void aFollowingCompanionWhosePickaxeIsTooWeakForTheOreLeavesItAlone(GameTestHelper helper) {
+        AdventureScene scene = adventureScene(helper);
+        scene.companion().getInventory().setItem(0, new ItemStack(Items.WOODEN_PICKAXE));
+        assertAdventureMiningStaysOff(helper, scene.companion(), "a wooden pickaxe breaks iron ore without dropping it, so the ore must be left alone");
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void aFollowingCompanionLeavesBlacklistedOreAlone(GameTestHelper helper) {
+        AdventureScene scene = adventureScene(helper);
+        scene.companion().setWorkJobBlacklist(WorkJob.MINING, Set.of(BuiltInRegistries.ITEM.getKey(Items.IRON_ORE)));
+        assertAdventureMiningStaysOff(helper, scene.companion(), "blacklisted ore must be avoided while following too");
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void aFollowingCompanionLeavesOreAloneThatIsMissingFromAWhitelist(GameTestHelper helper) {
+        AdventureScene scene = adventureScene(helper);
+        scene.companion().setWorkJobWhitelist(WorkJob.MINING, Set.of(BuiltInRegistries.ITEM.getKey(Items.COAL_ORE)));
+        assertAdventureMiningStaysOff(helper, scene.companion(), "with only coal whitelisted the iron ore must be left alone");
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void aFollowingCompanionMinesWhitelistedOre(GameTestHelper helper) {
+        AdventureScene scene = adventureScene(helper);
+        scene.companion().setWorkJobWhitelist(WorkJob.MINING, Set.of(BuiltInRegistries.ITEM.getKey(Items.IRON_ORE)));
+        CompanionOpportunisticMiningGoal goal = new CompanionOpportunisticMiningGoal(scene.companion());
+        helper.assertFalse(goal.canUse(), "the goal should wait for the companion to settle");
+        helper.runAfterDelay(CompanionOpportunisticMiningGoal.SETTLE_TICKS + 10, () -> {
+            helper.assertTrue(goal.canUse(), "whitelisted ore should be mined while following");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void aFollowingCompanionLeavesOreBesideLavaAlone(GameTestHelper helper) {
+        AdventureScene scene = adventureScene(helper);
+        helper.getLevel().setBlockAndUpdate(scene.orePos().east(), Blocks.LAVA.defaultBlockState());
+        assertAdventureMiningStaysOff(helper, scene.companion(), "breaking ore with lava behind it is not safe");
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void aFollowingCompanionLeavesOreWithGravelAboveItAlone(GameTestHelper helper) {
+        AdventureScene scene = adventureScene(helper);
+        helper.getLevel().setBlockAndUpdate(scene.orePos().above(), Blocks.GRAVEL.defaultBlockState());
+        assertAdventureMiningStaysOff(helper, scene.companion(), "breaking ore under gravel drops the gravel, so the ore is not safe");
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void aFollowingCompanionLeavesOreBuriedInRockAlone(GameTestHelper helper) {
+        AdventureScene scene = adventureScene(helper);
+        fillWith(helper, helper.absolutePos(new BlockPos(7, 2, 3)), helper.absolutePos(new BlockPos(9, 4, 5)), Blocks.STONE.defaultBlockState());
+        helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(8, 3, 4)), Blocks.IRON_ORE.defaultBlockState());
+        assertAdventureMiningStaysOff(helper, scene.companion(), "ore with no open face would need tunnelling, which is Home mining's job");
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void aFollowingCompanionLeavesOreOutsideItsFollowingRangeAlone(GameTestHelper helper) {
+        AdventureScene scene = adventureScene(helper);
+        helper.getLevel().setBlockAndUpdate(scene.orePos(), Blocks.AIR.defaultBlockState());
+        helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(14, 2, 4)), Blocks.IRON_ORE.defaultBlockState());
+        assertAdventureMiningStaysOff(helper, scene.companion(), "ore ten blocks from the owner is outside the default eight block range");
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void aFollowingCompanionLeavesTheFloorUnderTheOwnerAlone(GameTestHelper helper) {
+        AdventureScene scene = adventureScene(helper);
+        helper.getLevel().setBlockAndUpdate(scene.orePos(), Blocks.AIR.defaultBlockState());
+        helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(4, 1, 4)), Blocks.IRON_ORE.defaultBlockState());
+        assertAdventureMiningStaysOff(helper, scene.companion(), "ore under the owner's feet is the floor they stand on");
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void aFollowingCompanionFarFromItsOwnerStaysOnTheFollowLeash(GameTestHelper helper) {
+        AdventureScene scene = adventureScene(helper);
+        BlockPos far = helper.absolutePos(new BlockPos(22, 2, 4));
+        scene.companion().setPos(far.getX() + 0.5D, far.getY(), far.getZ() + 0.5D);
+        assertAdventureMiningStaysOff(helper, scene.companion(), "a companion beyond the leash must rejoin its owner before it mines anything");
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void followYieldsOnlyWhileTheMiningErrandHoldsItsLease(GameTestHelper helper) {
+        layStoneFloor(helper, 0, 0, 24, 24);
+        ServerPlayer owner = placeMockOwner(helper, 4, 4);
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(owner.getUUID());
+        companion.setTame(true, false);
+        BlockPos start = helper.absolutePos(new BlockPos(16, 2, 4));
+        companion.setPos(start.getX() + 0.5D, start.getY(), start.getZ() + 0.5D);
+        companion.setMode(CompanionMode.FOLLOW);
+        CompanionFollowGoal follow = new CompanionFollowGoal(companion, 1.0D, 3.0F, 1.5F);
+
+        helper.assertTrue(follow.canUse(), "twelve blocks from the owner, Follow should want to run");
+        companion.suspendFollowFor(10);
+        helper.assertFalse(follow.canUse(), "Follow must hold back while an errand holds the lease");
+        companion.resumeFollow();
+        helper.assertTrue(follow.canUse(), "ending the errand must give Follow back at once");
+        companion.suspendFollowFor(10);
+        helper.runAfterDelay(12, () -> {
+            helper.assertTrue(follow.canUse(), "a lease nobody renews must lapse by itself, so a dead goal can never strand a companion");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 700)
+    public static void aFollowingCompanionWalksOutToSafeOreMinesItAndKeepsTheDrops(GameTestHelper helper) {
+        AdventureScene scene = adventureScene(helper);
+        CompanionEntity companion = scene.companion();
+        companion.setWorkJobSettings(WorkJob.MINING, new WorkJobSettings(0, new int[] {2, 3}, new boolean[] {true, true}));
+        BlockPos farOre = helper.absolutePos(new BlockPos(14, 2, 4));
+        BlockPos farthestOre = helper.absolutePos(new BlockPos(14, 2, 6));
+        helper.getLevel().setBlockAndUpdate(farOre, Blocks.IRON_ORE.defaultBlockState());
+        helper.getLevel().setBlockAndUpdate(farthestOre, Blocks.IRON_ORE.defaultBlockState());
+        helper.getLevel().addFreshEntity(companion);
+
+        helper.succeedWhen(() -> {
+            helper.assertTrue(helper.getLevel().getBlockState(scene.orePos()).isAir(), "the ore within reach should have been mined");
+            helper.assertTrue(helper.getLevel().getBlockState(farOre).isAir(), "the ore she has to walk to should have been mined, "
+                    + "so Follow must not have pulled her back to the owner mid-errand");
+            helper.assertTrue(helper.getLevel().getBlockState(farthestOre).isAir(), "the third ore should have been mined in the same trip");
+            helper.assertTrue(AssignedStorage.cargoCounts(companion).getOrDefault(Items.RAW_IRON, 0) == 3, "all three drops should be in her cargo");
         });
     }
 
@@ -15784,11 +16159,102 @@ public final class DropzoneGameTests {
     public static void eachRepeatedGiveUpOfTheBedWaitsTwiceAsLongUpToTheCap(GameTestHelper helper) {
         long[] expected = {100L, 200L, 400L, 800L, 1600L, 1600L, 1600L};
         for (int streak = 1; streak <= expected.length; streak++) {
-            helper.assertValueEqual(CompanionBedSleepGoal.giveUpCooldownTicks(streak), expected[streak - 1], "cooldown after give-up number " + streak);
+            helper.assertValueEqual(CompanionSleep.giveUpCooldownTicks(streak), expected[streak - 1], "cooldown after give-up number " + streak);
         }
-        helper.assertValueEqual(CompanionBedSleepGoal.giveUpCooldownTicks(Integer.MAX_VALUE), (long) CompanionBedSleepGoal.LONGEST_GIVE_UP_COOLDOWN_TICKS,
+        helper.assertValueEqual(CompanionSleep.giveUpCooldownTicks(Integer.MAX_VALUE), (long) CompanionSleep.LONGEST_GIVE_UP_COOLDOWN_TICKS,
                 "a huge streak must stay at the cap instead of overflowing");
         helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 800)
+    public static void aSleeperWokenByAnOutsideCauseStaysUpForTheCooldownThenGoesBackToBed(GameTestHelper helper) {
+        CompanionEntity sleeper = bedroomSleeper(helper);
+        long[] wokeAt = {-1L};
+        helper.onEachTick(() -> {
+            long tick = helper.getTick();
+            if (wokeAt[0] < 0L) {
+                if (sleeper.isSleeping()) {
+                    wokeAt[0] = tick;
+                    sleeper.stopSleeping();
+                } else {
+                    helper.assertTrue(tick < 300L, "test setup: the companion never went to bed");
+                }
+                return;
+            }
+            long since = tick - wokeAt[0];
+            if (since <= CompanionSleep.WAKE_COOLDOWN_TICKS - 10L) {
+                helper.assertFalse(sleeper.isSleeping(), "she lay straight back down " + since + " ticks after something else woke her");
+            }
+            if (since == 500L) {
+                helper.assertTrue(sleeper.isSleeping(), "she should be back in bed 500 ticks after being woken");
+                helper.succeed();
+            }
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 1000)
+    public static void aSleeperWhoKeepsBeingWokenWaitsLongerEachTime(GameTestHelper helper) {
+        CompanionEntity sleeper = bedroomSleeper(helper);
+        int[] lieDowns = {0};
+        helper.onEachTick(() -> {
+            if (sleeper.isSleeping()) {
+                lieDowns[0]++;
+                sleeper.stopSleeping();
+            }
+            if (helper.getTick() == 900L) {
+                helper.assertTrue(lieDowns[0] >= 3, "she only lay down " + lieDowns[0] + " times, so the backoff is too long");
+                helper.assertTrue(lieDowns[0] <= 5, "a sleeper who is woken the moment she lies down went back to bed " + lieDowns[0] + " times in 900 ticks");
+                helper.assertTrue(sleeper.sleep().giveUpStreak() >= CompanionSleep.GIVE_UP_STREAK_WORTH_A_LOG_LINE,
+                        "the repeated wakes should have built up a streak, but it is " + sleeper.sleep().giveUpStreak());
+                helper.succeed();
+            }
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 700)
+    public static void aBedOnAPillarSheCannotClimbIsGivenUpForTheBedOnTheFloor(GameTestHelper helper) {
+        layStoneFloor(helper, 0, 0, 31, 31);
+        helper.getLevel().setDayTime(14000L);
+        for (int y = 2; y <= 5; y++) {
+            for (int x = 8; x <= 9; x++) {
+                helper.getLevel().setBlock(helper.absolutePos(new BlockPos(x, y, 3)), Blocks.STONE.defaultBlockState(), 18);
+            }
+        }
+        placeTestBed(helper, new BlockPos(8, 6, 3));
+        placeTestBed(helper, new BlockPos(13, 2, 3));
+        CompanionEntity sleeper = createCompanion(helper);
+        sleeper.setHomePos(helper.absolutePos(new BlockPos(9, 2, 6)), helper.getLevel().dimension());
+        sleeper.setHomeRadius(8);
+        sleeper.setMode(CompanionMode.HOME);
+        BlockPos spot = helper.absolutePos(new BlockPos(9, 2, 7));
+        sleeper.setPos(spot.getX() + 0.5, spot.getY(), spot.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(sleeper);
+        sleeper.setOnGround(true);
+        BlockPos floorBedHead = helper.absolutePos(new BlockPos(14, 2, 3));
+        helper.runAfterDelay(500, () -> {
+            helper.assertTrue(sleeper.isSleeping(), "she should have given up the bed on the pillar and gone to the one on the floor");
+            helper.assertTrue(floorBedHead.equals(sleeper.getSleepingPos().orElse(null)),
+                    "she lies at " + sleeper.getSleepingPos() + " instead of the floor bed at " + floorBedHead);
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 500)
+    public static void aBedLeftMarkedOccupiedWithNobodyInItIsStillUsed(GameTestHelper helper) {
+        layStoneFloor(helper, 0, 0, 31, 31);
+        helper.getLevel().setDayTime(14000L);
+        buildTestBedroom(helper, 0, false);
+        for (int bedZ : new int[] {1, 4}) {
+            for (int x = 8; x <= 9; x++) {
+                BlockPos bed = helper.absolutePos(new BlockPos(x, 2, bedZ));
+                helper.getLevel().setBlock(bed, helper.getLevel().getBlockState(bed).setValue(BedBlock.OCCUPIED, true), 18);
+            }
+        }
+        CompanionEntity sleeper = placeBedroomCompanion(helper, 0, 2);
+        helper.runAfterDelay(400, () -> {
+            helper.assertTrue(sleeper.isSleeping(), "a bed whose occupied flag is stuck on with nobody in it should still be usable");
+            helper.succeed();
+        });
     }
 
     private static void buildTestBedroom(GameTestHelper helper, int z0, boolean openEast) {

@@ -22,6 +22,7 @@ import javax.annotation.Nullable;
 
 import com.dorosz.dropzone.ai.fishing.CompanionOpportunisticFishingGoal;
 import com.dorosz.dropzone.ai.mining.CompanionMiningController;
+import com.dorosz.dropzone.ai.mining.CompanionOpportunisticMiningGoal;
 import com.dorosz.dropzone.ai.woodcutting.CompanionWoodCuttingController;
 import com.dorosz.dropzone.client.debug.HomeRadiusDebugState;
 import com.dorosz.dropzone.client.debug.WorkRadiusDebugState;
@@ -77,6 +78,8 @@ import com.dorosz.dropzone.network.SetWorkJobItemPayload;
 import com.dorosz.dropzone.network.SetWorkJobSliderPayload;
 import com.dorosz.dropzone.network.SetWorkJobTaskTogglePayload;
 import com.dorosz.dropzone.network.StartHomeAssignmentPayload;
+import com.dorosz.dropzone.worksite.ModWorkSiteItems;
+import com.dorosz.dropzone.worksite.WorkSiteGuide;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -198,7 +201,7 @@ public class CompanionScreen extends Screen {
 
     private record WorkChipGroupDef(String label, ItemCategory category, boolean blacklist, int accentColor) {}
 
-    private record WorkToggleDef(String label, boolean defaultOn) {}
+    private record WorkToggleDef(String label) {}
 
     private record WorkCategoryDef(
             WorkJob job, String label, Item icon,
@@ -243,13 +246,19 @@ public class CompanionScreen extends Screen {
             new WorkCategoryDef(
                     WorkJob.MINING, "dropzone.job.mining", Items.IRON_PICKAXE,
                     new WorkFieldDef("dropzone.work_field.mining_type", List.of("dropzone.work_option.scout")),
-                    List.of(new WorkSliderDef("dropzone.slider.search_radius", CompanionMiningController.SEARCH_RADIUS_STEPS, "dropzone.unit.blocks")),
-                    List.of(new WorkToggleDef("dropzone.work_toggle.free_roam_mining", true)),
+                    List.of(
+                            new WorkSliderDef("dropzone.slider.search_radius", CompanionMiningController.SEARCH_RADIUS_STEPS, "dropzone.unit.blocks"),
+                            new WorkSliderDef("dropzone.slider.following_range", CompanionOpportunisticMiningGoal.RANGE_STEPS, "dropzone.unit.blocks")
+                    ),
+                    List.of(
+                            new WorkToggleDef("dropzone.work_toggle.free_roam_mining"),
+                            new WorkToggleDef("dropzone.work_toggle.mine_while_following")
+                    ),
                     List.of(
                             new WorkChipGroupDef("dropzone.chip_group.white_ores", ItemCategory.ORES, false, ACCENT_COLOR()),
                             new WorkChipGroupDef("dropzone.chip_group.black_ores", ItemCategory.ORES, true, DANGER_COLOR())
                     ),
-                    null
+                    "dropzone.work_hint.mining"
             ),
             new WorkCategoryDef(
                     WorkJob.FISHING, "dropzone.job.fishing", Items.FISHING_ROD,
@@ -277,9 +286,9 @@ public class CompanionScreen extends Screen {
                             new WorkSliderDef("dropzone.slider.slaughter_threshold", new int[]{4, 6, 8, 10, 12}, "dropzone.unit.adults")
                     ),
                     List.of(
-                            new WorkToggleDef("dropzone.work_toggle.collect_milk", true), new WorkToggleDef("dropzone.work_toggle.shear_wool", true),
-                            new WorkToggleDef("dropzone.work_toggle.collect_eggs", true),
-                            new WorkToggleDef("dropzone.work_toggle.auto_slaughter", true), new WorkToggleDef("dropzone.work_toggle.breed_animals", true)
+                            new WorkToggleDef("dropzone.work_toggle.collect_milk"), new WorkToggleDef("dropzone.work_toggle.shear_wool"),
+                            new WorkToggleDef("dropzone.work_toggle.collect_eggs"),
+                            new WorkToggleDef("dropzone.work_toggle.auto_slaughter"), new WorkToggleDef("dropzone.work_toggle.breed_animals")
                     ),
                     List.of(),
                     null
@@ -288,7 +297,7 @@ public class CompanionScreen extends Screen {
                     WorkJob.WOOD_CUTTING, "dropzone.job.wood_cutting", Items.IRON_AXE,
                     AUTO_MANUAL_FIELD,
                     List.of(new WorkSliderDef("dropzone.slider.search_radius", CompanionWoodCuttingController.SEARCH_RADIUS_STEPS, "dropzone.unit.blocks")),
-                    List.of(new WorkToggleDef("dropzone.work_toggle.free_roam_wood_cutting", false)),
+                    List.of(new WorkToggleDef("dropzone.work_toggle.free_roam_wood_cutting")),
                     List.of(
                             new WorkChipGroupDef("dropzone.chip_group.white_trees", ItemCategory.LOGS, false, ACCENT_COLOR()),
                             new WorkChipGroupDef("dropzone.chip_group.black_trees", ItemCategory.LOGS, true, DANGER_COLOR())
@@ -323,7 +332,7 @@ public class CompanionScreen extends Screen {
                     WorkJob.COURIER, "dropzone.job.courier", Items.CHEST_MINECART,
                     AUTO_MANUAL_FIELD,
                     List.of(),
-                    List.of(new WorkToggleDef("dropzone.work_toggle.collect_site_chests", true)),
+                    List.of(new WorkToggleDef("dropzone.work_toggle.collect_site_chests")),
                     List.of(),
                     "dropzone.work_hint.courier"
             )
@@ -352,7 +361,7 @@ public class CompanionScreen extends Screen {
             WorkJobSettings settings = companion.getWorkJobSettings(def.job());
             this.fieldOptionIndex = Mth.clamp(settings.fieldIndex(), 0, def.field().optionLabels().size() - 1);
             this.sliderIndices = padSliders(settings.sliderIndices(), def.sliders());
-            this.taskToggleStates = padToggles(settings.taskToggles(), def.taskToggles());
+            this.taskToggleStates = padToggles(settings.taskToggles(), def.job(), def.taskToggles());
             for (WorkChipGroupDef group : def.chipGroups()) {
                 this.chipSelections.add(group.blacklist()
                         ? companion.getWorkJobBlacklist(def.job())
@@ -368,10 +377,10 @@ public class CompanionScreen extends Screen {
             return result;
         }
 
-        private static boolean[] padToggles(boolean[] source, List<WorkToggleDef> toggles) {
+        private static boolean[] padToggles(boolean[] source, WorkJob job, List<WorkToggleDef> toggles) {
             boolean[] result = new boolean[toggles.size()];
             for (int i = 0; i < result.length; i++) {
-                result[i] = i < source.length ? source[i] : toggles.get(i).defaultOn();
+                result[i] = i < source.length ? source[i] : job.defaultTaskToggle(i);
             }
             return result;
         }
@@ -422,6 +431,7 @@ public class CompanionScreen extends Screen {
     private boolean skinsScanned;
 
     private WorkJob selectedWorkJob = WorkJob.MINING;
+    private boolean showingWorkSiteGuide;
 
     private record ItemPickerTarget(WorkCategoryDef def, int groupIndex) {}
 
@@ -450,6 +460,16 @@ public class CompanionScreen extends Screen {
     public CompanionScreen(CompanionEntity companion) {
         super(Component.translatable("dropzone.screen.companion.title"));
         this.companion = companion;
+        this.showingWorkSiteGuide = !hasAnyWorkJobEnabled(companion);
+    }
+
+    private static boolean hasAnyWorkJobEnabled(CompanionEntity companion) {
+        for (WorkJob job : WorkJob.values()) {
+            if (companion.isJobEnabled(job)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override
@@ -709,13 +729,9 @@ public class CompanionScreen extends Screen {
         ));
         y = this.addSpellRows(x, y, w, profile);
 
-        Attentiveness attentiveness = this.companion.getAttentiveness();
-        int attentivenessIndex = indexOfCurrent(ATTENTIVENESS_OPTIONS, o -> o.level() == attentiveness);
-        y = this.addFieldRow(x, y, w, "dropzone.screen.behavior.attentiveness_label", ATTENTIVENESS_OPTIONS.get(attentivenessIndex).label(), () -> this.openFieldPicker(
-                "dropzone.screen.behavior.attentiveness_label", ATTENTIVENESS_OPTIONS.stream().map(AttentivenessOption::label).toList(), attentivenessIndex,
-                picked -> this.selectAttentiveness(ATTENTIVENESS_OPTIONS.get(picked).level()),
-                ATTENTIVENESS_OPTIONS.stream().map(AttentivenessOption::description).toList()
-        ));
+        if (viewerIsCreative()) {
+            y = this.addAttentivenessRow(x, y, w);
+        }
 
         this.addCardWidget(new RadiusSlider(
                 x, y, w, SLIDER_HEIGHT, "dropzone.screen.behavior.wander_radius",
@@ -844,24 +860,25 @@ public class CompanionScreen extends Screen {
         return y;
     }
 
-    private int workListRowsTop() {
-        return this.cardTop() + WORK_LIST_TOP_PADDING + TITLE_ROW_HEIGHT - (int) Math.round(this.workListScrollOffset);
-    }
-
     private void buildWorkJobList() {
         int x = this.workListX() + WORK_LIST_PADDING_X;
         int w = this.workListWidth() - 2 * WORK_LIST_PADDING_X;
         int naturalStartY = this.cardTop() + WORK_LIST_TOP_PADDING;
+        int y = naturalStartY - (int) Math.round(this.workListScrollOffset);
 
-        this.addWorkListWidget(new SectionLabel(
-                x, naturalStartY - (int) Math.round(this.workListScrollOffset), w, Component.translatable("dropzone.screen.work.job_priorities")
+        this.addWorkListWidget(new WorkSiteGuideListRow(
+                x, y, w, WORK_ROW_HEIGHT, Component.translatable(WorkSiteGuide.TITLE_KEY), ModWorkSiteItems.WORK_SITE_MARKER.get(),
+                this.showingWorkSiteGuide, this::openWorkSiteGuide
         ));
-        int y = this.workListRowsTop();
+        y += WORK_ROW_HEIGHT + WORK_ROW_GAP;
+
+        this.addWorkListWidget(new SectionLabel(x, y, w, Component.translatable("dropzone.screen.work.job_priorities")));
+        y += TITLE_ROW_HEIGHT;
 
         for (WorkJob job : WorkJob.values()) {
             WorkCategoryDef def = defFor(job);
             boolean enabled = this.companion.isJobEnabled(job);
-            boolean active = job == this.selectedWorkJob;
+            boolean active = !this.showingWorkSiteGuide && job == this.selectedWorkJob;
             this.addWorkListWidget(new WorkJobRow(
                     x, y, w, WORK_ROW_HEIGHT, Component.translatable(def.label()), def.icon(), enabled, active,
                     this.companion.getJobTier(job),
@@ -1013,6 +1030,15 @@ public class CompanionScreen extends Screen {
 
     private void selectWorkCategory(WorkJob job) {
         this.selectedWorkJob = job;
+        this.showingWorkSiteGuide = false;
+        this.cardScrollOffset = 0;
+        this.itemPicker = null;
+        this.fieldPicker = null;
+        this.rebuild();
+    }
+
+    private void openWorkSiteGuide() {
+        this.showingWorkSiteGuide = true;
         this.cardScrollOffset = 0;
         this.itemPicker = null;
         this.fieldPicker = null;
@@ -1143,7 +1169,34 @@ public class CompanionScreen extends Screen {
         this.rebuild();
     }
 
+    private int buildWorkSiteGuideCard() {
+        int x = this.cardX() + CARD_PADDING;
+        int w = this.cardWidth() - CARD_PADDING * 2;
+        int y = this.cardTop() + CARD_PADDING - (int) Math.round(this.cardScrollOffset);
+
+        y = this.addSectionLabel(x, y, w, WorkSiteGuide.TITLE_KEY);
+        y = this.addWrappedTextRow(x, y, w, Component.translatable(WorkSiteGuide.INTRO_KEY));
+        for (WorkSiteGuide.Section section : WorkSiteGuide.sections()) {
+            y = this.addSectionLabel(x, y + ROW_GAP, w, section.titleKey());
+            for (WorkSiteGuide.Step step : section.steps()) {
+                y = this.addGuideStepRow(x, y, w, step);
+            }
+        }
+        return y;
+    }
+
+    private int addGuideStepRow(int x, int y, int w, WorkSiteGuide.Step step) {
+        Item icon = BuiltInRegistries.ITEM.get(ResourceLocation.parse(step.iconItemId()));
+        Component text = Component.translatable(step.text().key(), step.text().arguments().toArray());
+        GuideStepRow row = new GuideStepRow(x, y, w, icon, text);
+        this.addCardWidget(row);
+        return y + row.getHeight() + ROW_GAP;
+    }
+
     private int buildWorkCard() {
+        if (this.showingWorkSiteGuide) {
+            return this.buildWorkSiteGuideCard();
+        }
         WorkCategoryDef def = defFor(this.selectedWorkJob);
         if (this.itemPicker != null && this.itemPicker.def() == def) {
             return this.buildItemPickerCard(this.itemPicker);
@@ -1401,6 +1454,7 @@ public class CompanionScreen extends Screen {
     private static final int DISLIKES_HEADER_COLOR = GuiTheme.DANGER_COLOR();
     private static final int GIFT_ROW_HEIGHT = 24;
     private static final int BIO_DISPLAY_HEIGHT = 64;
+    private static final int VANILLA_EDIT_BOX_COUNTER_OFFSET = 4;
 
     private int buildInfoCard() {
         int x = this.cardX() + CARD_PADDING;
@@ -1448,7 +1502,7 @@ public class CompanionScreen extends Screen {
             this.bioEditBox.setCharacterLimit(CompanionEntity.MAX_BIO_LENGTH);
             this.bioEditBox.setValue(this.companion.getBio());
             this.addCardWidget(this.bioEditBox);
-            y += BIO_DISPLAY_HEIGHT + ROW_GAP;
+            y += BIO_DISPLAY_HEIGHT + VANILLA_EDIT_BOX_COUNTER_OFFSET + this.font.lineHeight + ROW_GAP;
 
             Button saveBioButton = Button.builder(Component.translatable("dropzone.screen.info.save_bio"), b -> this.saveBio())
                     .bounds(x, y, w, ROW_HEIGHT)
@@ -1491,10 +1545,24 @@ public class CompanionScreen extends Screen {
         this.rebuild();
     }
 
+    private static boolean viewerIsCreative() {
+        Player viewer = Minecraft.getInstance().player;
+        return viewer != null && viewer.isCreative();
+    }
+
+    private int addAttentivenessRow(int x, int y, int w) {
+        Attentiveness attentiveness = this.companion.getAttentiveness();
+        int attentivenessIndex = indexOfCurrent(ATTENTIVENESS_OPTIONS, o -> o.level() == attentiveness);
+        return this.addFieldRow(x, y, w, "dropzone.screen.behavior.attentiveness_label", ATTENTIVENESS_OPTIONS.get(attentivenessIndex).label(), () -> this.openFieldPicker(
+                "dropzone.screen.behavior.attentiveness_label", ATTENTIVENESS_OPTIONS.stream().map(AttentivenessOption::label).toList(), attentivenessIndex,
+                picked -> this.selectAttentiveness(ATTENTIVENESS_OPTIONS.get(picked).level()),
+                ATTENTIVENESS_OPTIONS.stream().map(AttentivenessOption::description).toList()
+        ));
+    }
+
     private int buildPersonalityRow(int x, int y, int w) {
         Component displayName = this.personalityDisplayName(this.companion.getPersonalityId());
-        Player viewer = Minecraft.getInstance().player;
-        if (viewer != null && viewer.isCreative() && !PersonalityRosterSink.get().isEmpty()) {
+        if (viewerIsCreative() && !PersonalityRosterSink.get().isEmpty()) {
             this.addCardWidget(new FieldRow(x, y, w, ROW_HEIGHT, Component.translatable("dropzone.screen.info.personality"), displayName, this::openPersonalityPicker));
             return y + ROW_HEIGHT + ROW_GAP;
         }
@@ -1737,6 +1805,10 @@ public class CompanionScreen extends Screen {
         }
         for (AbstractWidget widget : this.workListWidgets) {
             if (widget instanceof WorkJobRow row && row.isLabelClipped() && row.isMouseOver(mouseX, mouseY)) {
+                guiGraphics.renderTooltip(this.font, row.getMessage(), mouseX, mouseY);
+                return;
+            }
+            if (widget instanceof WorkSiteGuideListRow row && row.isLabelClipped() && row.isMouseOver(mouseX, mouseY)) {
                 guiGraphics.renderTooltip(this.font, row.getMessage(), mouseX, mouseY);
                 return;
             }
