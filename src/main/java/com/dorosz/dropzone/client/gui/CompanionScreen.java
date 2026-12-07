@@ -211,7 +211,6 @@ public class CompanionScreen extends Screen {
     private enum ItemCategory {
         ORES(tag("ores")),
         CROPS(tag("crops")),
-        FOODS(tag("foods")),
         LOGS(item -> item.builtInRegistryHolder().is(ItemTags.LOGS));
 
         private final Predicate<Item> matcher;

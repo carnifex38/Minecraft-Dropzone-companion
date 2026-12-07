@@ -65,10 +65,6 @@ public final class FurnaceWorkController {
         this.logPrefix = "[" + profile.logTag() + "]";
     }
 
-    public FurnaceWorkProfile profile() {
-        return this.profile;
-    }
-
     public FurnaceWorkState state(CompanionEntity companion) {
         return companion.getFurnaceWorkState(this.profile.job());
     }

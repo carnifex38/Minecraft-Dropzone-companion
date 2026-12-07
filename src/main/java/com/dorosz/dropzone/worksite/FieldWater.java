@@ -9,8 +9,6 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 
 public final class FieldWater {
-    public static final int HYDRATION_REACH = 4;
-
     private FieldWater() {}
 
     public static boolean ensureBeneathMarker(ServerLevel level, BlockPos markerPos) {
