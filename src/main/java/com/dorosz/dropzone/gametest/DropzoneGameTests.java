@@ -4989,7 +4989,7 @@ public final class DropzoneGameTests {
         });
     }
 
-    private record AdventureScene(ServerPlayer owner, CompanionEntity companion, BlockPos orePos) {}
+    private record AdventureScene(CompanionEntity companion, BlockPos orePos) {}
 
     private static AdventureScene adventureScene(GameTestHelper helper) {
         layStoneFloor(helper, 0, 0, 24, 24);
@@ -5004,7 +5004,7 @@ public final class DropzoneGameTests {
         companion.getInventory().setItem(0, new ItemStack(Items.IRON_PICKAXE));
         BlockPos orePos = helper.absolutePos(new BlockPos(8, 2, 4));
         helper.getLevel().setBlockAndUpdate(orePos, Blocks.IRON_ORE.defaultBlockState());
-        return new AdventureScene(owner, companion, orePos);
+        return new AdventureScene(companion, orePos);
     }
 
     private static void assertAdventureMiningStaysOff(GameTestHelper helper, CompanionEntity companion, String why) {

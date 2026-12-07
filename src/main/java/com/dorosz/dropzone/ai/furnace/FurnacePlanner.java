@@ -22,7 +22,7 @@ public final class FurnacePlanner {
     private FurnacePlanner() {}
 
     public record Plan(
-            RecipeHolder<? extends AbstractCookingRecipe> recipe, StationKind stationKind, Item ingredient, Item result, int resultCount, int cookTime, int items
+            RecipeHolder<? extends AbstractCookingRecipe> recipe, StationKind stationKind, Item ingredient, Item result, int cookTime, int items
     ) {}
 
     public record Fuel(Item item, int burnTicksPerUnit, int units, int itemsCovered) {}
@@ -46,7 +46,7 @@ public final class FurnacePlanner {
                 continue;
             }
             if (best == null || items > best.items()) {
-                best = new Plan(option.holder(), stationKind, ingredient, result.getItem(), resultCount, recipe.getCookingTime(), items);
+                best = new Plan(option.holder(), stationKind, ingredient, result.getItem(), recipe.getCookingTime(), items);
             }
         }
         return Optional.ofNullable(best);

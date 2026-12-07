@@ -33,8 +33,6 @@ public final class FurnaceWorkState {
     @Nullable
     private ResourceLocation billItem;
     @Nullable
-    private ResourceLocation recipeId;
-    @Nullable
     private Item ingredient;
     @Nullable
     private Item result;
@@ -108,7 +106,6 @@ public final class FurnaceWorkState {
     public void beginBatch(ResourceLocation billItem, FurnacePlanner.Plan plan, int items, BlockPos stationPos, FurnacePlanner.Fuel fuel) {
         this.clearBatchFields();
         this.billItem = billItem;
-        this.recipeId = plan.recipe().id();
         this.stationKind = plan.stationKind();
         this.ingredient = plan.ingredient();
         this.result = plan.result();
@@ -123,7 +120,6 @@ public final class FurnaceWorkState {
     private void clearBatchFields() {
         this.collectOnly = false;
         this.billItem = null;
-        this.recipeId = null;
         this.stationKind = null;
         this.ingredient = null;
         this.result = null;
@@ -146,11 +142,6 @@ public final class FurnaceWorkState {
     @Nullable
     public ResourceLocation billItem() {
         return this.billItem;
-    }
-
-    @Nullable
-    public ResourceLocation recipeId() {
-        return this.recipeId;
     }
 
     @Nullable
