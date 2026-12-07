@@ -4,6 +4,7 @@ public final class PathSearchBudget {
     public static final int NAVIGATION_NODES_PER_BLOCK = 48;
     public static final int MIN_NAVIGATION_NODES = 384;
     public static final int MAX_NAVIGATION_NODES = 3072;
+    public static final int BED_WALK_NODES = 1536;
     public static final int DEGRADED_NODES = 256;
     public static final long MAX_NANOS_PER_TICK = 3_000_000L;
 
@@ -17,6 +18,10 @@ public final class PathSearchBudget {
     public static int navigationVisitLimit(double targetDistance) {
         double scaled = targetDistance * NAVIGATION_NODES_PER_BLOCK;
         return (int) Math.max(MIN_NAVIGATION_NODES, Math.min(MAX_NAVIGATION_NODES, scaled));
+    }
+
+    public static int navigationVisitLimit(double targetDistance, int minimumNodes) {
+        return Math.max(minimumNodes, navigationVisitLimit(targetDistance));
     }
 
     public static boolean isExhausted(long tick) {

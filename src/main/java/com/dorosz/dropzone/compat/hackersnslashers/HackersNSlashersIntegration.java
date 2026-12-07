@@ -46,12 +46,14 @@ public final class HackersNSlashersIntegration implements OptionalModIntegration
         this.combatBridge.probe();
         CompanionWeapons.addClassifier(this.classifier);
         CompanionCombat.install(this.combatBridge);
+        HackersNSlashersSleepGuard.install();
     }
 
     @Override
     public String summary() {
         return "companions treat every Hackers 'n Slashers melee weapon style as a melee weapon, compare them by attack damage, stow the shield for two-handed styles, "
-                + "parry into a stagger and riposte, and swing with its animated combos while enable_experimental_mob_combat is on";
+                + "parry into a stagger and riposte, swing with its animated combos while enable_experimental_mob_combat is on, "
+                + "and stay asleep when its stealth system tries to wake them";
     }
 
     public static List<WeaponStyle> meleeStylesWithAnAttackCombo() {
@@ -77,6 +79,7 @@ public final class HackersNSlashersIntegration implements OptionalModIntegration
         Map<String, Boolean> checks = new LinkedHashMap<>();
         checks.put("weapon classifier still enabled", !this.classifier.isDisabled());
         checks.put("combat bridge still enabled", !this.combatBridge.isDisabled());
+        checks.put("sleep guard listening to entity ticks", HackersNSlashersSleepGuard.isInstalled());
         MobModifiersOverride override = MobBehaviorOverrideLoader.INSTANCE.getOverride(COMPANION_ENTITY_ID);
         checks.put("companion mob_behavior_override loaded", override != null);
         checks.put("companion override keeps true sight", override != null && Boolean.TRUE.equals(override.perception.hasTrueSight));

@@ -99,6 +99,7 @@ import com.dorosz.dropzone.entity.CombatDuty;
 import com.dorosz.dropzone.entity.CombatProfile;
 import com.dorosz.dropzone.entity.CombatStance;
 import com.dorosz.dropzone.compat.hackersnslashers.HackersNSlashersCombatBridge;
+import com.dorosz.dropzone.compat.hackersnslashers.HackersNSlashersSleepGuard;
 import com.dorosz.dropzone.entity.Attentiveness;
 import com.dorosz.dropzone.entity.CompanionAccessories;
 import com.dorosz.dropzone.entity.CompanionAttention;
@@ -113,6 +114,7 @@ import com.dorosz.dropzone.entity.LowHealthResponse;
 import com.dorosz.dropzone.entity.CompanionInfoPanelEvent;
 import com.dorosz.dropzone.entity.CompanionMode;
 import com.dorosz.dropzone.entity.CompanionSleep;
+import com.dorosz.dropzone.entity.HomeDuty;
 import com.dorosz.dropzone.entity.ModEntityTypes;
 import com.dorosz.dropzone.entity.WorkJob;
 import com.dorosz.dropzone.entity.WorkJobSettings;
@@ -278,6 +280,7 @@ import net.neoforged.neoforge.event.entity.player.CanPlayerSleepEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerWakeUpEvent;
+import net.neoforged.neoforge.event.tick.EntityTickEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import net.neoforged.neoforge.items.IItemHandler;
@@ -9069,6 +9072,55 @@ public final class DropzoneGameTests {
     }
 
     @GameTest(template = "empty")
+    public static void aMinimumSearchBudgetLiftsTheNodeLimitOfThatOneSearchOnly(GameTestHelper helper) {
+        BlockPos floorOrigin = helper.absolutePos(new BlockPos(0, 1, 0));
+        for (BlockPos floorPos : BlockPos.betweenClosed(floorOrigin, floorOrigin.offset(29, 0, 29))) {
+            helper.getLevel().setBlockAndUpdate(floorPos, Blocks.STONE.defaultBlockState());
+        }
+        BlockPos[] pillarBases = {
+                helper.absolutePos(new BlockPos(9, 2, 3)),
+                helper.absolutePos(new BlockPos(3, 2, 9)),
+                helper.absolutePos(new BlockPos(7, 2, 7))
+        };
+        for (BlockPos pillarBase : pillarBases) {
+            for (BlockPos pillarPos : BlockPos.betweenClosed(pillarBase, pillarBase.above(2))) {
+                helper.getLevel().setBlockAndUpdate(pillarPos, Blocks.STONE.defaultBlockState());
+            }
+        }
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos companionPos = helper.absolutePos(new BlockPos(3, 2, 3));
+        companion.setPos(companionPos.getX() + 0.5, companionPos.getY(), companionPos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+        companion.setOnGround(true);
+
+        CompanionPathNavigation navigation = (CompanionPathNavigation) companion.getNavigation();
+        int minimumNodes = 600;
+        BlockPos firstTop = pillarBases[0].above(3);
+        BlockPos secondTop = pillarBases[1].above(3);
+        BlockPos thirdTop = pillarBases[2].above(3);
+
+        PathSearchBudget.reset();
+        navigation.moveTo(firstTop.getX() + 0.5, firstTop.getY(), firstTop.getZ() + 0.5, 1.0);
+        int plainBeforeVisited = navigation.lastVisitedNodes();
+        navigation.stop();
+
+        PathSearchBudget.reset();
+        companion.moveToWithMinimumSearchNodes(secondTop.getX() + 0.5, secondTop.getY(), secondTop.getZ() + 0.5, 1.0, minimumNodes);
+        int liftedVisited = navigation.lastVisitedNodes();
+        navigation.stop();
+
+        PathSearchBudget.reset();
+        navigation.moveTo(thirdTop.getX() + 0.5, thirdTop.getY(), thirdTop.getZ() + 0.5, 1.0);
+        int plainAfterVisited = navigation.lastVisitedNodes();
+        navigation.stop();
+
+        helper.assertValueEqual(plainBeforeVisited, PathSearchBudget.MIN_NAVIGATION_NODES, "nodes visited by a plain search for an unreachable target a few blocks away");
+        helper.assertValueEqual(liftedVisited, minimumNodes, "nodes visited by a search for a similar target with a minimum of " + minimumNodes);
+        helper.assertValueEqual(plainAfterVisited, PathSearchBudget.MIN_NAVIGATION_NODES, "nodes visited by a plain search after the lifted one");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void followGoalWalksBeyondTheTetherOnlyWhileTeleportingToTheOwnerFails(GameTestHelper helper) {
         layFormationFloor(helper, 1);
 
@@ -12609,6 +12661,8 @@ public final class DropzoneGameTests {
         boolean hackersNSlashersLoaded = ModList.get().isLoaded(KnownModIds.HACKERS_N_SLASHERS);
         helper.assertValueEqual(Dropzone.integrations().isActive(KnownModIds.HACKERS_N_SLASHERS), hackersNSlashersLoaded,
                 "Hackers 'n Slashers integration active exactly when the mod is loaded");
+        helper.assertValueEqual(HackersNSlashersSleepGuard.isInstalled(), hackersNSlashersLoaded,
+                "the sleep guard listens to entity ticks exactly when Hackers 'n Slashers is loaded");
         boolean sophisticatedBackpacksLoaded = ModList.get().isLoaded(KnownModIds.SOPHISTICATED_BACKPACKS);
         helper.assertValueEqual(Dropzone.integrations().isActive(KnownModIds.SOPHISTICATED_BACKPACKS), sophisticatedBackpacksLoaded,
                 "Sophisticated Backpacks integration active exactly when the mod is loaded");
@@ -16211,6 +16265,252 @@ public final class DropzoneGameTests {
         });
     }
 
+    private static final class TickListenerWaker implements Consumer<EntityTickEvent.Pre> {
+        private final List<CompanionEntity> targets;
+        private final boolean guardWasListening = HackersNSlashersSleepGuard.isInstalled();
+        private boolean open = true;
+        private int wakeAttempts;
+
+        private TickListenerWaker(List<CompanionEntity> targets, boolean guardListens) {
+            this.targets = targets;
+            if (guardListens) {
+                HackersNSlashersSleepGuard.install();
+            } else {
+                HackersNSlashersSleepGuard.uninstall();
+            }
+            NeoForge.EVENT_BUS.addListener(EntityTickEvent.Pre.class, this);
+        }
+
+        @Override
+        public void accept(EntityTickEvent.Pre event) {
+            if (event.getEntity() instanceof CompanionEntity companion && this.targets.contains(companion) && companion.isSleeping()) {
+                this.wakeAttempts++;
+                companion.stopSleeping();
+            }
+        }
+
+        private Runnable closingIfItFails(Runnable tickStep) {
+            return () -> {
+                try {
+                    tickStep.run();
+                } catch (RuntimeException | Error failure) {
+                    this.close();
+                    throw failure;
+                }
+            };
+        }
+
+        private void close() {
+            if (!this.open) {
+                return;
+            }
+            this.open = false;
+            NeoForge.EVENT_BUS.unregister(this);
+            if (this.guardWasListening) {
+                HackersNSlashersSleepGuard.install();
+            } else {
+                HackersNSlashersSleepGuard.uninstall();
+            }
+        }
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 900, batch = "hnsSleepGuardOn")
+    public static void companionsKeepSleepingThroughATickListenerThatWakesSleepersWhileTheGuardListens(GameTestHelper helper) {
+        layStoneFloor(helper, 0, 0, 31, 31);
+        helper.getLevel().setDayTime(14000L);
+        buildTestBedroom(helper, 0, false);
+        CompanionEntity sleepsUntilDawn = placeBedroomCompanion(helper, 0, 2);
+        CompanionEntity losesHerBed = placeBedroomCompanion(helper, 0, 3);
+        TickListenerWaker waker = new TickListenerWaker(List.of(sleepsUntilDawn, losesHerBed), true);
+        helper.runAfterDelay(898, waker::close);
+        long[] layAt = {-1L};
+        helper.onEachTick(waker.closingIfItFails(() -> {
+            long tick = helper.getTick();
+            int refused = sleepsUntilDawn.sleep().refusedWakeCount() + losesHerBed.sleep().refusedWakeCount();
+            if (layAt[0] < 0L || tick - layAt[0] < 150L) {
+                helper.assertTrue(refused >= waker.wakeAttempts,
+                        "a tick-event listener woke a sleeper although the guard listens: " + waker.wakeAttempts + " attempts, " + refused + " refused");
+            }
+            if (layAt[0] < 0L) {
+                if (sleepsUntilDawn.isSleeping() && losesHerBed.isSleeping()) {
+                    layAt[0] = tick;
+                } else {
+                    helper.assertTrue(tick < 450L, "test setup: both companions were not in bed by tick " + tick);
+                }
+                return;
+            }
+            long lying = tick - layAt[0];
+            if (lying < 170L) {
+                helper.assertTrue(sleepsUntilDawn.isSleeping(), "a tick-event listener woke her " + lying + " ticks after both lay down although the guard listens");
+            }
+            if (lying < 150L) {
+                helper.assertTrue(losesHerBed.isSleeping(), "a tick-event listener woke the other one " + lying + " ticks after both lay down although the guard listens");
+            }
+            if (lying == 150L) {
+                helper.assertTrue(waker.wakeAttempts >= 250, "the listener only tried to wake them " + waker.wakeAttempts + " times, so this test proves nothing");
+                BlockPos head = losesHerBed.getSleepingPos().orElseThrow();
+                helper.getLevel().setBlock(head, Blocks.AIR.defaultBlockState(), 3);
+                helper.getLevel().setBlock(head.west(), Blocks.AIR.defaultBlockState(), 3);
+            }
+            if (lying == 170L) {
+                assertAwakeAndUpright(helper, losesHerBed, "20 ticks after her bed was broken, with the listener still trying to wake sleepers");
+                helper.getLevel().setDayTime(1000L);
+            }
+            if (lying == 210L) {
+                assertAwakeAndUpright(helper, sleepsUntilDawn, "40 ticks after dawn, with the listener still trying to wake sleepers");
+                helper.getLevel().setDayTime(14000L);
+                waker.close();
+                helper.succeed();
+            }
+        }));
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 500, batch = "hnsSleepGuardOff")
+    public static void aTickListenerThatWakesSleepersWakesACompanionWhenNothingGuardsHer(GameTestHelper helper) {
+        CompanionEntity sleeper = bedroomSleeper(helper);
+        TickListenerWaker waker = new TickListenerWaker(List.of(sleeper), false);
+        helper.runAfterDelay(498, waker::close);
+        long[] layAt = {-1L};
+        helper.onEachTick(waker.closingIfItFails(() -> {
+            long tick = helper.getTick();
+            if (layAt[0] < 0L) {
+                if (sleeper.isSleeping()) {
+                    layAt[0] = tick;
+                } else {
+                    helper.assertTrue(tick < 450L, "test setup: the companion never went to bed");
+                }
+                return;
+            }
+            if (tick == layAt[0] + 5L) {
+                helper.assertTrue(waker.wakeAttempts >= 1, "the listener never tried to wake her");
+                assertAwakeAndUpright(helper, sleeper, "5 ticks after the listener tried to wake her");
+                helper.assertValueEqual(sleeper.sleep().refusedWakeCount(), 0, "nothing guards her, so nothing may be refused");
+                waker.close();
+                helper.succeed();
+            }
+        }));
+    }
+
+    @GameTest(template = "empty")
+    public static void aWakeFromATickListenerIsRefusedWhileTheModsOwnWakesAndDamageStillWakeHer(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        companion.startSleeping(pos);
+        companion.sleep().tickListenersStarted();
+        companion.stopSleeping();
+        companion.stopSleeping();
+        helper.assertTrue(companion.isSleeping(), "a wake asked for from inside the tick-event listeners must be refused");
+        helper.assertValueEqual(companion.sleep().refusedWakeCount(), 2, "both refused wakes are counted");
+
+        companion.wakeUp(CompanionSleep.WakeCause.TRAVEL);
+        helper.assertFalse(companion.isSleeping(), "a wake the mod asks for itself must work even inside the tick-event listeners");
+
+        companion.startSleeping(pos);
+        helper.assertValueEqual(companion.sleep().refusedWakeCount(), 0, "lying down starts a fresh count");
+        companion.hurt(helper.getLevel().damageSources().generic(), 1.0F);
+        helper.assertFalse(companion.isSleeping(), "damage must wake her even from inside the tick-event listeners");
+
+        companion.startSleeping(pos);
+        companion.sleep().tickListenersFinished();
+        companion.stopSleeping();
+        helper.assertFalse(companion.isSleeping(), "once the tick-event listeners are done a wake works as before");
+        helper.assertValueEqual(companion.sleep().refusedWakeCount(), 0, "nothing was refused outside the tick-event listeners");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 1000)
+    public static void aSleeperWhoKeepsBeingPreemptedByAnotherGoalWaitsLongerEachTime(GameTestHelper helper) {
+        CompanionEntity sleeper = bedroomSleeper(helper);
+        boolean[] interruptNow = {false};
+        sleeper.goalSelector.addGoal(5, new Goal() {
+            {
+                this.setFlags(java.util.EnumSet.of(Goal.Flag.MOVE));
+            }
+
+            @Override
+            public boolean canUse() {
+                return interruptNow[0];
+            }
+
+            @Override
+            public boolean canContinueToUse() {
+                return false;
+            }
+
+            @Override
+            public void start() {
+                interruptNow[0] = false;
+            }
+        });
+        int[] lieDowns = {0};
+        boolean[] wasSleeping = {false};
+        helper.onEachTick(() -> {
+            boolean sleeping = sleeper.isSleeping();
+            if (sleeping && !wasSleeping[0]) {
+                lieDowns[0]++;
+                interruptNow[0] = true;
+            }
+            wasSleeping[0] = sleeping;
+            if (helper.getTick() == 900L) {
+                helper.assertTrue(lieDowns[0] >= 3, "she only lay down " + lieDowns[0] + " times, so the backoff is too long");
+                helper.assertTrue(lieDowns[0] <= 5, "a sleeper whose bed another goal keeps taking went back to bed " + lieDowns[0] + " times in 900 ticks");
+                helper.assertTrue(sleeper.sleep().giveUpStreak() >= CompanionSleep.GIVE_UP_STREAK_WORTH_A_LOG_LINE,
+                        "the repeated preemptions should have built up a streak, but it is " + sleeper.sleep().giveUpStreak());
+                helper.succeed();
+            }
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 1000)
+    public static void aSleeperWhoIsDisplacedFromHerBedAgainAndAgainWaitsLongerEachTime(GameTestHelper helper) {
+        CompanionEntity sleeper = bedroomSleeper(helper);
+        int[] lieDowns = {0};
+        boolean[] wasSleeping = {false};
+        helper.onEachTick(() -> {
+            boolean sleeping = sleeper.isSleeping();
+            if (sleeping && !wasSleeping[0]) {
+                lieDowns[0]++;
+                sleeper.setPos(sleeper.getX() - 4.0D, sleeper.getY(), sleeper.getZ());
+            }
+            wasSleeping[0] = sleeping;
+            if (helper.getTick() == 900L) {
+                helper.assertTrue(lieDowns[0] >= 3, "she only lay down " + lieDowns[0] + " times, so the backoff is too long");
+                helper.assertTrue(lieDowns[0] <= 5, "a sleeper who is moved out of bed went back to bed " + lieDowns[0] + " times in 900 ticks");
+                helper.assertTrue(sleeper.sleep().giveUpStreak() >= CompanionSleep.GIVE_UP_STREAK_WORTH_A_LOG_LINE,
+                        "the repeated displacements should have built up a streak, but it is " + sleeper.sleep().giveUpStreak());
+                helper.succeed();
+            }
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void aTamedHomeCompanionWhoseOwnerIsOfflineDoesNotSitDown(GameTestHelper helper) {
+        layStoneFloor(helper, 0, 0, 31, 31);
+        CompanionEntity companion = placeTamedBedroomCompanion(helper, UUID.randomUUID(), 5, 2);
+        helper.runAfterDelay(60, () -> {
+            helper.assertTrue(companion.getOwner() == null, "test setup: the owner must not be loaded");
+            helper.assertFalse(companion.isInSittingPose(), "a Home companion whose owner is offline sat down");
+            helper.assertFalse(runningMoveGoals(companion).contains("CompanionSitWhenOrderedToGoal"),
+                    "the sit goal holds MOVE for a Home companion whose owner is offline: " + runningMoveGoals(companion));
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void aStayCompanionWhoseOwnerIsOfflineStillSitsAtItsPost(GameTestHelper helper) {
+        layStoneFloor(helper, 0, 0, 31, 31);
+        CompanionEntity companion = placeTamedBedroomCompanion(helper, UUID.randomUUID(), 5, 2);
+        companion.setMode(CompanionMode.STAY);
+        helper.runAfterDelay(60, () -> {
+            helper.assertTrue(companion.getOwner() == null, "test setup: the owner must not be loaded");
+            helper.assertTrue(companion.isInSittingPose(), "a Stay companion must keep sitting while its owner is offline");
+            helper.succeed();
+        });
+    }
+
     @GameTest(template = "empty", timeoutTicks = 700)
     public static void aBedOnAPillarSheCannotClimbIsGivenUpForTheBedOnTheFloor(GameTestHelper helper) {
         layStoneFloor(helper, 0, 0, 31, 31);
@@ -16890,5 +17190,1001 @@ public final class DropzoneGameTests {
         helper.assertFalse(decoded.bubbleEnabled(), "the bubble switch should survive the sync payload");
         helper.assertValueEqual(decoded.frequencyFor(DialogueCategory.BANTER), 0.5, "a configured frequency should survive the sync payload");
         helper.succeed();
+    }
+
+    private static final long NIGHT_SOAK_DAY_LENGTH = 24000L;
+    private static final long NIGHT_SOAK_NIGHT_BEGINS = 13000L;
+    private static final long NIGHT_SOAK_TICKS = 1800L;
+    private static final long NIGHT_SOAK_SHORT_SLEEP_TICKS = 600L;
+    private static final int NIGHT_SOAK_TIMELINE_LIMIT = 12;
+    private static final int NIGHT_SOAK_APPROACH_LIMIT = 30;
+    private static final long NIGHT_SOAK_BED_DEADLINE_TICKS = 900L;
+    private static final int NIGHT_LIST_TRACE_LIMIT = 120;
+
+    private static final class SleepWatch {
+        private final String label;
+        private final CompanionEntity companion;
+        private final List<String> timeline = new ArrayList<>();
+        private final List<String> approach = new ArrayList<>();
+        private String approachGoals = "";
+        private int approachStreak = -1;
+        private boolean sleeping;
+        private BlockPos bed;
+        private Vec3 lastAsleepPosition = Vec3.ZERO;
+        private float lastAsleepHealth;
+        private long layDownTick = -1L;
+        private long firstLieDownTick = -1L;
+        private long asleepTicks;
+        private int lieDowns;
+        private int prematureWakes;
+        private int shortSleeps;
+        private final List<Long> lieDownTicks = new ArrayList<>();
+        private final List<Long> wakeTicks = new ArrayList<>();
+        private final List<String> trace = new ArrayList<>();
+        private String traceState = "";
+
+        private SleepWatch(String label, CompanionEntity companion) {
+            this.label = label;
+            this.companion = companion;
+        }
+
+        private void traceChanges(GameTestHelper helper, long tick, boolean asleepNow) {
+            String state = this.companion.getMode() + (asleepNow ? " ASLEEP " : " awake ") + runningMoveGoals(this.companion);
+            if (state.equals(this.traceState) || this.trace.size() >= NIGHT_LIST_TRACE_LIMIT) {
+                return;
+            }
+            this.traceState = state;
+            BlockPos at = this.companion.blockPosition().subtract(helper.absolutePos(BlockPos.ZERO));
+            this.trace.add("t=" + tick + " " + state + " at " + at.getX() + "," + at.getY() + "," + at.getZ());
+        }
+
+        private String traceText() {
+            return String.join(" | ", this.trace);
+        }
+
+        private void traceApproach(GameTestHelper helper, long tick) {
+            if (this.lieDowns > 0 || this.approach.size() >= NIGHT_SOAK_APPROACH_LIMIT) {
+                return;
+            }
+            String goals = runningMoveGoals(this.companion);
+            int streak = this.companion.sleep().giveUpStreak();
+            if (goals.equals(this.approachGoals) && streak == this.approachStreak) {
+                return;
+            }
+            this.approachGoals = goals;
+            this.approachStreak = streak;
+            BlockPos at = helper.relativePos(this.companion.blockPosition());
+            Monster nearest = nearestMonster(helper, this.companion);
+            LivingEntity target = this.companion.getTarget();
+            this.approach.add("t=" + tick + " " + goals + " at " + at.getX() + "," + at.getZ() + " streak=" + streak
+                    + " target=" + (target == null ? "none" : BuiltInRegistries.ENTITY_TYPE.getKey(target.getType()).getPath())
+                    + " monster=" + (nearest == null ? "none" : String.format(Locale.ROOT, "%.0f", (double) nearest.distanceTo(this.companion))));
+        }
+
+        private void sample(GameTestHelper helper) {
+            long tick = helper.getTick();
+            this.traceApproach(helper, tick);
+            boolean asleepNow = this.companion.isSleeping();
+            if (asleepNow) {
+                this.asleepTicks++;
+                this.bed = this.companion.getSleepingPos().orElse(this.bed);
+                this.lastAsleepPosition = this.companion.position();
+                this.lastAsleepHealth = this.companion.getHealth();
+            }
+            if (asleepNow && !this.sleeping) {
+                this.lieDowns++;
+                this.layDownTick = tick;
+                this.lieDownTicks.add(tick);
+                if (this.firstLieDownTick < 0L) {
+                    this.firstLieDownTick = tick;
+                }
+                this.note("t=" + tick + " lies down in the bed at " + this.bed);
+            } else if (!asleepNow && this.sleeping) {
+                this.wakeTicks.add(tick);
+                this.recordWake(helper, tick);
+            }
+            this.traceChanges(helper, tick, asleepNow);
+            this.sleeping = asleepNow;
+        }
+
+        private void recordWake(GameTestHelper helper, long tick) {
+            long dayTime = helper.getLevel().getDayTime();
+            long lyingTicks = tick - this.layDownTick;
+            boolean stillNight = dayTime % NIGHT_SOAK_DAY_LENGTH >= NIGHT_SOAK_NIGHT_BEGINS;
+            if (stillNight) {
+                this.prematureWakes++;
+                if (lyingTicks < NIGHT_SOAK_SHORT_SLEEP_TICKS) {
+                    this.shortSleeps++;
+                }
+            }
+            double offsetFromBed = this.bed == null
+                    ? -1.0D
+                    : Math.max(Math.abs(this.lastAsleepPosition.x - (this.bed.getX() + 0.5D)), Math.abs(this.lastAsleepPosition.z - (this.bed.getZ() + 0.5D)));
+            Monster nearest = nearestMonster(helper, this.companion);
+            this.note("t=" + tick + " dayTime=" + dayTime + " wakes after " + lyingTicks + " ticks; night=" + stillNight
+                    + " offsetFromBed=" + String.format(Locale.ROOT, "%.2f", offsetFromBed)
+                    + " health=" + this.lastAsleepHealth + "->" + this.companion.getHealth()
+                    + " target=" + (this.companion.getTarget() != null)
+                    + " moveGoals=" + runningMoveGoals(this.companion)
+                    + " nearestMonster=" + (nearest == null ? "none" : String.format(Locale.ROOT, "%.1f", (double) nearest.distanceTo(this.companion))));
+        }
+
+        private void note(String line) {
+            if (this.timeline.size() < NIGHT_SOAK_TIMELINE_LIMIT) {
+                this.timeline.add(line);
+            }
+        }
+
+        private String timelineText() {
+            return String.join(" | ", this.timeline);
+        }
+
+        private String summary() {
+            return this.label + "(id=" + this.companion.getId() + ") lay down " + this.lieDowns + " times, slept " + this.asleepTicks + " ticks, runs MOVE goals "
+                    + runningMoveGoals(this.companion) + " [" + this.timelineText() + "] approach {" + String.join(" | ", this.approach) + "}";
+        }
+
+        private String detail() {
+            return this.summary() + " lay down at " + this.lieDownTicks + " woke at " + this.wakeTicks + " trace {" + this.traceText() + "}";
+        }
+    }
+
+    private static Monster nearestMonster(GameTestHelper helper, CompanionEntity companion) {
+        return helper.getLevel().getEntitiesOfClass(Monster.class, companion.getBoundingBox().inflate(40.0D), Monster::isAlive).stream()
+                .min(java.util.Comparator.comparingDouble(monster -> monster.distanceToSqr(companion)))
+                .orElse(null);
+    }
+
+    private static String runningMoveGoals(CompanionEntity companion) {
+        java.util.StringJoiner joined = new java.util.StringJoiner(",");
+        for (WrappedGoal wrapped : companion.goalSelector.getAvailableGoals()) {
+            if (wrapped.isRunning() && wrapped.getFlags().contains(Goal.Flag.MOVE)) {
+                joined.add(wrapped.getGoal().getClass().getSimpleName() + "@" + wrapped.getPriority());
+            }
+        }
+        return joined.length() == 0 ? "none" : joined.toString();
+    }
+
+    private static CompanionEntity placeTamedBedroomCompanion(GameTestHelper helper, UUID ownerId, int x, int z) {
+        CompanionEntity companion = createCompanion(helper);
+        companion.setTame(true, false);
+        companion.setOwnerUUID(ownerId);
+        companion.setHomePos(helper.absolutePos(new BlockPos(8, 2, 3)), helper.getLevel().dimension());
+        companion.setHomeRadius(6);
+        companion.setMode(CompanionMode.HOME);
+        BlockPos spot = helper.absolutePos(new BlockPos(x, 2, z));
+        companion.setPos(spot.getX() + 0.5, spot.getY(), spot.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+        companion.setOnGround(true);
+        return companion;
+    }
+
+    private static ServerPlayer nightSoakBedroomWithOwner(GameTestHelper helper, boolean openEast) {
+        layStoneFloor(helper, 0, 0, 31, 31);
+        buildTestBedroom(helper, 0, openEast);
+        return placeMockOwner(helper, 3, 3);
+    }
+
+    private static void runNightSoak(GameTestHelper helper, String scenario, List<SleepWatch> watches, int sleepersExpected,
+            int prematureWakesAllowed, java.util.function.LongConsumer eachTick) {
+        runNightSoakFrom(helper, scenario, NIGHT_SOAK_NIGHT_BEGINS, NIGHT_SOAK_TICKS, watches, sleepersExpected, prematureWakesAllowed, eachTick);
+    }
+
+    private static void runNightSoakFrom(GameTestHelper helper, String scenario, long startDayTime, long ticks, List<SleepWatch> watches,
+            int sleepersExpected, int prematureWakesAllowed, java.util.function.LongConsumer eachTick) {
+        helper.getLevel().setDayTime(startDayTime);
+        helper.onEachTick(() -> {
+            long tick = helper.getTick();
+            eachTick.accept(tick);
+            watches.forEach(watch -> watch.sample(helper));
+            if (tick == ticks) {
+                finishNightSoak(helper, scenario, watches, sleepersExpected, prematureWakesAllowed);
+            }
+        });
+    }
+
+    private static void finishNightSoak(GameTestHelper helper, String scenario, List<SleepWatch> watches, int sleepersExpected,
+            int prematureWakesAllowed) {
+        int sleptThroughTheNight = 0;
+        StringBuilder problems = new StringBuilder();
+        StringBuilder everyone = new StringBuilder();
+        for (SleepWatch watch : watches) {
+            everyone.append(watch.summary()).append("; ");
+            if (watch.lieDowns >= 1 && watch.prematureWakes <= prematureWakesAllowed) {
+                sleptThroughTheNight++;
+            }
+            if (watch.prematureWakes > prematureWakesAllowed) {
+                problems.append(watch.label).append(" got up ").append(watch.prematureWakes).append(" times before dawn (")
+                        .append(watch.shortSleeps).append(" after lying fewer than ").append(NIGHT_SOAK_SHORT_SLEEP_TICKS).append(" ticks): ")
+                        .append(watch.timelineText()).append("; ");
+            }
+        }
+        int asleepAtTheEnd = (int) watches.stream().filter(watch -> watch.companion.isSleeping()).count();
+        int inBedInTime = (int) watches.stream()
+                .filter(watch -> watch.firstLieDownTick >= 0L && watch.firstLieDownTick <= NIGHT_SOAK_BED_DEADLINE_TICKS).count();
+        helper.assertTrue(problems.length() == 0, scenario + ": " + problems);
+        helper.assertTrue(sleptThroughTheNight >= sleepersExpected,
+                scenario + ": only " + sleptThroughTheNight + " of the " + sleepersExpected + " companions that had a bed slept through the night: " + everyone);
+        helper.assertTrue(asleepAtTheEnd >= sleepersExpected,
+                scenario + ": only " + asleepAtTheEnd + " of the " + sleepersExpected + " companions that had a bed were asleep at the end: " + everyone);
+        helper.assertTrue(inBedInTime >= sleepersExpected,
+                scenario + ": only " + inBedInTime + " of the " + sleepersExpected + " companions that had a bed were in it within "
+                        + NIGHT_SOAK_BED_DEADLINE_TICKS + " ticks of dusk: " + everyone);
+        helper.succeed();
+    }
+
+    private static void buildBarracks(GameTestHelper helper) {
+        for (int x = 0; x <= 12; x++) {
+            for (int z = 0; z <= 11; z++) {
+                boolean wall = x == 0 || x == 12 || z == 0 || z == 11;
+                for (int y = 2; y <= 4; y++) {
+                    helper.getLevel().setBlock(helper.absolutePos(new BlockPos(x, y, z)),
+                            wall ? Blocks.OAK_PLANKS.defaultBlockState() : Blocks.AIR.defaultBlockState(), 18);
+                }
+                helper.getLevel().setBlock(helper.absolutePos(new BlockPos(x, 5, z)), Blocks.OAK_PLANKS.defaultBlockState(), 18);
+            }
+        }
+        for (int bedZ = 1; bedZ <= 8; bedZ++) {
+            placeTestBed(helper, new BlockPos(8, 2, bedZ));
+        }
+    }
+
+    private static void keepInsidePen(GameTestHelper helper, Mob mob, BlockPos penMinimum, BlockPos penMaximum) {
+        BlockPos minimum = helper.absolutePos(penMinimum);
+        BlockPos maximum = helper.absolutePos(penMaximum);
+        boolean outside = mob.getX() < minimum.getX() || mob.getX() > maximum.getX() + 1.0D || mob.getZ() < minimum.getZ() || mob.getZ() > maximum.getZ() + 1.0D;
+        if (outside) {
+            mob.setPos((minimum.getX() + maximum.getX()) / 2.0D + 0.5D, minimum.getY(), (minimum.getZ() + maximum.getZ()) / 2.0D + 0.5D);
+            mob.getNavigation().stop();
+        }
+    }
+
+    private static List<Mob> penZombies(GameTestHelper helper, BlockPos penMinimum, int count) {
+        List<Mob> zombies = new ArrayList<>();
+        for (int index = 0; index < count; index++) {
+            Mob zombie = EntityType.ZOMBIE.create(helper.getLevel());
+            helper.assertTrue(zombie != null, "zombie entity creation failed");
+            zombie.setPersistenceRequired();
+            BlockPos spot = helper.absolutePos(new BlockPos(penMinimum.getX() + 1 + index, penMinimum.getY(), penMinimum.getZ() + 1 + index));
+            zombie.setPos(spot.getX() + 0.5D, spot.getY(), spot.getZ() + 0.5D);
+            helper.getLevel().addFreshEntity(zombie);
+            zombies.add(zombie);
+        }
+        return zombies;
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 2200, batch = "nightSoak")
+    public static void anOwnedCompanionSleepsThroughTheNightWithItsOwnerInTheRoom(GameTestHelper helper) {
+        ServerPlayer owner = nightSoakBedroomWithOwner(helper, false);
+        List<SleepWatch> watches = List.of(new SleepWatch("owned", placeTamedBedroomCompanion(helper, owner.getUUID(), 5, 2)));
+        runNightSoak(helper, "ownerInTheRoom", watches, 1, 0, tick -> { });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 2200, batch = "nightSoak")
+    public static void anOwnedCompanionWhoseOwnerIsOfflineStillSleepsThroughTheNight(GameTestHelper helper) {
+        layStoneFloor(helper, 0, 0, 31, 31);
+        buildTestBedroom(helper, 0, false);
+        List<SleepWatch> watches = List.of(new SleepWatch("offlineOwner", placeTamedBedroomCompanion(helper, UUID.randomUUID(), 5, 2)));
+        runNightSoak(helper, "ownerOffline", watches, 1, 0, tick -> { });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 2200, batch = "nightSoak")
+    public static void fourOwnedCompanionsShareTwoBedsAndNobodyFlickers(GameTestHelper helper) {
+        layStoneFloor(helper, 0, 0, 31, 31);
+        buildTestBedroom(helper, 0, false);
+        ServerPlayer firstOwner = placeMockOwner(helper, 3, 2);
+        ServerPlayer secondOwner = placeMockOwner(helper, 3, 4);
+        List<SleepWatch> watches = List.of(
+                new SleepWatch("first", placeTamedBedroomCompanion(helper, firstOwner.getUUID(), 5, 1)),
+                new SleepWatch("second", placeTamedBedroomCompanion(helper, firstOwner.getUUID(), 5, 2)),
+                new SleepWatch("third", placeTamedBedroomCompanion(helper, secondOwner.getUUID(), 5, 3)),
+                new SleepWatch("fourth", placeTamedBedroomCompanion(helper, secondOwner.getUUID(), 5, 4)));
+        runNightSoak(helper, "fourCompanionsTwoBeds", watches, 2, 0, tick -> { });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 2200, batch = "nightSoak")
+    public static void eightOwnedCompanionsFillABarracksOfEightBeds(GameTestHelper helper) {
+        layStoneFloor(helper, 0, 0, 31, 31);
+        buildBarracks(helper);
+        List<ServerPlayer> owners = List.of(placeMockOwner(helper, 3, 2), placeMockOwner(helper, 3, 5), placeMockOwner(helper, 3, 8));
+        List<SleepWatch> watches = new ArrayList<>();
+        for (int index = 0; index < 8; index++) {
+            CompanionEntity companion = placeTamedBedroomCompanion(helper, owners.get(index % owners.size()).getUUID(), 4 + index % 3, 1 + index);
+            companion.setHomePos(helper.absolutePos(new BlockPos(8, 2, 5)), helper.getLevel().dimension());
+            companion.setHomeRadius(8);
+            watches.add(new SleepWatch("barracks" + index, companion));
+        }
+        runNightSoak(helper, "eightCompanionsEightBeds", watches, 8, 0, tick -> { });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 2200, batch = "nightSoak")
+    public static void aCompanionSleepsThroughItsOwnerWalkingInAndOutOfTheRoom(GameTestHelper helper) {
+        ServerPlayer owner = nightSoakBedroomWithOwner(helper, false);
+        List<SleepWatch> watches = List.of(new SleepWatch("ownerRoams", placeTamedBedroomCompanion(helper, owner.getUUID(), 5, 2)));
+        BlockPos[] stops = {
+                helper.absolutePos(new BlockPos(3, 2, 3)),
+                helper.absolutePos(new BlockPos(14, 2, 3)),
+                helper.absolutePos(new BlockPos(6, 2, 2)),
+                helper.absolutePos(new BlockPos(20, 2, 20)),
+                helper.absolutePos(new BlockPos(9, 2, 3))
+        };
+        runNightSoak(helper, "ownerWalksInAndOut", watches, 1, 0, tick -> {
+            if (tick % 150L == 0L) {
+                BlockPos stop = stops[(int) ((tick / 150L) % stops.length)];
+                owner.setPos(stop.getX() + 0.5D, stop.getY(), stop.getZ() + 0.5D);
+                owner.setOnGround(true);
+            }
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 2200, batch = "nightSoak")
+    public static void aCompanionSleepsWhileItsOwnerSleepsInTheOtherBed(GameTestHelper helper) {
+        ServerPlayer owner = nightSoakBedroomWithOwner(helper, false);
+        List<SleepWatch> watches = List.of(new SleepWatch("ownerSleeps", placeTamedBedroomCompanion(helper, owner.getUUID(), 5, 2)));
+        BlockPos ownersBed = helper.absolutePos(new BlockPos(9, 2, 1));
+        runNightSoak(helper, "ownerGoesToBed", watches, 1, 0, tick -> {
+            if (tick == 600L) {
+                owner.startSleeping(ownersBed);
+            }
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 2200, batch = "nightSoak")
+    public static void zombiesPacingOutsideAClosedWallDoNotWakeASleeper(GameTestHelper helper) {
+        ServerPlayer owner = nightSoakBedroomWithOwner(helper, false);
+        List<SleepWatch> watches = List.of(new SleepWatch("behindWall", placeTamedBedroomCompanion(helper, owner.getUUID(), 5, 2)));
+        BlockPos penMinimum = new BlockPos(16, 2, 1);
+        BlockPos penMaximum = new BlockPos(21, 2, 6);
+        List<Mob> zombies = penZombies(helper, penMinimum, 3);
+        runNightSoak(helper, "zombiesBehindAClosedWall", watches, 1, 0,
+                tick -> zombies.forEach(zombie -> keepInsidePen(helper, zombie, penMinimum, penMaximum)));
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 2200, batch = "nightSoak")
+    public static void zombiesInViewThroughAnOpenWallKeepACompanionUpWithoutFlicker(GameTestHelper helper) {
+        ServerPlayer owner = nightSoakBedroomWithOwner(helper, true);
+        List<SleepWatch> watches = List.of(new SleepWatch("watched", placeTamedBedroomCompanion(helper, owner.getUUID(), 5, 2)));
+        BlockPos penMinimum = new BlockPos(16, 2, 1);
+        BlockPos penMaximum = new BlockPos(21, 2, 6);
+        List<Mob> zombies = penZombies(helper, penMinimum, 3);
+        runNightSoak(helper, "zombiesInViewThroughAnOpenWall", watches, 0, 2,
+                tick -> zombies.forEach(zombie -> keepInsidePen(helper, zombie, penMinimum, penMaximum)));
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 3600, batch = "nightSoakCycle")
+    public static void aCompanionSleepsAgainOnTheNextNightAfterGettingUpAtDawn(GameTestHelper helper) {
+        ServerPlayer owner = nightSoakBedroomWithOwner(helper, false);
+        CompanionEntity companion = placeTamedBedroomCompanion(helper, owner.getUUID(), 5, 2);
+        SleepWatch watch = new SleepWatch("twoNights", companion);
+        helper.getLevel().setDayTime(NIGHT_SOAK_NIGHT_BEGINS - 600L);
+        helper.onEachTick(() -> {
+            long tick = helper.getTick();
+            watch.sample(helper);
+            if (tick == 1300L) {
+                helper.assertTrue(companion.isSleeping(), "she should be in bed well into the first night: " + watch.summary());
+                helper.getLevel().setDayTime(NIGHT_SOAK_DAY_LENGTH - 200L);
+            } else if (tick == 1900L) {
+                helper.assertFalse(companion.isSleeping(), "she should be up after dawn: " + watch.summary());
+                helper.assertTrue(watch.lieDowns == 1, "she lay down " + watch.lieDowns + " times on the first night and the morning after: " + watch.summary());
+                helper.getLevel().setDayTime(NIGHT_SOAK_NIGHT_BEGINS - 200L);
+            } else if (tick == 3200L) {
+                helper.assertTrue(companion.isSleeping(), "she should be back in bed on the second night: " + watch.summary());
+                helper.assertTrue(watch.lieDowns == 2, "she lay down " + watch.lieDowns + " times over two nights: " + watch.summary());
+                helper.assertTrue(watch.prematureWakes == 0, "she got up early on one of the nights: " + watch.summary());
+                helper.succeed();
+            }
+        });
+    }
+
+    private static final long NIGHT_HOME_START = 12950L;
+    private static final long NIGHT_HOME_TICKS = 2400L;
+    private static final long NIGHT_DISMISSAL_START = 12800L;
+    private static final long NIGHT_DISMISSAL_TICKS = 2400L;
+    private static final long NIGHT_DISMISSAL_ARRIVAL_DEADLINE = 1200L;
+    private static final long NIGHT_DISMISSAL_BACK_IN_BED_TICKS = 100L;
+    private static final BlockPos HOUSE_HOME = new BlockPos(15, 2, 8);
+    private static final int HOUSE_RADIUS = 16;
+    private static final BlockPos[] YARD_SPOTS = {
+            new BlockPos(5, 2, 7), new BlockPos(7, 2, 7), new BlockPos(5, 2, 10),
+            new BlockPos(7, 2, 10), new BlockPos(6, 2, 8), new BlockPos(6, 2, 9)
+    };
+
+    private static void buildHouse(GameTestHelper helper, int x0, int z0, int depth, int doorZ, boolean openEast, int beds) {
+        for (int x = x0; x <= x0 + 10; x++) {
+            for (int z = z0; z <= z0 + depth + 1; z++) {
+                boolean wall = x == x0 || (x == x0 + 10 && !openEast) || z == z0 || z == z0 + depth + 1;
+                for (int y = 2; y <= 4; y++) {
+                    helper.getLevel().setBlock(helper.absolutePos(new BlockPos(x, y, z)),
+                            wall ? Blocks.OAK_PLANKS.defaultBlockState() : Blocks.AIR.defaultBlockState(), 18);
+                }
+                helper.getLevel().setBlock(helper.absolutePos(new BlockPos(x, 5, z)), Blocks.OAK_PLANKS.defaultBlockState(), 18);
+            }
+        }
+        if (doorZ >= 0) {
+            BlockState door = Blocks.OAK_DOOR.defaultBlockState().setValue(DoorBlock.FACING, Direction.EAST);
+            helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(x0, 2, doorZ)), door.setValue(DoorBlock.HALF, DoubleBlockHalf.LOWER));
+            helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(x0, 3, doorZ)), door.setValue(DoorBlock.HALF, DoubleBlockHalf.UPPER));
+        }
+        for (int bed = 0; bed < beds; bed++) {
+            placeTestBed(helper, new BlockPos(x0 + 7, 2, z0 + 1 + bed));
+        }
+    }
+
+    private static ServerPlayer nightHouse(GameTestHelper helper, int beds, boolean openEast) {
+        layStoneFloor(helper, 0, 0, 31, 31);
+        buildHouse(helper, 10, 6, 4, 8, openEast, beds);
+        return placeMockOwner(helper, 3, 9);
+    }
+
+    private static CompanionEntity placeTamedCompanionAt(GameTestHelper helper, UUID ownerId, BlockPos spotRelative, CompanionMode mode) {
+        return placeTamedCompanionAt(helper, ownerId, spotRelative, mode, HOUSE_HOME);
+    }
+
+    private static CompanionEntity placeTamedCompanionAt(GameTestHelper helper, UUID ownerId, BlockPos spotRelative, CompanionMode mode,
+            BlockPos homeRelative) {
+        CompanionEntity companion = createCompanion(helper);
+        companion.setTame(true, false);
+        companion.setOwnerUUID(ownerId);
+        companion.setHomePos(helper.absolutePos(homeRelative), helper.getLevel().dimension());
+        companion.setHomeRadius(HOUSE_RADIUS);
+        companion.setMode(mode);
+        BlockPos spot = helper.absolutePos(spotRelative);
+        companion.setPos(spot.getX() + 0.5, spot.getY(), spot.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+        companion.setOnGround(true);
+        return companion;
+    }
+
+    private static List<SleepWatch> watchTheYard(GameTestHelper helper, ServerPlayer owner, BlockPos[] spots, CompanionMode mode,
+            Consumer<CompanionEntity> setUp) {
+        List<SleepWatch> watches = new ArrayList<>();
+        for (int index = 0; index < spots.length; index++) {
+            CompanionEntity companion = placeTamedCompanionAt(helper, owner.getUUID(), spots[index], mode);
+            setUp.accept(companion);
+            watches.add(new SleepWatch("companion" + index, companion));
+        }
+        return watches;
+    }
+
+    private static void noteArrival(GameTestHelper helper, CompanionEntity companion, long[] arrivedAt, int index, long tick) {
+        if (arrivedAt[index] >= 0L || companion.getMode() != CompanionMode.HOME) {
+            return;
+        }
+        arrivedAt[index] = tick;
+        double distance = Math.sqrt(companion.distanceToSqr(Vec3.atBottomCenterOf(helper.absolutePos(HOUSE_HOME))));
+        helper.assertTrue(distance < 6.0D, "she should vanish to the home point, but arrived " + distance + " blocks from it at " + companion.position());
+    }
+
+    private static void assertEveryoneIsHome(GameTestHelper helper, List<SleepWatch> watches, long[] arrivedAt, long tick) {
+        helper.assertTrue(Arrays.stream(arrivedAt).allMatch(arrival -> arrival >= 0L),
+                "by tick " + tick + " not everyone had vanished home: " + watches.stream().map(SleepWatch::summary).toList());
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 2600, batch = "nightHome")
+    public static void fourCompanionsInTheYardAtDuskAllWalkThroughTheDoorAndSleep(GameTestHelper helper) {
+        ServerPlayer owner = nightHouse(helper, 4, false);
+        List<SleepWatch> watches = watchTheYard(helper, owner, Arrays.copyOf(YARD_SPOTS, 4), CompanionMode.HOME, companion -> { });
+        runNightSoakFrom(helper, "fourFromTheYard", NIGHT_HOME_START, NIGHT_HOME_TICKS, watches, 4, 0, tick -> { });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 2600, batch = "nightHome")
+    public static void sixCompanionsAndThreeBedsLeaveTheOtherThreeUpWithoutFlicker(GameTestHelper helper) {
+        ServerPlayer owner = nightHouse(helper, 3, false);
+        List<SleepWatch> watches = watchTheYard(helper, owner, YARD_SPOTS, CompanionMode.HOME, companion -> { });
+        runNightSoakFrom(helper, "sixCompanionsThreeBeds", NIGHT_HOME_START, NIGHT_HOME_TICKS, watches, 3, 0, tick -> { });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 2600, batch = "nightHome")
+    public static void guardingAggressiveCompanionsStillGoToBedWhenNothingThreatensThem(GameTestHelper helper) {
+        ServerPlayer owner = nightHouse(helper, 4, false);
+        List<SleepWatch> watches = watchTheYard(helper, owner, Arrays.copyOf(YARD_SPOTS, 4), CompanionMode.HOME, companion -> {
+            companion.setDutyEnabled(HomeDuty.DEFEND_HOME, true);
+            companion.setStance(CombatStance.AGGRESSIVE);
+        });
+        runNightSoakFrom(helper, "guardsAggressive", NIGHT_HOME_START, NIGHT_HOME_TICKS, watches, 4, 0, tick -> { });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 2600, batch = "nightHome")
+    public static void companionsFarFromTheDoorAtDuskWalkAllTheWayRoundToBed(GameTestHelper helper) {
+        ServerPlayer owner = nightHouse(helper, 3, false);
+        BlockPos[] corners = {new BlockPos(2, 2, 4), new BlockPos(29, 2, 2), new BlockPos(28, 2, 14)};
+        List<SleepWatch> watches = watchTheYard(helper, owner, corners, CompanionMode.HOME, companion -> { });
+        runNightSoakFrom(helper, "farFromTheDoor", NIGHT_HOME_START, NIGHT_HOME_TICKS, watches, 3, 0, tick -> { });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 2600, batch = "nightHome")
+    public static void aGuardGetsUpForAZombieAtTheOpenWallKillsItAndGoesBackToBed(GameTestHelper helper) {
+        ServerPlayer owner = nightHouse(helper, 2, true);
+        CompanionEntity guard = placeTamedCompanionAt(helper, owner.getUUID(), new BlockPos(14, 2, 8), CompanionMode.HOME);
+        guard.setDutyEnabled(HomeDuty.DEFEND_HOME, true);
+        SleepWatch watch = new SleepWatch("guard", guard);
+        Mob[] intruder = {null};
+        runNightSoakFrom(helper, "zombieAtTheOpenWall", NIGHT_HOME_START, NIGHT_HOME_TICKS, List.of(watch), 1, 3, tick -> {
+            if (tick == 900L) {
+                Mob zombie = EntityType.ZOMBIE.create(helper.getLevel());
+                helper.assertTrue(zombie != null, "zombie entity creation failed");
+                zombie.setPersistenceRequired();
+                BlockPos spot = helper.absolutePos(new BlockPos(27, 2, 8));
+                zombie.setPos(spot.getX() + 0.5D, spot.getY(), spot.getZ() + 0.5D);
+                helper.getLevel().addFreshEntity(zombie);
+                zombie.setOnGround(true);
+                intruder[0] = zombie;
+            }
+            if (tick == NIGHT_HOME_TICKS - 1L) {
+                helper.assertTrue(intruder[0] != null && !intruder[0].isAlive(), "the guard should have killed the zombie: " + watch.summary());
+            }
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 2600, batch = "nightDismissal")
+    public static void aFollowerDismissedJustBeforeDuskVanishesAtHomeAndSleepsInTheHouse(GameTestHelper helper) {
+        ServerPlayer owner = nightHouse(helper, 2, false);
+        CompanionEntity follower = placeTamedCompanionAt(helper, owner.getUUID(), new BlockPos(5, 2, 9), CompanionMode.FOLLOW);
+        SleepWatch watch = new SleepWatch("dismissed", follower);
+        long[] arrivedAt = {-1L};
+        runNightSoakFrom(helper, "dismissedBeforeDusk", NIGHT_DISMISSAL_START, NIGHT_DISMISSAL_TICKS, List.of(watch), 1, 0, tick -> {
+            if (tick == 20L) {
+                follower.requestDismissal();
+            }
+            noteArrival(helper, follower, arrivedAt, 0, tick);
+            if (tick == NIGHT_DISMISSAL_ARRIVAL_DEADLINE) {
+                assertEveryoneIsHome(helper, List.of(watch), arrivedAt, tick);
+            }
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 2600, batch = "nightDismissal")
+    public static void fourFollowersDismissedOneAfterAnotherAllSleepInTheHouse(GameTestHelper helper) {
+        ServerPlayer owner = nightHouse(helper, 4, false);
+        List<SleepWatch> watches = watchTheYard(helper, owner, Arrays.copyOf(YARD_SPOTS, 4), CompanionMode.FOLLOW, companion -> { });
+        long[] arrivedAt = new long[watches.size()];
+        Arrays.fill(arrivedAt, -1L);
+        runNightSoakFrom(helper, "fourDismissed", NIGHT_DISMISSAL_START, NIGHT_DISMISSAL_TICKS, watches, 4, 0, tick -> {
+            for (int index = 0; index < watches.size(); index++) {
+                CompanionEntity companion = watches.get(index).companion;
+                if (tick == 20L + 40L * index) {
+                    companion.requestDismissal();
+                }
+                noteArrival(helper, companion, arrivedAt, index, tick);
+            }
+            if (tick == NIGHT_DISMISSAL_ARRIVAL_DEADLINE) {
+                assertEveryoneIsHome(helper, watches, arrivedAt, tick);
+            }
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 2600, batch = "nightDismissal")
+    public static void followersSentHomeFromTheCompanionListAtNightAllSleepInTheHouse(GameTestHelper helper) {
+        ServerPlayer owner = nightHouse(helper, 3, false);
+        List<SleepWatch> watches = watchTheYard(helper, owner, Arrays.copyOf(YARD_SPOTS, 3), CompanionMode.FOLLOW, companion -> { });
+        MinecraftServer server = helper.getLevel().getServer();
+        long[] arrivedAt = new long[watches.size()];
+        Arrays.fill(arrivedAt, -1L);
+        runNightSoakFrom(helper, "sentHomeFromTheList", NIGHT_DISMISSAL_START, NIGHT_DISMISSAL_TICKS, watches, 3, 0, tick -> {
+            if (tick == 30L) {
+                watches.forEach(watch -> PendingCompanionCommandQueue.enqueue(
+                        server, watch.companion.getUUID(), owner.getUUID(), PendingCompanionCommandQueue.Action.HOME));
+            }
+            for (int index = 0; index < watches.size(); index++) {
+                noteArrival(helper, watches.get(index).companion, arrivedAt, index, tick);
+            }
+            if (tick == 200L) {
+                assertEveryoneIsHome(helper, watches, arrivedAt, tick);
+            }
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 2600, batch = "nightDismissal")
+    public static void aCompanionAsleepInHerBedWhoIsDismissedAgainVanishesHomeAndGoesBackToBed(GameTestHelper helper) {
+        ServerPlayer owner = nightHouse(helper, 2, false);
+        CompanionEntity companion = placeTamedCompanionAt(helper, owner.getUUID(), new BlockPos(14, 2, 8), CompanionMode.HOME);
+        SleepWatch watch = new SleepWatch("redismissed", companion);
+        runNightSoakFrom(helper, "dismissedInBed", NIGHT_DISMISSAL_START, NIGHT_DISMISSAL_TICKS, List.of(watch), 1, 1, tick -> {
+            if (tick == 900L) {
+                helper.assertTrue(companion.isSleeping(), "test setup: she should be in bed before she is dismissed: " + watch.summary());
+                companion.requestDismissal();
+            }
+            if (tick == NIGHT_DISMISSAL_TICKS - 1L) {
+                helper.assertTrue(watch.lieDowns == 2, "she should have lain down once before the dismissal and once after it: " + watch.summary());
+                helper.assertTrue(watch.lieDownTicks.get(1) <= 900L + NIGHT_DISMISSAL_BACK_IN_BED_TICKS,
+                        "she should be back in bed within " + NIGHT_DISMISSAL_BACK_IN_BED_TICKS + " ticks of being dismissed, not wandering off first: " + watch.detail());
+            }
+        });
+    }
+
+    private static final long NIGHT_DOORWAY_TICKS = 1000L;
+    private static final long NIGHT_DOORWAY_BED_DEADLINE_TICKS = 450L;
+
+    private static void runDoorwayScenario(GameTestHelper helper, String scenario, BlockPos[] spots) {
+        ServerPlayer owner = nightHouse(helper, spots.length, false);
+        List<SleepWatch> watches = watchTheYard(helper, owner, spots, CompanionMode.HOME, companion -> { });
+        runNightSoakFrom(helper, scenario, NIGHT_HOME_START, NIGHT_DOORWAY_TICKS, watches, spots.length, 0, tick -> {
+            if (tick == NIGHT_DOORWAY_BED_DEADLINE_TICKS) {
+                helper.assertTrue(watches.stream().allMatch(watch -> watch.lieDowns >= 1),
+                        scenario + ": they should all be in bed by tick " + tick + ": " + watches.stream().map(SleepWatch::summary).toList());
+            }
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 1200, batch = "nightDoorway")
+    public static void threeCompanionsReachingTheDoorTogetherAllGetToBed(GameTestHelper helper) {
+        runDoorwayScenario(helper, "threeAtTheDoor", new BlockPos[] {new BlockPos(7, 2, 7), new BlockPos(7, 2, 8), new BlockPos(7, 2, 9)});
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 1200, batch = "nightDoorway")
+    public static void fourCompanionsReachingTheDoorTogetherAllGetToBed(GameTestHelper helper) {
+        runDoorwayScenario(helper, "fourAtTheDoor",
+                new BlockPos[] {new BlockPos(7, 2, 7), new BlockPos(7, 2, 8), new BlockPos(7, 2, 9), new BlockPos(7, 2, 10)});
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 1200, batch = "nightBlockedBed")
+    public static void aBedThatWasWalledOffIsTriedAgainSoonAfterTheWallComesDown(GameTestHelper helper) {
+        ServerPlayer owner = nightHouse(helper, 1, false);
+        BlockPos lowerDoor = helper.absolutePos(new BlockPos(10, 2, 8));
+        BlockPos upperDoor = lowerDoor.above();
+        helper.getLevel().setBlockAndUpdate(lowerDoor, Blocks.STONE.defaultBlockState());
+        helper.getLevel().setBlockAndUpdate(upperDoor, Blocks.STONE.defaultBlockState());
+        SleepWatch watch = new SleepWatch("walledOff", placeTamedCompanionAt(helper, owner.getUUID(), new BlockPos(7, 2, 8), CompanionMode.HOME));
+        runNightSoakFrom(helper, "walledOffBed", NIGHT_HOME_START, NIGHT_DOORWAY_TICKS, List.of(watch), 1, 0, tick -> {
+            if (tick == 200L) {
+                helper.assertTrue(watch.lieDowns == 0, "test setup: she cannot be in bed while the way to it is walled off: " + watch.summary());
+                helper.getLevel().setBlockAndUpdate(lowerDoor, Blocks.AIR.defaultBlockState());
+                helper.getLevel().setBlockAndUpdate(upperDoor, Blocks.AIR.defaultBlockState());
+            }
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 60)
+    public static void companionsShoveEachOtherApartOnlyWhileNeitherOfThemIsWalking(GameTestHelper helper) {
+        layStoneFloor(helper, 0, 0, 31, 31);
+        BlockPos spot = helper.absolutePos(new BlockPos(10, 2, 10));
+        CompanionEntity first = createCompanion(helper);
+        CompanionEntity second = createCompanion(helper);
+        Mob zombie = EntityType.ZOMBIE.create(helper.getLevel());
+        helper.assertTrue(zombie != null, "zombie entity creation failed");
+        zombie.setPersistenceRequired();
+        double[] xOffsets = {0.4D, 0.6D, 0.5D};
+        Mob[] standing = {first, second, zombie};
+        for (int index = 0; index < standing.length; index++) {
+            standing[index].setNoAi(true);
+            standing[index].setPos(spot.getX() + xOffsets[index], spot.getY(), spot.getZ() + 0.5D);
+            helper.getLevel().addFreshEntity(standing[index]);
+            standing[index].setOnGround(true);
+        }
+        helper.runAfterDelay(2, () -> {
+            first.setDeltaMovement(Vec3.ZERO);
+            second.setDeltaMovement(Vec3.ZERO);
+            first.push(second);
+            helper.assertTrue(first.getDeltaMovement().horizontalDistanceSqr() > 0.0D && second.getDeltaMovement().horizontalDistanceSqr() > 0.0D,
+                    "two idle companions standing on top of each other should still shove each other apart");
+            first.setDeltaMovement(Vec3.ZERO);
+            second.setDeltaMovement(Vec3.ZERO);
+            helper.assertTrue(first.getNavigation().moveTo(spot.getX() + 8.5D, spot.getY(), spot.getZ() + 0.5D, 1.0D),
+                    "test setup: the walking companion needs a path");
+            first.push(second);
+            second.push(first);
+            helper.assertTrue(first.getDeltaMovement().horizontalDistanceSqr() == 0.0D && second.getDeltaMovement().horizontalDistanceSqr() == 0.0D,
+                    "a companion that is walking a path must neither be shoved by another companion nor shove it");
+            first.push(zombie);
+            helper.assertTrue(first.getDeltaMovement().horizontalDistanceSqr() > 0.0D,
+                    "a walking companion must still be shoved by something that is not a companion");
+            helper.succeed();
+        });
+    }
+
+    private static final long NIGHT_LIST_START = 13050L;
+    private static final long NIGHT_LIST_TICKS = 3200L;
+    private static final long NIGHT_LIST_LONG_WINDOW_TICKS = 600L;
+    private static final long NIGHT_LIST_BACK_IN_BED_TICKS = 200L;
+    private static final long NIGHT_LIST_AFTER_SUMMON_TICKS = 40L;
+    private static final int LIST_BEDS = 8;
+    private static final BlockPos LIST_OWNER_SPOT = new BlockPos(7, 2, 4);
+    private static final BlockPos LIST_HOME_ON_THE_FLOOR = new BlockPos(6, 2, 4);
+    private static final BlockPos LIST_HOME_ON_A_BED = new BlockPos(8, 2, 4);
+    private static final BlockPos[] LIST_FOLLOWER_SPOTS = {new BlockPos(6, 2, 3), new BlockPos(6, 2, 5), new BlockPos(5, 2, 4)};
+    private static final BlockPos[] LIST_BYSTANDER_SPOTS = {new BlockPos(3, 2, 2), new BlockPos(3, 2, 7), new BlockPos(3, 2, 9)};
+    private static final PendingCompanionCommandQueue.Action LIST_HOME = PendingCompanionCommandQueue.Action.HOME;
+    private static final PendingCompanionCommandQueue.Action LIST_SUMMON = PendingCompanionCommandQueue.Action.SUMMON;
+
+    private record ListClick(long tick, int companionIndex, PendingCompanionCommandQueue.Action action) { }
+
+    private static void addListClicks(List<ListClick> clicks, long firstTick, long spacing, PendingCompanionCommandQueue.Action action,
+            int... companions) {
+        for (int index = 0; index < companions.length; index++) {
+            clicks.add(new ListClick(firstTick + spacing * index, companions[index], action));
+        }
+    }
+
+    private static ServerPlayer listNightBarracks(GameTestHelper helper) {
+        layStoneFloor(helper, 0, 0, 31, 31);
+        buildBarracks(helper);
+        return placeMockOwner(helper, LIST_OWNER_SPOT.getX(), LIST_OWNER_SPOT.getZ());
+    }
+
+    private static List<SleepWatch> listNightParty(GameTestHelper helper, ServerPlayer owner, int followers, int bystanders, BlockPos home) {
+        List<SleepWatch> watches = new ArrayList<>();
+        for (int index = 0; index < followers; index++) {
+            watches.add(new SleepWatch("follower" + index,
+                    placeTamedCompanionAt(helper, owner.getUUID(), LIST_FOLLOWER_SPOTS[index], CompanionMode.FOLLOW, home)));
+        }
+        for (int index = 0; index < bystanders; index++) {
+            watches.add(new SleepWatch("bystander" + index,
+                    placeTamedCompanionAt(helper, owner.getUUID(), LIST_BYSTANDER_SPOTS[index], CompanionMode.HOME, home)));
+        }
+        return watches;
+    }
+
+    private static void runListNight(GameTestHelper helper, String scenario, ServerPlayer owner, List<SleepWatch> watches, List<ListClick> clicks) {
+        MinecraftServer server = helper.getLevel().getServer();
+        helper.getLevel().setDayTime(NIGHT_LIST_START);
+        helper.onEachTick(() -> {
+            long tick = helper.getTick();
+            for (ListClick click : clicks) {
+                SleepWatch watch = watches.get(click.companionIndex());
+                if (click.tick() == tick) {
+                    if (click.action() == LIST_SUMMON) {
+                        helper.assertTrue(CompanionParty.hasRoomFor(server, owner.getUUID(), watch.companion.getUUID()),
+                                scenario + ": test setup: the party is full when " + watch.label + " is summoned at tick " + tick);
+                    }
+                    PendingCompanionCommandQueue.enqueue(server, watch.companion.getUUID(), owner.getUUID(), click.action());
+                }
+                long untilTheNextClick = ticksUntilTheNextClick(clicks, click);
+                long checkAfter = Math.min(NIGHT_LIST_AFTER_SUMMON_TICKS, untilTheNextClick - 5L);
+                if (click.action() == LIST_SUMMON && checkAfter >= 5L && tick == click.tick() + checkAfter) {
+                    helper.assertFalse(watch.companion.isSleeping(), scenario + ": " + watch.label + " should be up after the summon at " + click.tick());
+                    helper.assertTrue(watch.companion.getMode() == CompanionMode.FOLLOW,
+                            scenario + ": " + watch.label + " should follow after the summon at " + click.tick() + " but is " + watch.companion.getMode());
+                    helper.assertTrue(watch.companion.distanceTo(owner) < 6.0F,
+                            scenario + ": " + watch.label + " should be beside the owner after the summon at " + click.tick() + " but is "
+                                    + watch.companion.distanceTo(owner) + " blocks away");
+                }
+            }
+            watches.forEach(watch -> watch.sample(helper));
+            if (tick == NIGHT_LIST_TICKS) {
+                finishListNight(helper, scenario, watches, clicks);
+            }
+        });
+    }
+
+    private static long ticksUntilTheNextClick(List<ListClick> clicks, ListClick click) {
+        long gap = Long.MAX_VALUE;
+        for (ListClick other : clicks) {
+            if (other.companionIndex() == click.companionIndex() && other.tick() > click.tick()) {
+                gap = Math.min(gap, other.tick() - click.tick());
+            }
+        }
+        return gap;
+    }
+
+    private static void finishListNight(GameTestHelper helper, String scenario, List<SleepWatch> watches, List<ListClick> clicks) {
+        StringBuilder problems = new StringBuilder();
+        List<BlockPos> sleepingBeds = new ArrayList<>();
+        for (int index = 0; index < watches.size(); index++) {
+            SleepWatch watch = watches.get(index);
+            int companionIndex = index;
+            List<ListClick> mine = clicks.stream().filter(click -> click.companionIndex() == companionIndex)
+                    .sorted(java.util.Comparator.comparingLong(ListClick::tick)).toList();
+            boolean startsAtHome = watch.label.startsWith("bystander");
+            if (startsAtHome) {
+                checkListWindow(problems, watch, "before the first click", 0L, 0L, mine.isEmpty() ? NIGHT_LIST_TICKS + 1L : mine.get(0).tick());
+            }
+            for (int click = 0; click < mine.size(); click++) {
+                if (mine.get(click).action() == LIST_HOME) {
+                    long to = click + 1 < mine.size() ? mine.get(click + 1).tick() : NIGHT_LIST_TICKS + 1L;
+                    checkListWindow(problems, watch, "Home at " + mine.get(click).tick(), mine.get(click).tick(), mine.get(click).tick() + 3L, to);
+                }
+            }
+            boolean shouldBeAsleep = mine.isEmpty() ? startsAtHome : mine.get(mine.size() - 1).action() == LIST_HOME;
+            if (shouldBeAsleep) {
+                if (!watch.companion.isSleeping()) {
+                    problems.append(watch.label).append(" is not asleep at the end; ");
+                } else {
+                    BlockPos bed = watch.companion.getSleepingPos().orElseThrow();
+                    if (sleepingBeds.contains(bed)) {
+                        problems.append(watch.label).append(" shares her bed ").append(bed).append(" with another sleeper; ");
+                    }
+                    sleepingBeds.add(bed);
+                }
+            }
+        }
+        for (int bedZ = 1; bedZ <= LIST_BEDS; bedZ++) {
+            BlockPos head = helper.absolutePos(new BlockPos(9, 2, bedZ));
+            boolean occupied = helper.getLevel().getBlockState(head).getValue(BedBlock.OCCUPIED);
+            boolean someoneIsInIt = sleepingBeds.contains(head);
+            if (occupied != someoneIsInIt) {
+                problems.append("the bed at z=").append(bedZ).append(" is ").append(occupied ? "marked occupied" : "marked free")
+                        .append(" but ").append(someoneIsInIt ? "someone sleeps in it" : "nobody sleeps in it").append("; ");
+            }
+        }
+        helper.assertTrue(problems.length() == 0, scenario + ": " + problems + watches.stream().map(SleepWatch::detail).toList());
+        helper.succeed();
+    }
+
+    private static void checkListWindow(StringBuilder problems, SleepWatch watch, String window, long lieDownFrom, long wakeFrom, long to) {
+        long lieDowns = watch.lieDownTicks.stream().filter(tick -> tick >= lieDownFrom && tick < to).count();
+        long wakes = watch.wakeTicks.stream().filter(tick -> tick >= wakeFrom && tick < to).count();
+        long firstLieDown = watch.lieDownTicks.stream().filter(tick -> tick >= lieDownFrom && tick < to).findFirst().orElse(-1L);
+        boolean longEnough = to - lieDownFrom >= NIGHT_LIST_LONG_WINDOW_TICKS;
+        boolean lateToBed = to - lieDownFrom >= NIGHT_LIST_BACK_IN_BED_TICKS + 50L
+                && (firstLieDown < 0L || firstLieDown - lieDownFrom > NIGHT_LIST_BACK_IN_BED_TICKS);
+        if (wakes > 0L || lieDowns > 1L || (longEnough && lieDowns != 1L) || lateToBed) {
+            problems.append(watch.label).append(" (").append(window).append(", ticks ").append(lieDownFrom).append(" to ").append(to)
+                    .append(") lay down ").append(lieDowns).append(" times, first at ").append(firstLieDown).append(", and woke ")
+                    .append(wakes).append(" times; ");
+        }
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 3400, batch = "nightList")
+    public static void threeFollowersSentHomeFromTheListBesideTheBedSurviveThreeSummonAndHomeCycles(GameTestHelper helper) {
+        ServerPlayer owner = listNightBarracks(helper);
+        List<SleepWatch> watches = listNightParty(helper, owner, 3, 3, LIST_HOME_ON_THE_FLOOR);
+        List<ListClick> clicks = new ArrayList<>();
+        addListClicks(clicks, 40L, 15L, LIST_HOME, 0, 1, 2);
+        for (long cycleStart : new long[] {800L, 1500L, 2200L}) {
+            addListClicks(clicks, cycleStart, 15L, LIST_SUMMON, 0, 1, 2);
+            addListClicks(clicks, cycleStart + 60L, 15L, LIST_HOME, 0, 1, 2);
+        }
+        runListNight(helper, "threeCycles", owner, watches, clicks);
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 3400, batch = "nightList")
+    public static void followersSummonedAndSentHomeAgainAtOnceKeepGettingBackToBed(GameTestHelper helper) {
+        ServerPlayer owner = listNightBarracks(helper);
+        List<SleepWatch> watches = listNightParty(helper, owner, 3, 3, LIST_HOME_ON_THE_FLOOR);
+        List<ListClick> clicks = new ArrayList<>();
+        addListClicks(clicks, 40L, 10L, LIST_HOME, 0, 1, 2);
+        addListClicks(clicks, 100L, 10L, LIST_SUMMON, 0, 1, 2);
+        addListClicks(clicks, 105L, 10L, LIST_HOME, 0, 1, 2);
+        addListClicks(clicks, 700L, 10L, LIST_SUMMON, 0, 1, 2);
+        addListClicks(clicks, 701L, 10L, LIST_HOME, 0, 1, 2);
+        addListClicks(clicks, 1500L, 10L, LIST_SUMMON, 0, 1, 2);
+        addListClicks(clicks, 1520L, 10L, LIST_HOME, 0, 1, 2);
+        addListClicks(clicks, 2300L, 10L, LIST_SUMMON, 0, 1, 2);
+        addListClicks(clicks, 2310L, 10L, LIST_HOME, 0, 1, 2);
+        runListNight(helper, "rapidCycles", owner, watches, clicks);
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 3400, batch = "nightList")
+    public static void clickingHomeAndSummonInQuickSuccessionStillEndsWithEveryoneInBed(GameTestHelper helper) {
+        ServerPlayer owner = listNightBarracks(helper);
+        List<SleepWatch> watches = listNightParty(helper, owner, 3, 3, LIST_HOME_ON_THE_FLOOR);
+        List<ListClick> clicks = new ArrayList<>();
+        addListClicks(clicks, 40L, 5L, LIST_HOME, 0, 1, 2);
+        addListClicks(clicks, 48L, 5L, LIST_SUMMON, 0, 1, 2);
+        addListClicks(clicks, 56L, 5L, LIST_HOME, 0, 1, 2);
+        addListClicks(clicks, 64L, 5L, LIST_SUMMON, 0, 1, 2);
+        addListClicks(clicks, 72L, 5L, LIST_HOME, 0, 1, 2);
+        addListClicks(clicks, 900L, 5L, LIST_SUMMON, 0, 1, 2);
+        addListClicks(clicks, 910L, 5L, LIST_HOME, 0, 1, 2);
+        runListNight(helper, "quickSuccession", owner, watches, clicks);
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 3400, batch = "nightList")
+    public static void followersWhoseHomeIsTheBedBesideTheOwnerKeepSleepingThroughSummonAndHomeCycles(GameTestHelper helper) {
+        ServerPlayer owner = listNightBarracks(helper);
+        List<SleepWatch> watches = listNightParty(helper, owner, 3, 3, LIST_HOME_ON_A_BED);
+        List<ListClick> clicks = new ArrayList<>();
+        addListClicks(clicks, 40L, 15L, LIST_HOME, 0, 1, 2);
+        for (long cycleStart : new long[] {800L, 1500L, 2200L}) {
+            addListClicks(clicks, cycleStart, 15L, LIST_SUMMON, 0, 1, 2);
+            addListClicks(clicks, cycleStart + 60L, 15L, LIST_HOME, 0, 1, 2);
+        }
+        runListNight(helper, "homeOnTheBed", owner, watches, clicks);
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 400, batch = "nightList")
+    public static void companionsLookingForABedAtTheSameMomentEachClaimADifferentOne(GameTestHelper helper) {
+        ServerPlayer owner = listNightBarracks(helper);
+        List<SleepWatch> watches = new ArrayList<>();
+        for (int index = 0; index < 4; index++) {
+            watches.add(new SleepWatch("together" + index,
+                    placeTamedCompanionAt(helper, owner.getUUID(), LIST_HOME_ON_THE_FLOOR, CompanionMode.HOME, LIST_HOME_ON_THE_FLOOR)));
+        }
+        helper.getLevel().setDayTime(NIGHT_LIST_START);
+        helper.onEachTick(() -> {
+            long tick = helper.getTick();
+            watches.forEach(watch -> watch.sample(helper));
+            if (tick == 8L) {
+                Set<BlockPos> claims = new HashSet<>();
+                for (SleepWatch watch : watches) {
+                    BlockPos claim = watch.companion.sleep().claimedBed();
+                    helper.assertTrue(claim != null, watch.label + " should have picked a bed by now: " + watch.summary());
+                    claims.add(claim);
+                }
+                helper.assertTrue(claims.size() == watches.size(),
+                        "four companions that look for a bed at the same moment should each pick a different one, but they picked " + claims);
+            }
+            if (tick == 150L) {
+                Set<BlockPos> beds = new HashSet<>();
+                for (SleepWatch watch : watches) {
+                    helper.assertTrue(watch.companion.isSleeping(), watch.label + " should be in bed by tick " + tick + ": " + watch.summary());
+                    beds.add(watch.companion.getSleepingPos().orElseThrow());
+                }
+                helper.assertTrue(beds.size() == watches.size(), "they should each sleep in a bed of their own: " + beds);
+                helper.succeed();
+            }
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 400, batch = "nightList")
+    public static void aCompanionWhoFindsHerBedTakenOnArrivalPicksAnotherWithoutWaitingOutTheScanInterval(GameTestHelper helper) {
+        ServerPlayer owner = listNightBarracks(helper);
+        CompanionEntity walker = placeTamedCompanionAt(helper, owner.getUUID(), new BlockPos(2, 2, 4), CompanionMode.HOME, LIST_HOME_ON_THE_FLOOR);
+        CompanionEntity squatter = placeTamedCompanionAt(helper, owner.getUUID(), new BlockPos(8, 2, 4), CompanionMode.HOME, LIST_HOME_ON_THE_FLOOR);
+        squatter.setNoAi(true);
+        SleepWatch watch = new SleepWatch("walker", walker);
+        helper.getLevel().setDayTime(NIGHT_LIST_START);
+        helper.onEachTick(() -> {
+            long tick = helper.getTick();
+            watch.sample(helper);
+            if (tick == 5L) {
+                helper.assertFalse(walker.isSleeping(), "test setup: she should still be walking to the bed nearest the home point");
+                squatter.startSleeping(helper.absolutePos(new BlockPos(9, 2, 4)));
+            }
+            if (tick == 100L) {
+                helper.assertTrue(walker.isSleeping() && watch.firstLieDownTick > 0L && watch.firstLieDownTick < 90L,
+                        "she should have found the taken bed on arrival and been in another one well before the next full scan: " + watch.summary());
+                helper.succeed();
+            }
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 60)
+    public static void aWakeCausedByTheHomeOrSummonCommandDoesNotMakeHerRestBeforeBed(GameTestHelper helper) {
+        layStoneFloor(helper, 0, 0, 31, 31);
+        buildTestBedroom(helper, 0, false);
+        CompanionEntity sleeper = placeBedroomCompanion(helper, 0, 2);
+        sleeper.setNoAi(true);
+        BlockPos bed = helper.absolutePos(new BlockPos(9, 2, 1));
+        long now = helper.getLevel().getGameTime();
+        sleeper.startSleeping(bed);
+        sleeper.wakeUp(CompanionSleep.WakeCause.TRAVEL);
+        helper.assertFalse(sleeper.isSleeping(), "test setup: the travel wake should get her up");
+        helper.assertTrue(sleeper.sleep().mayGoToBed(now), "a companion woken only to be moved by Home or Summon may go straight back to bed");
+        sleeper.startSleeping(bed);
+        sleeper.wakeUp(CompanionSleep.WakeCause.PREEMPTED);
+        helper.assertFalse(sleeper.sleep().mayGoToBed(now), "a companion woken by something else still rests before she tries a bed again");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 3400, batch = "nightList")
+    public static void sendingEveryoneHomeAgainWhileTheyAreAsleepSendsEveryoneBackToBed(GameTestHelper helper) {
+        ServerPlayer owner = listNightBarracks(helper);
+        List<SleepWatch> watches = listNightParty(helper, owner, 3, 3, LIST_HOME_ON_THE_FLOOR);
+        List<ListClick> clicks = new ArrayList<>();
+        addListClicks(clicks, 40L, 15L, LIST_HOME, 0, 1, 2);
+        addListClicks(clicks, 1000L, 4L, LIST_HOME, 0, 1, 2, 3, 4, 5);
+        addListClicks(clicks, 2000L, 4L, LIST_HOME, 0, 1, 2, 3, 4, 5);
+        runListNight(helper, "everyoneHomeAgain", owner, watches, clicks);
+    }
+
+    private static final long NIGHT_LONG_WALL_TICKS = 1000L;
+    private static final long NIGHT_LONG_WALL_BED_DEADLINE_TICKS = 600L;
+
+    private static void runLongWallScenario(GameTestHelper helper, String scenario, int length) {
+        layStoneFloor(helper, 0, 0, 31, 31);
+        buildHouse(helper, 10, 2, length, 3, false, 0);
+        int bedZ = 2 + length;
+        placeTestBed(helper, new BlockPos(17, 2, bedZ));
+        ServerPlayer owner = placeMockOwner(helper, 3, 9);
+        BlockPos outsideTheWallBesideTheBed = new BlockPos(21, 2, bedZ);
+        BlockPos home = new BlockPos(15, 2, bedZ);
+        SleepWatch watch = new SleepWatch(scenario, placeTamedCompanionAt(helper, owner.getUUID(), outsideTheWallBesideTheBed, CompanionMode.HOME, home));
+        runNightSoakFrom(helper, scenario, NIGHT_HOME_START, NIGHT_LONG_WALL_TICKS, List.of(watch), 1, 0, tick -> {
+            if (tick == NIGHT_LONG_WALL_BED_DEADLINE_TICKS) {
+                helper.assertTrue(watch.lieDowns >= 1,
+                        scenario + ": she should have walked round the wall to the door and be in bed by tick " + tick + ": " + watch.detail());
+            }
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 1200, batch = "nightLongWall")
+    public static void aCompanionOutsideTheWallBesideHerBedFindsTheWayRoundToTheDoor(GameTestHelper helper) {
+        runLongWallScenario(helper, "longWall12", 12);
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 1200, batch = "nightLongWall")
+    public static void aCompanionOutsideAVeryLongWallBesideHerBedFindsTheWayRoundToTheDoor(GameTestHelper helper) {
+        runLongWallScenario(helper, "longWall24", 24);
     }
 }

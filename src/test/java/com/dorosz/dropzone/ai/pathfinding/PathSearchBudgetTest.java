@@ -26,6 +26,23 @@ class PathSearchBudgetTest {
     }
 
     @Test
+    void aMinimumLiftsShortSearchesWithoutCappingLongOnes() {
+        assertEquals(PathSearchBudget.BED_WALK_NODES, PathSearchBudget.navigationVisitLimit(0.0D, PathSearchBudget.BED_WALK_NODES));
+        assertEquals(PathSearchBudget.BED_WALK_NODES, PathSearchBudget.navigationVisitLimit(3.0D, PathSearchBudget.BED_WALK_NODES));
+        assertEquals(PathSearchBudget.BED_WALK_NODES, PathSearchBudget.navigationVisitLimit(20.0D, PathSearchBudget.BED_WALK_NODES));
+        assertEquals(40 * PathSearchBudget.NAVIGATION_NODES_PER_BLOCK, PathSearchBudget.navigationVisitLimit(40.0D, PathSearchBudget.BED_WALK_NODES));
+        assertEquals(PathSearchBudget.MAX_NAVIGATION_NODES, PathSearchBudget.navigationVisitLimit(500.0D, PathSearchBudget.BED_WALK_NODES));
+        assertEquals(PathSearchBudget.navigationVisitLimit(20.0D), PathSearchBudget.navigationVisitLimit(20.0D, 0));
+    }
+
+    @Test
+    void theBedWalkBudgetIsAboutHalfTheLargestSearchBecauseABedNoPathReachesSweepsAllOfIt() {
+        assertEquals(1536, PathSearchBudget.BED_WALK_NODES);
+        assertTrue(PathSearchBudget.BED_WALK_NODES > PathSearchBudget.MIN_NAVIGATION_NODES);
+        assertTrue(PathSearchBudget.BED_WALK_NODES <= PathSearchBudget.MAX_NAVIGATION_NODES / 2);
+    }
+
+    @Test
     void tickBudgetIsExhaustedOnceTheTimeCapIsReachedAndStartsFreshOnTheNextTick() {
         assertFalse(PathSearchBudget.isExhausted(5L));
         PathSearchBudget.charge(5L, PathSearchBudget.MAX_NANOS_PER_TICK - 1L, false);

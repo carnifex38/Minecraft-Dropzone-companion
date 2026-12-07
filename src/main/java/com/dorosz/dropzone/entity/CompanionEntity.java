@@ -1694,6 +1694,18 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     }
 
     @Override
+    public void push(Entity entity) {
+        if (entity instanceof CompanionEntity other && (this.isWalkingAPath() || other.isWalkingAPath())) {
+            return;
+        }
+        super.push(entity);
+    }
+
+    private boolean isWalkingAPath() {
+        return !this.getNavigation().isDone();
+    }
+
+    @Override
     public int getMaxFallDistance() {
         return SAFE_FALL_HEIGHT;
     }
@@ -1767,6 +1779,9 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     @Override
     public void stopSleeping() {
         boolean wasAsleep = this.isSleeping();
+        if (wasAsleep && this.sleep.refusesThisWake()) {
+            return;
+        }
         if (wasAsleep && !this.isLyingInItsBed()) {
             this.getSleepingPos().filter(this.level()::hasChunkAt).ifPresent(this::releaseBed);
             Vec3 where = this.position();
@@ -2453,6 +2468,13 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         return !(this.getNavigation() instanceof CompanionPathNavigation navigation) || navigation.canSearchNow();
     }
 
+    public boolean moveToWithMinimumSearchNodes(double x, double y, double z, double speed, int minimumNodes) {
+        if (this.getNavigation() instanceof CompanionPathNavigation navigation) {
+            return navigation.moveToWithMinimumSearchNodes(x, y, z, speed, minimumNodes);
+        }
+        return this.getNavigation().moveTo(x, y, z, speed);
+    }
+
     @Nullable
     public Path probePath(BlockPos target, int accuracy, float range, int maxVisitedNodes) {
         if (this.getNavigation() instanceof CompanionPathNavigation navigation) {
@@ -2684,7 +2706,13 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     @Override
     public boolean hurt(DamageSource source, float amount) {
         float healthBefore = this.getHealth();
-        boolean landed = super.hurt(source, amount);
+        boolean landed;
+        this.sleep.damageStarted();
+        try {
+            landed = super.hurt(source, amount);
+        } finally {
+            this.sleep.damageFinished();
+        }
         this.debugCombatLog(
                 "companion hurt: source={} rawAmount={} armor={} armorToughness={} health={}->{}",
                 source, amount, this.getArmorValue(), this.getAttributeValue(Attributes.ARMOR_TOUGHNESS),

@@ -3,6 +3,7 @@ package com.dorosz.dropzone.ai;
 import com.dorosz.dropzone.DebugSettings;
 import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.entity.CompanionEntity;
+import com.dorosz.dropzone.entity.CompanionMode;
 
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.goal.SitWhenOrderedToGoal;
@@ -17,7 +18,7 @@ public class CompanionSitWhenOrderedToGoal extends SitWhenOrderedToGoal {
 
     @Override
     public boolean canUse() {
-        boolean canUse = super.canUse() && this.companion.shouldKeepSittingAtPost();
+        boolean canUse = this.companion.getMode() != CompanionMode.HOME && super.canUse() && this.companion.shouldKeepSittingAtPost();
         if (canUse && DebugSettings.hasPathDebugViewers()) {
             LivingEntity owner = this.companion.getOwner();
             Dropzone.LOGGER.info(

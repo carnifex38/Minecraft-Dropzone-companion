@@ -2,18 +2,28 @@ package com.dorosz.dropzone.entity;
 
 import java.util.stream.Collectors;
 
+import javax.annotation.Nullable;
+
 import com.dorosz.dropzone.Dropzone;
 
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.ai.goal.WrappedGoal;
 import net.minecraft.world.level.Level;
 
 public final class CompanionSleep {
     public enum WakeCause {
-        NOT_BEDTIME,
-        NOT_IN_BED,
-        TRAVEL,
-        PREEMPTED,
-        MONSTER_IN_VIEW,
-        UNKNOWN
+        NOT_BEDTIME(false),
+        NOT_IN_BED(true),
+        TRAVEL(false),
+        PREEMPTED(true),
+        MONSTER_IN_VIEW(false),
+        UNKNOWN(true);
+
+        private final boolean waitsLongerWhenItKeepsCuttingSleepShort;
+
+        WakeCause(boolean waitsLongerWhenItKeepsCuttingSleepShort) {
+            this.waitsLongerWhenItKeepsCuttingSleepShort = waitsLongerWhenItKeepsCuttingSleepShort;
+        }
     }
 
     public static final int NIGHT_START_TICK = 13000;
@@ -35,9 +45,68 @@ public final class CompanionSleep {
     private long lastGiveUpTick;
     private int giveUpStreak;
     private WakeCause expectedWake = WakeCause.UNKNOWN;
+    @Nullable
+    private BlockPos claimedBed;
+    private boolean insideTickListeners;
+    private int damageDepth;
+    private int refusedWakes;
 
     public CompanionSleep(CompanionEntity companion) {
         this.companion = companion;
+    }
+
+    public void tickListenersStarted() {
+        this.insideTickListeners = true;
+    }
+
+    public void tickListenersFinished() {
+        this.insideTickListeners = false;
+    }
+
+    public void damageStarted() {
+        this.damageDepth++;
+    }
+
+    public void damageFinished() {
+        this.damageDepth = Math.max(0, this.damageDepth - 1);
+    }
+
+    public int refusedWakeCount() {
+        return this.refusedWakes;
+    }
+
+    public boolean refusesThisWake() {
+        boolean askedByTickListener = this.insideTickListeners
+                && this.expectedWake == WakeCause.UNKNOWN
+                && this.damageDepth == 0
+                && !this.companion.isDeadOrDying();
+        if (!askedByTickListener) {
+            return false;
+        }
+        this.refusedWakes++;
+        if (this.refusedWakes == 1 && this.companion.level().isClientSide()) {
+            Dropzone.LOGGER.info("[dropzone-sleep] this client kept companion {} at {} lying down: a tick-event listener tried to stand her up here and it was refused, "
+                    + "so she is not drawn standing on her bed while the server has her asleep; later attempts are counted, not logged; caller {}",
+                    this.companion.getUUID(), this.companion.blockPosition(), callerSummary());
+        } else if (this.refusedWakes == 1) {
+            Dropzone.LOGGER.info("[dropzone-sleep] companion {} at {} kept sleeping: a tick-event listener tried to wake her {} after she lay down and it was refused; "
+                    + "later attempts in this sleep are counted, not logged; caller {}",
+                    this.companion.getUUID(), this.companion.blockPosition(), this.timeSinceLayingDown(), callerSummary());
+        }
+        return true;
+    }
+
+    @Nullable
+    public BlockPos claimedBed() {
+        return this.claimedBed;
+    }
+
+    public void claimBed(BlockPos bed) {
+        this.claimedBed = bed;
+    }
+
+    public void releaseClaimedBed() {
+        this.claimedBed = null;
     }
 
     public static boolean isBedtime(CompanionEntity companion) {
@@ -75,6 +144,7 @@ public final class CompanionSleep {
 
     public void onLaidDown(long now) {
         this.layDownTick = now;
+        this.refusedWakes = 0;
     }
 
     public void onWoke(long now) {
@@ -82,17 +152,39 @@ public final class CompanionSleep {
         this.expectedWake = WakeCause.UNKNOWN;
         long layingTicks = this.layDownTick == NOT_LYING ? Long.MAX_VALUE : now - this.layDownTick;
         this.layDownTick = NOT_LYING;
-        this.restUntilTick = Math.max(this.restUntilTick, now + WAKE_COOLDOWN_TICKS);
-        if (cause != WakeCause.UNKNOWN) {
+        if (this.refusedWakes > 0) {
+            this.companion.debugCombatLog("companion sleep: refused {} wake attempts from tick-event listeners before this wake", this.refusedWakes);
+            this.refusedWakes = 0;
+        }
+        if (cause != WakeCause.TRAVEL) {
+            this.restUntilTick = Math.max(this.restUntilTick, now + WAKE_COOLDOWN_TICKS);
+        }
+        String caller = cause == WakeCause.UNKNOWN ? callerSummary() : "";
+        if (cause == WakeCause.UNKNOWN) {
+            this.companion.debugCombatLog("companion sleep: woken by something unexpected after lying {} ticks, called from {}", layingTicks, caller);
+        } else {
             this.companion.debugCombatLog("companion sleep: woke ({}) after lying {} ticks", cause, layingTicks);
-            return;
         }
-        String caller = callerSummary();
-        this.companion.debugCombatLog("companion sleep: woken by something unexpected after lying {} ticks, called from {}", layingTicks, caller);
-        if (layingTicks < SHORT_SLEEP_TICKS && this.giveUp(now) == GIVE_UP_STREAK_WORTH_A_LOG_LINE) {
-            Dropzone.LOGGER.warn("[dropzone-sleep] companion {} at {} has been woken {} times in a row within {} ticks of lying down, so she now waits longer after each; latest wake came from {}",
-                    this.companion.getUUID(), this.companion.blockPosition(), this.giveUpStreak, SHORT_SLEEP_TICKS, caller);
+        if (layingTicks < SHORT_SLEEP_TICKS && cause.waitsLongerWhenItKeepsCuttingSleepShort && this.giveUp(now) == GIVE_UP_STREAK_WORTH_A_LOG_LINE) {
+            String latestWake = cause == WakeCause.UNKNOWN ? "came from " + caller : "was " + cause + " while these goals ran: " + runningGoalSummary();
+            Dropzone.LOGGER.warn("[dropzone-sleep] companion {} at {} has been woken {} times in a row within {} ticks of lying down, so she now waits longer after each; latest wake {}",
+                    this.companion.getUUID(), this.companion.blockPosition(), this.giveUpStreak, SHORT_SLEEP_TICKS, latestWake);
         }
+    }
+
+    private String timeSinceLayingDown() {
+        if (this.layDownTick == NOT_LYING) {
+            return "an unknown time";
+        }
+        long ticks = this.companion.level().getGameTime() - this.layDownTick;
+        return ticks + (ticks == 1L ? " tick" : " ticks");
+    }
+
+    private String runningGoalSummary() {
+        return this.companion.goalSelector.getAvailableGoals().stream()
+                .filter(WrappedGoal::isRunning)
+                .map(wrapped -> wrapped.getGoal().getClass().getSimpleName() + "@" + wrapped.getPriority())
+                .collect(Collectors.joining(", ", "[", "]"));
     }
 
     private static boolean isNight(Level level) {

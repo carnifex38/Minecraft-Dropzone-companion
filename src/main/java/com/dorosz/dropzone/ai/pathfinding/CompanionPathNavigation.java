@@ -42,6 +42,7 @@ public class CompanionPathNavigation extends GroundPathNavigation {
     private long lastDebugPacketTick = Long.MIN_VALUE;
     private boolean debugPathPublished;
     private boolean recomputingPath;
+    private int minimumVisitLimit;
     @Nullable
     private BlockPos lastFailedTarget;
     @Nullable
@@ -77,7 +78,7 @@ public class CompanionPathNavigation extends GroundPathNavigation {
         boolean degraded = !this.recomputingPath && PathSearchBudget.isExhausted(tick);
         int visitLimit = degraded
                 ? PathSearchBudget.DEGRADED_NODES
-                : PathSearchBudget.navigationVisitLimit(this.nearestTargetDistance(targets));
+                : PathSearchBudget.navigationVisitLimit(this.nearestTargetDistance(targets), this.minimumVisitLimit);
         this.setMaxVisitedNodesMultiplier(this.multiplierFor(visitLimit));
         this.companionPathFinder.setHeuristicWeight(degraded
                 ? CompanionPathFinder.PROBE_HEURISTIC_WEIGHT
@@ -154,6 +155,15 @@ public class CompanionPathNavigation extends GroundPathNavigation {
                 AiProfiler.record(AiProfiler.PATHFIND_PREFIX + AiProfiler.PROBE_LABEL + AiProfiler.callerLabel(),
                         profiled, this.companionPathFinder.lastVisitedNodes());
             }
+        }
+    }
+
+    public boolean moveToWithMinimumSearchNodes(double x, double y, double z, double speed, int minimumNodes) {
+        this.minimumVisitLimit = minimumNodes;
+        try {
+            return this.moveTo(x, y, z, speed);
+        } finally {
+            this.minimumVisitLimit = 0;
         }
     }
 

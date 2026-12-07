@@ -2,13 +2,16 @@ package com.dorosz.dropzone.ai;
 
 import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import javax.annotation.Nullable;
 
 import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.ai.combat.CompanionThreatSensor;
+import com.dorosz.dropzone.ai.pathfinding.PathSearchBudget;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.CompanionSleep;
 import com.dorosz.dropzone.entity.CompanionSleep.WakeCause;
@@ -47,11 +50,14 @@ public class CompanionBedSleepGoal extends Goal {
     private static final int VERTICAL_SEARCH_MAX = 6;
 
     private static final int SCAN_INTERVAL_TICKS = 100;
+    private static final int RESCAN_AFTER_FINDING_A_BED_TAKEN_TICKS = 20;
     private static final int THREAT_CHECK_INTERVAL = 10;
     private static final int REPATH_INTERVAL_TICKS = 20;
     private static final int MAX_REPATHS_WITHOUT_PROGRESS = 2;
     private static final double PROGRESS_SQR = 0.25D;
     private static final int WALK_TIMEOUT_TICKS = 400;
+    private static final int FIRST_UNREACHABLE_BED_MEMORY_TICKS = 300;
+    private static final int MAX_UNREACHABLE_BED_DOUBLINGS = 3;
     private static final int UNREACHABLE_BED_MEMORY_TICKS = 2400;
 
     private static final double SLEEPING_EYE_OFFSET_Y = 0.6875D + 0.2D;
@@ -59,6 +65,7 @@ public class CompanionBedSleepGoal extends Goal {
     private final CompanionEntity companion;
     private final CompanionThreatSensor threatSensor;
     private final Map<Long, Long> unreachableBedsUntilTick = new HashMap<>();
+    private final Map<Long, Integer> unreachableBedFailures = new HashMap<>();
 
     private Phase phase = Phase.WALKING_TO_BED;
     @Nullable
@@ -108,7 +115,7 @@ public class CompanionBedSleepGoal extends Goal {
 
     @Override
     public boolean canContinueToUse() {
-        this.wakeCauseIfStoppedNow = WakeCause.PREEMPTED;
+        this.wakeCauseIfStoppedNow = this.companion.isDismissalRequested() ? WakeCause.TRAVEL : WakeCause.PREEMPTED;
         if (!CompanionSleep.isBedtime(this.companion)) {
             this.wakeCauseIfStoppedNow = WakeCause.NOT_BEDTIME;
             return false;
@@ -145,6 +152,7 @@ public class CompanionBedSleepGoal extends Goal {
         this.closestApproachSqr = Double.MAX_VALUE;
         this.repathsWithoutProgress = 0;
         if (this.phase == Phase.WALKING_TO_BED) {
+            this.companion.sleep().claimBed(this.targetBed);
             this.walkToBed();
         }
     }
@@ -186,6 +194,7 @@ public class CompanionBedSleepGoal extends Goal {
 
     @Override
     public void stop() {
+        this.companion.sleep().releaseClaimedBed();
         this.companion.wakeUp(this.wakeCauseIfStoppedNow);
         this.companion.getNavigation().stop();
         this.targetBed = null;
@@ -198,22 +207,29 @@ public class CompanionBedSleepGoal extends Goal {
         if (this.isFreeBed(this.companion.level(), bed) && this.monsterInViewOf(bed) == null) {
             this.companion.getNavigation().stop();
             this.companion.startSleeping(bed);
+            this.unreachableBedFailures.clear();
             this.phase = Phase.LYING_IN_BED;
             this.companion.debugCombatLog("companion bedSleep: started sleeping at {}", bed);
         } else {
+            this.nextScanAtTick = this.companion.level().getGameTime() + RESCAN_AFTER_FINDING_A_BED_TAKEN_TICKS;
             this.targetBed = null;
         }
     }
 
     private void walkToBed() {
-        this.companion.getNavigation().moveTo(
-                this.targetBed.getX() + 0.5D, this.targetBed.getY() + 1D, this.targetBed.getZ() + 0.5D, WALK_SPEED_MODIFIER
+        this.companion.moveToWithMinimumSearchNodes(
+                this.targetBed.getX() + 0.5D, this.targetBed.getY() + 1D, this.targetBed.getZ() + 0.5D, WALK_SPEED_MODIFIER,
+                PathSearchBudget.BED_WALK_NODES
         );
     }
 
     private void giveUpOnUnreachableBed() {
         long now = this.companion.level().getGameTime();
-        this.unreachableBedsUntilTick.put(this.targetBed.asLong(), now + UNREACHABLE_BED_MEMORY_TICKS);
+        int failures = this.unreachableBedFailures.merge(this.targetBed.asLong(), 1, Integer::sum);
+        long memoryTicks = Math.min(UNREACHABLE_BED_MEMORY_TICKS, (long) FIRST_UNREACHABLE_BED_MEMORY_TICKS << Math.min(failures - 1, MAX_UNREACHABLE_BED_DOUBLINGS));
+        this.unreachableBedsUntilTick.put(this.targetBed.asLong(), now + memoryTicks);
+        Dropzone.LOGGER.info("[dropzone-sleep] companion {} at {} could not get to the bed at {} (walked {} ticks, {} tries without getting closer, failure number {} for that bed); she skips it for {} ticks",
+                this.companion.getUUID(), this.companion.blockPosition(), this.targetBed, now - this.walkStartedAtTick, this.repathsWithoutProgress, failures, memoryTicks);
         this.companion.debugCombatLog("companion bedSleep: cannot get to the bed at {}, trying another one", this.targetBed);
         this.companion.getNavigation().stop();
         this.targetBed = null;
@@ -270,6 +286,18 @@ public class CompanionBedSleepGoal extends Goal {
         return state.getValue(BedBlock.PART) == BedPart.HEAD ? pos : pos.relative(state.getValue(BedBlock.FACING));
     }
 
+    private Set<Long> bedsClaimedByOtherCompanions(ServerLevel level, BlockPos home, int radius) {
+        Set<Long> claimed = new HashSet<>();
+        for (CompanionEntity other : level.getEntitiesOfClass(CompanionEntity.class, new AABB(home).inflate(radius),
+                candidate -> candidate != this.companion && candidate.isAlive())) {
+            BlockPos bed = other.sleep().claimedBed();
+            if (bed != null) {
+                claimed.add(bed.asLong());
+            }
+        }
+        return claimed;
+    }
+
     @Nullable
     private BlockPos findNearbyBed(long now) {
         Optional<BlockPos> homePos = this.companion.getHomePos();
@@ -282,11 +310,13 @@ public class CompanionBedSleepGoal extends Goal {
             return null;
         }
         this.unreachableBedsUntilTick.values().removeIf(until -> until <= now);
+        Set<Long> claimedByOthers = this.bedsClaimedByOtherCompanions(level, home, radius);
         return level.getPoiManager().findClosest(
                 holder -> holder.is(PoiTypes.HOME),
                 pos -> pos.getY() - home.getY() >= VERTICAL_SEARCH_MIN
                         && pos.getY() - home.getY() <= VERTICAL_SEARCH_MAX
                         && this.isFreeBed(level, pos)
+                        && !claimedByOthers.contains(headPartOf(level, pos).asLong())
                         && !this.unreachableBedsUntilTick.containsKey(headPartOf(level, pos).asLong())
                         && this.monsterInViewOf(headPartOf(level, pos)) == null,
                 home,
