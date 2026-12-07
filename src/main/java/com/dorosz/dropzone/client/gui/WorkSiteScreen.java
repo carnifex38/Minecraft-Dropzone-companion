@@ -470,7 +470,7 @@ public class WorkSiteScreen extends Screen {
             FurnaceSiteGeometry.Stations stations = level == null
                     ? FurnaceSiteGeometry.Stations.none(profile.stations())
                     : FurnaceSiteGeometry.findStations(level, this.site, profile.stations(), profile.usesCraftingTable());
-            y = this.addStationIcons(x, y, w, profile, stations);
+            y = this.addStationIcons(x, y, profile, stations);
             y = this.addPreviewToggle(x, y, w);
             y = this.addSectionLabel(x, y, w, "dropzone.worksite.bills_title");
             List<CraftingBill> bills = this.site.craftingBills();
@@ -820,7 +820,7 @@ public class WorkSiteScreen extends Screen {
         this.buildItemPickerWidgets(x, y, w, "dropzone.worksite.add_bill", hintKey, withoutListed(candidates, this.site.craftingBills()), this::addBill, this::closeBillPicker);
     }
 
-    private int addStationIcons(int x, int y, int w, FurnaceWorkProfile profile, FurnaceSiteGeometry.Stations stations) {
+    private int addStationIcons(int x, int y, FurnaceWorkProfile profile, FurnaceSiteGeometry.Stations stations) {
         int iconX = x;
         for (StationKind kind : profile.stations()) {
             iconX = this.addStationIcon(iconX, y, kind.icon(), stations.has(kind), stationDetailKey(profile, kind));

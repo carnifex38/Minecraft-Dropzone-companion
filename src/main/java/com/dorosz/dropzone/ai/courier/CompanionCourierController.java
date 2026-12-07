@@ -227,7 +227,7 @@ public final class CompanionCourierController {
 
     private static void tickPickup(CompanionEntity companion, ServerLevel level, CompanionCourierState state) {
         int ticks = state.incrementTripTicks();
-        boolean tripOver = ChestTripController.tick(companion, ticks, TRIP_TIMEOUT_TICKS, state.chestVisit(), chest -> pickUp(companion, level, chest, state));
+        boolean tripOver = ChestTripController.tick(companion, ticks, TRIP_TIMEOUT_TICKS, state.chestVisit(), chest -> pickUp(companion, chest, state));
         if (!tripOver) {
             return;
         }
@@ -242,9 +242,9 @@ public final class CompanionCourierController {
         state.chestVisit().beginRoute(List.of(destination.get()));
     }
 
-    private static void pickUp(CompanionEntity companion, ServerLevel level, Container chest, CompanionCourierState state) {
+    private static void pickUp(CompanionEntity companion, Container chest, CompanionCourierState state) {
         if (state.taskKind() == CompanionCourierState.TaskKind.HAUL) {
-            pickUpHaul(companion, level, chest, state);
+            pickUpHaul(companion, chest, state);
             return;
         }
         Item item = state.item();
@@ -265,7 +265,7 @@ public final class CompanionCourierController {
         }
     }
 
-    private static void pickUpHaul(CompanionEntity companion, ServerLevel level, Container chest, CompanionCourierState state) {
+    private static void pickUpHaul(CompanionEntity companion, Container chest, CompanionCourierState state) {
         int taken = 0;
         for (int slot = 0; slot < chest.getContainerSize() && taken < MAX_HAUL_STACKS_PER_TRIP; slot++) {
             ItemStack stack = chest.getItem(slot);
