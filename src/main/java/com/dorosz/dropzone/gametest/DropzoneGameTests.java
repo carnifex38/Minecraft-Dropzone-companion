@@ -179,6 +179,7 @@ import com.dorosz.dropzone.network.SyncChatConfigPayload;
 import com.dorosz.dropzone.worksite.BranchGeometry;
 import com.dorosz.dropzone.worksite.ModWorkSiteBlocks;
 import com.dorosz.dropzone.worksite.QuarryGeometry;
+import com.dorosz.dropzone.worksite.SiteStorageGeometry;
 import com.dorosz.dropzone.worksite.StaircaseMaterials;
 import com.dorosz.dropzone.worksite.TunnelGeometry;
 import com.dorosz.dropzone.worksite.WorkSiteFinder;
@@ -7594,6 +7595,443 @@ public final class DropzoneGameTests {
         });
     }
 
+    private static BlockPos at(GameTestHelper helper, int x, int y, int z) {
+        return helper.absolutePos(new BlockPos(x, y, z));
+    }
+
+    private static void placeChests(GameTestHelper helper, List<BlockPos> positions) {
+        for (BlockPos pos : positions) {
+            placeChest(helper, pos);
+        }
+    }
+
+    private record DoubleChestAt(BlockPos left, Direction facing) {
+        BlockPos right() {
+            return this.left.relative(this.facing.getClockWise());
+        }
+
+        void place(GameTestHelper helper) {
+            BlockState base = Blocks.CHEST.defaultBlockState().setValue(ChestBlock.FACING, this.facing);
+            helper.getLevel().setBlockAndUpdate(this.left, base.setValue(ChestBlock.TYPE, ChestType.LEFT));
+            helper.getLevel().setBlockAndUpdate(this.right(), base.setValue(ChestBlock.TYPE, ChestType.RIGHT));
+        }
+    }
+
+    private static BlockPos inTest(GameTestHelper helper, BlockPos absolute) {
+        return absolute.subtract(helper.absolutePos(BlockPos.ZERO));
+    }
+
+    private static List<BlockPos> relativeToTest(GameTestHelper helper, List<BlockPos> positions) {
+        return positions.stream().map(pos -> inTest(helper, pos)).toList();
+    }
+
+    private static void assertSiteChests(GameTestHelper helper, WorkSiteMarkerBlockEntity site, List<BlockPos> registered, List<BlockPos> ignored) {
+        List<BlockPos> listed = site.siteContainerPositions(helper.getLevel(), helper.getLevel().getGameTime());
+        String listedNow = "the site lists " + relativeToTest(helper, listed);
+        for (BlockPos pos : registered) {
+            helper.assertTrue(listed.contains(pos), "the chest at " + inTest(helper, pos) + " is within the site's reach and should be one of its chests; " + listedNow);
+        }
+        for (BlockPos pos : ignored) {
+            helper.assertFalse(listed.contains(pos), "the chest at " + inTest(helper, pos) + " is beyond the site's reach and should not be one of its chests; " + listedNow);
+        }
+        helper.assertValueEqual(listed.size(), registered.size(), "the site lists exactly the chests within its reach; " + listedNow);
+    }
+
+    private static List<BlockPos> sourcePositions(GameTestHelper helper, CompanionEntity companion) {
+        return StorageNetwork.sources(companion, helper.getLevel()).stream().map(StorageNetwork.Source::pos).toList();
+    }
+
+    @GameTest(template = "empty")
+    public static void aLargeFieldRegistersChestsUpToFourBlocksBeyondItsEdge(GameTestHelper helper) {
+        BlockPos markerPos = at(helper, 16, 2, 16);
+        List<BlockPos> registered = List.of(
+                at(helper, 27, 2, 16), at(helper, 4, 2, 14), at(helper, 14, 2, 5), at(helper, 18, 2, 28), at(helper, 27, 4, 28), at(helper, 18, 2, 18)
+        );
+        List<BlockPos> ignored = List.of(
+                at(helper, 28, 2, 18), at(helper, 3, 2, 18), at(helper, 18, 2, 4), at(helper, 14, 2, 29), at(helper, 27, 5, 18)
+        );
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            placeFieldMarker(helper, markerPos);
+            WorkSiteMarkerBlockEntity field = markerAt(helper, markerPos);
+            field.setCategory(WorkJob.FARMING);
+            field.setFieldWidth(WorkSiteMarkerBlockEntity.MAX_FIELD_WIDTH);
+            field.setFieldLength(WorkSiteMarkerBlockEntity.MAX_FIELD_LENGTH);
+            placeChests(helper, registered);
+            placeChests(helper, ignored);
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            WorkSiteMarkerBlockEntity field = markerAt(helper, markerPos);
+            assertSiteChests(helper, field, registered, ignored);
+            helper.assertValueEqual(SiteStorageGeometry.reach(field).size(), 1, "a field's reach swallows the marker's own box, so Show Preview draws one box");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void siteChestsBesideTheMarkerComeFirstAndTheRestNearestFirst(GameTestHelper helper) {
+        BlockPos markerPos = at(helper, 8, 2, 8);
+        BlockPos besideMarker = at(helper, 6, 2, 8);
+        BlockPos nearestFarChest = at(helper, 13, 2, 8);
+        BlockPos nextFarChest = at(helper, 2, 2, 8);
+        BlockPos farthestChest = at(helper, 14, 2, 4);
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            placeFieldMarker(helper, markerPos);
+            markerAt(helper, markerPos).setCategory(WorkJob.FARMING);
+            placeChests(helper, List.of(farthestChest, nextFarChest, nearestFarChest, besideMarker));
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            helper.assertValueEqual(
+                    markerAt(helper, markerPos).siteContainerPositions(helper.getLevel(), helper.getLevel().getGameTime()),
+                    List.of(besideMarker, nearestFarChest, nextFarChest, farthestChest),
+                    "the chest inside the marker's own box comes first, then the farther ones nearest to the marker first"
+            );
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void groveAndPenSitesRegisterChestsFourBlocksBeyondTheirFarEdgeAndKeepTheMarkersOwnBox(GameTestHelper helper) {
+        BlockPos markerPos = at(helper, 16, 2, 24);
+        List<BlockPos> registered = List.of(at(helper, 16, 2, 4), at(helper, 27, 2, 12), at(helper, 4, 2, 12), at(helper, 14, 2, 28));
+        List<BlockPos> ignored = List.of(at(helper, 18, 2, 3), at(helper, 28, 2, 14), at(helper, 3, 2, 14), at(helper, 16, 2, 29));
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            placeFieldMarker(helper, markerPos);
+            placeChests(helper, registered);
+            placeChests(helper, ignored);
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
+            site.setCategory(WorkJob.WOOD_CUTTING);
+            site.setGroveWidth(WorkSiteMarkerBlockEntity.MAX_GROVE_WIDTH);
+            site.setGroveLength(WorkSiteMarkerBlockEntity.MAX_GROVE_LENGTH);
+            assertSiteChests(helper, site, registered, ignored);
+            helper.assertValueEqual(SiteStorageGeometry.reach(site).size(), 2, "a grove starts ahead of its marker, so the marker's own box stays a second box");
+
+            site.setCategory(WorkJob.HUSBANDRY);
+            site.setHusbandryWidth(WorkSiteMarkerBlockEntity.MAX_GROVE_WIDTH);
+            site.setHusbandryLength(WorkSiteMarkerBlockEntity.MAX_GROVE_LENGTH);
+            assertSiteChests(helper, site, registered, ignored);
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void aTunnelRegistersChestsFourBlocksBeyondItsFarEndAndSides(GameTestHelper helper) {
+        BlockPos markerPos = at(helper, 16, 2, 28);
+        List<BlockPos> registered = List.of(at(helper, 16, 2, 8), at(helper, 20, 2, 18), at(helper, 12, 2, 22), at(helper, 16, 5, 18));
+        List<BlockPos> ignored = List.of(at(helper, 18, 2, 7), at(helper, 21, 2, 20), at(helper, 11, 2, 24), at(helper, 16, 6, 20));
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            placeFieldMarker(helper, markerPos);
+            helper.assertValueEqual(markerAt(helper, markerPos).category(), WorkJob.MINING, "test setup: a fresh marker is a mining site");
+            helper.assertValueEqual(markerAt(helper, markerPos).miningTask(), WorkSiteJobType.TUNNEL, "test setup: a fresh mining marker digs a tunnel");
+            placeChests(helper, registered);
+            placeChests(helper, ignored);
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            assertSiteChests(helper, markerAt(helper, markerPos), registered, ignored);
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void aBranchMinesReachCoversEveryPieceOfTheMine(GameTestHelper helper) {
+        BlockPos markerPos = at(helper, 16, 2, 16);
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            placeFieldMarker(helper, markerPos);
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
+            site.setMiningTask(WorkSiteJobType.BRANCH);
+            site.setFloorCount(3);
+            site.setBranchesPerFloor(3);
+            TunnelGeometry.Bounds area = SiteStorageGeometry.workArea(site).orElseThrow();
+            for (BranchGeometry.Piece piece : BranchGeometry.compute(site)) {
+                helper.assertTrue(area.contains(piece.bounds()), "the " + piece.type() + " piece " + piece.bounds() + " lies outside the branch mine's work area " + area);
+            }
+            List<TunnelGeometry.Bounds> boxes = SiteStorageGeometry.reach(site);
+            TunnelGeometry.Bounds reach = boxes.get(boxes.size() - 1);
+            helper.assertTrue(reach.contains(area), "the reach must contain the whole work area");
+            helper.assertValueEqual(reach.min(), area.min().offset(-SiteStorageGeometry.RADIUS, -SiteStorageGeometry.BELOW, -SiteStorageGeometry.RADIUS), "the reach starts four blocks out, one down");
+            helper.assertValueEqual(reach.max(), area.max().offset(SiteStorageGeometry.RADIUS, SiteStorageGeometry.ABOVE, SiteStorageGeometry.RADIUS), "the reach ends four blocks out, two up");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void aQuarryRegistersChestsFourBlocksBeyondItsOutline(GameTestHelper helper) {
+        BlockPos markerPos = at(helper, 8, 2, 28);
+        List<BlockPos> registered = List.of(at(helper, 10, 2, 18), at(helper, 17, 2, 24), at(helper, 12, 4, 20), at(helper, 6, 2, 30));
+        List<BlockPos> ignored = List.of(at(helper, 10, 2, 17), at(helper, 18, 2, 24), at(helper, 12, 5, 20));
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            placeFieldMarker(helper, markerPos);
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
+            site.setMiningTask(WorkSiteJobType.QUARRY);
+            site.setQuarryWidth(6);
+            site.setQuarryLength(6);
+            site.setQuarryDepth(3);
+            placeChests(helper, registered);
+            placeChests(helper, ignored);
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
+            helper.assertValueEqual(SiteStorageGeometry.workArea(site).orElseThrow(), QuarryGeometry.bounds(site), "a quarry's work area is its whole outline");
+            assertSiteChests(helper, site, registered, ignored);
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void workshopKitchenAndSmelterSitesRegisterChestsFourBlocksBeyondTheirStationBox(GameTestHelper helper) {
+        BlockPos markerPos = at(helper, 16, 2, 16);
+        List<BlockPos> registered = List.of(at(helper, 23, 2, 18), at(helper, 9, 2, 14), at(helper, 14, 2, 9), at(helper, 18, 2, 23));
+        List<BlockPos> ignored = List.of(at(helper, 24, 2, 20), at(helper, 8, 2, 16), at(helper, 16, 2, 8), at(helper, 20, 2, 24));
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            placeFieldMarker(helper, markerPos);
+            placeChests(helper, registered);
+            placeChests(helper, ignored);
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
+            for (WorkJob job : List.of(WorkJob.CRAFTING, WorkJob.COOKING, WorkJob.SMELTING)) {
+                site.setCategory(job);
+                assertSiteChests(helper, site, registered, ignored);
+                helper.assertValueEqual(SiteStorageGeometry.reach(site).size(), 1, job + " sites draw one reach box: the station box swallows the marker's own");
+            }
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void aFishingSiteKeepsTheMarkersOwnBoxOnly(GameTestHelper helper) {
+        BlockPos markerPos = at(helper, 16, 2, 16);
+        List<BlockPos> registered = List.of(at(helper, 20, 2, 18), at(helper, 12, 2, 14), at(helper, 16, 4, 12));
+        List<BlockPos> ignored = List.of(at(helper, 21, 2, 20), at(helper, 11, 2, 16), at(helper, 18, 5, 12));
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            placeFieldMarker(helper, markerPos);
+            markerAt(helper, markerPos).setCategory(WorkJob.FISHING);
+            placeChests(helper, registered);
+            placeChests(helper, ignored);
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
+            assertSiteChests(helper, site, registered, ignored);
+            helper.assertTrue(SiteStorageGeometry.workArea(site).isEmpty(), "a fishing site has no sized work area to measure from");
+            helper.assertValueEqual(SiteStorageGeometry.reach(site), List.of(SiteStorageGeometry.markerBounds(site)), "its reach is the marker's own box");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void aStorehouseChestBeyondTheMarkersBoxIsNeverASiteChest(GameTestHelper helper) {
+        CompanionEntity owner = createCompanion(helper);
+        BlockPos fieldPos = at(helper, 8, 2, 8);
+        BlockPos storePos = at(helper, 8, 2, 14);
+        BlockPos besideMarker = at(helper, 12, 2, 8);
+        BlockPos inBothBoxes = at(helper, 8, 2, 12);
+        BlockPos storehouseOnly = at(helper, 9, 2, 14);
+        BlockPos otherStorehouseOnly = at(helper, 7, 2, 13);
+        BlockPos beyondTheMarkersBox = at(helper, 14, 2, 5);
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            placeFieldMarker(helper, fieldPos);
+            markerAt(helper, fieldPos).setCategory(WorkJob.FARMING);
+            placeStorehouse(helper, owner, storePos, 5, 5, 3);
+            placeChests(helper, List.of(besideMarker, inBothBoxes, storehouseOnly, otherStorehouseOnly, beyondTheMarkersBox));
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            long now = helper.getLevel().getGameTime();
+            helper.assertValueEqual(
+                    markerAt(helper, fieldPos).siteContainerPositions(helper.getLevel(), now),
+                    List.of(besideMarker, inBothBoxes, beyondTheMarkersBox),
+                    "storehouse chests only count for the field inside the marker's own box, where the old rule already listed them"
+            );
+            helper.assertValueEqual(
+                    markerAt(helper, storePos).storehouseContainerPositions(helper.getLevel(), now),
+                    List.of(inBothBoxes, otherStorehouseOnly, storehouseOnly),
+                    "the storehouse still lists exactly its own chests and none of the field's"
+            );
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void aDoubleChestCountsWhenEitherHalfIsWithinASitesReach(GameTestHelper helper) {
+        BlockPos markerPos = at(helper, 16, 2, 16);
+        List<DoubleChestAt> reached = List.of(
+                new DoubleChestAt(at(helper, 27, 2, 8), Direction.NORTH),
+                new DoubleChestAt(at(helper, 3, 2, 10), Direction.NORTH),
+                new DoubleChestAt(at(helper, 20, 2, 4), Direction.EAST),
+                new DoubleChestAt(at(helper, 14, 2, 28), Direction.EAST),
+                new DoubleChestAt(at(helper, 18, 2, 19), Direction.WEST)
+        );
+        DoubleChestAt beyondReach = new DoubleChestAt(at(helper, 28, 2, 12), Direction.NORTH);
+        BlockPos loneRightHalf = at(helper, 27, 2, 22);
+        BlockPos loneRightHalfsPartner = at(helper, 26, 2, 22);
+        List<BlockPos> registered = reached.stream().map(DoubleChestAt::left).toList();
+        List<BlockPos> ignored = new ArrayList<>(reached.stream().map(DoubleChestAt::right).toList());
+        ignored.addAll(List.of(beyondReach.left(), beyondReach.right(), loneRightHalf, loneRightHalfsPartner));
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            placeFieldMarker(helper, markerPos);
+            WorkSiteMarkerBlockEntity field = markerAt(helper, markerPos);
+            field.setCategory(WorkJob.FARMING);
+            field.setFieldWidth(WorkSiteMarkerBlockEntity.MAX_FIELD_WIDTH);
+            field.setFieldLength(WorkSiteMarkerBlockEntity.MAX_FIELD_LENGTH);
+            reached.forEach(chest -> chest.place(helper));
+            beyondReach.place(helper);
+            helper.getLevel().setBlockAndUpdate(
+                    loneRightHalf, Blocks.CHEST.defaultBlockState().setValue(ChestBlock.FACING, Direction.NORTH).setValue(ChestBlock.TYPE, ChestType.RIGHT)
+            );
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            assertSiteChests(helper, markerAt(helper, markerPos), registered, ignored);
+            for (BlockPos listed : registered) {
+                helper.assertValueEqual(
+                        AssignedStorage.resolveContainerAt(helper.getLevel(), listed).orElseThrow().getContainerSize(), 54,
+                        "the double chest listed at " + inTest(helper, listed) + " is one 54-slot chest"
+                );
+            }
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void aDoubleChestAcrossAStorehousesEdgeIsItsStorageAndNotTheFieldsExtension(GameTestHelper helper) {
+        CompanionEntity owner = createCompanion(helper);
+        BlockPos fieldPos = at(helper, 8, 2, 8);
+        BlockPos storePos = at(helper, 8, 2, 14);
+        BlockPos besideMarker = at(helper, 12, 2, 8);
+        BlockPos inBothBoxes = at(helper, 8, 2, 12);
+        DoubleChestAt fieldOnly = new DoubleChestAt(at(helper, 13, 2, 5), Direction.NORTH);
+        DoubleChestAt leftHalfInStorehouse = new DoubleChestAt(at(helper, 10, 2, 13), Direction.NORTH);
+        DoubleChestAt rightHalfInStorehouse = new DoubleChestAt(at(helper, 5, 2, 13), Direction.NORTH);
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            placeFieldMarker(helper, fieldPos);
+            markerAt(helper, fieldPos).setCategory(WorkJob.FARMING);
+            placeStorehouse(helper, owner, storePos, 5, 5, 3);
+            placeChests(helper, List.of(besideMarker, inBothBoxes));
+            fieldOnly.place(helper);
+            leftHalfInStorehouse.place(helper);
+            rightHalfInStorehouse.place(helper);
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            long now = helper.getLevel().getGameTime();
+            helper.assertValueEqual(
+                    markerAt(helper, fieldPos).siteContainerPositions(helper.getLevel(), now),
+                    List.of(besideMarker, inBothBoxes, fieldOnly.left()),
+                    "the field lists its own chests and the double chest only its extension reaches, and neither double chest the storehouse owns"
+            );
+            helper.assertValueEqual(
+                    markerAt(helper, storePos).storehouseContainerPositions(helper.getLevel(), now),
+                    List.of(inBothBoxes, leftHalfInStorehouse.left(), rightHalfInStorehouse.left()),
+                    "the storehouse owns a double chest with either half inside its box, listed once by its left half"
+            );
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void resizingASiteRescansItsChestsAtOnce(GameTestHelper helper) {
+        BlockPos markerPos = at(helper, 16, 2, 16);
+        BlockPos chestPos = at(helper, 24, 2, 16);
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            placeFieldMarker(helper, markerPos);
+            markerAt(helper, markerPos).setCategory(WorkJob.FARMING);
+            placeChest(helper, chestPos);
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            WorkSiteMarkerBlockEntity field = markerAt(helper, markerPos);
+            assertSiteChests(helper, field, List.of(), List.of(chestPos));
+            field.setFieldWidth(9);
+            assertSiteChests(helper, field, List.of(chestPos), List.of());
+            field.setFieldWidth(5);
+            assertSiteChests(helper, field, List.of(), List.of(chestPos));
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void aChestBetweenTwoSitesIsListedByBothAndTheClaimedSiteDecidesWhoReadsIt(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeCrafter(helper);
+        BlockPos firstPos = at(helper, 6, 2, 8);
+        BlockPos secondPos = at(helper, 14, 2, 8);
+        BlockPos sharedChest = at(helper, 9, 2, 2);
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            placeFieldMarker(helper, firstPos);
+            markerAt(helper, firstPos).setCategory(WorkJob.FARMING);
+            placeFieldMarker(helper, secondPos);
+            markerAt(helper, secondPos).setCategory(WorkJob.FARMING);
+            placeChest(helper, sharedChest).setItem(0, new ItemStack(Items.LAPIS_LAZULI, 4));
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            WorkSiteMarkerBlockEntity first = markerAt(helper, firstPos);
+            WorkSiteMarkerBlockEntity second = markerAt(helper, secondPos);
+            long now = helper.getLevel().getGameTime();
+            helper.assertValueEqual(first.siteContainerPositions(helper.getLevel(), now), List.of(sharedChest), "the first field lists the chest in its reach");
+            helper.assertValueEqual(second.siteContainerPositions(helper.getLevel(), now), List.of(sharedChest), "the second field lists the same chest in its reach");
+            helper.assertValueEqual(sourcePositions(helper, companion), List.of(), "with no site claimed neither field's chest is a source");
+
+            helper.assertTrue(first.tryClaim(companion), "the first field should be claimable");
+            companion.getFarmingState().setActiveSite(firstPos);
+            helper.assertValueEqual(sourcePositions(helper, companion), List.of(sharedChest), "the claimed field reads the shared chest, once");
+            first.release(companion);
+            companion.getFarmingState().clearActiveSite();
+
+            helper.assertTrue(second.tryClaim(companion), "the second field should be claimable once the first is released");
+            companion.getFarmingState().setActiveSite(secondPos);
+            helper.assertValueEqual(sourcePositions(helper, companion), List.of(sharedChest), "the other claimed field reads the same chest, once");
+            second.release(companion);
+            companion.getFarmingState().clearActiveSite();
+            helper.assertValueEqual(sourcePositions(helper, companion), List.of(), "releasing the claim takes the chest out of the sources again");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void aDepositGoesToAChestAtTheFieldsFarEdgeBeforeTheStorehouse(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeCrafter(helper);
+        BlockPos fieldPos = at(helper, 6, 2, 6);
+        BlockPos farChest = at(helper, 12, 2, 6);
+        BlockPos storePos = at(helper, 14, 2, 2);
+        BlockPos storeChest = at(helper, 15, 2, 2);
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            placeFieldMarker(helper, fieldPos);
+            markerAt(helper, fieldPos).setCategory(WorkJob.FARMING);
+            placeChest(helper, farChest);
+            placeStorehouse(helper, companion, storePos, 3, 3, 3);
+            placeChest(helper, storeChest);
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            WorkSiteMarkerBlockEntity field = markerAt(helper, fieldPos);
+            Container siteChest = AssignedStorage.resolveContainerAt(helper.getLevel(), farChest).orElseThrow();
+            Container store = AssignedStorage.resolveContainerAt(helper.getLevel(), storeChest).orElseThrow();
+            helper.assertFalse(field.siteContainerPositions(helper.getLevel(), helper.getLevel().getGameTime()).isEmpty(), "test setup: the chest six blocks from the marker is the field's");
+
+            AssignedStorage.insertIntoCargo(companion, new ItemStack(Items.COBBLESTONE, 10));
+            helper.assertTrue(field.tryClaim(companion), "the field should be claimable");
+            companion.getFarmingState().setActiveSite(fieldPos);
+            helper.assertTrue(StorageNetwork.hasDepositTarget(companion, helper.getLevel()), "the far chest alone makes the claimed field a deposit target");
+            helper.assertValueEqual(
+                    StorageNetwork.depositTarget(companion, helper.getLevel(), stack -> false), Optional.of(farChest), "the deposit target is the far chest, not the storehouse"
+            );
+            ChestVisit visit = new ChestVisit();
+            helper.assertTrue(runDepositTrip(companion, visit, farChest, 100), "the deposit trip should finish");
+            helper.assertValueEqual(AssignedStorage.countItem(siteChest, Items.COBBLESTONE), 10, "the deposit lands in the chest at the field's far edge");
+            helper.assertValueEqual(AssignedStorage.countItem(store, Items.COBBLESTONE), 0, "the storehouse gets nothing while the field's chest has room");
+            helper.succeed();
+        });
+    }
+
     @GameTest(template = "empty", timeoutTicks = 200)
     public static void jobGoalRemembersTheSiteItJustWorkedOnlyWhileItStaysHome(GameTestHelper helper) {
         CompanionEntity companion = setUpHomeCrafter(helper);
@@ -8143,6 +8581,133 @@ public final class DropzoneGameTests {
             ticks = runCourierUntilIdle(courier, fieldChest, 300);
             helper.assertTrue(ticks < 300, "the delivery should finish");
             helper.assertValueEqual(AssignedStorage.countItem(chest, Items.WHEAT_SEEDS), 16, "the seeds are delivered into the freed slots");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void courierDeliversToAndHaulsFromAChestAtAFieldsFarEdge(GameTestHelper helper) {
+        CompanionEntity courier = setUpHomeCourier(helper);
+        BlockPos fieldMarker = at(helper, 6, 2, 6);
+        BlockPos farChest = at(helper, 12, 2, 6);
+        BlockPos storeMarker = at(helper, 14, 2, 2);
+        BlockPos storeChest = at(helper, 15, 2, 2);
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            placeStockedSite(helper, courier, fieldMarker, Items.WHEAT_SEEDS, 16);
+            placeChest(helper, farChest);
+            placeStorehouse(helper, courier, storeMarker, 3, 3, 3);
+            placeChest(helper, storeChest).setItem(0, new ItemStack(Items.WHEAT_SEEDS, 64));
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            Container chest = AssignedStorage.resolveContainerAt(helper.getLevel(), farChest).orElseThrow();
+            Container store = AssignedStorage.resolveContainerAt(helper.getLevel(), storeChest).orElseThrow();
+
+            helper.assertTrue(CompanionCourierController.isActive(courier), "a short chest at the field's far edge with seeds in the storehouse is courier work");
+            CompanionCourierState state = courier.getCourierState();
+            helper.assertValueEqual(state.taskKind(), CompanionCourierState.TaskKind.DELIVERY, "the task is a delivery");
+            helper.assertValueEqual(state.chestVisit().currentTarget(), storeChest, "the pickup goes to the storehouse chest");
+            int ticks = runCourierUntilIdle(courier, storeChest, 300);
+            helper.assertTrue(ticks < 300, "the delivery should finish");
+            helper.assertValueEqual(AssignedStorage.countItem(chest, Items.WHEAT_SEEDS), 16, "the seeds land in the far chest");
+            helper.assertValueEqual(AssignedStorage.countItem(store, Items.WHEAT_SEEDS), 48, "the rest stays in the storehouse");
+            helper.assertFalse(CompanionCourierController.isActive(courier), "a satisfied rule is no more work");
+
+            chest.setItem(1, new ItemStack(Items.WHEAT, 20));
+            helper.assertTrue(CompanionCourierController.isActive(courier), "wheat in the far chest is output to haul");
+            helper.assertValueEqual(state.taskKind(), CompanionCourierState.TaskKind.HAUL, "the task is a haul");
+            helper.assertValueEqual(state.chestVisit().currentTarget(), farChest, "the pickup goes to the far chest");
+            ticks = runCourierUntilIdle(courier, farChest, 300);
+            helper.assertTrue(ticks < 300, "the haul should finish");
+            helper.assertValueEqual(AssignedStorage.countItem(store, Items.WHEAT), 20, "the wheat lands in the storehouse");
+            helper.assertValueEqual(AssignedStorage.countItem(chest, Items.WHEAT), 0, "the far chest is emptied of it");
+            helper.assertValueEqual(AssignedStorage.countItem(chest, Items.WHEAT_SEEDS), 16, "the stock rule's seeds stay in the far chest");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void courierDeliversToAndHaulsFromADoubleChestThatOnlyItsRightHalfReaches(GameTestHelper helper) {
+        CompanionEntity courier = setUpHomeCourier(helper);
+        BlockPos fieldMarker = at(helper, 6, 2, 6);
+        DoubleChestAt doubleChest = new DoubleChestAt(at(helper, 13, 2, 6), Direction.SOUTH);
+        BlockPos storeMarker = at(helper, 14, 2, 2);
+        BlockPos storeChest = at(helper, 15, 2, 2);
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            placeStockedSite(helper, courier, fieldMarker, Items.WHEAT_SEEDS, 16);
+            doubleChest.place(helper);
+            placeStorehouse(helper, courier, storeMarker, 3, 3, 3);
+            placeChest(helper, storeChest).setItem(0, new ItemStack(Items.WHEAT_SEEDS, 64));
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            long now = helper.getLevel().getGameTime();
+            Container chest = AssignedStorage.resolveContainerAt(helper.getLevel(), doubleChest.left()).orElseThrow();
+            Container store = AssignedStorage.resolveContainerAt(helper.getLevel(), storeChest).orElseThrow();
+            helper.assertValueEqual(chest.getContainerSize(), 54, "test setup: the chest is a double chest");
+            helper.assertValueEqual(
+                    markerAt(helper, fieldMarker).siteContainerPositions(helper.getLevel(), now), List.of(doubleChest.left()),
+                    "the field lists the double chest once, by its left half, though only its right half is within reach"
+            );
+
+            helper.assertTrue(CompanionCourierController.isActive(courier), "a short double chest at the field's far edge with seeds in the storehouse is courier work");
+            int ticks = runCourierUntilIdle(courier, storeChest, 300);
+            helper.assertTrue(ticks < 300, "the delivery should finish");
+            helper.assertValueEqual(AssignedStorage.countItem(chest, Items.WHEAT_SEEDS), 16, "the seeds land in the double chest");
+            helper.assertFalse(CompanionCourierController.isActive(courier), "a satisfied rule is no more work");
+
+            chest.setItem(3, new ItemStack(Items.WHEAT, 10));
+            chest.setItem(40, new ItemStack(Items.WHEAT, 10));
+            helper.assertTrue(CompanionCourierController.isActive(courier), "wheat in either half of the double chest is output to haul");
+            ticks = runCourierUntilIdle(courier, doubleChest.left(), 300);
+            helper.assertTrue(ticks < 300, "the haul should finish");
+            helper.assertValueEqual(AssignedStorage.countItem(store, Items.WHEAT), 20, "the wheat lands in the storehouse");
+            helper.assertValueEqual(AssignedStorage.countItem(chest, Items.WHEAT), 0, "the double chest is emptied of it");
+            helper.assertValueEqual(AssignedStorage.countItem(chest, Items.WHEAT_SEEDS), 16, "the stock rule's seeds stay in the double chest");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void courierLeavesOneSitesStockAloneInAChestAnotherSiteAlsoReaches(GameTestHelper helper) {
+        CompanionEntity courier = setUpHomeCourier(helper);
+        BlockPos stockedMarker = at(helper, 4, 2, 8);
+        BlockPos plainMarker = at(helper, 12, 2, 8);
+        BlockPos sharedChest = at(helper, 8, 2, 3);
+        BlockPos storeMarker = at(helper, 14, 2, 2);
+        BlockPos storeChest = at(helper, 15, 2, 2);
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            placeStockedSite(helper, courier, stockedMarker, Items.BREAD, 16);
+            placeFieldMarker(helper, plainMarker);
+            WorkSiteMarkerBlockEntity plain = markerAt(helper, plainMarker);
+            plain.setPlacedBy(courier.getOwnerUUID());
+            plain.setCategory(WorkJob.FARMING);
+            placeChest(helper, sharedChest).setItem(0, new ItemStack(Items.BREAD, 16));
+            placeStorehouse(helper, courier, storeMarker, 3, 3, 3);
+            placeChest(helper, storeChest);
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            long now = helper.getLevel().getGameTime();
+            Container chest = AssignedStorage.resolveContainerAt(helper.getLevel(), sharedChest).orElseThrow();
+            Container store = AssignedStorage.resolveContainerAt(helper.getLevel(), storeChest).orElseThrow();
+            helper.assertTrue(markerAt(helper, stockedMarker).siteContainerPositions(helper.getLevel(), now).contains(sharedChest), "test setup: the stocked site reaches the shared chest");
+            helper.assertTrue(markerAt(helper, plainMarker).siteContainerPositions(helper.getLevel(), now).contains(sharedChest), "test setup: the other site reaches the shared chest too");
+
+            helper.assertFalse(
+                    CompanionCourierController.isActive(courier),
+                    "the bread the first site's rule wants kept is not the other site's output, even though the other site has no rule of its own"
+            );
+
+            chest.setItem(1, new ItemStack(Items.WHEAT, 20));
+            helper.assertTrue(CompanionCourierController.isActive(courier), "loose wheat in the shared chest is output to haul");
+            helper.assertValueEqual(courier.getCourierState().taskKind(), CompanionCourierState.TaskKind.HAUL, "the task is a haul");
+            int ticks = runCourierUntilIdle(courier, sharedChest, 300);
+            helper.assertTrue(ticks < 300, "the haul should finish");
+            helper.assertValueEqual(AssignedStorage.countItem(store, Items.WHEAT), 20, "the wheat reaches the storehouse");
+            helper.assertValueEqual(AssignedStorage.countItem(store, Items.BREAD), 0, "the bread never leaves the shared chest");
+            helper.assertValueEqual(AssignedStorage.countItem(chest, Items.BREAD), 16, "the first site's stock is still in the shared chest");
+            helper.assertFalse(CompanionCourierController.isActive(courier), "only protected stock remains");
             helper.succeed();
         });
     }

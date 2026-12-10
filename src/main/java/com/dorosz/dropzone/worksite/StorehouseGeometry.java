@@ -30,15 +30,25 @@ public final class StorehouseGeometry {
     public static List<BlockPos> containerPositions(Level level, WorkSiteMarkerBlockEntity site) {
         TunnelGeometry.Bounds bounds = bounds(site);
         List<BlockPos> positions = new ArrayList<>();
+        List<BlockPos> leftHalvesBeyondTheBox = new ArrayList<>();
         for (BlockPos pos : BlockPos.betweenClosed(bounds.min(), bounds.max())) {
             if (!level.isAreaLoaded(pos, 0)) {
                 continue;
             }
             BlockState state = level.getBlockState(pos);
-            if (isStorageBlock(state) && !isSecondaryChestHalf(state)) {
+            if (!isStorageBlock(state)) {
+                continue;
+            }
+            if (!isSecondaryChestHalf(state)) {
                 positions.add(pos.immutable());
+                continue;
+            }
+            BlockPos leftHalf = otherHalf(pos, state);
+            if (!bounds.contains(leftHalf) && isLoadedLeftHalf(level, leftHalf, state)) {
+                leftHalvesBeyondTheBox.add(leftHalf);
             }
         }
+        positions.addAll(leftHalvesBeyondTheBox);
         return positions;
     }
 
@@ -48,5 +58,21 @@ public final class StorehouseGeometry {
 
     public static boolean isSecondaryChestHalf(BlockState state) {
         return state.getBlock() instanceof ChestBlock && state.hasProperty(ChestBlock.TYPE) && state.getValue(ChestBlock.TYPE) == ChestType.RIGHT;
+    }
+
+    public static boolean isDoubleChestHalf(BlockState state) {
+        return state.getBlock() instanceof ChestBlock && state.hasProperty(ChestBlock.TYPE) && state.getValue(ChestBlock.TYPE) != ChestType.SINGLE;
+    }
+
+    public static BlockPos otherHalf(BlockPos pos, BlockState doubleChestHalf) {
+        return pos.relative(ChestBlock.getConnectedDirection(doubleChestHalf)).immutable();
+    }
+
+    public static boolean isLoadedLeftHalf(Level level, BlockPos pos, BlockState rightHalf) {
+        if (!level.isAreaLoaded(pos, 0)) {
+            return false;
+        }
+        BlockState state = level.getBlockState(pos);
+        return state.is(rightHalf.getBlock()) && state.getValue(ChestBlock.TYPE) == ChestType.LEFT;
     }
 }

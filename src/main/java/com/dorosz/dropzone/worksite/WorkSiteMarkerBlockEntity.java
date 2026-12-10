@@ -679,6 +679,7 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
     private void clearCompletion() {
         this.complete = false;
         this.settingsVersion++;
+        this.siteScanTick = Long.MIN_VALUE;
     }
 
     public boolean isClaimedBy(CompanionEntity companion) {
@@ -884,6 +885,7 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
             this.kind = WorkSiteKind.WORK;
         }
         this.storehouseScanTick = Long.MIN_VALUE;
+        this.siteScanTick = Long.MIN_VALUE;
         ResourceLocation loadedCrop = tag.contains("CropBlockId") ? ResourceLocation.tryParse(tag.getString("CropBlockId")) : null;
         this.cropBlockId = loadedCrop != null && BuiltInRegistries.BLOCK.get(loadedCrop) instanceof CropBlock ? loadedCrop : DEFAULT_CROP;
         this.craftingBills = List.copyOf(CraftingBill.decodeList(tag.getString("CraftingBills")));

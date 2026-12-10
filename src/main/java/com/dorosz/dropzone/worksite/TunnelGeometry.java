@@ -23,6 +23,38 @@ public final class TunnelGeometry {
             int maxZ = Math.max(corner1.getZ(), corner2.getZ());
             return new Bounds(new BlockPos(minX, minY, minZ), new BlockPos(maxX, maxY, maxZ));
         }
+
+        public boolean contains(BlockPos pos) {
+            return pos.getX() >= this.min.getX() && pos.getX() <= this.max.getX()
+                    && pos.getY() >= this.min.getY() && pos.getY() <= this.max.getY()
+                    && pos.getZ() >= this.min.getZ() && pos.getZ() <= this.max.getZ();
+        }
+
+        public boolean contains(Bounds other) {
+            return this.contains(other.min) && this.contains(other.max);
+        }
+
+        public Bounds expandedBy(int horizontal, int below, int above) {
+            return new Bounds(
+                    this.min.offset(-horizontal, -below, -horizontal),
+                    this.max.offset(horizontal, above, horizontal)
+            );
+        }
+
+        public Bounds enclosing(Bounds other) {
+            return new Bounds(
+                    new BlockPos(
+                            Math.min(this.min.getX(), other.min.getX()),
+                            Math.min(this.min.getY(), other.min.getY()),
+                            Math.min(this.min.getZ(), other.min.getZ())
+                    ),
+                    new BlockPos(
+                            Math.max(this.max.getX(), other.max.getX()),
+                            Math.max(this.max.getY(), other.max.getY()),
+                            Math.max(this.max.getZ(), other.max.getZ())
+                    )
+            );
+        }
     }
 
     public static Direction forward(WorkSiteMarkerBlockEntity site) {

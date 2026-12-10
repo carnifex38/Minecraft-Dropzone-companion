@@ -81,7 +81,9 @@ public final class WorkSitePreviewRenderer {
                 renderPiece(poseStack, bufferSource, camera, StorehouseGeometry.bounds(site), CORE_COLORS);
                 continue;
             }
-            renderPiece(poseStack, bufferSource, camera, SiteStorageGeometry.bounds(site), SITE_STORAGE_COLORS);
+            for (TunnelGeometry.Bounds reach : SiteStorageGeometry.reach(site)) {
+                renderPiece(poseStack, bufferSource, camera, reach, SITE_STORAGE_COLORS);
+            }
             if (site.category() == WorkJob.WOOD_CUTTING) {
                 renderPiece(poseStack, bufferSource, camera, GroveGeometry.previewBounds(site), CORE_COLORS);
                 continue;

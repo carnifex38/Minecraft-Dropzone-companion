@@ -1,6 +1,7 @@
 package com.dorosz.dropzone.ai.courier;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -114,12 +115,11 @@ public final class CompanionCourierController {
         if (storehouseChests.isEmpty()) {
             return false;
         }
+        Map<BlockPos, Set<ResourceLocation>> stockItemsByChest = stockItemsByChest(level, jobSites, now);
         for (WorkSiteMarkerBlockEntity site : jobSites) {
             if (site.isHaulClaimedByAnother(companion.getUUID(), now)) {
                 continue;
             }
-            Set<ResourceLocation> keptAtSite = new HashSet<>(neverCollect);
-            keptAtSite.addAll(site.stockRuleItems());
             for (BlockPos chestPos : site.siteContainerPositions(level, now)) {
                 if (isSupplyChest(level, chestPos, storehouseChests)) {
                     continue;
@@ -128,14 +128,16 @@ public final class CompanionCourierController {
                 if (chest.isEmpty()) {
                     continue;
                 }
-                List<ItemStack> haulable = haulableStacks(keptAtSite, chest.get());
+                Set<ResourceLocation> keptAtChest = new HashSet<>(neverCollect);
+                keptAtChest.addAll(stockItemsByChest.getOrDefault(chestPos, Set.of()));
+                List<ItemStack> haulable = haulableStacks(keptAtChest, chest.get());
                 if (haulable.isEmpty() || !anyStorehouseAccepts(level, storehouses, haulable, now)) {
                     continue;
                 }
                 if (!site.tryClaimHaul(companion.getUUID(), now)) {
                     break;
                 }
-                state.beginHaul(site.getBlockPos(), keptAtSite);
+                state.beginHaul(site.getBlockPos(), keptAtChest);
                 state.setPhase(CompanionCourierState.Phase.PICKUP);
                 state.chestVisit().beginRoute(List.of(chestPos));
                 Dropzone.LOGGER.info(
@@ -146,6 +148,20 @@ public final class CompanionCourierController {
             }
         }
         return false;
+    }
+
+    private static Map<BlockPos, Set<ResourceLocation>> stockItemsByChest(ServerLevel level, List<WorkSiteMarkerBlockEntity> jobSites, long now) {
+        Map<BlockPos, Set<ResourceLocation>> stockItems = new HashMap<>();
+        for (WorkSiteMarkerBlockEntity site : jobSites) {
+            Set<ResourceLocation> siteStockItems = site.stockRuleItems();
+            if (siteStockItems.isEmpty()) {
+                continue;
+            }
+            for (BlockPos chestPos : site.siteContainerPositions(level, now)) {
+                stockItems.computeIfAbsent(chestPos, pos -> new HashSet<>()).addAll(siteStockItems);
+            }
+        }
+        return stockItems;
     }
 
     private static boolean isSupplyChest(ServerLevel level, BlockPos chestPos, Set<BlockPos> supplyChests) {

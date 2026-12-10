@@ -83,9 +83,7 @@ public final class BranchGeometry {
     }
 
     private static boolean isWithin(TunnelGeometry.Bounds bounds, BlockPos pos) {
-        return pos.getX() >= bounds.min().getX() && pos.getX() <= bounds.max().getX()
-                && pos.getY() >= bounds.min().getY() && pos.getY() <= bounds.max().getY()
-                && pos.getZ() >= bounds.min().getZ() && pos.getZ() <= bounds.max().getZ();
+        return bounds.contains(pos);
     }
 
     public static BlockPos approachWaypoint(WorkSiteMarkerBlockEntity site, Level level, BlockPos companionPos, BlockPos target) {
@@ -594,6 +592,14 @@ public final class BranchGeometry {
     }
 
     public record Piece(TunnelGeometry.Bounds bounds, PieceType type) {}
+
+    public static TunnelGeometry.Bounds enclosingBounds(WorkSiteMarkerBlockEntity site) {
+        TunnelGeometry.Bounds enclosing = shaftBounds(site, 0);
+        for (Piece piece : compute(site)) {
+            enclosing = enclosing.enclosing(piece.bounds());
+        }
+        return enclosing;
+    }
 
     public static List<Piece> compute(WorkSiteMarkerBlockEntity site) {
         List<Piece> pieces = new ArrayList<>();
