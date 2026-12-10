@@ -83,10 +83,6 @@ public final class ClientSpeechBubbleCache {
         return Math.max(0.0F, 1.0F - (float) fadeOutElapsed / FADE_OUT_MS);
     }
 
-    public static void clear(int entityId) {
-        ENTRIES.remove(entityId);
-    }
-
     public interface Visitor {
         void accept(int entityId, String line, float alpha);
     }

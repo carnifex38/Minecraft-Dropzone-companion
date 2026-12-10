@@ -1,7 +1,6 @@
 package com.dorosz.dropzone.client.gui;
 
 import static com.dorosz.dropzone.client.gui.GuiTheme.ACCENT_COLOR;
-import static com.dorosz.dropzone.client.gui.GuiTheme.DANGER_COLOR;
 import static com.dorosz.dropzone.client.gui.GuiTheme.centeredTextY;
 import static com.dorosz.dropzone.client.gui.GuiTheme.drawPanel;
 import static com.dorosz.dropzone.client.gui.GuiTheme.drawPanelBorder;
@@ -199,7 +198,7 @@ public class CompanionScreen extends Screen {
 
     private record WorkSliderDef(String label, int[] steps, String unit) {}
 
-    private record WorkChipGroupDef(String label, ItemCategory category, boolean blacklist, int accentColor) {}
+    private record WorkChipGroupDef(String label, ItemCategory category, boolean blacklist) {}
 
     private record WorkToggleDef(String label) {}
 
@@ -212,7 +211,6 @@ public class CompanionScreen extends Screen {
     private enum ItemCategory {
         ORES(tag("ores")),
         CROPS(tag("crops")),
-        FOODS(tag("foods")),
         LOGS(item -> item.builtInRegistryHolder().is(ItemTags.LOGS));
 
         private final Predicate<Item> matcher;
@@ -255,8 +253,8 @@ public class CompanionScreen extends Screen {
                             new WorkToggleDef("dropzone.work_toggle.mine_while_following")
                     ),
                     List.of(
-                            new WorkChipGroupDef("dropzone.chip_group.white_ores", ItemCategory.ORES, false, ACCENT_COLOR()),
-                            new WorkChipGroupDef("dropzone.chip_group.black_ores", ItemCategory.ORES, true, DANGER_COLOR())
+                            new WorkChipGroupDef("dropzone.chip_group.white_ores", ItemCategory.ORES, false),
+                            new WorkChipGroupDef("dropzone.chip_group.black_ores", ItemCategory.ORES, true)
                     ),
                     "dropzone.work_hint.mining"
             ),
@@ -274,8 +272,8 @@ public class CompanionScreen extends Screen {
                     List.of(new WorkSliderDef("dropzone.slider.field_radius", new int[]{8, 16, 24, 32}, "dropzone.unit.blocks")),
                     List.of(),
                     List.of(
-                            new WorkChipGroupDef("dropzone.chip_group.white_crops", ItemCategory.CROPS, false, ACCENT_COLOR()),
-                            new WorkChipGroupDef("dropzone.chip_group.black_crops", ItemCategory.CROPS, true, DANGER_COLOR())
+                            new WorkChipGroupDef("dropzone.chip_group.white_crops", ItemCategory.CROPS, false),
+                            new WorkChipGroupDef("dropzone.chip_group.black_crops", ItemCategory.CROPS, true)
                     ),
                     null
             ),
@@ -299,8 +297,8 @@ public class CompanionScreen extends Screen {
                     List.of(new WorkSliderDef("dropzone.slider.search_radius", CompanionWoodCuttingController.SEARCH_RADIUS_STEPS, "dropzone.unit.blocks")),
                     List.of(new WorkToggleDef("dropzone.work_toggle.free_roam_wood_cutting")),
                     List.of(
-                            new WorkChipGroupDef("dropzone.chip_group.white_trees", ItemCategory.LOGS, false, ACCENT_COLOR()),
-                            new WorkChipGroupDef("dropzone.chip_group.black_trees", ItemCategory.LOGS, true, DANGER_COLOR())
+                            new WorkChipGroupDef("dropzone.chip_group.white_trees", ItemCategory.LOGS, false),
+                            new WorkChipGroupDef("dropzone.chip_group.black_trees", ItemCategory.LOGS, true)
                     ),
                     null
             ),
@@ -348,16 +346,12 @@ public class CompanionScreen extends Screen {
     }
 
     private static final class WorkCategoryState {
-        final WorkCategoryDef def;
-        final boolean enabled;
         final int fieldOptionIndex;
         final int[] sliderIndices;
         final boolean[] taskToggleStates;
         final List<Set<ResourceLocation>> chipSelections = new ArrayList<>();
 
         WorkCategoryState(CompanionEntity companion, WorkCategoryDef def) {
-            this.def = def;
-            this.enabled = companion.isJobEnabled(def.job());
             WorkJobSettings settings = companion.getWorkJobSettings(def.job());
             this.fieldOptionIndex = Mth.clamp(settings.fieldIndex(), 0, def.field().optionLabels().size() - 1);
             this.sliderIndices = padSliders(settings.sliderIndices(), def.sliders());

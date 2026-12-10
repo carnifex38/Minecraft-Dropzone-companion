@@ -27,10 +27,6 @@ public enum DefeatMilestone {
         return thresholds;
     }
 
-    public int minCount() {
-        return this.minCount;
-    }
-
     public String triggerKey() {
         return "event.defeat_milestone_" + this.name().toLowerCase(Locale.ROOT);
     }

@@ -25,10 +25,6 @@ public final class ClientFishingHookCache {
         HOOKS.remove(entityId);
     }
 
-    public static void clearAll() {
-        HOOKS.clear();
-    }
-
     public static void forEachActive(java.util.function.BiConsumer<Integer, Vec3> consumer) {
         long now = Util.getMillis();
         HOOKS.entrySet().removeIf(e -> now - e.getValue().receivedAtMs() > TIMEOUT_MS);
