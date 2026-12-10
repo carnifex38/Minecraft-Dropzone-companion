@@ -264,7 +264,7 @@ public class CompanionScreen extends Screen {
                     List.of(new WorkSliderDef("dropzone.slider.idle_radius", CompanionOpportunisticFishingGoal.IDLE_RADIUS_STEPS, "dropzone.unit.blocks")),
                     List.of(),
                     List.of(),
-                    "dropzone.work_hint.fishing_water"
+                    "dropzone.work_hint.fishing"
             ),
             new WorkCategoryDef(
                     WorkJob.FARMING, "dropzone.job.farming", Items.WHEAT,
