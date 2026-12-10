@@ -246,7 +246,7 @@
   "dropzone.work_option.scout": "Scout",
   "dropzone.work_option.auto": "Auto",
   "dropzone.work_option.manual": "Manual",
-  "dropzone.work_hint.fishing_water": "Requires 3x3 open water, minimum",
+  "dropzone.work_hint.fishing": "Requires 3x3 open water, minimum. On Auto, while following you or wandering, she casts at water within Idle Radius when she stands still, if she carries a rod. At Home she needs a Fishing Hole Work Site near that water.",
   "dropzone.work_hint.mining": "At Home she scouts for ore. While following you she also mines safe ore near you, within Following Range, if she carries a pickaxe. The ore lists apply to both.",
   "dropzone.work_hint.courier": "Stocks each marker's chests to its Stock rules and hauls their output to the Storehouse",
 

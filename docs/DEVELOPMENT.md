@@ -445,6 +445,7 @@ What to look for, at 320x240, 427x240, 480x270, and 533x300 especially:
 - Confirm a catch while Following/Wandering lands in a receiving Storehouse chest immediately (not cargo, unless there is no Storehouse in Work Radius of home) and that this never triggers or interacts with the between-job break status shown on the Work tab - that mechanic is Work-Site-only.
 - With Fishing enabled but no rod equipped anywhere on the companion, confirm it never attempts to cast while Following/Wandering and never walks off toward a chest to fetch one either - unlike the Work Site path, opportunistic fishing only ever uses a rod that's already equipped.
 - With both a claimed Fishing Hole Work Site (Home mode) and Auto opportunistic fishing enabled, confirm they never run at the same time - switching Mode is the only thing that hands control from one to the other, and there should be no visible overlap or flicker at the transition.
+- Open the Work tab's Fishing card and read the hint between the Mode field and the Idle Radius slider: it must say that on Auto she casts at water within Idle Radius while following or wandering when she stands still with a rod, and that at Home she needs a Fishing Hole Work Site near that water (added 2026-12-09 after a player enabled Fishing at Home with a rod in the hotbar and saw nothing happen, because the old hint named only the water). It is client code with no GUI test, so look at it at GUI scale 2, 3 and 4: the hint must wrap inside the card and leave the Idle Radius slider clear.
 
 ### Husbandry (#19)
 
