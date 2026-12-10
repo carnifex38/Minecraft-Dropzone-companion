@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Dropzone Companion Log</title>
+<meta name="claude:search" content="A development log for Dropzone Companion, a NeoForge 1.21.1 companion mod for Minecraft. It lists what the companion can do today as status cards with progress pills, grouped into combat, home base, work and jobs, mod integrations, hardening and extras, and ends with ideas that are not scheduled yet. Also called a changelog or project status page.">
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -545,7 +546,7 @@
       <div class="item">
         <span class="status done">Done</span>
         <h3>Logistics &middot; Storehouse, site chests &amp; Courier</h3>
-        <p>Storehouse markers turn chests and barrels into shared storage every job draws from and deposits into. Chests beside a marker are that site's own supply, and a missing tool is fetched from storage. A Courier keeps sites stocked to their Stock rules and hauls workers' chests into the Storehouse, honoring a searchable Never Collect list.</p>
+        <p>Storehouse markers turn chests and barrels into shared storage every job draws from and deposits into. Chests within four blocks of a site's work area, a double chest when either half is that close, are that site's own supply, and a missing tool is fetched from storage. A Courier keeps sites stocked to their Stock rules and hauls workers' chests into the Storehouse, honoring a searchable Never Collect list.</p>
       </div>
       <div class="item">
         <span class="status done">Done</span>
@@ -768,7 +769,7 @@
   <section>
     <div class="section-head">
       <h2>Hardening &middot; Review, Damage &amp; Kiting</h2>
-      <span class="count-pill">8 / 8 fixes &amp; checks, 564 GameTests</span>
+      <span class="count-pill">8 / 8 fixes &amp; checks, 581 GameTests</span>
     </div>
     <p class="section-sub">A sweep of the integration layer for leaks, lag, and dead code, a damage bug that let a companion one-shot a warden, the first measurement of kiting against real chasing mobs, a work scan that could drop an ore or log right beside the companion, and a run of bed faults found by putting companions through whole nights in tests.</p>
     <div class="items">
@@ -818,7 +819,7 @@
   <section>
     <div class="section-head">
       <h2>Beyond the Roadmap</h2>
-      <span class="count-pill">27 / 27, off-roadmap</span>
+      <span class="count-pill">29 / 29, off-roadmap</span>
     </div>
     <p class="section-sub">Standalone features outside the milestone roadmap — letting a companion go for good, making the one you keep look like yours, and a run of small quality-of-life extras along the way.</p>
     <div class="items">
@@ -945,7 +946,7 @@
       <div class="item">
         <span class="status done">Done</span>
         <h3>Mines beside you while following</h3>
-        <p>Mining used to happen only while a companion was at Home. A companion that is following you and carries a pickaxe now mines safe ore near you once you stop and she has settled for two seconds, keeps the drops in her cargo, and falls in behind you again. The Mining card has a Following Range slider (4, 6, 8 or 12 blocks, default 8) and a Mine While Following toggle (on by default), and the ore white and black lists are the ones Scout already uses. She mines only ore with an open face and no water or lava beside it, not under falling gravel, and never the block under you or under her; she needs the mobGriefing game rule on and a pickaxe that can get the ore's drops, and she gives up if you walk off. Ore you placed yourself counts like any other, so the toggle and the black list are the controls. Along the way a fault in the job toggles was fixed: the first click on a companion that had never touched one was dropped, and the toggle reverted on the next sync. Seventeen automated tests cover it; it has not been tried in a live game yet.</p>
+        <p>Mining used to happen only while a companion was at Home. A companion that is following you and carries a pickaxe now mines safe ore near you once you stop and she has settled for two seconds, keeps the drops in her cargo, and falls in behind you again. The Mining card has a Following Range slider (4, 6, 8 or 12 blocks, default 8) and a Mine While Following toggle (on by default), and the ore white and black lists are the ones Scout already uses. She mines only ore with an open face and no water or lava beside it, not under falling gravel, and never the block under you or under her; she needs the mobGriefing game rule on and a pickaxe that can get the ore's drops, and she gives up if you walk off. Ore you placed yourself counts like any other, so the toggle and the black list are the controls. Along the way a fault in the job toggles was fixed: the first click on a companion that had never touched one was dropped, and the toggle reverted on the next sync. Seventeen automated tests cover it, and it has been seen working in a live game.</p>
       </div>
       <div class="item">
         <span class="status done">Done</span>
@@ -956,6 +957,16 @@
         <span class="status done">Done</span>
         <h3>Work Site Guide</h3>
         <p>Players did not realise that a job needs a Work Site, a marker block, before a companion does anything with it. The Work tab now has a Work Site Guide row above the job list. It opens a page of short steps with an item icon beside each: craft a marker (a sign on top of two fences), place it where she should work, open it and pick its Job, set its size and turn on Show Preview, put chests within reach, set Home and switch the job on, and a list of which site each job uses. The tab opens on this page for a companion with no job enabled. An earlier version put a note and a button on every job's card and was removed as clutter, so the guide lives only on its own page. The distances in its text come from the same numbers the code uses, and unit tests fail if a line is missing, unused or takes the wrong figures. The page itself has not been seen in a live game yet.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Chests around the whole work area</h3>
+        <p>A site's own chests used to be the ones within four blocks of its marker block, so a big Field, 16 by 16 for instance, needed its chest standing among the crops. The reach now follows the work area you sized: a chest counts when it is within four blocks of that area to the sides, one block below it or two above, and everything the old box around the marker covered still counts, so nothing that registered stops registering. It holds for every kind of site: a Field, a Grove, a pen, the whole volume of a Tunnel, Quarry or Branch mine, and the Workshop, Kitchen and Smelter. A Fishing Hole and a Storehouse still measure from their marker alone. A double chest counts when either of its halves is in reach and is listed once, so a worker gets all 54 slots. A chest that only the wider reach touches stays a Storehouse's storage, and is not also the site's, when it stands inside that Storehouse's footprint, and a chest two sites both reach belongs to both, with the Courier never hauling one site's stocked items out through the other. Show Preview draws the reach in violet, the marker screen's Site Chests row counts what is inside it, and the Work Site Guide and the row's tooltip state the rule. Seventeen automated tests cover it; the Storehouse rule, the Courier's protection and the either-half rule were each proved by switching it off and watching a test fail. In a live game a chest placed for the new reach was detected, and so was a double chest sticking one block out of it; a farmer or Courier using such a chest, resizing a site, and the Storehouse and shared-chest rules have not been tried live yet.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>The Fishing card says how it fishes</h3>
+        <p>A play-tester switched Fishing on for a companion at Home with a rod in her hotbar and nothing happened, and the card gave no way to tell why: its hint said only that the job needs three by three blocks of open water. At Home the job runs only at a claimed Fishing Hole Work Site, and the cast with no marker exists only while she is following you or wandering with the field on Auto. The hint on the Fishing card now names both: on Auto, while following you or wandering, she casts at water within the Idle Radius when she stands still, if she carries a rod, and at Home she needs a Fishing Hole Work Site near that water. Only the text and the name of its translation key changed, no behavior. The card was seen in a live game at one GUI scale, where the hint wraps to four lines and the Idle Radius slider sits clear below it; the other scales have not been checked.</p>
       </div>
     </div>
   </section>
@@ -981,7 +992,7 @@
 
   <footer>
     <span>Status reflects everything confirmed working in live testing, as of December 2026.</span>
-    <span class="tags">combat &middot; homebase &middot; customization &middot; m6-foundation &middot; m6-mining &middot; m6-woodcutting &middot; m6-farming &middot; m6-fishing &middot; m6-husbandry &middot; doors-and-ladders &middot; job-optimization &middot; crafting &middot; m6-cooking &middot; polishing &middot; survival-acquisition &middot; chat-and-relationships &middot; companion-formation-v2 &middot; optimization-v3 &middot; kiting-rework &middot; integrations &middot; cleric-profile &middot; companion-attends-open-screens &middot; iron-cast-animations &middot; hns-weapon-style-animations &middot; noticing-engine &middot; sleep-state-fix &middot; gui-scale-independence &middot; dedicated-server-fixes &middot; scan-deadline-fix &middot; follow-mining &middot; farm-water &middot; work-site-guide &middot; hns-sleep-guard &middot; bed-fixes</span>
+    <span class="tags">combat &middot; homebase &middot; customization &middot; m6-foundation &middot; m6-mining &middot; m6-woodcutting &middot; m6-farming &middot; m6-fishing &middot; m6-husbandry &middot; doors-and-ladders &middot; job-optimization &middot; crafting &middot; m6-cooking &middot; polishing &middot; survival-acquisition &middot; chat-and-relationships &middot; companion-formation-v2 &middot; optimization-v3 &middot; kiting-rework &middot; integrations &middot; cleric-profile &middot; companion-attends-open-screens &middot; iron-cast-animations &middot; hns-weapon-style-animations &middot; noticing-engine &middot; sleep-state-fix &middot; gui-scale-independence &middot; dedicated-server-fixes &middot; scan-deadline-fix &middot; follow-mining &middot; farm-water &middot; work-site-guide &middot; hns-sleep-guard &middot; bed-fixes &middot; site-chest-reach &middot; fishing-card-hint</span>
   </footer>
 
 </div>
