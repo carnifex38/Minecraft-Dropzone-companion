@@ -44,4 +44,9 @@ public final class FarmingJobBehavior implements WorkJobBehavior {
     public Class<? extends Item> preferredTool(CompanionEntity companion) {
         return HoeItem.class;
     }
+
+    @Override
+    public long idleRecheckTicks() {
+        return CompanionFarmingController.IDLE_RECHECK_TICKS;
+    }
 }

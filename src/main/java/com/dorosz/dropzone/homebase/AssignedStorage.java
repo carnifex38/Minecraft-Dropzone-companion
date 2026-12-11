@@ -221,6 +221,21 @@ public final class AssignedStorage {
         return CompanionBackpacks.storage(companion).map(backpack -> HandlerCargo.has(backpack, item)).orElse(false);
     }
 
+    public static boolean hasInHotbar(CompanionEntity companion, Item item) {
+        SimpleContainer inventory = companion.getInventory();
+        for (int slot = 0; slot < CompanionEntity.HOTBAR_SIZE; slot++) {
+            ItemStack stack = inventory.getItem(slot);
+            if (!stack.isEmpty() && stack.is(item)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public static ItemStack extractFromHotbar(CompanionEntity companion, Item item, int maxCount) {
+        return extract(companion.getInventory(), item, maxCount, 0, CompanionEntity.HOTBAR_SIZE);
+    }
+
     public static int countItem(Container container, Item item) {
         int total = 0;
         for (int slot = 0; slot < container.getContainerSize(); slot++) {

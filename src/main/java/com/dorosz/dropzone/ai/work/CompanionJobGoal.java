@@ -1,7 +1,9 @@
 package com.dorosz.dropzone.ai.work;
 
+import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
 
@@ -33,6 +35,7 @@ public class CompanionJobGoal extends Goal {
     private final Function<WorkJob, WorkJobBehavior> behaviors;
     private final TickThrottle evaluationThrottle;
     private final TickThrottle checkpointThrottle = new TickThrottle();
+    private final Map<WorkJob, Long> idleRecheckDueTicks = new EnumMap<>(WorkJob.class);
 
     @Nullable
     private WorkJob activeJob;
@@ -64,6 +67,7 @@ public class CompanionJobGoal extends Goal {
 
     @Override
     public boolean canUse() {
+        this.forgetIdleWaitsUnlessAtHome();
         if (this.companion.getMode() != CompanionMode.HOME) {
             return false;
         }
@@ -92,7 +96,8 @@ public class CompanionJobGoal extends Goal {
             this.companion.restFromWork((int) EVALUATION_INTERVAL_TICKS);
         }
 
-        Optional<WorkJob> selected = WorkJobScheduler.selectEligibleJob(this.rankedCandidates(), this::isBehaviorActive);
+        this.forgetIdleWaitsOfDisabledJobs();
+        Optional<WorkJob> selected = WorkJobScheduler.selectEligibleJob(this.rankedCandidates(), job -> this.hasWorkWhenChecked(job, time));
         this.activeJob = selected.orElse(null);
         return this.activeJob != null;
     }
@@ -270,11 +275,12 @@ public class CompanionJobGoal extends Goal {
 
     private boolean higherTierJobHasWork() {
         int activeTier = this.companion.getJobTier(this.activeJob);
+        long time = this.companion.level().getGameTime();
         for (WorkJob candidate : this.rankedCandidates()) {
             if (this.companion.getJobTier(candidate) >= activeTier) {
                 return false;
             }
-            if (candidate != this.activeJob && this.isBehaviorActive(candidate)) {
+            if (candidate != this.activeJob && this.hasWorkWhenChecked(candidate, time)) {
                 return true;
             }
         }
@@ -288,6 +294,37 @@ public class CompanionJobGoal extends Goal {
     @Nullable
     public WorkJob activeJob() {
         return this.activeJob;
+    }
+
+    private boolean hasWorkWhenChecked(WorkJob job, long now) {
+        WorkJobBehavior behavior = this.behaviors.apply(job);
+        if (behavior == null) {
+            return false;
+        }
+        long idleRecheckTicks = behavior.idleRecheckTicks();
+        if (idleRecheckTicks <= EVALUATION_INTERVAL_TICKS) {
+            return behavior.isActive(this.companion);
+        }
+        Long dueTick = this.idleRecheckDueTicks.get(job);
+        if (dueTick != null && now < dueTick) {
+            return false;
+        }
+        if (behavior.isActive(this.companion)) {
+            this.idleRecheckDueTicks.remove(job);
+            return true;
+        }
+        this.idleRecheckDueTicks.put(job, now + idleRecheckTicks);
+        return false;
+    }
+
+    private void forgetIdleWaitsOfDisabledJobs() {
+        this.idleRecheckDueTicks.keySet().removeIf(job -> !this.companion.isJobEnabled(job));
+    }
+
+    private void forgetIdleWaitsUnlessAtHome() {
+        if (this.companion.getMode() != CompanionMode.HOME) {
+            this.idleRecheckDueTicks.clear();
+        }
     }
 
     private boolean isBehaviorActive(WorkJob job) {

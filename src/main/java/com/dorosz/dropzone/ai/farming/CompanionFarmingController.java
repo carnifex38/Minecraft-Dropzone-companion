@@ -37,6 +37,7 @@ import net.minecraft.world.phys.Vec3;
 public final class CompanionFarmingController {
     private CompanionFarmingController() {}
 
+    public static final int IDLE_RECHECK_TICKS = 1200;
     private static final int RECURRING_LOG_SAMPLE_TICKS = 100;
     private static final double SPEED_MODIFIER = 1.0D;
     private static final double WORK_RANGE = 5.0D;
@@ -325,7 +326,7 @@ public final class CompanionFarmingController {
         }
         if (bestPlant != null) {
             Item seedItem = resolveSeedItem(level, site);
-            if (seedItem != null && !AssignedStorage.hasInCargo(companion, seedItem)) {
+            if (seedItem != null && !carriesSeed(companion, seedItem)) {
                 if (!ChestTripController.isOnCooldown(level, state.lastWithdrawAttemptTick())) {
                     if (StorageNetwork.beginWithdrawRoute(companion, level, state.chestVisit(), seedItem, site)) {
                         Dropzone.LOGGER.info(
@@ -437,7 +438,7 @@ public final class CompanionFarmingController {
         }
         ItemStack seed = takeReplantSeed(companion, harvestDrops, seedTemplate);
         if (seed.isEmpty()) {
-            Dropzone.LOGGER.info("[dropzone-field] {} skip replant at {}: no {} in the harvest or cargo", companion.getUUID(), pos, seedTemplate.getItem());
+            Dropzone.LOGGER.info("[dropzone-field] {} skip replant at {}: no {} in the harvest, cargo or hotbar", companion.getUUID(), pos, seedTemplate.getItem());
             return;
         }
         level.setBlockAndUpdate(pos, cropState);
@@ -452,7 +453,16 @@ public final class CompanionFarmingController {
                 return seedTemplate.copyWithCount(1);
             }
         }
-        return AssignedStorage.extractFromCargo(companion, seedItem, 1);
+        return takeCarriedSeed(companion, seedItem);
+    }
+
+    private static boolean carriesSeed(CompanionEntity companion, Item seedItem) {
+        return AssignedStorage.hasInCargo(companion, seedItem) || AssignedStorage.hasInHotbar(companion, seedItem);
+    }
+
+    private static ItemStack takeCarriedSeed(CompanionEntity companion, Item seedItem) {
+        ItemStack fromCargo = AssignedStorage.extractFromCargo(companion, seedItem, 1);
+        return fromCargo.isEmpty() ? AssignedStorage.extractFromHotbar(companion, seedItem, 1) : fromCargo;
     }
 
     private static boolean tryPlant(CompanionEntity companion, ServerLevel level, BlockPos pos) {
@@ -473,7 +483,7 @@ public final class CompanionFarmingController {
             return false;
         }
         Item seedItem = resolveSeedItem(level, site);
-        ItemStack seed = seedItem == null ? ItemStack.EMPTY : AssignedStorage.extractFromCargo(companion, seedItem, 1);
+        ItemStack seed = seedItem == null ? ItemStack.EMPTY : takeCarriedSeed(companion, seedItem);
         if (seed.isEmpty()) {
             return false;
         }

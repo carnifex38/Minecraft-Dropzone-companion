@@ -25,7 +25,7 @@ Update the Status of an entry whenever it is fixed, dismissed, or re-measured, a
 | F4 | Low | social | Structure discovery can load structure-start chunks | Open |
 | J1 | High | mining | Blocked mining site rescans geometry plus scout scan every other tick | Fixed (d1d6c13) |
 | J2 | High (spiky) | husbandry | Reachability probe per animal, uncapped | Fixed (91d207d) |
-| J3 | Medium | scheduler | One evaluation runs every enabled job's `isActive` in one tick; `classifyLoss` re-runs it | Open |
+| J3 | Medium | scheduler | One evaluation runs every enabled job's `isActive` in one tick; `classifyLoss` re-runs it | In progress |
 | J4 | Medium | crafting/furnace/courier | Full storage census per idle evaluation; courier O(site x storehouse) | Open |
 | J5 | Medium | woodcutting/fishing | Tool and rod checks rebuild the storage network with no cooldown | Open |
 | J6 | Medium-Low | scheduler | Break-time deposit check bypasses the evaluation throttle | Open |
@@ -121,7 +121,7 @@ Update the Status of an entry whenever it is fixed, dismissed, or re-measured, a
 - Worst case: an idle companion with every job enabled runs the mining scan (3 ms), the wood scan (3 ms), the fishing and farming scans, and four storage censuses (J4) in a single tick every 40 ticks; the `id % 40` phase offsets collide once there are more than a few companions. A failed scout scan costs two full scans in one tick (`canContinueToUse` then `classifyLoss`).
 - Fix: a shared per-tick scan budget like `PathSearchBudget` (or round-robin at most one expensive candidate per evaluation); cache the last `isActive` result and tick on the goal so `classifyLoss` reuses it; a negative-result backoff per job (200-600 ticks) when a job found nothing.
 - Measure: `goal:CompanionJobGoal.canUse`.
-- Status: Open
+- Status: In progress. Since 2026-12-11 `WorkJobBehavior.idleRecheckTicks()` gives a behavior the negative-result backoff named above: `CompanionJobGoal.hasWorkWhenChecked` skips a job that a roster check found with nothing to do until its interval is over, in the `canUse` evaluation and at checkpoints. Only Farming opts in (1200 ticks), so its whole-field scan runs once a minute instead of every 40 ticks while it is idle. The other behaviors, the shared per-tick scan budget and the `classifyLoss` re-run are still open. Not measured live.
 
 ### J4 - Storage census per idle evaluation; courier O(site chests x storehouse chests)
 

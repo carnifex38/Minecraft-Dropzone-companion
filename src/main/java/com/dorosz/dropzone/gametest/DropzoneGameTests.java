@@ -75,6 +75,7 @@ import com.dorosz.dropzone.ai.pathfinding.CompanionPathNavigation;
 import com.dorosz.dropzone.ai.pathfinding.PathSearchBudget;
 import com.dorosz.dropzone.ai.social.CompanionBarkGoal;
 import com.dorosz.dropzone.ai.farming.CompanionFarmingController;
+import com.dorosz.dropzone.ai.farming.FarmingJobBehavior;
 import com.dorosz.dropzone.ai.formation.FormationResolver;
 import com.dorosz.dropzone.ai.formation.FormationAssignment;
 import com.dorosz.dropzone.homebase.CompanionListing;
@@ -751,6 +752,226 @@ public final class DropzoneGameTests {
     }
 
     @GameTest(template = "empty")
+    public static void farmingChecksAnIdleFieldOnlyOncePerMinute(GameTestHelper helper) {
+        helper.assertValueEqual(
+                new FarmingJobBehavior().idleRecheckTicks(), 1200L,
+                "a farmer with nothing to do must wait a full minute of game ticks before looking at her field again"
+        );
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 500)
+    public static void jobGoalWaitsOutAJobsIdleRecheckIntervalBeforeLookingForWorkAgain(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        companion.setMode(CompanionMode.HOME);
+        companion.setJobEnabled(WorkJob.FARMING, true);
+
+        boolean[] hasWork = {false};
+        int[] checks = {0};
+        WorkJobBehavior farming = probeWithIdleRecheck(c -> hasWork[0], 300L, checks);
+        CompanionJobGoal goal = new CompanionJobGoal(companion, job -> job == WorkJob.FARMING ? farming : null);
+
+        helper.assertFalse(goal.canUse(), "a job with nothing to do must not start");
+        helper.assertValueEqual(checks[0], 1, "the first evaluation must ask the job at once");
+
+        hasWork[0] = true;
+        helper.runAfterDelay(45, () -> {
+            helper.assertFalse(goal.canUse(), "work that appears during the idle wait must not be noticed before the wait is over");
+            helper.assertValueEqual(checks[0], 1, "the job must not even be asked again before its idle wait is over");
+
+            helper.runAfterDelay(300, () -> {
+                helper.assertTrue(goal.canUse(), "once the idle wait is over the job must be asked again and find its work");
+                helper.assertValueEqual(goal.activeJob(), WorkJob.FARMING, "the job with work must be the one selected");
+                helper.assertValueEqual(checks[0], 2, "exactly one more look should have happened");
+                helper.succeed();
+            });
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void jobGoalStartsAForcedJobAtOnceDuringItsIdleRecheckWaitAndKeepsItRunning(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        companion.setMode(CompanionMode.HOME);
+        companion.setJobEnabled(WorkJob.FARMING, true);
+
+        boolean[] hasWork = {false};
+        int[] checks = {0};
+        List<ControlLossReason> reasons = new ArrayList<>();
+        WorkJobBehavior farming = probeWithIdleRecheck(c -> hasWork[0], 300L, checks, reasons::add);
+        CompanionJobGoal goal = new CompanionJobGoal(companion, job -> job == WorkJob.FARMING ? farming : null);
+
+        helper.assertFalse(goal.canUse(), "a job with nothing to do must not start");
+
+        hasWork[0] = true;
+        companion.requestForcedJob(WorkJob.FARMING);
+        helper.assertTrue(goal.canUse(), "a forced job must be looked at at once, whatever its idle wait");
+        helper.assertValueEqual(goal.activeJob(), WorkJob.FARMING, "the forced job must be selected");
+        goal.start();
+
+        int checksBeforeRunning = checks[0];
+        for (int i = 0; i < 10; i++) {
+            helper.assertTrue(goal.canContinueToUse(), "a running job must carry on while it still has work");
+        }
+        helper.assertValueEqual(checks[0], checksBeforeRunning + 10, "a running job must be asked on every check, not once per idle wait");
+
+        hasWork[0] = false;
+        helper.assertFalse(goal.canContinueToUse(), "a running job with no work left must end at once");
+        goal.stop();
+        helper.assertValueEqual(reasons.get(0), ControlLossReason.RELEASED, "a job that ran out of work is released");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void jobGoalLooksAtOnceWhenAJobIsSwitchedBackOnDuringItsIdleRecheckWait(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        companion.setMode(CompanionMode.HOME);
+        companion.setJobEnabled(WorkJob.FARMING, true);
+
+        boolean[] hasWork = {false};
+        WorkJobBehavior farming = probeWithIdleRecheck(c -> hasWork[0], 300L, new int[1]);
+        CompanionJobGoal goal = new CompanionJobGoal(companion, job -> job == WorkJob.FARMING ? farming : null);
+
+        helper.assertFalse(goal.canUse(), "a job with nothing to do must not start");
+
+        companion.setJobEnabled(WorkJob.FARMING, false);
+        hasWork[0] = true;
+        helper.runAfterDelay(45, () -> {
+            helper.assertFalse(goal.canUse(), "a switched-off job must never be selected");
+
+            companion.setJobEnabled(WorkJob.FARMING, true);
+            helper.runAfterDelay(45, () -> {
+                helper.assertTrue(goal.canUse(), "a job switched back on must get a fresh look instead of waiting out an older idle wait");
+                helper.succeed();
+            });
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void jobGoalLooksAtOnceWhenTheCompanionIsBackHomeAfterAnIdleRecheckWait(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        companion.setMode(CompanionMode.HOME);
+        companion.setJobEnabled(WorkJob.FARMING, true);
+
+        boolean[] hasWork = {false};
+        WorkJobBehavior farming = probeWithIdleRecheck(c -> hasWork[0], 300L, new int[1]);
+        CompanionJobGoal goal = new CompanionJobGoal(companion, job -> job == WorkJob.FARMING ? farming : null);
+
+        helper.assertFalse(goal.canUse(), "a job with nothing to do must not start");
+
+        companion.setMode(CompanionMode.FOLLOW);
+        hasWork[0] = true;
+        helper.assertFalse(goal.canUse(), "a companion that is not at Home must not take a job");
+
+        companion.setMode(CompanionMode.HOME);
+        helper.runAfterDelay(45, () -> {
+            helper.assertTrue(goal.canUse(), "back at Home the job must get a fresh look instead of waiting out an older idle wait");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void jobGoalStillLooksForWorkAtEveryEvaluationForJobsWithoutAnIdleRecheckInterval(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        companion.setMode(CompanionMode.HOME);
+        companion.setJobEnabled(WorkJob.MINING, true);
+
+        boolean[] hasWork = {false};
+        WorkJobBehavior mining = probe(c -> hasWork[0]);
+        CompanionJobGoal goal = new CompanionJobGoal(companion, job -> job == WorkJob.MINING ? mining : null);
+
+        helper.assertFalse(goal.canUse(), "a job with nothing to do must not start");
+
+        hasWork[0] = true;
+        helper.runAfterDelay(45, () -> {
+            helper.assertTrue(goal.canUse(), "a job that asks for no idle wait must be looked at again at the very next evaluation");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 500)
+    public static void jobGoalDoesNotYieldToAHigherTierJobThatIsStillWaitingOutItsIdleInterval(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        companion.setMode(CompanionMode.HOME);
+        companion.setJobEnabled(WorkJob.MINING, true);
+        companion.setJobEnabled(WorkJob.FARMING, true);
+        companion.setJobTier(WorkJob.MINING, 2);
+        companion.setJobTier(WorkJob.FARMING, 1);
+
+        boolean[] farmingHasWork = {false};
+        int[] farmingChecks = {0};
+        List<ControlLossReason> reasons = new ArrayList<>();
+        WorkJobBehavior mining = probe(c -> true, reasons::add);
+        WorkJobBehavior farming = probeWithIdleRecheck(c -> farmingHasWork[0], 300L, farmingChecks);
+        CompanionJobGoal goal = new CompanionJobGoal(companion, job -> job == WorkJob.MINING ? mining : job == WorkJob.FARMING ? farming : null);
+
+        helper.assertTrue(goal.canUse(), "mining should start while farming has nothing to do");
+        helper.assertValueEqual(goal.activeJob(), WorkJob.MINING, "mining should run while farming has nothing to do");
+        helper.assertValueEqual(farmingChecks[0], 1, "the first evaluation must ask farming once");
+        goal.start();
+
+        farmingHasWork[0] = true;
+        companion.markWorkCheckpoint();
+        helper.assertTrue(
+                goal.canContinueToUse(), "a higher tier job that is still waiting out its idle interval must not pull the running job away at a checkpoint"
+        );
+        helper.assertValueEqual(farmingChecks[0], 1, "a checkpoint must not ask a job again before its idle interval is over");
+
+        helper.runAfterDelay(320, () -> {
+            companion.markWorkCheckpoint();
+            helper.assertFalse(goal.canContinueToUse(), "once the idle interval is over the checkpoint must find the higher tier work and yield to it");
+            goal.stop();
+            helper.assertValueEqual(reasons.get(0), ControlLossReason.YIELDED, "a checkpoint yield is reported as YIELDED");
+
+            helper.assertTrue(goal.canUse(), "the yield should be followed by an immediate reselection");
+            helper.assertValueEqual(goal.activeJob(), WorkJob.FARMING, "the higher tier job should take over");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = CompanionFarmingController.IDLE_RECHECK_TICKS + 300)
+    public static void jobGoalLeavesAnEmptyFieldAloneForAMinuteThenPlantsItAtOnce(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeFarmer(helper);
+        companion.getInventory().setItem(0, new ItemStack(Items.IRON_HOE));
+        companion.getInventory().setItem(1, new ItemStack(Items.WHEAT_SEEDS, 4));
+
+        BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        placeFieldMarker(helper, markerPos);
+
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
+            site.setCategory(WorkJob.FARMING);
+            site.setFieldWidth(1);
+            site.setFieldLength(1);
+            site.setCrop(BuiltInRegistries.BLOCK.getKey(Blocks.WHEAT));
+
+            BlockPos ground = helper.absolutePos(new BlockPos(1, 1, 0));
+            helper.getLevel().setBlockAndUpdate(ground, Blocks.COBBLESTONE.defaultBlockState());
+
+            WorkJobBehavior farming = new FarmingJobBehavior();
+            CompanionJobGoal goal = new CompanionJobGoal(companion, job -> job == WorkJob.FARMING ? farming : null);
+            helper.assertFalse(goal.canUse(), "a field with nothing to do must not start the job");
+
+            helper.getLevel().setBlockAndUpdate(ground, Blocks.FARMLAND.defaultBlockState());
+            helper.runAfterDelay(45, () -> {
+                helper.assertFalse(goal.canUse(), "bare farmland that appears during the idle wait must not be noticed yet");
+                helper.assertTrue(companion.getFarmingState().targetPos() == null, "the farmer must not have looked at the field again yet");
+
+                helper.runAfterDelay(CompanionFarmingController.IDLE_RECHECK_TICKS, () -> {
+                    helper.assertTrue(goal.canUse(), "after the idle wait the farmer must notice the bare farmland");
+                    helper.assertValueEqual(goal.activeJob(), WorkJob.FARMING, "the farming job must be the one selected");
+                    goal.start();
+                    goal.tick();
+                    helper.assertTrue(
+                            helper.getLevel().getBlockState(ground.above()).is(Blocks.WHEAT),
+                            "once she has noticed the field she must plant it at once, without another wait"
+                    );
+                    helper.succeed();
+                });
+            });
+        });
+    }
+
+    @GameTest(template = "empty")
     public static void jobTiersClampAndRoundTrip(GameTestHelper helper) {
         CompanionEntity companion = createCompanion(helper);
         helper.assertValueEqual(companion.getJobTier(WorkJob.MINING), CompanionEntity.DEFAULT_JOB_TIER, "every job should default to tier 3");
@@ -766,6 +987,38 @@ public final class DropzoneGameTests {
         helper.assertValueEqual(loaded.getJobTier(WorkJob.FARMING), 1, "tier did not round-trip");
         helper.assertValueEqual(loaded.getJobTier(WorkJob.MINING), CompanionEntity.MAX_JOB_TIER, "clamped tier did not round-trip");
         helper.succeed();
+    }
+
+    private static WorkJobBehavior probeWithIdleRecheck(Predicate<CompanionEntity> hasWork, long intervalTicks, int[] checks) {
+        return probeWithIdleRecheck(hasWork, intervalTicks, checks, reason -> {});
+    }
+
+    private static WorkJobBehavior probeWithIdleRecheck(
+            Predicate<CompanionEntity> hasWork, long intervalTicks, int[] checks, java.util.function.Consumer<ControlLossReason> onLoseControl
+    ) {
+        return new WorkJobBehavior() {
+            @Override
+            public boolean isActive(CompanionEntity c) {
+                checks[0]++;
+                return hasWork.test(c);
+            }
+
+            @Override
+            public void onGainControl(CompanionEntity c) {}
+
+            @Override
+            public void tick(CompanionEntity c) {}
+
+            @Override
+            public void onLoseControl(CompanionEntity c, ControlLossReason reason) {
+                onLoseControl.accept(reason);
+            }
+
+            @Override
+            public long idleRecheckTicks() {
+                return intervalTicks;
+            }
+        };
     }
 
     private static WorkJobBehavior probe(Predicate<CompanionEntity> hasWork) {
@@ -2030,6 +2283,196 @@ public final class DropzoneGameTests {
 
             helper.assertTrue(helper.getLevel().getBlockState(ground).is(Blocks.FARMLAND), "tilling must not wait for seeds");
             helper.assertTrue(helper.getLevel().getBlockState(ground.above()).isAir(), "with no seeds there is nothing to sow");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void farmingPlantsSeedsCarriedInTheHotbar(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeFarmer(helper);
+        companion.getInventory().setItem(1, new ItemStack(Items.WHEAT_SEEDS, 2));
+
+        BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        placeFieldMarker(helper, markerPos);
+
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
+            site.setCategory(WorkJob.FARMING);
+            site.setFieldWidth(1);
+            site.setFieldLength(1);
+
+            BlockPos ground = helper.absolutePos(new BlockPos(1, 1, 0));
+            helper.getLevel().setBlockAndUpdate(ground, Blocks.FARMLAND.defaultBlockState());
+            helper.getLevel().setBlockAndUpdate(ground.above(), Blocks.AIR.defaultBlockState());
+
+            helper.assertTrue(
+                    CompanionFarmingController.isActive(companion), "seeds in the hotbar are seeds she carries, so the bare farmland should be targeted for planting"
+            );
+            helper.assertFalse(companion.getFarmingState().isWithdrawing(), "seeds already in the hotbar need no trip to storage");
+            helper.assertValueEqual(companion.getFarmingState().targetPos(), ground.above(), "wrong plant target chosen");
+
+            CompanionFarmingController.tick(companion);
+
+            helper.assertTrue(helper.getLevel().getBlockState(ground.above()).is(Blocks.WHEAT), "a wheat crop should have been planted");
+            helper.assertTrue(
+                    companion.getInventory().getItem(1).getCount() == 1, "exactly one seed should have been taken from the hotbar stack"
+            );
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void farmingSowsAFreshlyTilledTileWithSeedsCarriedInTheHotbar(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeFarmer(helper);
+        companion.getInventory().setItem(0, new ItemStack(Items.IRON_HOE));
+        companion.getInventory().setItem(1, new ItemStack(Items.WHEAT_SEEDS, 2));
+
+        BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        placeFieldMarker(helper, markerPos);
+
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
+            site.setCategory(WorkJob.FARMING);
+            site.setFieldWidth(3);
+            site.setFieldLength(3);
+
+            BlockPos ground = helper.absolutePos(new BlockPos(1, 1, 0));
+            helper.getLevel().setBlockAndUpdate(ground, Blocks.DIRT.defaultBlockState());
+            helper.getLevel().setBlockAndUpdate(ground.above(), Blocks.AIR.defaultBlockState());
+
+            helper.assertTrue(CompanionFarmingController.isActive(companion), "expected the companion to target the bare dirt for tilling");
+            CompanionFarmingController.tick(companion);
+
+            helper.assertTrue(helper.getLevel().getBlockState(ground).is(Blocks.FARMLAND), "dirt should have been tilled into farmland");
+            helper.assertTrue(
+                    helper.getLevel().getBlockState(ground.above()).is(Blocks.WHEAT), "the tilled tile should be sown in the same visit from the seeds in the hotbar"
+            );
+            helper.assertTrue(
+                    companion.getInventory().getItem(1).getCount() == 1, "exactly one seed should have been taken from the hotbar stack"
+            );
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void farmingSpendsCargoSeedsBeforeHotbarSeeds(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeFarmer(helper);
+        companion.getInventory().setItem(CompanionEntity.HOTBAR_SIZE, new ItemStack(Items.WHEAT_SEEDS, 1));
+        companion.getInventory().setItem(1, new ItemStack(Items.WHEAT_SEEDS, 5));
+
+        BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        placeFieldMarker(helper, markerPos);
+
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
+            site.setCategory(WorkJob.FARMING);
+            site.setFieldWidth(1);
+            site.setFieldLength(1);
+
+            BlockPos ground = helper.absolutePos(new BlockPos(1, 1, 0));
+            helper.getLevel().setBlockAndUpdate(ground, Blocks.FARMLAND.defaultBlockState());
+            helper.getLevel().setBlockAndUpdate(ground.above(), Blocks.AIR.defaultBlockState());
+
+            helper.assertTrue(CompanionFarmingController.isActive(companion), "expected the companion to target the bare farmland for planting");
+            CompanionFarmingController.tick(companion);
+
+            helper.assertTrue(helper.getLevel().getBlockState(ground.above()).is(Blocks.WHEAT), "a wheat crop should have been planted");
+            helper.assertTrue(
+                    companion.getInventory().getItem(CompanionEntity.HOTBAR_SIZE).isEmpty(), "the seed in cargo is the field's own supply and should be spent first"
+            );
+            helper.assertTrue(companion.getInventory().getItem(1).getCount() == 5, "the hotbar stack should be untouched while cargo still had a seed");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void farmingDoesNotPlantFromAHotbarStackOfAnotherSeed(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeFarmer(helper);
+        companion.getInventory().setItem(1, new ItemStack(Items.BEETROOT_SEEDS, 4));
+
+        BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        placeFieldMarker(helper, markerPos);
+
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
+            site.setCategory(WorkJob.FARMING);
+            site.setFieldWidth(1);
+            site.setFieldLength(1);
+
+            BlockPos ground = helper.absolutePos(new BlockPos(1, 1, 0));
+            helper.getLevel().setBlockAndUpdate(ground, Blocks.FARMLAND.defaultBlockState());
+            helper.getLevel().setBlockAndUpdate(ground.above(), Blocks.AIR.defaultBlockState());
+
+            helper.assertFalse(
+                    CompanionFarmingController.isActive(companion), "beetroot seeds are not the wheat the field is set to, so there is nothing she can plant"
+            );
+            helper.assertTrue(helper.getLevel().getBlockState(ground.above()).isAir(), "nothing should be planted from the wrong seed");
+            helper.assertTrue(companion.getInventory().getItem(1).getCount() == 4, "the unrelated seeds should be untouched");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void farmingResumesWhenThePlayerReplacesTheCobblestoneWithSoil(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeFarmer(helper);
+        companion.getInventory().setItem(0, new ItemStack(Items.IRON_HOE));
+        companion.getInventory().setItem(1, new ItemStack(Items.WHEAT_SEEDS, 2));
+
+        BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        placeFieldMarker(helper, markerPos);
+
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
+            site.setCategory(WorkJob.FARMING);
+            site.setFieldWidth(3);
+            site.setFieldLength(3);
+
+            BlockPos ground = helper.absolutePos(new BlockPos(1, 1, 0));
+            helper.getLevel().setBlockAndUpdate(ground, Blocks.COBBLESTONE.defaultBlockState());
+            helper.getLevel().setBlockAndUpdate(ground.above(), Blocks.AIR.defaultBlockState());
+
+            helper.assertFalse(CompanionFarmingController.isActive(companion), "cobblestone can be neither tilled nor planted, so the field has nothing for her");
+            helper.assertFalse(site.isClaimed(), "a field with nothing to do should never show as claimed");
+
+            helper.getLevel().setBlockAndUpdate(ground, Blocks.DIRT.defaultBlockState());
+
+            helper.assertTrue(CompanionFarmingController.isActive(companion), "soil put down by hand should bring her back to the field");
+            helper.assertValueEqual(companion.getFarmingState().targetPos(), ground, "the new soil should be the till target");
+            CompanionFarmingController.tick(companion);
+
+            helper.assertTrue(helper.getLevel().getBlockState(ground).is(Blocks.FARMLAND), "the new soil should have been tilled");
+            helper.assertTrue(helper.getLevel().getBlockState(ground.above()).is(Blocks.WHEAT), "the new farmland should have been sown from the seeds in her hotbar");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void farmingPlantsFarmlandThePlayerTilledAfterTheCompanionWentIdle(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeFarmer(helper);
+        companion.getInventory().setItem(1, new ItemStack(Items.WHEAT_SEEDS, 2));
+
+        BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        placeFieldMarker(helper, markerPos);
+
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
+            site.setCategory(WorkJob.FARMING);
+            site.setFieldWidth(1);
+            site.setFieldLength(1);
+
+            BlockPos ground = helper.absolutePos(new BlockPos(1, 1, 0));
+            helper.getLevel().setBlockAndUpdate(ground, Blocks.COBBLESTONE.defaultBlockState());
+            helper.getLevel().setBlockAndUpdate(ground.above(), Blocks.AIR.defaultBlockState());
+
+            helper.assertFalse(CompanionFarmingController.isActive(companion), "cobblestone leaves the field with nothing to do");
+
+            helper.getLevel().setBlockAndUpdate(ground, Blocks.FARMLAND.defaultBlockState());
+
+            helper.assertTrue(CompanionFarmingController.isActive(companion), "farmland made by hand should bring her back to plant it");
+            helper.assertValueEqual(companion.getFarmingState().targetPos(), ground.above(), "wrong plant target chosen");
+            CompanionFarmingController.tick(companion);
+
+            helper.assertTrue(helper.getLevel().getBlockState(ground.above()).is(Blocks.WHEAT), "the farmland should have been sown from the seeds in her hotbar");
             helper.succeed();
         });
     }

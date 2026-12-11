@@ -26,4 +26,8 @@ public interface WorkJobBehavior {
     default Class<? extends Item> preferredTool(CompanionEntity companion) {
         return null;
     }
+
+    default long idleRecheckTicks() {
+        return 0L;
+    }
 }
