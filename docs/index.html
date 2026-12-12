@@ -551,7 +551,7 @@
       <div class="item">
         <span class="status done">Done</span>
         <h3>Cooking &middot; Kitchen Work Site</h3>
-        <p>A Kitchen marker with a smoker, a furnace, or both — smoker preferred. Bills for cooked food, an explicit Fuel list so nothing burns without permission, and real vanilla cook time and fuel instead of instant assembly.</p>
+        <p>A Kitchen marker with a smoker, a furnace, a crafting table, or any mix of them — smoker preferred for cooking. Bills for cooked food, an explicit Fuel list so nothing burns without permission, and real vanilla cook time and fuel instead of instant assembly; food that is crafted rather than cooked, such as bread, stews, pies, cookies, and cake, is made at the crafting table from the same bill list.</p>
       </div>
       <div class="item">
         <span class="status done">Done</span>
@@ -769,7 +769,7 @@
   <section>
     <div class="section-head">
       <h2>Hardening &middot; Review, Damage &amp; Kiting</h2>
-      <span class="count-pill">8 / 8 fixes &amp; checks, 581 GameTests</span>
+      <span class="count-pill">8 / 8 fixes &amp; checks, 603 GameTests</span>
     </div>
     <p class="section-sub">A sweep of the integration layer for leaks, lag, and dead code, a damage bug that let a companion one-shot a warden, the first measurement of kiting against real chasing mobs, a work scan that could drop an ore or log right beside the companion, and a run of bed faults found by putting companions through whole nights in tests.</p>
     <div class="items">
@@ -819,7 +819,7 @@
   <section>
     <div class="section-head">
       <h2>Beyond the Roadmap</h2>
-      <span class="count-pill">29 / 29, off-roadmap</span>
+      <span class="count-pill">32 / 32, off-roadmap</span>
     </div>
     <p class="section-sub">Standalone features outside the milestone roadmap — letting a companion go for good, making the one you keep look like yours, and a run of small quality-of-life extras along the way.</p>
     <div class="items">
@@ -968,6 +968,21 @@
         <h3>The Fishing card says how it fishes</h3>
         <p>A play-tester switched Fishing on for a companion at Home with a rod in her hotbar and nothing happened, and the card gave no way to tell why: its hint said only that the job needs three by three blocks of open water. At Home the job runs only at a claimed Fishing Hole Work Site, and the cast with no marker exists only while she is following you or wandering with the field on Auto. The hint on the Fishing card now names both: on Auto, while following you or wandering, she casts at water within the Idle Radius when she stands still, if she carries a rod, and at Home she needs a Fishing Hole Work Site near that water. Only the text and the name of its translation key changed, no behavior. The card was seen in a live game at one GUI scale, where the hint wraps to four lines and the Idle Radius slider sits clear below it; the other scales have not been checked.</p>
       </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>A farmer plants from her hotbar</h3>
+        <p>A play-tester finished a farm field's ground by hand and put a stack of 64 wheat seeds into one of the farmer's hotbar slots, and she never planted it: 63 tiles of farmland held 5 crops. Every job looks for its supplies in her cargo only, the three inventory rows below the hotbar and a worn backpack, because the hotbar is where her tools and gear live, so a seed in a hotbar slot was invisible to her. She found none, asked storage, found none there, and waited with her claim on the field and nothing in the log. Seeds in the hotbar now count when she plants a bare tile, sows a freshly tilled one and replants after a harvest. She spends cargo seeds first, then the hotbar stack, and goes to storage only when neither holds a seed. Wood Cutting saplings, Husbandry feed, Mining material, Crafting and Smelting inputs and the Courier still read cargo only, so a stack in a hotbar is still invisible to those jobs. Six automated tests cover it, and four of them fail without the change. In a live game she replanted the field.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>An idle farmer looks once a minute</h3>
+        <p>A farmer with nothing to do used to look over her whole field every two seconds, thirty times a minute, whether or not anything had changed. A farmer whose last look found nothing to do now leaves the field alone for a minute before looking again. Nothing that is working waits: a farmer in the middle of a field carries on tile after tile, a Force Assign starts at once, the first look after you load a world is immediate, and switching the job off and on again, or sending her Home again, gives her a fresh look instead of an older wait. Only Farming asks for this so far, every other job is still looked at every two seconds, and it is the first slice of the performance audit's scheduler finding, which is still open. Eight automated tests cover it, three of them failing without the wait. In a live game she tilled and planted what had been left half done and, after the missing ground was patched, came back and finished the rest. The one-minute wait itself was not timed.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>The Kitchen crafts what needs a table</h3>
+        <p>A play-tester's Kitchen had everything for bread and a Bread bill, and the companion never made it. She never even walked to the Kitchen: it knew only smoking and smelting recipes, so a bill for anything else was set aside for thirty seconds, over and over, with only a quiet line in the server log each time. A Kitchen can now work with just a crafting table, and a smoker or furnace is optional. At the table she crafts bread, mushroom, beetroot and rabbit stew, pumpkin pie, cookies and cake, and any other food with an ordinary crafting recipe, one craft every one and a half seconds, and carries the food to the chest beside the Kitchen like the cooked kind. Cooked and crafted bills share one list and are worked in its order, a bill she cannot make yet is set aside for thirty seconds while the next one runs, and a cake's empty milk buckets come back to the chest. The three stews need bowls, which are not food, so those come from a Workshop bill or from you, and ingredients that must be made first, a rabbit stew's cooked rabbit and baked potato for one, are bills of their own. The Workshop shares the new crafting code and behaves as before. Eight automated tests cover it, and in a live game the Kitchen made the food that needs the crafting table; which foods were tried, and a dedicated server, have not been reported. A server needs the same build as the players' game, because an older server drops a bread bill that a newer client offers.</p>
+      </div>
     </div>
   </section>
 
@@ -992,7 +1007,7 @@
 
   <footer>
     <span>Status reflects everything confirmed working in live testing, as of December 2026.</span>
-    <span class="tags">combat &middot; homebase &middot; customization &middot; m6-foundation &middot; m6-mining &middot; m6-woodcutting &middot; m6-farming &middot; m6-fishing &middot; m6-husbandry &middot; doors-and-ladders &middot; job-optimization &middot; crafting &middot; m6-cooking &middot; polishing &middot; survival-acquisition &middot; chat-and-relationships &middot; companion-formation-v2 &middot; optimization-v3 &middot; kiting-rework &middot; integrations &middot; cleric-profile &middot; companion-attends-open-screens &middot; iron-cast-animations &middot; hns-weapon-style-animations &middot; noticing-engine &middot; sleep-state-fix &middot; gui-scale-independence &middot; dedicated-server-fixes &middot; scan-deadline-fix &middot; follow-mining &middot; farm-water &middot; work-site-guide &middot; hns-sleep-guard &middot; bed-fixes &middot; site-chest-reach &middot; fishing-card-hint</span>
+    <span class="tags">combat &middot; homebase &middot; customization &middot; m6-foundation &middot; m6-mining &middot; m6-woodcutting &middot; m6-farming &middot; m6-fishing &middot; m6-husbandry &middot; doors-and-ladders &middot; job-optimization &middot; crafting &middot; m6-cooking &middot; polishing &middot; survival-acquisition &middot; chat-and-relationships &middot; companion-formation-v2 &middot; optimization-v3 &middot; kiting-rework &middot; integrations &middot; cleric-profile &middot; companion-attends-open-screens &middot; iron-cast-animations &middot; hns-weapon-style-animations &middot; noticing-engine &middot; sleep-state-fix &middot; gui-scale-independence &middot; dedicated-server-fixes &middot; scan-deadline-fix &middot; follow-mining &middot; farm-water &middot; work-site-guide &middot; hns-sleep-guard &middot; bed-fixes &middot; site-chest-reach &middot; fishing-card-hint &middot; farm-hotbar-seeds &middot; farm-idle-recheck &middot; kitchen-table-crafting</span>
   </footer>
 
 </div>
