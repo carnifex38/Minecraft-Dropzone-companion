@@ -125,7 +125,7 @@ Open issues (all at https://github.com/carnifex38/Minecraft-Dropzone-companion/i
 - #44, #43 formation: cross-dimension arrivals and unloaded companions in the grid.
 - #42 localization at other GUI scales (the scales were checked on 2026-11-12, a long-string language was not); #41 survival acquisition on a dedicated server; #10 skin distribution in multiplayer.
 
-Deferred by design, not tracked as issues: a configurable Stay guard radius and a UI readout of the post (noted when #8 was closed); Cooking and Smelting slices 2-4 (table combine, auto-cook/auto-smelt, campfire, furnace banks); explicit chest links and the fishing rod-before-claim gap; a `WorkSiteScreen` widget-duplication cleanup; a second supported mod (the layer is generic, only one integration exists).
+Deferred by design, not tracked as issues: a configurable Stay guard radius and a UI readout of the post (noted when #8 was closed); Cooking and Smelting slices 3-4 (auto-cook/auto-smelt, campfire, furnace banks; the Kitchen's table recipes, slice 2, were built 2026-12-12); explicit chest links and the fishing rod-before-claim gap; a `WorkSiteScreen` widget-duplication cleanup; a second supported mod (the layer is generic, only one integration exists).
 
 ## Where the notes are
 

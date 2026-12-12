@@ -11,7 +11,6 @@ import java.util.function.IntConsumer;
 
 import javax.annotation.Nullable;
 
-import com.dorosz.dropzone.ai.furnace.FurnaceRecipeIndex;
 import com.dorosz.dropzone.ai.furnace.FurnaceWorkProfile;
 import com.dorosz.dropzone.ai.crafting.CraftingRecipes;
 import com.dorosz.dropzone.client.debug.WorkSitePreviewState;
@@ -926,7 +925,7 @@ public class WorkSiteScreen extends Screen {
 
     private static List<Item> producibleCandidates(FurnaceWorkProfile profile) {
         var level = Minecraft.getInstance().level;
-        return level == null ? List.of() : sortedByName(FurnaceRecipeIndex.of(level, profile).producibleItems());
+        return level == null ? List.of() : sortedByName(profile.producibleItems(level));
     }
 
     private void buildStockPickerWidgets(int x, int y, int w) {

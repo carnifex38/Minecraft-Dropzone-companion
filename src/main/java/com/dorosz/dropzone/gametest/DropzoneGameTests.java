@@ -7428,9 +7428,22 @@ public final class DropzoneGameTests {
                 BlockPos at = stop != null ? stop : chestPos;
                 companion.setPos(at.getX() + 1.5, at.getY(), at.getZ() + 0.5);
             }
-            case APPROACH, TEND -> companion.setPos(stationPos.getX() + 1.5, stationPos.getY(), stationPos.getZ() + 0.5);
+            case APPROACH, TEND, CRAFT -> {
+                BlockPos at = state.stationPos() != null ? state.stationPos() : stationPos;
+                companion.setPos(at.getX() + 1.5, at.getY(), at.getZ() + 0.5);
+            }
         }
         controller.tick(companion);
+    }
+
+    private static int runFurnaceWorkUntilIdle(FurnaceWorkController controller, CompanionEntity companion, BlockPos chestPos, BlockPos stationPos, int maxTicks) {
+        for (int ticks = 0; ticks < maxTicks; ticks++) {
+            if (controller.state(companion).phase() == FurnaceWorkState.Phase.IDLE) {
+                return ticks;
+            }
+            driveFurnaceWorkerOneTick(controller, companion, chestPos, stationPos);
+        }
+        return maxTicks;
     }
 
     @GameTest(template = "empty")
@@ -7619,6 +7632,294 @@ public final class DropzoneGameTests {
                 helper.assertValueEqual(AssignedStorage.countItem(chest, Items.COOKED_PORKCHOP), 3, "the porkchops land beside the kitchen");
                 helper.assertTrue(smoker.getItem(FurnaceSiteGeometry.OUTPUT_SLOT).isEmpty(), "the output slot is emptied");
             });
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void cookingProfileListsCraftedFoodAndNothingElse(GameTestHelper helper) {
+        var level = helper.getLevel();
+        FurnaceWorkProfile cooking = FurnaceWorkProfile.COOKING;
+        FurnaceWorkProfile smelting = FurnaceWorkProfile.SMELTING;
+
+        helper.assertTrue(cooking.isProducible(level, Items.BREAD), "bread is crafted food the kitchen makes at its table");
+        helper.assertTrue(cooking.isProducible(level, Items.MUSHROOM_STEW), "mushroom stew is crafted food");
+        helper.assertTrue(cooking.isProducible(level, Items.RABBIT_STEW), "rabbit stew is crafted food");
+        helper.assertTrue(cooking.isProducible(level, Items.BEETROOT_SOUP), "beetroot soup is crafted food");
+        helper.assertTrue(cooking.isProducible(level, Items.PUMPKIN_PIE), "pumpkin pie is crafted food");
+        helper.assertTrue(cooking.isProducible(level, Items.COOKIE), "cookies are crafted food");
+        helper.assertTrue(cooking.isProducible(level, Items.CAKE), "cake carries no food component but is listed in the kitchen's extra food tag");
+        helper.assertTrue(cooking.isProducible(level, Items.COOKED_BEEF), "smoked food is still the kitchen's");
+        helper.assertTrue(cooking.isProducible(level, Items.DRIED_KELP), "dried kelp is both smoked and crafted from its block");
+        helper.assertFalse(cooking.isProducible(level, Items.STICK), "sticks are a workshop recipe, not food");
+        helper.assertFalse(cooking.isProducible(level, Items.SUGAR), "sugar is crafted but is not food");
+        helper.assertFalse(cooking.isProducible(level, Items.HAY_BLOCK), "a hay bale is crafted from wheat but is not food");
+        helper.assertFalse(cooking.isProducible(level, Items.IRON_INGOT), "iron is the smelter's");
+        helper.assertFalse(cooking.isProducible(level, Items.CHARCOAL), "charcoal is not food");
+        helper.assertTrue(cooking.craftsAtTable(level, Items.BREAD), "bread is a table recipe");
+        helper.assertFalse(cooking.craftsAtTable(level, Items.COOKED_BEEF), "cooked beef has no table recipe");
+
+        helper.assertFalse(smelting.isProducible(level, Items.BREAD), "bread is not smelted");
+        helper.assertFalse(smelting.isProducible(level, Items.CAKE), "cake is not smelted");
+        helper.assertFalse(smelting.craftsAtTable(level, Items.BREAD), "the smelter has no crafting table");
+        helper.assertTrue(smelting.isProducible(level, Items.IRON_INGOT), "iron is smelted");
+
+        helper.assertTrue(cooking.producibleItems(level).containsAll(List.of(Items.BREAD, Items.CAKE, Items.COOKED_BEEF, Items.PUMPKIN_PIE)), "the picker lists crafted and smoked food");
+        helper.assertFalse(cooking.producibleItems(level).contains(Items.STICK), "the picker never lists a non-food craft");
+        helper.assertFalse(smelting.producibleItems(level).contains(Items.BREAD), "the smelter's picker never lists crafted food");
+        helper.assertTrue(smelting.producibleItems(level).contains(Items.IRON_INGOT), "the smelter's picker lists smelted goods");
+
+        helper.assertTrue(FurnaceWorkProfile.isKitchenFood(new ItemStack(Items.CAKE)), "cake counts as kitchen food through the tag");
+        helper.assertTrue(FurnaceWorkProfile.isKitchenFood(new ItemStack(Items.BREAD)), "anything with a food component is kitchen food");
+        helper.assertFalse(FurnaceWorkProfile.isKitchenFood(new ItemStack(Items.STICK)), "a stick is not kitchen food");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void cookCraftsBreadAtTheKitchenTableWithoutAnyFurnace(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeFurnaceWorker(helper, WorkJob.COOKING);
+        BlockPos markerPos = helper.absolutePos(new BlockPos(3, 2, 3));
+        BlockPos tablePos = helper.absolutePos(new BlockPos(4, 2, 3));
+        BlockPos chestPos = helper.absolutePos(new BlockPos(3, 2, 5));
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            placeFieldMarker(helper, markerPos);
+            helper.getLevel().setBlockAndUpdate(tablePos, Blocks.CRAFTING_TABLE.defaultBlockState());
+            placeChest(helper, chestPos).setItem(0, new ItemStack(Items.WHEAT, 14));
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            WorkSiteMarkerBlockEntity kitchen = furnaceSiteAt(helper, markerPos, WorkJob.COOKING);
+            kitchen.setCraftingBills(List.of(bill(Items.BREAD, CraftingBill.Mode.TIMES, 4)));
+            Container chest = AssignedStorage.resolveContainerAt(helper.getLevel(), chestPos).orElseThrow();
+            FurnaceWorkState state = companion.getFurnaceWorkState(WorkJob.COOKING);
+
+            helper.assertTrue(COOK.isActive(companion), "a kitchen with only a crafting table crafts bread from the wheat in its chest");
+            helper.assertTrue(kitchen.isClaimedBy(companion), "the kitchen is claimed once a table batch is planned");
+            helper.assertValueEqual(state.phase(), FurnaceWorkState.Phase.SUPPLY, "with empty cargo the batch starts with a supply trip");
+            helper.assertTrue(state.isTableBatch(), "bread is a table batch, not a furnace batch");
+            helper.assertValueEqual(state.craftsRemaining(), 4, "four bread take four crafts");
+            helper.assertValueEqual(state.perCraft().get(Items.WHEAT), 3, "one bread takes three wheat");
+            helper.assertValueEqual(state.stationPos(), tablePos, "the batch is worked at the kitchen's crafting table");
+            helper.assertTrue(COOK.isReservedSupply(companion, new ItemStack(Items.WHEAT)), "the batch's wheat is reserved cargo");
+            helper.assertFalse(COOK.isReservedSupply(companion, new ItemStack(Items.BREAD)), "finished bread is not reserved");
+
+            int ticks = runFurnaceWorkUntilIdle(COOK, companion, chestPos, tablePos, 300);
+            helper.assertTrue(ticks < 300, "the batch should finish: supply trip, four crafts, and a delivery trip");
+            helper.assertValueEqual(AssignedStorage.countItem(chest, Items.BREAD), 4, "four bread are delivered beside the kitchen");
+            helper.assertValueEqual(AssignedStorage.countItem(chest, Items.WHEAT), 2, "twelve of the fourteen wheat were used");
+            helper.assertFalse(AssignedStorage.hasInCargo(companion, Items.BREAD), "no bread is left in cargo");
+            helper.assertTrue(kitchen.craftingBills().isEmpty(), "the one-time bill removes itself once four bread are made");
+            helper.assertTrue(companion.consumeWorkCheckpoint(), "finishing a batch must mark a work checkpoint");
+            helper.assertFalse(COOK.isActive(companion), "with no bills left there is no work");
+            helper.assertFalse(kitchen.isClaimed(), "the kitchen is released once nothing is left to make");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 900)
+    public static void cookWorksATableBillThenASmokerBillInBillOrder(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeFurnaceWorker(helper, WorkJob.COOKING);
+        BlockPos markerPos = helper.absolutePos(new BlockPos(3, 2, 3));
+        BlockPos smokerPos = helper.absolutePos(new BlockPos(4, 2, 3));
+        BlockPos tablePos = helper.absolutePos(new BlockPos(2, 2, 1));
+        BlockPos chestPos = helper.absolutePos(new BlockPos(3, 2, 5));
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            placeFieldMarker(helper, markerPos);
+            helper.getLevel().setBlockAndUpdate(smokerPos, Blocks.SMOKER.defaultBlockState());
+            helper.getLevel().setBlockAndUpdate(tablePos, Blocks.CRAFTING_TABLE.defaultBlockState());
+            Container chest = placeChest(helper, chestPos);
+            chest.setItem(0, new ItemStack(Items.WHEAT, 6));
+            chest.setItem(1, new ItemStack(Items.BEEF, 4));
+            chest.setItem(2, new ItemStack(Items.COAL, 2));
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            WorkSiteMarkerBlockEntity kitchen = furnaceSiteAt(helper, markerPos, WorkJob.COOKING);
+            kitchen.setCraftingBills(List.of(bill(Items.BREAD, CraftingBill.Mode.TIMES, 2), bill(Items.COOKED_BEEF, CraftingBill.Mode.TIMES, 2)));
+            Container chest = AssignedStorage.resolveContainerAt(helper.getLevel(), chestPos).orElseThrow();
+            FurnaceWorkState state = companion.getFurnaceWorkState(WorkJob.COOKING);
+
+            helper.assertTrue(COOK.isActive(companion), "the first bill, bread, is made at the table");
+            helper.assertTrue(state.isTableBatch(), "the bread bill is a table batch");
+            helper.assertTrue(runFurnaceWorkUntilIdle(COOK, companion, chestPos, tablePos, 300) < 300, "the bread batch should finish");
+            helper.assertValueEqual(AssignedStorage.countItem(chest, Items.BREAD), 2, "two bread are delivered");
+            helper.assertValueEqual(kitchen.craftingBills().size(), 1, "the finished bread bill is gone and the beef bill remains");
+            helper.assertTrue(kitchen.isClaimedBy(companion), "the kitchen stays claimed between the two batches");
+
+            helper.assertTrue(COOK.isActive(companion), "the beef bill is next");
+            helper.assertFalse(state.isTableBatch(), "the beef bill is a furnace batch");
+            helper.assertValueEqual(state.stationKind(), StationKind.SMOKER, "the smoker runs the beef batch");
+            helper.succeedWhen(() -> {
+                driveFurnaceWorkerOneTick(COOK, companion, chestPos, smokerPos);
+                helper.assertValueEqual(state.phase(), FurnaceWorkState.Phase.IDLE, "the smoker batch should finish");
+                helper.assertValueEqual(AssignedStorage.countItem(chest, Items.COOKED_BEEF), 2, "two cooked beef are delivered");
+                helper.assertValueEqual(AssignedStorage.countItem(chest, Items.BREAD), 2, "the bread from the first batch is still there");
+                helper.assertTrue(kitchen.craftingBills().isEmpty(), "both one-time bills are done");
+            });
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void cookSetsAsideBillsItCannotMakeAndMovesOnToTheNextOne(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeFurnaceWorker(helper, WorkJob.COOKING);
+        BlockPos markerPos = helper.absolutePos(new BlockPos(3, 2, 3));
+        BlockPos smokerPos = helper.absolutePos(new BlockPos(4, 2, 3));
+        BlockPos tablePos = helper.absolutePos(new BlockPos(2, 2, 1));
+        BlockPos chestPos = helper.absolutePos(new BlockPos(3, 2, 5));
+        ResourceLocation bread = BuiltInRegistries.ITEM.getKey(Items.BREAD);
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            placeFieldMarker(helper, markerPos);
+            helper.getLevel().setBlockAndUpdate(smokerPos, Blocks.SMOKER.defaultBlockState());
+            Container chest = placeChest(helper, chestPos);
+            chest.setItem(0, new ItemStack(Items.WHEAT, 9));
+            chest.setItem(1, new ItemStack(Items.BEEF, 4));
+            chest.setItem(2, new ItemStack(Items.COAL, 2));
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            WorkSiteMarkerBlockEntity kitchen = furnaceSiteAt(helper, markerPos, WorkJob.COOKING);
+            kitchen.setCraftingBills(List.of(bill(Items.BREAD, CraftingBill.Mode.TIMES, 3), bill(Items.COOKED_BEEF, CraftingBill.Mode.TIMES, 2)));
+            Container chest = AssignedStorage.resolveContainerAt(helper.getLevel(), chestPos).orElseThrow();
+            FurnaceWorkState state = companion.getFurnaceWorkState(WorkJob.COOKING);
+
+            helper.assertTrue(COOK.isActive(companion), "the beef bill is workable even though the bread bill is not");
+            helper.assertFalse(state.isTableBatch(), "without a crafting table the batch is the smoker's");
+            helper.assertValueEqual(state.stationKind(), StationKind.SMOKER, "the smoker runs the beef batch");
+            helper.assertTrue(state.isBillBlocked(bread, helper.getLevel().getGameTime()), "bread is set aside while the kitchen has no crafting table");
+            COOK.debugReset(companion);
+
+            helper.getLevel().setBlockAndUpdate(tablePos, Blocks.CRAFTING_TABLE.defaultBlockState());
+            helper.assertTrue(COOK.isActive(companion), "with a table the bread bill, first in the list, is workable");
+            helper.assertTrue(state.isTableBatch(), "bread is crafted before the beef is smoked");
+            helper.assertValueEqual(state.billItem(), bread, "the batch serves the bread bill");
+            helper.assertValueEqual(state.craftsRemaining(), 3, "three bread take three crafts");
+            COOK.debugReset(companion);
+
+            chest.setItem(0, ItemStack.EMPTY);
+            helper.assertTrue(COOK.isActive(companion), "with no wheat anywhere the beef bill still runs");
+            helper.assertFalse(state.isTableBatch(), "the batch is the smoker's again");
+            helper.assertTrue(state.isBillBlocked(bread, helper.getLevel().getGameTime()), "bread is set aside while no wheat is anywhere");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void cookLeavesAStaleNonFoodCraftingBillAlone(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeFurnaceWorker(helper, WorkJob.COOKING);
+        BlockPos markerPos = helper.absolutePos(new BlockPos(3, 2, 3));
+        BlockPos tablePos = helper.absolutePos(new BlockPos(4, 2, 3));
+        BlockPos chestPos = helper.absolutePos(new BlockPos(3, 2, 5));
+        ResourceLocation stick = BuiltInRegistries.ITEM.getKey(Items.STICK);
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            placeFieldMarker(helper, markerPos);
+            helper.getLevel().setBlockAndUpdate(tablePos, Blocks.CRAFTING_TABLE.defaultBlockState());
+            placeChest(helper, chestPos).setItem(0, new ItemStack(Items.OAK_PLANKS, 8));
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            WorkSiteMarkerBlockEntity kitchen = furnaceSiteAt(helper, markerPos, WorkJob.COOKING);
+            kitchen.setCraftingBills(List.of(bill(Items.STICK, CraftingBill.Mode.TIMES, 4)));
+
+            helper.assertFalse(COOK.isActive(companion), "a kitchen with a leftover workshop bill for sticks has nothing it may make");
+            helper.assertTrue(companion.getFurnaceWorkState(WorkJob.COOKING).isBillBlocked(stick, helper.getLevel().getGameTime()), "the stale bill is set aside");
+            helper.assertFalse(kitchen.isClaimed(), "no batch means no claim");
+            helper.assertValueEqual(kitchen.craftingBills().size(), 1, "the stale bill is left on the marker for the player to remove");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void cookCraftsCakeAndReturnsTheMilkBuckets(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeFurnaceWorker(helper, WorkJob.COOKING);
+        BlockPos markerPos = helper.absolutePos(new BlockPos(3, 2, 3));
+        BlockPos tablePos = helper.absolutePos(new BlockPos(4, 2, 3));
+        BlockPos chestPos = helper.absolutePos(new BlockPos(3, 2, 5));
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            placeFieldMarker(helper, markerPos);
+            helper.getLevel().setBlockAndUpdate(tablePos, Blocks.CRAFTING_TABLE.defaultBlockState());
+            Container chest = placeChest(helper, chestPos);
+            chest.setItem(0, new ItemStack(Items.MILK_BUCKET));
+            chest.setItem(1, new ItemStack(Items.MILK_BUCKET));
+            chest.setItem(2, new ItemStack(Items.MILK_BUCKET));
+            chest.setItem(3, new ItemStack(Items.SUGAR, 2));
+            chest.setItem(4, new ItemStack(Items.EGG));
+            chest.setItem(5, new ItemStack(Items.WHEAT, 3));
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            furnaceSiteAt(helper, markerPos, WorkJob.COOKING).setCraftingBills(List.of(bill(Items.CAKE, CraftingBill.Mode.TIMES, 1)));
+            Container chest = AssignedStorage.resolveContainerAt(helper.getLevel(), chestPos).orElseThrow();
+
+            helper.assertTrue(COOK.isActive(companion), "expected the kitchen to plan a cake");
+            helper.assertTrue(runFurnaceWorkUntilIdle(COOK, companion, chestPos, tablePos, 300) < 300, "the cake batch should finish");
+            helper.assertValueEqual(AssignedStorage.countItem(chest, Items.CAKE), 1, "one cake is delivered");
+            helper.assertValueEqual(AssignedStorage.countItem(chest, Items.BUCKET), 3, "the three milk buckets come back as empty buckets");
+            helper.assertValueEqual(AssignedStorage.countItem(chest, Items.MILK_BUCKET), 0, "the milk is consumed");
+            helper.assertValueEqual(AssignedStorage.countItem(chest, Items.SUGAR), 0, "both sugar are consumed");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void cookTableBatchKeepsItsClaimWhenInterruptedAndDropsItWhenYielded(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeFurnaceWorker(helper, WorkJob.COOKING);
+        BlockPos markerPos = helper.absolutePos(new BlockPos(3, 2, 3));
+        BlockPos tablePos = helper.absolutePos(new BlockPos(4, 2, 3));
+        BlockPos chestPos = helper.absolutePos(new BlockPos(3, 2, 5));
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            placeFieldMarker(helper, markerPos);
+            helper.getLevel().setBlockAndUpdate(tablePos, Blocks.CRAFTING_TABLE.defaultBlockState());
+            placeChest(helper, chestPos).setItem(0, new ItemStack(Items.WHEAT, 9));
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            WorkSiteMarkerBlockEntity kitchen = furnaceSiteAt(helper, markerPos, WorkJob.COOKING);
+            kitchen.setCraftingBills(List.of(bill(Items.BREAD, CraftingBill.Mode.TIMES, 3)));
+            FurnaceWorkState state = companion.getFurnaceWorkState(WorkJob.COOKING);
+
+            helper.assertTrue(COOK.isActive(companion), "expected a table batch");
+            helper.assertTrue(kitchen.isClaimedBy(companion), "expected the kitchen to be claimed");
+
+            COOK.onLoseControl(companion, ControlLossReason.INTERRUPTED);
+            helper.assertTrue(kitchen.isClaimedBy(companion), "a combat interruption keeps the kitchen claim");
+            helper.assertTrue(state.isTableBatch() && state.phase() != FurnaceWorkState.Phase.IDLE, "an interruption keeps the table batch to resume");
+
+            COOK.onLoseControl(companion, ControlLossReason.YIELDED);
+            helper.assertFalse(kitchen.isClaimed(), "yielding at a checkpoint releases the kitchen for another cook");
+            helper.assertValueEqual(state.phase(), FurnaceWorkState.Phase.IDLE, "a yield drops the batch");
+            helper.assertFalse(state.isTableBatch(), "a yield clears the table batch's recipe");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void cookAbandonsATableBatchWhenTheTableIsBroken(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeFurnaceWorker(helper, WorkJob.COOKING);
+        BlockPos markerPos = helper.absolutePos(new BlockPos(3, 2, 3));
+        BlockPos tablePos = helper.absolutePos(new BlockPos(4, 2, 3));
+        BlockPos chestPos = helper.absolutePos(new BlockPos(3, 2, 5));
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            placeFieldMarker(helper, markerPos);
+            helper.getLevel().setBlockAndUpdate(tablePos, Blocks.CRAFTING_TABLE.defaultBlockState());
+            placeChest(helper, chestPos).setItem(0, new ItemStack(Items.WHEAT, 9));
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            WorkSiteMarkerBlockEntity kitchen = furnaceSiteAt(helper, markerPos, WorkJob.COOKING);
+            kitchen.setCraftingBills(List.of(bill(Items.BREAD, CraftingBill.Mode.TIMES, 3)));
+            FurnaceWorkState state = companion.getFurnaceWorkState(WorkJob.COOKING);
+
+            helper.assertTrue(COOK.isActive(companion), "expected a table batch");
+            for (int tick = 0; tick < 100 && state.phase() != FurnaceWorkState.Phase.APPROACH; tick++) {
+                driveFurnaceWorkerOneTick(COOK, companion, chestPos, tablePos);
+            }
+            helper.assertValueEqual(state.phase(), FurnaceWorkState.Phase.APPROACH, "the supply trip should end with the walk to the table");
+
+            helper.getLevel().setBlockAndUpdate(tablePos, Blocks.AIR.defaultBlockState());
+            driveFurnaceWorkerOneTick(COOK, companion, chestPos, tablePos);
+            helper.assertValueEqual(state.phase(), FurnaceWorkState.Phase.IDLE, "a missing table abandons the batch");
+            helper.assertFalse(COOK.isActive(companion), "a kitchen whose table is gone is left alone for a while");
+            helper.assertFalse(kitchen.isClaimed(), "the kitchen is released after the abandoned batch");
+            helper.succeed();
         });
     }
 

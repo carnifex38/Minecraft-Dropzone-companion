@@ -19,7 +19,6 @@ import com.dorosz.dropzone.ai.crafting.CraftingRecipes;
 import com.dorosz.dropzone.ai.farming.FarmingJobBehavior;
 import com.dorosz.dropzone.ai.fishing.FishingJobBehavior;
 import com.dorosz.dropzone.ai.furnace.FurnaceJobBehavior;
-import com.dorosz.dropzone.ai.furnace.FurnaceRecipeIndex;
 import com.dorosz.dropzone.ai.furnace.FurnaceWorkProfile;
 import com.dorosz.dropzone.ai.husbandry.HusbandryJobBehavior;
 import com.dorosz.dropzone.ai.mining.MiningJobBehavior;
@@ -860,7 +859,7 @@ public class Dropzone {
                             && site.isPlacedBy(serverPlayer)) {
                         FurnaceWorkProfile furnaceProfile = FurnaceWorkProfile.forJob(site.category());
                         Predicate<Item> producible = furnaceProfile != null
-                                ? FurnaceRecipeIndex.of(serverPlayer.level(), furnaceProfile)::isProducible
+                                ? item -> furnaceProfile.isProducible(serverPlayer.level(), item)
                                 : CraftingRecipes.of(serverPlayer.level())::isCraftable;
                         List<CraftingBill> accepted = new ArrayList<>();
                         for (CraftingBill bill : CraftingBill.decodeList(payload.encodedBills())) {

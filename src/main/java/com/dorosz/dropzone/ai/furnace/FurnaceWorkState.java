@@ -1,10 +1,12 @@
 package com.dorosz.dropzone.ai.furnace;
 
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 import javax.annotation.Nullable;
 
+import com.dorosz.dropzone.ai.crafting.CraftPlanner;
 import com.dorosz.dropzone.homebase.ChestVisit;
 import com.dorosz.dropzone.worksite.StationKind;
 
@@ -18,6 +20,7 @@ public final class FurnaceWorkState {
         SUPPLY,
         APPROACH,
         TEND,
+        CRAFT,
         DELIVER
     }
 
@@ -44,6 +47,13 @@ public final class FurnaceWorkState {
     private int fuelBurnTicks;
     private int fuelUnits;
     private int fuelInserted;
+
+    @Nullable
+    private ResourceLocation recipeId;
+    private final Map<Item, Integer> perCraft = new LinkedHashMap<>();
+    private int resultCount;
+    private int craftsRemaining;
+    private int craftTimer;
 
     private int tendTicks;
     private int lastInputCount = -1;
@@ -87,6 +97,7 @@ public final class FurnaceWorkState {
         this.approachTicks = 0;
         this.tripTicks = 0;
         this.tendTicks = 0;
+        this.craftTimer = 0;
         this.lastInputCount = -1;
         this.lastProgressTendTick = 0;
         this.chestVisit.clear();
@@ -117,6 +128,16 @@ public final class FurnaceWorkState {
         this.stationPos = stationPos.immutable();
     }
 
+    public void beginTableBatch(ResourceLocation billItem, CraftPlanner.Plan plan, BlockPos tablePos) {
+        this.clearBatchFields();
+        this.billItem = billItem;
+        this.recipeId = plan.recipe().id();
+        this.perCraft.putAll(plan.perCraft());
+        this.resultCount = plan.resultCount();
+        this.craftsRemaining = plan.crafts();
+        this.stationPos = tablePos.immutable();
+    }
+
     private void clearBatchFields() {
         this.collectOnly = false;
         this.billItem = null;
@@ -130,7 +151,45 @@ public final class FurnaceWorkState {
         this.fuelBurnTicks = 0;
         this.fuelUnits = 0;
         this.fuelInserted = 0;
+        this.recipeId = null;
+        this.perCraft.clear();
+        this.resultCount = 0;
+        this.craftsRemaining = 0;
         this.stationPos = null;
+    }
+
+    public boolean isTableBatch() {
+        return this.recipeId != null;
+    }
+
+    @Nullable
+    public ResourceLocation recipeId() {
+        return this.recipeId;
+    }
+
+    public Map<Item, Integer> perCraft() {
+        return this.perCraft;
+    }
+
+    public int resultCount() {
+        return this.resultCount;
+    }
+
+    public int craftsRemaining() {
+        return this.craftsRemaining;
+    }
+
+    public void setCraftsRemaining(int crafts) {
+        this.craftsRemaining = crafts;
+    }
+
+    public void completeCraft() {
+        this.craftsRemaining = Math.max(0, this.craftsRemaining - 1);
+        this.craftTimer = 0;
+    }
+
+    public int incrementCraftTimer() {
+        return ++this.craftTimer;
     }
 
     public void clearBatch() {

@@ -10,6 +10,9 @@ import java.util.Set;
 import javax.annotation.Nullable;
 
 import com.dorosz.dropzone.Dropzone;
+import com.dorosz.dropzone.ai.crafting.CraftPlanner;
+import com.dorosz.dropzone.ai.crafting.CraftingRecipes;
+import com.dorosz.dropzone.ai.crafting.TableCrafting;
 import com.dorosz.dropzone.ai.work.CompanionBreakController;
 import com.dorosz.dropzone.ai.work.ControlLossReason;
 import com.dorosz.dropzone.entity.CompanionEntity;
@@ -55,7 +58,25 @@ public final class FurnaceWorkController {
 
     private record Batch(FurnacePlanner.Plan plan, FurnacePlanner.Fuel fuel, BlockPos stationPos, int items) {}
 
-    private record BatchPlan(@Nullable Batch batch, String failureReason) {}
+    private record TableBatch(CraftPlanner.Plan plan, BlockPos tablePos) {}
+
+    private record BillPlan(@Nullable Batch furnaceBatch, @Nullable TableBatch tableBatch, String failureReason) {
+        static BillPlan furnace(Batch batch) {
+            return new BillPlan(batch, null, "");
+        }
+
+        static BillPlan table(TableBatch batch) {
+            return new BillPlan(null, batch, "");
+        }
+
+        static BillPlan failed(String reason) {
+            return new BillPlan(null, null, reason);
+        }
+
+        boolean isPlanned() {
+            return this.furnaceBatch != null || this.tableBatch != null;
+        }
+    }
 
     private final FurnaceWorkProfile profile;
     private final String logPrefix;
@@ -97,7 +118,7 @@ public final class FurnaceWorkController {
 
         for (WorkSiteMarkerBlockEntity site : sites) {
             FurnaceSiteGeometry.Stations stations = FurnaceSiteGeometry.findStations(level, site, this.profile.stations(), this.profile.usesCraftingTable());
-            if (!stations.hasProcessingStation()) {
+            if (!stations.hasProcessingStation() && stations.craftingTable() == null) {
                 this.logIdle(companion, level, "{} {} {} at {} has no station of its kind within reach of the marker", site.getBlockPos());
                 continue;
             }
@@ -134,28 +155,22 @@ public final class FurnaceWorkController {
                 if (wanted <= 0) {
                     continue;
                 }
-                BatchPlan planned = this.planBatch(recipes, level, stations, item, available, wanted, site.stationFuel());
-                if (planned.batch() == null) {
+                BillPlan planned = this.planBill(recipes, level, stations, item, available, wanted, site.stationFuel());
+                if (!planned.isPlanned()) {
                     this.blockBill(companion, state, bill.item(), now, planned.failureReason());
                     continue;
                 }
                 if (!this.claimSite(companion, state, site, claimed)) {
                     break;
                 }
-                Batch batch = planned.batch();
-                state.beginBatch(bill.item(), batch.plan(), batch.items(), batch.stationPos(), batch.fuel());
+                beginBatch(state, bill.item(), planned);
                 List<BlockPos> supplyRoute = StorageNetwork.planWithdrawalRoute(sources, missingSupplies(state, cargoCounts));
                 boolean needsSupply = !supplyRoute.isEmpty();
                 state.setPhase(needsSupply ? FurnaceWorkState.Phase.SUPPLY : FurnaceWorkState.Phase.APPROACH);
                 if (needsSupply) {
                     state.chestVisit().beginRoute(supplyRoute);
                 }
-                Dropzone.LOGGER.info(
-                        "{} {} starting a batch of {} x {} via {} in the {} at {} with {} x {} as fuel (supply trip: {})",
-                        this.logPrefix, companion.getUUID(), batch.items(), bill.item(), batch.plan().recipe().id(),
-                        batch.plan().stationKind().displayName(), batch.stationPos(), batch.fuel().units(),
-                        BuiltInRegistries.ITEM.getKey(batch.fuel().item()), needsSupply
-                );
+                this.logBatchStart(companion, bill.item(), planned, needsSupply);
                 return true;
             }
         }
@@ -167,7 +182,19 @@ public final class FurnaceWorkController {
         return false;
     }
 
-    private BatchPlan planBatch(
+    private BillPlan planBill(
+            FurnaceRecipeIndex recipes, ServerLevel level, FurnaceSiteGeometry.Stations stations, Item target, Map<Item, Integer> available, int wanted,
+            Set<ResourceLocation> fuelList
+    ) {
+        BillPlan furnace = this.planFurnaceBatch(recipes, level, stations, target, available, wanted, fuelList);
+        if (furnace.isPlanned() || !this.profile.craftsAtTable(level, target)) {
+            return furnace;
+        }
+        BillPlan table = this.planTableBatch(level, stations.craftingTable(), target, available, wanted);
+        return table.isPlanned() || !recipes.isProducible(target) ? table : furnace;
+    }
+
+    private BillPlan planFurnaceBatch(
             FurnaceRecipeIndex recipes, ServerLevel level, FurnaceSiteGeometry.Stations stations, Item target, Map<Item, Integer> available, int wanted,
             Set<ResourceLocation> fuelList
     ) {
@@ -189,11 +216,53 @@ public final class FurnaceWorkController {
                 continue;
             }
             int items = Math.min(plan.get().items(), fuel.get().itemsCovered());
-            return new BatchPlan(new Batch(plan.get(), fuel.get(), stationPos, items), "");
+            return BillPlan.furnace(new Batch(plan.get(), fuel.get(), stationPos, items));
         }
-        return new BatchPlan(null, recipeFound
+        return BillPlan.failed(recipeFound
                 ? "none of the " + this.profile.siteName() + "'s listed fuels is in cargo or storage"
                 : "no recipe a station here can run is satisfiable from cargo and storage");
+    }
+
+    private BillPlan planTableBatch(ServerLevel level, @Nullable BlockPos table, Item target, Map<Item, Integer> available, int wanted) {
+        if (table == null) {
+            return BillPlan.failed("no crafting table is within reach of the " + this.profile.siteName() + "'s marker");
+        }
+        Optional<CraftPlanner.Plan> plan = CraftPlanner.plan(
+                CraftingRecipes.of(level), level.registryAccess(), target, available, wanted, TableCrafting.MAX_CRAFTS_PER_BATCH
+        );
+        if (plan.isEmpty()) {
+            return BillPlan.failed("no crafting-table recipe is satisfiable from cargo and storage");
+        }
+        return BillPlan.table(new TableBatch(plan.get(), table));
+    }
+
+    private static void beginBatch(FurnaceWorkState state, ResourceLocation billItem, BillPlan planned) {
+        Batch furnaceBatch = planned.furnaceBatch();
+        TableBatch tableBatch = planned.tableBatch();
+        if (furnaceBatch != null) {
+            state.beginBatch(billItem, furnaceBatch.plan(), furnaceBatch.items(), furnaceBatch.stationPos(), furnaceBatch.fuel());
+        } else if (tableBatch != null) {
+            state.beginTableBatch(billItem, tableBatch.plan(), tableBatch.tablePos());
+        }
+    }
+
+    private void logBatchStart(CompanionEntity companion, ResourceLocation billItem, BillPlan planned, boolean needsSupply) {
+        Batch furnaceBatch = planned.furnaceBatch();
+        TableBatch tableBatch = planned.tableBatch();
+        if (furnaceBatch != null) {
+            Dropzone.LOGGER.info(
+                    "{} {} starting a batch of {} x {} via {} in the {} at {} with {} x {} as fuel (supply trip: {})",
+                    this.logPrefix, companion.getUUID(), furnaceBatch.items(), billItem, furnaceBatch.plan().recipe().id(),
+                    furnaceBatch.plan().stationKind().displayName(), furnaceBatch.stationPos(), furnaceBatch.fuel().units(),
+                    BuiltInRegistries.ITEM.getKey(furnaceBatch.fuel().item()), needsSupply
+            );
+        } else if (tableBatch != null) {
+            Dropzone.LOGGER.info(
+                    "{} {} starting a batch of {} x {} via {} at the crafting table at {} ({} per craft, supply trip: {})",
+                    this.logPrefix, companion.getUUID(), tableBatch.plan().crafts(), billItem, tableBatch.plan().recipe().id(), tableBatch.tablePos(),
+                    tableBatch.plan().resultCount(), needsSupply
+            );
+        }
     }
 
     private boolean claimSite(CompanionEntity companion, FurnaceWorkState state, WorkSiteMarkerBlockEntity site, @Nullable WorkSiteMarkerBlockEntity claimed) {
@@ -210,6 +279,9 @@ public final class FurnaceWorkController {
     }
 
     private static Map<Item, Integer> missingSupplies(FurnaceWorkState state, Map<Item, Integer> cargoCounts) {
+        if (state.isTableBatch()) {
+            return TableCrafting.missingMaterials(state.perCraft(), state.craftsRemaining(), cargoCounts);
+        }
         Map<Item, Integer> missing = new HashMap<>();
         Item ingredient = state.ingredient();
         Item fuel = state.fuelItem();
@@ -246,6 +318,7 @@ public final class FurnaceWorkController {
             case SUPPLY -> this.tickSupply(companion, level, state);
             case APPROACH -> this.tickApproach(companion, level, state);
             case TEND -> this.tickTend(companion, level, state);
+            case CRAFT -> this.tickCraft(companion, level, state);
             case DELIVER -> this.tickDeliver(companion, state);
         }
     }
@@ -256,6 +329,10 @@ public final class FurnaceWorkController {
                 companion, ticks, SUPPLY_TIMEOUT_TICKS, state.chestVisit(), chest -> withdrawSupplies(companion, chest, state)
         );
         if (!tripOver) {
+            return;
+        }
+        if (state.isTableBatch()) {
+            this.finishTableSupplyTrip(companion, level, state);
             return;
         }
         Map<Item, Integer> cargo = AssignedStorage.cargoCounts(companion);
@@ -274,7 +351,22 @@ public final class FurnaceWorkController {
         state.setPhase(FurnaceWorkState.Phase.APPROACH);
     }
 
+    private void finishTableSupplyTrip(CompanionEntity companion, ServerLevel level, FurnaceWorkState state) {
+        int crafts = Math.min(state.craftsRemaining(), CraftPlanner.maxCraftsFor(state.perCraft(), AssignedStorage.cargoCounts(companion)));
+        if (crafts <= 0) {
+            this.blockCurrentBill(companion, level, state, "the supply trip did not yield enough materials");
+            finishBatch(companion, state);
+            return;
+        }
+        state.setCraftsRemaining(crafts);
+        state.setPhase(FurnaceWorkState.Phase.APPROACH);
+    }
+
     private static void withdrawSupplies(CompanionEntity companion, Container chest, FurnaceWorkState state) {
+        if (state.isTableBatch()) {
+            TableCrafting.withdrawMaterials(companion, chest, state.perCraft(), state.craftsRemaining());
+            return;
+        }
         Map<Item, Integer> cargo = AssignedStorage.cargoCounts(companion);
         withdraw(companion, chest, state.ingredient(), state.itemsPlanned() - cargo.getOrDefault(state.ingredient(), 0));
         withdraw(companion, chest, state.fuelItem(), state.fuelUnits() - cargo.getOrDefault(state.fuelItem(), 0));
@@ -297,12 +389,12 @@ public final class FurnaceWorkController {
     private void tickApproach(CompanionEntity companion, ServerLevel level, FurnaceWorkState state) {
         BlockPos station = state.stationPos();
         if (station == null || !this.isStationIntact(level, state)) {
-            this.abandonStation(companion, level, state, "the station is gone");
+            this.abandonStation(companion, level, state, state.isTableBatch() ? "the crafting table is gone" : "the station is gone");
             return;
         }
         if (isBesideStation(companion, station)) {
             companion.getNavigation().stop();
-            state.setPhase(FurnaceWorkState.Phase.TEND);
+            state.setPhase(state.isTableBatch() ? FurnaceWorkState.Phase.CRAFT : FurnaceWorkState.Phase.TEND);
             return;
         }
         int ticks = state.incrementApproachTicks();
@@ -312,14 +404,20 @@ public final class FurnaceWorkController {
         }
         companion.getLookControl().setLookAt(Vec3.atCenterOf(station));
         if (ticks >= APPROACH_TIMEOUT_TICKS) {
-            this.abandonStation(companion, level, state, "the station could not be reached");
+            this.abandonStation(companion, level, state, state.isTableBatch() ? "the crafting table could not be reached" : "the station could not be reached");
         }
     }
 
     private boolean isStationIntact(ServerLevel level, FurnaceWorkState state) {
         BlockPos station = state.stationPos();
+        if (station == null) {
+            return false;
+        }
+        if (state.isTableBatch()) {
+            return TableCrafting.isCraftingTable(level, station);
+        }
         StationKind kind = state.stationKind();
-        return station != null && kind != null && FurnaceSiteGeometry.kindAt(level, station, this.profile.stations()) == kind;
+        return kind != null && FurnaceSiteGeometry.kindAt(level, station, this.profile.stations()) == kind;
     }
 
     private static boolean isBesideStation(CompanionEntity companion, BlockPos station) {
@@ -366,6 +464,31 @@ public final class FurnaceWorkController {
             this.blockCurrentBill(companion, level, state, stalled ? "the station stopped burning" : "the batch took far longer than it should");
             this.finishTending(companion, level, state);
         }
+    }
+
+    private void tickCraft(CompanionEntity companion, ServerLevel level, FurnaceWorkState state) {
+        BlockPos table = state.stationPos();
+        if (table == null || !this.isStationIntact(level, state)) {
+            this.abandonStation(companion, level, state, "the crafting table is gone");
+            return;
+        }
+        companion.getLookControl().setLookAt(Vec3.atCenterOf(table));
+        if (state.incrementCraftTimer() < TableCrafting.CRAFT_INTERVAL_TICKS) {
+            return;
+        }
+        if (!TableCrafting.craftOnce(companion, level, state.recipeId(), this.logPrefix)) {
+            this.blockCurrentBill(companion, level, state, "the recipe no longer matched the materials in cargo");
+            finishBatch(companion, state);
+            return;
+        }
+        companion.swing(InteractionHand.MAIN_HAND, true);
+        level.playSound(null, table, SoundEvents.ITEM_PICKUP, SoundSource.NEUTRAL, 0.5F, 1.1F);
+        state.completeCraft();
+        this.applyBillProgress(companion, level, state, state.resultCount());
+        if (state.craftsRemaining() > 0) {
+            return;
+        }
+        this.deliverOrFinish(companion, level, state);
     }
 
     private void collectOutput(CompanionEntity companion, ServerLevel level, Container furnace, FurnaceWorkState state) {
@@ -454,6 +577,10 @@ public final class FurnaceWorkController {
 
     private void finishTending(CompanionEntity companion, ServerLevel level, FurnaceWorkState state) {
         popStoredExperience(companion, level, state.stationPos());
+        this.deliverOrFinish(companion, level, state);
+    }
+
+    private void deliverOrFinish(CompanionEntity companion, ServerLevel level, FurnaceWorkState state) {
         boolean canDeliver = StorageNetwork.hasDepositTarget(companion, level)
                 && AssignedStorage.hasCargoToDeposit(companion, stack -> CompanionBreakController.isReservedCargo(companion, stack));
         if (canDeliver) {
@@ -486,6 +613,9 @@ public final class FurnaceWorkController {
             int remaining = bill.count() - produced;
             if (remaining <= 0) {
                 bills.remove(index);
+                if (state.isTableBatch()) {
+                    state.setCraftsRemaining(0);
+                }
                 Dropzone.LOGGER.info(
                         "{} {} finished the one-time bill for {} at the {} at {}", this.logPrefix, companion.getUUID(), billItem, this.profile.siteName(),
                         site.getBlockPos()
@@ -552,7 +682,9 @@ public final class FurnaceWorkController {
             return false;
         }
         return switch (state.phase()) {
-            case SUPPLY, APPROACH, TEND -> stack.is(state.ingredient()) || (state.fuelItem() != null && stack.is(state.fuelItem()));
+            case SUPPLY, APPROACH, TEND, CRAFT -> state.isTableBatch()
+                    ? state.perCraft().containsKey(stack.getItem())
+                    : stack.is(state.ingredient()) || (state.fuelItem() != null && stack.is(state.fuelItem()));
             case IDLE, DELIVER -> false;
         };
     }

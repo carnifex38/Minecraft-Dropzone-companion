@@ -23,29 +23,20 @@ import com.dorosz.dropzone.worksite.WorkSiteMarkerBlockEntity;
 import com.dorosz.dropzone.worksite.WorkshopGeometry;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.NonNullList;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.world.Container;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.item.crafting.CraftingInput;
-import net.minecraft.world.item.crafting.CraftingRecipe;
-import net.minecraft.world.item.crafting.RecipeHolder;
-import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 
 public final class CompanionCraftingController {
     private CompanionCraftingController() {}
 
-    public static final int MAX_CRAFTS_PER_BATCH = 16;
-    public static final int CRAFT_INTERVAL_TICKS = 30;
     public static final int BILL_BLOCKED_TICKS = 600;
     private static final double TABLE_ARRIVAL_SQR = 3.0625D;
     private static final double SPEED_MODIFIER = 1.0D;
@@ -105,7 +96,7 @@ public final class CompanionCraftingController {
                 if (wanted <= 0) {
                     continue;
                 }
-                Optional<CraftPlanner.Plan> plan = CraftPlanner.plan(recipes, level.registryAccess(), item, available, wanted, MAX_CRAFTS_PER_BATCH);
+                Optional<CraftPlanner.Plan> plan = CraftPlanner.plan(recipes, level.registryAccess(), item, available, wanted, TableCrafting.MAX_CRAFTS_PER_BATCH);
                 if (plan.isEmpty()) {
                     state.blockBill(bill.item(), now + BILL_BLOCKED_TICKS);
                     Dropzone.LOGGER.info(
@@ -124,7 +115,9 @@ public final class CompanionCraftingController {
                     workshop.renewClaim(companion);
                 }
                 state.beginBatch(bill.item(), plan.get(), table.get());
-                List<BlockPos> supplyRoute = StorageNetwork.planWithdrawalRoute(sources, missingMaterials(plan.get(), cargoCounts));
+                List<BlockPos> supplyRoute = StorageNetwork.planWithdrawalRoute(
+                        sources, TableCrafting.missingMaterials(plan.get().perCraft(), plan.get().crafts(), cargoCounts)
+                );
                 boolean needsSupply = !supplyRoute.isEmpty();
                 state.setPhase(needsSupply ? CompanionCraftingState.Phase.SUPPLY : CompanionCraftingState.Phase.APPROACH);
                 if (needsSupply) {
@@ -143,17 +136,6 @@ public final class CompanionCraftingController {
             releaseWorkshop(companion, level, state);
         }
         return false;
-    }
-
-    private static Map<Item, Integer> missingMaterials(CraftPlanner.Plan plan, Map<Item, Integer> cargoCounts) {
-        Map<Item, Integer> missing = new HashMap<>();
-        plan.perCraft().forEach((item, perCraft) -> {
-            int shortfall = perCraft * plan.crafts() - cargoCounts.getOrDefault(item, 0);
-            if (shortfall > 0) {
-                missing.put(item, shortfall);
-            }
-        });
-        return missing;
     }
 
     private static int wantedItems(CraftingBill bill, int stock) {
@@ -181,7 +163,8 @@ public final class CompanionCraftingController {
     private static void tickSupply(CompanionEntity companion, ServerLevel level, CompanionCraftingState state) {
         int ticks = state.incrementTripTicks();
         boolean tripOver = ChestTripController.tick(
-                companion, ticks, SUPPLY_TIMEOUT_TICKS, state.chestVisit(), chest -> withdrawMaterials(companion, chest, state)
+                companion, ticks, SUPPLY_TIMEOUT_TICKS, state.chestVisit(),
+                chest -> TableCrafting.withdrawMaterials(companion, chest, state.perCraft(), state.craftsRemaining())
         );
         if (!tripOver) {
             return;
@@ -196,27 +179,9 @@ public final class CompanionCraftingController {
         state.setPhase(CompanionCraftingState.Phase.APPROACH);
     }
 
-    private static void withdrawMaterials(CompanionEntity companion, Container chest, CompanionCraftingState state) {
-        Map<Item, Integer> cargo = AssignedStorage.cargoCounts(companion);
-        for (Map.Entry<Item, Integer> need : state.perCraft().entrySet()) {
-            int wanted = need.getValue() * state.craftsRemaining() - cargo.getOrDefault(need.getKey(), 0);
-            if (wanted <= 0) {
-                continue;
-            }
-            ItemStack extracted = AssignedStorage.extract(chest, need.getKey(), wanted);
-            if (extracted.isEmpty()) {
-                continue;
-            }
-            ItemStack remainder = AssignedStorage.insertIntoCargo(companion, extracted);
-            if (!remainder.isEmpty()) {
-                AssignedStorage.insert(chest, remainder);
-            }
-        }
-    }
-
     private static void tickApproach(CompanionEntity companion, ServerLevel level, CompanionCraftingState state) {
         BlockPos table = state.tablePos();
-        if (table == null || !isCraftingTable(level, table)) {
+        if (table == null || !TableCrafting.isCraftingTable(level, table)) {
             abandonTable(companion, level, state, "the crafting table is gone");
             return;
         }
@@ -242,15 +207,15 @@ public final class CompanionCraftingController {
 
     private static void tickCraft(CompanionEntity companion, ServerLevel level, CompanionCraftingState state) {
         BlockPos table = state.tablePos();
-        if (table == null || !isCraftingTable(level, table)) {
+        if (table == null || !TableCrafting.isCraftingTable(level, table)) {
             abandonTable(companion, level, state, "the crafting table is gone");
             return;
         }
         companion.getLookControl().setLookAt(Vec3.atCenterOf(table));
-        if (state.incrementCraftTimer() < CRAFT_INTERVAL_TICKS) {
+        if (state.incrementCraftTimer() < TableCrafting.CRAFT_INTERVAL_TICKS) {
             return;
         }
-        if (!craftOnce(companion, level, state)) {
+        if (!TableCrafting.craftOnce(companion, level, state.recipeId(), "[dropzone-crafting]")) {
             blockCurrentBill(companion, level, state, "the recipe no longer matched the materials in cargo");
             finishBatch(companion, state);
             return;
@@ -268,50 +233,6 @@ public final class CompanionCraftingController {
             state.setPhase(CompanionCraftingState.Phase.DELIVER);
         } else {
             finishBatch(companion, state);
-        }
-    }
-
-    private static boolean craftOnce(CompanionEntity companion, ServerLevel level, CompanionCraftingState state) {
-        ResourceLocation recipeId = state.recipeId();
-        if (recipeId == null) {
-            return false;
-        }
-        Optional<RecipeHolder<?>> holder = level.getRecipeManager().byKey(recipeId);
-        if (holder.isEmpty() || !(holder.get().value() instanceof CraftingRecipe recipe)) {
-            return false;
-        }
-        CraftPlanner.Layout layout = CraftPlanner.layout(recipe, AssignedStorage.cargoCounts(companion));
-        if (layout == null) {
-            return false;
-        }
-        CraftingInput input = CraftingInput.of(layout.width(), layout.height(), layout.items());
-        if (!recipe.matches(input, level)) {
-            Dropzone.LOGGER.info("[dropzone-crafting] {} laid out {} for {} but the recipe rejected it", companion.getUUID(), layout.items(), recipeId);
-            return false;
-        }
-        ItemStack result = recipe.assemble(input, level.registryAccess());
-        if (result.isEmpty()) {
-            return false;
-        }
-        NonNullList<ItemStack> leftovers = recipe.getRemainingItems(input);
-        for (ItemStack used : layout.items()) {
-            if (!used.isEmpty() && AssignedStorage.extractFromCargo(companion, used.getItem(), 1).isEmpty()) {
-                return false;
-            }
-        }
-        deliverToCargo(companion, level, result);
-        for (ItemStack leftover : leftovers) {
-            if (!leftover.isEmpty()) {
-                deliverToCargo(companion, level, leftover);
-            }
-        }
-        return true;
-    }
-
-    private static void deliverToCargo(CompanionEntity companion, ServerLevel level, ItemStack stack) {
-        ItemStack remainder = AssignedStorage.insertIntoCargo(companion, stack);
-        if (!remainder.isEmpty()) {
-            Block.popResource(level, companion.blockPosition(), remainder);
         }
     }
 
@@ -422,10 +343,6 @@ public final class CompanionCraftingController {
             site.release(companion);
         }
         state.clearActiveSite();
-    }
-
-    private static boolean isCraftingTable(ServerLevel level, BlockPos pos) {
-        return level.isAreaLoaded(pos, 0) && level.getBlockState(pos).is(Blocks.CRAFTING_TABLE);
     }
 
     private static void logIdle(CompanionEntity companion, ServerLevel level, String message, BlockPos sitePos) {

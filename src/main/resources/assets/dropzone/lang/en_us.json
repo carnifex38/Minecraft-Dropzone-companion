@@ -359,7 +359,7 @@
   "dropzone.worksite.search_crops": "Search crops...",
   "dropzone.worksite.search_fuels": "Search fuels...",
   "dropzone.worksite.search_craftable": "Search craftable items...",
-  "dropzone.worksite.search_cookable": "Search cookable food...",
+  "dropzone.worksite.search_cookable": "Search food...",
   "dropzone.worksite.search_smeltable": "Search smeltable items...",
 
   "dropzone.worksite.station_tooltip": "%s Must be within %s blocks of the marker. %s",
@@ -371,7 +371,7 @@
   "dropzone.worksite.station.smelting.blast_furnace": "Blast Furnace - smelts ores, raw metals, and metal gear twice as fast as a furnace and is preferred for those.",
   "dropzone.worksite.station.smelting.furnace": "Furnace - smelts everything else: glass, stone, bricks, charcoal, terracotta, and dyes.",
   "dropzone.worksite.station.smelting.smoker": "Smoker - only cooks food.",
-  "dropzone.worksite.station.crafting_table": "Crafting Table - for combine recipes such as bread and stews, arriving in a later slice.",
+  "dropzone.worksite.station.crafting_table": "Crafting Table - makes food that is crafted rather than cooked: bread, stews, pies, cookies, and cake.",
 
   "dropzone.worksite.bill_tooltip": "Do times: craft this many, then drop the bill. Until have: keep this many in stock. Shift-click - or + for steps of %s.",
   "dropzone.worksite.stock_tooltip": "A Courier keeps this many of the item in the chests beside this marker, fetched from storage, and hauls anything not listed here (or on a Storehouse's Never Collect list) to the Storehouse. Shift-click - or + for steps of %s.",
