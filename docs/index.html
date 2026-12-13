@@ -756,7 +756,7 @@
       <div class="item">
         <span class="status done">Done</span>
         <h3>A spell list for each class</h3>
-        <p>Iron's has far more spells than any class uses, so the Behavior tab lists what the selected class can cast under the Profile row (Heals, Buffs, and Attacks), green with its level when the companion's book or staff holds the spell and grey when not, with a gold line for carried spells the class ignores. The Profile picker shows the same list on hover.</p>
+        <p>Iron's has far more spells than any class uses, so the Behavior tab lists what the selected class can cast below the four option boxes (Heals, Buffs, and Attacks), green with its level when the companion's book or staff holds the spell and grey when not, with a gold line for carried spells the class ignores.</p>
       </div>
       <div class="item">
         <span class="status done">Done</span>
@@ -769,9 +769,9 @@
   <section>
     <div class="section-head">
       <h2>Hardening &middot; Review, Damage &amp; Kiting</h2>
-      <span class="count-pill">8 / 8 fixes &amp; checks, 603 GameTests</span>
+      <span class="count-pill">10 / 10 fixes &amp; checks, 635 GameTests</span>
     </div>
-    <p class="section-sub">A sweep of the integration layer for leaks, lag, and dead code, a damage bug that let a companion one-shot a warden, the first measurement of kiting against real chasing mobs, a work scan that could drop an ore or log right beside the companion, and a run of bed faults found by putting companions through whole nights in tests.</p>
+    <p class="section-sub">A sweep of the integration layer for leaks, lag, and dead code, a damage bug that let a companion one-shot a warden, the first measurement of kiting against real chasing mobs, a work scan that could drop an ore or log right beside the companion, a run of bed faults found by putting companions through whole nights in tests, a Courier that shuffled one item in and out of a chest, and an armor panel drawn upside down.</p>
     <div class="items">
       <div class="item">
         <span class="status done">Done</span>
@@ -813,13 +813,23 @@
         <h3>Beds for a whole household</h3>
         <p>Three test nights put companions to bed at home, after being dismissed, and after Home and Summon from the Companion List. None of them reproduced the flicker without Hackers 'n Slashers, but they found five real faults, each now pinned by a test that fails without its fix. A Home companion whose owner was offline sat down and never went to bed. Two companions walking through a one-block door together shoved each other and stood there, so companions that are walking a path no longer push each other, and a bed no path reaches is skipped for 15, 30, 60 and then 120 seconds instead of a flat two minutes. Companions sent Home to one cell all chose the same bed, so beds are now claimed, and one found taken on arrival is searched past after a second. A wake caused by Home, Summon or a dismissal no longer starts the five-second rest she takes after an ordinary wake. A bed behind a wall could be missed by the short path search, so a walk to bed now examines at least 1,536 positions, up from 384. None of it has been tried on a server.</p>
       </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>A Courier that leaves a chest alone</h3>
+        <p>A play-tester watched the Courier open a chest, take an item out and put it back in again, over and over, while several jobs were running. There were two causes. The list of chests to restock from began with the chests of whichever site any job was holding at that moment, so a Courier filling a short chest could pick the item up from that same chest and carry it straight back. And the Courier counted whatever another job was carrying as its own load, so a farmer's planting seeds, just taken from the field chest, were handed back to it and the storehouse was never visited. It now never takes from the chest it is filling and counts only what it picked up itself. New automated tests cover both causes, among them scenes with a real Courier working beside a busy farmer or crafter; the shuffle only appears when the Courier outranks the job holding the site. It has not been seen in a live game yet.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>The armor panel in the right order</h3>
+        <p>The player's half of the companion's inventory screen showed your equipped armor upside down: the helmet slot showed what you wear on your feet, and putting a piece on through the panel dressed the opposite body slot. The panel was reading the four armor slots of your inventory in the wrong order. It now follows the order vanilla uses, and new tests cover it. A piece already stored in the wrong slot by the bug is not moved back. It has not been seen in a live game yet.</p>
+      </div>
     </div>
   </section>
 
   <section>
     <div class="section-head">
       <h2>Beyond the Roadmap</h2>
-      <span class="count-pill">32 / 32, off-roadmap</span>
+      <span class="count-pill">38 / 38, off-roadmap</span>
     </div>
     <p class="section-sub">Standalone features outside the milestone roadmap — letting a companion go for good, making the one you keep look like yours, and a run of small quality-of-life extras along the way.</p>
     <div class="items">
@@ -916,7 +926,7 @@
       <div class="item">
         <span class="status done">Done</span>
         <h3>Notices you coming and going</h3>
-        <p>A companion now reacts when its owner comes back after a while, wakes in the morning, or goes to bed, without greeting every time. Most moments pass in silence, some earn a turn of the head, some a speech bubble, and after a day or more away a few words in chat. How often depends on the bond and on a per-companion Attentiveness setting (Reserved, Normal, Attentive) on the Behavior tab, which only shows in creative mode; the day after a spoken morning is always silent, only one companion speaks per player at a time, and every kind of line now avoids repeating its last two picks. The odds were tuned with a 300-day simulation (a Bonded, Attentive companion speaks on about four mornings in ten), and a Config switch turns the whole thing off. Sixteen automated tests and sixty-six unit tests cover it; it has not been tried in a live game yet.</p>
+        <p>A companion now reacts when its owner comes back after a while, wakes in the morning, or goes to bed, without greeting every time. Most moments pass in silence, some earn a turn of the head, some a speech bubble, and after a day or more away a few words in chat. How often depends on the bond and on a per-companion Attentiveness setting (Reserved, Normal, Attentive) in the Chat Settings dialog that the Behavior tab opens, which only shows in creative mode; the day after a spoken morning is always silent, only one companion speaks per player at a time, and every kind of line now avoids repeating its last two picks. The odds were tuned with a 300-day simulation (a Bonded, Attentive companion speaks on about four mornings in ten), and a Config switch turns the whole thing off. Sixteen automated tests and sixty-six unit tests cover it; it has not been tried in a live game yet.</p>
       </div>
       <div class="item">
         <span class="status done">Done</span>
@@ -946,7 +956,7 @@
       <div class="item">
         <span class="status done">Done</span>
         <h3>Mines beside you while following</h3>
-        <p>Mining used to happen only while a companion was at Home. A companion that is following you and carries a pickaxe now mines safe ore near you once you stop and she has settled for two seconds, keeps the drops in her cargo, and falls in behind you again. The Mining card has a Following Range slider (4, 6, 8 or 12 blocks, default 8) and a Mine While Following toggle (on by default), and the ore white and black lists are the ones Scout already uses. She mines only ore with an open face and no water or lava beside it, not under falling gravel, and never the block under you or under her; she needs the mobGriefing game rule on and a pickaxe that can get the ore's drops, and she gives up if you walk off. Ore you placed yourself counts like any other, so the toggle and the black list are the controls. Along the way a fault in the job toggles was fixed: the first click on a companion that had never touched one was dropped, and the toggle reverted on the next sync. Seventeen automated tests cover it, and it has been seen working in a live game.</p>
+        <p>Mining used to happen only while a companion was at Home. A companion that is following you and carries a pickaxe now mines safe ore near you as you walk, without waiting for you to stop, keeps the drops in her cargo, and Follow brings her back when she is done. She goes no farther from you than her Following Range plus six blocks, and never past her Tether Distance, so she can fall behind an owner who keeps sprinting; a companion hurt enough to want her food eats it first. The Mining card has a Following Range slider (4, 6, 8 or 12 blocks, default 8) and a Mine While Following toggle (on by default), and the ore white and black lists are the ones Scout already uses. She mines only ore with an open face and no water or lava beside it, not under falling gravel, and never the block under you or under her; she needs the mobGriefing game rule on and a pickaxe that can get the ore's drops, and she gives up if you walk off. Ore you placed yourself counts like any other, so the toggle and the black list are the controls. Along the way a fault in the job toggles was fixed: the first click on a companion that had never touched one was dropped, and the toggle reverted on the next sync. Automated tests cover it. The first version, which waited for you to stand still, was seen working in a live game; going for ore while you keep walking has not been tried in a live game yet.</p>
       </div>
       <div class="item">
         <span class="status done">Done</span>
@@ -983,6 +993,36 @@
         <h3>The Kitchen crafts what needs a table</h3>
         <p>A play-tester's Kitchen had everything for bread and a Bread bill, and the companion never made it. She never even walked to the Kitchen: it knew only smoking and smelting recipes, so a bill for anything else was set aside for thirty seconds, over and over, with only a quiet line in the server log each time. A Kitchen can now work with just a crafting table, and a smoker or furnace is optional. At the table she crafts bread, mushroom, beetroot and rabbit stew, pumpkin pie, cookies and cake, and any other food with an ordinary crafting recipe, one craft every one and a half seconds, and carries the food to the chest beside the Kitchen like the cooked kind. Cooked and crafted bills share one list and are worked in its order, a bill she cannot make yet is set aside for thirty seconds while the next one runs, and a cake's empty milk buckets come back to the chest. The three stews need bowls, which are not food, so those come from a Workshop bill or from you, and ingredients that must be made first, a rabbit stew's cooked rabbit and baked potato for one, are bills of their own. The Workshop shares the new crafting code and behaves as before. Eight automated tests cover it, and in a live game the Kitchen made the food that needs the crafting table; which foods were tried, and a dedicated server, have not been reported. A server needs the same build as the players' game, because an older server drops a bread bill that a newer client offers.</p>
       </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>A Behavior tab that shows every choice</h3>
+        <p>A play-tester said the profile picker explained its options only in tooltips, and the maintainer asked for the whole tab to be rebuilt. A panel is now pinned at the top of the Behavior tab: it describes the companion's current stance in a sentence, shows its Mode, Profile and Low Health as chips and, when there is room, a turning preview of the companion. Below it Mode, Stance, Low Health and Profile each sit in a box of their own with a numbered label and a short description, every option a button with the current one ticked, and hovering any option or setting swaps the panel for a line saying what it does. The four boxes share one row at the usual window size and go two by two, then stacked, on a narrower one. From GUI scale 3 up the tab's own text is drawn smaller (two thirds of its size at scale 3) so that it all fits. The old dropdowns and the Profile picker's tooltips are gone. Unit tests pin the sizing on every window from 320 by 240 up. The one-row layout, the smaller text and the boxes were seen in a live game; the latest change, each box's description moved up under its label, and the hover hints were not.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Home in Mode, and Behavior and Work from the Companion List</h3>
+        <p>Mode now lists Home as a fourth button. Picking it does what Return to Home on the Home Base tab does: the companion walks out of sight and reappears at its Home in Home mode, from another dimension too, so it needs a Home to be set; with none the button is dimmed and its hint says so. The Companion List (K) gained a Behavior button and a Work button that open that companion's options on that tab. They need the companion to be near enough to be loaded on your side, and are dimmed with a tooltip that says to summon it first when it is not. Neither the Home button nor the list's new buttons have been tried in a live game yet.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Chat Settings from the Behavior tab</h3>
+        <p>The Chat Settings dialog, with its master switch, speech bubbles, the three kinds of unprompted talk and their frequency sliders, replies, command acknowledgments and Companion Noticing, used to open only from the Mods menu's Config button. The Behavior tab now has a Chat Settings row that opens it and shows On or Off for the master switch. Opened from a companion's Behavior tab in creative mode, the dialog also holds that companion's Attentiveness, which used to sit under Other settings on that tab: it now sits under Companion Noticing, clicking it steps through Reserved, Normal and Attentive, and a line beneath says what the chosen level means. It shows only while Companion Noticing is on. It has not been tried in a live game yet.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Allies, enemies and your own blows</h3>
+        <p>Damage you cause no longer hurts your own companions, and a switch on the new Allies and Enemies screen, opened from a row on the Behavior tab, turns that off. The same screen keeps two lists of players for each owner, 32 names each. Allies are players your companions never attack, never fight back against and cannot be hurt by. Enemies are fought like hostile mobs, with or without Retaliate: Aggressive companions go for one within 16 blocks, Reactive ones within 8, and Passive ones not at all. The lists belong to the owner, so they cover every companion you have. Eleven new automated tests cover it. The screen's drawing at different GUI scales and adding a player by typed name, which takes a second player, have not been tried in a live game.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>She stands where she can mine</h3>
+        <p>A play-tester reported that a mining companion positions herself where she cannot reach the ore. She walked to the nearest cell she could get to, often the wrong side of a wall, and stood there until the attempt timed out, while ore overhead or across a gap that she could have mined from a better cell was refused outright. She now picks a standing spot first: a cell near the ore with room to stand, a floor, a clear line to the ore, and close enough to her owner that the walk cannot end the errand. She walks there, and if there is no such spot or the walk does not get her there she gives up on that ore at once. Three new automated tests cover a ceiling ore, ore sealed behind rock and ore beyond a wall, and each failed on the old code. They have not been tried in a live game yet.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Half damage while retreating</h3>
+        <p>A companion in an emergency retreat, from the moment she backs away until she has recovered, now takes half of the damage an enemy deals her. The halving comes after armor and potion effects and applies to damage with an attacker behind it, a mob's blow or the arrow of whoever shot it, but not to fire, lava, falls or other damage with no attacker. It applies under both Retreat to heal and Always retreat, ends when the retreat ends, and the two hints on the Low Health box say so. A new automated test pins the halving and its end. It has not been tried in a live game yet.</p>
+      </div>
     </div>
   </section>
 
@@ -1007,7 +1047,7 @@
 
   <footer>
     <span>Status reflects everything confirmed working in live testing, as of December 2026.</span>
-    <span class="tags">combat &middot; homebase &middot; customization &middot; m6-foundation &middot; m6-mining &middot; m6-woodcutting &middot; m6-farming &middot; m6-fishing &middot; m6-husbandry &middot; doors-and-ladders &middot; job-optimization &middot; crafting &middot; m6-cooking &middot; polishing &middot; survival-acquisition &middot; chat-and-relationships &middot; companion-formation-v2 &middot; optimization-v3 &middot; kiting-rework &middot; integrations &middot; cleric-profile &middot; companion-attends-open-screens &middot; iron-cast-animations &middot; hns-weapon-style-animations &middot; noticing-engine &middot; sleep-state-fix &middot; gui-scale-independence &middot; dedicated-server-fixes &middot; scan-deadline-fix &middot; follow-mining &middot; farm-water &middot; work-site-guide &middot; hns-sleep-guard &middot; bed-fixes &middot; site-chest-reach &middot; fishing-card-hint &middot; farm-hotbar-seeds &middot; farm-idle-recheck &middot; kitchen-table-crafting</span>
+    <span class="tags">combat &middot; homebase &middot; customization &middot; m6-foundation &middot; m6-mining &middot; m6-woodcutting &middot; m6-farming &middot; m6-fishing &middot; m6-husbandry &middot; doors-and-ladders &middot; job-optimization &middot; crafting &middot; m6-cooking &middot; polishing &middot; survival-acquisition &middot; chat-and-relationships &middot; companion-formation-v2 &middot; optimization-v3 &middot; kiting-rework &middot; integrations &middot; cleric-profile &middot; companion-attends-open-screens &middot; iron-cast-animations &middot; hns-weapon-style-animations &middot; noticing-engine &middot; sleep-state-fix &middot; gui-scale-independence &middot; dedicated-server-fixes &middot; scan-deadline-fix &middot; follow-mining &middot; farm-water &middot; work-site-guide &middot; hns-sleep-guard &middot; bed-fixes &middot; site-chest-reach &middot; fishing-card-hint &middot; farm-hotbar-seeds &middot; farm-idle-recheck &middot; kitchen-table-crafting &middot; behavior-tab-redesign &middot; player-relations &middot; courier-chest-fix &middot; retreat-half-damage</span>
   </footer>
 
 </div>
