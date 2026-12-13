@@ -32,6 +32,7 @@ public final class CompanionCourierState {
     @Nullable
     private Item item;
     private int amount;
+    private int loaded;
     private final Set<Item> haulItems = new HashSet<>();
     private final Set<ResourceLocation> protectedItems = new LinkedHashSet<>();
     private int tripTicks;
@@ -56,6 +57,7 @@ public final class CompanionCourierState {
         this.sitePos = sitePos.immutable();
         this.item = item;
         this.amount = amount;
+        this.loaded = 0;
     }
 
     public void beginHaul(BlockPos sitePos, Set<ResourceLocation> protectedItems) {
@@ -72,6 +74,7 @@ public final class CompanionCourierState {
         this.sitePos = null;
         this.item = null;
         this.amount = 0;
+        this.loaded = 0;
         this.haulItems.clear();
         this.protectedItems.clear();
         this.setPhase(Phase.IDLE);
@@ -93,6 +96,18 @@ public final class CompanionCourierState {
 
     public void setAmount(int amount) {
         this.amount = amount;
+    }
+
+    public int loaded() {
+        return this.loaded;
+    }
+
+    public void addLoaded(int count) {
+        this.loaded += count;
+    }
+
+    public void removeLoaded(int count) {
+        this.loaded = Math.max(0, this.loaded - count);
     }
 
     public Set<Item> haulItems() {

@@ -58,25 +58,6 @@ final class SpellListText {
         return rows;
     }
 
-    static Component tooltip(CombatProfile profile) {
-        List<SpellEntry> spells = CompanionSpells.classSpells(profile);
-        MutableComponent tooltip = description(profile).copy();
-        for (Role role : ROLE_ORDER) {
-            MutableComponent line = null;
-            for (SpellEntry entry : spells) {
-                if (entry.role() != role) {
-                    continue;
-                }
-                line = line == null ? roleLabel(role).append(": ") : line.append(", ");
-                line.append(spellName(entry.spellId()));
-            }
-            if (line != null) {
-                tooltip.append("\n").append(line);
-            }
-        }
-        return tooltip;
-    }
-
     private static Component profileName(CombatProfile profile) {
         return Component.translatable("dropzone.profile." + key(profile));
     }

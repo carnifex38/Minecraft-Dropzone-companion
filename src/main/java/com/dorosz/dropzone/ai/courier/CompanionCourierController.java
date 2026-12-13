@@ -83,9 +83,9 @@ public final class CompanionCourierController {
                     continue;
                 }
                 if (sources == null) {
-                    sources = StorageNetwork.sources(companion, level);
+                    sources = StorageNetwork.sources(companion, level, null);
                 }
-                Optional<StorageNetwork.Source> source = StorageNetwork.findIn(sources, container -> AssignedStorage.hasItem(container, item));
+                Optional<StorageNetwork.Source> source = findSourceOutside(level, sources, containers, item);
                 if (source.isEmpty() || !site.tryClaimDelivery(rule.item(), companion.getUUID(), now)) {
                     continue;
                 }
@@ -100,6 +100,18 @@ public final class CompanionCourierController {
             }
         }
         return false;
+    }
+
+    private static Optional<StorageNetwork.Source> findSourceOutside(
+            ServerLevel level, List<StorageNetwork.Source> sources, List<BlockPos> destinationChests, Item item
+    ) {
+        for (StorageNetwork.Source source : sources) {
+            boolean isDestination = destinationChests.stream().anyMatch(chest -> AssignedStorage.isSameContainer(level, chest, source.pos()));
+            if (!isDestination && AssignedStorage.hasItem(source.container(), item)) {
+                return Optional.of(source);
+            }
+        }
+        return Optional.empty();
     }
 
     private static boolean beginHaul(
@@ -267,7 +279,7 @@ public final class CompanionCourierController {
         if (item == null) {
             return;
         }
-        int wanted = state.amount() - AssignedStorage.cargoCounts(companion).getOrDefault(item, 0);
+        int wanted = state.amount() - state.loaded();
         if (wanted <= 0) {
             return;
         }
@@ -275,7 +287,9 @@ public final class CompanionCourierController {
         if (extracted.isEmpty()) {
             return;
         }
+        int extractedCount = extracted.getCount();
         ItemStack remainder = AssignedStorage.insertIntoCargo(companion, extracted);
+        state.addLoaded(extractedCount - remainder.getCount());
         if (!remainder.isEmpty()) {
             AssignedStorage.insert(chest, remainder);
         }
@@ -302,7 +316,7 @@ public final class CompanionCourierController {
 
     private static Optional<BlockPos> deliveryDestination(CompanionEntity companion, ServerLevel level, CompanionCourierState state) {
         Item item = state.item();
-        int carried = item == null ? 0 : AssignedStorage.cargoCounts(companion).getOrDefault(item, 0);
+        int carried = item == null ? 0 : Math.min(state.loaded(), AssignedStorage.cargoCounts(companion).getOrDefault(item, 0));
         if (carried <= 0) {
             return Optional.empty();
         }
@@ -346,11 +360,13 @@ public final class CompanionCourierController {
         if (item == null) {
             return;
         }
-        ItemStack goods = AssignedStorage.extractFromCargo(companion, item, state.amount());
+        ItemStack goods = AssignedStorage.extractFromCargo(companion, item, Math.min(state.amount(), state.loaded()));
         if (goods.isEmpty()) {
             return;
         }
+        int offeredCount = goods.getCount();
         ItemStack remainder = AssignedStorage.insert(chest, goods);
+        state.removeLoaded(offeredCount - remainder.getCount());
         if (!remainder.isEmpty()) {
             AssignedStorage.insertIntoCargo(companion, remainder);
         }

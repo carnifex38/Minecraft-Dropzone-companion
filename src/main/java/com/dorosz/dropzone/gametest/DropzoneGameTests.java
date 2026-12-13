@@ -38,6 +38,7 @@ import com.dorosz.dropzone.ai.CompanionHomeWanderGoal;
 import com.dorosz.dropzone.ai.combat.CompanionAssistAllyGoal;
 import com.dorosz.dropzone.ai.combat.CompanionAssistStrangerGoal;
 import com.dorosz.dropzone.ai.combat.CompanionEmergencyRetreatGoal;
+import com.dorosz.dropzone.ai.combat.CompanionHealthEatingGoal;
 import com.dorosz.dropzone.ai.combat.CompanionKitingGoal;
 import com.dorosz.dropzone.ai.combat.CompanionTargetReachabilityGoal;
 import com.dorosz.dropzone.ai.combat.CompanionThreatSensor;
@@ -117,6 +118,7 @@ import com.dorosz.dropzone.entity.CompanionMode;
 import com.dorosz.dropzone.entity.CompanionSleep;
 import com.dorosz.dropzone.entity.HomeDuty;
 import com.dorosz.dropzone.entity.ModEntityTypes;
+import com.dorosz.dropzone.entity.TetherDistance;
 import com.dorosz.dropzone.entity.WorkJob;
 import com.dorosz.dropzone.entity.WorkJobSettings;
 import com.dorosz.dropzone.entity.WorkSiteJobType;
@@ -140,6 +142,7 @@ import com.dorosz.dropzone.inventory.CompanionMenu;
 import com.dorosz.dropzone.network.CompanionPathDebugPayload;
 import com.dorosz.dropzone.network.CompanionSpellAnimationPayload;
 import com.dorosz.dropzone.network.PersonalityRosterPayload;
+import com.dorosz.dropzone.network.EditPlayerRelationsPayload;
 import com.dorosz.dropzone.profiling.AiProfiler;
 import com.dorosz.dropzone.profiling.ProfiledWrappedGoal;
 import com.dorosz.dropzone.social.DefeatMilestone;
@@ -166,6 +169,8 @@ import com.dorosz.dropzone.social.GiftCategory;
 import com.dorosz.dropzone.social.GiftCategoryResolver;
 import com.dorosz.dropzone.social.PersonalityDefinition;
 import com.dorosz.dropzone.social.PersonalityRegistry;
+import com.dorosz.dropzone.social.PlayerRelations;
+import com.dorosz.dropzone.social.PlayerRelationsEdits;
 import com.dorosz.dropzone.social.RelationshipData;
 import com.dorosz.dropzone.social.RelationshipTierChangeBarkListener;
 import com.dorosz.dropzone.social.RelationshipTierChangeEvent;
@@ -178,6 +183,7 @@ import com.dorosz.dropzone.social.notice.NoticeMoment;
 import com.dorosz.dropzone.social.notice.NoticePlanner;
 import com.dorosz.dropzone.network.SyncChatConfigPayload;
 import com.dorosz.dropzone.worksite.BranchGeometry;
+import com.dorosz.dropzone.worksite.FieldGeometry;
 import com.dorosz.dropzone.worksite.ModWorkSiteBlocks;
 import com.dorosz.dropzone.worksite.QuarryGeometry;
 import com.dorosz.dropzone.worksite.SiteStorageGeometry;
@@ -220,6 +226,7 @@ import net.minecraft.world.Container;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.EntityType;
@@ -243,6 +250,7 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.Arrow;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.AxeItem;
@@ -5012,12 +5020,40 @@ public final class DropzoneGameTests {
         assertSlot(helper, menu, 32, 35);
         assertSlot(helper, menu, 33, 0);
         assertSlot(helper, menu, 41, 8);
-        assertSlot(helper, menu, 42, 36);
+        assertSlot(helper, menu, 42, 39);
+        assertSlot(helper, menu, 43, 38);
+        assertSlot(helper, menu, 44, 37);
+        assertSlot(helper, menu, 45, 36);
         assertSlot(helper, menu, 46, 40);
         assertSlot(helper, menu, 47, 9);
         assertSlot(helper, menu, 73, 35);
         assertSlot(helper, menu, 74, 0);
         assertSlot(helper, menu, 82, 8);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void thePlayerPanelOfTheCompanionMenuShowsAndEquipsArmorOnTheRightPieces(GameTestHelper helper) {
+        Player player = helper.makeMockPlayer(GameType.CREATIVE);
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        player.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.DIAMOND_HELMET));
+        player.setItemSlot(EquipmentSlot.FEET, new ItemStack(Items.DIAMOND_BOOTS));
+        CompanionMenu menu = new CompanionMenu(1, player.getInventory(), companion);
+
+        helper.assertTrue(menu.slots.get(42).getItem().is(Items.DIAMOND_HELMET), "the player panel's top armor slot shows the worn helmet");
+        helper.assertTrue(menu.slots.get(45).getItem().is(Items.DIAMOND_BOOTS), "the player panel's bottom armor slot shows the worn boots");
+
+        menu.slots.get(43).set(new ItemStack(Items.DIAMOND_CHESTPLATE));
+        helper.assertTrue(player.getItemBySlot(EquipmentSlot.CHEST).is(Items.DIAMOND_CHESTPLATE), "a chestplate placed in the chest slot is worn on the chest");
+        helper.assertTrue(player.getItemBySlot(EquipmentSlot.HEAD).is(Items.DIAMOND_HELMET), "the helmet stays on the head");
+        helper.assertTrue(player.getItemBySlot(EquipmentSlot.FEET).is(Items.DIAMOND_BOOTS), "the boots stay on the feet");
+
+        companion.setItemSlot(EquipmentSlot.LEGS, new ItemStack(Items.IRON_LEGGINGS));
+        player.getInventory().setItem(9, new ItemStack(Items.DIAMOND_LEGGINGS));
+        menu.quickMoveStack(player, 47);
+        helper.assertTrue(companion.getItemBySlot(EquipmentSlot.LEGS).is(Items.IRON_LEGGINGS), "the companion keeps its own leggings");
+        helper.assertTrue(player.getItemBySlot(EquipmentSlot.LEGS).is(Items.DIAMOND_LEGGINGS), "shift-clicked leggings fall through to the player's own legs slot");
         helper.succeed();
     }
 
@@ -5453,22 +5489,19 @@ public final class DropzoneGameTests {
 
     private static void assertAdventureMiningStaysOff(GameTestHelper helper, CompanionEntity companion, String why) {
         CompanionOpportunisticMiningGoal goal = new CompanionOpportunisticMiningGoal(companion);
-        helper.assertFalse(goal.canUse(), "the goal must never start the instant a companion becomes eligible");
-        helper.runAfterDelay(CompanionOpportunisticMiningGoal.SETTLE_TICKS + 10, () -> {
+        helper.assertFalse(goal.canUse(), why);
+        helper.runAfterDelay(60, () -> {
             helper.assertFalse(goal.canUse(), why);
             helper.succeed();
         });
     }
 
     @GameTest(template = "empty", timeoutTicks = 200)
-    public static void aFollowingCompanionWithAPickaxeAndSafeOreNearbyStartsMiningOnceItHasSettled(GameTestHelper helper) {
+    public static void aFollowingCompanionWithAPickaxeAndSafeOreNearbyStartsMiningAtOnce(GameTestHelper helper) {
         AdventureScene scene = adventureScene(helper);
         CompanionOpportunisticMiningGoal goal = new CompanionOpportunisticMiningGoal(scene.companion());
-        helper.assertFalse(goal.canUse(), "the goal should wait for the companion to settle before it leaves the owner's side");
-        helper.runAfterDelay(CompanionOpportunisticMiningGoal.SETTLE_TICKS + 10, () -> {
-            helper.assertTrue(goal.canUse(), "a settled Following companion with a pickaxe and safe ore in range should start mining");
-            helper.succeed();
-        });
+        helper.assertTrue(goal.canUse(), "a Following companion with a pickaxe and safe ore in range must not wait to settle before it starts mining");
+        helper.succeed();
     }
 
     @GameTest(template = "empty", timeoutTicks = 200)
@@ -5492,8 +5525,8 @@ public final class DropzoneGameTests {
     public static void aCompanionThatIsNotFollowingNeverMinesOnTheOwnersAdventure(GameTestHelper helper) {
         AdventureScene scene = adventureScene(helper);
         CompanionOpportunisticMiningGoal goal = new CompanionOpportunisticMiningGoal(scene.companion());
-        helper.assertFalse(goal.canUse(), "the goal must never start the instant a companion becomes eligible");
-        helper.runAfterDelay(CompanionOpportunisticMiningGoal.SETTLE_TICKS + 10, () -> {
+        helper.assertTrue(goal.canUse(), "test setup: a Following companion with ore in range starts at once");
+        helper.runAfterDelay(60, () -> {
             for (CompanionMode mode : CompanionMode.values()) {
                 if (mode != CompanionMode.FOLLOW) {
                     scene.companion().setMode(mode);
@@ -5537,11 +5570,8 @@ public final class DropzoneGameTests {
         AdventureScene scene = adventureScene(helper);
         scene.companion().setWorkJobWhitelist(WorkJob.MINING, Set.of(BuiltInRegistries.ITEM.getKey(Items.IRON_ORE)));
         CompanionOpportunisticMiningGoal goal = new CompanionOpportunisticMiningGoal(scene.companion());
-        helper.assertFalse(goal.canUse(), "the goal should wait for the companion to settle");
-        helper.runAfterDelay(CompanionOpportunisticMiningGoal.SETTLE_TICKS + 10, () -> {
-            helper.assertTrue(goal.canUse(), "whitelisted ore should be mined while following");
-            helper.succeed();
-        });
+        helper.assertTrue(goal.canUse(), "whitelisted ore should be mined while following");
+        helper.succeed();
     }
 
     @GameTest(template = "empty", timeoutTicks = 200)
@@ -5591,27 +5621,29 @@ public final class DropzoneGameTests {
     }
 
     @GameTest(template = "empty", timeoutTicks = 100)
-    public static void followYieldsOnlyWhileTheMiningErrandHoldsItsLease(GameTestHelper helper) {
-        layStoneFloor(helper, 0, 0, 24, 24);
-        ServerPlayer owner = placeMockOwner(helper, 4, 4);
+    public static void theMiningErrandOutranksFollowButNotCombatOrHealing(GameTestHelper helper) {
         CompanionEntity companion = createCompanion(helper);
-        companion.setOwnerUUID(owner.getUUID());
-        companion.setTame(true, false);
-        BlockPos start = helper.absolutePos(new BlockPos(16, 2, 4));
-        companion.setPos(start.getX() + 0.5D, start.getY(), start.getZ() + 0.5D);
-        companion.setMode(CompanionMode.FOLLOW);
-        CompanionFollowGoal follow = new CompanionFollowGoal(companion, 1.0D, 3.0F, 1.5F);
-
-        helper.assertTrue(follow.canUse(), "twelve blocks from the owner, Follow should want to run");
-        companion.suspendFollowFor(10);
-        helper.assertFalse(follow.canUse(), "Follow must hold back while an errand holds the lease");
-        companion.resumeFollow();
-        helper.assertTrue(follow.canUse(), "ending the errand must give Follow back at once");
-        companion.suspendFollowFor(10);
-        helper.runAfterDelay(12, () -> {
-            helper.assertTrue(follow.canUse(), "a lease nobody renews must lapse by itself, so a dead goal can never strand a companion");
-            helper.succeed();
-        });
+        int miningPriority = Integer.MIN_VALUE;
+        int followPriority = Integer.MIN_VALUE;
+        int meleePriority = Integer.MIN_VALUE;
+        int healingPriority = Integer.MIN_VALUE;
+        for (WrappedGoal wrapped : companion.goalSelector.getAvailableGoals()) {
+            Goal goal = wrapped.getGoal();
+            if (goal instanceof CompanionOpportunisticMiningGoal) {
+                miningPriority = wrapped.getPriority();
+            } else if (goal instanceof CompanionFollowGoal) {
+                followPriority = wrapped.getPriority();
+            } else if (goal instanceof CompanionMeleeAttackGoal) {
+                meleePriority = wrapped.getPriority();
+            } else if (goal instanceof CompanionHealthEatingGoal) {
+                healingPriority = wrapped.getPriority();
+            }
+        }
+        helper.assertTrue(miningPriority != Integer.MIN_VALUE && followPriority != Integer.MIN_VALUE, "test setup: both goals are registered");
+        helper.assertTrue(miningPriority < followPriority, "Follow runs for as long as the owner walks, so an errand can only start while the owner walks if it outranks Follow");
+        helper.assertTrue(miningPriority >= meleePriority, "a fight must never wait for an errand to end, so mining may not outrank melee");
+        helper.assertTrue(miningPriority >= healingPriority, "eating when hurt shares mining's priority and may not be preempted, so mining must yield to it by its own gate");
+        helper.succeed();
     }
 
     @GameTest(template = "empty", timeoutTicks = 700)
@@ -13917,6 +13949,52 @@ public final class DropzoneGameTests {
         });
     }
 
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void aRetreatingCompanionTakesHalfOfAnEnemysDamageAndFullDamageOnceTheRetreatEnds(GameTestHelper helper) {
+        layStoneFloor(helper, 0, 0, 31, 31);
+        BlockPos standingPos = helper.absolutePos(new BlockPos(16, 2, 16));
+        CompanionEntity companion = spawnLowHealthCompanionWithBread(helper, standingPos, false);
+        List<Mob> chasers = spawnChasersTargeting(helper, companion, true,
+                standingPos.getCenter().add(2.4, -0.5, 0.0),
+                standingPos.getCenter().add(-2.4, -0.5, 0.0));
+        companion.setTarget(chasers.get(0));
+        DamageSource enemyBlow = helper.getLevel().damageSources().mobAttack(chasers.get(0));
+        DamageSource hazard = helper.getLevel().damageSources().magic();
+        float blow = 4.0F;
+        float woundedHealth = companion.getMaxHealth() * 0.45F;
+        boolean[] measuredWhileRetreating = {false};
+        helper.onEachTick(() -> {
+            if (!measuredWhileRetreating[0]) {
+                if (!companion.isEmergencyRetreating()) {
+                    return;
+                }
+                float enemyLoss = damageTakenFrom(companion, enemyBlow, blow, woundedHealth);
+                helper.assertTrue(Math.abs(enemyLoss - blow * CompanionEmergencyRetreatGoal.RETREAT_DAMAGE_FRACTION) < 0.001F,
+                        "expected a retreating companion to lose half of an enemy's " + blow + " damage, but it lost " + enemyLoss);
+                float hazardLoss = damageTakenFrom(companion, hazard, blow, woundedHealth);
+                helper.assertTrue(Math.abs(hazardLoss - blow) < 0.001F,
+                        "expected damage with no attacker behind it to land in full while retreating, but the companion lost " + hazardLoss);
+                companion.setHealth(companion.getMaxHealth());
+                measuredWhileRetreating[0] = true;
+                return;
+            }
+            if (companion.isEmergencyRetreating()) {
+                return;
+            }
+            float enemyLoss = damageTakenFrom(companion, enemyBlow, blow, woundedHealth);
+            helper.assertTrue(Math.abs(enemyLoss - blow) < 0.001F,
+                    "expected full damage from an enemy once the retreat has ended, but the companion lost " + enemyLoss);
+            helper.succeed();
+        });
+    }
+
+    private static float damageTakenFrom(CompanionEntity companion, DamageSource source, float amount, float startingHealth) {
+        companion.invulnerableTime = 0;
+        companion.setHealth(startingHealth);
+        companion.hurt(source, amount);
+        return startingHealth - companion.getHealth();
+    }
+
     @GameTest(template = "empty", timeoutTicks = 160)
     public static void companionFinishesHostilesStillTargetingItAfterAKill(GameTestHelper helper) {
         layStoneFloor(helper, 0, 0, 31, 31);
@@ -19495,5 +19573,772 @@ public final class DropzoneGameTests {
     @GameTest(template = "empty", timeoutTicks = 1200, batch = "nightLongWall")
     public static void aCompanionOutsideAVeryLongWallBesideHerBedFindsTheWayRoundToTheDoor(GameTestHelper helper) {
         runLongWallScenario(helper, "longWall24", 24);
+    }
+
+    private static CompanionEntity awkwardOreCompanion(GameTestHelper helper) {
+        layStoneFloor(helper, 0, 0, 24, 24);
+        ServerPlayer owner = placeMockOwner(helper, 4, 4);
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(owner.getUUID());
+        companion.setTame(true, false);
+        BlockPos start = helper.absolutePos(new BlockPos(5, 2, 4));
+        companion.setPos(start.getX() + 0.5D, start.getY(), start.getZ() + 0.5D);
+        companion.setMode(CompanionMode.FOLLOW);
+        companion.setJobEnabled(WorkJob.MINING, true);
+        companion.setWorkJobSettings(WorkJob.MINING, new WorkJobSettings(0, new int[] {2, 3}, new boolean[] {true, true}));
+        companion.getInventory().setItem(0, new ItemStack(Items.IRON_PICKAXE));
+        return companion;
+    }
+
+    private static BlockPos placeAwkwardOre(GameTestHelper helper, int x, int y, int z) {
+        BlockPos orePos = helper.absolutePos(new BlockPos(x, y, z));
+        helper.getLevel().setBlockAndUpdate(orePos, Blocks.IRON_ORE.defaultBlockState());
+        return orePos;
+    }
+
+    private static void assertOreMinedIntoCargo(GameTestHelper helper, CompanionEntity companion, BlockPos orePos, String what) {
+        helper.assertTrue(helper.getLevel().getBlockState(orePos).isAir(), what + ": the ore should have been mined");
+        helper.assertTrue(AssignedStorage.cargoCounts(companion).getOrDefault(Items.RAW_IRON, 0) == 1, what + ": the drop should be in her cargo");
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 600)
+    public static void aFollowingCompanionMinesOreInTheCeilingByStandingUnderIt(GameTestHelper helper) {
+        CompanionEntity companion = awkwardOreCompanion(helper);
+        fillWith(helper, helper.absolutePos(new BlockPos(8, 7, 2)), helper.absolutePos(new BlockPos(12, 7, 6)), Blocks.STONE.defaultBlockState());
+        BlockPos orePos = placeAwkwardOre(helper, 10, 7, 4);
+        helper.getLevel().addFreshEntity(companion);
+        helper.succeedWhen(() -> assertOreMinedIntoCargo(helper, companion, orePos, "ore in a ceiling five blocks up"));
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void aFollowingCompanionNeverWalksUpToARockFaceBecauseOreSitsSealedBehindIt(GameTestHelper helper) {
+        CompanionEntity companion = awkwardOreCompanion(helper);
+        fillWith(helper, helper.absolutePos(new BlockPos(9, 2, 2)), helper.absolutePos(new BlockPos(13, 5, 6)), Blocks.STONE.defaultBlockState());
+        helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(11, 3, 4)), Blocks.AIR.defaultBlockState());
+        BlockPos orePos = placeAwkwardOre(helper, 10, 3, 4);
+        double rockFaceX = helper.absolutePos(new BlockPos(9, 2, 4)).getX();
+        helper.getLevel().addFreshEntity(companion);
+        helper.onEachTick(() -> {
+            helper.assertTrue(
+                    companion.getX() < rockFaceX - 1.0D,
+                    "she walked up to the rock face (x=" + companion.getX() + ", face at " + rockFaceX + ") for ore she can never see or mine from there"
+            );
+            helper.assertTrue(helper.getLevel().getBlockState(orePos).is(Blocks.IRON_ORE), "ore sealed inside rock cannot be mined from outside");
+            if (helper.getTick() >= 220) {
+                helper.succeed();
+            }
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 900)
+    public static void aFollowingCompanionWalksAroundAWallToTheSideOfTheOreThatItCanSee(GameTestHelper helper) {
+        CompanionEntity companion = awkwardOreCompanion(helper);
+        fillWith(helper, helper.absolutePos(new BlockPos(9, 2, 0)), helper.absolutePos(new BlockPos(10, 5, 10)), Blocks.STONE.defaultBlockState());
+        BlockPos orePos = placeAwkwardOre(helper, 10, 2, 4);
+        helper.getLevel().addFreshEntity(companion);
+        helper.succeedWhen(() -> assertOreMinedIntoCargo(helper, companion, orePos, "ore exposed only on the far side of a two-thick wall"));
+    }
+
+    private static final int OWNER_WALK_TICKS = 100;
+    private static final double OWNER_WALK_BLOCKS_PER_TICK = 0.2D;
+
+    private static void walkOwnerSouthAtTick(GameTestHelper helper, ServerPlayer owner, int x, int startZ) {
+        BlockPos origin = helper.absolutePos(BlockPos.ZERO);
+        double z = startZ + OWNER_WALK_BLOCKS_PER_TICK * Math.min(helper.getTick(), OWNER_WALK_TICKS);
+        owner.setPos(origin.getX() + x + 0.5D, origin.getY() + 2, origin.getZ() + z + 0.5D);
+        owner.setOnGround(true);
+        FormationResolver.recordOwnerStep(owner);
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void aFollowingCompanionGoesForOreWhileItsOwnerKeepsWalking(GameTestHelper helper) {
+        CompanionEntity companion = awkwardOreCompanion(helper);
+        ServerPlayer owner = (ServerPlayer) companion.getOwner();
+        BlockPos orePos = placeAwkwardOre(helper, 7, 2, 9);
+        helper.getLevel().addFreshEntity(companion);
+        helper.onEachTick(() -> {
+            if (helper.getTick() <= OWNER_WALK_TICKS) {
+                walkOwnerSouthAtTick(helper, owner, 4, 4);
+            }
+            if (helper.getLevel().getBlockState(orePos).isAir()) {
+                helper.assertTrue(helper.getTick() < OWNER_WALK_TICKS, "she mined it only after the owner had stopped walking, which is the old behavior");
+                helper.assertTrue(FormationResolver.isOwnerMoving(owner), "the owner should still have been walking when the ore went");
+                helper.assertTrue(AssignedStorage.cargoCounts(companion).getOrDefault(Items.RAW_IRON, 0) == 1, "the drop should be in her cargo");
+                helper.succeed();
+            } else {
+                helper.assertTrue(helper.getTick() < OWNER_WALK_TICKS, "the owner has walked on and she never went for the ore beside the route");
+            }
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 500)
+    public static void aMiningErrandEndsAtTheLeashAndFollowBringsHerBackToTheOwner(GameTestHelper helper) {
+        CompanionEntity companion = awkwardOreCompanion(helper);
+        layStoneFloor(helper, 0, 0, 31, 31);
+        ServerPlayer owner = (ServerPlayer) companion.getOwner();
+        BlockPos orePos = placeAwkwardOre(helper, 11, 2, 11);
+        helper.getLevel().addFreshEntity(companion);
+        BlockPos farAway = helper.absolutePos(new BlockPos(28, 2, 28));
+        helper.onEachTick(() -> {
+            if (helper.getTick() == 15) {
+                owner.setPos(farAway.getX() + 0.5D, farAway.getY(), farAway.getZ() + 0.5D);
+                owner.setOnGround(true);
+            }
+            if (helper.getTick() >= 15) {
+                FormationResolver.recordOwnerStep(owner);
+            }
+            if (helper.getTick() >= 300) {
+                helper.assertTrue(companion.distanceTo(owner) <= 8.0D, "an owner far beyond the leash must get her back: she is " + companion.distanceTo(owner) + " blocks away");
+                helper.assertTrue(helper.getLevel().getBlockState(orePos).is(Blocks.IRON_ORE), "the errand should have been called off at the leash, not finished");
+                helper.succeed();
+            }
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void aCompanionStillCatchingUpToItsOwnerDoesNotStartAnErrand(GameTestHelper helper) {
+        AdventureScene scene = adventureScene(helper);
+        CompanionEntity companion = scene.companion();
+        BlockPos behind = helper.absolutePos(new BlockPos(14, 2, 4));
+        companion.setPos(behind.getX() + 0.5D, behind.getY(), behind.getZ() + 0.5D);
+        CompanionOpportunisticMiningGoal goal = new CompanionOpportunisticMiningGoal(companion);
+        helper.assertFalse(goal.canUse(), "ten blocks behind her owner she is beyond Following Range and still catching up, so she must not start an errand");
+        BlockPos closer = helper.absolutePos(new BlockPos(10, 2, 4));
+        companion.setPos(closer.getX() + 0.5D, closer.getY(), closer.getZ() + 0.5D);
+        helper.assertTrue(goal.canUse(), "once she is within Following Range of her owner the same ore is worth an errand");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void aHurtFollowingCompanionWithFoodEatsInsteadOfGoingForOre(GameTestHelper helper) {
+        AdventureScene scene = adventureScene(helper);
+        CompanionEntity companion = scene.companion();
+        companion.getInventory().setItem(1, new ItemStack(Items.COOKED_BEEF, 4));
+        companion.setHealth(4.0F);
+        CompanionOpportunisticMiningGoal goal = new CompanionOpportunisticMiningGoal(companion);
+        helper.assertFalse(goal.canUse(), "eating shares mining's priority and cannot preempt it, so a companion that wants to heal must not start an errand");
+        companion.setHealth(companion.getMaxHealth());
+        helper.assertTrue(goal.canUse(), "healed, she goes for the ore");
+        helper.succeed();
+    }
+
+    private static final WorkJob[] JOBS_THAT_HOLD_A_SITE = {
+            WorkJob.MINING, WorkJob.WOOD_CUTTING, WorkJob.FARMING, WorkJob.FISHING, WorkJob.HUSBANDRY, WorkJob.CRAFTING, WorkJob.COOKING, WorkJob.SMELTING
+    };
+
+    private static void holdSiteAsJob(CompanionEntity companion, WorkJob job, BlockPos sitePos) {
+        switch (job) {
+            case MINING -> companion.getMiningState().setActiveSite(sitePos, WorkSiteJobType.TUNNEL);
+            case WOOD_CUTTING -> companion.getWoodCuttingState().setActiveSite(sitePos);
+            case FARMING -> companion.getFarmingState().setActiveSite(sitePos);
+            case FISHING -> companion.getFishingState().setActiveSite(sitePos);
+            case HUSBANDRY -> companion.getHusbandryState().setActiveSite(sitePos);
+            case CRAFTING -> companion.getCraftingState().setActiveSite(sitePos);
+            case COOKING, SMELTING -> companion.getFurnaceWorkState(job).setActiveSite(sitePos);
+            default -> throw new IllegalArgumentException(job.name());
+        }
+    }
+
+    private static void releaseSiteHeldAsJob(CompanionEntity companion, WorkJob job) {
+        switch (job) {
+            case MINING -> companion.getMiningState().clearActiveSite();
+            case WOOD_CUTTING -> companion.getWoodCuttingState().clearActiveSite();
+            case FARMING -> companion.getFarmingState().clearActiveSite();
+            case FISHING -> companion.getFishingState().clearActiveSite();
+            case HUSBANDRY -> companion.getHusbandryState().clearActiveSite();
+            case CRAFTING -> companion.getCraftingState().clearActiveSite();
+            case COOKING, SMELTING -> companion.getFurnaceWorkState(job).clearActiveSite();
+            default -> throw new IllegalArgumentException(job.name());
+        }
+    }
+
+    private static final BlockPos COURIER_RIG_FIELD_MARKER = new BlockPos(2, 2, 6);
+    private static final BlockPos COURIER_RIG_FIELD_CHEST = new BlockPos(3, 2, 6);
+    private static final BlockPos COURIER_RIG_STORE_MARKER = new BlockPos(8, 2, 2);
+    private static final BlockPos COURIER_RIG_STORE_CHEST = new BlockPos(9, 2, 2);
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void courierNeverRestocksASiteChestFromItselfWhicheverJobHoldsTheSite(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeCourier(helper);
+        BlockPos fieldMarker = helper.absolutePos(COURIER_RIG_FIELD_MARKER);
+        BlockPos fieldChest = helper.absolutePos(COURIER_RIG_FIELD_CHEST);
+        BlockPos storeMarker = helper.absolutePos(COURIER_RIG_STORE_MARKER);
+        BlockPos storeChest = helper.absolutePos(COURIER_RIG_STORE_CHEST);
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            placeStockedSite(helper, companion, fieldMarker, Items.WHEAT_SEEDS, 16);
+            placeChest(helper, fieldChest).setItem(0, new ItemStack(Items.WHEAT_SEEDS, 5));
+            placeStorehouse(helper, companion, storeMarker, 3, 3, 3);
+            placeChest(helper, storeChest).setItem(0, new ItemStack(Items.WHEAT_SEEDS, 64));
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            List<String> sourcedFromTheSiteItself = new ArrayList<>();
+            for (WorkJob job : JOBS_THAT_HOLD_A_SITE) {
+                holdSiteAsJob(companion, job, fieldMarker);
+                helper.assertTrue(CompanionCourierController.isActive(companion), job + " holds the field: a short chest with seeds in the storehouse is still courier work");
+                BlockPos source = companion.getCourierState().chestVisit().currentTarget();
+                if (!storeChest.equals(source)) {
+                    sourcedFromTheSiteItself.add(job + " sends the courier to " + (fieldChest.equals(source) ? "the field's own chest" : String.valueOf(source)));
+                }
+                CompanionCourierController.debugReset(companion);
+                releaseSiteHeldAsJob(companion, job);
+            }
+            helper.assertTrue(sourcedFromTheSiteItself.isEmpty(), "the courier must restock from the storehouse; instead: " + sourcedFromTheSiteItself);
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void courierRestockFinishesInOneDeliveryWhileAnotherJobHoldsTheField(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeCourier(helper);
+        BlockPos fieldMarker = helper.absolutePos(COURIER_RIG_FIELD_MARKER);
+        BlockPos fieldChest = helper.absolutePos(COURIER_RIG_FIELD_CHEST);
+        BlockPos storeMarker = helper.absolutePos(COURIER_RIG_STORE_MARKER);
+        BlockPos storeChest = helper.absolutePos(COURIER_RIG_STORE_CHEST);
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            placeStockedSite(helper, companion, fieldMarker, Items.WHEAT_SEEDS, 16);
+            placeChest(helper, fieldChest).setItem(0, new ItemStack(Items.WHEAT_SEEDS, 5));
+            placeStorehouse(helper, companion, storeMarker, 3, 3, 3);
+            placeChest(helper, storeChest).setItem(0, new ItemStack(Items.WHEAT_SEEDS, 64));
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            Container siteChest = AssignedStorage.resolveContainerAt(helper.getLevel(), fieldChest).orElseThrow();
+            Container store = AssignedStorage.resolveContainerAt(helper.getLevel(), storeChest).orElseThrow();
+            holdSiteAsJob(companion, WorkJob.FARMING, fieldMarker);
+
+            int deliveries = 0;
+            while (deliveries < 8 && CompanionCourierController.isActive(companion)) {
+                runCourierUntilIdle(companion, storeChest, 300);
+                deliveries++;
+            }
+            helper.assertValueEqual(AssignedStorage.countItem(siteChest, Items.WHEAT_SEEDS), 16, "after " + deliveries + " courier trips the field chest should hold its 16 seeds");
+            helper.assertValueEqual(AssignedStorage.countItem(store, Items.WHEAT_SEEDS), 53, "the storehouse gave exactly the 11 missing seeds");
+            helper.assertValueEqual(deliveries, 1, "one delivery satisfies the rule; more trips means the courier is shuffling the same seeds");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void courierNeverTakesOneSitesStockToFillAnotherWhileAJobHoldsTheFirst(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeCourier(helper);
+        BlockPos hungryMarker = helper.absolutePos(new BlockPos(2, 2, 4));
+        BlockPos hungryChest = helper.absolutePos(new BlockPos(3, 2, 4));
+        BlockPos heldMarker = helper.absolutePos(new BlockPos(2, 2, 12));
+        BlockPos heldChest = helper.absolutePos(new BlockPos(3, 2, 12));
+        BlockPos storeMarker = helper.absolutePos(new BlockPos(10, 2, 8));
+        BlockPos storeChest = helper.absolutePos(new BlockPos(11, 2, 8));
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            placeStockedSite(helper, companion, hungryMarker, Items.WHEAT_SEEDS, 16);
+            placeChest(helper, hungryChest);
+            placeStockedSite(helper, companion, heldMarker, Items.WHEAT_SEEDS, 16);
+            placeChest(helper, heldChest).setItem(0, new ItemStack(Items.WHEAT_SEEDS, 16));
+            placeStorehouse(helper, companion, storeMarker, 3, 3, 3);
+            placeChest(helper, storeChest);
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            Container held = AssignedStorage.resolveContainerAt(helper.getLevel(), heldChest).orElseThrow();
+            holdSiteAsJob(companion, WorkJob.FARMING, heldMarker);
+            boolean active = CompanionCourierController.isActive(companion);
+            BlockPos source = companion.getCourierState().chestVisit().currentTarget();
+            helper.assertFalse(active, "no seeds exist in any storehouse, so the empty field has nothing to be restocked from; the courier planned to fetch from " + source);
+            helper.assertValueEqual(AssignedStorage.countItem(held, Items.WHEAT_SEEDS), 16, "the held field's own seeds are untouched");
+            helper.succeed();
+        });
+    }
+
+    private static final class ChestTrafficProbe {
+        private int fieldChestOpens;
+        private int deliveriesSourcedFromTheSiteChest;
+        private int storeChestOpens;
+        private boolean fieldWasOpen;
+        private boolean storeWasOpen;
+        private int lastFieldSeeds = -1;
+        private int lastStoreSeeds = -1;
+        private boolean lastHeldSite;
+        private CompanionCourierState.Phase lastPhase = CompanionCourierState.Phase.IDLE;
+        private CompanionCourierState.TaskKind lastTask = CompanionCourierState.TaskKind.NONE;
+        private final List<String> timeline = new ArrayList<>();
+
+        private String summary(String verdict) {
+            String shown = this.timeline.size() > 80 ? this.timeline.subList(0, 80) + " ... (" + this.timeline.size() + " events)" : this.timeline.toString();
+            return verdict + " | field chest opened " + this.fieldChestOpens + "x, " + this.deliveriesSourcedFromTheSiteChest + " deliveries planned with the site chest itself as the source, storehouse chest opened " + this.storeChestOpens + "x | " + shown;
+        }
+    }
+
+    private static void probeRealCourierScene(GameTestHelper helper, boolean farmerEnabled, int observeTicks, Consumer<ChestTrafficProbe> verdict) {
+        probeRealCourierScene(helper, farmerEnabled, CompanionEntity.DEFAULT_JOB_TIER, 1, observeTicks, verdict);
+    }
+
+    private static void probeRealCourierScene(
+            GameTestHelper helper, boolean farmerEnabled, int courierTier, int fieldSize, int observeTicks, Consumer<ChestTrafficProbe> verdict
+    ) {
+        probeRealCourierScene(helper, farmerEnabled, courierTier, fieldSize, 16, 64, false, observeTicks, verdict);
+    }
+
+    private static void probeRealCourierScene(
+            GameTestHelper helper, boolean farmerEnabled, int courierTier, int fieldSize, int keepSeeds, int storehouseSeeds, boolean bareField,
+            int observeTicks, Consumer<ChestTrafficProbe> verdict
+    ) {
+        layStoneFloor(helper, 0, 0, 24, 24);
+        CompanionEntity companion = setUpHomeCourier(helper);
+        companion.setJobEnabled(WorkJob.FARMING, farmerEnabled);
+        companion.setWorkJobSettings(WorkJob.FARMING, new WorkJobSettings(0, new int[] {0}, new boolean[0]));
+        companion.setJobTier(WorkJob.COURIER, courierTier);
+        BlockPos fieldMarker = helper.absolutePos(new BlockPos(1, 2, 1));
+        BlockPos fieldChest = helper.absolutePos(fieldSize > 1 ? new BlockPos(5, 2, 1) : new BlockPos(2, 2, 1));
+        BlockPos storeMarker = helper.absolutePos(new BlockPos(8, 2, 4));
+        BlockPos storeChest = helper.absolutePos(new BlockPos(9, 2, 4));
+        ChestTrafficProbe probe = new ChestTrafficProbe();
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            placeStockedSite(helper, companion, fieldMarker, Items.WHEAT_SEEDS, keepSeeds);
+            WorkSiteMarkerBlockEntity field = markerAt(helper, fieldMarker);
+            field.setFieldWidth(fieldSize);
+            field.setFieldLength(fieldSize);
+            field.setCrop(BuiltInRegistries.BLOCK.getKey(bareField ? Blocks.WHEAT : Blocks.CARROTS));
+            for (BlockPos ground : FieldGeometry.footprintColumns(field)) {
+                if (ground.above().equals(fieldMarker) || ground.above().equals(fieldChest)) {
+                    continue;
+                }
+                if (bareField) {
+                    helper.getLevel().setBlockAndUpdate(ground, Blocks.DIRT.defaultBlockState());
+                    helper.getLevel().setBlockAndUpdate(ground.above(), Blocks.AIR.defaultBlockState());
+                    continue;
+                }
+                helper.getLevel().setBlockAndUpdate(ground, Blocks.FARMLAND.defaultBlockState());
+                helper.getLevel().setBlockAndUpdate(ground.above(), Blocks.CARROTS.defaultBlockState().setValue(CropBlock.AGE, 7));
+            }
+            placeChest(helper, fieldChest).setItem(0, new ItemStack(Items.WHEAT_SEEDS, 5));
+            placeStorehouse(helper, companion, storeMarker, 3, 3, 3);
+            Container storehouse = placeChest(helper, storeChest);
+            for (int slot = 0, left = storehouseSeeds; left > 0; slot++, left -= 64) {
+                storehouse.setItem(slot, new ItemStack(Items.WHEAT_SEEDS, Math.min(64, left)));
+            }
+            companion.getInventory().setItem(0, new ItemStack(Items.IRON_HOE));
+            helper.assertTrue(field.siteContainerPositions(helper.getLevel(), helper.getLevel().getGameTime()).contains(fieldChest),
+                    "test setup: the field chest must be within the field's chest reach");
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 4, () -> helper.getLevel().addFreshEntity(companion));
+        watchChestTraffic(helper, companion, fieldChest, storeChest, Items.WHEAT_SEEDS, probe);
+        helper.runAfterDelay(observeTicks, () -> {
+            verdict.accept(probe);
+        });
+    }
+
+    private static void watchChestTraffic(
+            GameTestHelper helper, CompanionEntity companion, BlockPos fieldChest, BlockPos storeChest, Item tracked, ChestTrafficProbe probe
+    ) {
+        helper.onEachTick(() -> {
+            if (helper.getTick() <= WORKSHOP_PLACEMENT_TICK + 1) {
+                return;
+            }
+            Container field = AssignedStorage.resolveContainerAt(helper.getLevel(), fieldChest).orElseThrow();
+            Container store = AssignedStorage.resolveContainerAt(helper.getLevel(), storeChest).orElseThrow();
+            long tick = helper.getTick();
+            boolean fieldOpen = ContainerAnimation.isHeldOpen(helper.getLevel(), fieldChest);
+            if (fieldOpen && !probe.fieldWasOpen) {
+                probe.fieldChestOpens++;
+                probe.timeline.add(tick + ": site chest opens");
+            }
+            probe.fieldWasOpen = fieldOpen;
+            boolean storeOpen = ContainerAnimation.isHeldOpen(helper.getLevel(), storeChest);
+            if (storeOpen && !probe.storeWasOpen) {
+                probe.storeChestOpens++;
+                probe.timeline.add(tick + ": storehouse chest opens");
+            }
+            probe.storeWasOpen = storeOpen;
+            boolean heldSite = companion.activeWorkSitePos().isPresent();
+            if (heldSite != probe.lastHeldSite) {
+                probe.timeline.add(tick + ": another job " + (heldSite ? "holds" : "no longer holds") + " a site");
+                probe.lastHeldSite = heldSite;
+            }
+            CompanionCourierState courier = companion.getCourierState();
+            if (courier.phase() != probe.lastPhase || courier.taskKind() != probe.lastTask) {
+                boolean sourcedFromSiteChest = courier.phase() == CompanionCourierState.Phase.PICKUP
+                        && courier.taskKind() == CompanionCourierState.TaskKind.DELIVERY
+                        && fieldChest.equals(courier.chestVisit().currentTarget());
+                if (sourcedFromSiteChest) {
+                    probe.deliveriesSourcedFromTheSiteChest++;
+                }
+                probe.timeline.add(tick + ": courier " + courier.taskKind() + " " + courier.phase() + (sourcedFromSiteChest ? " FROM THE SITE CHEST ITSELF" : ""));
+                probe.lastPhase = courier.phase();
+                probe.lastTask = courier.taskKind();
+            }
+            int fieldCount = AssignedStorage.countItem(field, tracked);
+            int storeCount = AssignedStorage.countItem(store, tracked);
+            if (fieldCount != probe.lastFieldSeeds || storeCount != probe.lastStoreSeeds) {
+                probe.timeline.add(tick + ": site chest " + fieldCount + ", storehouse " + storeCount);
+                probe.lastFieldSeeds = fieldCount;
+                probe.lastStoreSeeds = storeCount;
+            }
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 3000)
+    public static void aCourierOutrankingABusyFarmerFillsALargeSeedRuleFromTheStorehouseNotFromTheFieldChest(GameTestHelper helper) {
+        probeRealCourierScene(helper, true, 1, 5, 128, 640, true, 2400, probe -> {
+            helper.assertValueEqual(probe.deliveriesSourcedFromTheSiteChest, 0, probe.summary("the courier must never take its pickup from the field chest it is restocking"));
+            helper.assertTrue(probe.lastFieldSeeds >= 128 || probe.lastStoreSeeds < 640 - 128 + 5,
+                    probe.summary("two 64-seed trips from the storehouse fill a keep-128 rule"));
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 3000)
+    public static void aCourierOutrankingABusyCrafterFillsThePlankRuleFromTheStorehouseNotFromTheWorkshopChest(GameTestHelper helper) {
+        layStoneFloor(helper, 0, 0, 24, 24);
+        CompanionEntity companion = setUpHomeCourier(helper);
+        companion.setJobEnabled(WorkJob.CRAFTING, true);
+        companion.setJobTier(WorkJob.COURIER, 1);
+        BlockPos markerPos = helper.absolutePos(new BlockPos(3, 2, 3));
+        BlockPos tablePos = helper.absolutePos(new BlockPos(4, 2, 3));
+        BlockPos chestPos = helper.absolutePos(new BlockPos(3, 2, 5));
+        BlockPos storeMarker = helper.absolutePos(new BlockPos(10, 2, 8));
+        BlockPos storeChest = helper.absolutePos(new BlockPos(11, 2, 8));
+        ChestTrafficProbe probe = new ChestTrafficProbe();
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            placeChest(helper, chestPos).setItem(0, new ItemStack(Items.OAK_PLANKS, 40));
+            placeWorkshop(helper, markerPos, tablePos);
+            WorkSiteMarkerBlockEntity workshop = markerAt(helper, markerPos);
+            workshop.setPlacedBy(ownerOf(companion));
+            workshop.setCategory(WorkJob.CRAFTING);
+            workshop.setCraftingBills(List.of(bill(Items.STICK, CraftingBill.Mode.TIMES, 64)));
+            workshop.setStockRules(List.of(bill(Items.OAK_PLANKS, CraftingBill.Mode.UNTIL_HAVE, 128)));
+            placeStorehouse(helper, companion, storeMarker, 3, 3, 3);
+            Container storehouse = placeChest(helper, storeChest);
+            for (int slot = 0; slot < 8; slot++) {
+                storehouse.setItem(slot, new ItemStack(Items.OAK_PLANKS, 64));
+            }
+            helper.assertTrue(workshop.siteContainerPositions(helper.getLevel(), helper.getLevel().getGameTime()).contains(chestPos), "test setup: the chest is the workshop's");
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 4, () -> helper.getLevel().addFreshEntity(companion));
+        watchChestTraffic(helper, companion, chestPos, storeChest, Items.OAK_PLANKS, probe);
+        helper.runAfterDelay(2400, () -> {
+            helper.assertValueEqual(probe.deliveriesSourcedFromTheSiteChest, 0, probe.summary("the courier must never take its pickup from the workshop chest it is restocking"));
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 3000)
+    public static void aCourierAtTheSameTierAsABusyCrafterNeverShufflesThePlanks(GameTestHelper helper) {
+        layStoneFloor(helper, 0, 0, 24, 24);
+        CompanionEntity companion = setUpHomeCourier(helper);
+        companion.setJobEnabled(WorkJob.CRAFTING, true);
+        BlockPos markerPos = helper.absolutePos(new BlockPos(3, 2, 3));
+        BlockPos tablePos = helper.absolutePos(new BlockPos(4, 2, 3));
+        BlockPos chestPos = helper.absolutePos(new BlockPos(3, 2, 5));
+        BlockPos storeMarker = helper.absolutePos(new BlockPos(10, 2, 8));
+        BlockPos storeChest = helper.absolutePos(new BlockPos(11, 2, 8));
+        ChestTrafficProbe probe = new ChestTrafficProbe();
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            placeChest(helper, chestPos).setItem(0, new ItemStack(Items.OAK_PLANKS, 40));
+            placeWorkshop(helper, markerPos, tablePos);
+            WorkSiteMarkerBlockEntity workshop = markerAt(helper, markerPos);
+            workshop.setPlacedBy(ownerOf(companion));
+            workshop.setCategory(WorkJob.CRAFTING);
+            workshop.setCraftingBills(List.of(bill(Items.STICK, CraftingBill.Mode.TIMES, 64)));
+            workshop.setStockRules(List.of(bill(Items.OAK_PLANKS, CraftingBill.Mode.UNTIL_HAVE, 128)));
+            placeStorehouse(helper, companion, storeMarker, 3, 3, 3);
+            Container storehouse = placeChest(helper, storeChest);
+            for (int slot = 0; slot < 8; slot++) {
+                storehouse.setItem(slot, new ItemStack(Items.OAK_PLANKS, 64));
+            }
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 4, () -> helper.getLevel().addFreshEntity(companion));
+        watchChestTraffic(helper, companion, chestPos, storeChest, Items.OAK_PLANKS, probe);
+        helper.runAfterDelay(2400, () -> {
+            helper.assertValueEqual(probe.deliveriesSourcedFromTheSiteChest, 0, probe.summary("the courier must never take its pickup from the workshop chest it is restocking"));
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void courierNeverRestocksASiteChestFromAStorehouseThatSharesThatChest(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeCourier(helper);
+        BlockPos fieldMarker = helper.absolutePos(COURIER_RIG_FIELD_MARKER);
+        BlockPos fieldChest = helper.absolutePos(COURIER_RIG_FIELD_CHEST);
+        BlockPos storeMarker = helper.absolutePos(new BlockPos(3, 2, 8));
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            placeStockedSite(helper, companion, fieldMarker, Items.WHEAT_SEEDS, 16);
+            placeChest(helper, fieldChest).setItem(0, new ItemStack(Items.WHEAT_SEEDS, 5));
+            WorkSiteMarkerBlockEntity storehouse = placeStorehouse(helper, companion, storeMarker, 5, 5, 3);
+            helper.assertTrue(storehouse.storehouseContainerPositions(helper.getLevel(), helper.getLevel().getGameTime()).contains(fieldChest),
+                    "test setup: the field's chest must also lie inside the storehouse");
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            helper.assertFalse(CompanionCourierController.isActive(companion),
+                    "the only seeds in the storehouse are the field's own, so there is nothing to restock it from");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void courierDeliveryLeavesTheSeedsAnotherJobAlreadyCarriesWithThatJob(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeCourier(helper);
+        BlockPos fieldMarker = helper.absolutePos(COURIER_RIG_FIELD_MARKER);
+        BlockPos fieldChest = helper.absolutePos(COURIER_RIG_FIELD_CHEST);
+        BlockPos storeMarker = helper.absolutePos(COURIER_RIG_STORE_MARKER);
+        BlockPos storeChest = helper.absolutePos(COURIER_RIG_STORE_CHEST);
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            placeStockedSite(helper, companion, fieldMarker, Items.WHEAT_SEEDS, 128);
+            placeChest(helper, fieldChest).setItem(0, new ItemStack(Items.WHEAT_SEEDS, 64));
+            placeStorehouse(helper, companion, storeMarker, 3, 3, 3);
+            Container storehouse = placeChest(helper, storeChest);
+            storehouse.setItem(0, new ItemStack(Items.WHEAT_SEEDS, 64));
+            storehouse.setItem(1, new ItemStack(Items.WHEAT_SEEDS, 64));
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            Container siteChest = AssignedStorage.resolveContainerAt(helper.getLevel(), fieldChest).orElseThrow();
+            Container store = AssignedStorage.resolveContainerAt(helper.getLevel(), storeChest).orElseThrow();
+            companion.getInventory().setItem(CompanionEntity.HOTBAR_SIZE, new ItemStack(Items.WHEAT_SEEDS, 32));
+
+            helper.assertTrue(CompanionCourierController.isActive(companion), "the field chest is 64 seeds short and the storehouse has seeds");
+            runCourierUntilIdle(companion, storeChest, 300);
+            helper.assertValueEqual(AssignedStorage.countItem(siteChest, Items.WHEAT_SEEDS), 128, "the rule is met");
+            helper.assertValueEqual(AssignedStorage.countItem(store, Items.WHEAT_SEEDS), 64, "all 64 missing seeds came from the storehouse, none from what the companion carries for another job");
+            helper.assertValueEqual(AssignedStorage.cargoCounts(companion).getOrDefault(Items.WHEAT_SEEDS, 0), 32, "the 32 seeds the companion was already carrying for another job are still carried");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 3000)
+    public static void aLoneCourierFillsALargeSeedRuleFromTheStorehouseInTwoTrips(GameTestHelper helper) {
+        probeRealCourierScene(helper, false, 1, 5, 128, 640, true, 2400, probe -> {
+            helper.assertValueEqual(probe.deliveriesSourcedFromTheSiteChest, 0, probe.summary("the courier must never take its pickup from the field chest it is restocking"));
+            helper.assertTrue(probe.lastFieldSeeds >= 128, probe.summary("a lone courier tops the field chest up to 128 seeds in two trips"));
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 1500)
+    public static void aLoneCourierRestocksAFieldChestWithOneVisitToEachChest(GameTestHelper helper) {
+        probeRealCourierScene(helper, false, 900, probe -> {
+            helper.assertTrue(probe.lastFieldSeeds == 16 && probe.lastStoreSeeds == 53,
+                    probe.summary("a lone courier should top the field chest up to 16 from the storehouse"));
+            helper.assertTrue(probe.fieldChestOpens <= 1 && probe.storeChestOpens <= 1,
+                    probe.summary("one delivery is one visit to each chest"));
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 1500)
+    public static void aCourierWhoAlsoFarmsRestocksTheFieldChestWithoutShufflingItsOwnSeeds(GameTestHelper helper) {
+        probeRealCourierScene(helper, true, 900, probe -> {
+            helper.assertTrue(probe.lastFieldSeeds == 16,
+                    probe.summary("with the Farming job also on, the field chest should still end at its 16 seeds"));
+            helper.assertTrue(probe.fieldChestOpens <= 4,
+                    probe.summary("the field chest should not be opened over and over"));
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void theMiningLeashNeverReachesPastTheTetherDistanceThatTeleportsHerToHerOwner(GameTestHelper helper) {
+        CompanionEntity companion = awkwardOreCompanion(helper);
+        helper.assertValueEqual(CompanionOpportunisticMiningGoal.leashBlocks(companion), 12.0D, "Following Range 12 plus the margin is 18, but the default Tether Distance of 12 teleports her home first");
+        companion.setTetherDistance(TetherDistance.LARGE);
+        helper.assertValueEqual(CompanionOpportunisticMiningGoal.leashBlocks(companion), 18.0D, "a larger tether leaves the full Following Range plus margin");
+        companion.setWorkJobSettings(WorkJob.MINING, new WorkJobSettings(0, new int[] {2, 0}, new boolean[] {true, true}));
+        helper.assertValueEqual(CompanionOpportunisticMiningGoal.leashBlocks(companion), 10.0D, "Following Range 4 plus the margin is 10, inside every tether");
+        helper.succeed();
+    }
+
+    private static PlayerRelations relationsOf(GameTestHelper helper) {
+        return PlayerRelations.get(helper.getLevel().getServer());
+    }
+
+    private static CompanionEntity ownedCompanionOnTheFloor(GameTestHelper helper, UUID ownerId) {
+        layStoneFloor(helper, 0, 0, 31, 31);
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(ownerId);
+        companion.setTame(true, false);
+        BlockPos spot = helper.absolutePos(new BlockPos(5, 2, 5));
+        companion.setPos(spot.getX() + 0.5D, spot.getY(), spot.getZ() + 0.5D);
+        helper.getLevel().addFreshEntity(companion);
+        companion.setOnGround(true);
+        return companion;
+    }
+
+    private static boolean hitCompanion(GameTestHelper helper, CompanionEntity companion, Player attacker) {
+        companion.invulnerableTime = 0;
+        float healthBefore = companion.getHealth();
+        companion.hurt(helper.getLevel().damageSources().playerAttack(attacker), 4.0F);
+        return companion.getHealth() < healthBefore;
+    }
+
+    @GameTest(template = "empty")
+    public static void anOwnersBlowsAndArrowsDoNotHurtTheirCompanionUnlessProtectionIsSwitchedOff(GameTestHelper helper) {
+        Player owner = helper.makeMockPlayer(GameType.SURVIVAL);
+        CompanionEntity companion = ownedCompanionOnTheFloor(helper, owner.getUUID());
+        float fullHealth = companion.getHealth();
+
+        helper.assertFalse(companion.hurt(helper.getLevel().damageSources().playerAttack(owner), 4.0F), "the owner's blow should be refused");
+        Arrow arrow = new Arrow(helper.getLevel(), owner, new ItemStack(Items.ARROW), null);
+        helper.assertFalse(companion.hurt(helper.getLevel().damageSources().arrow(arrow, owner), 4.0F), "the owner's arrow should be refused");
+        helper.assertValueEqual(companion.getHealth(), fullHealth, "health after the owner's blow and arrow");
+        helper.assertTrue(relationsOf(helper).protectsFromOwner(owner.getUUID()), "protection from the owner should be on by default");
+
+        relationsOf(helper).setProtectFromOwner(owner.getUUID(), false);
+        helper.assertTrue(hitCompanion(helper, companion, owner), "with protection switched off the owner's blow should land");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void anAlliesBlowsAreRefusedWhileAStrangersLandAndRemovingTheAllyEndsTheProtection(GameTestHelper helper) {
+        Player owner = helper.makeMockPlayer(GameType.SURVIVAL);
+        Player ally = helper.makeMockPlayer(GameType.SURVIVAL);
+        Player stranger = helper.makeMockPlayer(GameType.SURVIVAL);
+        CompanionEntity companion = ownedCompanionOnTheFloor(helper, owner.getUUID());
+        relationsOf(helper).add(owner.getUUID(), PlayerRelations.Kind.ALLY, ally.getUUID(), "Ally");
+
+        helper.assertFalse(hitCompanion(helper, companion, ally), "an ally's blow should be refused");
+        helper.assertTrue(hitCompanion(helper, companion, stranger), "a stranger's blow should still land");
+
+        relationsOf(helper).remove(owner.getUUID(), ally.getUUID());
+        helper.assertTrue(hitCompanion(helper, companion, ally), "once removed from the list the player's blow should land again");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aListedAllyIsNeverTargetedOrRetaliatedAgainstYetStillCountsAsSomeoneToHelp(GameTestHelper helper) {
+        Player owner = helper.makeMockPlayer(GameType.SURVIVAL);
+        Player ally = helper.makeMockPlayer(GameType.SURVIVAL);
+        Player stranger = helper.makeMockPlayer(GameType.SURVIVAL);
+        CompanionEntity companion = ownedCompanionOnTheFloor(helper, owner.getUUID());
+        relationsOf(helper).add(owner.getUUID(), PlayerRelations.Kind.ALLY, ally.getUUID(), "Ally");
+
+        helper.assertTrue(companion.wantsToAttack(stranger, owner), "retaliation against an unlisted player is the default");
+        helper.assertFalse(companion.wantsToAttack(ally, owner), "an ally must never be retaliated against");
+        helper.assertFalse(companion.canAttack(ally), "an ally must never be a legal target");
+        companion.setTarget(ally);
+        helper.assertTrue(companion.getTarget() == null, "setting an ally as the target should be ignored");
+        helper.assertFalse(companion.isAlliedTo(ally), "allies must stay outside the team check so Assist Strangers still helps them");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void anEnemyPlayerIsFoughtEvenWithRetaliationSwitchedOff(GameTestHelper helper) {
+        Player owner = helper.makeMockPlayer(GameType.SURVIVAL);
+        Player enemy = helper.makeMockPlayer(GameType.SURVIVAL);
+        Player stranger = helper.makeMockPlayer(GameType.SURVIVAL);
+        CompanionEntity companion = ownedCompanionOnTheFloor(helper, owner.getUUID());
+        companion.setCombatDutyEnabled(CombatDuty.RETALIATE_AGAINST_PLAYERS, false);
+        relationsOf(helper).add(owner.getUUID(), PlayerRelations.Kind.ENEMY, enemy.getUUID(), "Enemy");
+
+        helper.assertTrue(companion.wantsToAttack(enemy, owner), "an enemy should be fought whatever the retaliation setting");
+        helper.assertFalse(companion.wantsToAttack(stranger, owner), "an unlisted player should still follow the retaliation setting");
+        helper.assertTrue(hitCompanion(helper, companion, enemy), "an enemy's blow should land like a stranger's");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void playerRelationsKeepEachPlayerInOneListCapTheListsAndRoundTripThroughNbt(GameTestHelper helper) {
+        PlayerRelations relations = new PlayerRelations();
+        UUID owner = UUID.randomUUID();
+        UUID friend = UUID.randomUUID();
+
+        helper.assertTrue(relations.snapshot(owner).protectFromOwner(), "the default snapshot should protect from the owner");
+        helper.assertTrue(relations.snapshot(owner).allies().isEmpty() && relations.snapshot(owner).enemies().isEmpty(), "the default snapshot should have empty lists");
+        helper.assertValueEqual(relations.add(owner, PlayerRelations.Kind.ALLY, owner, "Self"), PlayerRelations.AddResult.IS_OWNER, "adding yourself");
+        helper.assertValueEqual(relations.add(owner, PlayerRelations.Kind.ALLY, friend, "Friend"), PlayerRelations.AddResult.ADDED, "adding an ally");
+        helper.assertTrue(relations.isAlly(owner, friend) && !relations.isEnemy(owner, friend), "the friend should be an ally only");
+        helper.assertValueEqual(relations.add(owner, PlayerRelations.Kind.ENEMY, friend, "Friend"), PlayerRelations.AddResult.ADDED, "moving to enemies");
+        helper.assertTrue(relations.isEnemy(owner, friend) && !relations.isAlly(owner, friend), "the friend should have moved from allies to enemies");
+
+        relations.setProtectFromOwner(owner, false);
+        PlayerRelations loaded = PlayerRelations.load(relations.save(new CompoundTag(), helper.getLevel().registryAccess()), helper.getLevel().registryAccess());
+        helper.assertValueEqual(loaded.snapshot(owner), relations.snapshot(owner), "the snapshot after a save and load");
+        helper.assertFalse(loaded.protectsFromOwner(owner), "the switched-off protection should survive a save and load");
+
+        relations.remove(owner, friend);
+        relations.setProtectFromOwner(owner, true);
+        helper.assertTrue(relations.save(new CompoundTag(), helper.getLevel().registryAccess()).getList("Owners", 10).isEmpty(),
+                "an owner back at the defaults should not be written out");
+
+        for (int i = 0; i < PlayerRelations.MAX_PLAYERS_PER_LIST; i++) {
+            helper.assertValueEqual(relations.add(owner, PlayerRelations.Kind.ALLY, UUID.randomUUID(), "P" + i), PlayerRelations.AddResult.ADDED, "filling the list, entry " + i);
+        }
+        helper.assertValueEqual(relations.add(owner, PlayerRelations.Kind.ALLY, UUID.randomUUID(), "Extra"), PlayerRelations.AddResult.LIST_FULL, "adding past the cap");
+        helper.assertValueEqual(relations.add(owner, PlayerRelations.Kind.ENEMY, UUID.randomUUID(), "Other"), PlayerRelations.AddResult.ADDED, "the other list is capped separately");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    @SuppressWarnings("removal")
+    public static void editingPlayerRelationsFromTheClientAppliesToggleAndRemoveAndRejectsUnknownNames(GameTestHelper helper) {
+        ServerPlayer owner = helper.makeMockServerPlayerInLevel();
+        UUID friend = UUID.randomUUID();
+        relationsOf(helper).add(owner.getUUID(), PlayerRelations.Kind.ENEMY, friend, "Friend");
+
+        PlayerRelationsEdits.apply(owner, EditPlayerRelationsPayload.setProtectFromOwner(false));
+        helper.assertFalse(relationsOf(helper).protectsFromOwner(owner.getUUID()), "the toggle edit should switch protection off");
+        PlayerRelationsEdits.apply(owner, EditPlayerRelationsPayload.add(PlayerRelations.Kind.ALLY, "NobodyByThisName"));
+        helper.assertTrue(relationsOf(helper).snapshot(owner.getUUID()).allies().isEmpty(), "an unknown name should not be added");
+        PlayerRelationsEdits.apply(owner, EditPlayerRelationsPayload.add(PlayerRelations.Kind.ALLY, "  "));
+        helper.assertTrue(relationsOf(helper).snapshot(owner.getUUID()).allies().isEmpty(), "a blank name should not be added");
+        PlayerRelationsEdits.apply(owner, EditPlayerRelationsPayload.remove(friend));
+        helper.assertTrue(relationsOf(helper).snapshot(owner.getUUID()).enemies().isEmpty(), "the remove edit should drop the player");
+        helper.succeed();
+    }
+
+    @SuppressWarnings("removal")
+    private static void enemyPlayerScene(GameTestHelper helper, CombatStance stance, int gap, boolean listed, boolean expectTarget) {
+        layStoneFloor(helper, 0, 0, 31, 31);
+        ServerPlayer owner = placeMockOwner(helper, 2, 2);
+        ServerPlayer other = placeMockOwner(helper, 10 + gap, 10);
+        other.getAbilities().invulnerable = false;
+        if (listed) {
+            relationsOf(helper).add(owner.getUUID(), PlayerRelations.Kind.ENEMY, other.getUUID(), "Enemy");
+        }
+        CompanionEntity companion = createCompanion(helper);
+        companion.setTame(true, false);
+        companion.setOwnerUUID(owner.getUUID());
+        BlockPos spot = helper.absolutePos(new BlockPos(10, 2, 10));
+        companion.setPos(spot.getX() + 0.5D, spot.getY(), spot.getZ() + 0.5D);
+        helper.getLevel().addFreshEntity(companion);
+        companion.setOnGround(true);
+        companion.setMode(CompanionMode.STAY);
+        companion.setStance(stance);
+        if (expectTarget) {
+            helper.succeedWhen(() -> helper.assertTrue(companion.getTarget() == other, "the companion should have picked the player as its target"));
+            return;
+        }
+        boolean[] everTargeted = {false};
+        helper.onEachTick(() -> everTargeted[0] |= companion.getTarget() == other);
+        helper.runAfterDelay(160, () -> {
+            helper.assertFalse(everTargeted[0], "the companion should have left the player alone");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 300)
+    public static void anAggressiveCompanionHuntsAnEnemyPlayerWithinSight(GameTestHelper helper) {
+        enemyPlayerScene(helper, CombatStance.AGGRESSIVE, 12, true, true);
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 300)
+    public static void aReactiveCompanionFightsAnEnemyPlayerStandingNearby(GameTestHelper helper) {
+        enemyPlayerScene(helper, CombatStance.REACTIVE, 5, true, true);
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 300)
+    public static void aReactiveCompanionLeavesADistantEnemyPlayerAlone(GameTestHelper helper) {
+        enemyPlayerScene(helper, CombatStance.REACTIVE, 12, true, false);
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 300)
+    public static void aPassiveCompanionLeavesAnEnemyPlayerAlone(GameTestHelper helper) {
+        enemyPlayerScene(helper, CombatStance.PASSIVE, 5, true, false);
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 300)
+    public static void anAggressiveCompanionLeavesAnUnlistedPlayerAlone(GameTestHelper helper) {
+        enemyPlayerScene(helper, CombatStance.AGGRESSIVE, 5, false, false);
     }
 }

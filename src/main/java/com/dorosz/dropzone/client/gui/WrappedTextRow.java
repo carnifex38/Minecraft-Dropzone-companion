@@ -15,11 +15,11 @@ public final class WrappedTextRow extends AbstractWidget {
     private final List<FormattedCharSequence> lines;
 
     public WrappedTextRow(int x, int y, int w, Component text) {
-        super(x, y, w, computeHeight(text, w), text);
+        super(x, y, w, heightFor(text, w), text);
         this.lines = Minecraft.getInstance().font.split(text, w);
     }
 
-    private static int computeHeight(Component text, int w) {
+    static int heightFor(Component text, int w) {
         Font font = Minecraft.getInstance().font;
         int lineCount = Math.max(1, font.split(text, w).size());
         return lineCount * font.lineHeight + 2;

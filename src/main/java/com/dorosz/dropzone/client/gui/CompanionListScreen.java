@@ -5,6 +5,10 @@ import static com.dorosz.dropzone.client.gui.GuiTheme.drawPanelBorder;
 import java.util.List;
 import java.util.UUID;
 
+import javax.annotation.Nullable;
+
+import com.dorosz.dropzone.entity.CompanionEntity;
+
 import com.dorosz.dropzone.client.skin.SkinLibrary;
 import com.dorosz.dropzone.network.CompanionListPayload;
 import com.dorosz.dropzone.network.CompanionListSink;
@@ -18,9 +22,12 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.PlayerFaceRenderer;
 import net.minecraft.client.gui.components.Renderable;
+import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.world.entity.Entity;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 public class CompanionListScreen extends DialogScreen {
@@ -43,6 +50,7 @@ public class CompanionListScreen extends DialogScreen {
     private View view = View.MAIN;
     private View pickerReturnView = View.MAIN;
     private int ticksSinceRefreshRequest;
+    private boolean selectedLoadedOnClient;
     private CanvasLayout.Panel panel = new CanvasLayout.Panel(0, 0, 0, 0);
     private List<FormattedCharSequence> infoLines = List.of();
     private int infoHeight = INFO_MIN_HEIGHT;
@@ -65,6 +73,9 @@ public class CompanionListScreen extends DialogScreen {
     public void tick() {
         super.tick();
         if (CompanionListSink.revision() != this.lastSeenRevision) {
+            this.rebuild();
+        }
+        if (this.view == View.MAIN && this.selectedId != null && loadedOnClient(this.selectedId) != this.selectedLoadedOnClient) {
             this.rebuild();
         }
         if (this.view == View.FORMATION && ++this.ticksSinceRefreshRequest >= FORMATION_REFRESH_INTERVAL_TICKS) {
@@ -122,7 +133,7 @@ public class CompanionListScreen extends DialogScreen {
         if (this.view == View.FORMATION) {
             return selectorAndInfo + FormationGridWidget.SIZE;
         }
-        return selectorAndInfo + ROW_HEIGHT + ROW_GAP + ROW_HEIGHT;
+        return selectorAndInfo + 3 * ROW_HEIGHT + 2 * ROW_GAP;
     }
 
     private void showView(View next) {
@@ -206,11 +217,54 @@ public class CompanionListScreen extends DialogScreen {
                 .bounds(x + (w - gap) / 2 + gap, y, (w - gap) / 2, ROW_HEIGHT).build());
         y += ROW_HEIGHT + ROW_GAP;
 
+        boolean loadedHere = loadedOnClient(selected.companionId());
+        this.selectedLoadedOnClient = loadedHere;
+        this.addBodyWidget(this.optionsButton(x, y, (w - gap) / 2, "dropzone.screen.tab.behavior", selected, CompanionScreen.Tab.BEHAVIOR, loadedHere));
+        this.addBodyWidget(this.optionsButton(
+                x + (w - gap) / 2 + gap, y, (w - gap) / 2, "dropzone.screen.tab.work", selected, CompanionScreen.Tab.WORK, loadedHere
+        ));
+        y += ROW_HEIGHT + ROW_GAP;
+
         this.addBodyWidget(Button.builder(Component.translatable("dropzone.screen.companion_list.formation"), b -> this.showView(View.FORMATION))
                 .bounds(x, y, w, ROW_HEIGHT).build());
 
         this.addRenderableWidget(Button.builder(Component.translatable("gui.done"), b -> this.onClose())
                 .bounds(x, footerY, w, ROW_HEIGHT).build());
+    }
+
+    @Nullable
+    private static CompanionEntity findOnClient(UUID companionId) {
+        ClientLevel level = Minecraft.getInstance().level;
+        if (level == null) {
+            return null;
+        }
+        for (Entity entity : level.entitiesForRendering()) {
+            if (entity instanceof CompanionEntity companion && companion.isAlive() && companion.getUUID().equals(companionId)) {
+                return companion;
+            }
+        }
+        return null;
+    }
+
+    private static boolean loadedOnClient(UUID companionId) {
+        return findOnClient(companionId) != null;
+    }
+
+    private Button optionsButton(int x, int y, int width, String labelKey, CompanionListPayload.Entry entry, CompanionScreen.Tab tab, boolean loadedHere) {
+        Button button = Button.builder(Component.translatable(labelKey), b -> this.openOptions(entry, tab))
+                .bounds(x, y, width, ROW_HEIGHT).build();
+        button.active = loadedHere;
+        if (!loadedHere) {
+            button.setTooltip(Tooltip.create(Component.translatable("dropzone.screen.companion_list.options_too_far")));
+        }
+        return button;
+    }
+
+    private void openOptions(CompanionListPayload.Entry entry, CompanionScreen.Tab tab) {
+        CompanionEntity companion = findOnClient(entry.companionId());
+        if (companion != null) {
+            CompanionScreen.open(companion, tab);
+        }
     }
 
     private void summon(CompanionListPayload.Entry entry) {

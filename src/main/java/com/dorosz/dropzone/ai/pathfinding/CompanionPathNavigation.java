@@ -132,6 +132,11 @@ public class CompanionPathNavigation extends GroundPathNavigation {
 
     @Nullable
     public Path createProbePath(BlockPos target, int accuracy, float range, int maxVisitedNodes) {
+        return this.createProbePath(ImmutableSet.of(target), accuracy, range, maxVisitedNodes);
+    }
+
+    @Nullable
+    public Path createProbePath(Set<BlockPos> targets, int accuracy, float range, int maxVisitedNodes) {
         if (!this.canUpdatePath()) {
             return null;
         }
@@ -148,7 +153,7 @@ public class CompanionPathNavigation extends GroundPathNavigation {
             PathNavigationRegion region = new PathNavigationRegion(
                     this.level, origin.offset(-extent, -extent, -extent), origin.offset(extent, extent, extent));
             return this.companionPathFinder.findPath(
-                    region, this.mob, ImmutableSet.of(target), range, accuracy, this.multiplierFor(visitLimit));
+                    region, this.mob, targets, range, accuracy, this.multiplierFor(visitLimit));
         } finally {
             PathSearchBudget.charge(tick, System.nanoTime() - startedNanos, degraded);
             if (profiled != 0L) {

@@ -22,6 +22,7 @@ import com.dorosz.dropzone.client.gui.WorkSiteScreen;
 import com.dorosz.dropzone.client.speech.SpeechBubbleRenderer;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.network.CompanionListSink;
+import com.dorosz.dropzone.network.PlayerRelationsSink;
 import com.dorosz.dropzone.network.WorkSiteCompanionCandidatesSink;
 import com.dorosz.dropzone.worksite.WorkSiteMarkerBlock;
 import com.dorosz.dropzone.worksite.WorkSiteMarkerBlockEntity;
@@ -140,5 +141,6 @@ public class DropzoneClient {
         WorkSitePreviewState.clear();
         WorkSiteCompanionCandidatesSink.clear();
         CompanionListSink.clear();
+        PlayerRelationsSink.clear();
     }
 }

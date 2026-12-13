@@ -22,6 +22,7 @@ public class CompanionEmergencyRetreatGoal extends Goal {
     }
 
     public static final float RE_ENGAGE_HEALTH_FRACTION = 0.5F;
+    public static final float RETREAT_DAMAGE_FRACTION = 0.5F;
     private static final double THREAT_SCAN_RADIUS = 10.0D;
     private static final int MIN_HOSTILE_COUNT = 2;
 
@@ -108,6 +109,7 @@ public class CompanionEmergencyRetreatGoal extends Goal {
     @Override
     public void start() {
         this.retreatsStarted++;
+        this.companion.setEmergencyRetreating(true);
         this.phase = Phase.FLEEING;
         this.fleeMoveSucceeded = false;
         this.trapped = false;
@@ -304,6 +306,7 @@ public class CompanionEmergencyRetreatGoal extends Goal {
 
     @Override
     public void stop() {
+        this.companion.setEmergencyRetreating(false);
         this.consumption.cancel();
         this.companion.setSprinting(false);
         this.companion.setAggressive(false);

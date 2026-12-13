@@ -59,6 +59,7 @@ import com.dorosz.dropzone.ai.combat.CompanionEmergencyRetreatGoal;
 import com.dorosz.dropzone.ai.combat.CompanionEquipmentUpgradeGoal;
 import com.dorosz.dropzone.ai.combat.CompanionHealthEatingGoal;
 import com.dorosz.dropzone.ai.combat.CompanionDefendHomeGoal;
+import com.dorosz.dropzone.ai.combat.CompanionHuntEnemyPlayersGoal;
 import com.dorosz.dropzone.ai.combat.CompanionHuntHostilesGoal;
 import com.dorosz.dropzone.ai.combat.CompanionFinishAttackersGoal;
 import com.dorosz.dropzone.ai.combat.CompanionKitingGoal;
@@ -99,6 +100,7 @@ import com.dorosz.dropzone.social.PersonalityCompatibility;
 import com.dorosz.dropzone.social.PersonalityDefinition;
 import com.dorosz.dropzone.social.UndergroundDepthBand;
 import com.dorosz.dropzone.social.PersonalityRegistry;
+import com.dorosz.dropzone.social.PlayerRelations;
 import com.dorosz.dropzone.social.RelationshipData;
 import com.dorosz.dropzone.social.RelationshipMemoryEntry;
 import com.dorosz.dropzone.social.RelationshipTier;
@@ -556,7 +558,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
     @Override
     public boolean canAttack(LivingEntity target) {
-        return super.canAttack(target) && this.isWithinStayGuardRadius(target);
+        return !this.isAllyPlayer(target) && super.canAttack(target) && this.isWithinStayGuardRadius(target);
     }
 
     public void resyncMode() {
@@ -608,6 +610,16 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
     public boolean isBelowRetreatHealth() {
         return this.getHealth() < this.getMaxHealth() * RETREAT_HEALTH_FRACTION;
+    }
+
+    private boolean emergencyRetreating;
+
+    public boolean isEmergencyRetreating() {
+        return this.emergencyRetreating;
+    }
+
+    public void setEmergencyRetreating(boolean emergencyRetreating) {
+        this.emergencyRetreating = emergencyRetreating;
     }
 
     public boolean hasHealingItemInHotbar() {
@@ -670,20 +682,6 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         LivingEntity owner = this.getOwner();
         double threshold = this.getTetherDistance().blocks();
         return owner != null && this.distanceToSqr(owner) >= threshold * threshold;
-    }
-
-    private long followSuspendedUntilTick;
-
-    public void suspendFollowFor(int ticks) {
-        this.followSuspendedUntilTick = this.level().getGameTime() + ticks;
-    }
-
-    public void resumeFollow() {
-        this.followSuspendedUntilTick = 0L;
-    }
-
-    public boolean isFollowSuspended() {
-        return this.level().getGameTime() < this.followSuspendedUntilTick;
     }
 
     public String getSkinId() {
@@ -2107,11 +2105,11 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.goalSelector.addGoal(4, new CompanionHealthEatingGoal(this));
 
         this.goalSelector.addGoal(4, new CompanionDismissalGoal(this));
+        this.goalSelector.addGoal(4, new CompanionOpportunisticMiningGoal(this));
         this.goalSelector.addGoal(5, new CompanionFollowGoal(this, 1.0D, 3.0F, 1.5F));
 
         this.goalSelector.addGoal(6, new CompanionEquipmentUpgradeGoal(this));
         this.goalSelector.addGoal(6, new CompanionOpportunisticFishingGoal(this));
-        this.goalSelector.addGoal(6, new CompanionOpportunisticMiningGoal(this));
         this.goalSelector.addGoal(7, new CompanionWanderGoal(this, 1.0D));
 
         this.goalSelector.addGoal(8, new CompanionBedSleepGoal(this));
@@ -2125,6 +2123,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.targetSelector.addGoal(3, new CompanionSelfDefenseGoal(this));
         this.targetSelector.addGoal(3, new CompanionFinishAttackersGoal(this));
         this.targetSelector.addGoal(4, new CompanionDefendHomeGoal(this));
+        this.targetSelector.addGoal(4, new CompanionHuntEnemyPlayersGoal(this));
         this.targetSelector.addGoal(5, new CompanionHuntHostilesGoal(this));
         this.targetSelector.addGoal(6, new CompanionAssistAllyGoal(this));
         this.targetSelector.addGoal(7, new CompanionAssistStrangerGoal(this));
@@ -2135,13 +2134,50 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
     @Override
     public boolean wantsToAttack(LivingEntity target, LivingEntity owner) {
-        if (target instanceof Player) {
-            return this.isCombatDutyEnabled(CombatDuty.RETALIATE_AGAINST_PLAYERS);
+        if (target instanceof Player player) {
+            if (this.isAllyPlayer(player)) {
+                return false;
+            }
+            return this.isEnemyPlayer(player) || this.isCombatDutyEnabled(CombatDuty.RETALIATE_AGAINST_PLAYERS);
         }
         if (target instanceof TamableAnimal tamed && tamed.isTame()) {
             return !this.isAlliedTo(tamed) && this.isCombatDutyEnabled(CombatDuty.RETALIATE_AGAINST_PLAYERS);
         }
         return true;
+    }
+
+    public boolean isProtectedFromDamageBy(@Nullable Entity attacker) {
+        if (!(attacker instanceof Player player) || !(this.level() instanceof ServerLevel serverLevel)) {
+            return false;
+        }
+        UUID ownerId = this.getOwnerUUID();
+        if (ownerId == null) {
+            return false;
+        }
+        PlayerRelations relations = PlayerRelations.get(serverLevel.getServer());
+        return ownerId.equals(player.getUUID()) ? relations.protectsFromOwner(ownerId) : relations.isAlly(ownerId, player.getUUID());
+    }
+
+    public boolean isAllyPlayer(Entity entity) {
+        return this.hasRelationTo(entity, PlayerRelations.Kind.ALLY);
+    }
+
+    public boolean isEnemyPlayer(Entity entity) {
+        return this.hasRelationTo(entity, PlayerRelations.Kind.ENEMY);
+    }
+
+    public boolean hasEnemyPlayers() {
+        UUID ownerId = this.getOwnerUUID();
+        return ownerId != null && this.level() instanceof ServerLevel serverLevel
+                && PlayerRelations.get(serverLevel.getServer()).hasAny(ownerId, PlayerRelations.Kind.ENEMY);
+    }
+
+    private boolean hasRelationTo(Entity entity, PlayerRelations.Kind kind) {
+        if (!(entity instanceof Player player) || !(this.level() instanceof ServerLevel serverLevel)) {
+            return false;
+        }
+        UUID ownerId = this.getOwnerUUID();
+        return ownerId != null && PlayerRelations.get(serverLevel.getServer()).has(ownerId, kind, player.getUUID());
     }
 
     @Override
@@ -2281,6 +2317,9 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
     @Override
     public void setTarget(@Nullable LivingEntity target) {
+        if (target != null && this.isAllyPlayer(target)) {
+            return;
+        }
 
         if (target != this.getTarget()) {
             this.debugCombatLog("combat target changed: {} -> {} (stance={})", this.getTarget(), target, this.getStance());
@@ -2481,6 +2520,14 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             return navigation.createProbePath(target, accuracy, range, maxVisitedNodes);
         }
         return this.getNavigation().createPath(target, accuracy);
+    }
+
+    @Nullable
+    public Path probePath(Set<BlockPos> targets, int accuracy, float range, int maxVisitedNodes) {
+        if (this.getNavigation() instanceof CompanionPathNavigation navigation) {
+            return navigation.createProbePath(targets, accuracy, range, maxVisitedNodes);
+        }
+        return this.getNavigation().createPath(targets, accuracy);
     }
 
     @Nullable
@@ -2705,6 +2752,9 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
     @Override
     public boolean hurt(DamageSource source, float amount) {
+        if (this.isProtectedFromDamageBy(source.getEntity())) {
+            return false;
+        }
         float healthBefore = this.getHealth();
         boolean landed;
         this.sleep.damageStarted();

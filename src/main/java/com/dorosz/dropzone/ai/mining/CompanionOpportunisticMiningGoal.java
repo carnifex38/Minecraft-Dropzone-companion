@@ -5,6 +5,7 @@ import java.util.Optional;
 
 import javax.annotation.Nullable;
 
+import com.dorosz.dropzone.ai.combat.CompanionHealthEatingGoal;
 import com.dorosz.dropzone.ai.work.TickThrottle;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.CompanionMode;
@@ -28,17 +29,14 @@ public class CompanionOpportunisticMiningGoal extends Goal {
     public static final int[] RANGE_STEPS = {4, 6, 8, 12};
     public static final int RANGE_SLIDER_INDEX = 1;
     public static final int WHILE_FOLLOWING_TOGGLE_INDEX = 1;
-    public static final int SETTLE_TICKS = 40;
     public static final int LEASH_MARGIN_BLOCKS = 6;
 
     private static final double SPEED_MODIFIER = 1.0D;
-    private static final int RESCAN_INTERVAL_TICKS = 40;
+    private static final int RESCAN_INTERVAL_TICKS = 20;
     private static final int REPATH_INTERVAL_TICKS = 20;
     private static final int APPROACH_TIMEOUT_TICKS = 160;
     private static final int SWING_WINDUP_TICKS = 10;
-    private static final int FOLLOW_SUSPENSION_TICKS = 10;
-    private static final double PARTIAL_PATH_END_RANGE_SQR = 6.25D;
-    private static final double STANDING_STILL_VELOCITY_SQR_THRESHOLD = 0.0025D;
+    private static final double ARRIVED_RANGE_SQR = 1.44D;
     private static final String SCAN_BUCKET = AiProfiler.SCAN_PREFIX + "miningFollowScan";
 
     private final CompanionEntity companion;
@@ -47,7 +45,8 @@ public class CompanionOpportunisticMiningGoal extends Goal {
 
     @Nullable
     private BlockPos target;
-    private long eligibleSinceTick = -1L;
+    @Nullable
+    private BlockPos standAt;
     private long approachStartedTick;
     private long windupStartedTick = -1L;
 
@@ -58,6 +57,11 @@ public class CompanionOpportunisticMiningGoal extends Goal {
 
     public static int rangeBlocks(CompanionEntity companion) {
         return rangeBlocks(companion.getWorkJobSettings(WorkJob.MINING));
+    }
+
+    public static double leashBlocks(CompanionEntity companion) {
+        double reach = rangeBlocks(companion) + LEASH_MARGIN_BLOCKS;
+        return Math.min(reach, companion.getTetherDistance().blocks());
     }
 
     private static int rangeBlocks(WorkJobSettings settings) {
@@ -74,15 +78,7 @@ public class CompanionOpportunisticMiningGoal extends Goal {
             return false;
         }
         LivingEntity owner = this.companion.getOwner();
-        if (!this.isEligible(level, owner) || !this.isStandingStill()) {
-            this.eligibleSinceTick = -1L;
-            return false;
-        }
-        long now = level.getGameTime();
-        if (this.eligibleSinceTick < 0L) {
-            this.eligibleSinceTick = now;
-        }
-        if (now - this.eligibleSinceTick < SETTLE_TICKS || !this.rescanThrottle.ready(now, RESCAN_INTERVAL_TICKS)) {
+        if (!this.isEligible(level, owner, rangeBlocks(this.companion)) || !this.rescanThrottle.ready(level.getGameTime(), RESCAN_INTERVAL_TICKS)) {
             return false;
         }
         return this.findAndCacheTarget(level, owner);
@@ -94,7 +90,7 @@ public class CompanionOpportunisticMiningGoal extends Goal {
             return false;
         }
         LivingEntity owner = this.companion.getOwner();
-        if (!this.isEligible(level, owner) || this.target == null) {
+        if (!this.isEligible(level, owner, leashBlocks(this.companion)) || this.target == null) {
             return false;
         }
         if (this.isStillWorthMining(level, owner, this.target)) {
@@ -105,41 +101,33 @@ public class CompanionOpportunisticMiningGoal extends Goal {
     }
 
     @Override
-    public void start() {
-        this.companion.suspendFollowFor(FOLLOW_SUSPENSION_TICKS);
-    }
-
-    @Override
     public void tick() {
         if (!(this.companion.level() instanceof ServerLevel level) || this.target == null) {
             return;
         }
-        this.companion.suspendFollowFor(FOLLOW_SUSPENSION_TICKS);
         this.companion.getLookControl().setLookAt(Vec3.atCenterOf(this.target));
         long now = level.getGameTime();
         if (AdventureOreFinder.canMineFromHere(this.companion, level, this.target)) {
             this.mineWhenWindupIsOver(level, now);
         } else {
-            this.approach(now);
+            this.approach(level, now);
         }
     }
 
     @Override
     public void stop() {
         this.companion.getNavigation().stop();
-        this.companion.resumeFollow();
         this.clearTarget();
-        this.eligibleSinceTick = -1L;
     }
 
-    private boolean isEligible(ServerLevel level, @Nullable LivingEntity owner) {
+    private boolean isEligible(ServerLevel level, @Nullable LivingEntity owner, double reachBlocks) {
         if (owner == null || !owner.isAlive() || owner.level() != level || this.companion.getMode() != CompanionMode.FOLLOW) {
             return false;
         }
         if (!this.companion.isJobEnabled(WorkJob.MINING) || this.companion.isPassenger()) {
             return false;
         }
-        if (this.companion.getTarget() != null || this.companion.isDismissalRequested()) {
+        if (this.companion.getTarget() != null || this.companion.isDismissalRequested() || CompanionHealthEatingGoal.wantsToStartHealing(this.companion)) {
             return false;
         }
         if (!level.getGameRules().getBoolean(GameRules.RULE_MOBGRIEFING) || !this.companion.hasToolType(PickaxeItem.class)) {
@@ -149,16 +137,11 @@ public class CompanionOpportunisticMiningGoal extends Goal {
         if (!settings.isTaskToggleOn(WorkJob.MINING, WHILE_FOLLOWING_TOGGLE_INDEX)) {
             return false;
         }
-        double leash = rangeBlocks(settings) + LEASH_MARGIN_BLOCKS;
-        return this.companion.distanceToSqr(owner) <= leash * leash;
-    }
-
-    private boolean isStandingStill() {
-        return this.companion.getDeltaMovement().horizontalDistanceSqr() < STANDING_STILL_VELOCITY_SQR_THRESHOLD;
+        return this.companion.distanceToSqr(owner) <= reachBlocks * reachBlocks;
     }
 
     private boolean isStillWorthMining(ServerLevel level, LivingEntity owner, BlockPos pos) {
-        double leash = rangeBlocks(this.companion) + LEASH_MARGIN_BLOCKS;
+        double leash = leashBlocks(this.companion);
         return owner.blockPosition().distSqr(pos) <= leash * leash
                 && !this.companion.getMiningState().failedTargets().isRecentlyFailed(pos)
                 && AdventureOreFinder.isWorthMining(this.companion, level, owner, pos);
@@ -166,12 +149,13 @@ public class CompanionOpportunisticMiningGoal extends Goal {
 
     private boolean findAndCacheTarget(ServerLevel level, LivingEntity owner) {
         long started = AiProfiler.start();
-        Optional<BlockPos> found = AdventureOreFinder.find(this.companion, level, owner, rangeBlocks(this.companion));
+        Optional<AdventureOreFinder.Errand> found = AdventureOreFinder.find(this.companion, level, owner, rangeBlocks(this.companion));
         AiProfiler.record(SCAN_BUCKET, started);
         if (found.isEmpty()) {
             return false;
         }
-        this.target = found.get();
+        this.target = found.get().ore();
+        this.standAt = found.get().standAt();
         this.approachStartedTick = level.getGameTime();
         this.windupStartedTick = -1L;
         BlockState oreState = level.getBlockState(this.target);
@@ -202,7 +186,7 @@ public class CompanionOpportunisticMiningGoal extends Goal {
         }
     }
 
-    private void approach(long now) {
+    private void approach(ServerLevel level, long now) {
         if (this.target == null) {
             return;
         }
@@ -210,15 +194,37 @@ public class CompanionOpportunisticMiningGoal extends Goal {
             this.failTarget();
             return;
         }
-        if (!this.companion.getNavigation().isDone() || !this.repathThrottle.ready(now, REPATH_INTERVAL_TICKS)) {
+        if (!this.companion.getNavigation().isDone()) {
             return;
         }
-        Path path = this.companion.getNavigation().createPath(this.target, 1);
-        if (!CompanionEntity.isPathUsable(path, this.target, PARTIAL_PATH_END_RANGE_SQR)) {
+        BlockPos spot = this.standAt != null ? this.standAt : this.planStandingSpot(level);
+        if (spot == null || this.hasArrivedAt(spot)) {
+            this.failTarget();
+            return;
+        }
+        this.standAt = spot;
+        if (!this.companion.canProbePathNow() || !this.repathThrottle.ready(now, REPATH_INTERVAL_TICKS)) {
+            return;
+        }
+        Path path = MiningStandingSpots.pathTo(this.companion, spot);
+        if (path == null) {
             this.failTarget();
             return;
         }
         this.companion.getNavigation().moveTo(path, SPEED_MODIFIER);
+    }
+
+    @Nullable
+    private BlockPos planStandingSpot(ServerLevel level) {
+        LivingEntity owner = this.companion.getOwner();
+        if (owner == null || this.target == null) {
+            return null;
+        }
+        return AdventureOreFinder.findStandingSpot(this.companion, level, owner, this.target).orElse(null);
+    }
+
+    private boolean hasArrivedAt(BlockPos spot) {
+        return this.companion.position().distanceToSqr(Vec3.atBottomCenterOf(spot)) <= ARRIVED_RANGE_SQR;
     }
 
     private void failTarget() {
@@ -230,6 +236,7 @@ public class CompanionOpportunisticMiningGoal extends Goal {
 
     private void clearTarget() {
         this.target = null;
+        this.standAt = null;
         this.windupStartedTick = -1L;
     }
 }

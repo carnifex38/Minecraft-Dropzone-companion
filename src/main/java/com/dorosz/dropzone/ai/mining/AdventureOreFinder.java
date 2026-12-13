@@ -5,6 +5,8 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 
+import javax.annotation.Nullable;
+
 import com.dorosz.dropzone.entity.CompanionEntity;
 
 import net.minecraft.core.BlockPos;
@@ -15,7 +17,6 @@ import net.minecraft.world.item.PickaxeItem;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.Fallable;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -23,21 +24,24 @@ import net.minecraft.world.phys.Vec3;
 final class AdventureOreFinder {
     private static final int MAX_CANDIDATES = 48;
     private static final int MAX_REACHABILITY_CHECKS = 4;
-    private static final float PROBE_RANGE = 32.0F;
-    private static final int PROBE_NODES = 256;
-    private static final double PARTIAL_PATH_END_RANGE_SQR = 6.25D;
     private static final Direction[] FACES = Direction.values();
+
+    record Errand(BlockPos ore, @Nullable BlockPos standAt) {}
 
     private AdventureOreFinder() {}
 
-    static Optional<BlockPos> find(CompanionEntity companion, ServerLevel level, LivingEntity owner, int rangeBlocks) {
+    static Optional<Errand> find(CompanionEntity companion, ServerLevel level, LivingEntity owner, int rangeBlocks) {
         Vec3 eye = companion.getEyePosition();
         List<BlockPos> candidates = collectCandidates(companion, level, owner, rangeBlocks);
         candidates.sort(Comparator.comparingDouble(pos -> eye.distanceToSqr(Vec3.atCenterOf(pos))));
         int reachabilityChecks = 0;
         for (BlockPos pos : candidates) {
-            if (canMineFromHere(companion, level, pos) || isReachableByPath(companion, pos)) {
-                return Optional.of(pos);
+            if (canMineFromHere(companion, level, pos)) {
+                return Optional.of(new Errand(pos, null));
+            }
+            Optional<BlockPos> standAt = findStandingSpot(companion, level, owner, pos);
+            if (standAt.isPresent()) {
+                return Optional.of(new Errand(pos, standAt.get()));
             }
             companion.getMiningState().failedTargets().recordFailure(pos);
             if (++reachabilityChecks >= MAX_REACHABILITY_CHECKS) {
@@ -45,6 +49,10 @@ final class AdventureOreFinder {
             }
         }
         return Optional.empty();
+    }
+
+    static Optional<BlockPos> findStandingSpot(CompanionEntity companion, ServerLevel level, LivingEntity owner, BlockPos orePos) {
+        return MiningStandingSpots.findReachable(companion, level, orePos, owner.blockPosition(), CompanionOpportunisticMiningGoal.leashBlocks(companion) - 1.0D);
     }
 
     static boolean isWorthMining(CompanionEntity companion, ServerLevel level, LivingEntity owner, BlockPos pos) {
@@ -65,7 +73,10 @@ final class AdventureOreFinder {
     }
 
     static boolean canMineFromHere(CompanionEntity companion, ServerLevel level, BlockPos pos) {
-        Vec3 eye = companion.getEyePosition();
+        return canMineFrom(companion, level, companion.getEyePosition(), pos);
+    }
+
+    static boolean canMineFrom(CompanionEntity companion, ServerLevel level, Vec3 eye, BlockPos pos) {
         Vec3 center = Vec3.atCenterOf(pos);
         if (eye.distanceToSqr(center) > CompanionMiningController.MINE_RANGE_SQR) {
             return false;
@@ -106,14 +117,6 @@ final class AdventureOreFinder {
             }
         }
         return candidates;
-    }
-
-    private static boolean isReachableByPath(CompanionEntity companion, BlockPos pos) {
-        if (!companion.canProbePathNow()) {
-            return true;
-        }
-        Path path = companion.probePath(pos, 1, PROBE_RANGE, PROBE_NODES);
-        return CompanionEntity.isPathUsable(path, pos, PARTIAL_PATH_END_RANGE_SQR);
     }
 
     private static boolean isFloorUnderFoot(BlockPos pos, LivingEntity owner, CompanionEntity companion) {

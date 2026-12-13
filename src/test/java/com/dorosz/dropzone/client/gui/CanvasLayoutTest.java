@@ -7,11 +7,13 @@ import com.dorosz.dropzone.client.gui.CanvasLayout.RailMode;
 
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CanvasLayoutTest {
+    private static final float UNSCALED = 1.0F;
     private static final int SMALLEST_WIDTH = 320;
     private static final int LARGEST_WIDTH = 1600;
     private static final int SMALLEST_HEIGHT = 240;
@@ -59,6 +61,192 @@ class CanvasLayoutTest {
         assertEquals(102, cluster.panelTop());
         assertEquals(462, cluster.panelBottom());
         assertEquals(229, cluster.railX());
+    }
+
+    @Test
+    void theBehaviorCardIsThePlainCardOnEveryCanvasTooNarrowForFourBoxesOfTheSmallestText() {
+        assertEquals(374, CanvasLayout.BEHAVIOR_WIDE_CARD_MIN_WIDTH);
+        for (int width = SMALLEST_WIDTH; width <= LARGEST_WIDTH; width++) {
+            Cluster behavior = CanvasLayout.cluster(width, 360, ContentKind.BEHAVIOR);
+            if (behavior.cardWidth() > CanvasLayout.CARD_MAX_WIDTH) {
+                assertTrue(behavior.cardWidth() >= CanvasLayout.BEHAVIOR_WIDE_CARD_MIN_WIDTH, "a widened card is too narrow at width " + width);
+            } else {
+                assertEquals(CanvasLayout.cluster(width, 360, ContentKind.CARD), behavior,
+                        "the Behavior card differs from the plain card at width " + width);
+            }
+        }
+        assertEquals(CanvasLayout.cluster(SMALLEST_WIDTH, SMALLEST_HEIGHT, ContentKind.CARD),
+                CanvasLayout.cluster(SMALLEST_WIDTH, SMALLEST_HEIGHT, ContentKind.BEHAVIOR));
+        assertTrue(CanvasLayout.cluster(640, 360, ContentKind.BEHAVIOR).cardWidth() > CanvasLayout.CARD_MAX_WIDTH);
+    }
+
+    @Test
+    void theBehaviorCardFillsTheReferenceCanvasSoFourColumnsFit() {
+        Cluster reference = CanvasLayout.cluster(640, 360, ContentKind.BEHAVIOR);
+        assertEquals(478, reference.cardWidth());
+        assertEquals(10, reference.railX());
+        assertEquals(630, reference.contentRight());
+        assertEquals(34, reference.panelTop());
+        assertEquals(350, reference.panelBottom());
+        assertEquals(CanvasLayout.cluster(640, 360, ContentKind.CARD).panelTop(), reference.panelTop());
+    }
+
+    @Test
+    void theBehaviorCardOnlyGrowsWhenFourBoxesOfTheSmallestTextFitInIt() {
+        for (int width = SMALLEST_WIDTH; width <= LARGEST_WIDTH; width++) {
+            Cluster plain = CanvasLayout.cluster(width, 360, ContentKind.CARD);
+            Cluster behavior = CanvasLayout.cluster(width, 360, ContentKind.BEHAVIOR);
+            int inner = behavior.cardWidth() - 2 * CanvasLayout.CARD_INNER_PADDING;
+            if (behavior.cardWidth() > plain.cardWidth()) {
+                assertEquals(4, CanvasLayout.choiceColumns(inner, CanvasLayout.textScale(3)), "a wider Behavior card at width " + width + " should hold four columns");
+                assertTrue(behavior.cardWidth() <= CanvasLayout.BEHAVIOR_WIDE_CARD_MAX_WIDTH, "too wide at " + width);
+            } else {
+                assertEquals(plain.cardWidth(), behavior.cardWidth(), "the Behavior card should match the plain card at width " + width);
+            }
+        }
+    }
+
+    @Test
+    void theReferenceBehaviorCardLaysOutFourColumnsAndANarrowerOneTwoByTwo() {
+        int referenceInner = CanvasLayout.cluster(640, 360, ContentKind.BEHAVIOR).cardWidth() - 2 * CanvasLayout.CARD_INNER_PADDING;
+        assertEquals(2, CanvasLayout.choiceColumns(referenceInner, UNSCALED));
+        assertEquals(4, CanvasLayout.choiceColumns(referenceInner, CanvasLayout.textScale(3)));
+        assertEquals(108, CanvasLayout.choiceColumnWidth(referenceInner, 4));
+        int narrowerInner = CanvasLayout.cluster(533, 300, ContentKind.BEHAVIOR).cardWidth() - 2 * CanvasLayout.CARD_INNER_PADDING;
+        assertEquals(2, CanvasLayout.choiceColumns(narrowerInner, UNSCALED));
+        assertEquals(2, CanvasLayout.choiceColumns(narrowerInner, CanvasLayout.textScale(3)));
+        assertEquals(163, CanvasLayout.choiceColumnWidth(narrowerInner, 2));
+        int wideInner = CanvasLayout.cluster(960, 540, ContentKind.BEHAVIOR).cardWidth() - 2 * CanvasLayout.CARD_INNER_PADDING;
+        assertEquals(4, CanvasLayout.choiceColumns(wideInner, UNSCALED));
+        assertEquals(1, CanvasLayout.choiceColumns(CanvasLayout.cluster(SMALLEST_WIDTH, SMALLEST_HEIGHT, ContentKind.BEHAVIOR).cardWidth()
+                - 2 * CanvasLayout.CARD_INNER_PADDING, UNSCALED));
+    }
+
+    @Test
+    void choiceColumnCountsSwitchAtTheirExactThresholds() {
+        assertEquals(4, CanvasLayout.choiceColumns(474, UNSCALED));
+        assertEquals(2, CanvasLayout.choiceColumns(473, UNSCALED));
+        assertEquals(2, CanvasLayout.choiceColumns(262, UNSCALED));
+        assertEquals(1, CanvasLayout.choiceColumns(261, UNSCALED));
+        float twoThirds = CanvasLayout.textScale(3);
+        assertEquals(4, CanvasLayout.choiceColumns(346, twoThirds));
+        assertEquals(2, CanvasLayout.choiceColumns(345, twoThirds));
+        assertEquals(2, CanvasLayout.choiceColumns(198, twoThirds));
+        assertEquals(1, CanvasLayout.choiceColumns(197, twoThirds));
+    }
+
+    @Test
+    void textIsScaledOnlyFromGuiScaleThreeAndAlwaysByWholeScreenPixelsPerFontPixel() {
+        assertEquals(1.0F, CanvasLayout.textScale(1));
+        assertEquals(1.0F, CanvasLayout.textScale(2));
+        assertEquals(0.75F, CanvasLayout.textScale(4));
+        for (int guiScale = 3; guiScale <= 8; guiScale++) {
+            assertEquals(guiScale - 1, guiScale * CanvasLayout.textScale(guiScale), 0.0001F, "font pixels are not whole screen pixels at GUI scale " + guiScale);
+        }
+        assertEquals(6, CanvasLayout.scaledLineHeight(CanvasLayout.textScale(3)));
+        assertEquals(7, CanvasLayout.scaledLineHeight(CanvasLayout.textScale(4)));
+        assertEquals(9, CanvasLayout.scaledLineHeight(UNSCALED));
+        assertEquals(20, CanvasLayout.choiceOptionHeight(CanvasLayout.scaledLineHeight(UNSCALED)));
+        assertEquals(17, CanvasLayout.choiceOptionHeight(CanvasLayout.scaledLineHeight(CanvasLayout.textScale(3))));
+        assertEquals(22, CanvasLayout.choiceBoxHeadingHeight(CanvasLayout.scaledLineHeight(UNSCALED), 1));
+        assertEquals(16, CanvasLayout.choiceBoxHeadingHeight(CanvasLayout.scaledLineHeight(CanvasLayout.textScale(3)), 1));
+        assertEquals(22, CanvasLayout.choiceBoxHeadingHeight(CanvasLayout.scaledLineHeight(CanvasLayout.textScale(3)), 2));
+    }
+
+    @Test
+    void everyCategoryBoxHoldsOnlyItsOptionsAndTheHeadingSitsAboveIt() {
+        int twoThirdsLine = CanvasLayout.scaledLineHeight(CanvasLayout.textScale(3));
+        assertEquals(130, CanvasLayout.choiceBoxHeight(6, twoThirdsLine));
+        assertEquals(67, CanvasLayout.choiceBoxHeight(3, twoThirdsLine));
+        assertEquals(148, CanvasLayout.choiceBoxHeight(6, CanvasLayout.scaledLineHeight(UNSCALED)));
+        for (int lineHeight = 6; lineHeight <= 9; lineHeight++) {
+            for (int options = 1; options <= 7; options++) {
+                int box = CanvasLayout.choiceBoxHeight(options, lineHeight);
+                int content = options * CanvasLayout.choiceOptionHeight(lineHeight) + (options - 1) * CanvasLayout.CHOICE_OPTION_GAP;
+                assertEquals(content + 2 * CanvasLayout.CHOICE_BOX_PADDING, box);
+                assertTrue(CanvasLayout.choiceBoxHeight(options + 1, lineHeight) > box);
+            }
+        }
+    }
+
+    @Test
+    void everyChoiceColumnKeepsItsMinimumWidthOnEverySupportedCanvas() {
+        for (int width = SMALLEST_WIDTH; width <= LARGEST_WIDTH; width++) {
+            int inner = CanvasLayout.cluster(width, 360, ContentKind.BEHAVIOR).cardWidth() - 2 * CanvasLayout.CARD_INNER_PADDING;
+            int unscaledColumns = CanvasLayout.choiceColumns(inner, UNSCALED);
+            for (int guiScale = 1; guiScale <= 5; guiScale++) {
+                float textScale = CanvasLayout.textScale(guiScale);
+                int columns = CanvasLayout.choiceColumns(inner, textScale);
+                int columnWidth = CanvasLayout.choiceColumnWidth(inner, columns);
+                int minimum = CanvasLayout.choiceColumnMinWidth(columns, textScale);
+                assertTrue(columnWidth >= minimum, columns + " columns at width " + width + ", GUI scale " + guiScale + " are only " + columnWidth + " wide");
+                assertTrue(columns * columnWidth + (columns - 1) * CanvasLayout.CHOICE_COLUMN_GAP <= inner,
+                        "the columns overflow at width " + width + ", GUI scale " + guiScale);
+                assertTrue(columns >= unscaledColumns, "smaller text gave fewer columns at width " + width + ", GUI scale " + guiScale);
+            }
+        }
+    }
+
+    @Test
+    void chipsShareTheirRowWithoutOverflowingOrGrowingPastTheirText() {
+        assertArrayEquals(new int[] {60, 70, 70}, CanvasLayout.shareWidths(new int[] {60, 120, 125}, 200));
+        assertArrayEquals(new int[] {60, 120, 125}, CanvasLayout.shareWidths(new int[] {60, 120, 125}, 400));
+        assertArrayEquals(new int[] {0, 0}, CanvasLayout.shareWidths(new int[] {40, 50}, 0));
+        assertArrayEquals(new int[0], CanvasLayout.shareWidths(new int[0], 100));
+        for (int budget = 0; budget <= 400; budget++) {
+            int[] natural = {35, 90, 140, 61};
+            int[] widths = CanvasLayout.shareWidths(natural, budget);
+            int total = 0;
+            for (int i = 0; i < natural.length; i++) {
+                assertTrue(widths[i] >= 0 && widths[i] <= natural[i], "chip " + i + " has width " + widths[i] + " of " + natural[i] + " at budget " + budget);
+                total += widths[i];
+            }
+            assertTrue(total <= budget, "chips take " + total + " of " + budget);
+        }
+    }
+
+    @Test
+    void theHintPanelLeavesRoomToScrollOnEverySupportedCanvas() {
+        for (int width = SMALLEST_WIDTH; width <= LARGEST_WIDTH; width += 7) {
+            for (int height = SMALLEST_HEIGHT; height <= LARGEST_HEIGHT; height += 9) {
+                Cluster cluster = CanvasLayout.cluster(width, height, ContentKind.BEHAVIOR);
+                int cardHeight = cluster.panelBottom() - cluster.panelTop();
+                boolean compact = CanvasLayout.compactHintPanel(cardHeight);
+                for (int guiScale = 1; guiScale <= 5; guiScale++) {
+                    float textScale = CanvasLayout.textScale(guiScale);
+                    int lineHeight = CanvasLayout.scaledLineHeight(textScale);
+                    int panelHeight = CanvasLayout.hintPanelHeight(compact, lineHeight, CanvasLayout.hintBodyLines(compact, textScale));
+                    int viewport = cardHeight - 2 * CanvasLayout.CARD_INNER_PADDING - panelHeight - CanvasLayout.HINT_PANEL_GAP;
+                    assertTrue(viewport >= 80, "only " + viewport + " px left to scroll at " + width + "x" + height + ", GUI scale " + guiScale);
+                }
+            }
+        }
+    }
+
+    @Test
+    void theReferenceCardKeepsTheFullHintPanelAndItsPreview() {
+        Cluster reference = CanvasLayout.cluster(640, 360, ContentKind.BEHAVIOR);
+        int cardHeight = reference.panelBottom() - reference.panelTop();
+        assertFalse(CanvasLayout.compactHintPanel(cardHeight));
+        int panelWidth = reference.cardWidth() - 2 * CanvasLayout.CARD_INNER_PADDING;
+        float twoThirds = CanvasLayout.textScale(3);
+        int unscaledHeight = CanvasLayout.hintPanelHeight(false, 9, CanvasLayout.hintBodyLines(false, UNSCALED));
+        int scaledHeight = CanvasLayout.hintPanelHeight(false, 6, CanvasLayout.hintBodyLines(false, twoThirds));
+        assertEquals(79, unscaledHeight);
+        assertEquals(64, scaledHeight);
+        assertEquals(56, CanvasLayout.hintPreviewSize(panelWidth, false, unscaledHeight));
+        assertEquals(48, CanvasLayout.hintPreviewSize(panelWidth, false, scaledHeight));
+        assertEquals(0, CanvasLayout.hintPreviewSize(panelWidth, true, 37));
+        assertEquals(0, CanvasLayout.hintPreviewSize(CanvasLayout.HINT_PREVIEW_MIN_PANEL_WIDTH - 1, false, unscaledHeight));
+        assertEquals(4, CanvasLayout.hintBodyLines(false, UNSCALED));
+        assertEquals(3, CanvasLayout.hintBodyLines(true, UNSCALED));
+        assertEquals(3, CanvasLayout.hintBodyLines(false, twoThirds));
+        assertEquals(2, CanvasLayout.hintBodyLines(true, twoThirds));
+        assertEquals(3, CanvasLayout.hintBodyLines(true, CanvasLayout.textScale(4)));
+        assertEquals(55, CanvasLayout.hintPanelHeight(true, 9, 3));
+        assertEquals(37, CanvasLayout.hintPanelHeight(true, 6, 2));
+        assertTrue(CanvasLayout.compactHintPanel(CanvasLayout.HINT_PANEL_COMPACT_BELOW_CARD_HEIGHT - 1));
+        assertFalse(CanvasLayout.compactHintPanel(CanvasLayout.HINT_PANEL_COMPACT_BELOW_CARD_HEIGHT));
     }
 
     @Test

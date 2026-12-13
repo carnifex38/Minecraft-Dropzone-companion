@@ -23,10 +23,10 @@ import com.dorosz.dropzone.ai.fishing.CompanionOpportunisticFishingGoal;
 import com.dorosz.dropzone.ai.mining.CompanionMiningController;
 import com.dorosz.dropzone.ai.mining.CompanionOpportunisticMiningGoal;
 import com.dorosz.dropzone.ai.woodcutting.CompanionWoodCuttingController;
+import com.dorosz.dropzone.client.ChatDisplayConfig;
 import com.dorosz.dropzone.client.debug.HomeRadiusDebugState;
 import com.dorosz.dropzone.client.debug.WorkRadiusDebugState;
 import com.dorosz.dropzone.client.skin.SkinLibrary;
-import com.dorosz.dropzone.entity.Attentiveness;
 import com.dorosz.dropzone.entity.CombatDuty;
 import com.dorosz.dropzone.entity.CombatProfile;
 import com.dorosz.dropzone.entity.CombatStance;
@@ -51,7 +51,6 @@ import com.dorosz.dropzone.network.SetCompanionPersonalityPayload;
 import com.dorosz.dropzone.network.ReleaseCompanionPayload;
 import com.dorosz.dropzone.network.RequestDismissalPayload;
 import com.dorosz.dropzone.network.SetAllWorkJobsEnabledPayload;
-import com.dorosz.dropzone.network.SetAttentivenessPayload;
 import com.dorosz.dropzone.network.SetCombatDutyPayload;
 import com.dorosz.dropzone.network.SetCombatProfilePayload;
 import com.dorosz.dropzone.network.SetCombatStancePayload;
@@ -96,6 +95,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.TagKey;
@@ -111,7 +111,7 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 public class CompanionScreen extends Screen {
-    private enum Tab {
+    enum Tab {
         BEHAVIOR("dropzone.screen.tab.behavior", Items.COMPASS),
         INVENTORY("dropzone.screen.tab.inventory", Items.CHEST),
         HOME_BASE("dropzone.screen.tab.home_base", Items.RED_BED),
@@ -138,9 +138,13 @@ public class CompanionScreen extends Screen {
 
     private record ProfileOption(CombatProfile profile, Component label) {}
 
-    private record AttentivenessOption(Attentiveness level, Component label, Component description) {}
-
     private record DutyOption(HomeDuty duty, Component label) {}
+
+    private record HintTarget(AbstractWidget widget, BehaviorHintPanel.Content content) {}
+
+    private record ChoiceEntry(Component label, boolean selected, boolean pickable, Runnable onPick, BehaviorHintPanel.Content hint) {}
+
+    private record ChoiceSection(Component number, Component subtitle, List<ChoiceEntry> entries) {}
 
     private record TetherDistanceOption(TetherDistance value, Component label) {}
 
@@ -161,15 +165,6 @@ public class CompanionScreen extends Screen {
             new LowHealthOption(LowHealthResponse.RETREAT_TO_HEAL, Component.translatable("dropzone.low_health.retreat_to_heal")),
             new LowHealthOption(LowHealthResponse.ALWAYS_RETREAT, Component.translatable("dropzone.low_health.always_retreat")),
             new LowHealthOption(LowHealthResponse.STAND_GROUND, Component.translatable("dropzone.low_health.stand_ground"))
-    );
-
-    private static final List<AttentivenessOption> ATTENTIVENESS_OPTIONS = List.of(
-            new AttentivenessOption(Attentiveness.RESERVED, Component.translatable("dropzone.attentiveness.reserved"),
-                    Component.translatable("dropzone.attentiveness.reserved.description")),
-            new AttentivenessOption(Attentiveness.NORMAL, Component.translatable("dropzone.attentiveness.normal"),
-                    Component.translatable("dropzone.attentiveness.normal.description")),
-            new AttentivenessOption(Attentiveness.ATTENTIVE, Component.translatable("dropzone.attentiveness.attentive"),
-                    Component.translatable("dropzone.attentiveness.attentive.description"))
     );
 
     private static final List<ProfileOption> PROFILE_OPTIONS = List.of(
@@ -397,6 +392,7 @@ public class CompanionScreen extends Screen {
     private static final int ROW_GAP = 6;
     private static final int TITLE_ROW_HEIGHT = 16;
     private static final int SLIDER_HEIGHT = 30;
+    private static final int CHOICE_SECTION_GAP = 10;
 
     private static final int SEARCH_HEIGHT = 18;
     private static final int REFRESH_BUTTON_WIDTH = 60;
@@ -412,7 +408,7 @@ public class CompanionScreen extends Screen {
 
     private final CompanionEntity companion;
 
-    private Tab activeTab = Tab.BEHAVIOR;
+    private Tab activeTab;
 
     private boolean releaseArmed;
 
@@ -445,6 +441,13 @@ public class CompanionScreen extends Screen {
     private double cardScrollOffset;
     private int cardContentHeight;
     private int cardMaxScroll;
+    private int cardViewportTop;
+    private int cardContentTop;
+    private final List<AbstractWidget> pinnedCardWidgets = new ArrayList<>();
+    private final List<HintTarget> behaviorHintTargets = new ArrayList<>();
+    private BehaviorHintPanel behaviorHintPanel;
+    private float behaviorTextScale = 1.0F;
+    private BehaviorHintPanel.Content behaviorOverview;
 
     private final List<AbstractWidget> workListWidgets = new ArrayList<>();
     private double workListScrollOffset;
@@ -452,8 +455,13 @@ public class CompanionScreen extends Screen {
     private int workListMaxScroll;
 
     public CompanionScreen(CompanionEntity companion) {
+        this(companion, Tab.BEHAVIOR);
+    }
+
+    private CompanionScreen(CompanionEntity companion, Tab startingTab) {
         super(Component.translatable("dropzone.screen.companion.title"));
         this.companion = companion;
+        this.activeTab = startingTab;
         this.showingWorkSiteGuide = !hasAnyWorkJobEnabled(companion);
     }
 
@@ -483,6 +491,10 @@ public class CompanionScreen extends Screen {
         this.shownMode = this.companion.getMode();
         this.clearWidgets();
         this.cardWidgets.clear();
+        this.pinnedCardWidgets.clear();
+        this.behaviorHintTargets.clear();
+        this.behaviorHintPanel = null;
+        this.behaviorOverview = null;
         this.workListWidgets.clear();
         this.skinPickerGrid = null;
         this.itemCandidateGrid = null;
@@ -497,8 +509,9 @@ public class CompanionScreen extends Screen {
             this.buildWorkJobList();
         }
 
-        int naturalStartY = this.cardTop() + CARD_PADDING;
-        int finalY = naturalStartY;
+        this.cardViewportTop = this.cardTop();
+        this.cardContentTop = this.cardTop() + CARD_PADDING;
+        int finalY = this.cardContentTop;
         if (this.fieldPicker != null) {
             finalY = this.buildFieldPickerCard(this.fieldPicker);
         } else if (this.activeTab == Tab.BEHAVIOR) {
@@ -512,7 +525,7 @@ public class CompanionScreen extends Screen {
         } else if (this.activeTab == Tab.INFO) {
             finalY = this.buildInfoCard();
         }
-        this.finalizeCardScrolling(naturalStartY, finalY);
+        this.finalizeCardScrolling(this.cardContentTop, finalY);
     }
 
     private void recomputeLayout() {
@@ -521,6 +534,7 @@ public class CompanionScreen extends Screen {
 
     private CanvasLayout.ContentKind layoutKind() {
         return switch (this.activeTab) {
+            case BEHAVIOR -> CanvasLayout.ContentKind.BEHAVIOR;
             case WORK -> CanvasLayout.ContentKind.WORK;
             case CUSTOMIZE -> CanvasLayout.ContentKind.CUSTOMIZE;
             default -> CanvasLayout.ContentKind.CARD;
@@ -635,6 +649,12 @@ public class CompanionScreen extends Screen {
         return widget;
     }
 
+    private AbstractWidget addPinnedCardWidget(AbstractWidget widget) {
+        this.addWidget(widget);
+        this.pinnedCardWidgets.add(widget);
+        return widget;
+    }
+
     private AbstractWidget addWorkListWidget(AbstractWidget widget) {
         this.addWidget(widget);
         this.workListWidgets.add(widget);
@@ -686,52 +706,134 @@ public class CompanionScreen extends Screen {
     private int buildBehaviorCard() {
         int x = this.cardX() + CARD_PADDING;
         int w = this.cardWidth() - CARD_PADDING * 2;
-        int y = this.cardTop() + CARD_PADDING - (int) Math.round(this.cardScrollOffset);
-
-        y = this.addSectionLabel(x, y, w, "dropzone.screen.behavior.title");
+        int panelY = this.cardTop() + CARD_PADDING;
+        Component name = this.companion.getDisplayName();
 
         CompanionMode mode = this.companion.getMode();
-        int modeIndex = mode == CompanionMode.HOME ? -1 : indexOfCurrent(MODE_OPTIONS, o -> o.mode() == mode);
-        String modeLabelKey = mode == CompanionMode.HOME ? "dropzone.screen.behavior.mode_home_label" : "dropzone.screen.behavior.mode_label";
-        Component modeValue = mode == CompanionMode.HOME ? Component.translatable("dropzone.mode.home") : MODE_OPTIONS.get(modeIndex).label();
-        y = this.addFieldRow(x, y, w, modeLabelKey, modeValue, () -> this.openFieldPicker(
-                modeLabelKey, MODE_OPTIONS.stream().map(ModeOption::label).toList(), modeIndex,
-                picked -> this.selectMode(MODE_OPTIONS.get(picked).mode())
-        ));
-
         CombatStance stance = this.companion.getStance();
-        int stanceIndex = indexOfCurrent(STANCE_OPTIONS, o -> o.stance() == stance);
-        y = this.addFieldRow(x, y, w, "dropzone.screen.behavior.stance_label", STANCE_OPTIONS.get(stanceIndex).label(), () -> this.openFieldPicker(
-                "dropzone.screen.behavior.stance_label", STANCE_OPTIONS.stream().map(StanceOption::label).toList(), stanceIndex,
-                picked -> this.selectStance(STANCE_OPTIONS.get(picked).stance())
-        ));
-
         LowHealthResponse lowHealthResponse = this.companion.getLowHealthResponse();
-        int lowHealthIndex = indexOfCurrent(LOW_HEALTH_OPTIONS, o -> o.response() == lowHealthResponse);
-        y = this.addFieldRow(x, y, w, "dropzone.screen.behavior.low_health_label", LOW_HEALTH_OPTIONS.get(lowHealthIndex).label(), () -> this.openFieldPicker(
-                "dropzone.screen.behavior.low_health_label", LOW_HEALTH_OPTIONS.stream().map(LowHealthOption::label).toList(), lowHealthIndex,
-                picked -> this.selectLowHealthResponse(LOW_HEALTH_OPTIONS.get(picked).response())
-        ));
-
         CombatProfile profile = this.companion.getProfile();
         List<ProfileOption> profileOptions = profileOptions();
         int profileIndex = indexOfCurrent(profileOptions, o -> o.profile() == profile);
-        y = this.addFieldRow(x, y, w, "dropzone.screen.behavior.profile_label", profileOptions.get(profileIndex).label(), () -> this.openFieldPicker(
-                "dropzone.screen.behavior.profile_label", profileOptions.stream().map(ProfileOption::label).toList(), profileIndex,
-                picked -> this.selectProfile(profileOptions.get(picked).profile()),
-                profileOptions.stream().map(option -> option.profile().castsSpells() ? SpellListText.tooltip(option.profile()) : null).toList()
+        Component modeLabel = mode == CompanionMode.HOME
+                ? Component.translatable("dropzone.mode.home")
+                : MODE_OPTIONS.get(indexOfCurrent(MODE_OPTIONS, o -> o.mode() == mode)).label();
+        Component stanceLabel = STANCE_OPTIONS.get(indexOfCurrent(STANCE_OPTIONS, o -> o.stance() == stance)).label();
+        Component lowHealthLabel = LOW_HEALTH_OPTIONS.get(indexOfCurrent(LOW_HEALTH_OPTIONS, o -> o.response() == lowHealthResponse)).label();
+        Component profileLabel = profileOptions.get(profileIndex).label();
+
+        boolean compact = CanvasLayout.compactHintPanel(this.cardBottom() - this.cardTop());
+        float textScale = ScaledText.currentScale();
+        this.behaviorTextScale = textScale;
+        int previewSize = CanvasLayout.hintPreviewSize(w, compact, BehaviorHintPanel.heightFor(compact, textScale));
+        BehaviorHintPanel.Content overview = this.behaviorOverview(
+                name, mode, stance, lowHealthResponse, stanceLabel, modeLabel, profileLabel, lowHealthLabel,
+                compact, BehaviorHintPanel.textWidthFor(w, previewSize), textScale
+        );
+        BehaviorHintPanel panel = new BehaviorHintPanel(x, panelY, w, compact, previewSize, textScale, overview);
+        this.addPinnedCardWidget(panel);
+        if (previewSize > 0) {
+            this.addPinnedCardWidget(new EntityPreviewPanel(
+                    x + BehaviorHintPanel.PADDING, panelY + (panel.getHeight() - previewSize) / 2, previewSize, this.companion
+            ));
+        }
+        this.behaviorHintPanel = panel;
+        this.behaviorOverview = overview;
+        this.cardViewportTop = panelY + panel.getHeight() + CanvasLayout.HINT_PANEL_GAP;
+        this.cardContentTop = this.cardViewportTop;
+        int y = this.cardContentTop - (int) Math.round(this.cardScrollOffset);
+
+        Component modeGroup = Component.translatable("dropzone.screen.behavior.mode_label");
+        List<ChoiceEntry> modeEntries = new ArrayList<>();
+        for (ModeOption option : MODE_OPTIONS) {
+            modeEntries.add(new ChoiceEntry(
+                    option.label(), option.mode() == mode, true, () -> this.selectMode(option.mode()),
+                    this.optionHint(BehaviorHints.MODE, option.mode(), option.label(), modeGroup)
+            ));
+        }
+        Component homeLabel = Component.translatable("dropzone.mode.home");
+        boolean atHome = mode == CompanionMode.HOME;
+        boolean hasHome = this.companion.getHomePos().isPresent();
+        modeEntries.add(new ChoiceEntry(
+                homeLabel, atHome, !atHome && hasHome, this::returnHome,
+                atHome || hasHome
+                        ? this.optionHint(BehaviorHints.MODE, CompanionMode.HOME, homeLabel, modeGroup)
+                        : new BehaviorHintPanel.Content(
+                                Component.translatable("dropzone.screen.behavior.hint_title", homeLabel),
+                                Component.translatable(BehaviorHints.HOME_NEEDS_A_HOME_KEY),
+                                List.of(modeGroup)
+                        )
         ));
+
+        Component stanceGroup = Component.translatable("dropzone.screen.behavior.stance_label");
+        List<ChoiceEntry> stanceEntries = new ArrayList<>();
+        for (StanceOption option : STANCE_OPTIONS) {
+            stanceEntries.add(new ChoiceEntry(
+                    option.label(), option.stance() == stance, true, () -> this.selectStance(option.stance()),
+                    this.optionHint(BehaviorHints.STANCE, option.stance(), option.label(), stanceGroup)
+            ));
+        }
+
+        Component lowHealthGroup = Component.translatable("dropzone.screen.behavior.low_health_label");
+        List<ChoiceEntry> lowHealthEntries = new ArrayList<>();
+        for (LowHealthOption option : LOW_HEALTH_OPTIONS) {
+            lowHealthEntries.add(new ChoiceEntry(
+                    option.label(), option.response() == lowHealthResponse, true, () -> this.selectLowHealthResponse(option.response()),
+                    this.optionHint(BehaviorHints.LOW_HEALTH, option.response(), option.label(), lowHealthGroup)
+            ));
+        }
+
+        Component profileGroup = Component.translatable("dropzone.screen.behavior.profile_label");
+        List<ChoiceEntry> profileEntries = new ArrayList<>();
+        for (int i = 0; i < profileOptions.size(); i++) {
+            ProfileOption option = profileOptions.get(i);
+            profileEntries.add(new ChoiceEntry(
+                    option.label(), i == profileIndex, true, () -> this.selectProfile(option.profile()),
+                    this.optionHint(BehaviorHints.PROFILE, option.profile(), option.label(), profileGroup)
+            ));
+        }
+
+        List<ChoiceSection> sections = List.of(
+                new ChoiceSection(Component.translatable("dropzone.screen.behavior.section.mode"),
+                        Component.translatable("dropzone.screen.behavior.section.mode.subtitle"), modeEntries),
+                new ChoiceSection(Component.translatable("dropzone.screen.behavior.section.stance"),
+                        Component.translatable("dropzone.screen.behavior.section.stance.subtitle"), stanceEntries),
+                new ChoiceSection(Component.translatable("dropzone.screen.behavior.section.low_health"),
+                        Component.translatable("dropzone.screen.behavior.section.low_health.subtitle"), lowHealthEntries),
+                new ChoiceSection(Component.translatable("dropzone.screen.behavior.section.profile"),
+                        Component.translatable("dropzone.screen.behavior.section.profile.subtitle"), profileEntries)
+        );
+        int columns = CanvasLayout.choiceColumns(w, textScale);
+        int columnWidth = CanvasLayout.choiceColumnWidth(w, columns);
+        int lineHeight = ScaledText.lineHeight(textScale);
+        int subtitleLines = 1;
+        for (ChoiceSection section : sections) {
+            int needed = ScaledText.lineCount(this.font, section.subtitle(), columnWidth, textScale);
+            subtitleLines = Math.max(subtitleLines, Math.min(ChoiceBox.MAX_SUBTITLE_LINES, needed));
+        }
+        for (int first = 0; first < sections.size(); first += columns) {
+            int boxHeight = 0;
+            for (int column = 0; column < columns && first + column < sections.size(); column++) {
+                int options = sections.get(first + column).entries().size();
+                boxHeight = Math.max(boxHeight, CanvasLayout.choiceBoxHeight(options, lineHeight));
+            }
+            for (int column = 0; column < columns && first + column < sections.size(); column++) {
+                int sectionX = x + column * (columnWidth + CanvasLayout.CHOICE_COLUMN_GAP);
+                this.addChoiceSection(sectionX, y, columnWidth, boxHeight, subtitleLines, sections.get(first + column));
+            }
+            y += CanvasLayout.choiceBoxHeadingHeight(lineHeight, subtitleLines) + boxHeight + CHOICE_SECTION_GAP;
+        }
+
         y = this.addSpellRows(x, y, w, profile);
 
-        if (viewerIsCreative()) {
-            y = this.addAttentivenessRow(x, y, w);
-        }
+        y = this.addSectionLabel(x, y, w, "dropzone.screen.behavior.other_settings");
 
         this.addCardWidget(new RadiusSlider(
                 x, y, w, SLIDER_HEIGHT, "dropzone.screen.behavior.wander_radius",
                 CompanionEntity.MIN_HOME_RADIUS, CompanionEntity.MAX_HOME_RADIUS,
                 this.companion.getWanderRadius(), this::setWanderRadius
         ));
+        this.hintLastCardWidget(BehaviorHints.Setting.WANDER_RADIUS, Component.translatable("dropzone.screen.behavior.wander_radius"));
         y += SLIDER_HEIGHT + ROW_GAP;
 
         TetherDistance tether = this.companion.getTetherDistance();
@@ -741,27 +843,108 @@ public class CompanionScreen extends Screen {
                 TETHER_DISTANCE_OPTIONS.stream().map(TetherDistanceOption::label).toList(),
                 tether, this::selectTetherDistance
         ));
+        this.hintLastCardWidget(BehaviorHints.Setting.TETHER_DISTANCE, Component.translatable("dropzone.screen.behavior.tether_distance"));
         y += SLIDER_HEIGHT + ROW_GAP;
 
         boolean lanternEnabled = this.companion.isLanternEnabled();
         y = this.addToggleRow(x, y, w, "dropzone.screen.behavior.use_lantern", lanternEnabled, this::toggleLantern);
+        this.hintLastCardWidget(BehaviorHints.Setting.USE_LANTERN, Component.translatable("dropzone.screen.behavior.use_lantern"));
 
         boolean assistStrangers = this.companion.isCombatDutyEnabled(CombatDuty.ASSIST_STRANGERS);
         y = this.addToggleRow(
                 x, y, w, "dropzone.screen.behavior.assist_strangers", assistStrangers,
                 enabled -> this.toggleCombatDuty(CombatDuty.ASSIST_STRANGERS, enabled)
         );
+        this.hintLastCardWidget(BehaviorHints.Setting.ASSIST_STRANGERS, Component.translatable("dropzone.screen.behavior.assist_strangers"));
 
         boolean retaliate = this.companion.isCombatDutyEnabled(CombatDuty.RETALIATE_AGAINST_PLAYERS);
         y = this.addToggleRow(
                 x, y, w, "dropzone.screen.behavior.retaliate_against_players", retaliate,
                 enabled -> this.toggleCombatDuty(CombatDuty.RETALIATE_AGAINST_PLAYERS, enabled)
         );
+        this.hintLastCardWidget(
+                BehaviorHints.Setting.RETALIATE_AGAINST_PLAYERS, Component.translatable("dropzone.screen.behavior.retaliate_against_players")
+        );
+
+        y = this.addFieldRow(x, y, w, "dropzone.screen.behavior.allies_and_enemies", Component.empty(), () -> PlayerRelationsScreen.open(this));
+        this.hintLastCardWidget(BehaviorHints.Setting.ALLIES_AND_ENEMIES, Component.translatable("dropzone.screen.behavior.allies_and_enemies"));
+        y = this.addFieldRow(x, y, w, "dropzone.screen.behavior.chat_settings",
+                ChatDisplayConfig.MASTER_ENABLED.get() ? CommonComponents.OPTION_ON : CommonComponents.OPTION_OFF,
+                () -> this.minecraft.setScreen(new ChatConfigScreen(this, viewerIsCreative() ? this.companion : null)));
+        this.hintLastCardWidget(BehaviorHints.Setting.CHAT_SETTINGS, Component.translatable("dropzone.screen.behavior.chat_settings"));
 
         Component releaseLabel = Component.translatable(this.releaseArmed ? "dropzone.screen.behavior.release_confirm" : "dropzone.screen.behavior.release");
         this.addCardWidget(new ConfirmButton(x, y, w, ROW_HEIGHT, releaseLabel, this.releaseArmed, this::releaseCompanion));
+        this.hintLastCardWidget(BehaviorHints.Setting.RELEASE, Component.translatable("dropzone.screen.behavior.release"));
         y += ROW_HEIGHT;
         return y;
+    }
+
+    private void addChoiceSection(int x, int y, int w, int boxHeight, int subtitleLines, ChoiceSection section) {
+        float textScale = this.behaviorTextScale;
+        int lineHeight = ScaledText.lineHeight(textScale);
+        int headingHeight = CanvasLayout.choiceBoxHeadingHeight(lineHeight, subtitleLines);
+        this.addCardWidget(new ChoiceBox(x, y, w, headingHeight + boxHeight, section.number(), section.subtitle(), subtitleLines, textScale));
+        int innerX = x + CanvasLayout.CHOICE_BOX_PADDING;
+        int innerWidth = w - 2 * CanvasLayout.CHOICE_BOX_PADDING;
+        int contentY = y + headingHeight + CanvasLayout.CHOICE_BOX_PADDING;
+        int optionHeight = CanvasLayout.choiceOptionHeight(lineHeight);
+        for (ChoiceEntry entry : section.entries()) {
+            ChoiceButton button = new ChoiceButton(
+                    innerX, contentY, innerWidth, optionHeight, entry.label(), entry.selected(), entry.pickable(), textScale, entry.onPick()
+            );
+            this.addCardWidget(button);
+            this.behaviorHintTargets.add(new HintTarget(button, entry.hint()));
+            contentY += optionHeight + CanvasLayout.CHOICE_OPTION_GAP;
+        }
+    }
+
+    private BehaviorHintPanel.Content optionHint(String group, Enum<?> value, Component optionLabel, Component groupLabel) {
+        return new BehaviorHintPanel.Content(
+                Component.translatable("dropzone.screen.behavior.hint_title", optionLabel),
+                Component.translatable(BehaviorHints.optionKey(group, value)),
+                List.of(groupLabel)
+        );
+    }
+
+    private void hintLastCardWidget(BehaviorHints.Setting setting, Component settingName) {
+        AbstractWidget widget = this.cardWidgets.get(this.cardWidgets.size() - 1);
+        this.behaviorHintTargets.add(new HintTarget(widget, new BehaviorHintPanel.Content(
+                Component.translatable("dropzone.screen.behavior.hint_title", settingName),
+                Component.translatable(setting.key()),
+                List.of(Component.translatable("dropzone.screen.behavior.other_settings"))
+        )));
+    }
+
+    private BehaviorHintPanel.Content behaviorOverview(
+            Component name, CompanionMode mode, CombatStance stance, LowHealthResponse lowHealthResponse,
+            Component stanceLabel, Component modeLabel, Component profileLabel, Component lowHealthLabel,
+            boolean compact, int textWidth, float textScale
+    ) {
+        Component title = Component.translatable(
+                "dropzone.screen.behavior.overview_title", stanceLabel, Component.translatable(BehaviorHints.nounKey(mode))
+        );
+        Component modeClause = Component.translatable(BehaviorHints.overviewModeKey(mode), name);
+        Component stanceClause = Component.translatable(BehaviorHints.overviewStanceKey(stance));
+        Component text = !compact && ScaledText.unitsFor(textWidth, textScale) >= BehaviorHintPanel.FULL_OVERVIEW_MIN_TEXT_WIDTH
+                ? Component.translatable(
+                        "dropzone.screen.behavior.overview.text", modeClause, stanceClause,
+                        Component.translatable(BehaviorHints.overviewLowHealthKey(lowHealthResponse), name)
+                )
+                : Component.translatable("dropzone.screen.behavior.overview.text_short", modeClause, stanceClause);
+        List<Component> chips = List.of(
+                this.chip("dropzone.screen.behavior.mode_label", modeLabel),
+                this.chip("dropzone.screen.behavior.profile_label", profileLabel),
+                this.chip("dropzone.screen.behavior.low_health_label", lowHealthLabel)
+        );
+        if (!BehaviorHintPanel.chipsFit(this.font, chips, textWidth, textScale)) {
+            chips = List.of(modeLabel, profileLabel, lowHealthLabel);
+        }
+        return new BehaviorHintPanel.Content(title, text, chips);
+    }
+
+    private Component chip(String groupKey, Component value) {
+        return Component.translatable("dropzone.screen.behavior.chip", Component.translatable(groupKey), value);
     }
 
     private int addSpellRows(int x, int y, int w, CombatProfile profile) {
@@ -1544,16 +1727,6 @@ public class CompanionScreen extends Screen {
         return viewer != null && viewer.isCreative();
     }
 
-    private int addAttentivenessRow(int x, int y, int w) {
-        Attentiveness attentiveness = this.companion.getAttentiveness();
-        int attentivenessIndex = indexOfCurrent(ATTENTIVENESS_OPTIONS, o -> o.level() == attentiveness);
-        return this.addFieldRow(x, y, w, "dropzone.screen.behavior.attentiveness_label", ATTENTIVENESS_OPTIONS.get(attentivenessIndex).label(), () -> this.openFieldPicker(
-                "dropzone.screen.behavior.attentiveness_label", ATTENTIVENESS_OPTIONS.stream().map(AttentivenessOption::label).toList(), attentivenessIndex,
-                picked -> this.selectAttentiveness(ATTENTIVENESS_OPTIONS.get(picked).level()),
-                ATTENTIVENESS_OPTIONS.stream().map(AttentivenessOption::description).toList()
-        ));
-    }
-
     private int buildPersonalityRow(int x, int y, int w) {
         Component displayName = this.personalityDisplayName(this.companion.getPersonalityId());
         if (viewerIsCreative() && !PersonalityRosterSink.get().isEmpty()) {
@@ -1691,12 +1864,6 @@ public class CompanionScreen extends Screen {
         this.rebuild();
     }
 
-    private void selectAttentiveness(Attentiveness attentiveness) {
-        this.companion.setAttentiveness(attentiveness);
-        PacketDistributor.sendToServer(new SetAttentivenessPayload(this.companion.getId(), attentiveness));
-        this.rebuild();
-    }
-
     private void selectProfile(CombatProfile profile) {
         this.companion.setProfile(profile);
         PacketDistributor.sendToServer(new SetCombatProfilePayload(this.companion.getId(), profile));
@@ -1751,6 +1918,39 @@ public class CompanionScreen extends Screen {
     }
 
     @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (this.isOverPinnedCardArea(mouseX, mouseY)) {
+            return true;
+        }
+        return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    private boolean isOverPinnedCardArea(double mouseX, double mouseY) {
+        return mouseX >= this.cardX() && mouseX < this.cardX() + this.cardWidth()
+                && mouseY >= this.cardTop() && mouseY < this.cardViewportTop;
+    }
+
+    private void updateBehaviorHint(int mouseX, int mouseY) {
+        if (this.behaviorHintPanel == null) {
+            return;
+        }
+        BehaviorHintPanel.Content shown = this.behaviorOverview;
+        boolean asHint = false;
+        boolean overScrollingArea = mouseX >= this.cardX() && mouseX < this.cardX() + this.cardWidth()
+                && mouseY >= this.cardViewportTop && mouseY < this.cardBottom();
+        if (overScrollingArea) {
+            for (HintTarget target : this.behaviorHintTargets) {
+                if (target.widget().isMouseOver(mouseX, mouseY)) {
+                    shown = target.content();
+                    asHint = true;
+                    break;
+                }
+            }
+        }
+        this.behaviorHintPanel.show(shown, asHint);
+    }
+
+    @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
         if (this.bioEditBox != null && this.bioEditBox.isMouseOver(mouseX, mouseY) && this.bioEditBox.mouseScrolled(mouseX, mouseY, scrollX, scrollY)) {
             return true;
@@ -1779,6 +1979,7 @@ public class CompanionScreen extends Screen {
         this.renderWorkListWidgets(guiGraphics, mouseX, mouseY, partialTick);
         this.renderWorkListBorder(guiGraphics);
         this.renderCardBackgrounds(guiGraphics);
+        this.updateBehaviorHint(mouseX, mouseY);
         this.renderCardWidgets(guiGraphics, mouseX, mouseY, partialTick);
         guiGraphics.drawCenteredString(this.font, this.companion.getDisplayName(), this.width / 2, this.layout.titleY(), 0xFFFFFF);
         this.renderWorkListTooltips(guiGraphics, mouseX, mouseY);
@@ -1846,21 +2047,30 @@ public class CompanionScreen extends Screen {
         int y1 = this.cardTop();
         int x2 = x1 + this.cardWidth();
         int y2 = this.cardBottom();
-        guiGraphics.enableScissor(x1, y1, x2, y2);
+        int viewportTop = this.cardViewportTop;
+        guiGraphics.enableScissor(x1, viewportTop, x2, y2);
         for (AbstractWidget widget : this.cardWidgets) {
-            if (widget.getBottom() > y1 && widget.getY() < y2) {
+            if (widget.getBottom() > viewportTop && widget.getY() < y2) {
                 widget.render(guiGraphics, mouseX, mouseY, partialTick);
             }
         }
         guiGraphics.disableScissor();
 
+        if (!this.pinnedCardWidgets.isEmpty()) {
+            guiGraphics.enableScissor(x1, y1, x2, y2);
+            for (AbstractWidget widget : this.pinnedCardWidgets) {
+                widget.render(guiGraphics, mouseX, mouseY, partialTick);
+            }
+            guiGraphics.disableScissor();
+        }
+
         if (this.cardMaxScroll > 0) {
             int trackX = x2 - SCROLLBAR_WIDTH - 2;
-            int trackY1 = y1 + 2;
+            int trackY1 = viewportTop + 2;
             int trackY2 = y2 - 2;
             guiGraphics.fill(trackX, trackY1, trackX + SCROLLBAR_WIDTH, trackY2, 0x33FFFFFF);
             int trackHeight = trackY2 - trackY1;
-            int visibleHeight = y2 - CARD_PADDING - (y1 + CARD_PADDING);
+            int visibleHeight = y2 - CARD_PADDING - this.cardContentTop;
             int handleHeight = Math.max(12, (int) ((double) visibleHeight / this.cardContentHeight * trackHeight));
             int handleY = trackY1 + (int) ((trackHeight - handleHeight) * (this.cardScrollOffset / this.cardMaxScroll));
             guiGraphics.fill(trackX, handleY, trackX + SCROLLBAR_WIDTH, handleY + handleHeight, ACCENT_COLOR());
@@ -1909,7 +2119,11 @@ public class CompanionScreen extends Screen {
     }
 
     public static void open(CompanionEntity companion) {
-        Minecraft.getInstance().setScreen(new CompanionScreen(companion));
+        open(companion, Tab.BEHAVIOR);
+    }
+
+    static void open(CompanionEntity companion, Tab startingTab) {
+        Minecraft.getInstance().setScreen(new CompanionScreen(companion, startingTab));
         sendPresence(companion, true);
     }
 

@@ -130,12 +130,11 @@ public class CompanionMenu extends AbstractContainerMenu {
             this.addSlot(new Slot(companion.getInventory(), col, COMPANION_PANEL_X + HOTBAR_X + col * 18, HOTBAR_Y));
         }
 
-        int[] playerArmorContainerIndex = {36, 37, 38, 39};
         for (int i = 0; i < ARMOR_ORDER.length; i++) {
             EquipmentSlot equipmentSlot = ARMOR_ORDER[i];
             this.addSlot(new LivingEquipmentSlot(
                     playerInventory, player, equipmentSlot,
-                    playerArmorContainerIndex[i], PLAYER_PANEL_X + ARMOR_X, ARMOR_Y + i * 18, ARMOR_ICON[i]
+                    playerArmorContainerIndex(i), PLAYER_PANEL_X + ARMOR_X, ARMOR_Y + i * 18, ARMOR_ICON[i]
             ));
         }
         this.addSlot(new LivingEquipmentSlot(
@@ -165,6 +164,10 @@ public class CompanionMenu extends AbstractContainerMenu {
         if (!this.clientSide) {
             this.backpackSlotCount.set(this.currentBackpackSlotCount());
         }
+    }
+
+    private static int playerArmorContainerIndex(int positionFromHead) {
+        return Inventory.INVENTORY_SIZE + ARMOR_ORDER.length - 1 - positionFromHead;
     }
 
     private int addAccessorySlots(CompanionEntity companion) {

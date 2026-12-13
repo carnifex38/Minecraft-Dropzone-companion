@@ -2,9 +2,15 @@ package com.dorosz.dropzone.client.gui;
 
 import static com.dorosz.dropzone.client.gui.GuiTheme.drawPanelBorder;
 
+import java.util.Locale;
 import java.util.function.DoubleConsumer;
 
+import javax.annotation.Nullable;
+
 import com.dorosz.dropzone.client.ChatDisplayConfig;
+import com.dorosz.dropzone.entity.Attentiveness;
+import com.dorosz.dropzone.entity.CompanionEntity;
+import com.dorosz.dropzone.network.SetAttentivenessPayload;
 
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractSliderButton;
@@ -13,6 +19,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 import net.neoforged.neoforge.common.ModConfigSpec;
+import net.neoforged.neoforge.network.PacketDistributor;
 
 public final class ChatConfigScreen extends DialogScreen {
     private static final int PANEL_WIDTH = 280;
@@ -23,11 +30,18 @@ public final class ChatConfigScreen extends DialogScreen {
     private static final int PANEL_FILL_COLOR = 0xF0101010;
 
     private final Screen parent;
+    @Nullable
+    private final CompanionEntity attentivenessCompanion;
     private CanvasLayout.Panel panel = new CanvasLayout.Panel(0, 0, 0, 0);
 
     public ChatConfigScreen(Screen parent) {
+        this(parent, null);
+    }
+
+    public ChatConfigScreen(Screen parent, @Nullable CompanionEntity attentivenessCompanion) {
         super(Component.translatable("dropzone.screen.chat_config.title"));
         this.parent = parent;
+        this.attentivenessCompanion = attentivenessCompanion;
     }
 
     @Override
@@ -45,9 +59,22 @@ public final class ChatConfigScreen extends DialogScreen {
         return rows;
     }
 
+    private boolean showsAttentiveness() {
+        return this.attentivenessCompanion != null && ChatDisplayConfig.NOTICING_ENABLED.get();
+    }
+
+    private int attentivenessExtraHeight(int innerWidth) {
+        if (!this.showsAttentiveness()) {
+            return 0;
+        }
+        Component description = attentivenessDescription(this.attentivenessCompanion.getAttentiveness());
+        return ROW_GAP + ROW_HEIGHT + ROW_GAP + WrappedTextRow.heightFor(description, innerWidth);
+    }
+
     private int desiredHeight() {
         int rows = this.rowCount();
-        return PANEL_PADDING * 2 + TITLE_HEIGHT + rows * ROW_HEIGHT + (rows - 1) * ROW_GAP;
+        return PANEL_PADDING * 2 + TITLE_HEIGHT + rows * ROW_HEIGHT + (rows - 1) * ROW_GAP
+                + this.attentivenessExtraHeight(PANEL_WIDTH - PANEL_PADDING * 2);
     }
 
     @Override
@@ -60,7 +87,8 @@ public final class ChatConfigScreen extends DialogScreen {
         int bodyTop = this.panel.top() + PANEL_PADDING + TITLE_HEIGHT;
         int footerY = this.panel.bottom() - PANEL_PADDING - ROW_HEIGHT;
         int bodyRows = this.rowCount() - 1;
-        this.layoutBody(x, bodyTop, w, footerY - ROW_GAP - bodyTop, bodyRows * ROW_HEIGHT + (bodyRows - 1) * ROW_GAP);
+        this.layoutBody(x, bodyTop, w, footerY - ROW_GAP - bodyTop,
+                bodyRows * ROW_HEIGHT + (bodyRows - 1) * ROW_GAP + this.attentivenessExtraHeight(w));
         int y = bodyTop - this.bodyScrollPixels();
 
         y = this.addToggle(x, y, w, "dropzone.screen.chat_config.master", ChatDisplayConfig.MASTER_ENABLED);
@@ -75,7 +103,10 @@ public final class ChatConfigScreen extends DialogScreen {
 
         y = this.addToggle(x, y, w, "dropzone.screen.chat_config.chat_responses", ChatDisplayConfig.CHAT_RESPONSES_ENABLED);
         y = this.addToggle(x, y, w, "dropzone.screen.chat_config.command_acknowledgments", ChatDisplayConfig.COMMAND_ACKNOWLEDGMENTS_ENABLED);
-        this.addToggle(x, y, w, "dropzone.screen.chat_config.noticing", ChatDisplayConfig.NOTICING_ENABLED);
+        y = this.addToggle(x, y, w, "dropzone.screen.chat_config.noticing", ChatDisplayConfig.NOTICING_ENABLED);
+        if (this.showsAttentiveness()) {
+            this.addAttentivenessRows(x, y, w);
+        }
 
         this.addRenderableWidget(Button.builder(Component.translatable("gui.done"), b -> this.onClose())
                 .bounds(x, footerY, w, ROW_HEIGHT).build());
@@ -88,6 +119,29 @@ public final class ChatConfigScreen extends DialogScreen {
             this.applyAndRebuild();
         }));
         return y + ROW_HEIGHT + ROW_GAP;
+    }
+
+    private void addAttentivenessRows(int x, int y, int w) {
+        Attentiveness current = this.attentivenessCompanion.getAttentiveness();
+        Attentiveness next = Attentiveness.values()[(current.ordinal() + 1) % Attentiveness.values().length];
+        this.addBodyWidget(new FieldRow(x, y, w, ROW_HEIGHT,
+                Component.translatable("dropzone.screen.chat_config.attentiveness", this.attentivenessCompanion.getDisplayName()),
+                attentivenessLabel(current), () -> this.selectAttentiveness(next)));
+        this.addBodyWidget(new WrappedTextRow(x, y + ROW_HEIGHT + ROW_GAP, w, attentivenessDescription(current)));
+    }
+
+    private void selectAttentiveness(Attentiveness attentiveness) {
+        this.attentivenessCompanion.setAttentiveness(attentiveness);
+        PacketDistributor.sendToServer(new SetAttentivenessPayload(this.attentivenessCompanion.getId(), attentiveness));
+        this.rebuild();
+    }
+
+    private static Component attentivenessLabel(Attentiveness attentiveness) {
+        return Component.translatable("dropzone.attentiveness." + attentiveness.name().toLowerCase(Locale.ROOT));
+    }
+
+    private static Component attentivenessDescription(Attentiveness attentiveness) {
+        return Component.translatable("dropzone.attentiveness." + attentiveness.name().toLowerCase(Locale.ROOT) + ".description");
     }
 
     private int addCategory(int x, int y, int w, String labelKey, ModConfigSpec.BooleanValue enabled, ModConfigSpec.DoubleValue frequency) {

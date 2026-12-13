@@ -80,6 +80,11 @@ import com.dorosz.dropzone.network.CompanionListPayload;
 import com.dorosz.dropzone.network.CompanionListSink;
 import com.dorosz.dropzone.network.PersonalityRosterPayload;
 import com.dorosz.dropzone.network.PersonalityRosterSink;
+import com.dorosz.dropzone.network.PlayerRelationsPayload;
+import com.dorosz.dropzone.network.PlayerRelationsSink;
+import com.dorosz.dropzone.network.EditPlayerRelationsPayload;
+import com.dorosz.dropzone.network.RequestPlayerRelationsPayload;
+import com.dorosz.dropzone.social.PlayerRelationsEdits;
 import com.dorosz.dropzone.network.ForceAssignCompanionPayload;
 import com.dorosz.dropzone.network.OpenCompanionBackpackPayload;
 import com.dorosz.dropzone.network.OpenCompanionInventoryPayload;
@@ -274,6 +279,11 @@ public class Dropzone {
                 CompanionListPayload.TYPE,
                 CompanionListPayload.STREAM_CODEC,
                 (payload, context) -> CompanionListSink.handle(payload)
+        );
+        event.registrar("1").playToClient(
+                PlayerRelationsPayload.TYPE,
+                PlayerRelationsPayload.STREAM_CODEC,
+                (payload, context) -> PlayerRelationsSink.handle(payload)
         );
         event.registrar("1").playToClient(
                 PersonalityRosterPayload.TYPE,
@@ -488,6 +498,26 @@ public class Dropzone {
                             && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
                             && companion.isOwnedBy(serverPlayer)) {
                         companion.setCombatDutyEnabled(payload.duty(), payload.enabled());
+                    }
+                }
+        );
+
+        event.registrar("1").playToServer(
+                EditPlayerRelationsPayload.TYPE,
+                EditPlayerRelationsPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer) {
+                        PlayerRelationsEdits.apply(serverPlayer, payload);
+                    }
+                }
+        );
+
+        event.registrar("1").playToServer(
+                RequestPlayerRelationsPayload.TYPE,
+                RequestPlayerRelationsPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer) {
+                        PlayerRelationsEdits.sendSnapshot(serverPlayer);
                     }
                 }
         );

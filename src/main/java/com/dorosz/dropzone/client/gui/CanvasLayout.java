@@ -22,6 +22,34 @@ final class CanvasLayout {
     static final int CARD_TARGET_MIN_WIDTH = 210;
     static final int CARD_ABS_MIN_WIDTH = 150;
     static final int CARD_MAX_WIDTH = 360;
+    static final int BEHAVIOR_WIDE_CARD_MAX_WIDTH = 520;
+    static final int CARD_INNER_PADDING = 14;
+    static final int CHOICE_COLUMN_GAP = 6;
+    static final int HINT_PANEL_COMPACT_BELOW_CARD_HEIGHT = 280;
+    static final int HINT_PREVIEW_MIN_PANEL_WIDTH = 280;
+    static final int HINT_PANEL_GAP = 6;
+    static final int HINT_PANEL_PADDING = 8;
+    static final int HINT_PANEL_TITLE_GAP = 3;
+    static final int HINT_PANEL_CHIP_GAP = 4;
+    static final int HINT_PANEL_CHIP_VERTICAL_PADDING = 1;
+    static final int HINT_PREVIEW_MAX_SIZE = 56;
+    static final int HINT_PREVIEW_MIN_SIZE = 48;
+    static final int HINT_BODY_LINES_FULL = 4;
+    static final int HINT_BODY_LINES_COMPACT = 3;
+    static final int HINT_BODY_LINES_MIN = 2;
+    static final int FONT_LINE_HEIGHT = 9;
+    static final int TEXT_SCALE_MIN_GUI_SCALE = 3;
+    static final double SCALE_ROUNDING_SLACK = 0.001;
+    static final int WIDEST_CHOICE_LABEL = 96;
+    static final int CHOICE_LABEL_PADDING = 10;
+    static final int CHOICE_TICK_ALLOWANCE = 14;
+    static final int CHOICE_OPTION_VERTICAL_PADDING = 11;
+    static final int CHOICE_HEADING_LINE_GAP = 1;
+    static final int CHOICE_BOX_PADDING = 4;
+    static final int CHOICE_LABEL_GAP = 3;
+    static final int CHOICE_OPTION_GAP = 4;
+    static final int BEHAVIOR_WIDE_CARD_MIN_WIDTH =
+            4 * choiceColumnMinWidth(4, textScale(TEXT_SCALE_MIN_GUI_SCALE)) + 3 * CHOICE_COLUMN_GAP + 2 * CARD_INNER_PADDING;
 
     static final int CUSTOMIZE_LEFT_MAX_WIDTH = 190;
     static final int CUSTOMIZE_RIGHT_MAX_WIDTH = 180;
@@ -53,7 +81,7 @@ final class CanvasLayout {
         }
     }
 
-    enum ContentKind { CARD, WORK, CUSTOMIZE }
+    enum ContentKind { CARD, BEHAVIOR, WORK, CUSTOMIZE }
 
     record Cluster(
             RailMode rail, int railX, int contentX, int columnGap,
@@ -142,6 +170,12 @@ final class CanvasLayout {
                 }
                 contentWidth = customizeLeft + customizeGap + customizeRight;
             }
+            case BEHAVIOR -> {
+                int available = canvasWidth - 3 * margin - rail.width;
+                int maxWidth = available >= BEHAVIOR_WIDE_CARD_MIN_WIDTH ? BEHAVIOR_WIDE_CARD_MAX_WIDTH : CARD_MAX_WIDTH;
+                cardWidth = clamp(available, CARD_ABS_MIN_WIDTH, maxWidth);
+                contentWidth = cardWidth;
+            }
             default -> {
                 cardWidth = clamp(canvasWidth - 3 * margin - rail.width, CARD_ABS_MIN_WIDTH, CARD_MAX_WIDTH);
                 contentWidth = cardWidth;
@@ -200,6 +234,100 @@ final class CanvasLayout {
         int height = Math.max(0, Math.min(desiredHeight, canvasHeight - topMargin - DIALOG_BOTTOM_MARGIN));
         int top = Math.max(topMargin, (canvasHeight - height) / 2);
         return new Panel((canvasWidth - width) / 2, top, width, height);
+    }
+
+    static boolean compactHintPanel(int cardHeight) {
+        return cardHeight < HINT_PANEL_COMPACT_BELOW_CARD_HEIGHT;
+    }
+
+    static float textScale(int guiScale) {
+        return guiScale >= TEXT_SCALE_MIN_GUI_SCALE ? (guiScale - 1f) / guiScale : 1f;
+    }
+
+    static int scaledLineHeight(float textScale) {
+        return Math.round(FONT_LINE_HEIGHT * textScale);
+    }
+
+    static int choiceOptionHeight(int lineHeight) {
+        return lineHeight + CHOICE_OPTION_VERTICAL_PADDING;
+    }
+
+
+    static int choiceBoxHeadingHeight(int lineHeight, int subtitleLines) {
+        return lineHeight + CHOICE_HEADING_LINE_GAP + subtitleLines * lineHeight + CHOICE_LABEL_GAP;
+    }
+
+    static int choiceBoxHeight(int optionCount, int lineHeight) {
+        int options = optionCount * choiceOptionHeight(lineHeight) + Math.max(0, optionCount - 1) * CHOICE_OPTION_GAP;
+        return 2 * CHOICE_BOX_PADDING + options;
+    }
+
+    static int hintBodyLines(boolean compact, float textScale) {
+        int base = compact ? HINT_BODY_LINES_COMPACT : HINT_BODY_LINES_FULL;
+        return Math.max(HINT_BODY_LINES_MIN, (int) Math.ceil(base * textScale - SCALE_ROUNDING_SLACK));
+    }
+
+    static int hintPanelHeight(boolean compact, int lineHeight, int bodyLines) {
+        int chipRow = compact ? 0 : HINT_PANEL_CHIP_GAP + lineHeight + 2 * HINT_PANEL_CHIP_VERTICAL_PADDING;
+        int textHeight = 2 * HINT_PANEL_PADDING + lineHeight + HINT_PANEL_TITLE_GAP + bodyLines * lineHeight + chipRow;
+        return compact ? textHeight : Math.max(textHeight, 2 * HINT_PANEL_PADDING + HINT_PREVIEW_MIN_SIZE);
+    }
+
+    static int hintPreviewSize(int panelWidth, boolean compact, int panelHeight) {
+        if (compact || panelWidth < HINT_PREVIEW_MIN_PANEL_WIDTH) {
+            return 0;
+        }
+        return Math.min(HINT_PREVIEW_MAX_SIZE, panelHeight - 2 * HINT_PANEL_PADDING);
+    }
+
+    static int[] shareWidths(int[] natural, int budget) {
+        int count = natural.length;
+        int[] widths = new int[count];
+        boolean[] settled = new boolean[count];
+        int remaining = Math.max(0, budget);
+        int unsettled = count;
+        while (unsettled > 0) {
+            int share = remaining / unsettled;
+            boolean settledOne = false;
+            for (int i = 0; i < count; i++) {
+                if (!settled[i] && natural[i] <= share) {
+                    widths[i] = natural[i];
+                    settled[i] = true;
+                    remaining -= natural[i];
+                    unsettled--;
+                    settledOne = true;
+                }
+            }
+            if (!settledOne) {
+                for (int i = 0; i < count; i++) {
+                    if (!settled[i]) {
+                        widths[i] = share;
+                    }
+                }
+                break;
+            }
+        }
+        return widths;
+    }
+
+    static int choiceColumnMinWidth(int columns, float textScale) {
+        int fourColumnMin = (int) Math.ceil(WIDEST_CHOICE_LABEL * textScale - SCALE_ROUNDING_SLACK) + CHOICE_LABEL_PADDING
+                + 2 * CHOICE_BOX_PADDING;
+        return columns >= 4 ? fourColumnMin : columns == 2 ? fourColumnMin + CHOICE_TICK_ALLOWANCE : 0;
+    }
+
+    static int choiceColumns(int innerWidth, float textScale) {
+        if (innerWidth >= 4 * choiceColumnMinWidth(4, textScale) + 3 * CHOICE_COLUMN_GAP) {
+            return 4;
+        }
+        if (innerWidth >= 2 * choiceColumnMinWidth(2, textScale) + CHOICE_COLUMN_GAP) {
+            return 2;
+        }
+        return 1;
+    }
+
+    static int choiceColumnWidth(int innerWidth, int columns) {
+        return (innerWidth - (columns - 1) * CHOICE_COLUMN_GAP) / columns;
     }
 
     static int clamp(int value, int min, int max) {
