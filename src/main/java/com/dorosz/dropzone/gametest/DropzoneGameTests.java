@@ -308,6 +308,7 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.ServerChatEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
+import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
 import net.neoforged.neoforge.event.entity.player.CanPlayerSleepEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
@@ -20782,6 +20783,120 @@ public final class DropzoneGameTests {
         player.interactOn(copy, InteractionHand.MAIN_HAND);
         helper.assertTrue(AnimalTagItem.registeredAnimal(player.getItemInHand(InteractionHand.MAIN_HAND)).isEmpty(), "a copy cannot be registered onto a tag again");
         helper.assertValueEqual(AnimalTagRegistration.register(player, unregisteredAnimalTag(), copy), AnimalTagRegistration.Outcome.UNSUPPORTED, "registration outcome for a copy");
+        helper.succeed();
+    }
+
+    private static boolean hitCopy(GameTestHelper helper, Mob copy, Player attacker) {
+        copy.invulnerableTime = 0;
+        float healthBefore = copy.getHealth();
+        copy.hurt(helper.getLevel().damageSources().playerAttack(attacker), 4.0F);
+        return copy.getHealth() < healthBefore;
+    }
+
+    private static boolean swingAtCopyIsCancelled(Player attacker, Mob copy) {
+        return NeoForge.EVENT_BUS.post(new AttackEntityEvent(attacker, copy)).isCanceled();
+    }
+
+    @GameTest(template = "empty")
+    @SuppressWarnings("removal")
+    public static void theCopyFollowsTheDoNotHurtMyCompanionsSettingForItsOwnersBlowsAndArrows(GameTestHelper helper) {
+        layStoneFloor(helper);
+        RangerCopyScene scene = spawnRangerWithCopy(helper, helper.absolutePos(new BlockPos(12, 2, 12)));
+        UUID ownerId = scene.player().getUUID();
+        Arrow arrow = new Arrow(helper.getLevel(), scene.player(), new ItemStack(Items.ARROW), null);
+
+        helper.assertTrue(relationsOf(helper).protectsFromOwner(ownerId), "protection from the owner is on by default");
+        helper.assertFalse(hitCopy(helper, scene.copy(), scene.player()), "the owner's blow does not hurt the copy while protection is on");
+        scene.copy().invulnerableTime = 0;
+        helper.assertFalse(scene.copy().hurt(helper.getLevel().damageSources().arrow(arrow, scene.player()), 4.0F), "the owner's arrow is refused while protection is on");
+        helper.assertTrue(swingAtCopyIsCancelled(scene.player(), scene.copy()), "the owner's swing at the copy is cancelled while protection is on");
+
+        relationsOf(helper).setProtectFromOwner(ownerId, false);
+        helper.assertFalse(swingAtCopyIsCancelled(scene.player(), scene.copy()), "the owner's swing goes through once protection is switched off");
+        helper.assertTrue(hitCopy(helper, scene.copy(), scene.player()), "the owner's blow hurts the copy once protection is switched off");
+
+        relationsOf(helper).setProtectFromOwner(ownerId, true);
+        helper.assertFalse(hitCopy(helper, scene.copy(), scene.player()), "switching protection back on refuses the owner's blow again");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    @SuppressWarnings("removal")
+    public static void theCopyIsSafeFromListedAlliesWhileStrangersStillHurtIt(GameTestHelper helper) {
+        layStoneFloor(helper);
+        RangerCopyScene scene = spawnRangerWithCopy(helper, helper.absolutePos(new BlockPos(12, 2, 12)));
+        UUID ownerId = scene.player().getUUID();
+        Player visitor = helper.makeMockPlayer(GameType.SURVIVAL);
+
+        helper.assertTrue(hitCopy(helper, scene.copy(), visitor), "a player nobody listed hurts the copy");
+        helper.assertFalse(swingAtCopyIsCancelled(visitor, scene.copy()), "a player nobody listed may swing at the copy");
+
+        relationsOf(helper).add(ownerId, PlayerRelations.Kind.ALLY, visitor.getUUID(), "Visitor");
+        helper.assertFalse(hitCopy(helper, scene.copy(), visitor), "a listed ally's blow does not hurt the copy");
+        helper.assertTrue(swingAtCopyIsCancelled(visitor, scene.copy()), "a listed ally's swing at the copy is cancelled");
+
+        relationsOf(helper).remove(ownerId, visitor.getUUID());
+        helper.assertTrue(hitCopy(helper, scene.copy(), visitor), "after the ally is removed their blow hurts the copy again");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    @SuppressWarnings("removal")
+    public static void aWoundedCopyMendsWhileItsRangerIsOutOfCombatAndTheRegisteredOriginalDoesNot(GameTestHelper helper) {
+        layStoneFloor(helper);
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        Wolf original = spawnTamedWolf(helper, player.getUUID());
+        CompanionEntity ranger = spawnRangerWithRegisteredTag(helper, player, original, helper.absolutePos(new BlockPos(12, 2, 12)));
+        maintainAnimalCopyNow(ranger);
+        Mob copy = liveAnimalCopyOf(helper, ranger);
+        copy.tickCount = 1000;
+        copy.setHealth(10.0F);
+        original.setHealth(10.0F);
+
+        maintainAnimalCopyNow(ranger);
+        helper.assertTrue(copy.getHealth() > 10.0F, "the wounded copy mends while nothing is fighting");
+        helper.assertValueEqual(original.getHealth(), 10.0F, "the registered original does not mend");
+
+        copy.setHealth(copy.getMaxHealth() - 0.2F);
+        maintainAnimalCopyNow(ranger);
+        helper.assertValueEqual(copy.getHealth(), copy.getMaxHealth(), "mending stops at full health");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    @SuppressWarnings("removal")
+    public static void aCopyDoesNotMendWhileAnyoneFightsOrWithinFiveSecondsOfAFight(GameTestHelper helper) {
+        layStoneFloor(helper);
+        RangerCopyScene scene = spawnRangerWithCopy(helper, helper.absolutePos(new BlockPos(6, 2, 6)));
+        Zombie zombie = spawnStandingZombie(helper, helper.absolutePos(new BlockPos(24, 2, 24)));
+        Mob copy = scene.copy();
+        copy.tickCount = 1000;
+        copy.setHealth(10.0F);
+
+        copy.setTarget(zombie);
+        maintainAnimalCopyNow(scene.ranger());
+        helper.assertValueEqual(copy.getHealth(), 10.0F, "no mending while the copy has a target");
+        copy.setTarget(null);
+
+        scene.ranger().setTarget(zombie);
+        maintainAnimalCopyNow(scene.ranger());
+        helper.assertValueEqual(copy.getHealth(), 10.0F, "no mending while the Ranger has a target");
+        scene.ranger().setTarget(null);
+
+        copy.setLastHurtByMob(zombie);
+        maintainAnimalCopyNow(scene.ranger());
+        helper.assertValueEqual(copy.getHealth(), 10.0F, "no mending right after a creature hurt the copy");
+        copy.tickCount += 101;
+        maintainAnimalCopyNow(scene.ranger());
+        helper.assertTrue(copy.getHealth() > 10.0F, "the copy mends again five seconds after the blow");
+
+        copy.setHealth(10.0F);
+        copy.setLastHurtMob(zombie);
+        maintainAnimalCopyNow(scene.ranger());
+        helper.assertValueEqual(copy.getHealth(), 10.0F, "no mending right after the copy struck a creature");
+        copy.tickCount += 101;
+        maintainAnimalCopyNow(scene.ranger());
+        helper.assertTrue(copy.getHealth() > 10.0F, "the copy mends again five seconds after its own blow");
         helper.succeed();
     }
 

@@ -72,10 +72,15 @@ public final class AnimalCopyKeeper {
             dismiss(companion);
             existing = null;
         }
-        if (existing == null && level.getGameTime() >= companion.getAnimalCopyReturnsAt()) {
-            spawn(level, companion, animal);
-        } else if (existing != null && !AnimalCopyRules.mayFight(companion) && existing.getTarget() != null) {
-            existing.setTarget(null);
+        if (existing == null) {
+            if (level.getGameTime() >= companion.getAnimalCopyReturnsAt()) {
+                spawn(level, companion, animal);
+            }
+        } else {
+            if (!AnimalCopyRules.mayFight(companion) && existing.getTarget() != null) {
+                existing.setTarget(null);
+            }
+            AnimalCopyRecovery.recover(existing, companion);
         }
     }
 
