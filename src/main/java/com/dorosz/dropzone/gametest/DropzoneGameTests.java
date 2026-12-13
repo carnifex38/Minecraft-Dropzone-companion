@@ -72,6 +72,7 @@ import com.dorosz.dropzone.ai.mining.CompanionOpportunisticMiningGoal;
 import com.dorosz.dropzone.ai.mining.FailedTargetTracker;
 import com.dorosz.dropzone.ai.mining.QuarryDigState;
 import com.dorosz.dropzone.ai.pathfinding.CompanionFenceGateGoal;
+import com.dorosz.dropzone.ai.pathfinding.CompanionMoveControl;
 import com.dorosz.dropzone.ai.pathfinding.CompanionPathNavigation;
 import com.dorosz.dropzone.ai.pathfinding.PathSearchBudget;
 import com.dorosz.dropzone.ai.social.CompanionBarkGoal;
@@ -198,6 +199,13 @@ import com.dorosz.dropzone.worksite.WorkSiteMarkerBlockEntity;
 import com.dorosz.dropzone.worksite.WorkSiteKind;
 import com.dorosz.dropzone.worksite.StorehouseGeometry;
 import com.dorosz.dropzone.worksite.FurnaceSiteGeometry;
+import com.dorosz.dropzone.ranger.AnimalCopyFollowGoal;
+import com.dorosz.dropzone.ranger.AnimalCopyKeeper;
+import com.dorosz.dropzone.ranger.AnimalSnapshot;
+import com.dorosz.dropzone.ranger.AnimalTagItem;
+import com.dorosz.dropzone.ranger.AnimalTagRegistration;
+import com.dorosz.dropzone.ranger.ModRangerItems;
+import com.dorosz.dropzone.ranger.RegisteredAnimal;
 import com.dorosz.dropzone.worksite.StationKind;
 
 import net.minecraft.core.BlockPos;
@@ -215,6 +223,7 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.KeybindContents;
 import net.minecraft.network.chat.contents.TranslatableContents;
@@ -237,21 +246,33 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.Pose;
+import net.minecraft.world.entity.TamableAnimal;
 import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.entity.monster.ZombifiedPiglin;
+import net.minecraft.world.entity.ai.goal.AvoidEntityGoal;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.goal.OpenDoorGoal;
+import net.minecraft.world.entity.ai.goal.PanicGoal;
+import net.minecraft.world.entity.ai.goal.SitWhenOrderedToGoal;
 import net.minecraft.world.entity.ai.goal.WrappedGoal;
+import net.minecraft.world.entity.ExperienceOrb;
+import net.minecraft.world.entity.animal.Cat;
+import net.minecraft.world.entity.animal.horse.AbstractHorse;
 import net.minecraft.world.entity.animal.Chicken;
 import net.minecraft.world.entity.animal.Cow;
 import net.minecraft.world.entity.animal.MushroomCow;
+import net.minecraft.world.entity.animal.Parrot;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.animal.Sheep;
+import net.minecraft.world.entity.animal.Wolf;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Arrow;
 import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.AxeItem;
 import net.minecraft.world.item.ItemStack;
@@ -284,6 +305,7 @@ import net.minecraft.world.scores.PlayerTeam;
 import net.minecraft.world.scores.Scoreboard;
 import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.ServerChatEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.entity.player.CanPlayerSleepEvent;
@@ -20340,5 +20362,747 @@ public final class DropzoneGameTests {
     @GameTest(template = "empty", timeoutTicks = 300)
     public static void anAggressiveCompanionLeavesAnUnlistedPlayerAlone(GameTestHelper helper) {
         enemyPlayerScene(helper, CombatStance.AGGRESSIVE, 5, false, false);
+    }
+
+    private static ItemStack unregisteredAnimalTag() {
+        return new ItemStack(ModRangerItems.ANIMAL_TAG.get());
+    }
+
+    private static Wolf spawnTamedWolf(GameTestHelper helper, UUID ownerId) {
+        Wolf wolf = helper.spawn(EntityType.WOLF, 2, 2, 2);
+        wolf.setTame(true, true);
+        wolf.setOwnerUUID(ownerId);
+        return wolf;
+    }
+
+    @GameTest(template = "empty")
+    @SuppressWarnings("removal")
+    public static void rightClickingATamedWolfWithAnAnimalTagRegistersItAndLeavesTheWolfAlone(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        Wolf wolf = spawnTamedWolf(helper, player.getUUID());
+        wolf.setCustomName(Component.literal("Rex"));
+        wolf.setHealth(11.0F);
+        player.setItemInHand(InteractionHand.MAIN_HAND, unregisteredAnimalTag());
+
+        player.interactOn(wolf, InteractionHand.MAIN_HAND);
+
+        ItemStack tag = player.getItemInHand(InteractionHand.MAIN_HAND);
+        RegisteredAnimal registered = AnimalTagItem.registeredAnimal(tag).orElse(null);
+        helper.assertTrue(registered != null, "the tag carries a registered animal after the right-click");
+        helper.assertValueEqual(registered.type().toString(), "minecraft:wolf", "the registered type");
+        helper.assertValueEqual(registered.name().getString(), "Rex", "the registered name is the wolf's custom name");
+        helper.assertTrue(registered.data().contains("Owner"), "the copy keeps its owner");
+        helper.assertFalse(registered.data().contains("UUID"), "the copy has no identity of its own yet");
+        helper.assertFalse(registered.data().contains("Pos"), "the copy has no position");
+        helper.assertValueEqual(registered.data().getFloat("Health"), 11.0F, "the copy keeps the wolf's health");
+        helper.assertTrue(wolf.isAlive() && wolf.isTame(), "the original wolf is untouched and still tame");
+        helper.assertFalse(wolf.isOrderedToSit(), "the right-click did not toggle the wolf's sit order");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    @SuppressWarnings("removal")
+    public static void registeringAgainOverwritesWhatTheTagHeld(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        Wolf first = spawnTamedWolf(helper, player.getUUID());
+        first.setCustomName(Component.literal("Rex"));
+        Wolf second = spawnTamedWolf(helper, player.getUUID());
+        second.setCustomName(Component.literal("Fenrir"));
+        ItemStack tag = unregisteredAnimalTag();
+
+        helper.assertValueEqual(AnimalTagRegistration.register(player, tag, first), AnimalTagRegistration.Outcome.REGISTERED, "first registration");
+        helper.assertValueEqual(AnimalTagRegistration.register(player, tag, second), AnimalTagRegistration.Outcome.REGISTERED, "second registration");
+        helper.assertValueEqual(AnimalTagItem.registeredAnimal(tag).orElseThrow().name().getString(), "Fenrir", "the later registration wins");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    @SuppressWarnings("removal")
+    public static void theAnimalTagRefusesWhatIsNotYoursWhatCannotWalkAndCompanions(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+
+        Wolf untamed = helper.spawn(EntityType.WOLF, 2, 2, 2);
+        Wolf someoneElses = spawnTamedWolf(helper, UUID.randomUUID());
+        Cow cow = helper.spawn(EntityType.COW, 4, 2, 2);
+        Parrot parrot = helper.spawn(EntityType.PARROT, 6, 2, 2);
+        parrot.setTame(true, false);
+        parrot.setOwnerUUID(player.getUUID());
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+
+        Map<Mob, AnimalTagRegistration.Outcome> expected = new LinkedHashMap<>();
+        expected.put(untamed, AnimalTagRegistration.Outcome.NOT_YOURS);
+        expected.put(someoneElses, AnimalTagRegistration.Outcome.NOT_YOURS);
+        expected.put(cow, AnimalTagRegistration.Outcome.NOT_YOURS);
+        expected.put(parrot, AnimalTagRegistration.Outcome.CANNOT_WALK);
+        expected.put(companion, AnimalTagRegistration.Outcome.UNSUPPORTED);
+        for (Map.Entry<Mob, AnimalTagRegistration.Outcome> entry : expected.entrySet()) {
+            ItemStack tag = unregisteredAnimalTag();
+            helper.assertValueEqual(AnimalTagRegistration.register(player, tag, entry.getKey()), entry.getValue(),
+                    "outcome for " + entry.getKey().getType().getDescriptionId());
+            helper.assertTrue(AnimalTagItem.registeredAnimal(tag).isEmpty(), "a refused animal leaves the tag blank");
+        }
+
+        Cat ownCat = helper.spawn(EntityType.CAT, 8, 2, 2);
+        ownCat.setTame(true, false);
+        ownCat.setOwnerUUID(player.getUUID());
+        helper.assertValueEqual(AnimalTagRegistration.register(player, unregisteredAnimalTag(), ownCat), AnimalTagRegistration.Outcome.REGISTERED,
+                "a tame cat walks like a wolf and registers");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void theAnimalSnapshotDropsIdentityPositionAndGearButKeepsOwnerAndLooks(GameTestHelper helper) {
+        CompoundTag saved = new CompoundTag();
+        for (String key : List.of("Pos", "Motion", "Passengers", "ArmorItems", "HandItems", "ArmorDropChances", "HandDropChances", "Items")) {
+            saved.put(key, new ListTag());
+        }
+        for (String key : List.of("Brain", "body_armor_item", "SaddleItem", "leash")) {
+            saved.put(key, new CompoundTag());
+        }
+        saved.putIntArray("UUID", new int[] {1, 2, 3, 4});
+        saved.putFloat("FallDistance", 3.0F);
+        saved.putShort("Fire", (short) 20);
+        saved.putBoolean("Sitting", true);
+        saved.putInt("AngerTime", 40);
+        saved.putIntArray("Owner", new int[] {9, 8, 7, 6});
+        saved.putFloat("Health", 18.0F);
+        saved.putByte("CollarColor", (byte) 14);
+        saved.putString("variant", "minecraft:ashen");
+        saved.putString("CustomName", "\"Rex\"");
+        CompoundTag modded = new CompoundTag();
+        modded.putString("coat", "brindle");
+        saved.put("somemod:traits", modded);
+        CompoundTag original = saved.copy();
+
+        CompoundTag copy = AnimalSnapshot.sanitized(saved);
+
+        for (String key : List.of("UUID", "Pos", "Motion", "FallDistance", "Fire", "Passengers", "Brain", "leash", "Sitting", "AngerTime",
+                "ArmorItems", "HandItems", "ArmorDropChances", "HandDropChances", "body_armor_item", "SaddleItem", "Items")) {
+            helper.assertFalse(copy.contains(key), key + " must not be copied onto the tag");
+        }
+        helper.assertTrue(copy.contains("Owner"), "the owner is kept");
+        helper.assertValueEqual(copy.getFloat("Health"), 18.0F, "health is kept");
+        helper.assertValueEqual((int) copy.getByte("CollarColor"), 14, "the collar colour is kept");
+        helper.assertValueEqual(copy.getString("variant"), "minecraft:ashen", "the variant is kept");
+        helper.assertValueEqual(copy.getString("CustomName"), "\"Rex\"", "the custom name is kept");
+        helper.assertValueEqual(copy.getCompound("somemod:traits").getString("coat"), "brindle", "keys the snapshot does not know survive for modded animals");
+        helper.assertValueEqual(saved, original, "sanitizing leaves the saved tag untouched");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    @SuppressWarnings("removal")
+    public static void onlyARangersMenuHasAnAnimalSlotAndItTakesNothingButTheTag(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity ordinary = createCompanion(helper);
+        ordinary.setOwnerUUID(player.getUUID());
+        helper.assertTrue(new CompanionMenu(1, player.getInventory(), ordinary).animalTagSlot() == null, "a non-Ranger menu has no Animal slot");
+
+        CompanionEntity ranger = createCompanion(helper);
+        ranger.setOwnerUUID(player.getUUID());
+        ranger.setProfile(CombatProfile.RANGER);
+        player.getInventory().setItem(10, unregisteredAnimalTag());
+        player.getInventory().setItem(11, new ItemStack(Items.STONE));
+        CompanionMenu menu = new CompanionMenu(2, player.getInventory(), ranger);
+        Slot animalSlot = menu.animalTagSlot();
+        helper.assertTrue(animalSlot != null, "a Ranger menu has the Animal slot");
+        helper.assertTrue(animalSlot.mayPlace(unregisteredAnimalTag()), "the slot takes the tag");
+        helper.assertFalse(animalSlot.mayPlace(new ItemStack(Items.STONE)), "the slot refuses anything else");
+        helper.assertValueEqual(animalSlot.getMaxStackSize(), 1, "one tag at a time");
+
+        for (Slot slot : menu.slots) {
+            if (slot.container == player.getInventory() && slot.getItem().is(Items.STONE)) {
+                menu.quickMoveStack(player, slot.index);
+                helper.assertFalse(animalSlot.hasItem(), "shift-clicking a stone never lands in the Animal slot");
+                break;
+            }
+        }
+        for (Slot slot : menu.slots) {
+            if (slot.container == player.getInventory() && slot.getItem().is(ModRangerItems.ANIMAL_TAG.get())) {
+                menu.quickMoveStack(player, slot.index);
+                break;
+            }
+        }
+        helper.assertTrue(animalSlot.getItem().is(ModRangerItems.ANIMAL_TAG.get()), "shift-clicking the tag fills the Animal slot");
+        helper.assertTrue(ranger.getEquippedAnimalTag().is(ModRangerItems.ANIMAL_TAG.get()), "the companion holds the equipped tag");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    @SuppressWarnings("removal")
+    public static void anEquippedAnimalTagSurvivesSavingAndComesBackToThePlayerOrTheCargo(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        Wolf wolf = spawnTamedWolf(helper, player.getUUID());
+        wolf.setCustomName(Component.literal("Rex"));
+        CompanionEntity ranger = createCompanion(helper);
+        ranger.setOwnerUUID(player.getUUID());
+        ranger.setProfile(CombatProfile.RANGER);
+        ItemStack tag = unregisteredAnimalTag();
+        AnimalTagRegistration.register(player, tag, wolf);
+        ranger.getAnimalTagSlot().setItem(0, tag);
+
+        CompanionEntity reloaded = loadCopy(helper, ranger);
+        RegisteredAnimal registered = AnimalTagItem.registeredAnimal(reloaded.getEquippedAnimalTag()).orElse(null);
+        helper.assertTrue(registered != null, "the tag keeps its registered animal through a save and load");
+        helper.assertValueEqual(registered.name().getString(), "Rex", "the registered name after the round trip");
+        helper.assertValueEqual(reloaded.getProfile(), CombatProfile.RANGER, "the profile after the round trip");
+
+        reloaded.returnAnimalTag(player);
+        helper.assertTrue(reloaded.getEquippedAnimalTag().isEmpty(), "returning the tag empties the Animal slot");
+        helper.assertTrue(player.getInventory().items.stream().anyMatch(stack -> stack.is(ModRangerItems.ANIMAL_TAG.get())),
+                "the tag goes to the player's inventory");
+
+        ranger.returnAnimalTag(null);
+        helper.assertTrue(ranger.getEquippedAnimalTag().isEmpty(), "returning without a player empties the slot too");
+        helper.assertTrue(ranger.getInventory().getItems().stream().anyMatch(stack -> stack.is(ModRangerItems.ANIMAL_TAG.get())),
+                "with no player the tag goes into the companion's cargo");
+        helper.succeed();
+    }
+
+    private static CompanionEntity spawnRangerWithRegisteredTag(GameTestHelper helper, ServerPlayer player, Mob animal, BlockPos position) {
+        CompanionEntity ranger = createCompanion(helper);
+        ranger.setOwnerUUID(player.getUUID());
+        ranger.setProfile(CombatProfile.RANGER);
+        ranger.setNoAi(true);
+        ItemStack tag = unregisteredAnimalTag();
+        helper.assertValueEqual(AnimalTagRegistration.register(player, tag, animal), AnimalTagRegistration.Outcome.REGISTERED, "registering for the Ranger");
+        ranger.getAnimalTagSlot().setItem(0, tag);
+        ranger.setPos(position.getX() + 0.5, position.getY(), position.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(ranger);
+        return ranger;
+    }
+
+    private static void maintainAnimalCopyNow(CompanionEntity ranger) {
+        ranger.tickCount = 20 - Math.floorMod(ranger.getId(), 20);
+        AnimalCopyKeeper.maintain(ranger);
+    }
+
+    private static Mob liveAnimalCopyOf(GameTestHelper helper, CompanionEntity ranger) {
+        UUID copyId = ranger.getAnimalCopyId();
+        helper.assertTrue(copyId != null, "the Ranger claims an animal copy");
+        Entity copy = helper.getLevel().getEntity(copyId);
+        helper.assertTrue(copy instanceof Mob && copy.isAlive(), "the claimed copy is alive in the world");
+        return (Mob) copy;
+    }
+
+    private static int animalCopiesNear(GameTestHelper helper, CompanionEntity ranger) {
+        return helper.getLevel().getEntitiesOfClass(Mob.class, new AABB(ranger.blockPosition()).inflate(40.0D),
+                copy -> copy.isAlive() && AnimalCopyKeeper.companionIdOf(copy).filter(ranger.getUUID()::equals).isPresent()).size();
+    }
+
+    @GameTest(template = "empty")
+    @SuppressWarnings("removal")
+    public static void aRangerWithARegisteredTagGetsExactlyOneCopyThatBelongsToItAndNotToThePlayer(GameTestHelper helper) {
+        layStoneFloor(helper, 0, 0, 31, 31);
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        Wolf wolf = spawnTamedWolf(helper, player.getUUID());
+        wolf.setCustomName(Component.literal("Rex"));
+        CompanionEntity ranger = spawnRangerWithRegisteredTag(helper, player, wolf, helper.absolutePos(new BlockPos(12, 2, 12)));
+
+        maintainAnimalCopyNow(ranger);
+        Mob copy = liveAnimalCopyOf(helper, ranger);
+        helper.assertTrue(copy instanceof Wolf, "the copy is a wolf");
+        helper.assertTrue(copy != wolf, "the copy is a new entity, not the original");
+        helper.assertTrue(wolf.isAlive() && wolf.getUUID() != copy.getUUID(), "the original is untouched");
+        helper.assertTrue(((Wolf) copy).isTame(), "the copy is tame");
+        helper.assertValueEqual(((Wolf) copy).getOwnerUUID(), ranger.getUUID(), "the copy is owned by the Ranger's id, which no player has");
+        helper.assertTrue(((Wolf) copy).getOwner() == null, "vanilla's follow-the-owner goals find nobody to follow");
+        helper.assertValueEqual(copy.getCustomName().getString(), "Rex", "the copy keeps the name");
+        helper.assertTrue(copy.distanceTo(ranger) < 4.5F, "the copy appears beside the Ranger, but is " + copy.distanceTo(ranger) + " blocks away");
+
+        maintainAnimalCopyNow(ranger);
+        maintainAnimalCopyNow(ranger);
+        helper.assertValueEqual(animalCopiesNear(helper, ranger), 1, "a second pass does not add a second copy");
+        helper.assertValueEqual(ranger.getAnimalCopyId(), copy.getUUID(), "the same copy stays claimed");
+        helper.assertValueEqual(AnimalTagItem.registeredAnimal(ranger.getEquippedAnimalTag()).orElseThrow().data().getCompound("NeoForgeData").contains("DropzoneAnimalCopy"), false,
+                "spawning a copy does not write its marker back into the tag's saved animal");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 300)
+    @SuppressWarnings("removal")
+    public static void theCopyWalksBackToItsRangerWhenItDrifts(GameTestHelper helper) {
+        layStoneFloor(helper, 0, 0, 31, 31);
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity ranger = spawnRangerWithRegisteredTag(helper, player, spawnTamedWolf(helper, player.getUUID()), helper.absolutePos(new BlockPos(4, 2, 4)));
+        maintainAnimalCopyNow(ranger);
+        Mob copy = liveAnimalCopyOf(helper, ranger);
+        BlockPos drift = helper.absolutePos(new BlockPos(15, 2, 4));
+        copy.moveTo(drift.getX() + 0.5, drift.getY(), drift.getZ() + 0.5);
+        helper.assertTrue(copy.distanceTo(ranger) > 10.0F, "the copy starts more than ten blocks away");
+        helper.succeedWhen(() -> helper.assertTrue(copy.distanceTo(ranger) < 6.5F,
+                "expected the copy to have walked back, but it is " + copy.distanceTo(ranger) + " blocks away"));
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    @SuppressWarnings("removal")
+    public static void theCopyTeleportsBesideItsRangerWhenItIsFarAway(GameTestHelper helper) {
+        layStoneFloor(helper, 0, 0, 31, 31);
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity ranger = spawnRangerWithRegisteredTag(helper, player, spawnTamedWolf(helper, player.getUUID()), helper.absolutePos(new BlockPos(3, 2, 3)));
+        maintainAnimalCopyNow(ranger);
+        Mob copy = liveAnimalCopyOf(helper, ranger);
+        BlockPos far = helper.absolutePos(new BlockPos(29, 2, 29));
+        copy.moveTo(far.getX() + 0.5, far.getY(), far.getZ() + 0.5);
+        helper.assertTrue(copy.distanceTo(ranger) > AnimalCopyFollowGoal.TELEPORT_DISTANCE, "the copy starts beyond the teleport distance");
+        helper.succeedWhen(() -> helper.assertTrue(copy.distanceTo(ranger) < 5.0F,
+                "expected the copy to have been brought beside the Ranger, but it is " + copy.distanceTo(ranger) + " blocks away"));
+    }
+
+    @GameTest(template = "empty")
+    @SuppressWarnings("removal")
+    public static void takingTheTagOutOrLeavingRangerDismissesTheCopy(GameTestHelper helper) {
+        layStoneFloor(helper);
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity ranger = spawnRangerWithRegisteredTag(helper, player, spawnTamedWolf(helper, player.getUUID()), helper.absolutePos(new BlockPos(12, 2, 12)));
+        maintainAnimalCopyNow(ranger);
+        Mob first = liveAnimalCopyOf(helper, ranger);
+
+        ItemStack tag = ranger.getAnimalTagSlot().removeItemNoUpdate(0);
+        maintainAnimalCopyNow(ranger);
+        helper.assertTrue(first.isRemoved(), "the copy is gone once the tag leaves the slot");
+        helper.assertTrue(ranger.getAnimalCopyId() == null, "the Ranger no longer claims a copy");
+        helper.assertValueEqual(animalCopiesNear(helper, ranger), 0, "no copy is left in the world");
+
+        ranger.getAnimalTagSlot().setItem(0, tag);
+        maintainAnimalCopyNow(ranger);
+        Mob second = liveAnimalCopyOf(helper, ranger);
+        helper.assertTrue(second != first, "putting the tag back brings a new copy");
+
+        ranger.setProfile(CombatProfile.MELEE);
+        maintainAnimalCopyNow(ranger);
+        helper.assertTrue(second.isRemoved(), "the copy is gone once the companion is no longer a Ranger");
+        helper.assertValueEqual(animalCopiesNear(helper, ranger), 0, "no copy is left after leaving Ranger");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    @SuppressWarnings("removal")
+    public static void registeringADifferentAnimalReplacesTheLiveCopy(GameTestHelper helper) {
+        layStoneFloor(helper);
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        Wolf first = spawnTamedWolf(helper, player.getUUID());
+        first.setCustomName(Component.literal("Rex"));
+        Wolf second = spawnTamedWolf(helper, player.getUUID());
+        second.setCustomName(Component.literal("Fenrir"));
+        CompanionEntity ranger = spawnRangerWithRegisteredTag(helper, player, first, helper.absolutePos(new BlockPos(12, 2, 12)));
+        maintainAnimalCopyNow(ranger);
+        Mob rexCopy = liveAnimalCopyOf(helper, ranger);
+
+        AnimalTagRegistration.register(player, ranger.getEquippedAnimalTag(), second);
+        maintainAnimalCopyNow(ranger);
+
+        helper.assertTrue(rexCopy.isRemoved(), "the copy of the old registration is gone");
+        helper.assertValueEqual(liveAnimalCopyOf(helper, ranger).getCustomName().getString(), "Fenrir", "the new copy shows the new registration");
+        helper.assertValueEqual(animalCopiesNear(helper, ranger), 1, "still exactly one copy");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    @SuppressWarnings("removal")
+    public static void aFallenCopyReturnsOnlyAfterTwoMinutesAndTheTimerIsSaved(GameTestHelper helper) {
+        layStoneFloor(helper);
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity ranger = spawnRangerWithRegisteredTag(helper, player, spawnTamedWolf(helper, player.getUUID()), helper.absolutePos(new BlockPos(12, 2, 12)));
+        maintainAnimalCopyNow(ranger);
+        Mob copy = liveAnimalCopyOf(helper, ranger);
+        long now = helper.getLevel().getGameTime();
+
+        copy.hurt(helper.getLevel().damageSources().genericKill(), Float.MAX_VALUE);
+
+        helper.assertFalse(copy.isAlive(), "the copy fell");
+        helper.assertTrue(ranger.getAnimalCopyId() == null, "the Ranger lets go of the fallen copy");
+        helper.assertTrue(ranger.getAnimalCopyReturnsAt() >= now + AnimalCopyKeeper.RETURN_DELAY_TICKS - 1
+                && ranger.getAnimalCopyReturnsAt() <= now + AnimalCopyKeeper.RETURN_DELAY_TICKS + 1,
+                "the copy is due back two minutes later, but is due at " + (ranger.getAnimalCopyReturnsAt() - now) + " ticks from now");
+        helper.assertValueEqual(AnimalCopyKeeper.RETURN_DELAY_TICKS, 2400, "two minutes are 2400 ticks");
+
+        maintainAnimalCopyNow(ranger);
+        helper.assertValueEqual(animalCopiesNear(helper, ranger), 0, "no copy comes back before the timer ends");
+        helper.assertValueEqual(loadCopy(helper, ranger).getAnimalCopyReturnsAt(), ranger.getAnimalCopyReturnsAt(), "the timer survives saving");
+
+        ranger.setAnimalCopyReturnsAt(helper.getLevel().getGameTime());
+        maintainAnimalCopyNow(ranger);
+        helper.assertTrue(liveAnimalCopyOf(helper, ranger) != copy, "a new copy comes back once the timer ends");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    @SuppressWarnings("removal")
+    public static void aFallenCopyDropsNothingAndGivesNoExperience(GameTestHelper helper) {
+        layStoneFloor(helper);
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        AbstractHorse original = helper.spawn(EntityType.HORSE, 2, 2, 2);
+        original.setTamed(true);
+        original.setOwnerUUID(player.getUUID());
+        CompanionEntity ranger = spawnRangerWithRegisteredTag(helper, player, original, helper.absolutePos(new BlockPos(12, 2, 12)));
+        maintainAnimalCopyNow(ranger);
+        Mob copy = liveAnimalCopyOf(helper, ranger);
+
+        for (Mob horse : List.of(original, copy)) {
+            horse.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.DIAMOND));
+            horse.setDropChance(EquipmentSlot.MAINHAND, 2.0F);
+            horse.setLastHurtByPlayer(player);
+        }
+        AABB area = new AABB(ranger.blockPosition()).inflate(20.0D);
+
+        copy.hurt(helper.getLevel().damageSources().genericKill(), Float.MAX_VALUE);
+        helper.assertFalse(copy.isAlive(), "the copy fell");
+        helper.assertTrue(helper.getLevel().getEntitiesOfClass(ItemEntity.class, area).isEmpty(), "a fallen copy drops no items");
+        helper.assertTrue(helper.getLevel().getEntitiesOfClass(ExperienceOrb.class, area).isEmpty(), "a fallen copy gives no experience");
+
+        original.hurt(helper.getLevel().damageSources().genericKill(), Float.MAX_VALUE);
+        helper.assertFalse(original.isAlive(), "the original fell");
+        helper.assertTrue(!helper.getLevel().getEntitiesOfClass(ItemEntity.class, area).isEmpty(), "the same fall of an ordinary horse does drop its gear");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    @SuppressWarnings("removal")
+    public static void theCopyIsSafeFromItsOwnSideAndCannotBeCommandedOrRegisteredAgain(GameTestHelper helper) {
+        layStoneFloor(helper);
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity ranger = spawnRangerWithRegisteredTag(helper, player, spawnTamedWolf(helper, player.getUUID()), helper.absolutePos(new BlockPos(12, 2, 12)));
+        maintainAnimalCopyNow(ranger);
+        Mob copy = liveAnimalCopyOf(helper, ranger);
+        float health = copy.getHealth();
+
+        helper.assertFalse(copy.hurt(helper.getLevel().damageSources().playerAttack(player), 4.0F), "the owner's hit does not land");
+        helper.assertFalse(copy.hurt(helper.getLevel().damageSources().mobAttack(ranger), 4.0F), "the Ranger's hit does not land");
+        helper.assertValueEqual(copy.getHealth(), health, "health after blows from its own side");
+        copy.invulnerableTime = 0;
+        helper.assertTrue(copy.hurt(helper.getLevel().damageSources().magic(), 2.0F), "other damage still hurts the copy");
+
+        player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+        helper.assertValueEqual(player.interactOn(copy, InteractionHand.MAIN_HAND), InteractionResult.FAIL, "the copy takes no commands");
+        helper.assertFalse(((Wolf) copy).isOrderedToSit(), "the copy was not told to sit");
+
+        player.setItemInHand(InteractionHand.MAIN_HAND, unregisteredAnimalTag());
+        player.interactOn(copy, InteractionHand.MAIN_HAND);
+        helper.assertTrue(AnimalTagItem.registeredAnimal(player.getItemInHand(InteractionHand.MAIN_HAND)).isEmpty(), "a copy cannot be registered onto a tag again");
+        helper.assertValueEqual(AnimalTagRegistration.register(player, unregisteredAnimalTag(), copy), AnimalTagRegistration.Outcome.UNSUPPORTED, "registration outcome for a copy");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    @SuppressWarnings("removal")
+    public static void aCopyItsRangerNoLongerClaimsRemovesItself(GameTestHelper helper) {
+        layStoneFloor(helper);
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity ranger = spawnRangerWithRegisteredTag(helper, player, spawnTamedWolf(helper, player.getUUID()), helper.absolutePos(new BlockPos(12, 2, 12)));
+        maintainAnimalCopyNow(ranger);
+        Mob copy = liveAnimalCopyOf(helper, ranger);
+        ranger.setAnimalCopyId(null);
+        helper.succeedWhen(() -> helper.assertTrue(copy.isRemoved(), "expected an unclaimed copy to remove itself"));
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    @SuppressWarnings("removal")
+    public static void aCopyWhoseRangerIsGoneRemovesItself(GameTestHelper helper) {
+        layStoneFloor(helper);
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity ranger = spawnRangerWithRegisteredTag(helper, player, spawnTamedWolf(helper, player.getUUID()), helper.absolutePos(new BlockPos(12, 2, 12)));
+        maintainAnimalCopyNow(ranger);
+        Mob copy = liveAnimalCopyOf(helper, ranger);
+        ranger.discard();
+        helper.succeedWhen(() -> helper.assertTrue(copy.isRemoved(), "expected the copy to remove itself once its Ranger is gone"));
+    }
+
+    @GameTest(template = "empty")
+    @SuppressWarnings("removal")
+    public static void aCopyFoundInSavedChunkDataIsNeverLoadedBack(GameTestHelper helper) {
+        layStoneFloor(helper);
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity ranger = spawnRangerWithRegisteredTag(helper, player, spawnTamedWolf(helper, player.getUUID()), helper.absolutePos(new BlockPos(12, 2, 12)));
+        maintainAnimalCopyNow(ranger);
+        Mob copy = liveAnimalCopyOf(helper, ranger);
+        Wolf ordinary = spawnTamedWolf(helper, player.getUUID());
+
+        EntityJoinLevelEvent fromDisk = NeoForge.EVENT_BUS.post(new EntityJoinLevelEvent(copy, helper.getLevel(), true));
+        helper.assertTrue(fromDisk.isCanceled(), "a copy loaded from disk is refused");
+        EntityJoinLevelEvent fresh = NeoForge.EVENT_BUS.post(new EntityJoinLevelEvent(copy, helper.getLevel(), false));
+        helper.assertFalse(fresh.isCanceled(), "a freshly spawned copy is allowed");
+        EntityJoinLevelEvent ordinaryFromDisk = NeoForge.EVENT_BUS.post(new EntityJoinLevelEvent(ordinary, helper.getLevel(), true));
+        helper.assertFalse(ordinaryFromDisk.isCanceled(), "an ordinary tame wolf loaded from disk is left alone");
+        helper.succeed();
+    }
+
+    private record RangerCopyScene(ServerPlayer player, CompanionEntity ranger, Mob copy) {}
+
+    @SuppressWarnings("removal")
+    private static RangerCopyScene spawnRangerWithCopy(GameTestHelper helper, BlockPos rangerPosition) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity ranger = spawnRangerWithRegisteredTag(helper, player, spawnTamedWolf(helper, player.getUUID()), rangerPosition);
+        maintainAnimalCopyNow(ranger);
+        return new RangerCopyScene(player, ranger, liveAnimalCopyOf(helper, ranger));
+    }
+
+    private static Zombie spawnStandingZombie(GameTestHelper helper, BlockPos position) {
+        Zombie zombie = EntityType.ZOMBIE.create(helper.getLevel());
+        helper.assertTrue(zombie != null, "zombie entity creation failed");
+        zombie.setNoAi(true);
+        zombie.setPersistenceRequired();
+        zombie.setPos(position.getX() + 0.5, position.getY(), position.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(zombie);
+        return zombie;
+    }
+
+    private static void assertNothingMakesTheCopyRetreat(GameTestHelper helper, Mob copy) {
+        for (WrappedGoal wrapped : copy.goalSelector.getAvailableGoals()) {
+            Goal goal = wrapped.getGoal();
+            helper.assertFalse(goal instanceof AvoidEntityGoal, copy.getType().getDescriptionId() + " keeps no goal that avoids other creatures, but has " + goal);
+            helper.assertFalse(goal instanceof SitWhenOrderedToGoal, copy.getType().getDescriptionId() + " keeps no sit goal, but has " + goal);
+            helper.assertFalse(goal instanceof PanicGoal && !(goal instanceof TamableAnimal.TamableAnimalPanicGoal),
+                    copy.getType().getDescriptionId() + " keeps no panic goal beyond the environmental one, but has " + goal);
+        }
+    }
+
+    @GameTest(template = "empty")
+    @SuppressWarnings("removal")
+    public static void theCopyUsesTheCompanionPathfinderAndHasNothingThatMakesItRetreat(GameTestHelper helper) {
+        layStoneFloor(helper);
+        RangerCopyScene scene = spawnRangerWithCopy(helper, helper.absolutePos(new BlockPos(12, 2, 12)));
+        Mob copy = scene.copy();
+        helper.assertTrue(copy.getNavigation() instanceof CompanionPathNavigation, "the copy navigates with the companion pathfinder");
+        helper.assertTrue(copy.getMoveControl() instanceof CompanionMoveControl, "the copy moves with the companion's move control");
+        assertNothingMakesTheCopyRetreat(helper, copy);
+
+        Wolf ordinaryWolf = spawnTamedWolf(helper, scene.player().getUUID());
+        helper.assertTrue(ordinaryWolf.goalSelector.getAvailableGoals().stream().anyMatch(wrapped -> wrapped.getGoal() instanceof AvoidEntityGoal),
+                "control: an ordinary wolf does carry a goal that avoids llamas");
+        helper.assertFalse(ordinaryWolf.getNavigation() instanceof CompanionPathNavigation, "control: an ordinary wolf keeps vanilla navigation");
+
+        AbstractHorse horse = helper.spawn(EntityType.HORSE, 4, 2, 4);
+        horse.setTamed(true);
+        horse.setOwnerUUID(scene.player().getUUID());
+        helper.assertTrue(horse.goalSelector.getAvailableGoals().stream().anyMatch(wrapped -> wrapped.getGoal() instanceof PanicGoal),
+                "control: an ordinary horse does carry a panic goal");
+        CompanionEntity horseRanger = spawnRangerWithRegisteredTag(helper, scene.player(), horse, helper.absolutePos(new BlockPos(20, 2, 20)));
+        maintainAnimalCopyNow(horseRanger);
+        Mob horseCopy = liveAnimalCopyOf(helper, horseRanger);
+        helper.assertTrue(horseCopy.getNavigation() instanceof CompanionPathNavigation, "a horse copy navigates with the companion pathfinder too");
+        assertNothingMakesTheCopyRetreat(helper, horseCopy);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 400)
+    @SuppressWarnings("removal")
+    public static void theCopyRunsDownAndHurtsWhatItsRangerAttacks(GameTestHelper helper) {
+        layStoneFloor(helper, 0, 0, 31, 31);
+        RangerCopyScene scene = spawnRangerWithCopy(helper, helper.absolutePos(new BlockPos(6, 2, 6)));
+        Zombie zombie = spawnStandingZombie(helper, helper.absolutePos(new BlockPos(18, 2, 6)));
+        scene.ranger().setTarget(zombie);
+        helper.succeedWhen(() -> helper.assertTrue(zombie.getHealth() < zombie.getMaxHealth(),
+                "expected the copy to have run to the zombie and hurt it, but it is at " + zombie.getHealth()
+                        + " and the copy is " + scene.copy().distanceTo(zombie) + " blocks away with target " + scene.copy().getTarget()));
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    @SuppressWarnings("removal")
+    public static void theCopyLetsGoOfATargetOnceItsRangerDoes(GameTestHelper helper) {
+        layStoneFloor(helper, 0, 0, 31, 31);
+        RangerCopyScene scene = spawnRangerWithCopy(helper, helper.absolutePos(new BlockPos(6, 2, 6)));
+        Zombie zombie = spawnStandingZombie(helper, helper.absolutePos(new BlockPos(26, 2, 6)));
+        scene.ranger().setTarget(zombie);
+        helper.runAfterDelay(30, () -> {
+            helper.assertTrue(scene.copy().getTarget() == zombie, "the copy takes the Ranger's target");
+            scene.ranger().setTarget(null);
+        });
+        helper.runAfterDelay(80, () -> {
+            helper.assertTrue(scene.copy().getTarget() == null, "the copy lets go once the Ranger has no target, but still has " + scene.copy().getTarget());
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    @SuppressWarnings("removal")
+    public static void theCopyNeverTakesItsRangersOwnerAsATarget(GameTestHelper helper) {
+        layStoneFloor(helper, 0, 0, 31, 31);
+        RangerCopyScene scene = spawnRangerWithCopy(helper, helper.absolutePos(new BlockPos(6, 2, 6)));
+        scene.ranger().setTarget(scene.player());
+        helper.assertTrue(scene.ranger().getTarget() == scene.player(), "setup: the Ranger holds its owner as a target");
+        helper.runAfterDelay(60, () -> {
+            helper.assertTrue(scene.copy().getTarget() != scene.player(), "the copy does not attack the Ranger's owner");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 400)
+    @SuppressWarnings("removal")
+    public static void theCopyJumpsAOneBlockGapToReachItsRanger(GameTestHelper helper) {
+        for (int x = 0; x <= 10; x++) {
+            if (x == 5) {
+                continue;
+            }
+            for (int z = 0; z <= 1; z++) {
+                helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(x, 1, z)), Blocks.STONE.defaultBlockState());
+            }
+        }
+        RangerCopyScene scene = spawnRangerWithCopy(helper, helper.absolutePos(new BlockPos(9, 2, 1)));
+        BlockPos start = helper.absolutePos(new BlockPos(1, 2, 1));
+        scene.copy().moveTo(start.getX() + 0.5, start.getY(), start.getZ() + 0.5);
+        scene.copy().setOnGround(true);
+        helper.assertTrue(scene.copy().distanceTo(scene.ranger()) > AnimalCopyFollowGoal.START_DISTANCE, "the copy starts on the far side of the gap");
+        Wolf control = spawnTamedWolf(helper, scene.player().getUUID());
+        control.moveTo(start.getX() + 0.5, start.getY(), start.getZ() + 0.5);
+        control.setOnGround(true);
+        Path controlPath = control.getNavigation().createPath(scene.ranger().blockPosition(), 0);
+        helper.assertTrue(controlPath == null || !controlPath.canReach(), "control: an ordinary wolf on vanilla navigation finds no way across the gap");
+        helper.succeedWhen(() -> helper.assertTrue(scene.copy().distanceTo(scene.ranger()) < 3.9F,
+                "expected the copy to have crossed the gap to its Ranger, but it is " + scene.copy().distanceTo(scene.ranger()) + " blocks away at " + scene.copy().position()));
+    }
+
+    @GameTest(template = "empty")
+    @SuppressWarnings("removal")
+    public static void theCopyPlansALadderClimbToAnElevatedTarget(GameTestHelper helper) {
+        for (int x = 0; x <= 3; x++) {
+            for (int z = 0; z <= 1; z++) {
+                helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(x, 1, z)), Blocks.STONE.defaultBlockState());
+            }
+        }
+        for (int y = 2; y <= 8; y++) {
+            helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(2, y, 0)), Blocks.STONE.defaultBlockState());
+            helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(2, y, 1)), Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING, Direction.SOUTH));
+        }
+        RangerCopyScene scene = spawnRangerWithCopy(helper, helper.absolutePos(new BlockPos(0, 2, 0)));
+        BlockPos start = helper.absolutePos(new BlockPos(1, 2, 1));
+        scene.copy().moveTo(start.getX() + 0.5, start.getY(), start.getZ() + 0.5);
+        scene.copy().setOnGround(true);
+
+        BlockPos top = helper.absolutePos(new BlockPos(2, 8, 1));
+        Wolf control = spawnTamedWolf(helper, scene.player().getUUID());
+        control.moveTo(start.getX() + 0.5, start.getY(), start.getZ() + 0.5);
+        control.setOnGround(true);
+        Path controlPath = control.getNavigation().createPath(top, 0);
+        helper.assertTrue(controlPath == null || !controlPath.canReach(), "control: an ordinary wolf on vanilla navigation finds no way up the ladder");
+
+        scene.copy().getNavigation().moveTo(top.getX() + 0.5, top.getY(), top.getZ() + 0.5, 1.0D);
+        Path path = scene.copy().getNavigation().getPath();
+        helper.assertTrue(path != null && path.canReach(), "expected the copy to find a path up the ladder, which a vanilla ground navigation never plans");
+        helper.succeed();
+    }
+
+    private static void placeRangerInHomeBedAtNight(GameTestHelper helper, CompanionEntity ranger, BlockPos bedFootRelative) {
+        helper.getLevel().setDayTime(14000L);
+        placeTestBed(helper, bedFootRelative);
+        ranger.setHomePos(helper.absolutePos(bedFootRelative), helper.getLevel().dimension());
+        ranger.setHomeRadius(8);
+        ranger.setMode(CompanionMode.HOME);
+        ranger.startSleeping(helper.absolutePos(bedFootRelative.east()));
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 500)
+    @SuppressWarnings("removal")
+    public static void aSleepingRangersCopyStandsBesideThemWithoutSittingOrWandering(GameTestHelper helper) {
+        layStoneFloor(helper, 0, 0, 31, 31);
+        RangerCopyScene scene = spawnRangerWithCopy(helper, helper.absolutePos(new BlockPos(6, 2, 6)));
+        BlockPos farAway = helper.absolutePos(new BlockPos(24, 2, 6));
+        scene.copy().moveTo(farAway.getX() + 0.5, farAway.getY(), farAway.getZ() + 0.5);
+        scene.copy().setOnGround(true);
+        placeRangerInHomeBedAtNight(helper, scene.ranger(), new BlockPos(6, 2, 6));
+        helper.assertTrue(scene.ranger().isSleeping(), "setup: the Ranger lies in the bed");
+
+        helper.runAfterDelay(220, () -> {
+            helper.assertTrue(scene.ranger().isSleeping(), "setup: the Ranger is still asleep");
+            helper.assertTrue(scene.copy().distanceTo(scene.ranger()) <= AnimalCopyFollowGoal.SLEEP_SPACING + 0.5D,
+                    "expected the copy to stand beside the sleeping Ranger, but it is " + scene.copy().distanceTo(scene.ranger()) + " blocks away at " + scene.copy().position());
+            helper.assertFalse(scene.copy() instanceof TamableAnimal tamed && tamed.isInSittingPose(), "the copy stands instead of using a sitting pose");
+            helper.assertFalse(scene.copy().isSleeping(), "the copy does not take a sleeping pose");
+            Vec3 settled = scene.copy().position();
+            helper.runAfterDelay(120, () -> {
+                helper.assertTrue(scene.ranger().isSleeping(), "setup: the Ranger is still asleep a while later");
+                helper.assertTrue(scene.copy().position().distanceTo(settled) < 0.75D,
+                        "expected the copy to stay put beside the sleeper, but it moved from " + settled + " to " + scene.copy().position());
+                helper.succeed();
+            });
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 300)
+    @SuppressWarnings("removal")
+    public static void aPassiveRangersCopyNeverFightsNotEvenWhenHit(GameTestHelper helper) {
+        layStoneFloor(helper, 0, 0, 31, 31);
+        RangerCopyScene scene = spawnRangerWithCopy(helper, helper.absolutePos(new BlockPos(6, 2, 6)));
+        scene.ranger().setStance(CombatStance.PASSIVE);
+        Zombie zombie = spawnStandingZombie(helper, helper.absolutePos(new BlockPos(14, 2, 6)));
+        scene.ranger().setTarget(zombie);
+        scene.copy().setTarget(zombie);
+        helper.assertTrue(scene.copy().getTarget() == zombie, "setup: the copy holds a target");
+        maintainAnimalCopyNow(scene.ranger());
+        helper.assertTrue(scene.copy().getTarget() == null, "a Passive Ranger's copy is made to let go of a target at once");
+
+        scene.copy().hurt(helper.getLevel().damageSources().mobAttack(zombie), 1.0F);
+        helper.assertTrue(scene.copy().getLastHurtByMob() == zombie, "setup: the zombie hurt the copy");
+        helper.runAfterDelay(80, () -> {
+            helper.assertTrue(scene.copy().getTarget() == null, "a Passive Ranger's copy does not fight back, but targets " + scene.copy().getTarget());
+            helper.assertTrue(zombie.getHealth() == zombie.getMaxHealth(), "the zombie was not hurt");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 300)
+    @SuppressWarnings("removal")
+    public static void aDefensiveRangersCopyFightsBackButDoesNotHunt(GameTestHelper helper) {
+        layStoneFloor(helper, 0, 0, 31, 31);
+        RangerCopyScene scene = spawnRangerWithCopy(helper, helper.absolutePos(new BlockPos(6, 2, 6)));
+        scene.ranger().setStance(CombatStance.DEFENSIVE);
+        Zombie bystander = spawnStandingZombie(helper, helper.absolutePos(new BlockPos(12, 2, 6)));
+        Zombie attacker = spawnStandingZombie(helper, helper.absolutePos(new BlockPos(6, 2, 12)));
+        helper.runAfterDelay(80, () -> {
+            helper.assertTrue(scene.copy().getTarget() == null, "a Defensive Ranger's copy does not go looking for a fight, but targets " + scene.copy().getTarget());
+            scene.copy().hurt(helper.getLevel().damageSources().mobAttack(attacker), 1.0F);
+        });
+        helper.runAfterDelay(120, () -> {
+            helper.assertTrue(scene.copy().getTarget() == attacker, "the copy fights back at what hurt it, but targets " + scene.copy().getTarget());
+            helper.assertTrue(bystander.getHealth() == bystander.getMaxHealth(), "the bystander was left alone");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 600)
+    @SuppressWarnings("removal")
+    public static void anAggressiveRangersCopyHuntsNearbyHostilesButSparesCalmNeutralOnes(GameTestHelper helper) {
+        layStoneFloor(helper, 0, 0, 31, 31);
+        RangerCopyScene scene = spawnRangerWithCopy(helper, helper.absolutePos(new BlockPos(6, 2, 6)));
+        scene.ranger().setStance(CombatStance.REACTIVE);
+        ZombifiedPiglin calmPiglin = EntityType.ZOMBIFIED_PIGLIN.create(helper.getLevel());
+        helper.assertTrue(calmPiglin != null, "piglin creation failed");
+        calmPiglin.setNoAi(true);
+        calmPiglin.setPersistenceRequired();
+        BlockPos piglinSpot = helper.absolutePos(new BlockPos(9, 2, 6));
+        calmPiglin.setPos(piglinSpot.getX() + 0.5, piglinSpot.getY(), piglinSpot.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(calmPiglin);
+        Zombie zombie = spawnStandingZombie(helper, helper.absolutePos(new BlockPos(15, 2, 6)));
+        java.util.concurrent.atomic.AtomicBoolean hunting = new java.util.concurrent.atomic.AtomicBoolean();
+
+        helper.runAfterDelay(80, () -> {
+            helper.assertTrue(scene.copy().getTarget() == null, "a Reactive Ranger's copy does not hunt on its own, but targets " + scene.copy().getTarget());
+            scene.ranger().setStance(CombatStance.AGGRESSIVE);
+            hunting.set(true);
+        });
+        helper.succeedWhen(() -> {
+            helper.assertTrue(hunting.get(), "waiting for the Ranger to turn Aggressive");
+            helper.assertTrue(zombie.getHealth() < zombie.getMaxHealth(),
+                    "expected the copy to hunt the zombie, but it is at " + zombie.getHealth() + " with copy target " + scene.copy().getTarget());
+            helper.assertTrue(calmPiglin.getHealth() == calmPiglin.getMaxHealth() && scene.copy().getTarget() != calmPiglin, "the calm zombified piglin is spared");
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void theRangerFightsFromRangeLikeThePureRangedProfile(GameTestHelper helper) {
+        helper.assertTrue(CombatProfile.RANGER.fightsFromRange(), "the Ranger fights from range");
+        helper.assertTrue(CombatProfile.RANGED.fightsFromRange(), "Pure Ranged fights from range");
+        for (CombatProfile profile : List.of(CombatProfile.MELEE, CombatProfile.ADAPTIVE, CombatProfile.MELEE_FIRST, CombatProfile.CLERIC)) {
+            helper.assertFalse(profile.fightsFromRange(), profile + " does not fight from range");
+        }
+        CompanionEntity ranger = createCompanion(helper);
+        ranger.setProfile(CombatProfile.RANGER);
+        ranger.getInventory().setItem(0, new ItemStack(Items.IRON_SWORD));
+        ranger.getInventory().setItem(1, new ItemStack(Items.BOW));
+        helper.assertTrue(ranger.trySwapToBetterMainhand(), "a Ranger picks a weapon from the hotbar");
+        helper.assertTrue(ranger.getItemBySlot(EquipmentSlot.MAINHAND).is(Items.BOW), "the Ranger holds the bow, not the sword");
+        helper.assertValueEqual(loadCopy(helper, ranger).getProfile(), CombatProfile.RANGER, "the Ranger profile survives saving");
+        helper.succeed();
     }
 }

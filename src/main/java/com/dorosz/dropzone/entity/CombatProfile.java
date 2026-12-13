@@ -12,9 +12,15 @@ public enum CombatProfile {
 
     SPELLCASTER,
 
-    CLERIC;
+    CLERIC,
+
+    RANGER;
 
     public boolean castsSpells() {
         return this == SPELLCASTER || this == CLERIC;
+    }
+
+    public boolean fightsFromRange() {
+        return this == RANGED || this == RANGER;
     }
 }

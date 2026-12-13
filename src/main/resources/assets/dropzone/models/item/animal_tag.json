@@ -1,0 +1,14 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "dropzone:item/animal_tag"
+  },
+  "overrides": [
+    {
+      "predicate": {
+        "dropzone:registered": 1
+      },
+      "model": "dropzone:item/animal_tag_registered"
+    }
+  ]
+}

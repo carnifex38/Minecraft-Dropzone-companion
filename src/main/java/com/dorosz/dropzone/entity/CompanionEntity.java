@@ -89,6 +89,7 @@ import com.dorosz.dropzone.profiling.ProfiledWrappedGoal;
 import com.dorosz.dropzone.ai.work.TickThrottle;
 import com.dorosz.dropzone.ai.formation.FormationResolver;
 import com.dorosz.dropzone.ai.formation.FormationSlot;
+import com.dorosz.dropzone.ranger.AnimalCopyKeeper;
 import com.dorosz.dropzone.social.DefeatMilestone;
 import com.dorosz.dropzone.social.GiftAffinity;
 import com.dorosz.dropzone.social.GiftCategory;
@@ -181,6 +182,7 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.ItemAbilities;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.network.PacketDistributor;
+import net.neoforged.neoforge.items.ItemHandlerHelper;
 
 public class CompanionEntity extends TamableAnimal implements MenuProvider, RangedAttackMob {
 
@@ -190,6 +192,10 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     public static final double BASE_ATTACK_DAMAGE = 4.0D;
     public static final int MAIN_INV_SIZE = 27;
     private final SimpleContainer inventory = new SimpleContainer(MAIN_INV_SIZE + HOTBAR_SIZE);
+    private final SimpleContainer animalTagSlot = new SimpleContainer(1);
+    @Nullable
+    private UUID animalCopyId;
+    private long animalCopyReturnsAt;
     private final Map<UUID, RelationshipData> relationships = new HashMap<>();
     @Nullable
     private FormationSlot manualFormationSlot;
@@ -415,6 +421,46 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
     public SimpleContainer getInventory() {
         return this.inventory;
+    }
+
+    public SimpleContainer getAnimalTagSlot() {
+        return this.animalTagSlot;
+    }
+
+    public ItemStack getEquippedAnimalTag() {
+        return this.animalTagSlot.getItem(0);
+    }
+
+    @Nullable
+    public UUID getAnimalCopyId() {
+        return this.animalCopyId;
+    }
+
+    public void setAnimalCopyId(@Nullable UUID copyId) {
+        this.animalCopyId = copyId;
+    }
+
+    public long getAnimalCopyReturnsAt() {
+        return this.animalCopyReturnsAt;
+    }
+
+    public void setAnimalCopyReturnsAt(long gameTime) {
+        this.animalCopyReturnsAt = gameTime;
+    }
+
+    public void returnAnimalTag(@Nullable Player recipient) {
+        ItemStack tag = this.animalTagSlot.removeItemNoUpdate(0);
+        if (tag.isEmpty()) {
+            return;
+        }
+        if (recipient != null) {
+            ItemHandlerHelper.giveItemToPlayer(recipient, tag);
+            return;
+        }
+        ItemStack leftover = this.inventory.addItem(tag);
+        if (!leftover.isEmpty() && !this.level().isClientSide) {
+            this.spawnAtLocation(leftover);
+        }
     }
 
     public static AttributeSupplier.Builder createAttributes() {
@@ -1719,6 +1765,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             this.settleSleepState();
             this.dropDeadTarget();
             CompanionSpells.tick(this);
+            AnimalCopyKeeper.maintain(this);
             this.pinBaseAttackDamage();
             this.syncMovementRestriction();
             if (this.tickCount % 20 == 0) {
@@ -2240,6 +2287,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         }
 
         this.setMode(CompanionMode.WANDER);
+        this.returnAnimalTag(formerOwner instanceof ServerPlayer releasingPlayer ? releasingPlayer : null);
 
         if (this.level() instanceof ServerLevel serverLevel) {
             serverLevel.sendParticles(ParticleTypes.LARGE_SMOKE, this.getX(), this.getY() + 1.0D, this.getZ(), 15, 0.3, 0.4, 0.3, 0.02);
@@ -2308,6 +2356,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     protected void dropCustomDeathLoot(ServerLevel level, DamageSource damageSource, boolean recentlyHit) {
         super.dropCustomDeathLoot(level, damageSource, recentlyHit);
         Containers.dropContents(this.level(), this, this.inventory);
+        Containers.dropContents(this.level(), this, this.animalTagSlot);
     }
 
     @Override
@@ -2798,7 +2847,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
                 if (profile == CombatProfile.MELEE && isRangedWeapon(candidate)) {
                     continue;
                 }
-                if (profile == CombatProfile.RANGED && isMeleeWeapon(candidate)) {
+                if (profile.fightsFromRange() && isMeleeWeapon(candidate)) {
                     continue;
                 }
             }
@@ -3179,6 +3228,11 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         ContainerHelper.saveAllItems(inventoryTag, this.inventory.getItems(), this.registryAccess());
         tag.put("CompanionInventory", inventoryTag);
 
+        CompoundTag animalTagSlotTag = new CompoundTag();
+        ContainerHelper.saveAllItems(animalTagSlotTag, this.animalTagSlot.getItems(), this.registryAccess());
+        tag.put("AnimalTagSlot", animalTagSlotTag);
+        tag.putLong("AnimalCopyReturnsAt", this.animalCopyReturnsAt);
+
         ListTag relationshipsTag = new ListTag();
         for (Map.Entry<UUID, RelationshipData> entry : this.relationships.entrySet()) {
             CompoundTag relationshipTag = entry.getValue().save();
@@ -3306,6 +3360,10 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         if (tag.contains("CompanionInventory")) {
             ContainerHelper.loadAllItems(tag.getCompound("CompanionInventory"), this.inventory.getItems(), this.registryAccess());
         }
+        if (tag.contains("AnimalTagSlot")) {
+            ContainerHelper.loadAllItems(tag.getCompound("AnimalTagSlot"), this.animalTagSlot.getItems(), this.registryAccess());
+        }
+        this.animalCopyReturnsAt = tag.getLong("AnimalCopyReturnsAt");
         this.relationships.clear();
         if (tag.contains("Relationships")) {
             ListTag relationshipsTag = tag.getList("Relationships", 10);

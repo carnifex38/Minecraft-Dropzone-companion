@@ -2,7 +2,6 @@ package com.dorosz.dropzone.ai.combat;
 
 import java.util.EnumSet;
 
-import com.dorosz.dropzone.entity.CombatProfile;
 import com.dorosz.dropzone.entity.CompanionCombat;
 import com.dorosz.dropzone.entity.CompanionEntity;
 
@@ -51,7 +50,7 @@ public class CompanionMeleeAttackGoal extends MeleeAttackGoal {
     }
 
     private boolean canWieldMelee() {
-        return this.companion.getProfile() != CombatProfile.RANGED
+        return !this.companion.getProfile().fightsFromRange()
                 && !this.companion.fightsAsCaster()
                 && !CompanionEntity.isRangedWeapon(this.companion.getItemBySlot(EquipmentSlot.MAINHAND));
     }

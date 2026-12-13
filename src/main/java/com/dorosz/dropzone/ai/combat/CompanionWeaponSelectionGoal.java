@@ -71,7 +71,7 @@ public class CompanionWeaponSelectionGoal extends Goal {
     private boolean desiresRanged(LivingEntity target) {
         return switch (this.companion.getProfile()) {
             case MELEE, SPELLCASTER, CLERIC -> false;
-            case RANGED -> true;
+            case RANGED, RANGER -> true;
             case ADAPTIVE -> this.desiresRangedAdaptive(target);
             case MELEE_FIRST -> !this.canReachTarget(target);
         };

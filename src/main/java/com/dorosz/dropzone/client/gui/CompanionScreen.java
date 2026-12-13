@@ -78,6 +78,7 @@ import com.dorosz.dropzone.network.SetWorkJobTaskTogglePayload;
 import com.dorosz.dropzone.network.StartHomeAssignmentPayload;
 import com.dorosz.dropzone.worksite.ModWorkSiteItems;
 import com.dorosz.dropzone.worksite.WorkSiteGuide;
+import com.dorosz.dropzone.ranger.ModRangerItems;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -171,7 +172,8 @@ public class CompanionScreen extends Screen {
             new ProfileOption(CombatProfile.MELEE, Component.translatable("dropzone.profile.melee")),
             new ProfileOption(CombatProfile.RANGED, Component.translatable("dropzone.profile.ranged")),
             new ProfileOption(CombatProfile.ADAPTIVE, Component.translatable("dropzone.profile.adaptive")),
-            new ProfileOption(CombatProfile.MELEE_FIRST, Component.translatable("dropzone.profile.melee_first"))
+            new ProfileOption(CombatProfile.MELEE_FIRST, Component.translatable("dropzone.profile.melee_first")),
+            new ProfileOption(CombatProfile.RANGER, Component.translatable("dropzone.profile.ranger"))
     );
 
     private static final List<ProfileOption> SPELL_PROFILE_OPTIONS = List.of(
@@ -825,6 +827,7 @@ public class CompanionScreen extends Screen {
         }
 
         y = this.addSpellRows(x, y, w, profile);
+        y = this.addRangerRows(x, y, w, profile);
 
         y = this.addSectionLabel(x, y, w, "dropzone.screen.behavior.other_settings");
 
@@ -960,6 +963,16 @@ public class CompanionScreen extends Screen {
             y = this.addWrappedTextRow(x, y, w, row);
         }
         return y;
+    }
+
+    private int addRangerRows(int x, int y, int w, CombatProfile profile) {
+        if (profile != CombatProfile.RANGER) {
+            return y;
+        }
+        y = this.addSectionLabel(x, y, w, "dropzone.screen.behavior.ranger_title");
+        y = this.addGuideRow(x, y, w, Items.PAPER, Component.translatable("dropzone.screen.behavior.ranger_recipe"));
+        y = this.addGuideRow(x, y, w, ModRangerItems.ANIMAL_TAG.get(), Component.translatable("dropzone.screen.behavior.ranger_register"));
+        return this.addGuideRow(x, y, w, ModRangerItems.ANIMAL_TAG.get(), Component.translatable("dropzone.screen.behavior.ranger_slot"));
     }
 
     private void toggleLantern(boolean enabled) {
@@ -1365,6 +1378,10 @@ public class CompanionScreen extends Screen {
     private int addGuideStepRow(int x, int y, int w, WorkSiteGuide.Step step) {
         Item icon = BuiltInRegistries.ITEM.get(ResourceLocation.parse(step.iconItemId()));
         Component text = Component.translatable(step.text().key(), step.text().arguments().toArray());
+        return this.addGuideRow(x, y, w, icon, text);
+    }
+
+    private int addGuideRow(int x, int y, int w, Item icon, Component text) {
         GuideStepRow row = new GuideStepRow(x, y, w, icon, text);
         this.addCardWidget(row);
         return y + row.getHeight() + ROW_GAP;

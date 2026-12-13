@@ -905,6 +905,18 @@ For performance, `/dropzone debugprofile` toggles the companion AI profiler: a `
 
 `/dropzone debugbarkforce <trigger>` speaks a given trigger key's line on the nearest owned companion immediately, bypassing both the chattiness roll and the cooldown entirely (it calls `speakLine` directly, not `tryBark`) - e.g. `/dropzone debugbarkforce event.mob_defeated` to check that pool's content without needing to land a kill and win a roll first. Unlike `debugbark`, this is a permanent tool (same family as `debugpersonality`/`debugrelationship`), not milestone-5-specific scaffolding.
 
+### Ranger and the Animal Tag
+
+- Craft an Animal Tag with an iron nugget in the upper right and paper in the middle and the bottom left (the mirror image works too); it is not in the recipe book. Select Ranger in the Profile box of the Behavior tab and confirm the Animal Tag card appears with the recipe, registering and slot lines, and that no other profile shows it.
+- Right-click your own tame wolf with the tag: the action bar names the wolf, the tag's tooltip shows the name, and the wolf does not sit or stand. Try an untamed wolf, another player's wolf, a cow, and a tame parrot and read each message.
+- Open a Ranger's inventory screen: the Animal slot is under the stats box, shows a faint tag outline when empty, takes only the tag, and shift-click from your inventory fills it. Switch the companion to another profile and confirm the tag comes back to your inventory. Release the companion with the tag equipped and confirm it comes back.
+- With a registered tag in the Animal slot, a copy of the animal appears beside the Ranger within a second, keeps its name, and follows the Ranger rather than you. Walk far away and confirm the copy keeps up or is brought beside the Ranger. Swap in a tag registered to another animal and confirm the copy changes. Take the tag out, or switch the profile, and confirm the copy vanishes.
+- Kill the copy: nothing drops, no experience appears, the action bar says it returns in 2 minutes, and a new copy arrives after 2 minutes, also after saving and reloading the world during the wait. Hit the copy yourself and confirm the blow does not land and the copy does not attack you; right-click it and confirm nothing happens.
+- Leave and re-enter the world and confirm there is one copy, not two. Take the Ranger through a portal and confirm the copy appears beside it in the new dimension and none is left behind.
+- Send the Ranger at a monster (or let it find one) and confirm the copy runs to the same monster and attacks it, and stops when the monster dies or the Ranger loses interest. Wound the copy badly and confirm it keeps fighting instead of running away. Put a closed door, a fence gate, a ladder or a one-block gap between the copy and the Ranger and confirm the copy gets through the way the companion does. Hit the Ranger by accident and confirm the copy does not turn on you.
+- Put the Ranger to bed (Home mode at night) and confirm the copy walks up and stands beside the bed without sitting, lying down or wandering, then follows again when the Ranger wakes.
+- Cycle the Ranger through Passive, Defensive, Reactive and Aggressive with a zombie nearby: Passive copy ignores it even when hit, Defensive copy only fights back or joins the Ranger's defence, Reactive copy joins fights the owner starts, Aggressive copy hunts monsters within 16 blocks but leaves calm zombified piglins and Endermen alone.
+
 ## Documentation and Git hygiene
 
 - `README.md` owns newcomer setup, player-visible capabilities, and current gaps.

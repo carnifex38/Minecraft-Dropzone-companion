@@ -11,7 +11,6 @@ import javax.annotation.Nullable;
 import com.dorosz.dropzone.DebugSettings;
 import com.dorosz.dropzone.ai.pathfinding.CompanionMoveControl;
 import com.dorosz.dropzone.ai.work.TickThrottle;
-import com.dorosz.dropzone.entity.CombatProfile;
 import com.dorosz.dropzone.entity.CompanionCombat;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.network.CompanionKitingDebugPayload;
@@ -468,7 +467,7 @@ public class CompanionKitingGoal extends Goal {
     }
 
     private boolean canWieldMelee() {
-        return this.companion.getProfile() != CombatProfile.RANGED
+        return !this.companion.getProfile().fightsFromRange()
                 && !CompanionEntity.isRangedWeapon(this.companion.getItemBySlot(EquipmentSlot.MAINHAND));
     }
 }

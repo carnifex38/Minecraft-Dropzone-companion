@@ -25,12 +25,17 @@ import com.dorosz.dropzone.network.CompanionKitingDebugSink;
 import com.dorosz.dropzone.network.CompanionMiningDebugSink;
 import com.dorosz.dropzone.network.CompanionPathDebugSink;
 import com.dorosz.dropzone.network.CompanionSpeechSink;
+import com.dorosz.dropzone.ranger.ModRangerComponents;
+import com.dorosz.dropzone.ranger.ModRangerItems;
 
 import net.minecraft.client.KeyMapping;
+import net.minecraft.client.renderer.item.ItemProperties;
+import net.minecraft.resources.ResourceLocation;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
@@ -119,6 +124,15 @@ public class DropzoneClientSetup {
     @SubscribeEvent
     static void registerMenuScreens(RegisterMenuScreensEvent event) {
         event.register(ModMenuTypes.COMPANION_MENU.get(), CompanionInventoryScreen::new);
+    }
+
+    @SubscribeEvent
+    static void registerItemProperties(FMLClientSetupEvent event) {
+        event.enqueueWork(() -> ItemProperties.register(
+                ModRangerItems.ANIMAL_TAG.get(),
+                ResourceLocation.fromNamespaceAndPath(Dropzone.MODID, "registered"),
+                (stack, level, entity, seed) -> stack.has(ModRangerComponents.REGISTERED_ANIMAL.get()) ? 1.0F : 0.0F
+        ));
     }
 
     @SubscribeEvent

@@ -9,6 +9,7 @@ import javax.annotation.Nullable;
 
 import com.dorosz.dropzone.compat.AccessorySlotGroup;
 import com.dorosz.dropzone.entity.CompanionAccessories;
+import com.dorosz.dropzone.entity.CombatProfile;
 import com.dorosz.dropzone.entity.CompanionBackpacks;
 import com.dorosz.dropzone.entity.CompanionEntity;
 
@@ -36,6 +37,8 @@ public class CompanionMenu extends AbstractContainerMenu {
     public static final int ARMOR_Y = 8;
     public static final int OFFHAND_X = 77;
     public static final int OFFHAND_Y = 62;
+    public static final int ANIMAL_TAG_X = 152;
+    public static final int ANIMAL_TAG_Y = 62;
 
     public static final int MAINHAND_X = 77;
     public static final int MAINHAND_Y = 44;
@@ -92,6 +95,8 @@ public class CompanionMenu extends AbstractContainerMenu {
     private final boolean clientSide;
     private final List<AccessorySlot> accessorySlots = new ArrayList<>();
     private final List<Slot> backpackWindowSlots = new ArrayList<>();
+    @Nullable
+    private final Slot animalTagSlot;
     private final int accessoryColumns;
     private final int accessoryStart;
     private final boolean hasBackpackWindow;
@@ -150,6 +155,10 @@ public class CompanionMenu extends AbstractContainerMenu {
         for (int col = 0; col < 9; col++) {
             this.addSlot(new Slot(playerInventory, col, PLAYER_PANEL_X + HOTBAR_X + col * 18, HOTBAR_Y));
         }
+
+        this.animalTagSlot = companion.getProfile() == CombatProfile.RANGER
+                ? this.addSlot(new AnimalTagSlot(companion.getAnimalTagSlot(), 0, COMPANION_PANEL_X + ANIMAL_TAG_X, ANIMAL_TAG_Y))
+                : null;
 
         this.accessoryStart = this.slots.size();
         this.accessoryColumns = this.addAccessorySlots(companion);
@@ -232,6 +241,11 @@ public class CompanionMenu extends AbstractContainerMenu {
 
     public CompanionEntity getCompanion() {
         return this.companion;
+    }
+
+    @Nullable
+    public Slot animalTagSlot() {
+        return this.animalTagSlot;
     }
 
     public List<AccessorySlot> accessorySlots() {
@@ -367,6 +381,10 @@ public class CompanionMenu extends AbstractContainerMenu {
     }
 
     private boolean quickMoveFromPlayerInventory(ItemStack stackInSlot, int index) {
+        if (this.animalTagSlot != null && !this.animalTagSlot.hasItem() && this.animalTagSlot.mayPlace(stackInSlot)
+                && this.moveItemStackTo(stackInSlot, this.animalTagSlot.index, this.animalTagSlot.index + 1, false)) {
+            return true;
+        }
         if (!this.accessorySlots.isEmpty()
                 && this.moveItemStackTo(stackInSlot, this.accessoryStart, this.accessoryStart + this.accessorySlots.size(), false)) {
             return true;

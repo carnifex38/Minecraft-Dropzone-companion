@@ -33,6 +33,7 @@ import com.dorosz.dropzone.compat.hackersnslashers.HackersNSlashersIntegration;
 import com.dorosz.dropzone.compat.ironsspells.IronsSpellsIntegration;
 import com.dorosz.dropzone.compat.sophisticatedbackpacks.SophisticatedBackpacksIntegration;
 import com.dorosz.dropzone.entity.CompanionAccessories;
+import com.dorosz.dropzone.entity.CombatProfile;
 import com.dorosz.dropzone.entity.CompanionAttention;
 import com.dorosz.dropzone.entity.CompanionBackpacks;
 import com.dorosz.dropzone.entity.CompanionEntity;
@@ -138,6 +139,8 @@ import com.dorosz.dropzone.network.StartHomeAssignmentPayload;
 import com.dorosz.dropzone.network.SyncChatConfigPayload;
 import com.dorosz.dropzone.network.WorkSiteCompanionCandidatesPayload;
 import com.dorosz.dropzone.network.WorkSiteCompanionCandidatesSink;
+import com.dorosz.dropzone.ranger.ModRangerComponents;
+import com.dorosz.dropzone.ranger.ModRangerItems;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -198,6 +201,8 @@ public class Dropzone {
         ModWorkSiteBlocks.BLOCKS.register(modEventBus);
         ModWorkSiteBlockEntities.BLOCK_ENTITY_TYPES.register(modEventBus);
         ModWorkSiteItems.ITEMS.register(modEventBus);
+        ModRangerComponents.DATA_COMPONENTS.register(modEventBus);
+        ModRangerItems.ITEMS.register(modEventBus);
 
         ModStructurePieceTypes.STRUCTURE_PIECE_TYPES.register(modEventBus);
         ModStructureTypes.STRUCTURE_TYPES.register(modEventBus);
@@ -221,6 +226,9 @@ public class Dropzone {
     private void addCreativeTabItems(BuildCreativeModeTabContentsEvent event) {
         if (event.getTabKey() == CreativeModeTabs.FUNCTIONAL_BLOCKS) {
             event.accept(ModWorkSiteItems.WORK_SITE_MARKER);
+        }
+        if (event.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES) {
+            event.accept(ModRangerItems.ANIMAL_TAG);
         }
     }
 
@@ -347,6 +355,9 @@ public class Dropzone {
                             && companion.isOwnedBy(serverPlayer)
                             && (!payload.profile().castsSpells() || CompanionSpells.isPresent())) {
                         companion.setProfile(payload.profile());
+                        if (payload.profile() != CombatProfile.RANGER) {
+                            companion.returnAnimalTag(serverPlayer);
+                        }
                     }
                 }
         );

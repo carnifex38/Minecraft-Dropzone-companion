@@ -272,6 +272,10 @@ public class CompanionInventoryScreen extends AbstractContainerScreen<CompanionM
         this.renderCompanionStats(graphics, x + CompanionMenu.COMPANION_PANEL_X, y);
         this.renderAccessoryPanel(graphics, x, y);
         this.renderBackpackPanel(graphics, x, y);
+        Slot animalTagSlot = this.getMenu().animalTagSlot();
+        if (animalTagSlot != null) {
+            InventoryPanelPainter.drawSlotFrame(graphics, TEXTURE, x + animalTagSlot.x - 1, y + animalTagSlot.y - 1);
+        }
 
         Player viewer = Minecraft.getInstance().player;
         InventoryScreen.renderEntityInInventoryFollowsMouse(
@@ -450,6 +454,10 @@ public class CompanionInventoryScreen extends AbstractContainerScreen<CompanionM
     protected void renderTooltip(GuiGraphics graphics, int mouseX, int mouseY) {
         if (this.getMenu().getCarried().isEmpty() && this.hoveredSlot instanceof AccessorySlot slot && !slot.hasItem()) {
             graphics.renderTooltip(this.font, slot.group().name(), mouseX, mouseY);
+            return;
+        }
+        if (this.getMenu().getCarried().isEmpty() && this.hoveredSlot != null && this.hoveredSlot == this.getMenu().animalTagSlot() && !this.hoveredSlot.hasItem()) {
+            graphics.renderTooltip(this.font, Component.translatable("dropzone.screen.inventory.animal_tag_slot"), mouseX, mouseY);
             return;
         }
         super.renderTooltip(graphics, mouseX, mouseY);

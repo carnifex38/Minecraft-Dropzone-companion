@@ -2,7 +2,6 @@ package com.dorosz.dropzone.ai.combat;
 
 import javax.annotation.Nullable;
 
-import com.dorosz.dropzone.entity.CombatProfile;
 import com.dorosz.dropzone.entity.CompanionEntity;
 
 import net.minecraft.world.entity.EquipmentSlot;
@@ -64,7 +63,7 @@ public class CompanionActiveDefenseGoal extends Goal {
     }
 
     private boolean canWieldMelee() {
-        return this.companion.getProfile() != CombatProfile.RANGED
+        return !this.companion.getProfile().fightsFromRange()
                 && !CompanionEntity.isRangedWeapon(this.companion.getItemBySlot(EquipmentSlot.MAINHAND));
     }
 }
