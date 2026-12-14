@@ -6,16 +6,16 @@ import com.dorosz.dropzone.ai.pathfinding.CompanionMoveControl;
 import com.dorosz.dropzone.entity.CompanionEntity;
 
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.level.pathfinder.NodeEvaluator;
 import net.minecraft.world.level.pathfinder.PathType;
 import net.minecraft.world.level.pathfinder.PathfindingContext;
 import net.minecraft.world.phys.Vec3;
 
-public final class CompanionSteering {
+final class CompanionSteering {
 
     private static final float BACK_OFF_INPUT = 0.5F;
     private static final double BACK_OFF_SPEED_MODIFIER = 0.6D;
-    public static final double BACK_OFF_PATH_SPEED = BACK_OFF_INPUT * BACK_OFF_SPEED_MODIFIER;
     private static final int LOOKAHEAD_STEPS = 3;
     private static final double[] CANDIDATE_OFFSETS_DEGREES = {0.0D, 45.0D, -45.0D, 90.0D, -90.0D};
 
@@ -48,6 +48,11 @@ public final class CompanionSteering {
 
     static void backOff(CompanionEntity companion, Vec3 heading, float intensity) {
         steerAlong(companion, heading, BACK_OFF_INPUT * intensity, BACK_OFF_SPEED_MODIFIER);
+    }
+
+    static void walkBack(CompanionEntity companion, Vec3 heading, float intensity) {
+        float walkingInput = (float) companion.getAttributeValue(Attributes.MOVEMENT_SPEED);
+        steerAlong(companion, heading, walkingInput * intensity, 1.0D);
     }
 
     private static void steerAlong(CompanionEntity companion, Vec3 heading, float input, double speedModifier) {

@@ -113,6 +113,7 @@ public class CompanionEmergencyRetreatGoal extends Goal {
         this.phase = Phase.FLEEING;
         this.fleeMoveSucceeded = false;
         this.trapped = false;
+        this.companion.setFightingLastStand(false);
         this.trappedWithoutHealing = false;
         this.hostilesNearby = true;
         this.hostilePressing = false;
@@ -307,6 +308,7 @@ public class CompanionEmergencyRetreatGoal extends Goal {
     @Override
     public void stop() {
         this.companion.setEmergencyRetreating(false);
+        this.companion.setFightingLastStand(false);
         this.consumption.cancel();
         this.companion.setSprinting(false);
         this.companion.setAggressive(false);
@@ -323,6 +325,7 @@ public class CompanionEmergencyRetreatGoal extends Goal {
 
     private void markTrapped() {
         this.trapped = true;
+        this.companion.setFightingLastStand(true);
         this.companion.setAggressive(true);
     }
 

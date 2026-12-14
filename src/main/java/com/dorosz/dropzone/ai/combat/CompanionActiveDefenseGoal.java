@@ -14,16 +14,18 @@ public class CompanionActiveDefenseGoal extends Goal {
     private static final double SCAN_RADIUS = 6.0D;
 
     private final CompanionEntity companion;
+    private final CompanionKitingGoal kitingGoal;
     private final CompanionThreatSensor threatSensor;
 
-    public CompanionActiveDefenseGoal(CompanionEntity companion) {
+    public CompanionActiveDefenseGoal(CompanionEntity companion, CompanionKitingGoal kitingGoal) {
         this.companion = companion;
+        this.kitingGoal = kitingGoal;
         this.threatSensor = new CompanionThreatSensor(companion);
     }
 
     @Override
     public boolean canUse() {
-        if (this.companion.getTarget() == null || this.companion.isAggressive() || !this.canWieldMelee()
+        if (this.companion.getTarget() == null || this.anotherGoalOwnsTheStrikes() || !this.canWieldMelee()
                 || !this.companion.isAttackReady() || this.companion.isHoldingGuard()) {
             return false;
         }
@@ -60,6 +62,10 @@ public class CompanionActiveDefenseGoal extends Goal {
             }
         }
         return nearest;
+    }
+
+    private boolean anotherGoalOwnsTheStrikes() {
+        return this.kitingGoal.isActive() || this.companion.fightsAsCaster() || this.companion.isFightingLastStand();
     }
 
     private boolean canWieldMelee() {

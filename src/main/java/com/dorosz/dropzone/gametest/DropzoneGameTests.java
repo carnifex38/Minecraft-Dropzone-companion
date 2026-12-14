@@ -35,6 +35,7 @@ import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.ai.CompanionAttendOwnerGoal;
 import com.dorosz.dropzone.ai.CompanionFollowGoal;
 import com.dorosz.dropzone.ai.CompanionHomeWanderGoal;
+import com.dorosz.dropzone.ai.combat.CompanionActiveDefenseGoal;
 import com.dorosz.dropzone.ai.combat.CompanionAssistAllyGoal;
 import com.dorosz.dropzone.ai.combat.CompanionAssistStrangerGoal;
 import com.dorosz.dropzone.ai.combat.CompanionEmergencyRetreatGoal;
@@ -48,7 +49,6 @@ import com.dorosz.dropzone.ai.combat.CompanionShieldGuardGoal;
 import com.dorosz.dropzone.ai.combat.CompanionSpellcasterGoal;
 import com.dorosz.dropzone.ai.combat.CompanionSpellcastingGoal;
 import com.dorosz.dropzone.ai.combat.CompanionSwingFootwork;
-import com.dorosz.dropzone.ai.combat.CompanionSteering;
 import com.dorosz.dropzone.ai.combat.CompanionWeaponSelectionGoal;
 import com.dorosz.dropzone.ai.combat.TargetCompanionGoal;
 import com.dorosz.dropzone.ai.pathfinding.CompanionNodeEvaluator;
@@ -1514,6 +1514,135 @@ public final class DropzoneGameTests {
             helper.assertTrue(helper.getLevel().getBlockState(orePos).isAir(),
                     "ore in the side wall of a pit whose only way down is a staircase on the far side must still be mined; she stood on the rim above it instead");
             helper.assertTrue(AssignedStorage.cargoCounts(companion).getOrDefault(Items.COAL, 0) == 1, "the coal should be in her cargo");
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 700)
+    public static void miningScoutDescendsTheStairsForOreNoFootingTouches(GameTestHelper helper) {
+        layStoneFloor(helper, 0, 0, 30, 30);
+        fillWith(helper, helper.absolutePos(new BlockPos(0, -4, 0)), helper.absolutePos(new BlockPos(30, 3, 30)), Blocks.DIRT.defaultBlockState());
+        int stairColumnX = 14;
+        int pitFloorBlockY = -3;
+        int firstStepFloorBlockY = 2;
+        for (int x = 10; x <= stairColumnX; x++) {
+            for (int z = 2; z <= 7; z++) {
+                int floorBlockY = x == stairColumnX ? firstStepFloorBlockY - (z - 2) : pitFloorBlockY;
+                for (int y = floorBlockY + 1; y <= 8; y++) {
+                    helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(x, y, z)), Blocks.AIR.defaultBlockState());
+                }
+            }
+        }
+        BlockPos orePos = helper.absolutePos(new BlockPos(9, -1, 4));
+        helper.getLevel().setBlockAndUpdate(orePos, Blocks.COAL_ORE.defaultBlockState());
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos home = helper.absolutePos(new BlockPos(12, 4, 0));
+        companion.setPos(home.getX() + 0.5D, home.getY(), home.getZ() + 0.5D);
+        companion.setHomePos(home, helper.getLevel().dimension());
+        companion.setMode(CompanionMode.HOME);
+        companion.setJobEnabled(WorkJob.MINING, true);
+        companion.setWorkJobSettings(WorkJob.MINING, new WorkJobSettings(0, new int[] {0}, new boolean[0]));
+        companion.setWorkRadius(24);
+        companion.getInventory().setItem(0, new ItemStack(Items.IRON_PICKAXE));
+        helper.getLevel().addFreshEntity(companion);
+        companion.setOnGround(true);
+        companion.goalSelector.removeAllGoals(goal -> true);
+        companion.targetSelector.removeAllGoals(goal -> true);
+        helper.onEachTick(() -> {
+            if (CompanionMiningController.isActive(companion)) {
+                CompanionMiningController.tick(companion);
+            }
+        });
+        helper.succeedWhen(() -> {
+            helper.assertTrue(helper.getLevel().getBlockState(orePos).isAir(),
+                    "ore that no footing in the pit touches, only a diagonal step away from the floor, must still be mined from the pit; she stood on the rim above it instead");
+            helper.assertTrue(AssignedStorage.cargoCounts(companion).getOrDefault(Items.COAL, 0) == 1, "the coal should be in her cargo");
+        });
+    }
+
+    private static CompanionEntity setUpScoutStandingOnOre(GameTestHelper helper, boolean shaftBelowTheOre) {
+        fillWith(helper, helper.absolutePos(new BlockPos(0, -4, 0)), helper.absolutePos(new BlockPos(10, 2, 10)), Blocks.STONE.defaultBlockState());
+        fillWith(helper, helper.absolutePos(new BlockPos(0, 3, 0)), helper.absolutePos(new BlockPos(10, 8, 10)), Blocks.AIR.defaultBlockState());
+        if (shaftBelowTheOre) {
+            fillWith(helper, helper.absolutePos(new BlockPos(5, -3, 5)), helper.absolutePos(new BlockPos(5, 1, 5)), Blocks.AIR.defaultBlockState());
+        }
+        helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(5, 2, 5)), Blocks.COAL_ORE.defaultBlockState());
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos spot = helper.absolutePos(new BlockPos(5, 3, 5));
+        companion.setPos(spot.getX() + 0.5D, spot.getY(), spot.getZ() + 0.5D);
+        companion.setHomePos(spot, helper.getLevel().dimension());
+        companion.setMode(CompanionMode.HOME);
+        companion.setJobEnabled(WorkJob.MINING, true);
+        companion.setWorkJobSettings(WorkJob.MINING, new WorkJobSettings(0, new int[] {0}, new boolean[0]));
+        companion.setWorkRadius(24);
+        companion.getInventory().setItem(0, new ItemStack(Items.IRON_PICKAXE));
+        helper.getLevel().addFreshEntity(companion);
+        companion.setOnGround(true);
+        companion.goalSelector.removeAllGoals(goal -> true);
+        companion.targetSelector.removeAllGoals(goal -> true);
+        helper.onEachTick(() -> {
+            if (CompanionMiningController.isActive(companion)) {
+                CompanionMiningController.tick(companion);
+            }
+        });
+        return companion;
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void miningScoutLeavesTheOreItStandsOnWhenAShaftOpensBelowIt(GameTestHelper helper) {
+        CompanionEntity companion = setUpScoutStandingOnOre(helper, true);
+        BlockPos orePos = helper.absolutePos(new BlockPos(5, 2, 5));
+        double standingY = companion.getY();
+        helper.runAfterDelay(120, () -> {
+            helper.assertTrue(helper.getLevel().getBlockState(orePos).is(Blocks.COAL_ORE),
+                    "the ore she stands on with a shaft beneath it must stay: breaking it dropped a companion down a pit and hurt her");
+            helper.assertTrue(companion.getY() == standingY && companion.getHealth() == companion.getMaxHealth(), "she must not have fallen");
+            helper.assertTrue(AssignedStorage.cargoCounts(companion).getOrDefault(Items.COAL, 0) == 0, "no coal should have been taken");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 300)
+    public static void miningScoutStillMinesTheOreItStandsOnWhenSolidGroundLiesBeneathIt(GameTestHelper helper) {
+        CompanionEntity companion = setUpScoutStandingOnOre(helper, false);
+        BlockPos orePos = helper.absolutePos(new BlockPos(5, 2, 5));
+        helper.succeedWhen(() -> {
+            helper.assertTrue(helper.getLevel().getBlockState(orePos).isAir(), "ore on a solid floor is safe to mine even underfoot");
+            helper.assertTrue(AssignedStorage.cargoCounts(companion).getOrDefault(Items.COAL, 0) == 1, "the coal should be in her cargo");
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void miningScoutStopsWalkingItsOldPathOnceItMinesFromWhereItStands(GameTestHelper helper) {
+        fillWith(helper, helper.absolutePos(new BlockPos(0, -4, 0)), helper.absolutePos(new BlockPos(20, 2, 10)), Blocks.STONE.defaultBlockState());
+        fillWith(helper, helper.absolutePos(new BlockPos(0, 3, 0)), helper.absolutePos(new BlockPos(20, 8, 10)), Blocks.AIR.defaultBlockState());
+        BlockPos orePos = helper.absolutePos(new BlockPos(5, 3, 2));
+        helper.getLevel().setBlockAndUpdate(orePos, Blocks.COAL_ORE.defaultBlockState());
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos start = helper.absolutePos(new BlockPos(2, 3, 2));
+        companion.setPos(start.getX() + 0.5D, start.getY(), start.getZ() + 0.5D);
+        companion.setHomePos(start, helper.getLevel().dimension());
+        companion.setMode(CompanionMode.HOME);
+        companion.setJobEnabled(WorkJob.MINING, true);
+        companion.setWorkJobSettings(WorkJob.MINING, new WorkJobSettings(0, new int[] {0}, new boolean[0]));
+        companion.setWorkRadius(24);
+        companion.getInventory().setItem(0, new ItemStack(Items.IRON_PICKAXE));
+        helper.getLevel().addFreshEntity(companion);
+        companion.setOnGround(true);
+        companion.goalSelector.removeAllGoals(goal -> true);
+        companion.targetSelector.removeAllGoals(goal -> true);
+        BlockPos farAway = helper.absolutePos(new BlockPos(18, 3, 2));
+        helper.assertTrue(companion.getNavigation().moveTo(farAway.getX() + 0.5D, farAway.getY(), farAway.getZ() + 0.5D, 1.0D),
+                "the old path to the far end of the platform should exist");
+        helper.onEachTick(() -> {
+            if (CompanionMiningController.isActive(companion)) {
+                CompanionMiningController.tick(companion);
+            }
+        });
+        helper.runAfterDelay(40, () -> {
+            helper.assertTrue(helper.getLevel().getBlockState(orePos).isAir(), "the ore within reach should have been mined");
+            helper.assertTrue(companion.getX() < start.getX() + 1.5D,
+                    "once she mines from where she stands her old path must stop: she kept walking it, which carried her off a ledge in a pit");
+            helper.succeed();
         });
     }
 
@@ -10599,6 +10728,83 @@ public final class DropzoneGameTests {
     }
 
     @GameTest(template = "empty")
+    public static void gapJumpIsNotPlannedFromUnderALowCeiling(GameTestHelper helper) {
+        for (int x = 0; x <= 10; x++) {
+            if (x == 5) {
+                continue;
+            }
+            for (int z = 0; z <= 1; z++) {
+                helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(x, 1, z)), Blocks.STONE.defaultBlockState());
+            }
+        }
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos start = helper.absolutePos(new BlockPos(1, 2, 1));
+        companion.setPos(start.getX() + 0.5, start.getY(), start.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+        companion.setOnGround(true);
+        BlockPos far = helper.absolutePos(new BlockPos(9, 2, 1));
+
+        PathSearchBudget.reset();
+        Path open = companion.getNavigation().createPath(far, 0);
+        helper.assertTrue(open != null && open.canReach(), "control: with open sky above, a one-block gap is crossed by a jump");
+
+        for (int x = 2; x <= 4; x++) {
+            for (int z = 0; z <= 1; z++) {
+                helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(x, 4, z)), Blocks.STONE.defaultBlockState());
+            }
+        }
+        PathSearchBudget.reset();
+        Path covered = companion.getNavigation().createPath(far, 0);
+        helper.assertTrue(covered == null || !covered.canReach(),
+                "a jump has no room to rise from a two-block-high passage, so no path may cross the gap, but one reaches it");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 300)
+    public static void aJumpThatCannotLaunchLeavesTheCompanionOnItsTakeoffBlockInsteadOfSlidingOffTheEdge(GameTestHelper helper) {
+        for (int x = 0; x <= 10; x++) {
+            for (int z = 0; z <= 1; z++) {
+                if (x == 5 || x == 6) {
+                    helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(x, -3, z)), Blocks.STONE.defaultBlockState());
+                } else {
+                    helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(x, 1, z)), Blocks.STONE.defaultBlockState());
+                }
+            }
+        }
+        for (int x = 2; x <= 4; x++) {
+            for (int z = 0; z <= 1; z++) {
+                helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(x, 4, z)), Blocks.STONE.defaultBlockState());
+            }
+        }
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos start = helper.absolutePos(new BlockPos(3, 2, 1));
+        companion.setPos(start.getX() + 0.5, start.getY(), start.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+        companion.setOnGround(true);
+        companion.goalSelector.removeAllGoals(goal -> true);
+        companion.targetSelector.removeAllGoals(goal -> true);
+
+        BlockPos takeoff = helper.absolutePos(new BlockPos(4, 2, 1));
+        BlockPos landing = helper.absolutePos(new BlockPos(7, 2, 1));
+        List<Node> nodes = List.of(
+                new Node(start.getX(), start.getY(), start.getZ()),
+                new Node(takeoff.getX(), takeoff.getY(), takeoff.getZ()),
+                new Node(landing.getX(), landing.getY(), landing.getZ()));
+        companion.getNavigation().moveTo(new Path(nodes, landing, true), 1.0D);
+
+        helper.runAfterDelay(60, () -> {
+            helper.assertTrue(companion.getY() >= takeoff.getY() - 0.01D,
+                    "the failed jump must leave the companion on its ledge, but it fell to y=" + companion.getY());
+            helper.assertTrue(companion.getHealth() >= companion.getMaxHealth(), "the companion must not have taken fall damage");
+            helper.assertTrue(companion.onGround(), "the companion must stand on the ledge");
+            helper.assertTrue(Math.abs(companion.getX() - (takeoff.getX() + 0.5D)) < 1.0D,
+                    "the companion must still stand on its takeoff block, but is " + String.format("%.2f", companion.getX() - (takeoff.getX() + 0.5D)) + " blocks from its center");
+            companion.discard();
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
     public static void gapJumpProbingReusesTheSearchsPathTypeCacheOnSlopedGround(GameTestHelper helper) {
         BlockPos origin = helper.absolutePos(new BlockPos(0, 1, 0));
         for (int x = 0; x < 24; x++) {
@@ -14621,6 +14827,96 @@ public final class DropzoneGameTests {
         });
     }
 
+    private static final float MIN_HEALTH_TAKEN_BY_EACH_OF_TWO_ZOMBIES_IN_A_SPLIT_FIGHT = 12.0F;
+    private static final int SPLIT_FIGHT_TICKS = 160;
+
+    private static Mob spawnSturdyZombie(GameTestHelper helper, double x, double y, double z, boolean withoutAi) {
+        Mob zombie = EntityType.ZOMBIE.create(helper.getLevel());
+        zombie.setPersistenceRequired();
+        zombie.getAttribute(Attributes.MAX_HEALTH).setBaseValue(200.0D);
+        zombie.setHealth(200.0F);
+        zombie.setPos(x, y, z);
+        zombie.setNoAi(withoutAi);
+        helper.getLevel().addFreshEntity(zombie);
+        return zombie;
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void aCompanionStrikesTheZombieBitingItWhileItFightsAnotherTarget(GameTestHelper helper) {
+        KitingFight fight = startKitingFight(helper, new int[0][], 40.0F, 100.0F, 100.0F);
+        CompanionEntity companion = fight.companion;
+        BlockPos center = helper.absolutePos(new BlockPos(15, 2, 15));
+        Mob held = spawnSturdyZombie(helper, center.getX() + 7.5, center.getY(), center.getZ() + 0.5, true);
+        held.setTarget(companion);
+        Mob[] biter = {null};
+        float[] healthWhenTheBiterArrived = new float[2];
+        long[] biterArrivedAt = {-1L};
+        helper.onEachTick(() -> {
+            long tick = helper.getTick();
+            if (biter[0] == null) {
+                if (companion.getTarget() != held && tick < 80L) {
+                    return;
+                }
+                helper.assertTrue(companion.getTarget() == held,
+                        "test setup: the companion must hold the far zombie as its target before the second one arrives, but it held " + companion.getTarget());
+                biter[0] = spawnSturdyZombie(helper, companion.getX() - 1.3D, center.getY(), companion.getZ(), false);
+                biter[0].setTarget(companion);
+                healthWhenTheBiterArrived[0] = held.getHealth();
+                healthWhenTheBiterArrived[1] = biter[0].getHealth();
+                biterArrivedAt[0] = tick;
+                return;
+            }
+            if (tick - biterArrivedAt[0] == SPLIT_FIGHT_TICKS) {
+                fight.stopRecording();
+                float takenByTheBiter = healthWhenTheBiterArrived[1] - biter[0].getHealth();
+                float takenByTheHeld = healthWhenTheBiterArrived[0] - held.getHealth();
+                helper.assertTrue(takenByTheBiter >= MIN_HEALTH_TAKEN_BY_EACH_OF_TWO_ZOMBIES_IN_A_SPLIT_FIGHT,
+                        "a companion fighting one zombie must also strike the one biting it, but the biter lost only " + takenByTheBiter
+                                + " health in " + SPLIT_FIGHT_TICKS + " ticks");
+                helper.assertTrue(takenByTheHeld >= MIN_HEALTH_TAKEN_BY_EACH_OF_TWO_ZOMBIES_IN_A_SPLIT_FIGHT,
+                        "striking the biter must not stop the companion fighting its own target, but that zombie lost only " + takenByTheHeld + " health");
+                helper.succeed();
+            }
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void theNearestAttackerReflexStaysOutWhileKitingOrFightingALastStand(GameTestHelper helper) {
+        layStoneFloor(helper, 0, 0, 30, 30);
+        CompanionEntity companion = spawnFootworkCompanion(helper, 12, 12);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
+        BlockPos standing = companion.blockPosition();
+        Mob primary = spawnSturdyZombie(helper, standing.getX() + 6.5D, standing.getY(), standing.getZ() + 0.5D, true);
+        Mob chaser = spawnSturdyZombie(helper, standing.getX() + 1.5D, standing.getY(), standing.getZ() + 0.5D, true);
+        primary.setTarget(companion);
+        chaser.setTarget(companion);
+        CompanionKitingGoal kiting = new CompanionKitingGoal(companion);
+        CompanionActiveDefenseGoal reflex = new CompanionActiveDefenseGoal(companion, kiting);
+        helper.runAfterDelay(30, () -> {
+            companion.setTarget(primary);
+            companion.setAggressive(true);
+            helper.assertTrue(companion.isAttackReady(), "test setup: the companion's attack must be ready");
+            helper.assertTrue(companion.isWithinMeleeAttackRange(chaser), "test setup: the chaser must be within the companion's melee reach");
+            helper.assertTrue(companion.getSensing().hasLineOfSight(chaser), "test setup: the companion must see the chaser");
+
+            kiting.start();
+            reflex.canUse();
+            helper.assertTrue(companion.isAttackReady(), "the reflex must not swing while the kiting goal runs, since kiting strikes the nearest chaser itself");
+            kiting.stop();
+
+            companion.setFightingLastStand(true);
+            reflex.canUse();
+            helper.assertTrue(companion.isAttackReady(), "the reflex must not swing during a last stand, which picks the weakest attacker itself");
+            companion.setFightingLastStand(false);
+
+            companion.setAggressive(true);
+            reflex.canUse();
+            helper.assertFalse(companion.isAttackReady(),
+                    "the reflex must strike a chaser beside a companion that is fighting its own target, even though that melee fight keeps it aggressive");
+            helper.succeed();
+        });
+    }
+
     private static CompanionEntity spawnFootworkCompanion(GameTestHelper helper, int x, int z) {
         CompanionEntity companion = createCompanion(helper);
         BlockPos start = helper.absolutePos(new BlockPos(x, 2, z));
@@ -16042,7 +16338,7 @@ public final class DropzoneGameTests {
             helper.assertFalse(CompanionSpells.canCast(companion, SpellcastingIntegration.Role.ATTACK, companion), "nothing can be cast without an integration");
             helper.assertFalse(CompanionSpells.begin(companion, SpellcastingIntegration.Role.HEAL, null), "no cast begins without an integration");
             helper.assertFalse(CompanionSpells.isCasting(companion), "nothing is being cast without an integration");
-            helper.assertFalse(CompanionSpells.holdsStill(companion), "nothing holds the companion still without an integration");
+            helper.assertFalse(CompanionSpells.isInTimedCast(companion), "nothing is a timed cast without an integration");
             CompanionSpells.forget(companion);
             CompanionSpells.cancel(companion);
 
@@ -16160,10 +16456,10 @@ public final class DropzoneGameTests {
             }, () -> helper.assertFalse(CompanionSpells.isCasting(companion), "a failing lookup reads as not casting"), "isCasting");
             assertSpellcastingFailureDisables(helper, new SpellcastingIntegration() {
                 @Override
-                public boolean holdsStill(LivingEntity caster) {
+                public boolean isInTimedCast(LivingEntity caster) {
                     throw new IllegalStateException("magic api changed");
                 }
-            }, () -> helper.assertFalse(CompanionSpells.holdsStill(companion), "a failing lookup holds nothing still"), "holdsStill");
+            }, () -> helper.assertFalse(CompanionSpells.isInTimedCast(companion), "a failing lookup reads as no timed cast"), "isInTimedCast");
             assertSpellcastingFailureDisables(helper, new SpellcastingIntegration() {
                 @Override
                 public void cancel(LivingEntity caster) {
@@ -16252,9 +16548,9 @@ public final class DropzoneGameTests {
                 double distance = caster.distanceTo(husk);
                 switch (i) {
                     case 0 -> {
-                        helper.assertTrue(caster.getNavigation().isInProgress(), "a caster " + labels[i] + " steps away");
-                        helper.assertTrue(caster.getNavigation().getPath().getEndNode().asBlockPos().distSqr(husk.blockPosition()) > distance * distance,
-                                "and steps away from the target, not toward it");
+                        helper.assertFalse(caster.getNavigation().isInProgress(), "a caster " + labels[i] + " steps back on foot, not along a path");
+                        caster.getMoveControl().tick();
+                        helper.assertTrue(caster.zza < 0.0F, "a caster " + labels[i] + " steps away from the target it faces, not toward it");
                     }
                     case 1 -> helper.assertFalse(caster.getNavigation().isInProgress(), "a caster " + labels[i] + " holds its ground");
                     default -> {
@@ -16273,7 +16569,7 @@ public final class DropzoneGameTests {
     }
 
     @GameTest(template = "empty")
-    public static void spellcastersAndClericsBackAwayAtTheCalmBackOffPace(GameTestHelper helper) {
+    public static void spellcastersAndClericsBackAwayOnFootFacingTheEnemyAtWalkingSpeed(GameTestHelper helper) {
         layStoneFloor(helper, 0, 0, 28, 28);
         SpellcastingIntegration previous = CompanionSpells.integration();
         SpellStandIn standIn = new SpellStandIn();
@@ -16291,13 +16587,147 @@ public final class DropzoneGameTests {
                 goal.tick();
                 standIn.finishCast();
                 goal.tick();
-                helper.assertTrue(caster.getNavigation().isInProgress(), "a " + profiles[i] + " with an enemy three blocks away steps back");
-                caster.getNavigation().tick();
-                double pace = caster.getMoveControl().getSpeedModifier();
-                helper.assertTrue(Math.abs(pace - CompanionSteering.BACK_OFF_PATH_SPEED) < 1.0E-9,
-                        "a " + profiles[i] + " should step back at the calm back-off pace " + CompanionSteering.BACK_OFF_PATH_SPEED + ", but its walking speed modifier is " + pace);
+                helper.assertFalse(caster.getNavigation().isInProgress(), "a " + profiles[i] + " backs away on foot, not along a path");
+                caster.getMoveControl().tick();
+                helper.assertTrue(caster.zza < 0.0F, "a " + profiles[i] + " with an enemy three blocks away walks backward, away from the enemy it faces");
+                double walkingInput = caster.getAttributeValue(Attributes.MOVEMENT_SPEED);
+                helper.assertTrue(Math.abs(Math.hypot(caster.zza, caster.xxa) - walkingInput) < 1.0E-4,
+                        "a " + profiles[i] + " should steer with the walking input " + walkingInput + ", but its input is " + Math.hypot(caster.zza, caster.xxa));
+                helper.assertTrue(Math.abs(caster.getMoveControl().getSpeedModifier() - 1.0D) < 1.0E-9, "a " + profiles[i] + " backs away at the walking speed modifier");
                 goal.stop();
             }
+        } finally {
+            CompanionSpells.install(previous);
+        }
+        helper.succeed();
+    }
+
+    private static CompanionEntity placeFreeCaster(GameTestHelper helper, int x, int z) {
+        CompanionEntity companion = createCompanion(helper);
+        companion.setProfile(CombatProfile.SPELLCASTER);
+        BlockPos spot = helper.absolutePos(new BlockPos(x, 2, z));
+        companion.setPos(spot.getX() + 0.5, spot.getY(), spot.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+        companion.setOnGround(true);
+        companion.goalSelector.removeAllGoals(goal -> true);
+        companion.targetSelector.removeAllGoals(goal -> true);
+        return companion;
+    }
+
+    private static final int CASTER_PACE_TICKS = 20;
+
+    @GameTest(template = "empty", batch = "casterPace", timeoutTicks = 120)
+    public static void aCasterBacksAwayAtTheSamePaceAsAWalkingCompanionAndAtHalfThatDuringATimedCast(GameTestHelper helper) {
+        layStoneFloor(helper, 0, 0, 40, 40);
+        SpellcastingIntegration previous = CompanionSpells.integration();
+        SpellStandIn standIn = new SpellStandIn();
+        CompanionSpells.install(standIn);
+        standIn.readiness.put(SpellcastingIntegration.Role.ATTACK, SpellcastingIntegration.Readiness.READY);
+        standIn.ready.put(SpellcastingIntegration.Role.ATTACK, true);
+        standIn.timedCast = true;
+        CompanionEntity walker = placeFreeCaster(helper, 4, 5);
+        CompanionEntity backer = placeFreeCaster(helper, 14, 5);
+        CompanionEntity casting = placeFreeCaster(helper, 24, 5);
+        backer.setTarget(spawnStillHusk(helper, new BlockPos(14, 2, 4)));
+        casting.setTarget(spawnStillHusk(helper, new BlockPos(24, 2, 4)));
+        CompanionSpellcasterGoal backerGoal = new CompanionSpellcasterGoal(backer);
+        CompanionSpellcasterGoal castingGoal = new CompanionSpellcasterGoal(casting);
+        helper.assertTrue(backerGoal.canUse() && castingGoal.canUse(), "both caster goals start against a husk one block away");
+        backerGoal.start();
+        castingGoal.start();
+        helper.assertTrue(CompanionSpells.begin(casting, SpellcastingIntegration.Role.ATTACK, casting.getTarget()), "one caster is in the middle of a timed cast");
+        BlockPos walkerSpot = helper.absolutePos(new BlockPos(4, 2, 40));
+        walker.getNavigation().moveTo(walkerSpot.getX() + 0.5, walkerSpot.getY(), walkerSpot.getZ() + 0.5, 1.0D);
+        double[] startZ = {walker.getZ(), backer.getZ(), casting.getZ()};
+        helper.onEachTick(() -> {
+            backerGoal.tick();
+            castingGoal.tick();
+        });
+        helper.runAfterDelay(CASTER_PACE_TICKS, () -> {
+            try {
+                double walked = walker.getZ() - startZ[0];
+                double backed = backer.getZ() - startZ[1];
+                double backedWhileCasting = casting.getZ() - startZ[2];
+                helper.assertTrue(walked > 0.5D, "the walking companion covered only " + walked + " blocks");
+                helper.assertTrue(backed > walked * 0.85D && backed < walked * 1.15D,
+                        "a caster backing away should cover about what a walking companion does (" + walked + " blocks), but covered " + backed);
+                helper.assertTrue(backedWhileCasting > backed * 0.35D && backedWhileCasting < backed * 0.65D,
+                        "a caster in a timed cast should back away at about half that pace (" + backed + " blocks), but covered " + backedWhileCasting);
+                backerGoal.stop();
+                castingGoal.stop();
+            } finally {
+                CompanionSpells.install(previous);
+            }
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void aCasterWithNowhereToBackAwayToHandsTheFightToMeleeAfterThirtyTicks(GameTestHelper helper) {
+        layStoneFloor(helper, 0, 0, 30, 30);
+        fillWith(helper, helper.absolutePos(new BlockPos(5, 2, 14)), helper.absolutePos(new BlockPos(9, 3, 14)), Blocks.STONE.defaultBlockState());
+        fillWith(helper, helper.absolutePos(new BlockPos(6, 2, 15)), helper.absolutePos(new BlockPos(6, 3, 15)), Blocks.STONE.defaultBlockState());
+        fillWith(helper, helper.absolutePos(new BlockPos(8, 2, 15)), helper.absolutePos(new BlockPos(8, 3, 15)), Blocks.STONE.defaultBlockState());
+        SpellcastingIntegration previous = CompanionSpells.integration();
+        SpellStandIn standIn = new SpellStandIn();
+        try {
+            CompanionSpells.install(standIn);
+            standIn.readiness.put(SpellcastingIntegration.Role.ATTACK, SpellcastingIntegration.Readiness.READY);
+            CompanionEntity caster = createCompanion(helper);
+            caster.setProfile(CombatProfile.SPELLCASTER);
+            BlockPos spot = helper.absolutePos(new BlockPos(7, 2, 15));
+            caster.setPos(spot.getX() + 0.5, spot.getY(), spot.getZ() + 0.5);
+            helper.getLevel().addFreshEntity(caster);
+            caster.setOnGround(true);
+            caster.setNoAi(true);
+            caster.setTarget(spawnStillHusk(helper, new BlockPos(7, 2, 19)));
+            CompanionSpellcasterGoal goal = new CompanionSpellcasterGoal(caster);
+            helper.assertTrue(goal.canUse(), "the caster goal starts");
+            goal.start();
+            for (int tick = 1; tick < 30; tick++) {
+                goal.tick();
+            }
+            helper.assertTrue(caster.fightsAsCaster(), "a caster that has had nowhere to go for under 30 ticks is still a caster");
+            goal.tick();
+            helper.assertFalse(caster.fightsAsCaster(), "a caster that has had nowhere to go for 30 ticks hands the fight to melee");
+            goal.stop();
+        } finally {
+            CompanionSpells.install(previous);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aTimedHealOrBuffStillHoldsTheCasterInPlaceButAnInstantOneDoesNot(GameTestHelper helper) {
+        layStoneFloor(helper, 0, 0, 12, 14);
+        CompanionEntity companion = createCompanion(helper);
+        companion.setTame(true, false);
+        companion.setProfile(CombatProfile.SPELLCASTER);
+        BlockPos post = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(post.getX() + 0.5, post.getY(), post.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+        companion.setOnGround(true);
+        companion.setNoAi(true);
+        companion.setTarget(spawnStillHusk(helper, new BlockPos(2, 2, 12)));
+        companion.setHealth(companion.getMaxHealth() * 0.3F);
+        SpellcastingIntegration previous = CompanionSpells.integration();
+        SpellStandIn standIn = new SpellStandIn();
+        try {
+            CompanionSpells.install(standIn);
+            standIn.ready.put(SpellcastingIntegration.Role.HEAL, true);
+            CompanionSpellcastingGoal heal = new CompanionSpellcastingGoal(companion, SpellcastingIntegration.Role.HEAL);
+            helper.assertTrue(heal.canUse(), "a hurt companion heals");
+            heal.start();
+            standIn.timedCast = true;
+            companion.getNavigation().moveTo(post.getX() + 0.5, post.getY(), post.getZ() + 6.5, 1.0D);
+            helper.assertTrue(companion.getNavigation().isInProgress(), "the companion is walking before the heal ticks");
+            heal.tick();
+            helper.assertFalse(companion.getNavigation().isInProgress(), "a timed heal holds the companion in place");
+            standIn.timedCast = false;
+            companion.getNavigation().moveTo(post.getX() + 0.5, post.getY(), post.getZ() + 6.5, 1.0D);
+            heal.tick();
+            helper.assertTrue(companion.getNavigation().isInProgress(), "an instant heal does not stop the companion");
+            heal.stop();
         } finally {
             CompanionSpells.install(previous);
         }
@@ -16579,10 +17009,16 @@ public final class DropzoneGameTests {
         final List<LivingEntity> forgotten = new ArrayList<>();
         int ticks;
         int cancels;
+        boolean timedCast;
 
         @Override
         public void tick(LivingEntity caster) {
             this.ticks++;
+        }
+
+        @Override
+        public boolean isInTimedCast(LivingEntity caster) {
+            return this.timedCast && this.castingCaster == caster;
         }
 
         @Override

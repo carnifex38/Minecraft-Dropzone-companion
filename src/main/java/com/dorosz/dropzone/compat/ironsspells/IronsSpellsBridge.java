@@ -228,7 +228,7 @@ final class IronsSpellsBridge implements SpellcastingIntegration {
     }
 
     @Override
-    public boolean holdsStill(LivingEntity caster) {
+    public boolean isInTimedCast(LivingEntity caster) {
         CastSession session = this.sessions.get(caster);
         return session != null && session.spell().getCastType() != CastType.INSTANT;
     }

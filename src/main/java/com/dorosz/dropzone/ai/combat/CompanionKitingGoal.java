@@ -77,6 +77,7 @@ public class CompanionKitingGoal extends Goal {
     private List<Monster> cachedChasers = List.of();
     private double nearestReachableChaserDistanceSqr = Double.MAX_VALUE;
     private boolean refreshedOnLastCheck;
+    private boolean active;
 
     @Nullable
     private Vec3 heading;
@@ -99,6 +100,10 @@ public class CompanionKitingGoal extends Goal {
 
     public Pace pace() {
         return this.pace;
+    }
+
+    public boolean isActive() {
+        return this.active;
     }
 
     public double headingBearingDegrees() {
@@ -138,6 +143,7 @@ public class CompanionKitingGoal extends Goal {
 
     @Override
     public void start() {
+        this.active = true;
         this.companion.setAggressive(true);
         this.companion.getNavigation().stop();
         this.heading = null;
@@ -146,6 +152,7 @@ public class CompanionKitingGoal extends Goal {
 
     @Override
     public void stop() {
+        this.active = false;
         this.companion.setAggressive(false);
         this.companion.setSprinting(false);
         this.companion.setXxa(0.0F);

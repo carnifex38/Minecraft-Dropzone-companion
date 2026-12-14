@@ -23,6 +23,12 @@ public class CompanionMoveControl extends MoveControl {
         this.strafeLookAheadChecked = true;
     }
 
+    public void cancelMovement() {
+        this.operation = Operation.WAIT;
+        this.mob.setZza(0.0F);
+        this.mob.setXxa(0.0F);
+    }
+
     @Override
     public void strafe(float forward, float strafe) {
         super.strafe(forward, strafe);

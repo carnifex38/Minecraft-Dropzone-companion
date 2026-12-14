@@ -80,7 +80,7 @@ public class CompanionSpellcastingGoal extends Goal {
 
     @Override
     public void tick() {
-        if (CompanionSpells.holdsStill(this.companion)) {
+        if (CompanionSpells.isInTimedCast(this.companion)) {
             this.companion.getNavigation().stop();
         }
     }

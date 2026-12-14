@@ -2,6 +2,8 @@ package com.dorosz.dropzone.ai.combat;
 
 import java.util.EnumSet;
 
+import javax.annotation.Nullable;
+
 import com.dorosz.dropzone.compat.SpellcastingIntegration.Readiness;
 import com.dorosz.dropzone.compat.SpellcastingIntegration.Role;
 import com.dorosz.dropzone.entity.CombatProfile;
@@ -9,15 +11,13 @@ import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.CompanionMode;
 import com.dorosz.dropzone.entity.CompanionSpells;
 
-import net.minecraft.core.BlockPos;
-import net.minecraft.util.Mth;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.goal.Goal;
-import net.minecraft.world.entity.ai.navigation.PathNavigation;
-import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
 
 public class CompanionSpellcasterGoal extends Goal {
+
+    public static final float TIMED_CAST_PACE = 0.5F;
 
     private static final int CHECK_INTERVAL_TICKS = 10;
     private static final int DECISION_INTERVAL_TICKS = 5;
@@ -26,24 +26,25 @@ public class CompanionSpellcasterGoal extends Goal {
     private static final double RETREAT_BELOW_DISTANCE = 6.0D;
     private static final double APPROACH_BEYOND_DISTANCE = 14.0D;
     private static final double OWNER_LEASH_DISTANCE = 14.0D;
-    private static final double[] RETREAT_ANGLES_DEGREES = {0.0D, 45.0D, -45.0D};
-    private static final double[] RETREAT_STEPS = {8.0D, 5.0D};
-    private static final double RETREAT_MIN_GAIN = 2.0D;
     private static final double APPROACH_SPEED = 1.0D;
-    private static final long RETREAT_INTERVAL_TICKS = 15L;
+    private static final long HEADING_REFRESH_TICKS = 3L;
+    private static final float FACING_TURN_DEGREES = 30.0F;
     private static final long APPROACH_INTERVAL_TICKS = 10L;
     private static final int SHORT_WAIT_TICKS = 30;
     private static final int MIN_MELEE_TICKS = 40;
     private static final int MAX_MELEE_TICKS = 200;
     private static final long CORNERED_MELEE_TICKS = 60L;
-    private static final int RETREAT_FAILURES_BEFORE_MELEE = 2;
+    private static final int CORNERED_TICKS_BEFORE_MELEE = 30;
 
     private final CompanionEntity companion;
     private long nextCheckTick;
     private long nextDecisionTick;
     private long nextCastTick;
     private long nextMoveTick;
-    private int retreatFailures;
+    private long nextHeadingTick;
+    private int corneredTicks;
+    @Nullable
+    private Vec3 retreatHeading;
 
     public CompanionSpellcasterGoal(CompanionEntity companion) {
         this.companion = companion;
@@ -68,9 +69,10 @@ public class CompanionSpellcasterGoal extends Goal {
     public void start() {
         this.companion.setCasterEngaged(true);
         this.companion.setAggressive(true);
-        this.retreatFailures = 0;
+        this.forgetRetreat();
         this.nextDecisionTick = 0L;
         this.nextMoveTick = 0L;
+        this.nextHeadingTick = 0L;
     }
 
     @Override
@@ -92,6 +94,7 @@ public class CompanionSpellcasterGoal extends Goal {
         this.companion.setCasterEngaged(false);
         this.companion.setAggressive(false);
         this.companion.getNavigation().stop();
+        this.forgetRetreat();
     }
 
     @Override
@@ -101,13 +104,13 @@ public class CompanionSpellcasterGoal extends Goal {
             return;
         }
         long now = this.companion.level().getGameTime();
+        boolean sees = this.companion.getSensing().hasLineOfSight(target);
         if (CompanionSpells.isCasting(this.companion)) {
-            if (CompanionSpells.holdsStill(this.companion)) {
-                this.companion.getNavigation().stop();
+            if (CompanionSpells.isInTimedCast(this.companion)) {
+                this.keepDistanceDuringTimedCast(target, sees, now);
             }
             return;
         }
-        boolean sees = this.companion.getSensing().hasLineOfSight(target);
         if (now >= this.nextDecisionTick) {
             this.nextDecisionTick = now + DECISION_INTERVAL_TICKS;
             if (this.decide(target, sees, now)) {
@@ -144,10 +147,13 @@ public class CompanionSpellcasterGoal extends Goal {
             this.companion.getNavigation().stop();
             return;
         }
+        if (this.isTooClose(target, sees)) {
+            this.backAway(target, now, 1.0F);
+            return;
+        }
+        this.forgetRetreat();
         double distance = this.companion.distanceTo(target);
-        if (sees && distance < RETREAT_BELOW_DISTANCE) {
-            this.retreat(target, now);
-        } else if (!sees || distance > APPROACH_BEYOND_DISTANCE) {
+        if (!sees || distance > APPROACH_BEYOND_DISTANCE) {
             if (this.companion.getProfile() == CombatProfile.CLERIC) {
                 this.stayWithOwner(now);
             } else if (now >= this.nextMoveTick) {
@@ -169,39 +175,37 @@ public class CompanionSpellcasterGoal extends Goal {
         }
     }
 
-    private void retreat(LivingEntity target, long now) {
-        if (now < this.nextMoveTick) {
-            return;
-        }
-        this.nextMoveTick = now + RETREAT_INTERVAL_TICKS;
-        if (this.retreatFrom(target)) {
-            this.retreatFailures = 0;
-        } else if (++this.retreatFailures >= RETREAT_FAILURES_BEFORE_MELEE) {
-            this.companion.fallBackToMeleeUntil(now + CORNERED_MELEE_TICKS);
+    private boolean isTooClose(LivingEntity target, boolean sees) {
+        return sees && this.companion.getMode() != CompanionMode.STAY && this.companion.distanceTo(target) < RETREAT_BELOW_DISTANCE;
+    }
+
+    private void keepDistanceDuringTimedCast(LivingEntity target, boolean sees, long now) {
+        if (this.isTooClose(target, sees)) {
+            this.backAway(target, now, TIMED_CAST_PACE);
+        } else {
+            this.companion.getNavigation().stop();
         }
     }
 
-    private boolean retreatFrom(LivingEntity target) {
-        Vec3 offset = this.companion.position().subtract(target.position());
-        Vec3 flat = new Vec3(offset.x, 0.0D, offset.z);
-        if (flat.lengthSqr() < 1.0E-4D) {
-            float yaw = this.companion.getRandom().nextFloat() * ((float) Math.PI * 2.0F);
-            flat = new Vec3(Mth.cos(yaw), 0.0D, Mth.sin(yaw));
+    private void backAway(LivingEntity target, long now, float pace) {
+        this.companion.getNavigation().stop();
+        this.companion.lookAt(target, FACING_TURN_DEGREES, FACING_TURN_DEGREES);
+        if (now >= this.nextHeadingTick) {
+            this.nextHeadingTick = now + HEADING_REFRESH_TICKS;
+            this.retreatHeading = CompanionSteering.firstOpenHeading(this.companion, CompanionSteering.bearingAwayFrom(this.companion, target));
         }
-        flat = flat.normalize();
-        PathNavigation navigation = this.companion.getNavigation();
-        double currentDistance = this.companion.distanceTo(target);
-        for (double angle : RETREAT_ANGLES_DEGREES) {
-            Vec3 direction = flat.yRot((float) Math.toRadians(angle));
-            for (double step : RETREAT_STEPS) {
-                Path path = navigation.createPath(BlockPos.containing(this.companion.position().add(direction.scale(step))), 0);
-                if (path != null && path.canReach() && path.getNodeCount() > 0
-                        && Math.sqrt(path.getEndNode().asVec3().distanceToSqr(target.position())) > currentDistance + RETREAT_MIN_GAIN
-                        && navigation.moveTo(path, CompanionSteering.BACK_OFF_PATH_SPEED)) {
-                    return true;
-                }
+        if (this.retreatHeading == null) {
+            if (++this.corneredTicks >= CORNERED_TICKS_BEFORE_MELEE) {
+                this.companion.fallBackToMeleeUntil(now + CORNERED_MELEE_TICKS);
             }
+            return;
         }
-        return false;
+        this.corneredTicks = 0;
+        CompanionSteering.walkBack(this.companion, this.retreatHeading, pace);
+    }
+
+    private void forgetRetreat() {
+        this.retreatHeading = null;
+        this.corneredTicks = 0;
     }
 }

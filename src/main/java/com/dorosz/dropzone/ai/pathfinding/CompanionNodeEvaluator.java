@@ -174,7 +174,7 @@ public class CompanionNodeEvaluator extends WalkNodeEvaluator {
 
     private boolean isArcRoughlyClear(int fromX, int fromY, int fromZ, int toX, int toZ) {
         int steps = Math.max(Math.abs(toX - fromX), Math.abs(toZ - fromZ));
-        for (int i = 1; i < steps; i++) {
+        for (int i = 0; i < steps; i++) {
             int ix = fromX + (toX - fromX) * i / steps;
             int iz = fromZ + (toZ - fromZ) * i / steps;
             if (!this.isColumnClearForArc(ix, fromY, iz)) {

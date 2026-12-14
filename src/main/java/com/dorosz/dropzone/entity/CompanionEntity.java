@@ -695,6 +695,16 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.emergencyRetreating = emergencyRetreating;
     }
 
+    private boolean fightingLastStand;
+
+    public boolean isFightingLastStand() {
+        return this.fightingLastStand;
+    }
+
+    public void setFightingLastStand(boolean fightingLastStand) {
+        this.fightingLastStand = fightingLastStand;
+    }
+
     public boolean hasHealingItemInHotbar() {
         return this.findBestHealingItemSlot() >= 0;
     }
@@ -2161,7 +2171,8 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
         this.goalSelector.addGoal(2, new CompanionTargetReachabilityGoal(this));
 
-        this.goalSelector.addGoal(2, new CompanionActiveDefenseGoal(this));
+        CompanionKitingGoal kitingGoal = new CompanionKitingGoal(this);
+        this.goalSelector.addGoal(2, new CompanionActiveDefenseGoal(this, kitingGoal));
 
         this.goalSelector.addGoal(2, new CompanionShieldGuardGoal(this));
 
@@ -2194,7 +2205,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.goalSelector.addGoal(3, new CompanionLookAtOwnerGoal(this));
         this.goalSelector.addGoal(4, new LookAtPlayerGoal(this, Player.class, 8.0F));
 
-        this.goalSelector.addGoal(3, new CompanionKitingGoal(this));
+        this.goalSelector.addGoal(3, kitingGoal);
         this.goalSelector.addGoal(3, new CompanionSpellcastingGoal(this, SpellcastingIntegration.Role.BUFF));
         this.goalSelector.addGoal(3, new CompanionSpellcastingGoal(this, SpellcastingIntegration.Role.ATTACK));
 

@@ -57,6 +57,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.pathfinder.Path;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 public final class CompanionMiningController {
@@ -79,6 +80,7 @@ public final class CompanionMiningController {
     private static final float SCOUT_PROBE_RANGE = 72.0F;
     private static final int SCOUT_PROBE_NODES = 1024;
     private static final int APPROACH_TIMEOUT_TICKS = 100;
+    private static final double SUPPORT_PROBE_DEPTH = 1.0E-3D;
     private static final int TICKS_PER_APPROACH_BLOCK = 5;
     private static final int STUCK_WARNING_TICKS = 40;
     private static final int MAX_REACHABILITY_CHECKS = 5;
@@ -211,6 +213,9 @@ public final class CompanionMiningController {
         }
 
         publishMiningDebug(companion, serverLevel, target, false);
+        if (state.activeSitePos() == null) {
+            companion.getNavigation().stop();
+        }
         boolean mined = tryMineBlock(companion, serverLevel, target);
         state.clearTarget();
         companion.markWorkCheckpoint();
@@ -239,7 +244,7 @@ public final class CompanionMiningController {
     private static Path approachPath(CompanionEntity companion, CompanionMiningState state, BlockPos navTarget) {
         if (state.activeSiteTask() == null && companion.canProbePathNow()) {
             Path scoutPath = companion.probePath(navTarget, 1, SCOUT_PROBE_RANGE, SCOUT_PROBE_NODES);
-            if (scoutPath != null && scoutPath.canReach()) {
+            if (CompanionEntity.isPathUsable(scoutPath, navTarget, MINE_RANGE_SQR)) {
                 return scoutPath;
             }
         }
@@ -1151,12 +1156,28 @@ public final class CompanionMiningController {
         return material != null && !BranchGeometry.staircaseCellAlreadyMatchesExpected(site, level, pos, material);
     }
 
+    private static boolean leavesCompanionOverAHole(CompanionEntity companion, Level level, BlockPos pos) {
+        AABB box = companion.getBoundingBox();
+        boolean supportsCompanion = pos.getY() == Mth.floor(box.minY - SUPPORT_PROBE_DEPTH)
+                && pos.getX() >= Mth.floor(box.minX) && pos.getX() <= Mth.floor(box.maxX - SUPPORT_PROBE_DEPTH)
+                && pos.getZ() >= Mth.floor(box.minZ) && pos.getZ() <= Mth.floor(box.maxZ - SUPPORT_PROBE_DEPTH);
+        if (!supportsCompanion) {
+            return false;
+        }
+        BlockPos beneath = pos.below();
+        BlockState below = level.getBlockState(beneath);
+        return below.getCollisionShape(level, beneath).isEmpty() || !below.getFluidState().isEmpty();
+    }
+
     static boolean tryMineScoutBlock(CompanionEntity companion, ServerLevel level, BlockPos pos) {
         if (!level.getGameRules().getBoolean(GameRules.RULE_MOBGRIEFING)) {
             return false;
         }
         BlockState state = level.getBlockState(pos);
         if (!isMinable(companion, state)) {
+            return false;
+        }
+        if (leavesCompanionOverAHole(companion, level, pos)) {
             return false;
         }
         ensurePickaxeEquipped(companion);

@@ -58,7 +58,7 @@ public interface SpellcastingIntegration {
         return false;
     }
 
-    default boolean holdsStill(LivingEntity caster) {
+    default boolean isInTimedCast(LivingEntity caster) {
         return false;
     }
 

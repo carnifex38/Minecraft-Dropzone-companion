@@ -125,13 +125,13 @@ public final class CompanionSpells {
         }
     }
 
-    public static boolean holdsStill(LivingEntity caster) {
+    public static boolean isInTimedCast(LivingEntity caster) {
         SpellcastingIntegration current = integration;
         if (current == SpellcastingIntegration.NONE) {
             return false;
         }
         try {
-            return current.holdsStill(caster);
+            return current.isInTimedCast(caster);
         } catch (RuntimeException | LinkageError failure) {
             fail(current, failure);
             return false;

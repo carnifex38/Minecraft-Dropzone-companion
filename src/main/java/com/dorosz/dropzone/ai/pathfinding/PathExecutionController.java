@@ -18,6 +18,9 @@ public class PathExecutionController {
 
     private static final double LANDING_SUCCESS_RADIUS_SQR = 1.2D * 1.2D;
 
+    private static final double TAKEOFF_RETURN_RADIUS_SQR = 1.5D * 1.5D;
+    private static final double TAKEOFF_RETURN_MAX_DROP = 0.5D;
+
     private static final double GRAVITY = 0.08D;
     private static final double VERTICAL_DRAG = 0.98D;
     private static final double JUMP_INITIAL_VERTICAL_VELOCITY = 0.42D;
@@ -68,6 +71,7 @@ public class PathExecutionController {
                 }
                 if (!landedOk) {
                     this.failureTracker.recordFailure(this.jumpFrom, this.jumpTo);
+                    returnToTakeoffIfStillThere();
                     return true;
                 }
 
@@ -196,6 +200,15 @@ public class PathExecutionController {
         this.mob.getJumpControl().jump();
         this.jumpTriggered = true;
         return false;
+    }
+
+    private void returnToTakeoffIfStillThere() {
+        Vec3 takeoffCenter = Vec3.atBottomCenterOf(this.jumpFrom);
+        boolean stillAtTakeoff = this.mob.position().distanceToSqr(takeoffCenter) <= TAKEOFF_RETURN_RADIUS_SQR
+                && this.mob.getY() > takeoffCenter.y - TAKEOFF_RETURN_MAX_DROP;
+        if (stillAtTakeoff) {
+            this.mob.setPos(takeoffCenter.x, this.mob.getY(), takeoffCenter.z);
+        }
     }
 
     private static boolean isJumpEdge(Path path, int index) {

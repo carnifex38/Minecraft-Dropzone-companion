@@ -283,6 +283,9 @@ public class CompanionPathNavigation extends GroundPathNavigation {
                 Dropzone.LOGGER.info("[dropzone-follow] {} navigation stopped by a failed jump", this.mob.getUUID());
             }
             this.stop();
+            if (this.mob.getMoveControl() instanceof CompanionMoveControl moveControl) {
+                moveControl.cancelMovement();
+            }
         }
 
         if (!(this.level instanceof ServerLevel serverLevel)) {
