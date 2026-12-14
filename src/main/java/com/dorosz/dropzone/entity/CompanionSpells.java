@@ -39,6 +39,19 @@ public final class CompanionSpells {
         }
     }
 
+    public static int manaPercent(LivingEntity caster) {
+        SpellcastingIntegration current = integration;
+        if (current == SpellcastingIntegration.NONE) {
+            return SpellcastingIntegration.NO_MANA_PERCENT;
+        }
+        try {
+            return current.manaPercent(caster);
+        } catch (RuntimeException | LinkageError failure) {
+            fail(current, failure);
+            return SpellcastingIntegration.NO_MANA_PERCENT;
+        }
+    }
+
     public static boolean canCast(LivingEntity caster, SpellcastingIntegration.Role role, @Nullable LivingEntity enemy) {
         return canCast(caster, role, enemy, List.of(caster));
     }

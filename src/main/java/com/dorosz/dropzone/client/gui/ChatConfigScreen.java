@@ -8,6 +8,8 @@ import java.util.function.DoubleConsumer;
 import javax.annotation.Nullable;
 
 import com.dorosz.dropzone.client.ChatDisplayConfig;
+import com.dorosz.dropzone.client.healthbar.HealthBarConfig;
+import com.dorosz.dropzone.client.healthbar.HealthBarDisplay;
 import com.dorosz.dropzone.entity.Attentiveness;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.network.SetAttentivenessPayload;
@@ -50,7 +52,7 @@ public final class ChatConfigScreen extends DialogScreen {
     }
 
     private int rowCount() {
-        int rows = 2;
+        int rows = 3;
         rows += ChatDisplayConfig.EVENT_BARKS_ENABLED.get() ? 2 : 1;
         rows += ChatDisplayConfig.MEMORY_CALLBACKS_ENABLED.get() ? 2 : 1;
         rows += ChatDisplayConfig.BANTER_ENABLED.get() ? 2 : 1;
@@ -91,6 +93,7 @@ public final class ChatConfigScreen extends DialogScreen {
                 bodyRows * ROW_HEIGHT + (bodyRows - 1) * ROW_GAP + this.attentivenessExtraHeight(w));
         int y = bodyTop - this.bodyScrollPixels();
 
+        y = this.addHealthBarRow(x, y, w);
         y = this.addToggle(x, y, w, "dropzone.screen.chat_config.master", ChatDisplayConfig.MASTER_ENABLED);
         y = this.addToggle(x, y, w, "dropzone.screen.chat_config.bubble", ChatDisplayConfig.BUBBLE_ENABLED);
 
@@ -119,6 +122,20 @@ public final class ChatConfigScreen extends DialogScreen {
             this.applyAndRebuild();
         }));
         return y + ROW_HEIGHT + ROW_GAP;
+    }
+
+    private int addHealthBarRow(int x, int y, int w) {
+        HealthBarDisplay current = HealthBarConfig.DISPLAY.get();
+        this.addBodyWidget(new FieldRow(x, y, w, ROW_HEIGHT,
+                Component.translatable("dropzone.screen.chat_config.health_bars"),
+                Component.translatable(current.translationKey()), () -> this.selectHealthBarDisplay(current.next())));
+        return y + ROW_HEIGHT + ROW_GAP;
+    }
+
+    private void selectHealthBarDisplay(HealthBarDisplay display) {
+        HealthBarConfig.DISPLAY.set(display);
+        HealthBarConfig.DISPLAY.save();
+        this.rebuild();
     }
 
     private void addAttentivenessRows(int x, int y, int w) {

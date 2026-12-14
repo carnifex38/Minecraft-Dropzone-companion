@@ -19,6 +19,8 @@ import com.dorosz.dropzone.client.debug.WorkSitePreviewState;
 import com.dorosz.dropzone.client.gui.CompanionListScreen;
 import com.dorosz.dropzone.client.gui.CompanionScreen;
 import com.dorosz.dropzone.client.gui.WorkSiteScreen;
+import com.dorosz.dropzone.client.healthbar.HealthBarRenderer;
+import com.dorosz.dropzone.client.healthbar.HealthBarTracker;
 import com.dorosz.dropzone.client.speech.SpeechBubbleRenderer;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.network.CompanionListSink;
@@ -64,6 +66,7 @@ public class DropzoneClient {
         WorkSitePreviewRenderer.onRenderLevelStage(event);
         FishingLineRenderer.onRenderLevelStage(event);
         SpeechBubbleRenderer.onRenderLevelStage(event);
+        HealthBarRenderer.onRenderLevelStage(event);
     }
 
     @SubscribeEvent
@@ -106,6 +109,7 @@ public class DropzoneClient {
             ClientMiningDebugCache.clear(companion.getId());
             HomeRadiusDebugState.remove(companion.getId());
             WorkRadiusDebugState.remove(companion.getId());
+            HealthBarTracker.remove(companion.getId());
         }
     }
 
@@ -139,6 +143,7 @@ public class DropzoneClient {
         HomeRadiusDebugState.clear();
         WorkRadiusDebugState.clear();
         WorkSitePreviewState.clear();
+        HealthBarTracker.clear();
         WorkSiteCompanionCandidatesSink.clear();
         CompanionListSink.clear();
         PlayerRelationsSink.clear();

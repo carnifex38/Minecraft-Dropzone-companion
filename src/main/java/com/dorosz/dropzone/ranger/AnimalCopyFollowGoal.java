@@ -7,6 +7,7 @@ import java.util.UUID;
 import com.dorosz.dropzone.entity.CompanionEntity;
 
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.phys.Vec3;
@@ -15,7 +16,6 @@ public final class AnimalCopyFollowGoal extends Goal {
     public static final double START_DISTANCE = 6.0D;
     public static final double STOP_DISTANCE = 3.0D;
     public static final double SLEEP_SPACING = 2.0D;
-    public static final double TELEPORT_DISTANCE = 24.0D;
     private static final double SPEED = 1.1D;
     private static final int REPATH_INTERVAL_TICKS = 10;
 
@@ -73,11 +73,17 @@ public final class AnimalCopyFollowGoal extends Goal {
             return;
         }
         this.repathCooldown = REPATH_INTERVAL_TICKS;
-        if (this.copy.distanceToSqr(this.companion) >= TELEPORT_DISTANCE * TELEPORT_DISTANCE) {
+        double teleportDistance = this.companion.getTetherDistance().blocks();
+        if (this.copy.distanceToSqr(this.companion) >= teleportDistance * teleportDistance && !this.isFighting()) {
             this.teleportBesideCompanion();
         } else {
             this.copy.getNavigation().moveTo(this.companion, SPEED);
         }
+    }
+
+    private boolean isFighting() {
+        LivingEntity target = this.copy.getTarget();
+        return target != null && target.isAlive();
     }
 
     private CompanionEntity resolveCompanion() {

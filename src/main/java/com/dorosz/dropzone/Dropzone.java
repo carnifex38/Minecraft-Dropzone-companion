@@ -26,6 +26,7 @@ import com.dorosz.dropzone.ai.woodcutting.WoodCuttingJobBehavior;
 import com.dorosz.dropzone.ai.work.WorkJobBehaviorRegistry;
 import com.dorosz.dropzone.chat.ChatConfigRegistry;
 import com.dorosz.dropzone.client.ChatDisplayConfig;
+import com.dorosz.dropzone.client.healthbar.HealthBarConfig;
 import com.dorosz.dropzone.compat.KnownModIds;
 import com.dorosz.dropzone.compat.curios.CuriosIntegration;
 import com.dorosz.dropzone.compat.ModIntegrations;
@@ -221,6 +222,7 @@ public class Dropzone {
         modEventBus.addListener(this::addCreativeTabItems);
 
         modContainer.registerConfig(ModConfig.Type.CLIENT, ChatDisplayConfig.SPEC);
+        modContainer.registerConfig(ModConfig.Type.CLIENT, HealthBarConfig.SPEC, "dropzone-health-bars-client.toml");
     }
 
     private void addCreativeTabItems(BuildCreativeModeTabContentsEvent event) {

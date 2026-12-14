@@ -42,6 +42,10 @@ public interface CombatIntegration {
         return false;
     }
 
+    default boolean suspendsAiForSwing(Mob attacker) {
+        return false;
+    }
+
     default float damageMultiplierAgainst(LivingEntity target) {
         return 1.0F;
     }

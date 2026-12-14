@@ -170,6 +170,50 @@ class CanvasLayoutTest {
     }
 
     @Test
+    void aChoiceBoxShowsAtMostSixOptionsAndScrollsThroughTheRest() {
+        assertEquals(6, CanvasLayout.MAX_VISIBLE_CHOICE_OPTIONS);
+        assertEquals(4, CanvasLayout.visibleChoiceOptions(4));
+        assertEquals(6, CanvasLayout.visibleChoiceOptions(6));
+        assertEquals(6, CanvasLayout.visibleChoiceOptions(9));
+        assertEquals(0, CanvasLayout.clampFirstVisibleChoice(-3, 9));
+        assertEquals(3, CanvasLayout.clampFirstVisibleChoice(8, 9));
+        assertEquals(0, CanvasLayout.clampFirstVisibleChoice(2, 5));
+        assertEquals(0, CanvasLayout.clampFirstVisibleChoice(2, 6));
+        for (int options = 7; options <= 12; options++) {
+            for (int selected = 0; selected < options; selected++) {
+                int first = CanvasLayout.firstVisibleChoiceShowing(selected, options);
+                assertTrue(first <= selected && selected < first + CanvasLayout.MAX_VISIBLE_CHOICE_OPTIONS,
+                        "option " + selected + " of " + options + " is not inside the window starting at " + first);
+                assertTrue(first >= 0 && first <= options - CanvasLayout.MAX_VISIBLE_CHOICE_OPTIONS);
+            }
+        }
+        assertEquals(0, CanvasLayout.firstVisibleChoiceShowing(5, 9));
+        assertEquals(1, CanvasLayout.firstVisibleChoiceShowing(6, 9));
+        assertEquals(3, CanvasLayout.firstVisibleChoiceShowing(8, 9));
+    }
+
+    @Test
+    void theChoiceScrollbarThumbSpansTheTrackAtTheEndsAndFollowsTheMouse() {
+        for (int trackHeight = 90; trackHeight <= 140; trackHeight += 5) {
+            for (int options = 7; options <= 12; options++) {
+                int hidden = options - CanvasLayout.MAX_VISIBLE_CHOICE_OPTIONS;
+                int thumb = CanvasLayout.choiceThumbHeight(trackHeight, options);
+                assertTrue(thumb >= CanvasLayout.CHOICE_SCROLLBAR_MIN_THUMB && thumb < trackHeight);
+                assertEquals(40, CanvasLayout.choiceThumbTop(40, trackHeight, 0, options));
+                assertEquals(40 + trackHeight, CanvasLayout.choiceThumbTop(40, trackHeight, hidden, options) + thumb);
+                for (int first = 0; first <= hidden; first++) {
+                    int top = CanvasLayout.choiceThumbTop(40, trackHeight, first, options);
+                    assertEquals(first, CanvasLayout.firstVisibleChoiceForThumbCentre(top + thumb / 2.0D, 40, trackHeight, options),
+                            "dragging to the thumb's own position changed the window for " + options + " options on a " + trackHeight + " track");
+                }
+                assertEquals(0, CanvasLayout.firstVisibleChoiceForThumbCentre(-500, 40, trackHeight, options));
+                assertEquals(hidden, CanvasLayout.firstVisibleChoiceForThumbCentre(5000, 40, trackHeight, options));
+            }
+        }
+        assertEquals(0, CanvasLayout.firstVisibleChoiceForThumbCentre(70, 40, 100, 6));
+    }
+
+    @Test
     void everyChoiceColumnKeepsItsMinimumWidthOnEverySupportedCanvas() {
         for (int width = SMALLEST_WIDTH; width <= LARGEST_WIDTH; width++) {
             int inner = CanvasLayout.cluster(width, 360, ContentKind.BEHAVIOR).cardWidth() - 2 * CanvasLayout.CARD_INNER_PADDING;

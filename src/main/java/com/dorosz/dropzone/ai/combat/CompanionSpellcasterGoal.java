@@ -29,7 +29,6 @@ public class CompanionSpellcasterGoal extends Goal {
     private static final double[] RETREAT_ANGLES_DEGREES = {0.0D, 45.0D, -45.0D};
     private static final double[] RETREAT_STEPS = {8.0D, 5.0D};
     private static final double RETREAT_MIN_GAIN = 2.0D;
-    private static final double RETREAT_SPEED = 1.2D;
     private static final double APPROACH_SPEED = 1.0D;
     private static final long RETREAT_INTERVAL_TICKS = 15L;
     private static final long APPROACH_INTERVAL_TICKS = 10L;
@@ -198,7 +197,7 @@ public class CompanionSpellcasterGoal extends Goal {
                 Path path = navigation.createPath(BlockPos.containing(this.companion.position().add(direction.scale(step))), 0);
                 if (path != null && path.canReach() && path.getNodeCount() > 0
                         && Math.sqrt(path.getEndNode().asVec3().distanceToSqr(target.position())) > currentDistance + RETREAT_MIN_GAIN
-                        && navigation.moveTo(path, RETREAT_SPEED)) {
+                        && navigation.moveTo(path, CompanionSteering.BACK_OFF_PATH_SPEED)) {
                     return true;
                 }
             }

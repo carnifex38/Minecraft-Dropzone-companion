@@ -276,6 +276,19 @@ public final class HackersNSlashersCombatBridge implements CombatIntegration {
     }
 
     @Override
+    public boolean suspendsAiForSwing(Mob attacker) {
+        if (this.disabled) {
+            return false;
+        }
+        try {
+            return ServerMobCombatManager.isBusy(attacker) && !attacker.hasEffect(ModMobEffects.STAGGER);
+        } catch (RuntimeException | LinkageError failure) {
+            this.disable(failure);
+            return false;
+        }
+    }
+
+    @Override
     public boolean isWindingUp(Mob attacker) {
         if (this.disabled) {
             return false;

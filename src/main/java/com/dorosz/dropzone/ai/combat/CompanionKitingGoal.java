@@ -9,7 +9,6 @@ import java.util.List;
 import javax.annotation.Nullable;
 
 import com.dorosz.dropzone.DebugSettings;
-import com.dorosz.dropzone.ai.pathfinding.CompanionMoveControl;
 import com.dorosz.dropzone.ai.work.TickThrottle;
 import com.dorosz.dropzone.entity.CompanionCombat;
 import com.dorosz.dropzone.entity.CompanionEntity;
@@ -23,9 +22,6 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.monster.Monster;
-import net.minecraft.world.level.pathfinder.NodeEvaluator;
-import net.minecraft.world.level.pathfinder.PathType;
-import net.minecraft.world.level.pathfinder.PathfindingContext;
 import net.minecraft.world.phys.Vec3;
 
 public class CompanionKitingGoal extends Goal {
@@ -54,10 +50,6 @@ public class CompanionKitingGoal extends Goal {
 
     private static final long STEERING_REFRESH_TICKS = 3L;
 
-    private static final int LOOKAHEAD_STEPS = 3;
-
-    private static final double[] CANDIDATE_OFFSETS_DEGREES = {0.0D, 45.0D, -45.0D, 90.0D, -90.0D};
-
     private static final double CHASER_BLOCKING_RADIUS = 1.5D;
 
     private static final double GAP_SWITCH_MARGIN_DEGREES = 20.0D;
@@ -75,10 +67,6 @@ public class CompanionKitingGoal extends Goal {
     private static final double BACK_OFF_RELEASE_DISTANCE = 2.6D;
 
     private static final int RUN_WHEN_CHASERS_CLOSE = 2;
-
-    private static final float STRAFE_INPUT = 0.5F;
-
-    private static final double STRAFE_SPEED_MODIFIER = 0.6D;
 
     private final CompanionEntity companion;
     private final CompanionThreatSensor threatSensor;
@@ -162,6 +150,7 @@ public class CompanionKitingGoal extends Goal {
         this.companion.setSprinting(false);
         this.companion.setXxa(0.0F);
         this.companion.getNavigation().stop();
+        this.companion.swingFootwork().forget();
         this.heading = null;
         this.pace = Pace.HOLD;
         this.withdrawalIntensity = 0.0F;
@@ -223,7 +212,7 @@ public class CompanionKitingGoal extends Goal {
             if (!swarmed && nearestDistance >= BACK_OFF_RELEASE_DISTANCE) {
                 this.pace = Pace.HOLD;
             } else {
-                this.heading = this.firstOpenHeading(gap.bisectorDegrees());
+                this.heading = CompanionSteering.firstOpenHeading(this.companion, gap.bisectorDegrees());
                 if (this.heading == null) {
                     this.pace = Pace.HOLD;
                 } else {
@@ -244,19 +233,11 @@ public class CompanionKitingGoal extends Goal {
     private void applySteering() {
         if (this.pace == Pace.HOLD || this.heading == null) {
             this.companion.setXxa(0.0F);
+            this.companion.swingFootwork().forget();
             return;
         }
-        float yawRadians = this.companion.getYRot() * ((float) Math.PI / 180.0F);
-        double sin = Mth.sin(yawRadians);
-        double cos = Mth.cos(yawRadians);
-        float input = STRAFE_INPUT * this.withdrawalIntensity;
-        float forward = (float) ((this.heading.z * cos - this.heading.x * sin) * input);
-        float strafe = (float) ((this.heading.x * cos + this.heading.z * sin) * input);
-        if (this.companion.getMoveControl() instanceof CompanionMoveControl control) {
-            control.strafeAtSpeed(forward, strafe, STRAFE_SPEED_MODIFIER);
-        } else {
-            this.companion.getMoveControl().strafe(forward, strafe);
-        }
+        CompanionSteering.backOff(this.companion, this.heading, this.withdrawalIntensity);
+        this.companion.swingFootwork().remember(this.heading, this.withdrawalIntensity, this.companion.level().getGameTime());
     }
 
     @Nullable
@@ -324,58 +305,6 @@ public class CompanionKitingGoal extends Goal {
             }
         }
         return best;
-    }
-
-    @Nullable
-    private Vec3 firstOpenHeading(double bisectorDegrees) {
-        NodeEvaluator evaluator = this.companion.getNavigation().getNodeEvaluator();
-        PathfindingContext context = evaluator == null ? null : new PathfindingContext(this.companion.level(), this.companion);
-        Vec3 best = null;
-        int bestOpenSteps = 0;
-        for (double offset : CANDIDATE_OFFSETS_DEGREES) {
-            double radians = Math.toRadians(bisectorDegrees + offset);
-            Vec3 candidate = new Vec3(Math.cos(radians), 0.0D, Math.sin(radians));
-            int openSteps = evaluator == null ? LOOKAHEAD_STEPS : this.openStepsAlong(evaluator, context, candidate);
-            if (openSteps == LOOKAHEAD_STEPS) {
-                return candidate;
-            }
-            if (openSteps > bestOpenSteps) {
-                bestOpenSteps = openSteps;
-                best = candidate;
-            }
-        }
-        return best;
-    }
-
-    private int openStepsAlong(NodeEvaluator evaluator, PathfindingContext context, Vec3 direction) {
-        int y = this.companion.getBlockY();
-        int openSteps = 0;
-        for (int step = 1; step <= LOOKAHEAD_STEPS; step++) {
-            int x = Mth.floor(this.companion.getX() + direction.x * step);
-            int z = Mth.floor(this.companion.getZ() + direction.z * step);
-            int standingY = standingLevel(evaluator, context, x, y, z);
-            if (standingY == Integer.MIN_VALUE) {
-                break;
-            }
-            y = standingY;
-            openSteps++;
-        }
-        return openSteps;
-    }
-
-    private static int standingLevel(NodeEvaluator evaluator, PathfindingContext context, int x, int y, int z) {
-        PathType flat = evaluator.getPathType(context, x, y, z);
-        if (flat == PathType.WALKABLE) {
-            return y;
-        }
-        if (evaluator.getPathType(context, x, y + 1, z) == PathType.WALKABLE
-                && context.getPathTypeFromState(x, y + 2, z) == PathType.OPEN) {
-            return y + 1;
-        }
-        if (flat == PathType.OPEN && evaluator.getPathType(context, x, y - 1, z) == PathType.WALKABLE) {
-            return y - 1;
-        }
-        return Integer.MIN_VALUE;
     }
 
     private void publishDebugPicture(List<Monster> chasers) {

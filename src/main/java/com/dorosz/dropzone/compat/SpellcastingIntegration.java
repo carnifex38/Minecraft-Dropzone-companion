@@ -28,9 +28,15 @@ public interface SpellcastingIntegration {
         public static final SpellListing EMPTY = new SpellListing(List.of(), List.of());
     }
 
+    int NO_MANA_PERCENT = -1;
+
     SpellcastingIntegration NONE = new SpellcastingIntegration() {};
 
     default void tick(LivingEntity caster) {}
+
+    default int manaPercent(LivingEntity caster) {
+        return NO_MANA_PERCENT;
+    }
 
     default boolean canCast(LivingEntity caster, Role role, @Nullable LivingEntity enemy, List<LivingEntity> allies) {
         return false;

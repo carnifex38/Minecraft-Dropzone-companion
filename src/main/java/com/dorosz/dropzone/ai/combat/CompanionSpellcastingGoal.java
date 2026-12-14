@@ -40,7 +40,8 @@ public class CompanionSpellcastingGoal extends Goal {
 
     @Override
     public boolean canUse() {
-        if (!CompanionSpells.isPresent()) {
+        CombatProfile profile = this.companion.getProfile();
+        if (!CompanionSpells.isPresent() || !profile.castsSpells()) {
             return false;
         }
         long now = this.companion.level().getGameTime();
@@ -51,10 +52,9 @@ public class CompanionSpellcastingGoal extends Goal {
         if (CompanionSpells.isCasting(this.companion)) {
             return false;
         }
-        boolean cleric = this.companion.getProfile() == CombatProfile.CLERIC;
         return switch (this.role) {
-            case HEAL -> cleric ? this.prepareClericHeal() : this.prepareSelfHeal();
-            case BUFF -> cleric && this.prepareBuff();
+            case HEAL -> profile.healsAllies() ? this.prepareAllyHeal() : this.prepareSelfHeal();
+            case BUFF -> profile.buffsWhenFightsStart() && this.prepareBuff();
             case ATTACK -> this.prepareAttack();
         };
     }
@@ -98,7 +98,7 @@ public class CompanionSpellcastingGoal extends Goal {
         return this.isHurtEnoughToHeal() && CompanionSpells.canCast(this.companion, this.role, this.enemy, this.allies);
     }
 
-    private boolean prepareClericHeal() {
+    private boolean prepareAllyHeal() {
         this.allies = CompanionAllies.hurtFirst(this.companion, ALLY_SCAN_RADIUS);
         if (this.allies.isEmpty() || CompanionSpells.readiness(this.companion, this.role) != Readiness.READY) {
             return false;

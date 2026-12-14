@@ -23,7 +23,6 @@ import com.dorosz.dropzone.ai.fishing.CompanionOpportunisticFishingGoal;
 import com.dorosz.dropzone.ai.mining.CompanionMiningController;
 import com.dorosz.dropzone.ai.mining.CompanionOpportunisticMiningGoal;
 import com.dorosz.dropzone.ai.woodcutting.CompanionWoodCuttingController;
-import com.dorosz.dropzone.client.ChatDisplayConfig;
 import com.dorosz.dropzone.client.debug.HomeRadiusDebugState;
 import com.dorosz.dropzone.client.debug.WorkRadiusDebugState;
 import com.dorosz.dropzone.client.skin.SkinLibrary;
@@ -96,7 +95,6 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.TagKey;
@@ -145,7 +143,9 @@ public class CompanionScreen extends Screen {
 
     private record ChoiceEntry(Component label, boolean selected, boolean pickable, Runnable onPick, BehaviorHintPanel.Content hint) {}
 
-    private record ChoiceSection(Component number, Component subtitle, List<ChoiceEntry> entries) {}
+    private record ChoiceSection(Component number, Component subtitle, List<ChoiceEntry> entries, int firstVisible) {}
+
+    private record ChoiceScrollRegion(int boxLeft, int boxTop, int boxRight, int boxBottom, int trackX, int trackTop, int trackHeight, int optionCount) {}
 
     private record TetherDistanceOption(TetherDistance value, Component label) {}
 
@@ -178,7 +178,9 @@ public class CompanionScreen extends Screen {
 
     private static final List<ProfileOption> SPELL_PROFILE_OPTIONS = List.of(
             new ProfileOption(CombatProfile.SPELLCASTER, Component.translatable("dropzone.profile.spellcaster")),
-            new ProfileOption(CombatProfile.CLERIC, Component.translatable("dropzone.profile.cleric"))
+            new ProfileOption(CombatProfile.CLERIC, Component.translatable("dropzone.profile.cleric")),
+            new ProfileOption(CombatProfile.PALADIN, Component.translatable("dropzone.profile.paladin")),
+            new ProfileOption(CombatProfile.MYSTIC_KNIGHT, Component.translatable("dropzone.profile.mystic_knight"))
     );
 
     private static final List<DutyOption> DUTY_OPTIONS = List.of(
@@ -450,6 +452,9 @@ public class CompanionScreen extends Screen {
     private BehaviorHintPanel behaviorHintPanel;
     private float behaviorTextScale = 1.0F;
     private BehaviorHintPanel.Content behaviorOverview;
+    private int profileFirstVisible = -1;
+    private ChoiceScrollRegion choiceScroll;
+    private boolean draggingChoiceScroll;
 
     private final List<AbstractWidget> workListWidgets = new ArrayList<>();
     private double workListScrollOffset;
@@ -497,6 +502,7 @@ public class CompanionScreen extends Screen {
         this.behaviorHintTargets.clear();
         this.behaviorHintPanel = null;
         this.behaviorOverview = null;
+        this.choiceScroll = null;
         this.workListWidgets.clear();
         this.skinPickerGrid = null;
         this.itemCandidateGrid = null;
@@ -621,6 +627,7 @@ public class CompanionScreen extends Screen {
         this.activeTab = tab;
         this.releaseArmed = false;
         this.cardScrollOffset = 0;
+        this.profileFirstVisible = -1;
         this.itemPicker = null;
         this.fieldPicker = null;
         this.bioEditing = false;
@@ -795,15 +802,18 @@ public class CompanionScreen extends Screen {
             ));
         }
 
+        this.profileFirstVisible = this.profileFirstVisible < 0
+                ? CanvasLayout.firstVisibleChoiceShowing(profileIndex, profileEntries.size())
+                : CanvasLayout.clampFirstVisibleChoice(this.profileFirstVisible, profileEntries.size());
         List<ChoiceSection> sections = List.of(
                 new ChoiceSection(Component.translatable("dropzone.screen.behavior.section.mode"),
-                        Component.translatable("dropzone.screen.behavior.section.mode.subtitle"), modeEntries),
+                        Component.translatable("dropzone.screen.behavior.section.mode.subtitle"), modeEntries, 0),
                 new ChoiceSection(Component.translatable("dropzone.screen.behavior.section.stance"),
-                        Component.translatable("dropzone.screen.behavior.section.stance.subtitle"), stanceEntries),
+                        Component.translatable("dropzone.screen.behavior.section.stance.subtitle"), stanceEntries, 0),
                 new ChoiceSection(Component.translatable("dropzone.screen.behavior.section.low_health"),
-                        Component.translatable("dropzone.screen.behavior.section.low_health.subtitle"), lowHealthEntries),
+                        Component.translatable("dropzone.screen.behavior.section.low_health.subtitle"), lowHealthEntries, 0),
                 new ChoiceSection(Component.translatable("dropzone.screen.behavior.section.profile"),
-                        Component.translatable("dropzone.screen.behavior.section.profile.subtitle"), profileEntries)
+                        Component.translatable("dropzone.screen.behavior.section.profile.subtitle"), profileEntries, this.profileFirstVisible)
         );
         int columns = CanvasLayout.choiceColumns(w, textScale);
         int columnWidth = CanvasLayout.choiceColumnWidth(w, columns);
@@ -816,7 +826,7 @@ public class CompanionScreen extends Screen {
         for (int first = 0; first < sections.size(); first += columns) {
             int boxHeight = 0;
             for (int column = 0; column < columns && first + column < sections.size(); column++) {
-                int options = sections.get(first + column).entries().size();
+                int options = CanvasLayout.visibleChoiceOptions(sections.get(first + column).entries().size());
                 boxHeight = Math.max(boxHeight, CanvasLayout.choiceBoxHeight(options, lineHeight));
             }
             for (int column = 0; column < columns && first + column < sections.size(); column++) {
@@ -871,8 +881,7 @@ public class CompanionScreen extends Screen {
 
         y = this.addFieldRow(x, y, w, "dropzone.screen.behavior.allies_and_enemies", Component.empty(), () -> PlayerRelationsScreen.open(this));
         this.hintLastCardWidget(BehaviorHints.Setting.ALLIES_AND_ENEMIES, Component.translatable("dropzone.screen.behavior.allies_and_enemies"));
-        y = this.addFieldRow(x, y, w, "dropzone.screen.behavior.chat_settings",
-                ChatDisplayConfig.MASTER_ENABLED.get() ? CommonComponents.OPTION_ON : CommonComponents.OPTION_OFF,
+        y = this.addFieldRow(x, y, w, "dropzone.screen.behavior.chat_settings", Component.empty(),
                 () -> this.minecraft.setScreen(new ChatConfigScreen(this, viewerIsCreative() ? this.companion : null)));
         this.hintLastCardWidget(BehaviorHints.Setting.CHAT_SETTINGS, Component.translatable("dropzone.screen.behavior.chat_settings"));
 
@@ -888,17 +897,62 @@ public class CompanionScreen extends Screen {
         int lineHeight = ScaledText.lineHeight(textScale);
         int headingHeight = CanvasLayout.choiceBoxHeadingHeight(lineHeight, subtitleLines);
         this.addCardWidget(new ChoiceBox(x, y, w, headingHeight + boxHeight, section.number(), section.subtitle(), subtitleLines, textScale));
+        List<ChoiceEntry> entries = section.entries();
+        int visible = CanvasLayout.visibleChoiceOptions(entries.size());
+        int firstVisible = CanvasLayout.clampFirstVisibleChoice(section.firstVisible(), entries.size());
+        boolean scrolls = entries.size() > visible;
         int innerX = x + CanvasLayout.CHOICE_BOX_PADDING;
         int innerWidth = w - 2 * CanvasLayout.CHOICE_BOX_PADDING;
-        int contentY = y + headingHeight + CanvasLayout.CHOICE_BOX_PADDING;
+        int contentTop = y + headingHeight + CanvasLayout.CHOICE_BOX_PADDING;
+        int contentY = contentTop;
         int optionHeight = CanvasLayout.choiceOptionHeight(lineHeight);
-        for (ChoiceEntry entry : section.entries()) {
+        for (int i = firstVisible; i < firstVisible + visible; i++) {
+            ChoiceEntry entry = entries.get(i);
             ChoiceButton button = new ChoiceButton(
                     innerX, contentY, innerWidth, optionHeight, entry.label(), entry.selected(), entry.pickable(), textScale, entry.onPick()
             );
             this.addCardWidget(button);
             this.behaviorHintTargets.add(new HintTarget(button, entry.hint()));
             contentY += optionHeight + CanvasLayout.CHOICE_OPTION_GAP;
+        }
+        if (scrolls) {
+            int trackX = x + w - CanvasLayout.CHOICE_SCROLLBAR_WIDTH - 1;
+            int trackHeight = contentY - CanvasLayout.CHOICE_OPTION_GAP - contentTop;
+            this.addCardWidget(new ChoiceScrollBar(trackX, contentTop, trackHeight, entries.size(), firstVisible));
+            this.choiceScroll = new ChoiceScrollRegion(
+                    x, y + headingHeight, x + w, y + headingHeight + boxHeight, trackX, contentTop, trackHeight, entries.size()
+            );
+        }
+    }
+
+    private boolean isOverChoiceScrollArea(double mouseX, double mouseY, boolean trackOnly) {
+        ChoiceScrollRegion region = this.choiceScroll;
+        if (region == null || mouseY < this.cardViewportTop || mouseY >= this.cardBottom()) {
+            return false;
+        }
+        if (trackOnly) {
+            return mouseX >= region.trackX() - 1 && mouseX < region.boxRight()
+                    && mouseY >= region.trackTop() && mouseY < region.trackTop() + region.trackHeight();
+        }
+        return mouseX >= region.boxLeft() && mouseX < region.boxRight() && mouseY >= region.boxTop() && mouseY < region.boxBottom();
+    }
+
+    private void showProfilesFrom(int first) {
+        ChoiceScrollRegion region = this.choiceScroll;
+        if (region == null) {
+            return;
+        }
+        int clamped = CanvasLayout.clampFirstVisibleChoice(first, region.optionCount());
+        if (clamped != this.profileFirstVisible) {
+            this.profileFirstVisible = clamped;
+            this.rebuild();
+        }
+    }
+
+    private void dragProfileListTo(double mouseY) {
+        ChoiceScrollRegion region = this.choiceScroll;
+        if (region != null) {
+            this.showProfilesFrom(CanvasLayout.firstVisibleChoiceForThumbCentre(mouseY, region.trackTop(), region.trackHeight(), region.optionCount()));
         }
     }
 
@@ -1939,7 +1993,30 @@ public class CompanionScreen extends Screen {
         if (this.isOverPinnedCardArea(mouseX, mouseY)) {
             return true;
         }
+        if (button == 0 && this.isOverChoiceScrollArea(mouseX, mouseY, true)) {
+            this.draggingChoiceScroll = true;
+            this.dragProfileListTo(mouseY);
+            return true;
+        }
         return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    @Override
+    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        if (this.draggingChoiceScroll) {
+            this.dragProfileListTo(mouseY);
+            return true;
+        }
+        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+    }
+
+    @Override
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (button == 0 && this.draggingChoiceScroll) {
+            this.draggingChoiceScroll = false;
+            return true;
+        }
+        return super.mouseReleased(mouseX, mouseY, button);
     }
 
     private boolean isOverPinnedCardArea(double mouseX, double mouseY) {
@@ -1973,6 +2050,10 @@ public class CompanionScreen extends Screen {
             return true;
         }
         if (this.bioDisplay != null && this.bioDisplay.mouseScrolled(mouseX, mouseY, scrollX, scrollY)) {
+            return true;
+        }
+        if (this.isOverChoiceScrollArea(mouseX, mouseY, false) && scrollY != 0.0D) {
+            this.showProfilesFrom(this.profileFirstVisible - (int) Math.signum(scrollY));
             return true;
         }
         if (!this.cardWidgets.isEmpty() && this.cardMaxScroll > 0 && this.isOverCard(mouseX, mouseY)) {

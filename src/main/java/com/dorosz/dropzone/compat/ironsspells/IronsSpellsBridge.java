@@ -40,6 +40,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 
@@ -48,9 +49,11 @@ final class IronsSpellsBridge implements SpellcastingIntegration {
     static final String SPELLBOOK_SLOT = "spellbook";
 
     private static final int MANA_REGEN_INTERVAL_TICKS = 10;
+    private static final int MANA_PERCENT_STEPS = 20;
     private static final double TIMED_CAST_MIN_ATTACK_DISTANCE = 5.0D;
     private static final double TIMED_CAST_MIN_HEAL_DISTANCE = 10.0D;
     private static final double TIMED_CAST_MIN_SUPPORT_DISTANCE = 5.0D;
+    private static final int BURST_MIN_ENEMIES = 2;
 
     private record Candidate(AbstractSpell spell, int level, SpellRoles.Entry entry) {}
 
@@ -99,6 +102,40 @@ final class IronsSpellsBridge implements SpellcastingIntegration {
     }
 
     @Override
+    public int manaPercent(LivingEntity caster) {
+        if (!this.hasUsableSpell(caster)) {
+            return NO_MANA_PERCENT;
+        }
+        if (!caster.hasData(DataAttachmentRegistry.MAGIC_DATA)) {
+            return 100;
+        }
+        float max = (float) caster.getAttributeValue(AttributeRegistry.MAX_MANA);
+        if (max <= 0.0F) {
+            return 0;
+        }
+        float mana = MagicData.getPlayerMagicData(caster).getMana();
+        return Mth.clamp(Math.round(mana / max * MANA_PERCENT_STEPS) * (100 / MANA_PERCENT_STEPS), 0, 100);
+    }
+
+    private boolean hasUsableSpell(LivingEntity caster) {
+        CombatProfile profile = profileOf(caster);
+        if (!profile.castsSpells()) {
+            return false;
+        }
+        for (ItemStack source : this.spellSources(caster)) {
+            if (!ISpellContainer.isSpellContainer(source)) {
+                continue;
+            }
+            for (SpellSlot slot : ISpellContainer.get(source).getActiveSpells()) {
+                if (SpellRoles.forSpell(slot.getSpell().getSpellId(), profile) != null) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    @Override
     public boolean canCast(LivingEntity caster, Role role, @Nullable LivingEntity enemy, List<LivingEntity> allies) {
         return !this.sessions.containsKey(caster) && this.select(caster, role, enemy, allies).isPresent();
     }
@@ -125,7 +162,8 @@ final class IronsSpellsBridge implements SpellcastingIntegration {
             face(caster, aimedAt);
         }
         SpellRoles.Aim aim = candidate.entry().aim();
-        boolean explicitTarget = aim == SpellRoles.Aim.ALLY || aim == SpellRoles.Aim.ALLY_AREA;
+        boolean explicitTarget = aim == SpellRoles.Aim.ALLY || aim == SpellRoles.Aim.ALLY_AREA
+                || (aim == SpellRoles.Aim.SELF && role == Role.BUFF);
         magic.resetAdditionalCastData();
         if (explicitTarget) {
             magic.setAdditionalCastData(new TargetEntityCastData(subject));
@@ -340,6 +378,7 @@ final class IronsSpellsBridge implements SpellcastingIntegration {
     private LivingEntity subjectFor(LivingEntity caster, Candidate candidate, @Nullable LivingEntity enemy, List<LivingEntity> allies) {
         return switch (candidate.entry().aim()) {
             case ENEMY -> this.enemySubject(caster, candidate, enemy);
+            case ENEMY_BURST -> this.burstSubject(caster, candidate, enemy);
             case SELF -> this.selfSubject(caster, candidate, enemy, allies);
             case ALLY, ALLY_AREA -> this.allySubject(caster, candidate, enemy, allies);
             case SELF_AREA -> this.areaSubject(caster, candidate, enemy, allies);
@@ -359,8 +398,28 @@ final class IronsSpellsBridge implements SpellcastingIntegration {
     }
 
     @Nullable
+    private LivingEntity burstSubject(LivingEntity caster, Candidate candidate, @Nullable LivingEntity enemy) {
+        if (enemy == null || caster.distanceTo(enemy) > candidate.entry().maxRange()) {
+            return null;
+        }
+        double range = candidate.entry().maxRange();
+        int surrounding = caster.level().getEntitiesOfClass(
+                LivingEntity.class,
+                caster.getBoundingBox().inflate(range),
+                other -> other instanceof Enemy && other.isAlive() && caster.distanceTo(other) <= range
+        ).size();
+        if (surrounding < BURST_MIN_ENEMIES || this.spellAdvisesAgainst(caster, candidate, enemy)) {
+            return null;
+        }
+        return this.timedCastAllowed(caster, candidate, enemy) ? enemy : null;
+    }
+
+    @Nullable
     private LivingEntity selfSubject(LivingEntity caster, Candidate candidate, @Nullable LivingEntity enemy, List<LivingEntity> allies) {
         if (!allies.contains(caster) || healthFraction(caster) > candidate.entry().healBelow()) {
+            return null;
+        }
+        if (candidate.entry().role() == Role.BUFF && hasEffect(caster, candidate.entry().effect())) {
             return null;
         }
         return this.timedCastAllowed(caster, candidate, enemy) ? caster : null;
@@ -405,9 +464,10 @@ final class IronsSpellsBridge implements SpellcastingIntegration {
         if (enemy == null || candidate.spell().getCastType() == CastType.INSTANT) {
             return true;
         }
+        CombatProfile profile = profileOf(caster);
         double minimum = switch (candidate.entry().role()) {
-            case ATTACK -> TIMED_CAST_MIN_ATTACK_DISTANCE;
-            case HEAL, BUFF -> profileOf(caster) == CombatProfile.CLERIC ? TIMED_CAST_MIN_SUPPORT_DISTANCE : TIMED_CAST_MIN_HEAL_DISTANCE;
+            case ATTACK -> profile.castsAtMeleeRange() ? 0.0D : TIMED_CAST_MIN_ATTACK_DISTANCE;
+            case HEAL, BUFF -> profile == CombatProfile.SPELLCASTER ? TIMED_CAST_MIN_HEAL_DISTANCE : TIMED_CAST_MIN_SUPPORT_DISTANCE;
         };
         return caster.distanceTo(enemy) >= minimum;
     }
@@ -417,7 +477,7 @@ final class IronsSpellsBridge implements SpellcastingIntegration {
     }
 
     private float manaReserve(LivingEntity caster, Role role) {
-        if (role == Role.HEAL || profileOf(caster) != CombatProfile.CLERIC) {
+        if (role == Role.HEAL || !profileOf(caster).healsAllies()) {
             return 0.0F;
         }
         float cheapest = Float.MAX_VALUE;

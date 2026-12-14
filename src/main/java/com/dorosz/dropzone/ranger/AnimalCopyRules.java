@@ -10,6 +10,7 @@ import net.minecraft.world.entity.player.Player;
 
 final class AnimalCopyRules {
     static final double HUNT_RANGE = 16.0D;
+    static final double LEASH_DISTANCE = 24.0D;
 
     private AnimalCopyRules() {}
 
@@ -22,7 +23,7 @@ final class AnimalCopyRules {
     }
 
     static boolean withinLeash(Mob copy, CompanionEntity companion) {
-        return copy.distanceToSqr(companion) <= AnimalCopyFollowGoal.TELEPORT_DISTANCE * AnimalCopyFollowGoal.TELEPORT_DISTANCE;
+        return copy.distanceToSqr(companion) <= LEASH_DISTANCE * LEASH_DISTANCE;
     }
 
     static boolean mayAttack(Mob copy, CompanionEntity companion, LivingEntity target) {

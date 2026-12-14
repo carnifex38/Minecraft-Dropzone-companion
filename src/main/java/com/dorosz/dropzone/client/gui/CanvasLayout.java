@@ -48,6 +48,9 @@ final class CanvasLayout {
     static final int CHOICE_BOX_PADDING = 4;
     static final int CHOICE_LABEL_GAP = 3;
     static final int CHOICE_OPTION_GAP = 4;
+    static final int MAX_VISIBLE_CHOICE_OPTIONS = 6;
+    static final int CHOICE_SCROLLBAR_WIDTH = 2;
+    static final int CHOICE_SCROLLBAR_MIN_THUMB = 8;
     static final int BEHAVIOR_WIDE_CARD_MIN_WIDTH =
             4 * choiceColumnMinWidth(4, textScale(TEXT_SCALE_MIN_GUI_SCALE)) + 3 * CHOICE_COLUMN_GAP + 2 * CARD_INNER_PADDING;
 
@@ -260,6 +263,41 @@ final class CanvasLayout {
     static int choiceBoxHeight(int optionCount, int lineHeight) {
         int options = optionCount * choiceOptionHeight(lineHeight) + Math.max(0, optionCount - 1) * CHOICE_OPTION_GAP;
         return 2 * CHOICE_BOX_PADDING + options;
+    }
+
+    static int visibleChoiceOptions(int optionCount) {
+        return Math.min(optionCount, MAX_VISIBLE_CHOICE_OPTIONS);
+    }
+
+    static int clampFirstVisibleChoice(int first, int optionCount) {
+        return Math.max(0, Math.min(first, optionCount - visibleChoiceOptions(optionCount)));
+    }
+
+    static int firstVisibleChoiceShowing(int selectedIndex, int optionCount) {
+        return clampFirstVisibleChoice(selectedIndex - visibleChoiceOptions(optionCount) + 1, optionCount);
+    }
+
+    static int choiceThumbHeight(int trackHeight, int optionCount) {
+        int visible = visibleChoiceOptions(optionCount);
+        return Math.min(trackHeight, Math.max(CHOICE_SCROLLBAR_MIN_THUMB, trackHeight * visible / Math.max(1, optionCount)));
+    }
+
+    static int choiceThumbTop(int trackTop, int trackHeight, int first, int optionCount) {
+        int hidden = optionCount - visibleChoiceOptions(optionCount);
+        if (hidden <= 0) {
+            return trackTop;
+        }
+        return trackTop + (trackHeight - choiceThumbHeight(trackHeight, optionCount)) * clampFirstVisibleChoice(first, optionCount) / hidden;
+    }
+
+    static int firstVisibleChoiceForThumbCentre(double mouseY, int trackTop, int trackHeight, int optionCount) {
+        int hidden = optionCount - visibleChoiceOptions(optionCount);
+        int travel = trackHeight - choiceThumbHeight(trackHeight, optionCount);
+        if (hidden <= 0 || travel <= 0) {
+            return 0;
+        }
+        double fraction = (mouseY - trackTop - choiceThumbHeight(trackHeight, optionCount) / 2.0D) / travel;
+        return clampFirstVisibleChoice((int) Math.round(fraction * hidden), optionCount);
     }
 
     static int hintBodyLines(boolean compact, float textScale) {

@@ -2,6 +2,7 @@ package com.dorosz.dropzone.client.render;
 
 import java.util.function.Predicate;
 
+import com.dorosz.dropzone.client.healthbar.HealthBarTracker;
 import com.dorosz.dropzone.client.skin.SkinLibrary;
 import com.dorosz.dropzone.entity.CompanionEntity;
 
@@ -11,6 +12,7 @@ import net.minecraft.client.model.HumanoidArmorModel;
 import net.minecraft.client.model.PlayerModel;
 import net.minecraft.client.model.geom.ModelLayers;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.network.chat.Component;
 import net.minecraft.client.renderer.ItemInHandRenderer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ItemDisplayContext;
@@ -74,6 +76,17 @@ public class CompanionRenderer extends MobRenderer<CompanionEntity, PlayerModel<
                 posedModel.clearPosedCompanion();
             }
         }
+    }
+
+    @Override
+    protected void renderNameTag(
+            CompanionEntity entity, Component displayName, PoseStack poseStack,
+            MultiBufferSource buffer, int packedLight, float partialTick
+    ) {
+        poseStack.pushPose();
+        poseStack.translate(0.0F, HealthBarTracker.nameTagLift(entity.getId()), 0.0F);
+        super.renderNameTag(entity, displayName, poseStack, buffer, packedLight, partialTick);
+        poseStack.popPose();
     }
 
     @Override

@@ -17,7 +17,8 @@ public final class SpellRoles {
         SELF,
         ALLY,
         ALLY_AREA,
-        SELF_AREA
+        SELF_AREA,
+        ENEMY_BURST
     }
 
     public record Entry(Role role, Aim aim, double maxRange, float healBelow, @Nullable String effect) {}
@@ -26,6 +27,8 @@ public final class SpellRoles {
     private static final double LOBBED_RANGE = 20.0D;
     private static final double SHORT_RANGE = 16.0D;
     private static final double SLASH_RANGE = 7.0D;
+    private static final double SWING_RANGE = 4.0D;
+    private static final double BURST_RANGE = 5.0D;
     private static final double SELF_RANGE = 0.0D;
     private static final double ALLY_RANGE = 24.0D;
     private static final double FORTIFY_RADIUS = 8.0D;
@@ -33,6 +36,8 @@ public final class SpellRoles {
 
     private static final Map<String, Entry> SPELLCASTER = buildSpellcaster();
     private static final Map<String, Entry> CLERIC = buildCleric();
+    private static final Map<String, Entry> PALADIN = buildPaladin();
+    private static final Map<String, Entry> MYSTIC_KNIGHT = buildMysticKnight();
 
     private SpellRoles() {}
 
@@ -41,12 +46,20 @@ public final class SpellRoles {
     }
 
     public static Map<String, Entry> table(CombatProfile profile) {
-        return profile == CombatProfile.CLERIC ? CLERIC : SPELLCASTER;
+        return switch (profile) {
+            case SPELLCASTER -> SPELLCASTER;
+            case CLERIC -> CLERIC;
+            case PALADIN -> PALADIN;
+            case MYSTIC_KNIGHT -> MYSTIC_KNIGHT;
+            case MELEE, RANGED, ADAPTIVE, MELEE_FIRST, RANGER -> Map.of();
+        };
     }
 
     public static Set<String> spellIds() {
-        Set<String> all = new LinkedHashSet<>(SPELLCASTER.keySet());
-        all.addAll(CLERIC.keySet());
+        Set<String> all = new LinkedHashSet<>();
+        for (CombatProfile profile : CombatProfile.values()) {
+            all.addAll(table(profile).keySet());
+        }
         return all;
     }
 
@@ -83,8 +96,38 @@ public final class SpellRoles {
         return table;
     }
 
+    private static Map<String, Entry> buildPaladin() {
+        Map<String, Entry> table = new LinkedHashMap<>();
+        heal(table, "blessing_of_life", Aim.ALLY, ALLY_RANGE, 0.75F);
+        heal(table, "heal", Aim.SELF, SELF_RANGE, 0.6F);
+        heal(table, "greater_heal", Aim.SELF, SELF_RANGE, 0.35F);
+        buff(table, "fortify", Aim.SELF_AREA, FORTIFY_RADIUS, "irons_spellbooks:fortify");
+        attack(table, "guiding_bolt", PROJECTILE_RANGE);
+        attack(table, "sunbeam", PROJECTILE_RANGE);
+        attack(table, "divine_smite", SWING_RANGE);
+        return table;
+    }
+
+    private static Map<String, Entry> buildMysticKnight() {
+        Map<String, Entry> table = new LinkedHashMap<>();
+        buff(table, "fortify", Aim.SELF, SELF_RANGE, "irons_spellbooks:fortify");
+        buff(table, "echoing_strikes", Aim.SELF, SELF_RANGE, "irons_spellbooks:echoing_strikes");
+        buff(table, "haste", Aim.SELF, SELF_RANGE, "irons_spellbooks:hastened");
+        buff(table, "charge", Aim.SELF, SELF_RANGE, "irons_spellbooks:charged");
+        attack(table, "flaming_strike", SWING_RANGE);
+        burst(table, "heat_surge");
+        burst(table, "frostwave");
+        burst(table, "shockwave");
+        burst(table, "stomp");
+        return table;
+    }
+
     private static void attack(Map<String, Entry> table, String spellName, double maxRange) {
         table.put("irons_spellbooks:" + spellName, new Entry(Role.ATTACK, Aim.ENEMY, maxRange, ANY_HEALTH, null));
+    }
+
+    private static void burst(Map<String, Entry> table, String spellName) {
+        table.put("irons_spellbooks:" + spellName, new Entry(Role.ATTACK, Aim.ENEMY_BURST, BURST_RANGE, ANY_HEALTH, null));
     }
 
     private static void heal(Map<String, Entry> table, String spellName, Aim aim, double maxRange, float healBelow) {

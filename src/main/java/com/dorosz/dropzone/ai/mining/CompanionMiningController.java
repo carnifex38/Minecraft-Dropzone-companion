@@ -177,7 +177,7 @@ public final class CompanionMiningController {
             if (ChestTripController.readyToRepath(companion, ticks)) {
                 BlockPos navTarget = approachDestination(companion, serverLevel, target);
                 boolean alreadyThere = navTarget.equals(companion.blockPosition());
-                Path path = alreadyThere ? null : companion.getNavigation().createPath(navTarget, 1);
+                Path path = alreadyThere ? null : approachPath(companion, state, navTarget);
                 boolean reachable = !alreadyThere && CompanionEntity.isPathUsable(path, target, MINE_RANGE_SQR);
                 if (state.activeSitePos() != null) {
                     Dropzone.LOGGER.info(
@@ -233,6 +233,17 @@ public final class CompanionMiningController {
     private static String logPrefix(CompanionMiningState state) {
         WorkSiteJobType task = state.activeSiteTask();
         return task == null ? "[dropzone-worksite]" : "[dropzone-" + task.name().toLowerCase() + "]";
+    }
+
+    @Nullable
+    private static Path approachPath(CompanionEntity companion, CompanionMiningState state, BlockPos navTarget) {
+        if (state.activeSiteTask() == null && companion.canProbePathNow()) {
+            Path scoutPath = companion.probePath(navTarget, 1, SCOUT_PROBE_RANGE, SCOUT_PROBE_NODES);
+            if (scoutPath != null && scoutPath.canReach()) {
+                return scoutPath;
+            }
+        }
+        return companion.getNavigation().createPath(navTarget, 1);
     }
 
     private static int approachTimeoutTicksFor(double distance) {

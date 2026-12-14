@@ -70,6 +70,7 @@ import com.dorosz.dropzone.ai.combat.CompanionRangedAttackGoal;
 import com.dorosz.dropzone.ai.combat.CompanionSelfDefenseGoal;
 import com.dorosz.dropzone.ai.combat.CompanionSpellcasterGoal;
 import com.dorosz.dropzone.ai.combat.CompanionSpellcastingGoal;
+import com.dorosz.dropzone.ai.combat.CompanionSwingFootwork;
 import com.dorosz.dropzone.ai.combat.CompanionTargetReachabilityGoal;
 import com.dorosz.dropzone.ai.combat.CompanionShieldGuardGoal;
 import com.dorosz.dropzone.ai.combat.CompanionWeaponSelectionGoal;
@@ -171,6 +172,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.PotionItem;
 import net.minecraft.world.item.ShieldItem;
+import net.minecraft.world.item.UseAnim;
 import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.food.FoodProperties;
@@ -213,6 +215,10 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> DATA_ATTENTIVENESS =
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Boolean> DATA_ENGAGED =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Integer> DATA_MANA_PERCENT =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.INT);
 
     private static final EntityDataAccessor<String> DATA_SKIN_ID =
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.STRING);
@@ -238,6 +244,8 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     public static final int MAX_SKIN_URL_LENGTH = 256;
     public static final int MAX_PERSONALITY_ID_LENGTH = 64;
     public static final int MAX_BIO_LENGTH = 256;
+    private static final int MANA_DISPLAY_INTERVAL_TICKS = 10;
+    private static final double BOW_DRAW_MOVEMENT_FACTOR = 0.2D;
     private static final int BARK_COOLDOWN_TICKS = 3000;
     private static final int CALLBACK_COOLDOWN_TICKS = 6000;
     private static final long CALLBACK_MIN_MEMORY_AGE_TICKS = 1200L;
@@ -487,6 +495,8 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         builder.define(DATA_TETHER_DISTANCE, TetherDistance.DEFAULT.ordinal());
         builder.define(DATA_LOW_HEALTH_RESPONSE, LowHealthResponse.RETREAT_TO_HEAL.ordinal());
         builder.define(DATA_ATTENTIVENESS, Attentiveness.NORMAL.ordinal());
+        builder.define(DATA_ENGAGED, false);
+        builder.define(DATA_MANA_PERCENT, SpellcastingIntegration.NO_MANA_PERCENT);
         builder.define(DATA_SKIN_ID, "");
         builder.define(DATA_SKIN_URL, "");
         builder.define(DATA_SKIN_URL_SLIM, false);
@@ -650,6 +660,23 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
     public void setAttentiveness(Attentiveness attentiveness) {
         this.entityData.set(DATA_ATTENTIVENESS, attentiveness.ordinal());
+    }
+
+    public boolean isEngaged() {
+        return this.entityData.get(DATA_ENGAGED);
+    }
+
+    public int getManaPercent() {
+        return this.entityData.get(DATA_MANA_PERCENT);
+    }
+
+    private void syncEngagedState() {
+        LivingEntity target = this.getTarget();
+        this.entityData.set(DATA_ENGAGED, target != null && target.isAlive());
+    }
+
+    public void syncManaDisplay() {
+        this.entityData.set(DATA_MANA_PERCENT, CompanionSpells.manaPercent(this));
     }
 
     public static final float RETREAT_HEALTH_FRACTION = 0.35F;
@@ -1755,6 +1782,19 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     }
 
     @Override
+    public void travel(Vec3 travelVector) {
+        if (this.isDrawingBow()) {
+            super.travel(new Vec3(travelVector.x * BOW_DRAW_MOVEMENT_FACTOR, travelVector.y, travelVector.z * BOW_DRAW_MOVEMENT_FACTOR));
+        } else {
+            super.travel(travelVector);
+        }
+    }
+
+    public boolean isDrawingBow() {
+        return this.isUsingItem() && this.getUseItem().getUseAnimation() == UseAnim.BOW;
+    }
+
+    @Override
     public void aiStep() {
         this.dropDyingLeanWhileAlive();
         this.updateSwingTime();
@@ -1765,9 +1805,16 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             this.settleSleepState();
             this.dropDeadTarget();
             CompanionSpells.tick(this);
+            this.syncEngagedState();
+            if (this.tickCount % MANA_DISPLAY_INTERVAL_TICKS == 0) {
+                this.syncManaDisplay();
+            }
             AnimalCopyKeeper.maintain(this);
             this.pinBaseAttackDamage();
             this.syncMovementRestriction();
+            if (CompanionCombat.integration().suspendsAiForSwing(this)) {
+                this.swingFootwork.continueWhileSwinging(this);
+            }
             if (this.tickCount % 20 == 0) {
                 CompanionRegistry.refresh(this);
             }
@@ -1947,6 +1994,12 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
     public void setWorkJobRunning(boolean running) {
         this.workJobRunning = running;
+    }
+
+    private final CompanionSwingFootwork swingFootwork = new CompanionSwingFootwork();
+
+    public CompanionSwingFootwork swingFootwork() {
+        return this.swingFootwork;
     }
 
     private final CompanionMiningState miningState = new CompanionMiningState();
@@ -2621,7 +2674,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     private boolean casterHasReadySpell;
 
     public boolean fightsAsCaster() {
-        if (!this.getProfile().castsSpells()) {
+        if (!this.getProfile().castsFromDistance()) {
             return false;
         }
         long now = this.level().getGameTime();
@@ -2647,7 +2700,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     }
 
     public boolean leavesMainHandAlone() {
-        return this.getProfile().castsSpells();
+        return this.getProfile().castsFromDistance();
     }
 
     @Override
@@ -2844,7 +2897,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             if (!currentIsRanged && !currentIsMelee) {
 
                 CombatProfile profile = this.getProfile();
-                if (profile == CombatProfile.MELEE && isRangedWeapon(candidate)) {
+                if (!profile.allowsBow() && isRangedWeapon(candidate)) {
                     continue;
                 }
                 if (profile.fightsFromRange() && isMeleeWeapon(candidate)) {
