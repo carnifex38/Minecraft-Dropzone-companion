@@ -12,6 +12,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -53,6 +54,8 @@ import com.dorosz.dropzone.ai.combat.CompanionSwingFootwork;
 import com.dorosz.dropzone.ai.combat.CompanionWeaponSelectionGoal;
 import com.dorosz.dropzone.ai.combat.TargetCompanionGoal;
 import com.dorosz.dropzone.ai.pathfinding.CompanionNodeEvaluator;
+import com.dorosz.dropzone.ai.food.FoodRestock;
+import com.dorosz.dropzone.ai.food.FoodRules;
 import com.dorosz.dropzone.ai.furnace.FurnacePlanner;
 import com.dorosz.dropzone.ai.furnace.FurnaceRecipeIndex;
 import com.dorosz.dropzone.ai.furnace.FurnaceWorkController;
@@ -122,6 +125,7 @@ import com.dorosz.dropzone.entity.LowHealthResponse;
 import com.dorosz.dropzone.entity.CompanionInfoPanelEvent;
 import com.dorosz.dropzone.entity.CompanionMode;
 import com.dorosz.dropzone.entity.CompanionSleep;
+import com.dorosz.dropzone.entity.FoodAtHand;
 import com.dorosz.dropzone.entity.HomeDuty;
 import com.dorosz.dropzone.entity.ModEntityTypes;
 import com.dorosz.dropzone.entity.TetherDistance;
@@ -201,6 +205,7 @@ import com.dorosz.dropzone.worksite.WorkSiteIntField;
 import com.dorosz.dropzone.worksite.WorkSiteMarkerBlock;
 import com.dorosz.dropzone.worksite.CraftingBill;
 import com.dorosz.dropzone.worksite.WorkSiteMarkerBlockEntity;
+import com.dorosz.dropzone.worksite.FoodListEntry;
 import com.dorosz.dropzone.worksite.WorkSiteKind;
 import com.dorosz.dropzone.worksite.StorehouseGeometry;
 import com.dorosz.dropzone.worksite.FurnaceSiteGeometry;
@@ -13851,6 +13856,70 @@ public final class DropzoneGameTests {
         helper.succeed();
     }
 
+    @GameTest(template = "empty")
+    public static void companionListingReportsModeAndLiveHealthAndSurvivesTheWire(GameTestHelper helper) {
+        layFormationFloor(helper, 1);
+        ServerPlayer owner = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setTame(true, false);
+        companion.setOwnerUUID(owner.getUUID());
+        BlockPos startPos = helper.absolutePos(new BlockPos(3, 2, 3));
+        companion.setPos(startPos.getX() + 0.5, startPos.getY(), startPos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+        companion.setMode(CompanionMode.STAY);
+        companion.setHealth(7.0F);
+
+        MinecraftServer server = helper.getLevel().getServer();
+        CompanionListPayload.Entry listed = listedEntryFor(CompanionListing.build(server, owner), companion);
+        helper.assertValueEqual(listed.mode(), CompanionMode.STAY, "listed mode right after setMode");
+        helper.assertValueEqual(listed.health(), 7.0F, "listed health of a loaded companion");
+        helper.assertValueEqual(listed.maxHealth(), companion.getMaxHealth(), "listed maximum health");
+        helper.assertTrue(listed.healthKnown(), "a loaded companion's health is known");
+
+        companion.setMode(CompanionMode.WANDER);
+        companion.setHealth(12.5F);
+        CompanionListPayload.Entry relisted = listedEntryFor(CompanionListing.build(server, owner), companion);
+        helper.assertValueEqual(relisted.mode(), CompanionMode.WANDER, "listed mode follows setMode at once, without waiting for the registry's 20-tick refresh");
+        helper.assertValueEqual(relisted.health(), 12.5F, "listed health must be live");
+
+        CompanionListPayload sent = CompanionListing.build(server, owner);
+        FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer());
+        CompanionListPayload.STREAM_CODEC.encode(buffer, sent);
+        helper.assertValueEqual(CompanionListPayload.STREAM_CODEC.decode(buffer), sent, "the listing after a round trip");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void anUnloadedCompanionIsListedWithItsLastKnownModeAndNoHealth(GameTestHelper helper) {
+        layFormationFloor(helper, 1);
+        ServerPlayer owner = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setTame(true, false);
+        companion.setOwnerUUID(owner.getUUID());
+        BlockPos startPos = helper.absolutePos(new BlockPos(3, 2, 3));
+        companion.setPos(startPos.getX() + 0.5, startPos.getY(), startPos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+        companion.setMode(CompanionMode.HOME);
+        companion.setHealth(9.0F);
+        CompanionRegistry.refresh(companion);
+        MinecraftServer server = helper.getLevel().getServer();
+        UUID companionId = companion.getUUID();
+        companion.remove(Entity.RemovalReason.UNLOADED_TO_CHUNK);
+
+        helper.runAfterDelay(2, () -> {
+            helper.assertTrue(CompanionRegistry.tryGetLoaded(server, companionId) == null, "the companion is no longer loaded");
+            CompanionListPayload.Entry listed = CompanionListing.build(server, owner).entries().stream()
+                    .filter(entry -> entry.companionId().equals(companionId))
+                    .findFirst()
+                    .orElseThrow();
+            helper.assertValueEqual(listed.mode(), CompanionMode.HOME, "the last mode the registry saw");
+            helper.assertFalse(listed.healthKnown(), "an unloaded companion has no known health");
+            helper.assertValueEqual(listed.health(), CompanionListPayload.Entry.HEALTH_UNKNOWN, "the unknown marker");
+            CompanionRegistry.forget(server, companionId);
+            helper.succeed();
+        });
+    }
+
     private static CompanionListPayload.Entry listedEntryFor(CompanionListPayload payload, CompanionEntity companion) {
         return payload.entries().stream()
                 .filter(entry -> entry.companionId().equals(companion.getUUID()))
@@ -22889,6 +22958,433 @@ public final class DropzoneGameTests {
         helper.assertTrue(ranger.trySwapToBetterMainhand(), "a Ranger picks a weapon from the hotbar");
         helper.assertTrue(ranger.getItemBySlot(EquipmentSlot.MAINHAND).is(Items.BOW), "the Ranger holds the bow, not the sword");
         helper.assertValueEqual(loadCopy(helper, ranger).getProfile(), CombatProfile.RANGER, "the Ranger profile survives saving");
+        helper.succeed();
+    }
+
+    private static final BlockPos FOOD_RESTOCK_KITCHEN_MARKER = new BlockPos(1, 2, 1);
+    private static final BlockPos FOOD_RESTOCK_KITCHEN_CHEST = new BlockPos(2, 2, 1);
+    private static final long FOOD_RESTOCK_DAYTIME = 1000L;
+    private static final long FOOD_RESTOCK_NIGHTTIME = 14000L;
+
+    private static CompanionEntity foodRestockCompanion(GameTestHelper helper, long dayTime) {
+        helper.getLevel().setDayTime(dayTime);
+        layStoneFloor(helper, 0, 0, 24, 24);
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos home = helper.absolutePos(new BlockPos(0, 2, 0));
+        companion.setPos(home.getX() + 0.5, home.getY(), home.getZ() + 0.5);
+        companion.setHomePos(home, helper.getLevel().dimension());
+        companion.setMode(CompanionMode.HOME);
+        companion.setWorkRadius(CompanionEntity.MIN_WORK_RADIUS);
+        ownerOf(companion);
+        return companion;
+    }
+
+    private static Container stockKitchenChest(GameTestHelper helper, CompanionEntity companion, ItemStack... stacks) {
+        BlockPos marker = helper.absolutePos(FOOD_RESTOCK_KITCHEN_MARKER);
+        placeFieldMarker(helper, marker);
+        WorkSiteMarkerBlockEntity kitchen = furnaceSiteAt(helper, marker, WorkJob.COOKING);
+        kitchen.setPlacedBy(ownerOf(companion));
+        Container chest = placeChest(helper, helper.absolutePos(FOOD_RESTOCK_KITCHEN_CHEST));
+        for (int slot = 0; slot < stacks.length; slot++) {
+            chest.setItem(slot, stacks[slot]);
+        }
+        return chest;
+    }
+
+    private static boolean runFoodRestockTrip(CompanionEntity companion, ChestVisit visit, BlockPos chestPos, Set<FoodListEntry> keptFood, int maxTicks) {
+        for (int tick = 1; tick <= maxTicks; tick++) {
+            BlockPos stop = visit.currentTarget();
+            BlockPos at = stop != null ? stop : chestPos;
+            companion.setPos(at.getX() + 1.5, at.getY(), at.getZ() + 0.5);
+            if (ChestTripController.tick(companion, tick, 600, visit, chest -> FoodRestock.withdraw(companion, chest, keptFood))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static int foodRestockCount(Container container, Item item) {
+        return AssignedStorage.countItem(container, item);
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200, batch = "foodRestockDay")
+    public static void aKitchenChestFeedsAHomeCompanionUpToFiveAndLeavesWhatMakesHerIll(GameTestHelper helper) {
+        CompanionEntity companion = foodRestockCompanion(helper, FOOD_RESTOCK_DAYTIME);
+        BlockPos chestPos = helper.absolutePos(FOOD_RESTOCK_KITCHEN_CHEST);
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> stockKitchenChest(helper, companion,
+                new ItemStack(Items.ROTTEN_FLESH, 20),
+                new ItemStack(Items.SPIDER_EYE, 4),
+                new ItemStack(Items.CHORUS_FRUIT, 4),
+                new ItemStack(Items.BEEF, 16),
+                new ItemStack(Items.GOLDEN_APPLE, 3),
+                new ItemStack(Items.POISONOUS_POTATO, 3),
+                new ItemStack(Items.PUFFERFISH, 3),
+                new ItemStack(Items.COOKED_BEEF, 12)));
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            Container chest = AssignedStorage.resolveContainerAt(helper.getLevel(), chestPos).orElseThrow();
+            helper.assertValueEqual(companion.getFoodAtHand(), FoodAtHand.FIVE, "the default is five items");
+            helper.assertTrue(FoodRestock.wantsRestock(companion), "an empty-handed Home companion with a stocked Kitchen wants food");
+
+            ChestVisit visit = new ChestVisit();
+            Optional<FoodRestock.FoodChest> route = FoodRestock.beginRoute(companion, helper.getLevel(), visit);
+            helper.assertTrue(route.isPresent(), "the Kitchen chest holds food she may take");
+            helper.assertValueEqual(visit.currentTarget(), chestPos, "the trip goes to the Kitchen chest");
+            helper.assertTrue(runFoodRestockTrip(companion, visit, chestPos, route.get().keptFood(), 100), "the trip should finish");
+
+            helper.assertValueEqual(foodRestockCount(companion.getInventory(), Items.COOKED_BEEF), 5, "she fills up to five of the only food she may take");
+            helper.assertValueEqual(FoodRestock.foodHeld(companion), 5, "nothing else came with it");
+            helper.assertValueEqual(foodRestockCount(chest, Items.COOKED_BEEF), 7, "twelve less the five she took");
+            helper.assertValueEqual(foodRestockCount(chest, Items.ROTTEN_FLESH), 20, "rotten flesh stays, though there is more of it than of anything she may take");
+            helper.assertValueEqual(foodRestockCount(chest, Items.SPIDER_EYE), 4, "spider eyes stay");
+            helper.assertValueEqual(foodRestockCount(chest, Items.CHORUS_FRUIT), 4, "chorus fruit stays");
+            helper.assertValueEqual(foodRestockCount(chest, Items.BEEF), 16, "raw beef stays");
+            helper.assertValueEqual(foodRestockCount(chest, Items.GOLDEN_APPLE), 3, "golden apples stay");
+            helper.assertValueEqual(foodRestockCount(chest, Items.POISONOUS_POTATO), 3, "poisonous potatoes stay");
+            helper.assertValueEqual(foodRestockCount(chest, Items.PUFFERFISH), 3, "pufferfish stay");
+            helper.assertFalse(FoodRestock.wantsRestock(companion), "holding the target, she wants nothing more");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200, batch = "foodRestockDay")
+    public static void aHomeCompanionOnlyMakesTheTripOnceHalfHerFoodIsGoneAndTakesOnlyTheShortfall(GameTestHelper helper) {
+        CompanionEntity companion = foodRestockCompanion(helper, FOOD_RESTOCK_DAYTIME);
+        BlockPos chestPos = helper.absolutePos(FOOD_RESTOCK_KITCHEN_CHEST);
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> stockKitchenChest(helper, companion, new ItemStack(Items.BREAD, 12)));
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            Container chest = AssignedStorage.resolveContainerAt(helper.getLevel(), chestPos).orElseThrow();
+            companion.getInventory().setItem(2, new ItemStack(Items.BREAD, 3));
+            helper.assertFalse(FoodRestock.wantsRestock(companion), "three of five is more than half, no trip yet");
+
+            companion.getInventory().setItem(2, new ItemStack(Items.BREAD, 2));
+            helper.assertTrue(FoodRestock.wantsRestock(companion), "two of five is under half, time to restock");
+
+            ChestVisit visit = new ChestVisit();
+            Optional<FoodRestock.FoodChest> route = FoodRestock.beginRoute(companion, helper.getLevel(), visit);
+            helper.assertTrue(route.isPresent(), "the Kitchen has bread");
+            helper.assertTrue(runFoodRestockTrip(companion, visit, chestPos, route.get().keptFood(), 100), "the trip should finish");
+            helper.assertValueEqual(foodRestockCount(companion.getInventory(), Items.BREAD), 5, "topped up to five, not five more");
+            helper.assertValueEqual(foodRestockCount(chest, Items.BREAD), 9, "only the three-item shortfall left the chest");
+
+            companion.setFoodAtHand(FoodAtHand.SIXTEEN);
+            helper.assertTrue(FoodRestock.wantsRestock(companion), "five of sixteen is under half");
+            visit = new ChestVisit();
+            route = FoodRestock.beginRoute(companion, helper.getLevel(), visit);
+            helper.assertTrue(route.isPresent(), "the Kitchen still has bread");
+            helper.assertTrue(runFoodRestockTrip(companion, visit, chestPos, route.get().keptFood(), 100), "the second trip should finish");
+            helper.assertValueEqual(foodRestockCount(companion.getInventory(), Items.BREAD), 14, "the chest only had nine more to give");
+            helper.assertValueEqual(foodRestockCount(chest, Items.BREAD), 0, "the chest is empty");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100, batch = "foodRestockDay")
+    public static void noFoodTripHappensWhenSheIsOffNotAtHomeInAFightOrHasNoRoom(GameTestHelper helper) {
+        CompanionEntity companion = foodRestockCompanion(helper, FOOD_RESTOCK_DAYTIME);
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> stockKitchenChest(helper, companion, new ItemStack(Items.BREAD, 12)));
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            helper.assertTrue(FoodRestock.wantsRestock(companion), "test setup: she wants bread");
+
+            companion.setFoodAtHand(FoodAtHand.OFF);
+            helper.assertFalse(FoodRestock.wantsRestock(companion), "Off means no trip");
+            companion.setFoodAtHand(FoodAtHand.FIVE);
+
+            for (CompanionMode mode : new CompanionMode[] {CompanionMode.FOLLOW, CompanionMode.STAY, CompanionMode.WANDER}) {
+                companion.setMode(mode);
+                helper.assertFalse(FoodRestock.wantsRestock(companion), mode + " companions are not at home and take no trip");
+            }
+            companion.setMode(CompanionMode.HOME);
+            helper.assertTrue(FoodRestock.wantsRestock(companion), "Home again, she wants bread");
+
+            Zombie zombie = EntityType.ZOMBIE.create(helper.getLevel());
+            companion.setTarget(zombie);
+            helper.assertFalse(FoodRestock.wantsRestock(companion), "a fight outranks lunch");
+            companion.setTarget(null);
+
+            for (int slot = 0; slot < CompanionEntity.HOTBAR_SIZE; slot++) {
+                companion.getInventory().setItem(slot, new ItemStack(Items.COBBLESTONE, 64));
+            }
+            helper.assertFalse(FoodRestock.wantsRestock(companion), "a hotbar full of other things has no room for food");
+            companion.getInventory().setItem(4, new ItemStack(Items.BREAD, 1));
+            helper.assertTrue(FoodRestock.hasHotbarRoom(companion), "a bread stack with room left can take more");
+            helper.assertTrue(FoodRestock.wantsRestock(companion), "one loaf of five is under half, and the bread stack has room");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100, batch = "foodRestockDay")
+    public static void onlyAKitchenPlacedByHerOwnerIsRaidedForFood(GameTestHelper helper) {
+        CompanionEntity companion = foodRestockCompanion(helper, FOOD_RESTOCK_DAYTIME);
+        BlockPos marker = helper.absolutePos(FOOD_RESTOCK_KITCHEN_MARKER);
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> stockKitchenChest(helper, companion, new ItemStack(Items.BREAD, 12)));
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            WorkSiteMarkerBlockEntity kitchen = markerAt(helper, marker);
+            helper.assertTrue(FoodRestock.findFoodChest(companion, helper.getLevel()).isPresent(), "test setup: the owner's Kitchen is found");
+
+            kitchen.setPlacedBy(UUID.randomUUID());
+            helper.assertFalse(FoodRestock.findFoodChest(companion, helper.getLevel()).isPresent(), "someone else's Kitchen is not hers to raid");
+
+            kitchen.setPlacedBy(ownerOf(companion));
+            kitchen.setCategory(WorkJob.FARMING);
+            helper.assertFalse(FoodRestock.findFoodChest(companion, helper.getLevel()).isPresent(), "only a Kitchen is a food source, not a Field");
+
+            kitchen.setCategory(WorkJob.COOKING);
+            helper.assertTrue(FoodRestock.findFoodChest(companion, helper.getLevel()).isPresent(), "back to a Kitchen, found again");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100, batch = "foodRestockDay")
+    public static void aKitchenWithOnlyUnfitFoodSendsNobodyOnATrip(GameTestHelper helper) {
+        CompanionEntity companion = foodRestockCompanion(helper, FOOD_RESTOCK_DAYTIME);
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> stockKitchenChest(helper, companion,
+                new ItemStack(Items.ROTTEN_FLESH, 8), new ItemStack(Items.BEEF, 8), new ItemStack(Items.GOLDEN_APPLE, 2), new ItemStack(Items.COBBLESTONE, 8)));
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            helper.assertFalse(FoodRestock.findFoodChest(companion, helper.getLevel()).isPresent(), "nothing in the chest is food she may take");
+            ChestVisit visit = new ChestVisit();
+            helper.assertFalse(FoodRestock.beginRoute(companion, helper.getLevel(), visit).isPresent(), "so there is no route");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 900, batch = "foodRestockDay")
+    public static void aHomeCompanionWalksToTheKitchenAndRestocksOnItsOwn(GameTestHelper helper) {
+        CompanionEntity companion = foodRestockCompanion(helper, FOOD_RESTOCK_DAYTIME);
+        BlockPos chestPos = helper.absolutePos(new BlockPos(5, 2, 1));
+        BlockPos markerPos = helper.absolutePos(new BlockPos(4, 2, 1));
+        int[] breadInTheChestAfterTheTrip = {-1};
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            placeFieldMarker(helper, markerPos);
+            WorkSiteMarkerBlockEntity kitchen = furnaceSiteAt(helper, markerPos, WorkJob.COOKING);
+            kitchen.setPlacedBy(ownerOf(companion));
+            placeChest(helper, chestPos).setItem(0, new ItemStack(Items.BREAD, 20));
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 4, () -> helper.getLevel().addFreshEntity(companion));
+        helper.runAfterDelay(500, () -> {
+            Container chest = AssignedStorage.resolveContainerAt(helper.getLevel(), chestPos).orElseThrow();
+            helper.assertValueEqual(foodRestockCount(companion.getInventory(), Items.BREAD), 5, "she should have walked over and taken five loaves");
+            helper.assertValueEqual(foodRestockCount(chest, Items.BREAD), 15, "twenty less the five she took");
+            breadInTheChestAfterTheTrip[0] = foodRestockCount(chest, Items.BREAD);
+        });
+        helper.runAfterDelay(800, () -> {
+            Container chest = AssignedStorage.resolveContainerAt(helper.getLevel(), chestPos).orElseThrow();
+            helper.assertValueEqual(foodRestockCount(chest, Items.BREAD), breadInTheChestAfterTheTrip[0], "holding five, she does not keep going back");
+            helper.assertValueEqual(foodRestockCount(companion.getInventory(), Items.BREAD), 5, "and she still holds five");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100, batch = "foodRestockNight")
+    public static void aHomeCompanionTakesNoFoodTripAtBedtime(GameTestHelper helper) {
+        CompanionEntity companion = foodRestockCompanion(helper, FOOD_RESTOCK_NIGHTTIME);
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> stockKitchenChest(helper, companion, new ItemStack(Items.BREAD, 12)));
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            helper.assertTrue(CompanionSleep.isBedtime(companion), "test setup: it is night and she is at home");
+            helper.assertFalse(FoodRestock.wantsRestock(companion), "at bedtime she does not go shopping");
+            helper.getLevel().setDayTime(FOOD_RESTOCK_DAYTIME);
+            helper.assertTrue(FoodRestock.wantsRestock(companion), "in daylight she does");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100, batch = "foodRestockDay")
+    public static void aHomeCompanionStartsEatingBelowThreeQuartersAndAFieldCompanionBelowHalf(GameTestHelper helper) {
+        CompanionEntity companion = foodRestockCompanion(helper, FOOD_RESTOCK_DAYTIME);
+        companion.getInventory().setItem(0, new ItemStack(Items.BREAD, 2));
+
+        companion.setHealth(companion.getMaxHealth() * 0.7F);
+        helper.assertTrue(CompanionHealthEatingGoal.wantsToStartHealing(companion), "at home, seventy percent is hurt enough to eat");
+
+        companion.setHealth(companion.getMaxHealth() * 0.8F);
+        helper.assertFalse(CompanionHealthEatingGoal.wantsToStartHealing(companion), "eighty percent is fine even at home");
+
+        companion.setHealth(companion.getMaxHealth() * 0.7F);
+        companion.setMode(CompanionMode.FOLLOW);
+        helper.assertFalse(CompanionHealthEatingGoal.wantsToStartHealing(companion), "out with her owner, seventy percent is not yet worth a meal");
+
+        companion.setHealth(companion.getMaxHealth() * 0.4F);
+        helper.assertTrue(CompanionHealthEatingGoal.wantsToStartHealing(companion), "below half she eats wherever she is");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void aHurtCompanionNeverPicksFoodThatMakesHerIllToEat(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        Item[] unfit = {Items.ROTTEN_FLESH, Items.SPIDER_EYE, Items.POISONOUS_POTATO, Items.PUFFERFISH, Items.CHICKEN, Items.CHORUS_FRUIT};
+        for (int slot = 0; slot < unfit.length; slot++) {
+            companion.getInventory().setItem(slot, new ItemStack(unfit[slot], 4));
+        }
+        helper.assertValueEqual(companion.findBestHealingItemSlot(), -1, "with only harmful food in the hotbar there is nothing to eat");
+        helper.assertFalse(companion.hasHealingItemInHotbar(), "and no reason to retreat to heal on it");
+
+        companion.getInventory().setItem(7, new ItemStack(Items.BREAD, 2));
+        helper.assertValueEqual(companion.findBestHealingItemSlot(), 7, "the bread among them is what she eats");
+
+        companion.getInventory().setItem(8, new ItemStack(Items.GOLDEN_APPLE, 1));
+        helper.assertValueEqual(companion.findBestHealingItemSlot(), 8, "a golden apple is good to eat when hurt, even though a Kitchen keeps it");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void whatAKitchenMayGiveAndWhatMakesHerIllFollowTheFoodRules(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        for (Item good : new Item[] {Items.BREAD, Items.COOKED_BEEF, Items.COOKED_PORKCHOP, Items.BAKED_POTATO, Items.APPLE, Items.PUMPKIN_PIE, Items.MUSHROOM_STEW, Items.COOKED_SALMON, Items.CARROT}) {
+            helper.assertTrue(FoodRules.mayBeTakenFromAKitchen(companion, new ItemStack(good), FoodListEntry.defaults()), good + " is good to take from a Kitchen");
+        }
+        for (Item bad : new Item[] {Items.ROTTEN_FLESH, Items.SPIDER_EYE, Items.POISONOUS_POTATO, Items.PUFFERFISH, Items.CHICKEN, Items.CHORUS_FRUIT, Items.BEEF, Items.PORKCHOP, Items.COD, Items.SALMON, Items.MUTTON, Items.RABBIT, Items.GOLDEN_APPLE, Items.ENCHANTED_GOLDEN_APPLE, Items.GOLDEN_CARROT}) {
+            helper.assertFalse(FoodRules.mayBeTakenFromAKitchen(companion, new ItemStack(bad), FoodListEntry.defaults()), bad + " is not taken from a Kitchen");
+        }
+        helper.assertFalse(FoodRules.mayBeTakenFromAKitchen(companion, new ItemStack(Items.COBBLESTONE), FoodListEntry.defaults()), "stone is not food");
+        helper.assertFalse(FoodRules.mayBeTakenFromAKitchen(companion, ItemStack.EMPTY, FoodListEntry.defaults()), "nothing is not food");
+        helper.assertTrue(FoodRules.isSafeToEat(companion, new ItemStack(Items.GOLDEN_APPLE)), "a golden apple is safe to eat, only a Kitchen keeps it back");
+        helper.assertTrue(FoodRules.isSafeToEat(companion, new ItemStack(Items.BEEF)), "raw beef is safe to eat, only a Kitchen keeps it back");
+        helper.assertFalse(FoodRules.isSafeToEat(companion, new ItemStack(Items.ROTTEN_FLESH)), "rotten flesh is never safe to eat");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void theFoodAtHandSettingDefaultsToFiveAndSurvivesSaving(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        helper.assertValueEqual(companion.getFoodAtHand(), FoodAtHand.FIVE, "the default is five items");
+        helper.assertValueEqual(FoodAtHand.DEFAULT.items(), 5, "five means five");
+        companion.setFoodAtHand(FoodAtHand.TWELVE);
+        helper.assertValueEqual(loadCopy(helper, companion).getFoodAtHand(), FoodAtHand.TWELVE, "twelve survives saving");
+        companion.setFoodAtHand(FoodAtHand.OFF);
+        helper.assertValueEqual(loadCopy(helper, companion).getFoodAtHand(), FoodAtHand.OFF, "Off survives saving");
+
+        CompoundTag oldSave = createCompanion(helper).saveWithoutId(new CompoundTag());
+        oldSave.remove("FoodAtHand");
+        CompanionEntity old = createCompanion(helper);
+        old.setFoodAtHand(FoodAtHand.SIXTEEN);
+        old.load(oldSave);
+        helper.assertValueEqual(old.getFoodAtHand(), FoodAtHand.SIXTEEN, "a save without the setting leaves the current value alone");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100, batch = "foodRestockDay")
+    public static void aNewKitchenStartsWithTheDefaultFoodListAndAnEditedListSurvivesSaving(GameTestHelper helper) {
+        CompanionEntity companion = foodRestockCompanion(helper, FOOD_RESTOCK_DAYTIME);
+        BlockPos marker = helper.absolutePos(FOOD_RESTOCK_KITCHEN_MARKER);
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> stockKitchenChest(helper, companion, new ItemStack(Items.BREAD, 4)));
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            WorkSiteMarkerBlockEntity kitchen = markerAt(helper, marker);
+            Set<FoodListEntry> expected = FoodListEntry.defaults();
+            helper.assertValueEqual(kitchen.keptFood(), expected, "a new Kitchen starts with the default list");
+            for (String tag : new String[] {"c:foods/food_poisoning", "c:foods/golden", "c:foods/raw_meat", "c:foods/raw_fish"}) {
+                helper.assertTrue(kitchen.keptFood().contains(FoodListEntry.ofTag(ResourceLocation.parse(tag))), "the default list holds the tag " + tag);
+            }
+
+            Set<FoodListEntry> edited = new LinkedHashSet<>();
+            edited.add(FoodListEntry.ofTag(ResourceLocation.parse("c:foods/golden")));
+            edited.add(FoodListEntry.ofItem(Items.PUMPKIN_PIE));
+            kitchen.setKeptFood(edited);
+            CompoundTag saved = kitchen.saveWithoutMetadata(helper.getLevel().registryAccess());
+            WorkSiteMarkerBlockEntity reloaded = new WorkSiteMarkerBlockEntity(marker, kitchen.getBlockState());
+            reloaded.loadCustomOnly(saved, helper.getLevel().registryAccess());
+            helper.assertValueEqual(reloaded.keptFood(), edited, "the edited list, a tag and an item, survives save and load");
+
+            kitchen.setKeptFood(Set.of());
+            CompoundTag emptied = kitchen.saveWithoutMetadata(helper.getLevel().registryAccess());
+            WorkSiteMarkerBlockEntity reloadedEmpty = new WorkSiteMarkerBlockEntity(marker, kitchen.getBlockState());
+            reloadedEmpty.loadCustomOnly(emptied, helper.getLevel().registryAccess());
+            helper.assertTrue(reloadedEmpty.keptFood().isEmpty(), "an emptied list stays empty");
+
+            saved.remove("KeptFood");
+            WorkSiteMarkerBlockEntity older = new WorkSiteMarkerBlockEntity(marker, kitchen.getBlockState());
+            older.loadCustomOnly(saved, helper.getLevel().registryAccess());
+            helper.assertValueEqual(older.keptFood(), expected, "a Kitchen saved before the list existed loads the default");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200, batch = "foodRestockDay")
+    public static void editingTheKitchenFoodListChangesWhatTheCompanionTakes(GameTestHelper helper) {
+        CompanionEntity companion = foodRestockCompanion(helper, FOOD_RESTOCK_DAYTIME);
+        BlockPos marker = helper.absolutePos(FOOD_RESTOCK_KITCHEN_MARKER);
+        BlockPos chestPos = helper.absolutePos(FOOD_RESTOCK_KITCHEN_CHEST);
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> stockKitchenChest(helper, companion,
+                new ItemStack(Items.GOLDEN_APPLE, 12), new ItemStack(Items.COOKED_BEEF, 10), new ItemStack(Items.BREAD, 6)));
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            WorkSiteMarkerBlockEntity kitchen = markerAt(helper, marker);
+            Container chest = AssignedStorage.resolveContainerAt(helper.getLevel(), chestPos).orElseThrow();
+
+            kitchen.setKeptFood(Set.of(FoodListEntry.ofTag(ResourceLocation.parse("c:foods/cooked_meat"))));
+            ChestVisit visit = new ChestVisit();
+            Optional<FoodRestock.FoodChest> route = FoodRestock.beginRoute(companion, helper.getLevel(), visit);
+            helper.assertTrue(route.isPresent(), "there is food that is not on the list");
+            helper.assertTrue(runFoodRestockTrip(companion, visit, chestPos, route.get().keptFood(), 100), "the first trip should finish");
+            helper.assertValueEqual(foodRestockCount(companion.getInventory(), Items.GOLDEN_APPLE), 5, "with golden food off the list the biggest pile, golden apples, is what she takes");
+            helper.assertValueEqual(foodRestockCount(chest, Items.COOKED_BEEF), 10, "a tag on the list keeps cooked meat in the chest");
+
+            companion.getInventory().clearContent();
+            kitchen.setKeptFood(Set.of(FoodListEntry.ofTag(ResourceLocation.parse("c:foods/cooked_meat")), FoodListEntry.ofItem(Items.GOLDEN_APPLE)));
+            visit = new ChestVisit();
+            route = FoodRestock.beginRoute(companion, helper.getLevel(), visit);
+            helper.assertTrue(route.isPresent(), "bread is still there for her");
+            helper.assertTrue(runFoodRestockTrip(companion, visit, chestPos, route.get().keptFood(), 100), "the second trip should finish");
+            helper.assertValueEqual(foodRestockCount(companion.getInventory(), Items.BREAD), 5, "with an item and a tag on the list, bread is all that is left to take");
+            helper.assertValueEqual(foodRestockCount(chest, Items.GOLDEN_APPLE), 7, "the item entry keeps golden apples in the chest");
+            helper.assertValueEqual(foodRestockCount(chest, Items.COOKED_BEEF), 10, "the tag entry keeps cooked meat in the chest");
+
+            companion.getInventory().clearContent();
+            kitchen.setKeptFood(Set.of(FoodListEntry.ofItem(Items.BREAD), FoodListEntry.ofTag(ResourceLocation.parse("c:foods/golden"))));
+            helper.assertTrue(FoodRestock.findFoodChest(companion, helper.getLevel()).isPresent(), "cooked beef is on offer");
+            kitchen.setKeptFood(Set.of(FoodListEntry.ofItem(Items.BREAD), FoodListEntry.ofTag(ResourceLocation.parse("c:foods/golden")), FoodListEntry.ofTag(ResourceLocation.parse("c:foods/cooked_meat"))));
+            helper.assertFalse(FoodRestock.findFoodChest(companion, helper.getLevel()).isPresent(), "with everything on the list there is no trip to make");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void theFixedFoodRuleHoldsWhateverTheKitchenListSays(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        Set<FoodListEntry> nothingKept = Set.of();
+        for (Item never : new Item[] {Items.ROTTEN_FLESH, Items.SPIDER_EYE, Items.POISONOUS_POTATO, Items.PUFFERFISH, Items.CHICKEN, Items.CHORUS_FRUIT}) {
+            helper.assertFalse(FoodRules.mayBeTakenFromAKitchen(companion, new ItemStack(never), nothingKept), never + " is never taken, even with an empty list");
+        }
+        helper.assertTrue(FoodRules.mayBeTakenFromAKitchen(companion, new ItemStack(Items.GOLDEN_APPLE), nothingKept), "with an empty list a golden apple is fair game");
+        helper.assertTrue(FoodRules.mayBeTakenFromAKitchen(companion, new ItemStack(Items.BEEF), nothingKept), "with an empty list raw beef is fair game");
+        helper.assertFalse(FoodRules.mayBeTakenFromAKitchen(companion, new ItemStack(Items.BEEF), Set.of(FoodListEntry.ofItem(Items.BEEF))), "an item entry keeps that item");
+        helper.assertFalse(FoodRules.mayBeTakenFromAKitchen(companion, new ItemStack(Items.COD), Set.of(FoodListEntry.ofTag(ResourceLocation.parse("c:foods/raw_fish")))), "a tag entry keeps every item with the tag");
+        helper.assertTrue(FoodRules.mayBeTakenFromAKitchen(companion, new ItemStack(Items.BREAD), Set.of(FoodListEntry.ofTag(ResourceLocation.parse("c:foods/raw_fish")))), "and nothing else");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void theKitchenFoodListEncodingRoundTripsSkipsJunkAndIsCapped(GameTestHelper helper) {
+        Set<FoodListEntry> entries = new LinkedHashSet<>();
+        entries.add(FoodListEntry.ofTag(ResourceLocation.parse("c:foods/golden")));
+        entries.add(FoodListEntry.ofItem(Items.BREAD));
+        helper.assertValueEqual(FoodListEntry.encode(entries), "#c:foods/golden,minecraft:bread", "a tag carries a hash and an item does not");
+        helper.assertValueEqual(FoodListEntry.decode(FoodListEntry.encode(entries)).stream().toList(), entries.stream().toList(), "an encoded list decodes to the same entries in the same order");
+        helper.assertValueEqual(FoodListEntry.decode("minecraft:bread,#minecraft:bread").size(), 2, "an item and a tag with the same name are different entries");
+        helper.assertTrue(FoodListEntry.decode("").isEmpty(), "an empty string is an empty list");
+        Set<FoodListEntry> decoded = FoodListEntry.decode("Not A Name,#,minecraft:bread,#Also Bad");
+        helper.assertValueEqual(decoded.size(), 1, "junk is skipped");
+        helper.assertTrue(decoded.contains(FoodListEntry.ofItem(Items.BREAD)), "and the good entry stays");
+
+        StringBuilder raw = new StringBuilder();
+        for (int i = 0; i < FoodListEntry.MAX_ENTRIES + 20; i++) {
+            raw.append(i == 0 ? "" : ",").append("mod:food_").append(i);
+        }
+        helper.assertValueEqual(FoodListEntry.decode(raw.toString()).size(), FoodListEntry.MAX_ENTRIES, "an oversized packet cannot grow the list past the cap");
+        helper.assertTrue(FoodListEntry.ofTag(ResourceLocation.parse("c:foods/raw_meat")).matches(new ItemStack(Items.BEEF)), "a tag entry matches an item with the tag");
+        helper.assertFalse(FoodListEntry.ofTag(ResourceLocation.parse("c:foods/raw_meat")).matches(new ItemStack(Items.COOKED_BEEF)), "and not one without it");
+        helper.assertFalse(FoodListEntry.ofItem(Items.BREAD).matches(ItemStack.EMPTY), "an empty stack matches nothing");
+
+        Set<FoodListEntry> fromAPacket = FoodListEntry.registeredOnly(FoodListEntry.decode("nosuchmod:nothing,minecraft:bread,#nosuchmod:anything"));
+        helper.assertValueEqual(fromAPacket.size(), 2, "the server drops an item that is not in the registry and keeps the rest");
+        helper.assertTrue(fromAPacket.contains(FoodListEntry.ofItem(Items.BREAD)), "a real item is kept");
+        helper.assertTrue(fromAPacket.contains(FoodListEntry.ofTag(ResourceLocation.parse("nosuchmod:anything"))), "a tag is kept even when nothing carries it yet");
         helper.succeed();
     }
 }

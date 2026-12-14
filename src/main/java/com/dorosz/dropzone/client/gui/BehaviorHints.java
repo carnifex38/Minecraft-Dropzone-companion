@@ -13,6 +13,7 @@ final class BehaviorHints {
     enum Setting {
         WANDER_RADIUS,
         TETHER_DISTANCE,
+        FOOD_AT_HAND,
         USE_LANTERN,
         ASSIST_STRANGERS,
         RETALIATE_AGAINST_PLAYERS,

@@ -121,6 +121,7 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
     private List<CraftingBill> stockRules = List.of();
     private Set<ResourceLocation> neverCollect = Collections.unmodifiableSet(ItemIdSets.decode(DEFAULT_NEVER_COLLECT));
     private Set<ResourceLocation> stationFuel = Collections.unmodifiableSet(ItemIdSets.decode(DEFAULT_STATION_FUEL));
+    private Set<FoodListEntry> keptFood = Collections.unmodifiableSet(FoodListEntry.defaults());
     private final Map<ResourceLocation, DeliveryClaim> deliveryClaims = new HashMap<>();
 
     private record DeliveryClaim(UUID courier, long expiresAtTick) {}
@@ -525,6 +526,15 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
         this.syncToClients();
     }
 
+    public Set<FoodListEntry> keptFood() {
+        return this.keptFood;
+    }
+
+    public void setKeptFood(Set<FoodListEntry> entries) {
+        this.keptFood = Collections.unmodifiableSet(new LinkedHashSet<>(entries));
+        this.syncToClients();
+    }
+
     public boolean tryClaimDelivery(ResourceLocation item, UUID courier, long now) {
         if (this.isDeliveryClaimedByAnother(item, courier, now)) {
             return false;
@@ -831,6 +841,7 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
         tag.putString("StockRules", CraftingBill.encodeList(this.stockRules));
         tag.putString("NeverCollect", ItemIdSets.encode(this.neverCollect));
         tag.putString("StationFuel", ItemIdSets.encode(this.stationFuel));
+        tag.putString("KeptFood", FoodListEntry.encode(this.keptFood));
         tag.putBoolean("Complete", this.complete);
         if (this.placedBy != null) {
             tag.putUUID("PlacedBy", this.placedBy);
@@ -898,6 +909,7 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
         if (tag.contains("NeverCollect")) {
             this.neverCollect = Collections.unmodifiableSet(ItemIdSets.decode(tag.getString("NeverCollect")));
         }
+        this.keptFood = Collections.unmodifiableSet(tag.contains("KeptFood") ? FoodListEntry.decode(tag.getString("KeptFood")) : FoodListEntry.defaults());
         this.complete = tag.getBoolean("Complete");
         this.placedBy = tag.hasUUID("PlacedBy") ? tag.getUUID("PlacedBy") : null;
         this.claimedBy = tag.hasUUID("ClaimedBy") ? tag.getUUID("ClaimedBy") : null;

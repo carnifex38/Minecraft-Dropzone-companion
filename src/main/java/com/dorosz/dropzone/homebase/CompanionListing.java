@@ -37,7 +37,10 @@ public final class CompanionListing {
             BlockPos position = companion != null ? companion.blockPosition() : location.blockPos();
             entries.add(new CompanionListPayload.Entry(owned.getKey(), location.name(), location.skinId(), location.skinUrl(),
                     dimensionId, position, following, manual.isPresent(),
-                    slot.map(FormationSlot::col).orElse(0), slot.map(FormationSlot::row).orElse(0)));
+                    slot.map(FormationSlot::col).orElse(0), slot.map(FormationSlot::row).orElse(0),
+                    location.mode(),
+                    companion != null ? companion.getHealth() : CompanionListPayload.Entry.HEALTH_UNKNOWN,
+                    companion != null ? companion.getMaxHealth() : CompanionListPayload.Entry.HEALTH_UNKNOWN));
         }
         entries.sort(DISPLAY_ORDER);
         return new CompanionListPayload(entries);

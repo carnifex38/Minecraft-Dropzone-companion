@@ -75,6 +75,7 @@ import com.dorosz.dropzone.worksite.ModWorkSiteItems;
 import com.dorosz.dropzone.worldgen.ModStructurePieceTypes;
 import com.dorosz.dropzone.worldgen.ModStructureTypes;
 import com.dorosz.dropzone.worksite.CraftingBill;
+import com.dorosz.dropzone.worksite.FoodListEntry;
 import com.dorosz.dropzone.worksite.ItemIdSets;
 import com.dorosz.dropzone.worksite.WorkSiteKind;
 import com.dorosz.dropzone.worksite.WorkSiteMarkerBlockEntity;
@@ -101,6 +102,7 @@ import com.dorosz.dropzone.network.SetWorkSiteCategoryPayload;
 import com.dorosz.dropzone.network.SetWorkSiteCraftingBillsPayload;
 import com.dorosz.dropzone.network.SetWorkSiteCropPayload;
 import com.dorosz.dropzone.network.SetWorkSiteStationFuelPayload;
+import com.dorosz.dropzone.network.SetWorkSiteKeptFoodPayload;
 import com.dorosz.dropzone.network.SetWorkSiteNeverCollectPayload;
 import com.dorosz.dropzone.network.SetWorkSiteStockRulesPayload;
 import com.dorosz.dropzone.network.SetWorkSiteIntFieldPayload;
@@ -111,6 +113,7 @@ import com.dorosz.dropzone.network.RequestDismissalPayload;
 import com.dorosz.dropzone.network.SetAttentivenessPayload;
 import com.dorosz.dropzone.network.SetCombatProfilePayload;
 import com.dorosz.dropzone.network.SetCombatStancePayload;
+import com.dorosz.dropzone.network.SetFoodAtHandPayload;
 import com.dorosz.dropzone.network.SetLowHealthResponsePayload;
 import com.dorosz.dropzone.network.SetCompanionModePayload;
 import com.dorosz.dropzone.network.SetCompanionBioPayload;
@@ -323,6 +326,17 @@ public class Dropzone {
                             && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
                             && companion.isOwnedBy(serverPlayer)) {
                         companion.setStance(payload.stance());
+                    }
+                }
+        );
+        event.registrar("1").playToServer(
+                SetFoodAtHandPayload.TYPE,
+                SetFoodAtHandPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
+                            && companion.isOwnedBy(serverPlayer)) {
+                        companion.setFoodAtHand(payload.value());
                     }
                 }
         );
@@ -946,6 +960,17 @@ public class Dropzone {
                             }
                         }
                         site.setNeverCollect(accepted);
+                    }
+                }
+        );
+        event.registrar("1").playToServer(
+                SetWorkSiteKeptFoodPayload.TYPE,
+                SetWorkSiteKeptFoodPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && loadedBlockEntity(serverPlayer.serverLevel(), payload.pos()) instanceof WorkSiteMarkerBlockEntity site
+                            && site.isPlacedBy(serverPlayer)) {
+                        site.setKeptFood(FoodListEntry.registeredOnly(FoodListEntry.decode(payload.encodedEntries())));
                     }
                 }
         );

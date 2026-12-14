@@ -23,6 +23,7 @@ import com.dorosz.dropzone.network.SetWorkSiteCategoryPayload;
 import com.dorosz.dropzone.network.SetWorkSiteCraftingBillsPayload;
 import com.dorosz.dropzone.network.SetWorkSiteCropPayload;
 import com.dorosz.dropzone.network.SetWorkSiteStationFuelPayload;
+import com.dorosz.dropzone.network.SetWorkSiteKeptFoodPayload;
 import com.dorosz.dropzone.network.SetWorkSiteNeverCollectPayload;
 import com.dorosz.dropzone.network.SetWorkSiteStockRulesPayload;
 import com.dorosz.dropzone.network.SetWorkSiteIntFieldPayload;
@@ -30,6 +31,7 @@ import com.dorosz.dropzone.network.SetWorkSiteMiningTaskPayload;
 import com.dorosz.dropzone.network.WorkSiteCompanionCandidatesPayload;
 import com.dorosz.dropzone.network.WorkSiteCompanionCandidatesSink;
 import com.dorosz.dropzone.worksite.CraftingBill;
+import com.dorosz.dropzone.worksite.FoodListEntry;
 import com.dorosz.dropzone.worksite.ItemIdSets;
 import com.dorosz.dropzone.worksite.FurnaceSiteGeometry;
 import com.dorosz.dropzone.worksite.StationKind;
@@ -52,7 +54,11 @@ import net.minecraft.client.gui.narration.NarratedElementType;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.tags.TagKey;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
@@ -132,6 +138,9 @@ public class WorkSiteScreen extends Screen {
     private boolean stockPickerOpen;
     private boolean neverCollectPickerOpen;
     private boolean fuelPickerOpen;
+    private boolean keptFoodItemPickerOpen;
+    private boolean keptFoodTagPickerOpen;
+    private TagCandidateList tagPickerGrid;
     private double cardScrollOffset;
     private double mainScrollOffset;
     private int cardMaxScroll;
@@ -180,7 +189,7 @@ public class WorkSiteScreen extends Screen {
         int contentHeight;
         if (this.cropPickerOpen) {
             contentHeight = this.computeCropPickerHeight();
-        } else if (this.billPickerOpen || this.stockPickerOpen || this.neverCollectPickerOpen || this.fuelPickerOpen) {
+        } else if (this.billPickerOpen || this.stockPickerOpen || this.neverCollectPickerOpen || this.fuelPickerOpen || this.keptFoodItemPickerOpen || this.keptFoodTagPickerOpen) {
             contentHeight = this.computeItemPickerHeight();
         } else if (this.fieldPicker != null) {
             contentHeight = this.computePickerHeight(this.fieldPicker);
@@ -208,6 +217,10 @@ public class WorkSiteScreen extends Screen {
             this.buildNeverCollectPickerWidgets(x, y, w);
         } else if (this.fuelPickerOpen) {
             this.buildFuelPickerWidgets(x, y, w);
+        } else if (this.keptFoodItemPickerOpen) {
+            this.buildKeptFoodItemPickerWidgets(x, y, w);
+        } else if (this.keptFoodTagPickerOpen) {
+            this.buildKeptFoodTagPickerWidgets(x, y, w);
         } else if (this.fieldPicker != null) {
             this.buildFieldPickerWidgets(x, y, w, this.fieldPicker);
         } else {
@@ -217,6 +230,7 @@ public class WorkSiteScreen extends Screen {
 
     private boolean isMainPage() {
         return !this.cropPickerOpen && !this.billPickerOpen && !this.stockPickerOpen && !this.neverCollectPickerOpen && !this.fuelPickerOpen
+                && !this.keptFoodItemPickerOpen && !this.keptFoodTagPickerOpen
                 && this.fieldPicker == null;
     }
 
@@ -322,6 +336,10 @@ public class WorkSiteScreen extends Screen {
             }
             h += TITLE_ROW_HEIGHT;
             h += this.chipGridHeight(this.cardWidth() - CARD_PADDING * 2, this.site.stationFuel().size()) + ROW_GAP;
+            if (this.site.category() == WorkJob.COOKING) {
+                h += TITLE_ROW_HEIGHT;
+                h += this.chipGridHeight(this.cardWidth() - CARD_PADDING * 2, this.site.keptFood().size() + 1) + ROW_GAP;
+            }
         }
         h += ROW_HEIGHT + ROW_GAP;
         h += TITLE_ROW_HEIGHT;
@@ -485,6 +503,13 @@ public class WorkSiteScreen extends Screen {
             }
             y = this.addSectionLabel(x, y, w, "dropzone.worksite.fuel_title");
             y = this.addFuelGrid(x, y, w);
+            if (category == WorkJob.COOKING) {
+                SectionLabel keptFoodLabel = new SectionLabel(x, y, w, Component.translatable("dropzone.worksite.kept_food_title"));
+                keptFoodLabel.setTooltip(Tooltip.create(Component.translatable("dropzone.worksite.kept_food_tooltip")));
+                this.addRenderableWidget(keptFoodLabel);
+                y += TITLE_ROW_HEIGHT;
+                y = this.addKeptFoodGrid(x, y, w);
+            }
         }
 
         int siteChests =Minecraft.getInstance().level == null ? 0 : SiteStorageGeometry.containerPositions(Minecraft.getInstance().level, this.site).size();
@@ -921,6 +946,167 @@ public class WorkSiteScreen extends Screen {
     private void sendFuel(Set<ResourceLocation> items) {
         this.site.setStationFuel(items);
         PacketDistributor.sendToServer(new SetWorkSiteStationFuelPayload(this.site.getBlockPos(), ItemIdSets.encode(items)));
+    }
+
+    private int addKeptFoodGrid(int x, int y, int w) {
+        int cols = this.chipColumns(w);
+        int rowX = x;
+        int rowY = y;
+        int col = 0;
+        for (FoodListEntry entry : this.site.keptFood()) {
+            ItemSlotCell chip;
+            if (entry.tag()) {
+                chip = ItemSlotCell.tagChip(rowX, rowY, CHIP_SIZE, tagIcon(entry.id()), Component.translatable("dropzone.worksite.kept_food_tag_chip", "#" + entry.id()),
+                        () -> this.removeKeptFood(entry));
+            } else {
+                Item item = BuiltInRegistries.ITEM.get(entry.id());
+                if (item == Items.AIR) {
+                    continue;
+                }
+                chip = new ItemSlotCell(rowX, rowY, CHIP_SIZE, item, () -> this.removeKeptFood(entry));
+            }
+            this.addRenderableWidget(chip);
+            col++;
+            rowX += CHIP_SIZE + CHIP_GAP;
+            if (col >= cols) {
+                col = 0;
+                rowX = x;
+                rowY += CHIP_SIZE + CHIP_GAP;
+            }
+        }
+        this.addRenderableWidget(new ItemSlotCell(rowX, rowY, CHIP_SIZE, null, this::openKeptFoodItemPicker));
+        col++;
+        rowX += CHIP_SIZE + CHIP_GAP;
+        if (col >= cols) {
+            rowX = x;
+            rowY += CHIP_SIZE + CHIP_GAP;
+        }
+        this.addRenderableWidget(ItemSlotCell.addTagChip(rowX, rowY, CHIP_SIZE, this::openKeptFoodTagPicker));
+        return rowY + CHIP_SIZE + ROW_GAP;
+    }
+
+    private static Item tagIcon(ResourceLocation tagId) {
+        for (Item item : foodItemsInTag(tagId)) {
+            return item;
+        }
+        return Items.NAME_TAG;
+    }
+
+    private static List<Item> foodItemsInTag(ResourceLocation tagId) {
+        List<Item> foods = new ArrayList<>();
+        BuiltInRegistries.ITEM.getTag(TagKey.create(Registries.ITEM, tagId)).ifPresent(named -> {
+            for (Holder<Item> holder : named) {
+                if (holder.value().components().has(DataComponents.FOOD)) {
+                    foods.add(holder.value());
+                }
+            }
+        });
+        return foods;
+    }
+
+    private void openKeptFoodItemPicker() {
+        this.leaveMainPage();
+        this.keptFoodItemPickerOpen = true;
+        this.pickerFilter = "";
+        this.rebuild();
+    }
+
+    private void closeKeptFoodItemPicker() {
+        this.keptFoodItemPickerOpen = false;
+        this.returnToMainPage();
+        this.rebuild();
+    }
+
+    private void buildKeptFoodItemPickerWidgets(int x, int y, int w) {
+        List<Item> candidates = new ArrayList<>();
+        for (Item item : allItemCandidates()) {
+            if (item.components().has(DataComponents.FOOD) && !this.site.keptFood().contains(FoodListEntry.ofItem(item))) {
+                candidates.add(item);
+            }
+        }
+        this.buildItemPickerWidgets(x, y, w, "dropzone.worksite.kept_food_item_picker", "dropzone.worksite.search_foods", candidates, this::addKeptFoodItem, this::closeKeptFoodItemPicker);
+    }
+
+    private void addKeptFoodItem(Item item) {
+        this.addKeptFood(FoodListEntry.ofItem(item));
+        this.closeKeptFoodItemPicker();
+    }
+
+    private void openKeptFoodTagPicker() {
+        this.leaveMainPage();
+        this.keptFoodTagPickerOpen = true;
+        this.pickerFilter = "";
+        this.rebuild();
+    }
+
+    private void closeKeptFoodTagPicker() {
+        this.keptFoodTagPickerOpen = false;
+        this.returnToMainPage();
+        this.rebuild();
+    }
+
+    private void buildKeptFoodTagPickerWidgets(int x, int y, int w) {
+        y = this.addSectionLabel(x, y, w, "dropzone.worksite.kept_food_tag_picker");
+
+        EditBox search = new EditBox(this.font, x, y, w, SEARCH_HEIGHT, Component.translatable("dropzone.screen.item_picker.search"));
+        search.setMaxLength(64);
+        search.setHint(Component.translatable("dropzone.worksite.search_food_tags"));
+        search.setValue(this.pickerFilter);
+        search.setResponder(query -> {
+            this.pickerFilter = query;
+            if (this.tagPickerGrid != null) {
+                this.tagPickerGrid.setFilter(query);
+            }
+        });
+        this.addRenderableWidget(search);
+        y += SEARCH_HEIGHT + ROW_GAP;
+
+        List<TagCandidateList.Candidate> candidates = new ArrayList<>();
+        BuiltInRegistries.ITEM.getTags().forEach(entry -> {
+            ResourceLocation id = entry.getFirst().location();
+            if (this.site.keptFood().contains(FoodListEntry.ofTag(id))) {
+                return;
+            }
+            List<Item> foods = foodItemsInTag(id);
+            if (!foods.isEmpty()) {
+                candidates.add(new TagCandidateList.Candidate(id, new ItemStack(foods.get(0))));
+            }
+        });
+        candidates.sort((a, b) -> a.id().toString().compareTo(b.id().toString()));
+
+        this.tagPickerGrid = new TagCandidateList(x, y, w, PICKER_GRID_HEIGHT, candidates, this::addKeptFoodTag);
+        this.tagPickerGrid.setFilter(this.pickerFilter);
+        this.addRenderableWidget(this.tagPickerGrid);
+        y += PICKER_GRID_HEIGHT + ROW_GAP;
+
+        this.addRenderableWidget(Button.builder(Component.translatable("gui.cancel"), b -> this.closeKeptFoodTagPicker())
+                .bounds(x, y, w, ROW_HEIGHT)
+                .build());
+    }
+
+    private void addKeptFoodTag(ResourceLocation tagId) {
+        this.addKeptFood(FoodListEntry.ofTag(tagId));
+        this.closeKeptFoodTagPicker();
+    }
+
+    private void addKeptFood(FoodListEntry entry) {
+        Set<FoodListEntry> entries = new LinkedHashSet<>(this.site.keptFood());
+        if (entries.size() < FoodListEntry.MAX_ENTRIES) {
+            entries.add(entry);
+        }
+        this.sendKeptFood(entries);
+    }
+
+    private void removeKeptFood(FoodListEntry entry) {
+        Set<FoodListEntry> entries = new LinkedHashSet<>(this.site.keptFood());
+        entries.remove(entry);
+        this.sendKeptFood(entries);
+        this.rebuild();
+    }
+
+    private void sendKeptFood(Set<FoodListEntry> entries) {
+        this.site.setKeptFood(entries);
+        PacketDistributor.sendToServer(new SetWorkSiteKeptFoodPayload(this.site.getBlockPos(), FoodListEntry.encode(entries)));
     }
 
     private static List<Item> producibleCandidates(FurnaceWorkProfile profile) {

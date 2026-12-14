@@ -35,6 +35,7 @@ import com.dorosz.dropzone.entity.CompanionInfoPanelEvent;
 import com.dorosz.dropzone.entity.CompanionMode;
 import com.dorosz.dropzone.entity.CompanionSpells;
 import com.dorosz.dropzone.entity.HomeDuty;
+import com.dorosz.dropzone.entity.FoodAtHand;
 import com.dorosz.dropzone.entity.TetherDistance;
 import com.dorosz.dropzone.entity.WorkJob;
 import com.dorosz.dropzone.entity.WorkJobSettings;
@@ -66,6 +67,7 @@ import com.dorosz.dropzone.network.SetBreaksEnabledPayload;
 import com.dorosz.dropzone.network.SetBreakDurationPayload;
 import com.dorosz.dropzone.network.SetJobTimerPayload;
 import com.dorosz.dropzone.network.SetLanternEnabledPayload;
+import com.dorosz.dropzone.network.SetFoodAtHandPayload;
 import com.dorosz.dropzone.network.SetTetherDistancePayload;
 import com.dorosz.dropzone.network.SetWanderRadiusPayload;
 import com.dorosz.dropzone.network.SetWorkJobEnabledPayload;
@@ -149,6 +151,8 @@ public class CompanionScreen extends Screen {
 
     private record TetherDistanceOption(TetherDistance value, Component label) {}
 
+    private record FoodAtHandOption(FoodAtHand value, Component label) {}
+
     private static final List<ModeOption> MODE_OPTIONS = List.of(
             new ModeOption(CompanionMode.FOLLOW, Component.translatable("dropzone.mode.follow")),
             new ModeOption(CompanionMode.STAY, Component.translatable("dropzone.mode.stay")),
@@ -192,6 +196,14 @@ public class CompanionScreen extends Screen {
             new TetherDistanceOption(TetherDistance.LARGE, Component.translatable("dropzone.tether.large")),
             new TetherDistanceOption(TetherDistance.MAX, Component.translatable("dropzone.tether.max"))
     );
+    private static final List<FoodAtHandOption> FOOD_AT_HAND_OPTIONS = java.util.Arrays.stream(FoodAtHand.values())
+            .map(value -> new FoodAtHandOption(
+                    value,
+                    value == FoodAtHand.OFF
+                            ? Component.translatable("dropzone.food_at_hand.off")
+                            : Component.translatable("dropzone.food_at_hand.count", value.items())
+            ))
+            .toList();
 
     private record WorkFieldDef(String label, List<String> optionLabels) {}
 
@@ -857,6 +869,15 @@ public class CompanionScreen extends Screen {
                 tether, this::selectTetherDistance
         ));
         this.hintLastCardWidget(BehaviorHints.Setting.TETHER_DISTANCE, Component.translatable("dropzone.screen.behavior.tether_distance"));
+        y += SLIDER_HEIGHT + ROW_GAP;
+
+        this.addCardWidget(new StepSlider<>(
+                x, y, w, SLIDER_HEIGHT, "dropzone.screen.behavior.food_at_hand",
+                FOOD_AT_HAND_OPTIONS.stream().map(FoodAtHandOption::value).toList(),
+                FOOD_AT_HAND_OPTIONS.stream().map(FoodAtHandOption::label).toList(),
+                this.companion.getFoodAtHand(), this::selectFoodAtHand
+        ));
+        this.hintLastCardWidget(BehaviorHints.Setting.FOOD_AT_HAND, Component.translatable("dropzone.screen.behavior.food_at_hand"));
         y += SLIDER_HEIGHT + ROW_GAP;
 
         boolean lanternEnabled = this.companion.isLanternEnabled();
@@ -1939,6 +1960,11 @@ public class CompanionScreen extends Screen {
         this.companion.setProfile(profile);
         PacketDistributor.sendToServer(new SetCombatProfilePayload(this.companion.getId(), profile));
         this.rebuild();
+    }
+
+    private void selectFoodAtHand(FoodAtHand foodAtHand) {
+        this.companion.setFoodAtHand(foodAtHand);
+        PacketDistributor.sendToServer(new SetFoodAtHandPayload(this.companion.getId(), foodAtHand));
     }
 
     private void selectTetherDistance(TetherDistance tetherDistance) {

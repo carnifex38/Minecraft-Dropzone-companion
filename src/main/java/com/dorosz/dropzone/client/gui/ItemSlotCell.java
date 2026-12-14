@@ -19,12 +19,29 @@ final class ItemSlotCell extends AbstractWidget {
 
     private final ItemStack icon;
     private final Runnable onClick;
+    private final boolean tagMark;
+    private final String addLabel;
 
     ItemSlotCell(int x, int y, int size, @Nullable Item item, Runnable onClick) {
-        super(x, y, size, size, item != null ? item.getDefaultInstance().getHoverName() : Component.translatable("dropzone.widget.item_slot.add"));
-        this.icon = item == null ? ItemStack.EMPTY : new ItemStack(item);
+        this(x, y, size, item == null ? ItemStack.EMPTY : new ItemStack(item),
+                item != null ? item.getDefaultInstance().getHoverName() : Component.translatable("dropzone.widget.item_slot.add"), false, "+", onClick);
+    }
+
+    static ItemSlotCell tagChip(int x, int y, int size, Item icon, Component tooltip, Runnable onClick) {
+        return new ItemSlotCell(x, y, size, new ItemStack(icon), tooltip, true, "+", onClick);
+    }
+
+    static ItemSlotCell addTagChip(int x, int y, int size, Runnable onClick) {
+        return new ItemSlotCell(x, y, size, ItemStack.EMPTY, Component.translatable("dropzone.widget.item_slot.add_tag"), false, "#", onClick);
+    }
+
+    private ItemSlotCell(int x, int y, int size, ItemStack icon, Component tooltip, boolean tagMark, String addLabel, Runnable onClick) {
+        super(x, y, size, size, tooltip);
+        this.icon = icon;
         this.onClick = onClick;
-        this.setTooltip(Tooltip.create(this.getMessage()));
+        this.tagMark = tagMark;
+        this.addLabel = addLabel;
+        this.setTooltip(Tooltip.create(tooltip));
     }
 
     @Override
@@ -39,10 +56,13 @@ final class ItemSlotCell extends AbstractWidget {
             int iconY = this.getY() + (boxSize - 16) / 2;
             g.renderItem(this.icon, iconX, iconY);
             g.fill(this.getX() + boxSize - 7, this.getY(), this.getX() + boxSize, this.getY() + 7, REMOVE_MARK);
+            if (this.tagMark) {
+                g.drawString(font, "#", this.getX() + 3, this.getY() + boxSize - font.lineHeight - 1, ACCENT, true);
+            }
         } else {
             int color = this.isHovered ? ACCENT : 0x66FFFFFF;
             drawDashedBorder(g, this.getX(), this.getY(), boxSize, boxSize, color);
-            g.drawCenteredString(font, Component.literal("+"), this.getX() + boxSize / 2, this.getY() + boxSize / 2 - font.lineHeight / 2, color);
+            g.drawCenteredString(font, Component.literal(this.addLabel), this.getX() + boxSize / 2, this.getY() + boxSize / 2 - font.lineHeight / 2, color);
         }
     }
 

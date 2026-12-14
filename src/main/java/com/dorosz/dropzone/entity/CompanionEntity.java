@@ -42,6 +42,8 @@ import com.dorosz.dropzone.ai.furnace.FurnaceWorkState;
 import com.dorosz.dropzone.ai.crafting.CompanionCraftingState;
 import com.dorosz.dropzone.ai.farming.CompanionFarmingState;
 import com.dorosz.dropzone.ai.fishing.CompanionFishingState;
+import com.dorosz.dropzone.ai.food.CompanionFoodRestockGoal;
+import com.dorosz.dropzone.ai.food.FoodRules;
 import com.dorosz.dropzone.ai.husbandry.CompanionHusbandryState;
 import com.dorosz.dropzone.ai.fishing.CompanionOpportunisticFishingGoal;
 import com.dorosz.dropzone.ai.mining.CompanionMiningState;
@@ -212,6 +214,8 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     private static final EntityDataAccessor<Integer> DATA_TETHER_DISTANCE =
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> DATA_LOW_HEALTH_RESPONSE =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Integer> DATA_FOOD_AT_HAND =
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> DATA_ATTENTIVENESS =
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.INT);
@@ -494,6 +498,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         builder.define(DATA_PROFILE, CombatProfile.MELEE.ordinal());
         builder.define(DATA_TETHER_DISTANCE, TetherDistance.DEFAULT.ordinal());
         builder.define(DATA_LOW_HEALTH_RESPONSE, LowHealthResponse.RETREAT_TO_HEAL.ordinal());
+        builder.define(DATA_FOOD_AT_HAND, FoodAtHand.DEFAULT.ordinal());
         builder.define(DATA_ATTENTIVENESS, Attentiveness.NORMAL.ordinal());
         builder.define(DATA_ENGAGED, false);
         builder.define(DATA_MANA_PERCENT, SpellcastingIntegration.NO_MANA_PERCENT);
@@ -733,6 +738,16 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
     public void setTetherDistance(TetherDistance tetherDistance) {
         this.entityData.set(DATA_TETHER_DISTANCE, tetherDistance.ordinal());
+    }
+
+    public FoodAtHand getFoodAtHand() {
+        int ordinal = this.entityData.get(DATA_FOOD_AT_HAND);
+        FoodAtHand[] values = FoodAtHand.values();
+        return ordinal >= 0 && ordinal < values.length ? values[ordinal] : FoodAtHand.DEFAULT;
+    }
+
+    public void setFoodAtHand(FoodAtHand foodAtHand) {
+        this.entityData.set(DATA_FOOD_AT_HAND, foodAtHand.ordinal());
     }
 
     public Optional<FormationSlot> getManualFormationSlot() {
@@ -2070,6 +2085,16 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.lastToolFetchTick = tick;
     }
 
+    private long lastFoodRestockAttemptTick = Long.MIN_VALUE;
+
+    public long lastFoodRestockAttemptTick() {
+        return this.lastFoodRestockAttemptTick;
+    }
+
+    public void markFoodRestockAttempt(long tick) {
+        this.lastFoodRestockAttemptTick = tick;
+    }
+
     public Optional<BlockPos> activeWorkSitePos() {
         for (BlockPos sitePos : this.claimedSitePositions()) {
             if (sitePos != null) {
@@ -2221,6 +2246,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
         this.goalSelector.addGoal(6, new CompanionEquipmentUpgradeGoal(this));
         this.goalSelector.addGoal(6, new CompanionOpportunisticFishingGoal(this));
+        this.goalSelector.addGoal(6, new CompanionFoodRestockGoal(this));
         this.goalSelector.addGoal(7, new CompanionWanderGoal(this, 1.0D));
 
         this.goalSelector.addGoal(8, new CompanionBedSleepGoal(this));
@@ -2827,6 +2853,9 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             }
             FoodProperties foodProperties = candidate.getFoodProperties(this);
             if (foodProperties != null) {
+                if (!FoodRules.isSafeToEat(this, candidate)) {
+                    continue;
+                }
                 if (!foodProperties.effects().isEmpty()) {
                     return i;
                 }
@@ -3228,6 +3257,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         tag.putString("Profile", this.getStoredProfile().name());
         tag.putString("TetherDistance", this.getTetherDistance().name());
         tag.putString("LowHealthResponse", this.getLowHealthResponse().name());
+        tag.putString("FoodAtHand", this.getFoodAtHand().name());
         tag.putString("Attentiveness", this.getAttentiveness().name());
         tag.putLongArray("Noticing", this.noticing.ledger().toArray());
         if (this.manualFormationSlot != null) {
@@ -3363,6 +3393,13 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
                 this.setTetherDistance(TetherDistance.valueOf(tag.getString("TetherDistance")));
             } catch (IllegalArgumentException ignored) {
                 this.setTetherDistance(TetherDistance.DEFAULT);
+            }
+        }
+        if (tag.contains("FoodAtHand")) {
+            try {
+                this.setFoodAtHand(FoodAtHand.valueOf(tag.getString("FoodAtHand")));
+            } catch (IllegalArgumentException ignored) {
+                this.setFoodAtHand(FoodAtHand.DEFAULT);
             }
         }
         this.manualFormationSlot = tag.contains("FormationSlotCol") && tag.contains("FormationSlotRow")

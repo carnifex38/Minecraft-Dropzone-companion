@@ -3,11 +3,13 @@ package com.dorosz.dropzone.ai.combat;
 import java.util.EnumSet;
 
 import com.dorosz.dropzone.entity.CompanionEntity;
+import com.dorosz.dropzone.entity.CompanionMode;
 
 import net.minecraft.world.entity.ai.goal.Goal;
 
 public class CompanionHealthEatingGoal extends Goal {
-    private static final float HEALTH_THRESHOLD_FRACTION = 0.5F;
+    private static final float FIELD_START_FRACTION = 0.5F;
+    private static final float HOME_START_FRACTION = 0.75F;
 
     private static final long COOLDOWN_TICKS = 20L;
 
@@ -23,8 +25,12 @@ public class CompanionHealthEatingGoal extends Goal {
         this.setFlags(EnumSet.of(Goal.Flag.MOVE));
     }
 
+    public static float startFraction(CompanionEntity companion) {
+        return companion.getMode() == CompanionMode.HOME ? HOME_START_FRACTION : FIELD_START_FRACTION;
+    }
+
     public static boolean wantsToStartHealing(CompanionEntity companion) {
-        return companion.getHealth() < companion.getMaxHealth() * HEALTH_THRESHOLD_FRACTION
+        return companion.getHealth() < companion.getMaxHealth() * startFraction(companion)
                 && !companion.isWellFed()
                 && companion.getTarget() == null
                 && companion.findBestHealingItemSlot() >= 0;
@@ -44,7 +50,7 @@ public class CompanionHealthEatingGoal extends Goal {
             return false;
         }
         if (!this.healingBoutActive
-                && this.companion.getHealth() >= this.companion.getMaxHealth() * HEALTH_THRESHOLD_FRACTION) {
+                && this.companion.getHealth() >= this.companion.getMaxHealth() * startFraction(this.companion)) {
 
             return false;
         }
