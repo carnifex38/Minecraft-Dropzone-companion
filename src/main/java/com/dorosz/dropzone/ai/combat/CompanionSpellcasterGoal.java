@@ -4,8 +4,6 @@ import java.util.EnumSet;
 
 import javax.annotation.Nullable;
 
-import com.dorosz.dropzone.compat.SpellcastingIntegration.Readiness;
-import com.dorosz.dropzone.compat.SpellcastingIntegration.Role;
 import com.dorosz.dropzone.entity.CombatProfile;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.CompanionMode;
@@ -13,6 +11,7 @@ import com.dorosz.dropzone.entity.CompanionSpells;
 
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.goal.Goal;
+import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.phys.Vec3;
 
 public class CompanionSpellcasterGoal extends Goal {
@@ -20,9 +19,6 @@ public class CompanionSpellcasterGoal extends Goal {
     public static final float TIMED_CAST_PACE = 0.5F;
 
     private static final int CHECK_INTERVAL_TICKS = 10;
-    private static final int DECISION_INTERVAL_TICKS = 5;
-    private static final int MIN_CAST_INTERVAL_TICKS = 20;
-    private static final int MAX_CAST_INTERVAL_TICKS = 35;
     private static final double RETREAT_BELOW_DISTANCE = 6.0D;
     private static final double APPROACH_BEYOND_DISTANCE = 14.0D;
     private static final double OWNER_LEASH_DISTANCE = 14.0D;
@@ -30,24 +26,27 @@ public class CompanionSpellcasterGoal extends Goal {
     private static final long HEADING_REFRESH_TICKS = 3L;
     private static final float FACING_TURN_DEGREES = 30.0F;
     private static final long APPROACH_INTERVAL_TICKS = 10L;
-    private static final int SHORT_WAIT_TICKS = 30;
-    private static final int MIN_MELEE_TICKS = 40;
-    private static final int MAX_MELEE_TICKS = 200;
+    private static final long CHASER_SCAN_INTERVAL_TICKS = 5L;
     private static final long CORNERED_MELEE_TICKS = 60L;
     private static final int CORNERED_TICKS_BEFORE_MELEE = 30;
 
     private final CompanionEntity companion;
+    private final CompanionAttackCasting attackCasting;
+    private final CompanionThreatSensor threatSensor;
     private long nextCheckTick;
-    private long nextDecisionTick;
-    private long nextCastTick;
     private long nextMoveTick;
     private long nextHeadingTick;
+    private long nextChaserScanTick;
     private int corneredTicks;
     @Nullable
     private Vec3 retreatHeading;
+    @Nullable
+    private Monster closeChaser;
 
     public CompanionSpellcasterGoal(CompanionEntity companion) {
         this.companion = companion;
+        this.attackCasting = new CompanionAttackCasting(companion);
+        this.threatSensor = new CompanionThreatSensor(companion);
         this.setFlags(EnumSet.of(Goal.Flag.MOVE));
     }
 
@@ -70,9 +69,10 @@ public class CompanionSpellcasterGoal extends Goal {
         this.companion.setCasterEngaged(true);
         this.companion.setAggressive(true);
         this.forgetRetreat();
-        this.nextDecisionTick = 0L;
+        this.attackCasting.decideNextTickToo();
         this.nextMoveTick = 0L;
         this.nextHeadingTick = 0L;
+        this.forgetCloseChaser();
     }
 
     @Override
@@ -95,6 +95,7 @@ public class CompanionSpellcasterGoal extends Goal {
         this.companion.setAggressive(false);
         this.companion.getNavigation().stop();
         this.forgetRetreat();
+        this.forgetCloseChaser();
     }
 
     @Override
@@ -111,35 +112,12 @@ public class CompanionSpellcasterGoal extends Goal {
             }
             return;
         }
-        if (now >= this.nextDecisionTick) {
-            this.nextDecisionTick = now + DECISION_INTERVAL_TICKS;
-            if (this.decide(target, sees, now)) {
-                return;
-            }
+        if (this.attackCasting.decideWhenDue(target, sees, now)) {
+            return;
         }
         if (this.companion.fightsAsCaster()) {
             this.position(target, sees, now);
         }
-    }
-
-    private boolean decide(LivingEntity target, boolean sees, long now) {
-        if (CompanionSpells.readiness(this.companion, Role.ATTACK) != Readiness.READY) {
-            int wait = CompanionSpells.ticksUntilReady(this.companion, Role.ATTACK);
-            if (wait > SHORT_WAIT_TICKS) {
-                this.companion.fallBackToMeleeUntil(now + Math.max(MIN_MELEE_TICKS, Math.min(wait, MAX_MELEE_TICKS)));
-                return true;
-            }
-            return false;
-        }
-        if (!sees || now < this.nextCastTick || !CompanionSpells.canCast(this.companion, Role.ATTACK, target)) {
-            return false;
-        }
-        boolean began = CompanionSpells.begin(this.companion, Role.ATTACK, target);
-        int interval = began
-                ? MIN_CAST_INTERVAL_TICKS + this.companion.getRandom().nextInt(MAX_CAST_INTERVAL_TICKS - MIN_CAST_INTERVAL_TICKS + 1)
-                : DECISION_INTERVAL_TICKS * 2;
-        this.nextCastTick = now + interval;
-        return began;
     }
 
     private void position(LivingEntity target, boolean sees, long now) {
@@ -147,8 +125,9 @@ public class CompanionSpellcasterGoal extends Goal {
             this.companion.getNavigation().stop();
             return;
         }
-        if (this.isTooClose(target, sees)) {
-            this.backAway(target, now, 1.0F);
+        LivingEntity threat = this.nearestThreatInsideRetreatDistance(target, sees, now);
+        if (threat != null) {
+            this.backAway(target, threat, now, 1.0F);
             return;
         }
         this.forgetRetreat();
@@ -175,24 +154,62 @@ public class CompanionSpellcasterGoal extends Goal {
         }
     }
 
-    private boolean isTooClose(LivingEntity target, boolean sees) {
-        return sees && this.companion.getMode() != CompanionMode.STAY && this.companion.distanceTo(target) < RETREAT_BELOW_DISTANCE;
+    @Nullable
+    private LivingEntity nearestThreatInsideRetreatDistance(LivingEntity target, boolean sees, long now) {
+        if (this.companion.getMode() == CompanionMode.STAY) {
+            return null;
+        }
+        this.refreshCloseChaser(now);
+        LivingEntity nearest = null;
+        double nearestDistanceSqr = RETREAT_BELOW_DISTANCE * RETREAT_BELOW_DISTANCE;
+        if (sees && this.companion.distanceToSqr(target) < nearestDistanceSqr) {
+            nearest = target;
+            nearestDistanceSqr = this.companion.distanceToSqr(target);
+        }
+        Monster chaser = this.closeChaser;
+        if (chaser != null && chaser.isAlive() && this.companion.distanceToSqr(chaser) < nearestDistanceSqr) {
+            nearest = chaser;
+        }
+        return nearest;
+    }
+
+    private void refreshCloseChaser(long now) {
+        if (now < this.nextChaserScanTick) {
+            return;
+        }
+        this.nextChaserScanTick = now + CHASER_SCAN_INTERVAL_TICKS;
+        this.closeChaser = null;
+        double nearestDistanceSqr = RETREAT_BELOW_DISTANCE * RETREAT_BELOW_DISTANCE;
+        for (CompanionThreatSensor.ThreatReading reading : this.threatSensor.scanThreats(CompanionThreatSensor.MELEE_THREAT_RADIUS)) {
+            Monster hostile = reading.hostile();
+            if (reading.distanceSqr() < nearestDistanceSqr && hostile.isAlive() && hostile.getTarget() == this.companion
+                    && !reading.isRangedThreat() && reading.hasLineOfSight()) {
+                this.closeChaser = hostile;
+                nearestDistanceSqr = reading.distanceSqr();
+            }
+        }
+    }
+
+    private void forgetCloseChaser() {
+        this.closeChaser = null;
+        this.nextChaserScanTick = 0L;
     }
 
     private void keepDistanceDuringTimedCast(LivingEntity target, boolean sees, long now) {
-        if (this.isTooClose(target, sees)) {
-            this.backAway(target, now, TIMED_CAST_PACE);
+        LivingEntity threat = this.nearestThreatInsideRetreatDistance(target, sees, now);
+        if (threat != null) {
+            this.backAway(target, threat, now, TIMED_CAST_PACE);
         } else {
             this.companion.getNavigation().stop();
         }
     }
 
-    private void backAway(LivingEntity target, long now, float pace) {
+    private void backAway(LivingEntity target, LivingEntity threat, long now, float pace) {
         this.companion.getNavigation().stop();
         this.companion.lookAt(target, FACING_TURN_DEGREES, FACING_TURN_DEGREES);
         if (now >= this.nextHeadingTick) {
             this.nextHeadingTick = now + HEADING_REFRESH_TICKS;
-            this.retreatHeading = CompanionSteering.firstOpenHeading(this.companion, CompanionSteering.bearingAwayFrom(this.companion, target));
+            this.retreatHeading = CompanionSteering.firstOpenHeading(this.companion, CompanionSteering.bearingAwayFrom(this.companion, threat));
         }
         if (this.retreatHeading == null) {
             if (++this.corneredTicks >= CORNERED_TICKS_BEFORE_MELEE) {

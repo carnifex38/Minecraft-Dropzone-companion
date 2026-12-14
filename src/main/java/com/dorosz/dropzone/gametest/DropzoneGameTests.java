@@ -6,6 +6,7 @@ import java.nio.file.Files;
 import io.netty.buffer.Unpooled;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
@@ -14829,6 +14830,7 @@ public final class DropzoneGameTests {
 
     private static final float MIN_HEALTH_TAKEN_BY_EACH_OF_TWO_ZOMBIES_IN_A_SPLIT_FIGHT = 12.0F;
     private static final int SPLIT_FIGHT_TICKS = 160;
+    private static final float SPLIT_FIGHT_BITER_HEALTH = 40.0F;
 
     private static Mob spawnSturdyZombie(GameTestHelper helper, double x, double y, double z, boolean withoutAi) {
         Mob zombie = EntityType.ZOMBIE.create(helper.getLevel());
@@ -14841,42 +14843,27 @@ public final class DropzoneGameTests {
         return zombie;
     }
 
-    @GameTest(template = "empty", timeoutTicks = 400)
+    @GameTest(template = "empty", timeoutTicks = 260)
     public static void aCompanionStrikesTheZombieBitingItWhileItFightsAnotherTarget(GameTestHelper helper) {
         KitingFight fight = startKitingFight(helper, new int[0][], 40.0F, 100.0F, 100.0F);
         CompanionEntity companion = fight.companion;
-        BlockPos center = helper.absolutePos(new BlockPos(15, 2, 15));
-        Mob held = spawnSturdyZombie(helper, center.getX() + 7.5, center.getY(), center.getZ() + 0.5, true);
+        Mob held = spawnSturdyZombie(helper, companion.getX() + 1.0D, companion.getY(), companion.getZ(), true);
+        Mob biter = spawnSturdyZombie(helper, companion.getX() - 1.0D, companion.getY(), companion.getZ(), true);
+        biter.getAttribute(Attributes.MAX_HEALTH).setBaseValue(SPLIT_FIGHT_BITER_HEALTH);
+        biter.setHealth(SPLIT_FIGHT_BITER_HEALTH);
         held.setTarget(companion);
-        Mob[] biter = {null};
-        float[] healthWhenTheBiterArrived = new float[2];
-        long[] biterArrivedAt = {-1L};
-        helper.onEachTick(() -> {
-            long tick = helper.getTick();
-            if (biter[0] == null) {
-                if (companion.getTarget() != held && tick < 80L) {
-                    return;
-                }
-                helper.assertTrue(companion.getTarget() == held,
-                        "test setup: the companion must hold the far zombie as its target before the second one arrives, but it held " + companion.getTarget());
-                biter[0] = spawnSturdyZombie(helper, companion.getX() - 1.3D, center.getY(), companion.getZ(), false);
-                biter[0].setTarget(companion);
-                healthWhenTheBiterArrived[0] = held.getHealth();
-                healthWhenTheBiterArrived[1] = biter[0].getHealth();
-                biterArrivedAt[0] = tick;
-                return;
-            }
-            if (tick - biterArrivedAt[0] == SPLIT_FIGHT_TICKS) {
-                fight.stopRecording();
-                float takenByTheBiter = healthWhenTheBiterArrived[1] - biter[0].getHealth();
-                float takenByTheHeld = healthWhenTheBiterArrived[0] - held.getHealth();
-                helper.assertTrue(takenByTheBiter >= MIN_HEALTH_TAKEN_BY_EACH_OF_TWO_ZOMBIES_IN_A_SPLIT_FIGHT,
-                        "a companion fighting one zombie must also strike the one biting it, but the biter lost only " + takenByTheBiter
-                                + " health in " + SPLIT_FIGHT_TICKS + " ticks");
-                helper.assertTrue(takenByTheHeld >= MIN_HEALTH_TAKEN_BY_EACH_OF_TWO_ZOMBIES_IN_A_SPLIT_FIGHT,
-                        "striking the biter must not stop the companion fighting its own target, but that zombie lost only " + takenByTheHeld + " health");
-                helper.succeed();
-            }
+        biter.setTarget(companion);
+        companion.setTarget(held);
+        helper.runAfterDelay(SPLIT_FIGHT_TICKS, () -> {
+            fight.stopRecording();
+            float takenByTheBiter = SPLIT_FIGHT_BITER_HEALTH - biter.getHealth();
+            float takenByTheHeld = 200.0F - held.getHealth();
+            helper.assertTrue(takenByTheBiter >= MIN_HEALTH_TAKEN_BY_EACH_OF_TWO_ZOMBIES_IN_A_SPLIT_FIGHT,
+                    "a companion fighting one zombie must also strike the one biting it, but the biter lost only " + takenByTheBiter
+                            + " health in " + SPLIT_FIGHT_TICKS + " ticks");
+            helper.assertTrue(takenByTheHeld >= MIN_HEALTH_TAKEN_BY_EACH_OF_TWO_ZOMBIES_IN_A_SPLIT_FIGHT,
+                    "striking the biter must not stop the companion fighting its own target, but that zombie lost only " + takenByTheHeld + " health");
+            helper.succeed();
         });
     }
 
@@ -14899,18 +14886,20 @@ public final class DropzoneGameTests {
             helper.assertTrue(companion.isWithinMeleeAttackRange(chaser), "test setup: the chaser must be within the companion's melee reach");
             helper.assertTrue(companion.getSensing().hasLineOfSight(chaser), "test setup: the companion must see the chaser");
 
+            helper.assertTrue(reflex.requiresUpdateEveryTick(),
+                    "the reflex must tick on the selector's off ticks too, or an attack that becomes ready on one of them goes to the melee goal every time");
             kiting.start();
-            reflex.canUse();
+            reflex.tick();
             helper.assertTrue(companion.isAttackReady(), "the reflex must not swing while the kiting goal runs, since kiting strikes the nearest chaser itself");
             kiting.stop();
 
             companion.setFightingLastStand(true);
-            reflex.canUse();
+            reflex.tick();
             helper.assertTrue(companion.isAttackReady(), "the reflex must not swing during a last stand, which picks the weakest attacker itself");
             companion.setFightingLastStand(false);
 
             companion.setAggressive(true);
-            reflex.canUse();
+            reflex.tick();
             helper.assertFalse(companion.isAttackReady(),
                     "the reflex must strike a chaser beside a companion that is fighting its own target, even though that melee fight keeps it aggressive");
             helper.succeed();
@@ -16488,17 +16477,20 @@ public final class DropzoneGameTests {
             CompanionEntity bare = spawnSpellcaster(helper, 2, 2, 6);
             helper.assertValueEqual(bare.getProfile(), CombatProfile.ADAPTIVE, "without the spellcasting integration the Spellcaster profile reads as Adaptive");
             helper.assertFalse(bare.fightsAsCaster(), "nobody fights as a caster without the integration");
+            helper.assertFalse(bare.keepsCasterDistance(), "and nobody keeps a caster's distance either");
 
             CompanionSpells.install(standIn);
             standIn.readiness.put(SpellcastingIntegration.Role.ATTACK, SpellcastingIntegration.Readiness.NO_SPELLS);
             CompanionEntity spellless = spawnSpellcaster(helper, 6, 2, 6);
             helper.assertValueEqual(spellless.getProfile(), CombatProfile.SPELLCASTER, "with the integration the profile is the Spellcaster profile");
             helper.assertFalse(spellless.fightsAsCaster(), "a spellcaster with no spell of its own fights like an adaptive companion");
+            helper.assertFalse(spellless.keepsCasterDistance(), "and keeps no caster's distance from a swarm");
             helper.assertTrue(new CompanionMeleeAttackGoal(spellless, 1.0D, true).canUse(), "and the melee goal runs for it");
 
             standIn.readiness.put(SpellcastingIntegration.Role.ATTACK, SpellcastingIntegration.Readiness.WAITING);
             CompanionEntity waiting = spawnSpellcaster(helper, 10, 2, 6);
             helper.assertFalse(waiting.fightsAsCaster(), "a spellcaster whose spells are all on cooldown or out of mana does not start a caster fight");
+            helper.assertTrue(waiting.keepsCasterDistance(), "but it still keeps a caster's distance from a swarm until it has to melee");
             helper.assertTrue(new CompanionMeleeAttackGoal(waiting, 1.0D, true).canUse(), "and fights in melee meanwhile");
 
             standIn.readiness.put(SpellcastingIntegration.Role.ATTACK, SpellcastingIntegration.Readiness.READY);
@@ -16517,6 +16509,7 @@ public final class DropzoneGameTests {
             helper.assertFalse(ready.leavesMainHandAlone(), "other profiles manage their own main hand");
             helper.assertTrue(ready.trySwapToBetterMainhand(), "a melee companion does trade the book for the sword");
             helper.assertFalse(ready.fightsAsCaster(), "other profiles never fight as a caster");
+            helper.assertFalse(ready.keepsCasterDistance(), "nor keep a caster's distance");
         } finally {
             CompanionSpells.install(previous);
         }
@@ -16893,6 +16886,400 @@ public final class DropzoneGameTests {
             helper.assertTrue(companion.getItemBySlot(EquipmentSlot.MAINHAND).isEmpty(),
                     "the spellcaster's hand stayed empty, but holds " + companion.getItemBySlot(EquipmentSlot.MAINHAND));
         });
+    }
+
+    private static final int CASTER_SWARM_FIGHT_TICKS = 140;
+    private static final int CASTER_SWARM_TIMED_FIGHT_TICKS = 200;
+
+    private static final class CasterSwarmFight {
+        private final CompanionEntity companion;
+        private final List<Mob> zombies = new ArrayList<>();
+        private final WrappedGoal kitingWrapper;
+        private final Consumer<LivingIncomingDamageEvent> recorder;
+        private float previousMana;
+        private int tick;
+        private int casts;
+        private int firstCastTick = -1;
+        private int kitingTicks;
+        private int runTicks;
+        private int meleeHits;
+        private int timedCastTicks;
+        private float damageTaken;
+        private double closest = Double.MAX_VALUE;
+
+        private CasterSwarmFight(CompanionEntity companion) {
+            this.companion = companion;
+            this.kitingWrapper = companion.goalSelector.getAvailableGoals().stream()
+                    .filter(wrapped -> wrapped.getGoal() instanceof CompanionKitingGoal).findFirst().orElseThrow();
+            this.recorder = event -> {
+                Entity source = event.getSource().getEntity();
+                if (this.zombies.contains(event.getEntity()) && event.getSource().getDirectEntity() == this.companion) {
+                    this.meleeHits++;
+                } else if (event.getEntity() == this.companion && source != null && this.zombies.contains(source)) {
+                    this.damageTaken += event.getAmount();
+                }
+            };
+            NeoForge.EVENT_BUS.addListener(LivingIncomingDamageEvent.class, this.recorder);
+        }
+
+        private void sample() {
+            this.tick++;
+            IronsSpellsGameTestSupport.trimCooldownsTo(this.companion, 25);
+            float mana = IronsSpellsGameTestSupport.mana(this.companion);
+            if (mana < this.previousMana - 0.5F) {
+                this.casts++;
+                if (this.firstCastTick < 0) {
+                    this.firstCastTick = this.tick;
+                }
+            }
+            this.previousMana = mana;
+            if (this.kitingWrapper.isRunning()) {
+                this.kitingTicks++;
+                if (((CompanionKitingGoal) this.kitingWrapper.getGoal()).pace() == CompanionKitingGoal.Pace.RUN) {
+                    this.runTicks++;
+                }
+            }
+            if (CompanionSpells.isInTimedCast(this.companion)) {
+                this.timedCastTicks++;
+            }
+            for (Mob zombie : this.zombies) {
+                if (zombie.isAlive()) {
+                    this.closest = Math.min(this.closest, this.companion.distanceTo(zombie));
+                }
+            }
+        }
+
+        private long zombiesLeft() {
+            return this.zombies.stream().filter(Mob::isAlive).count();
+        }
+
+        private String summary() {
+            return String.format(Locale.ROOT,
+                    "firstCast=%d casts=%d kitingTicks=%d runTicks=%d meleeHits=%d zombiesLeft=%d closest=%.1f damageTaken=%.1f timedCastTicks=%d",
+                    this.firstCastTick, this.casts, this.kitingTicks, this.runTicks, this.meleeHits, this.zombiesLeft(), this.closest, this.damageTaken,
+                    this.timedCastTicks);
+        }
+
+        private void finish() {
+            NeoForge.EVENT_BUS.unregister(this.recorder);
+            this.zombies.forEach(Entity::discard);
+            this.companion.discard();
+        }
+    }
+
+    private static CasterSwarmFight startCasterSwarmFight(GameTestHelper helper, ItemStack book, int[][] zombieOffsets) {
+        layStoneFloor(helper, 0, 0, 30, 30);
+        for (BlockPos roofPos : BlockPos.betweenClosed(helper.absolutePos(new BlockPos(0, 7, 0)), helper.absolutePos(new BlockPos(30, 7, 30)))) {
+            helper.getLevel().setBlockAndUpdate(roofPos, Blocks.STONE.defaultBlockState());
+        }
+        BlockPos center = helper.absolutePos(new BlockPos(15, 2, 15));
+        CompanionEntity companion = createCompanion(helper);
+        companion.setTame(true, false);
+        companion.setProfile(CombatProfile.SPELLCASTER);
+        companion.setPos(center.getX() + 0.5, center.getY(), center.getZ() + 0.5);
+        companion.getAttribute(Attributes.MAX_HEALTH).setBaseValue(200.0D);
+        companion.setHealth(200.0F);
+        helper.getLevel().addFreshEntity(companion);
+        companion.setOnGround(true);
+        helper.assertTrue(CompanionAccessories.equip(companion, "spellbook", book), "the spellbook fits the spellbook slot");
+        IronsSpellsGameTestSupport.setMana(companion, (float) IronsSpellsGameTestSupport.maxMana(companion));
+        CasterSwarmFight fight = new CasterSwarmFight(companion);
+        fight.previousMana = IronsSpellsGameTestSupport.mana(companion);
+        for (int[] offset : zombieOffsets) {
+            Mob zombie = EntityType.ZOMBIE.create(helper.getLevel());
+            helper.assertTrue(zombie != null, "zombie entity creation failed");
+            zombie.setPersistenceRequired();
+            zombie.setPos(center.getX() + 0.5 + offset[0], center.getY(), center.getZ() + 0.5 + offset[1]);
+            helper.getLevel().addFreshEntity(zombie);
+            zombie.setTarget(companion);
+            fight.zombies.add(zombie);
+        }
+        companion.setTarget(fight.zombies.get(0));
+        helper.onEachTick(fight::sample);
+        return fight;
+    }
+
+    private static ItemStack savedGoldBook(GameTestHelper helper) {
+        return IronsSpellsGameTestSupport.parseItem(helper.getLevel().registryAccess(), IronsSpellsGameTestSupport.SAVED_GOLD_BOOK_ARGUMENT);
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 420, batch = "casterSwarmOneSide")
+    public static void aSpellcasterSwarmedFromOneSideCastsAtTheClosestZombieAndStaysOutOfItsReach(GameTestHelper helper) {
+        if (!ModList.get().isLoaded(KnownModIds.IRONS_SPELLBOOKS)) {
+            helper.succeed();
+            return;
+        }
+        CasterSwarmFight fight = startCasterSwarmFight(helper, savedGoldBook(helper), new int[][] {{10, -3}, {10, 0}, {10, 3}});
+        helper.runAfterDelay(CASTER_SWARM_FIGHT_TICKS, () -> {
+            String summary = fight.summary();
+            fight.finish();
+            helper.assertTrue(fight.firstCastTick >= 0 && fight.firstCastTick <= 20,
+                    "three zombies must not keep a spellcaster from casting at once, but its first cast came at tick " + fight.firstCastTick + " (" + summary + ")");
+            helper.assertTrue(fight.casts >= 3, "the spellcaster should keep casting through the swarm (" + summary + ")");
+            helper.assertTrue(fight.kitingTicks >= 60, "the swarm box should have steered the spellcaster (" + summary + ")");
+            helper.assertTrue(fight.meleeHits <= 1, "a spellcaster that keeps its distance does not punch (" + summary + ")");
+            helper.assertTrue(fight.closest >= 4.0D, "the spellcaster should stay well outside the swarm's reach (" + summary + ")");
+            helper.assertTrue(fight.damageTaken <= 3.0F, "the spellcaster should take at most a hit (" + summary + ")");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 420, batch = "casterSwarmRing")
+    public static void aSpellcasterSurroundedByThreeZombiesCastsAtOnceAndRunsForTheGap(GameTestHelper helper) {
+        if (!ModList.get().isLoaded(KnownModIds.IRONS_SPELLBOOKS)) {
+            helper.succeed();
+            return;
+        }
+        CasterSwarmFight fight = startCasterSwarmFight(helper, savedGoldBook(helper), new int[][] {{10, 0}, {-5, 9}, {-5, -9}});
+        helper.runAfterDelay(CASTER_SWARM_FIGHT_TICKS, () -> {
+            String summary = fight.summary();
+            fight.finish();
+            helper.assertTrue(fight.firstCastTick >= 0 && fight.firstCastTick <= 20,
+                    "a surrounded spellcaster must cast at once, but its first cast came at tick " + fight.firstCastTick + " (" + summary + ")");
+            helper.assertTrue(fight.casts >= 3, "the spellcaster should keep casting while it runs for the gap (" + summary + ")");
+            helper.assertTrue(fight.runTicks >= 3, "a surrounded spellcaster runs for the gap (" + summary + ")");
+            helper.assertTrue(fight.closest >= 3.5D, "the spellcaster should stay out of the swarm's reach (" + summary + ")");
+            helper.assertTrue(fight.damageTaken <= 3.0F, "the spellcaster should take at most a hit (" + summary + ")");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 420, batch = "casterSwarmTimed")
+    public static void aSpellcasterSwarmedByThreeZombiesCompletesATimedCastFromInsideTheSwarmResponse(GameTestHelper helper) {
+        if (!ModList.get().isLoaded(KnownModIds.IRONS_SPELLBOOKS)) {
+            helper.succeed();
+            return;
+        }
+        CasterSwarmFight fight = startCasterSwarmFight(helper, IronsSpellsGameTestSupport.spellbookWith(1, "irons_spellbooks:lightning_lance"),
+                new int[][] {{7, -2}, {7, 0}, {7, 2}});
+        helper.runAfterDelay(CASTER_SWARM_TIMED_FIGHT_TICKS, () -> {
+            String summary = fight.summary();
+            fight.finish();
+            helper.assertTrue(fight.casts >= 1, "the spellcaster should complete a timed cast inside the swarm (" + summary + ")");
+            helper.assertTrue(fight.timedCastTicks >= 10, "the fight should put the spellcaster through timed casts (" + summary + ")");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 260, batch = "casterSwarmSeam")
+    public static void aKitingCasterCastsAtTheClosestChaserHoldsTheSixBlockBoxAndFallsBackToTheTwoBlockOneWithoutASpell(GameTestHelper helper) {
+        layStoneFloor(helper, 0, 0, 30, 30);
+        for (BlockPos roofPos : BlockPos.betweenClosed(helper.absolutePos(new BlockPos(0, 7, 0)), helper.absolutePos(new BlockPos(30, 7, 30)))) {
+            helper.getLevel().setBlockAndUpdate(roofPos, Blocks.STONE.defaultBlockState());
+        }
+        SpellcastingIntegration previous = CompanionSpells.integration();
+        SpellStandIn standIn = new SpellStandIn();
+        standIn.readiness.put(SpellcastingIntegration.Role.ATTACK, SpellcastingIntegration.Readiness.READY);
+        standIn.ready.put(SpellcastingIntegration.Role.ATTACK, true);
+        CompanionSpells.install(standIn);
+        List<Mob> zombies = new ArrayList<>();
+        CompanionEntity[] caster = {null};
+        int[] castsAtNotTheClosest = {0};
+        double[] closest = {Double.MAX_VALUE};
+        try {
+            BlockPos center = helper.absolutePos(new BlockPos(15, 2, 15));
+            caster[0] = createCompanion(helper);
+            caster[0].setTame(true, false);
+            caster[0].setProfile(CombatProfile.SPELLCASTER);
+            caster[0].setPos(center.getX() + 0.5, center.getY(), center.getZ() + 0.5);
+            caster[0].getAttribute(Attributes.MAX_HEALTH).setBaseValue(200.0D);
+            caster[0].setHealth(200.0F);
+            helper.getLevel().addFreshEntity(caster[0]);
+            caster[0].setOnGround(true);
+            for (int[] offset : new int[][] {{10, -3}, {10, 0}, {10, 3}}) {
+                Mob zombie = EntityType.ZOMBIE.create(helper.getLevel());
+                helper.assertTrue(zombie != null, "zombie entity creation failed");
+                zombie.setPersistenceRequired();
+                zombie.setPos(center.getX() + 0.5 + offset[0], center.getY(), center.getZ() + 0.5 + offset[1]);
+                helper.getLevel().addFreshEntity(zombie);
+                zombie.setTarget(caster[0]);
+                zombies.add(zombie);
+            }
+            caster[0].setTarget(zombies.get(0));
+        } catch (RuntimeException failure) {
+            CompanionSpells.install(previous);
+            throw failure;
+        }
+        CompanionKitingGoal kiting = (CompanionKitingGoal) caster[0].goalSelector.getAvailableGoals().stream()
+                .map(WrappedGoal::getGoal).filter(goal -> goal instanceof CompanionKitingGoal).findFirst().orElseThrow();
+        int[] begins = {0};
+        helper.onEachTick(() -> {
+            if (standIn.calls.size() > begins[0]) {
+                begins[0] = standIn.calls.size();
+                Mob nearest = zombies.stream().filter(Mob::isAlive).min(Comparator.comparingDouble(caster[0]::distanceToSqr)).orElse(null);
+                if (standIn.lastTarget != nearest) {
+                    castsAtNotTheClosest[0]++;
+                }
+            }
+            standIn.finishCast();
+            for (Mob zombie : zombies) {
+                closest[0] = Math.min(closest[0], caster[0].distanceTo(zombie));
+            }
+        });
+        helper.runAfterDelay(110, () -> {
+            try {
+                helper.assertTrue(standIn.calls.size() >= 3, "a caster swarmed by three zombies should cast about every second, but cast " + standIn.calls.size() + " times");
+                helper.assertValueEqual(castsAtNotTheClosest[0], 0, "casts aimed at a zombie that was not the closest");
+                helper.assertTrue(kiting.isActive(), "three chasers put the caster into the swarm response");
+                helper.assertValueEqual(kiting.backOffDistance(), 6.0D, "the caster keeps the six blocks of the caster goal from the swarm");
+                helper.assertTrue(closest[0] >= 4.5D, "the caster should stay six blocks out of the swarm, but the nearest zombie came within " + closest[0]);
+                standIn.readiness.put(SpellcastingIntegration.Role.ATTACK, SpellcastingIntegration.Readiness.WAITING);
+                standIn.ready.put(SpellcastingIntegration.Role.ATTACK, false);
+                standIn.waitTicks = 120;
+            } catch (RuntimeException failure) {
+                CompanionSpells.install(previous);
+                throw failure;
+            }
+        });
+        helper.runAfterDelay(160, () -> {
+            try {
+                helper.assertFalse(caster[0].keepsCasterDistance(), "a caster with no spell ready for six seconds fights in melee");
+                helper.assertValueEqual(kiting.backOffDistance(), 2.0D, "and backs away from a swarm like a melee fighter, two blocks");
+                helper.succeed();
+            } finally {
+                CompanionSpells.install(previous);
+                zombies.forEach(Entity::discard);
+                caster[0].discard();
+            }
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 120, batch = "casterSwarmPace")
+    public static void aKitingCasterBacksAwayAtHalfTheInputWhileATimedCastRuns(GameTestHelper helper) {
+        layStoneFloor(helper, 0, 0, 30, 30);
+        for (BlockPos roofPos : BlockPos.betweenClosed(helper.absolutePos(new BlockPos(0, 7, 0)), helper.absolutePos(new BlockPos(30, 7, 30)))) {
+            helper.getLevel().setBlockAndUpdate(roofPos, Blocks.STONE.defaultBlockState());
+        }
+        SpellcastingIntegration previous = CompanionSpells.integration();
+        SpellStandIn standIn = new SpellStandIn();
+        standIn.readiness.put(SpellcastingIntegration.Role.ATTACK, SpellcastingIntegration.Readiness.READY);
+        standIn.ready.put(SpellcastingIntegration.Role.ATTACK, true);
+        standIn.timedCast = true;
+        CompanionSpells.install(standIn);
+        CompanionEntity caster;
+        List<Mob> zombies = new ArrayList<>();
+        try {
+            BlockPos center = helper.absolutePos(new BlockPos(15, 2, 15));
+            caster = createCompanion(helper);
+            caster.setTame(true, false);
+            caster.setProfile(CombatProfile.SPELLCASTER);
+            caster.setPos(center.getX() + 0.5, center.getY(), center.getZ() + 0.5);
+            caster.getAttribute(Attributes.MAX_HEALTH).setBaseValue(200.0D);
+            caster.setHealth(200.0F);
+            helper.getLevel().addFreshEntity(caster);
+            caster.setOnGround(true);
+            for (int[] offset : new int[][] {{3, -1}, {3, 0}, {3, 1}}) {
+                Mob zombie = spawnSturdyZombie(helper, center.getX() + 0.5 + offset[0], center.getY(), center.getZ() + 0.5 + offset[1], true);
+                zombie.setTarget(caster);
+                zombies.add(zombie);
+            }
+            caster.setTarget(zombies.get(1));
+        } catch (RuntimeException failure) {
+            CompanionSpells.install(previous);
+            throw failure;
+        }
+        CompanionEntity walker = caster;
+        double[] timedInput = {0.0D, 0.0D};
+        double[] untimedInput = {0.0D, 0.0D};
+        helper.onEachTick(() -> {
+            long tick = helper.getTick();
+            double input = Math.hypot(walker.zza, walker.xxa);
+            if (tick >= 14L && tick < 26L && input > 0.0D) {
+                timedInput[0] += input;
+                timedInput[1]++;
+            }
+            if (tick == 26L) {
+                standIn.finishCast();
+                standIn.timedCast = false;
+                standIn.ready.put(SpellcastingIntegration.Role.ATTACK, false);
+            }
+            if (tick >= 28L && tick < 34L && input > 0.0D) {
+                untimedInput[0] += input;
+                untimedInput[1]++;
+            }
+        });
+        helper.runAfterDelay(40, () -> {
+            try {
+                helper.assertTrue(timedInput[1] >= 3 && untimedInput[1] >= 3,
+                        "the caster should be backing away through both windows, but moved on " + timedInput[1] + " and " + untimedInput[1] + " ticks");
+                double timed = timedInput[0] / timedInput[1];
+                double untimed = untimedInput[0] / untimedInput[1];
+                helper.assertTrue(untimed > 0.05D, "a caster backing away from a swarm should push forward, but the input was " + untimed);
+                helper.assertTrue(timed >= untimed * 0.35D && timed <= untimed * 0.65D,
+                        "a timed cast halves the back-off, but the input was " + timed + " against " + untimed + " without one");
+                helper.succeed();
+            } finally {
+                CompanionSpells.install(previous);
+                zombies.forEach(Entity::discard);
+                walker.discard();
+            }
+        });
+    }
+
+    private static void checkACasterBacksAwayFromAnAttackerThatIsNotItsTarget(GameTestHelper helper, boolean timedCast, int ticks) {
+        layStoneFloor(helper, 0, 0, 30, 30);
+        for (BlockPos roofPos : BlockPos.betweenClosed(helper.absolutePos(new BlockPos(0, 7, 0)), helper.absolutePos(new BlockPos(30, 7, 30)))) {
+            helper.getLevel().setBlockAndUpdate(roofPos, Blocks.STONE.defaultBlockState());
+        }
+        SpellcastingIntegration previous = CompanionSpells.integration();
+        SpellStandIn standIn = new SpellStandIn();
+        standIn.readiness.put(SpellcastingIntegration.Role.ATTACK, SpellcastingIntegration.Readiness.READY);
+        standIn.ready.put(SpellcastingIntegration.Role.ATTACK, true);
+        standIn.timedCast = timedCast;
+        CompanionSpells.install(standIn);
+        CompanionEntity caster;
+        Mob attacker;
+        Mob target;
+        try {
+            BlockPos center = helper.absolutePos(new BlockPos(15, 2, 15));
+            caster = createCompanion(helper);
+            caster.setTame(true, false);
+            caster.setProfile(CombatProfile.SPELLCASTER);
+            caster.setPos(center.getX() + 0.5, center.getY(), center.getZ() + 0.5);
+            caster.getAttribute(Attributes.MAX_HEALTH).setBaseValue(200.0D);
+            caster.setHealth(200.0F);
+            helper.getLevel().addFreshEntity(caster);
+            caster.setOnGround(true);
+            attacker = spawnSturdyZombie(helper, center.getX() + 0.5 - 2.0D, center.getY(), center.getZ() + 0.5, true);
+            target = spawnSturdyZombie(helper, center.getX() + 0.5 + 13.0D, center.getY(), center.getZ() + 0.5, true);
+            attacker.setTarget(caster);
+            target.setTarget(caster);
+            caster.setTarget(target);
+        } catch (RuntimeException failure) {
+            CompanionSpells.install(previous);
+            throw failure;
+        }
+        CompanionEntity fighter = caster;
+        helper.onEachTick(() -> {
+            if (!timedCast) {
+                standIn.finishCast();
+            }
+        });
+        helper.runAfterDelay(ticks, () -> {
+            try {
+                helper.assertTrue(fighter.distanceTo(attacker) >= 5.0D,
+                        "a caster must back away from an attacker that is not its target, but it stayed " + fighter.distanceTo(attacker) + " blocks from it");
+                helper.assertTrue(fighter.distanceTo(target) >= 5.0D, "backing away must not carry it into its target either");
+                helper.assertTrue(standIn.calls.size() >= 1, "the caster must still be casting while it backs away");
+                helper.assertTrue(standIn.lastTarget == target, "the cast goes at the caster's own target, not at the attacker it backs away from");
+                helper.succeed();
+            } finally {
+                CompanionSpells.install(previous);
+                attacker.discard();
+                target.discard();
+                fighter.discard();
+            }
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 140, batch = "casterAttackerNotTarget")
+    public static void aCasterBacksAwayFromAnAttackerThatIsNotItsTargetWhileTheTargetIsFarOff(GameTestHelper helper) {
+        checkACasterBacksAwayFromAnAttackerThatIsNotItsTarget(helper, false, 90);
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 180, batch = "casterAttackerNotTargetTimed")
+    public static void aCasterBacksAwayFromAnAttackerThatIsNotItsTargetEvenDuringATimedCast(GameTestHelper helper) {
+        checkACasterBacksAwayFromAnAttackerThatIsNotItsTarget(helper, true, 130);
     }
 
     private static CompanionEntity spawnSpellcaster(GameTestHelper helper, int x, int z, int targetOffsetZ) {

@@ -2685,6 +2685,14 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     private boolean casterHasReadySpell;
 
     public boolean fightsAsCaster() {
+        return this.refreshCasterState() && this.casterKnowsSpells && (this.casterEngaged || this.casterHasReadySpell);
+    }
+
+    public boolean keepsCasterDistance() {
+        return this.refreshCasterState() && this.casterKnowsSpells;
+    }
+
+    private boolean refreshCasterState() {
         if (!this.getProfile().castsFromDistance()) {
             return false;
         }
@@ -2698,7 +2706,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             this.casterKnowsSpells = readiness != SpellcastingIntegration.Readiness.NO_SPELLS;
             this.casterHasReadySpell = readiness == SpellcastingIntegration.Readiness.READY;
         }
-        return this.casterKnowsSpells && (this.casterEngaged || this.casterHasReadySpell);
+        return true;
     }
 
     public void setCasterEngaged(boolean engaged) {

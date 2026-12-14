@@ -12,6 +12,7 @@ import com.dorosz.dropzone.DebugSettings;
 import com.dorosz.dropzone.ai.work.TickThrottle;
 import com.dorosz.dropzone.entity.CompanionCombat;
 import com.dorosz.dropzone.entity.CompanionEntity;
+import com.dorosz.dropzone.entity.CompanionSpells;
 import com.dorosz.dropzone.network.CompanionKitingDebugPayload;
 import com.dorosz.dropzone.network.DebugPacketDistribution;
 
@@ -66,9 +67,12 @@ public class CompanionKitingGoal extends Goal {
 
     private static final double BACK_OFF_RELEASE_DISTANCE = 2.6D;
 
+    private static final double CASTER_BACK_OFF_DISTANCE = 6.0D;
+
     private static final int RUN_WHEN_CHASERS_CLOSE = 2;
 
     private final CompanionEntity companion;
+    private final CompanionAttackCasting attackCasting;
     private final CompanionThreatSensor threatSensor;
     private final TickThrottle reachabilityThrottle;
     private final TickThrottle steeringThrottle;
@@ -88,6 +92,7 @@ public class CompanionKitingGoal extends Goal {
 
     public CompanionKitingGoal(CompanionEntity companion) {
         this.companion = companion;
+        this.attackCasting = new CompanionAttackCasting(companion);
         this.threatSensor = new CompanionThreatSensor(companion);
         this.reachabilityThrottle = new TickThrottle(companion.getId() % REACHABILITY_REFRESH_TICKS);
         this.steeringThrottle = new TickThrottle(companion.getId() % STEERING_REFRESH_TICKS);
@@ -104,6 +109,10 @@ public class CompanionKitingGoal extends Goal {
 
     public boolean isActive() {
         return this.active;
+    }
+
+    public double backOffDistance() {
+        return this.companion.keepsCasterDistance() ? CASTER_BACK_OFF_DISTANCE : BACK_OFF_DISTANCE;
     }
 
     public double headingBearingDegrees() {
@@ -148,6 +157,7 @@ public class CompanionKitingGoal extends Goal {
         this.companion.getNavigation().stop();
         this.heading = null;
         this.pace = Pace.HOLD;
+        this.attackCasting.decideNextTickToo();
     }
 
     @Override
@@ -161,6 +171,8 @@ public class CompanionKitingGoal extends Goal {
         this.heading = null;
         this.pace = Pace.HOLD;
         this.withdrawalIntensity = 0.0F;
+        LivingEntity target = this.companion.getTarget();
+        this.companion.setCasterEngaged(target != null && target.isAlive() && this.companion.keepsCasterDistance());
         this.companion.debugCombatLog("kiting: exiting (chaserCount={})", this.cachedChaserCount);
     }
 
@@ -178,6 +190,10 @@ public class CompanionKitingGoal extends Goal {
         this.companion.lookAt(primaryThreat, LOOK_MAX_YAW, LOOK_MAX_PITCH);
 
         this.refreshReachableChasers();
+        if (this.companion.keepsCasterDistance() && !CompanionSpells.isCasting(this.companion)) {
+            Monster closest = this.nearestChaserWithin(SWARM_SCAN_RADIUS);
+            this.attackCasting.decideWhenDue(closest, closest != null, this.companion.level().getGameTime());
+        }
         if (this.companion.isAttackReady() && !this.companion.isHoldingGuard()) {
             Monster strikeTarget = this.nearestChaserWithin(this.strikeRange());
             if (strikeTarget != null) {
@@ -206,6 +222,9 @@ public class CompanionKitingGoal extends Goal {
             this.gapBisectorDegrees = gap.bisectorDegrees();
             this.gapWidthDegrees = gap.widthDegrees();
 
+            boolean caster = this.companion.keepsCasterDistance();
+            double backOffDistance = caster ? CASTER_BACK_OFF_DISTANCE : BACK_OFF_DISTANCE;
+            double releaseDistance = backOffDistance + (BACK_OFF_RELEASE_DISTANCE - BACK_OFF_DISTANCE);
             double nearestDistance = Double.MAX_VALUE;
             int chasersClose = 0;
             for (Monster chaser : chasers) {
@@ -216,7 +235,8 @@ public class CompanionKitingGoal extends Goal {
                 }
             }
             boolean swarmed = gap.widthDegrees() < SURROUNDED_GAP_DEGREES || chasersClose >= RUN_WHEN_CHASERS_CLOSE;
-            if (!swarmed && nearestDistance >= BACK_OFF_RELEASE_DISTANCE) {
+            boolean crowded = nearestDistance < releaseDistance;
+            if (!crowded && (caster || !swarmed)) {
                 this.pace = Pace.HOLD;
             } else {
                 this.heading = CompanionSteering.firstOpenHeading(this.companion, gap.bisectorDegrees());
@@ -225,12 +245,12 @@ public class CompanionKitingGoal extends Goal {
                 } else {
                     this.pace = swarmed ? Pace.RUN : Pace.WALK;
                     this.withdrawalIntensity = swarmed ? 1.0F : (float) Mth.clamp(
-                            (BACK_OFF_RELEASE_DISTANCE - nearestDistance) / (BACK_OFF_RELEASE_DISTANCE - BACK_OFF_DISTANCE),
+                            (releaseDistance - nearestDistance) / (releaseDistance - backOffDistance),
                             0.0D, 1.0D);
                 }
             }
         }
-        boolean shouldSprint = this.pace == Pace.RUN;
+        boolean shouldSprint = this.pace == Pace.RUN && !CompanionSpells.isInTimedCast(this.companion);
         if (this.companion.isSprinting() != shouldSprint) {
             this.companion.setSprinting(shouldSprint);
         }
@@ -243,8 +263,11 @@ public class CompanionKitingGoal extends Goal {
             this.companion.swingFootwork().forget();
             return;
         }
-        CompanionSteering.backOff(this.companion, this.heading, this.withdrawalIntensity);
-        this.companion.swingFootwork().remember(this.heading, this.withdrawalIntensity, this.companion.level().getGameTime());
+        float intensity = CompanionSpells.isInTimedCast(this.companion)
+                ? this.withdrawalIntensity * CompanionSpellcasterGoal.TIMED_CAST_PACE
+                : this.withdrawalIntensity;
+        CompanionSteering.backOff(this.companion, this.heading, intensity);
+        this.companion.swingFootwork().remember(this.heading, intensity, this.companion.level().getGameTime());
     }
 
     @Nullable
@@ -334,7 +357,7 @@ public class CompanionKitingGoal extends Goal {
                         (float) this.gapWidthDegrees,
                         this.pace.ordinal(),
                         (float) this.strikeRange(),
-                        (float) BACK_OFF_DISTANCE
+                        (float) this.backOffDistance()
                 )
         );
     }

@@ -25,22 +25,33 @@ public class CompanionActiveDefenseGoal extends Goal {
 
     @Override
     public boolean canUse() {
-        if (this.companion.getTarget() == null || this.anotherGoalOwnsTheStrikes() || !this.canWieldMelee()
-                || !this.companion.isAttackReady() || this.companion.isHoldingGuard()) {
-            return false;
+        return this.reflexApplies();
+    }
+
+    @Override
+    public boolean canContinueToUse() {
+        return this.reflexApplies();
+    }
+
+    @Override
+    public boolean requiresUpdateEveryTick() {
+        return true;
+    }
+
+    @Override
+    public void tick() {
+        if (!this.companion.isAttackReady() || this.companion.isHoldingGuard() || !this.reflexApplies()) {
+            return;
         }
         Monster nearest = this.findNearestAdjacentChaser();
         if (nearest != null) {
             this.companion.doHurtTarget(nearest);
             this.companion.debugCombatLog("activeDefense attack: target={} primary={}", nearest, this.companion.getTarget());
         }
-        return false;
     }
 
-    @Override
-    public boolean canContinueToUse() {
-
-        return false;
+    private boolean reflexApplies() {
+        return this.companion.getTarget() != null && !this.anotherGoalOwnsTheStrikes() && this.canWieldMelee();
     }
 
     @Nullable
