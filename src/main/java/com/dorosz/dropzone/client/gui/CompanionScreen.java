@@ -153,6 +153,8 @@ public class CompanionScreen extends Screen {
 
     private record FoodAtHandOption(FoodAtHand value, Component label) {}
 
+    private record BehaviorToggle(String labelKey, BehaviorHints.Setting setting, boolean on, Consumer<Boolean> onToggle) {}
+
     private static final List<ModeOption> MODE_OPTIONS = List.of(
             new ModeOption(CompanionMode.FOLLOW, Component.translatable("dropzone.mode.follow")),
             new ModeOption(CompanionMode.STAY, Component.translatable("dropzone.mode.stay")),
@@ -700,6 +702,28 @@ public class CompanionScreen extends Screen {
         return y + ROW_HEIGHT + ROW_GAP;
     }
 
+    private int addToggleGrid(int x, int y, int w, List<BehaviorToggle> toggles) {
+        int widestLabel = toggles.stream()
+                .mapToInt(toggle -> this.font.width(Component.translatable(toggle.labelKey())))
+                .max()
+                .orElse(0);
+        int columns = CanvasLayout.toggleColumns(w, widestLabel);
+        for (int i = 0; i < toggles.size(); i++) {
+            BehaviorToggle toggle = toggles.get(i);
+            int column = i % columns;
+            Component label = Component.translatable(toggle.labelKey());
+            this.addCardWidget(new ToggleRow(
+                    CanvasLayout.toggleColumnX(x, w, columns, column), y, CanvasLayout.toggleCellWidth(w, columns, column),
+                    ROW_HEIGHT, label, toggle.on(), toggle.onToggle()
+            ));
+            this.hintLastCardWidget(toggle.setting(), label);
+            if (column == columns - 1 || i == toggles.size() - 1) {
+                y += ROW_HEIGHT + ROW_GAP;
+            }
+        }
+        return y;
+    }
+
     private int addSectionLabel(int x, int y, int w, String textKey) {
         return this.addSectionLabel(x, y, w, Component.translatable(textKey));
     }
@@ -880,27 +904,16 @@ public class CompanionScreen extends Screen {
         this.hintLastCardWidget(BehaviorHints.Setting.FOOD_AT_HAND, Component.translatable("dropzone.screen.behavior.food_at_hand"));
         y += SLIDER_HEIGHT + ROW_GAP;
 
-        boolean lanternEnabled = this.companion.isLanternEnabled();
-        y = this.addToggleRow(x, y, w, "dropzone.screen.behavior.use_lantern", lanternEnabled, this::toggleLantern);
-        this.hintLastCardWidget(BehaviorHints.Setting.USE_LANTERN, Component.translatable("dropzone.screen.behavior.use_lantern"));
+        y = this.addToggleGrid(x, y, w, List.of(
+                new BehaviorToggle("dropzone.screen.behavior.use_lantern", BehaviorHints.Setting.USE_LANTERN,
+                        this.companion.isLanternEnabled(), this::toggleLantern),
+                new BehaviorToggle("dropzone.screen.behavior.assist_strangers", BehaviorHints.Setting.ASSIST_STRANGERS,
+                        this.companion.isCombatDutyEnabled(CombatDuty.ASSIST_STRANGERS),
+                        enabled -> this.toggleCombatDuty(CombatDuty.ASSIST_STRANGERS, enabled))
+        ));
 
-        boolean assistStrangers = this.companion.isCombatDutyEnabled(CombatDuty.ASSIST_STRANGERS);
-        y = this.addToggleRow(
-                x, y, w, "dropzone.screen.behavior.assist_strangers", assistStrangers,
-                enabled -> this.toggleCombatDuty(CombatDuty.ASSIST_STRANGERS, enabled)
-        );
-        this.hintLastCardWidget(BehaviorHints.Setting.ASSIST_STRANGERS, Component.translatable("dropzone.screen.behavior.assist_strangers"));
-
-        boolean retaliate = this.companion.isCombatDutyEnabled(CombatDuty.RETALIATE_AGAINST_PLAYERS);
-        y = this.addToggleRow(
-                x, y, w, "dropzone.screen.behavior.retaliate_against_players", retaliate,
-                enabled -> this.toggleCombatDuty(CombatDuty.RETALIATE_AGAINST_PLAYERS, enabled)
-        );
-        this.hintLastCardWidget(
-                BehaviorHints.Setting.RETALIATE_AGAINST_PLAYERS, Component.translatable("dropzone.screen.behavior.retaliate_against_players")
-        );
-
-        y = this.addFieldRow(x, y, w, "dropzone.screen.behavior.allies_and_enemies", Component.empty(), () -> PlayerRelationsScreen.open(this));
+        y = this.addFieldRow(x, y, w, "dropzone.screen.behavior.allies_and_enemies", Component.empty(),
+                () -> PlayerRelationsScreen.open(this, this.companion));
         this.hintLastCardWidget(BehaviorHints.Setting.ALLIES_AND_ENEMIES, Component.translatable("dropzone.screen.behavior.allies_and_enemies"));
         y = this.addFieldRow(x, y, w, "dropzone.screen.behavior.chat_settings", Component.empty(),
                 () -> this.minecraft.setScreen(new ChatConfigScreen(this, viewerIsCreative() ? this.companion : null)));

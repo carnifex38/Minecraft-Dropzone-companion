@@ -10,14 +10,8 @@ import net.minecraft.network.chat.Component;
 final class CompanionListText {
     private CompanionListText() {}
 
-    private static final int IDLE_COLOR = 0xFFAAAAAA;
-
     static Component modeLabel(CompanionMode mode) {
         return Component.translatable("dropzone.screen.companion_list.mode." + mode.name().toLowerCase(Locale.ROOT));
-    }
-
-    static int modeColor(CompanionMode mode) {
-        return mode == CompanionMode.FOLLOW ? GuiTheme.ACCENT_COLOR() : IDLE_COLOR;
     }
 
     static Component dimensionLabel(String dimensionId) {

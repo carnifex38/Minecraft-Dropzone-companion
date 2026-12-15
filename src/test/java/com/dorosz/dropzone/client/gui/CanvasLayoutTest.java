@@ -136,6 +136,47 @@ class CanvasLayoutTest {
     }
 
     @Test
+    void twoTogglesShareARowOnlyWhenTheWidestLabelAndItsSwitchFitInHalfTheRow() {
+        int widestLabel = 90;
+        int needed = 2 * CanvasLayout.toggleWidthShowing(widestLabel) + CanvasLayout.TOGGLE_COLUMN_GAP;
+        assertEquals(2, CanvasLayout.toggleColumns(needed, widestLabel));
+        assertEquals(1, CanvasLayout.toggleColumns(needed - 1, widestLabel));
+        assertEquals(widestLabel, CanvasLayout.toggleLabelSpace(CanvasLayout.toggleWidthShowing(widestLabel)));
+    }
+
+    @Test
+    void theBehaviorTogglesSitSideBySideOnTheReferenceCanvasAndStackOnTheSmallest() {
+        int widestLabel = 90;
+        int referenceInner = CanvasLayout.cluster(640, 360, ContentKind.BEHAVIOR).cardWidth() - 2 * CanvasLayout.CARD_INNER_PADDING;
+        assertEquals(2, CanvasLayout.toggleColumns(referenceInner, widestLabel));
+        int smallestInner = CanvasLayout.cluster(SMALLEST_WIDTH, SMALLEST_HEIGHT, ContentKind.BEHAVIOR).cardWidth()
+                - 2 * CanvasLayout.CARD_INNER_PADDING;
+        assertEquals(1, CanvasLayout.toggleColumns(smallestInner, widestLabel));
+    }
+
+    @Test
+    void toggleColumnsKeepEveryLabelWholeNeverOverlapAndEndAtTheRightEdgeOfTheRow() {
+        for (int width = SMALLEST_WIDTH; width <= LARGEST_WIDTH; width++) {
+            int inner = CanvasLayout.cluster(width, 360, ContentKind.BEHAVIOR).cardWidth() - 2 * CanvasLayout.CARD_INNER_PADDING;
+            for (int widestLabel = 20; widestLabel <= 160; widestLabel += 10) {
+                int columns = CanvasLayout.toggleColumns(inner, widestLabel);
+                String where = "canvas width " + width + ", widest label " + widestLabel;
+                int previousRight = 0;
+                for (int column = 0; column < columns; column++) {
+                    int cellX = CanvasLayout.toggleColumnX(0, inner, columns, column);
+                    int cellWidth = CanvasLayout.toggleCellWidth(inner, columns, column);
+                    assertEquals(column == 0 ? 0 : previousRight + CanvasLayout.TOGGLE_COLUMN_GAP, cellX, "column " + column + " starts wrongly at " + where);
+                    if (columns == 2) {
+                        assertTrue(cellWidth >= CanvasLayout.toggleWidthShowing(widestLabel), "column " + column + " cuts its label at " + where);
+                    }
+                    previousRight = cellX + cellWidth;
+                }
+                assertEquals(inner, previousRight, "the toggles stop short of the row's right edge at " + where);
+            }
+        }
+    }
+
+    @Test
     void textIsScaledOnlyFromGuiScaleThreeAndAlwaysByWholeScreenPixelsPerFontPixel() {
         assertEquals(1.0F, CanvasLayout.textScale(1));
         assertEquals(1.0F, CanvasLayout.textScale(2));

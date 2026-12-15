@@ -32,16 +32,18 @@ import org.lwjgl.glfw.GLFW;
 public class CompanionListScreen extends DialogScreen {
     private enum View { MAIN, FORMATION }
 
+    private record ShownFrom(boolean empty, UUID selectedId, String subtitle, boolean manualSlot) {}
+
     private static final int PANEL_FILL_COLOR = 0xF0101010;
     private static final int SUBTITLE_COLOR = 0xFFAAAAAA;
     private static final int DONE_MAX_WIDTH = 200;
     private static final int MAX_SUBTITLE_LINES = 2;
-    private static final int FORMATION_REFRESH_INTERVAL_TICKS = 20;
 
     private long lastSeenRevision = -1;
     private UUID selectedId;
     private View view = View.MAIN;
-    private int ticksSinceRefreshRequest;
+    private final CompanionListRefreshClock refreshClock = new CompanionListRefreshClock();
+    private ShownFrom builtFrom;
     private boolean selectedLoadedOnClient;
     @Nullable
     private CompanionEntity previewEntity;
@@ -68,8 +70,13 @@ public class CompanionListScreen extends DialogScreen {
     @Override
     public void tick() {
         super.tick();
-        if (CompanionListSink.revision() != this.lastSeenRevision) {
-            this.rebuild();
+        long revision = CompanionListSink.revision();
+        if (revision != this.lastSeenRevision) {
+            if (this.shownFrom().equals(this.builtFrom)) {
+                this.lastSeenRevision = revision;
+            } else {
+                this.rebuild();
+            }
         }
         if (this.selectedId != null) {
             CompanionEntity nearby = findOnClient(this.selectedId);
@@ -78,10 +85,18 @@ public class CompanionListScreen extends DialogScreen {
                 this.rebuild();
             }
         }
-        if (this.view == View.FORMATION && ++this.ticksSinceRefreshRequest >= FORMATION_REFRESH_INTERVAL_TICKS) {
-            this.ticksSinceRefreshRequest = 0;
+        if (this.refreshClock.tick()) {
             PacketDistributor.sendToServer(new RequestCompanionListPayload());
         }
+    }
+
+    private ShownFrom shownFrom() {
+        List<CompanionListPayload.Entry> entries = this.entries();
+        if (entries.isEmpty()) {
+            return new ShownFrom(true, null, "", false);
+        }
+        CompanionListPayload.Entry selected = entries.get(this.selectedIndex(entries));
+        return new ShownFrom(false, selected.companionId(), this.subtitleText(selected, entries).getString(), selected.manualSlot());
     }
 
     private List<CompanionListPayload.Entry> entries() {
@@ -138,7 +153,6 @@ public class CompanionListScreen extends DialogScreen {
 
     private void showView(View next) {
         this.view = next;
-        this.ticksSinceRefreshRequest = 0;
         this.resetBodyScroll();
         this.rebuild();
     }
@@ -172,6 +186,7 @@ public class CompanionListScreen extends DialogScreen {
     protected void rebuild() {
         this.resetWidgets();
         this.lastSeenRevision = CompanionListSink.revision();
+        this.builtFrom = this.shownFrom();
 
         List<CompanionListPayload.Entry> entries = this.entries();
         if (entries.isEmpty()) {
@@ -294,10 +309,12 @@ public class CompanionListScreen extends DialogScreen {
 
     private void summon(CompanionListPayload.Entry entry) {
         PacketDistributor.sendToServer(new SummonCompanionPayload(entry.companionId()));
+        this.refreshClock.requestSoon();
     }
 
     private void sendHome(CompanionListPayload.Entry entry) {
         PacketDistributor.sendToServer(new SendCompanionHomePayload(entry.companionId()));
+        this.refreshClock.requestSoon();
     }
 
     @Override

@@ -13,8 +13,8 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 
 public final class ToggleRow extends AbstractWidget {
-    private static final int SIDE_PADDING = 6;
-    private static final int SWITCH_WIDTH = 26;
+    private static final int SIDE_PADDING = CanvasLayout.TOGGLE_SIDE_PADDING;
+    private static final int SWITCH_WIDTH = CanvasLayout.TOGGLE_SWITCH_WIDTH;
     private static final int SWITCH_HEIGHT = 12;
 
     private final boolean on;
@@ -26,7 +26,7 @@ public final class ToggleRow extends AbstractWidget {
         this.on = on;
         this.onToggle = onToggle;
         Font font = Minecraft.getInstance().font;
-        int labelSpace = w - 3 * SIDE_PADDING - SWITCH_WIDTH;
+        int labelSpace = CanvasLayout.toggleLabelSpace(w);
         this.label = GuiText.fit(font, label, labelSpace);
         if (!GuiText.fits(font, label, labelSpace)) {
             this.setTooltip(Tooltip.create(label));

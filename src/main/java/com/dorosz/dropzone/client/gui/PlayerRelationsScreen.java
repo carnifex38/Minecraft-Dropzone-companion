@@ -4,9 +4,12 @@ import static com.dorosz.dropzone.client.gui.GuiTheme.drawPanelBorder;
 
 import java.util.List;
 
+import com.dorosz.dropzone.entity.CombatDuty;
+import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.network.EditPlayerRelationsPayload;
 import com.dorosz.dropzone.network.PlayerRelationsSink;
 import com.dorosz.dropzone.network.RequestPlayerRelationsPayload;
+import com.dorosz.dropzone.network.SetCombatDutyPayload;
 import com.dorosz.dropzone.social.PlayerRelations;
 
 import net.minecraft.client.Minecraft;
@@ -29,19 +32,21 @@ public final class PlayerRelationsScreen extends DialogScreen {
     private static final int PANEL_FILL_COLOR = 0xF0101010;
 
     private final Screen parent;
+    private final CompanionEntity companion;
     private CanvasLayout.Panel panel = new CanvasLayout.Panel(0, 0, 0, 0);
     private long lastSeenRevision = -1;
     private String typedName = "";
     private EditBox nameBox;
 
-    public PlayerRelationsScreen(Screen parent) {
+    public PlayerRelationsScreen(Screen parent, CompanionEntity companion) {
         super(Component.translatable("dropzone.screen.relations.title"));
         this.parent = parent;
+        this.companion = companion;
     }
 
-    public static void open(Screen parent) {
+    public static void open(Screen parent, CompanionEntity companion) {
         PacketDistributor.sendToServer(new RequestPlayerRelationsPayload());
-        Minecraft.getInstance().setScreen(new PlayerRelationsScreen(parent));
+        Minecraft.getInstance().setScreen(new PlayerRelationsScreen(parent, companion));
     }
 
     @Override
@@ -62,7 +67,7 @@ public final class PlayerRelationsScreen extends DialogScreen {
     }
 
     private static int contentHeight(PlayerRelations.Snapshot snapshot) {
-        return ROW_HEIGHT + ROW_GAP + listHeight(snapshot.allies().size()) + listHeight(snapshot.enemies().size()) - ROW_GAP;
+        return 2 * (ROW_HEIGHT + ROW_GAP) + listHeight(snapshot.allies().size()) + listHeight(snapshot.enemies().size()) - ROW_GAP;
     }
 
     private static int footerHeight() {
@@ -88,6 +93,9 @@ public final class PlayerRelationsScreen extends DialogScreen {
 
         this.addBodyWidget(new ToggleRow(x, y, w, ROW_HEIGHT, Component.translatable("dropzone.screen.relations.protect_from_owner"),
                 snapshot.protectFromOwner(), on -> PacketDistributor.sendToServer(EditPlayerRelationsPayload.setProtectFromOwner(on))));
+        y += ROW_HEIGHT + ROW_GAP;
+        this.addBodyWidget(new ToggleRow(x, y, w, ROW_HEIGHT, Component.translatable("dropzone.screen.relations.retaliate_against_players"),
+                this.companion.isCombatDutyEnabled(CombatDuty.RETALIATE_AGAINST_PLAYERS), this::setRetaliateAgainstPlayers));
         y += ROW_HEIGHT + ROW_GAP;
         y = this.addList(x, y, w, "dropzone.screen.relations.allies", snapshot.allies());
         this.addList(x, y, w, "dropzone.screen.relations.enemies", snapshot.enemies());
@@ -126,6 +134,12 @@ public final class PlayerRelationsScreen extends DialogScreen {
             y += ROW_HEIGHT + ROW_GAP;
         }
         return y;
+    }
+
+    private void setRetaliateAgainstPlayers(boolean enabled) {
+        this.companion.setCombatDutyEnabled(CombatDuty.RETALIATE_AGAINST_PLAYERS, enabled);
+        PacketDistributor.sendToServer(new SetCombatDutyPayload(this.companion.getId(), CombatDuty.RETALIATE_AGAINST_PLAYERS, enabled));
+        this.rebuild();
     }
 
     private void addTyped(PlayerRelations.Kind kind) {

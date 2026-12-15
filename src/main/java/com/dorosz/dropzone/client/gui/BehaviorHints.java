@@ -16,7 +16,6 @@ final class BehaviorHints {
         FOOD_AT_HAND,
         USE_LANTERN,
         ASSIST_STRANGERS,
-        RETALIATE_AGAINST_PLAYERS,
         ALLIES_AND_ENEMIES,
         CHAT_SETTINGS,
         RELEASE;

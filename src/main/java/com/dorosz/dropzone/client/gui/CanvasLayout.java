@@ -25,6 +25,9 @@ final class CanvasLayout {
     static final int BEHAVIOR_WIDE_CARD_MAX_WIDTH = 520;
     static final int CARD_INNER_PADDING = 14;
     static final int CHOICE_COLUMN_GAP = 6;
+    static final int TOGGLE_SIDE_PADDING = 6;
+    static final int TOGGLE_SWITCH_WIDTH = 26;
+    static final int TOGGLE_COLUMN_GAP = 6;
     static final int HINT_PANEL_COMPACT_BELOW_CARD_HEIGHT = 280;
     static final int HINT_PREVIEW_MIN_PANEL_WIDTH = 280;
     static final int HINT_PANEL_GAP = 6;
@@ -366,6 +369,32 @@ final class CanvasLayout {
 
     static int choiceColumnWidth(int innerWidth, int columns) {
         return (innerWidth - (columns - 1) * CHOICE_COLUMN_GAP) / columns;
+    }
+
+    static int toggleWidthShowing(int labelWidth) {
+        return labelWidth + 3 * TOGGLE_SIDE_PADDING + TOGGLE_SWITCH_WIDTH;
+    }
+
+    static int toggleLabelSpace(int toggleWidth) {
+        return toggleWidth - 3 * TOGGLE_SIDE_PADDING - TOGGLE_SWITCH_WIDTH;
+    }
+
+    static int toggleColumns(int innerWidth, int widestLabelWidth) {
+        return innerWidth >= 2 * toggleWidthShowing(widestLabelWidth) + TOGGLE_COLUMN_GAP ? 2 : 1;
+    }
+
+    static int toggleColumnX(int left, int innerWidth, int columns, int column) {
+        return left + column * (toggleColumnWidth(innerWidth, columns) + TOGGLE_COLUMN_GAP);
+    }
+
+    static int toggleColumnWidth(int innerWidth, int columns) {
+        return (innerWidth - (columns - 1) * TOGGLE_COLUMN_GAP) / columns;
+    }
+
+    static int toggleCellWidth(int innerWidth, int columns, int column) {
+        return column == columns - 1
+                ? innerWidth - column * (toggleColumnWidth(innerWidth, columns) + TOGGLE_COLUMN_GAP)
+                : toggleColumnWidth(innerWidth, columns);
     }
 
     static int clamp(int value, int min, int max) {

@@ -96,7 +96,7 @@ final class CompanionRosterWidget extends AbstractWidget {
         int pillHeight = (int) Math.ceil(CAP_HEIGHT * scale) + PILL_VERTICAL_PADDING;
         int pillLeft = textRight - ScaledText.width(font, modeLabel, scale) - 2 * PILL_TEXT_PADDING;
         int pillTop = nameY + (rowHeight - pillHeight) / 2;
-        int modeColor = CompanionListText.modeColor(entry.mode());
+        int modeColor = CompanionModeColor.of(entry.mode());
         GuiTheme.drawPanelBorder(g, pillLeft, pillTop, textRight, pillTop + pillHeight, modeColor);
         ScaledText.draw(g, font, modeLabel.getVisualOrderText(), pillLeft + PILL_TEXT_PADDING, pillTop + PILL_VERTICAL_PADDING / 2, modeColor, scale);
 
