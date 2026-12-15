@@ -112,6 +112,7 @@ import com.dorosz.dropzone.entity.CombatStance;
 import com.dorosz.dropzone.compat.hackersnslashers.HackersNSlashersCombatBridge;
 import com.dorosz.dropzone.compat.hackersnslashers.HackersNSlashersSleepGuard;
 import com.dorosz.dropzone.entity.Attentiveness;
+import com.dorosz.dropzone.entity.BedRestPolicy;
 import com.dorosz.dropzone.entity.CompanionAccessories;
 import com.dorosz.dropzone.entity.CompanionAttention;
 import com.dorosz.dropzone.entity.CompanionBackpacks;
@@ -23414,5 +23415,640 @@ public final class DropzoneGameTests {
         helper.assertTrue(fromAPacket.contains(FoodListEntry.ofItem(Items.BREAD)), "a real item is kept");
         helper.assertTrue(fromAPacket.contains(FoodListEntry.ofTag(ResourceLocation.parse("nosuchmod:anything"))), "a tag is kept even when nothing carries it yet");
         helper.succeed();
+    }
+
+    private static final long BED_REST_DAYTIME = 1000L;
+    private static final long BED_REST_NIGHTTIME = 14000L;
+    private static final int BED_REST_BED_DEADLINE_TICKS = 450;
+    private static final int BED_REST_SHORT_TEST_TICKS = 100;
+    private static final float BED_REST_GRIEVOUS_HEALTH = 6.0F;
+
+    private static CompanionEntity bedRestCompanion(GameTestHelper helper, long dayTime, float health) {
+        helper.getLevel().setDayTime(dayTime);
+        CompanionEntity companion = createCompanion(helper);
+        companion.setHomePos(helper.absolutePos(new BlockPos(8, 2, 3)), helper.getLevel().dimension());
+        companion.setHomeRadius(6);
+        companion.setMode(CompanionMode.HOME);
+        BlockPos spot = helper.absolutePos(new BlockPos(5, 2, 2));
+        companion.setPos(spot.getX() + 0.5, spot.getY(), spot.getZ() + 0.5);
+        companion.setHealth(health);
+        return companion;
+    }
+
+    private static void driveBedRest(CompanionEntity companion, int ticks) {
+        for (int tick = 0; tick < ticks; tick++) {
+            companion.bedRest().tick();
+        }
+    }
+
+    private static final int BED_REST_ONE_REVIEW_PAST_THE_DELAY_TICKS = BedRestPolicy.IDLE_TICKS_BEFORE_BED + BedRestPolicy.REVIEW_INTERVAL_TICKS;
+
+    private static void assertBlockerHoldsBedRestBackUntilLifted(GameTestHelper helper, CompanionEntity companion, String blocker, Runnable lift) {
+        driveBedRest(companion, 2 * BedRestPolicy.IDLE_TICKS_BEFORE_BED);
+        helper.assertFalse(companion.bedRest().isRequested(), blocker + ": she must not ask for bed");
+        helper.assertValueEqual(companion.bedRest().calmTicks(), 0, blocker + ": and no calm builds up while it lasts");
+        lift.run();
+        driveBedRest(companion, BED_REST_ONE_REVIEW_PAST_THE_DELAY_TICKS);
+        helper.assertTrue(companion.bedRest().isRequested(), "test setup: with " + blocker + " lifted she does ask for bed, so the first half was not vacuous");
+    }
+
+    private static CompanionEntity restingScene(GameTestHelper helper, boolean openEast, float health) {
+        layStoneFloor(helper, 0, 0, 31, 31);
+        buildTestBedroom(helper, 0, openEast);
+        CompanionEntity companion = bedRestCompanion(helper, BED_REST_DAYTIME, health);
+        driveBedRest(companion, BedRestPolicy.IDLE_TICKS_BEFORE_BED);
+        helper.assertTrue(companion.bedRest().isRequested(), "test setup: a wounded companion with nothing to eat has sat idle for the whole delay and asks for bed");
+        helper.getLevel().addFreshEntity(companion);
+        companion.setOnGround(true);
+        return companion;
+    }
+
+    private static Mob stillZombie(GameTestHelper helper, BlockPos relativePos) {
+        Mob zombie = EntityType.ZOMBIE.create(helper.getLevel());
+        helper.assertTrue(zombie != null, "zombie entity creation failed");
+        zombie.setNoAi(true);
+        zombie.setPersistenceRequired();
+        BlockPos spot = helper.absolutePos(relativePos);
+        zombie.setPos(spot.getX() + 0.5, spot.getY(), spot.getZ() + 0.5);
+        return zombie;
+    }
+
+    @GameTest(template = "empty", timeoutTicks = BED_REST_SHORT_TEST_TICKS, batch = "bedRestDay")
+    public static void aWoundedHomeCompanionWithNothingToEatAsksForBedOnlyAfterSittingIdleForTheDelay(GameTestHelper helper) {
+        CompanionEntity companion = bedRestCompanion(helper, BED_REST_DAYTIME, BED_REST_GRIEVOUS_HEALTH);
+        driveBedRest(companion, BedRestPolicy.IDLE_TICKS_BEFORE_BED - 1);
+        helper.assertFalse(companion.bedRest().isRequested(), "one tick short of the idle delay she has not asked for bed");
+        helper.assertFalse(CompanionSleep.wantsToBeInBed(companion), "and the bed goal has no reason to take her there by day");
+        driveBedRest(companion, 1);
+        helper.assertTrue(companion.bedRest().isRequested(), "once she has sat idle for the whole delay she asks for bed");
+        helper.assertTrue(CompanionSleep.wantsToBeInBed(companion), "and the bed goal now wants her in bed by day");
+        companion.setMode(CompanionMode.FOLLOW);
+        helper.assertFalse(CompanionSleep.wantsToBeInBed(companion), "a request left over from Home mode means nothing once she is following");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = BED_REST_SHORT_TEST_TICKS, batch = "bedRestDay")
+    public static void aCompanionWithFoodInHerHotbarNeverAsksForBedButHarmfulFoodAndCargoFoodDoNotCount(GameTestHelper helper) {
+        CompanionEntity companion = bedRestCompanion(helper, BED_REST_DAYTIME, BED_REST_GRIEVOUS_HEALTH);
+        companion.getInventory().setItem(3, new ItemStack(Items.BREAD, 2));
+        driveBedRest(companion, 2 * BedRestPolicy.IDLE_TICKS_BEFORE_BED);
+        helper.assertFalse(companion.bedRest().isRequested(), "with bread in her hotbar she eats instead, so she never asks for bed");
+
+        companion.getInventory().setItem(3, ItemStack.EMPTY);
+        companion.getInventory().setItem(0, new ItemStack(Items.ROTTEN_FLESH, 8));
+        companion.getInventory().setItem(1, new ItemStack(Items.SPIDER_EYE, 4));
+        companion.getInventory().setItem(20, new ItemStack(Items.BREAD, 8));
+        helper.assertValueEqual(companion.findBestHealingItemSlot(), -1, "test setup: rotten flesh, a spider eye and bread in her cargo give her nothing to eat");
+        driveBedRest(companion, BED_REST_ONE_REVIEW_PAST_THE_DELAY_TICKS);
+        helper.assertTrue(companion.bedRest().isRequested(), "food she cannot or will not eat does not keep her out of bed");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200, batch = "bedRestDay")
+    public static void aKitchenThatCouldFeedHerKeepsHerOutOfBedAndOneThatCannotDoesNot(GameTestHelper helper) {
+        CompanionEntity companion = foodRestockCompanion(helper, BED_REST_DAYTIME);
+        companion.setHealth(BED_REST_GRIEVOUS_HEALTH);
+        BlockPos chestPos = helper.absolutePos(FOOD_RESTOCK_KITCHEN_CHEST);
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> stockKitchenChest(helper, companion, new ItemStack(Items.BREAD, 12)));
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            Container chest = AssignedStorage.resolveContainerAt(helper.getLevel(), chestPos).orElseThrow();
+            helper.assertTrue(FoodRestock.kitchenCouldFeed(companion), "test setup: the Kitchen has bread she may take");
+            driveBedRest(companion, 3 * BedRestPolicy.IDLE_TICKS_BEFORE_BED);
+            helper.assertFalse(companion.bedRest().isRequested(), "a Kitchen with bread is where she gets her food, so she does not rest");
+
+            chest.clearContent();
+            chest.setItem(0, new ItemStack(Items.ROTTEN_FLESH, 8));
+            chest.setItem(1, new ItemStack(Items.BEEF, 8));
+            helper.assertFalse(FoodRestock.kitchenCouldFeed(companion), "test setup: only food she may not take is left");
+            driveBedRest(companion, BED_REST_ONE_REVIEW_PAST_THE_DELAY_TICKS);
+            helper.assertTrue(companion.bedRest().isRequested(), "a Kitchen holding only food she may not take cannot feed her, so she rests");
+
+            chest.setItem(0, new ItemStack(Items.BREAD, 12));
+            companion.bedRest().cancel();
+            companion.setFoodAtHand(FoodAtHand.OFF);
+            driveBedRest(companion, BED_REST_ONE_REVIEW_PAST_THE_DELAY_TICKS);
+            helper.assertTrue(companion.bedRest().isRequested(), "with Food at Hand Off she never makes a trip, so a stocked Kitchen does not keep her out of bed");
+
+            companion.bedRest().cancel();
+            companion.setFoodAtHand(FoodAtHand.FIVE);
+            for (int slot = 0; slot < CompanionEntity.HOTBAR_SIZE; slot++) {
+                companion.getInventory().setItem(slot, new ItemStack(Items.COBBLESTONE, 64));
+            }
+            driveBedRest(companion, BED_REST_ONE_REVIEW_PAST_THE_DELAY_TICKS);
+            helper.assertTrue(companion.bedRest().isRequested(), "with no room in her hotbar the trip cannot happen, so a stocked Kitchen does not keep her out of bed");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = BED_REST_SHORT_TEST_TICKS, batch = "bedRestDay")
+    public static void aCompanionAtFullHealthNeverAsksForBed(GameTestHelper helper) {
+        CompanionEntity companion = bedRestCompanion(helper, BED_REST_DAYTIME, 20.0F);
+        driveBedRest(companion, 3 * BedRestPolicy.IDLE_TICKS_BEFORE_BED);
+        helper.assertFalse(companion.bedRest().isRequested(), "a companion with full health has nothing to recover");
+        helper.assertValueEqual(companion.bedRest().calmTicks(), 0, "and no calm builds up for her");
+        helper.assertFalse(companion.bedRest().isRecovering(), "and she is not recovering from anything");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = BED_REST_SHORT_TEST_TICKS, batch = "bedRestDay")
+    public static void aScratchOrAWoundAtHalfHealthNeverSendsHerToBedButLessThanHalfDoes(GameTestHelper helper) {
+        CompanionEntity companion = bedRestCompanion(helper, BED_REST_DAYTIME, 19.5F);
+        float half = companion.getMaxHealth() * BedRestPolicy.RECOVERY_BEGINS_BELOW_HEALTH_FRACTION;
+        driveBedRest(companion, 3 * BedRestPolicy.IDLE_TICKS_BEFORE_BED);
+        helper.assertFalse(companion.bedRest().isRequested(), "half a point of damage is a scratch, not a reason to go to bed");
+        helper.assertFalse(companion.bedRest().isRecovering(), "and she is not recovering from it");
+        helper.assertValueEqual(companion.bedRest().calmTicks(), 0, "and no calm builds up for it");
+
+        companion.setHealth(half);
+        driveBedRest(companion, 3 * BedRestPolicy.IDLE_TICKS_BEFORE_BED);
+        helper.assertFalse(companion.bedRest().isRequested(), "exactly half health is not less than half");
+        helper.assertFalse(companion.bedRest().isRecovering(), "and she is not recovering from it either");
+
+        companion.setHealth(half - 0.5F);
+        driveBedRest(companion, BED_REST_ONE_REVIEW_PAST_THE_DELAY_TICKS);
+        helper.assertTrue(companion.bedRest().isRecovering(), "a point of health under half is a grievous wound");
+        helper.assertTrue(companion.bedRest().isRequested(), "and once she has sat idle for the delay she asks for bed");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = BED_REST_SHORT_TEST_TICKS, batch = "bedRestDay")
+    public static void onceARestHasBegunSheKeepsAskingForBedUntilWholeEvenAfterAnInterruption(GameTestHelper helper) {
+        CompanionEntity companion = bedRestCompanion(helper, BED_REST_DAYTIME, BED_REST_GRIEVOUS_HEALTH);
+        driveBedRest(companion, BED_REST_ONE_REVIEW_PAST_THE_DELAY_TICKS);
+        helper.assertTrue(companion.bedRest().isRequested(), "test setup: a grievous wound sends her to bed");
+
+        companion.bedRest().onWoke();
+        companion.setHealth(companion.getMaxHealth() * 0.75F);
+        driveBedRest(companion, BED_REST_ONE_REVIEW_PAST_THE_DELAY_TICKS);
+        helper.assertTrue(companion.bedRest().isRecovering(), "an interrupted rest leaves her recovering although she is above half health now");
+        helper.assertTrue(companion.bedRest().isRequested(), "so after the full delay she asks for bed again");
+
+        companion.setHealth(companion.getMaxHealth());
+        driveBedRest(companion, BedRestPolicy.REVIEW_INTERVAL_TICKS);
+        helper.assertFalse(companion.bedRest().isRecovering(), "full health ends the recovery");
+        helper.assertFalse(companion.bedRest().isRequested(), "and the request");
+
+        companion.setHealth(companion.getMaxHealth() * 0.75F);
+        driveBedRest(companion, 3 * BedRestPolicy.IDLE_TICKS_BEFORE_BED);
+        helper.assertFalse(companion.bedRest().isRequested(), "a new wound above half health is a scratch again");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = BED_REST_SHORT_TEST_TICKS, batch = "bedRestDay")
+    public static void aCompanionOutOfHomeModeNeverAsksForBed(GameTestHelper helper) {
+        CompanionEntity companion = bedRestCompanion(helper, BED_REST_DAYTIME, BED_REST_GRIEVOUS_HEALTH);
+        for (CompanionMode mode : new CompanionMode[] {CompanionMode.FOLLOW, CompanionMode.STAY, CompanionMode.WANDER}) {
+            companion.setMode(mode);
+            driveBedRest(companion, 2 * BedRestPolicy.IDLE_TICKS_BEFORE_BED);
+            helper.assertFalse(companion.bedRest().isRequested(), mode + " companions are not at the base and never ask for bed");
+            helper.assertValueEqual(companion.bedRest().calmTicks(), 0, mode + " builds up no calm");
+        }
+        CompanionEntity homeless = createCompanion(helper);
+        homeless.setMode(CompanionMode.HOME);
+        homeless.setHealth(BED_REST_GRIEVOUS_HEALTH);
+        driveBedRest(homeless, 2 * BedRestPolicy.IDLE_TICKS_BEFORE_BED);
+        helper.assertFalse(homeless.bedRest().isRequested(), "a Home companion with no home position has no base to rest at");
+
+        companion.setMode(CompanionMode.HOME);
+        driveBedRest(companion, BED_REST_ONE_REVIEW_PAST_THE_DELAY_TICKS);
+        helper.assertTrue(companion.bedRest().isRequested(), "test setup: back at Home she asks for bed");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = BED_REST_SHORT_TEST_TICKS, batch = "bedRestDay")
+    public static void aCompanionWithACombatTargetNeverAsksForBed(GameTestHelper helper) {
+        CompanionEntity companion = bedRestCompanion(helper, BED_REST_DAYTIME, BED_REST_GRIEVOUS_HEALTH);
+        Zombie zombie = EntityType.ZOMBIE.create(helper.getLevel());
+        companion.setTarget(zombie);
+        assertBlockerHoldsBedRestBackUntilLifted(helper, companion, "a living combat target", () -> companion.setTarget(null));
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = BED_REST_SHORT_TEST_TICKS, batch = "bedRestDay")
+    public static void aCompanionJustHurtByAMobNeverAsksForBed(GameTestHelper helper) {
+        CompanionEntity companion = bedRestCompanion(helper, BED_REST_DAYTIME, BED_REST_GRIEVOUS_HEALTH);
+        Zombie zombie = EntityType.ZOMBIE.create(helper.getLevel());
+        companion.setLastHurtByMob(zombie);
+        assertBlockerHoldsBedRestBackUntilLifted(helper, companion, "a mob that hurt her lately", () -> companion.setLastHurtByMob(null));
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = BED_REST_SHORT_TEST_TICKS, batch = "bedRestDay")
+    public static void aCompanionRunningAWorkJobNeverAsksForBed(GameTestHelper helper) {
+        CompanionEntity companion = bedRestCompanion(helper, BED_REST_DAYTIME, BED_REST_GRIEVOUS_HEALTH);
+        companion.setWorkJobRunning(true);
+        assertBlockerHoldsBedRestBackUntilLifted(helper, companion, "a running work job", () -> companion.setWorkJobRunning(false));
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = BED_REST_SHORT_TEST_TICKS, batch = "bedRestDay")
+    public static void aCompanionBeingDismissedNeverAsksForBed(GameTestHelper helper) {
+        CompanionEntity companion = bedRestCompanion(helper, BED_REST_DAYTIME, BED_REST_GRIEVOUS_HEALTH);
+        companion.requestDismissal();
+        assertBlockerHoldsBedRestBackUntilLifted(helper, companion, "a pending dismissal", companion::consumeDismissalRequest);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = BED_REST_SHORT_TEST_TICKS, batch = "bedRestDay")
+    public static void aCompanionWhoseOwnerHasHerScreenOpenNeverAsksForBed(GameTestHelper helper) {
+        CompanionEntity companion = bedRestCompanion(helper, BED_REST_DAYTIME, BED_REST_GRIEVOUS_HEALTH);
+        ServerPlayer owner = placeMockOwner(helper, 3, 2);
+        companion.setOwnerUUID(owner.getUUID());
+        companion.attention().setOptionsScreenOpen(true);
+        helper.assertTrue(companion.attention().viewer() == owner, "test setup: her owner is looking at her options screen");
+        assertBlockerHoldsBedRestBackUntilLifted(helper, companion, "her owner's open screen", () -> companion.attention().setOptionsScreenOpen(false));
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = BED_REST_SHORT_TEST_TICKS, batch = "bedRestDay")
+    public static void aBreakInTheCalmMakesHerWaitTheFullDelayAgain(GameTestHelper helper) {
+        CompanionEntity companion = bedRestCompanion(helper, BED_REST_DAYTIME, BED_REST_GRIEVOUS_HEALTH);
+        Zombie zombie = EntityType.ZOMBIE.create(helper.getLevel());
+        driveBedRest(companion, BedRestPolicy.IDLE_TICKS_BEFORE_BED - 100);
+        helper.assertTrue(companion.bedRest().calmTicks() >= BedRestPolicy.IDLE_TICKS_BEFORE_BED - 100, "test setup: she has been calm for nearly the whole delay");
+        companion.setTarget(zombie);
+        driveBedRest(companion, BedRestPolicy.REVIEW_INTERVAL_TICKS);
+        helper.assertValueEqual(companion.bedRest().calmTicks(), 0, "one look at a fight throws away everything she had sat through");
+        companion.setTarget(null);
+        driveBedRest(companion, BedRestPolicy.IDLE_TICKS_BEFORE_BED - BedRestPolicy.REVIEW_INTERVAL_TICKS);
+        helper.assertFalse(companion.bedRest().isRequested(), "the fight is over but the delay starts again from nothing");
+        driveBedRest(companion, BedRestPolicy.REVIEW_INTERVAL_TICKS);
+        helper.assertTrue(companion.bedRest().isRequested(), "and after the whole delay she asks for bed again");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = BED_REST_SHORT_TEST_TICKS, batch = "bedRestNight")
+    public static void aBedRestIsNeverAskedForAtNightBecauseTheNightPutsHerToBedAnyway(GameTestHelper helper) {
+        CompanionEntity companion = bedRestCompanion(helper, BED_REST_NIGHTTIME, BED_REST_GRIEVOUS_HEALTH);
+        driveBedRest(companion, 2 * BedRestPolicy.IDLE_TICKS_BEFORE_BED);
+        helper.assertFalse(companion.bedRest().isRequested(), "at night the ordinary bedtime rule applies and no separate rest is asked for");
+        helper.assertValueEqual(companion.bedRest().calmTicks(), 0, "no daytime calm builds up at night");
+        helper.assertTrue(CompanionSleep.isBedtime(companion), "test setup: it is bedtime");
+        helper.assertTrue(CompanionSleep.wantsToBeInBed(companion), "and she wants to be in bed all the same");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 2700, batch = "bedRestDay")
+    public static void aWoundedCompanionWithNothingToEatSitsIdleForTheDelayBeforeWalkingToBed(GameTestHelper helper) {
+        layStoneFloor(helper, 0, 0, 31, 31);
+        buildTestBedroom(helper, 0, false);
+        CompanionEntity companion = bedRestCompanion(helper, BED_REST_DAYTIME, BED_REST_GRIEVOUS_HEALTH);
+        helper.getLevel().addFreshEntity(companion);
+        companion.setOnGround(true);
+        helper.onEachTick(() -> {
+            long tick = helper.getTick();
+            if (tick < BedRestPolicy.IDLE_TICKS_BEFORE_BED) {
+                helper.assertFalse(companion.isSleeping(), "she lay down at tick " + tick + ", before the idle delay of " + BedRestPolicy.IDLE_TICKS_BEFORE_BED + " was up");
+            }
+            if (tick == BedRestPolicy.IDLE_TICKS_BEFORE_BED - 100) {
+                helper.assertFalse(companion.bedRest().isRequested(), "a hundred ticks before the delay is up she has not asked for bed");
+                helper.assertTrue(companion.bedRest().calmTicks() >= BedRestPolicy.IDLE_TICKS_BEFORE_BED - 200,
+                        "test setup: she has been calm for nearly the whole delay, but only " + companion.bedRest().calmTicks() + " ticks");
+                helper.assertValueEqual(companion.getHealth(), BED_REST_GRIEVOUS_HEALTH, "nothing heals her while she sits idle");
+            }
+            if (tick == BedRestPolicy.IDLE_TICKS_BEFORE_BED + BED_REST_BED_DEADLINE_TICKS) {
+                helper.assertTrue(companion.isSleeping(), "after the delay she should have walked to the bed and lain down; requested=" + companion.bedRest().isRequested());
+                helper.succeed();
+            }
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 1500, batch = "bedRestDay")
+    public static void aRestingCompanionWalksToBedHealsHalfAHeartAtATimeAndGetsUpWhenHealed(GameTestHelper helper) {
+        CompanionEntity companion = restingScene(helper, false, BED_REST_GRIEVOUS_HEALTH);
+        companion.setHealth(17.0F);
+        long[] laidDownAt = {-1L};
+        helper.onEachTick(() -> {
+            long tick = helper.getTick();
+            if (laidDownAt[0] < 0L) {
+                if (companion.isSleeping()) {
+                    laidDownAt[0] = tick;
+                    helper.assertTrue(companion.getSleepingPos().isPresent(), "she lies in a real bed");
+                } else {
+                    helper.assertTrue(tick < BED_REST_BED_DEADLINE_TICKS, "she never lay down in her bed by day, health " + companion.getHealth());
+                }
+                return;
+            }
+            long inBed = tick - laidDownAt[0];
+            if (inBed == 150L) {
+                helper.assertValueEqual(companion.getHealth(), 17.0F, "less than one interval in bed she has not healed yet");
+            }
+            if (inBed == 170L) {
+                helper.assertValueEqual(companion.getHealth(), 18.0F, "one interval in bed she has healed half a heart");
+            }
+            if (inBed == 330L) {
+                helper.assertValueEqual(companion.getHealth(), 19.0F, "two intervals in bed she has healed one heart");
+            }
+            if (inBed == 490L) {
+                helper.assertValueEqual(companion.getHealth(), 20.0F, "three intervals in bed she is whole again");
+            }
+            if (inBed == 530L) {
+                assertAwakeAndUpright(helper, companion, "40 ticks after she was healed");
+                helper.assertFalse(companion.bedRest().isRequested(), "a healed companion no longer asks for bed");
+                helper.assertTrue(companion.sleep().lastWakeCause() == CompanionSleep.WakeCause.BED_REST_OVER, "she got up because the rest was over, not for some other reason: " + companion.sleep().lastWakeCause());
+            }
+            if (inBed == 800L) {
+                assertAwakeAndUpright(helper, companion, "310 ticks after she was healed");
+                helper.succeed();
+            }
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 800, batch = "bedRestDay")
+    public static void aMonsterThatCanSeeHerBedMakesHerGetUpAndSitIdleForTheFullDelayAgain(GameTestHelper helper) {
+        CompanionEntity companion = restingScene(helper, true, BED_REST_GRIEVOUS_HEALTH);
+        Mob zombie = stillZombie(helper, new BlockPos(14, 2, 2));
+        long[] laidDownAt = {-1L};
+        helper.onEachTick(() -> {
+            long tick = helper.getTick();
+            if (laidDownAt[0] < 0L) {
+                if (companion.isSleeping()) {
+                    laidDownAt[0] = tick;
+                    helper.getLevel().addFreshEntity(zombie);
+                } else {
+                    helper.assertTrue(tick < BED_REST_BED_DEADLINE_TICKS, "she never lay down in her bed by day");
+                }
+                return;
+            }
+            long inBed = tick - laidDownAt[0];
+            if (inBed == 40L) {
+                helper.assertFalse(companion.isSleeping(), "a monster that can see her bed gets her up");
+                helper.assertFalse(companion.bedRest().isRequested(), "and ends the rest, so she has to sit idle all over again");
+                zombie.discard();
+            }
+            if (inBed > 40L && inBed < 700L) {
+                helper.assertFalse(companion.isSleeping(), "she lay down again " + inBed + " ticks after the monster showed up, long before the idle delay");
+            }
+            if (inBed == 700L) {
+                helper.assertFalse(companion.bedRest().isRequested(), "the monster is gone but the idle delay has not passed yet");
+                helper.succeed();
+            }
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 800, batch = "bedRestDay")
+    public static void aMonsterThatAppearsWhileSheWalksToBedCancelsTheRest(GameTestHelper helper) {
+        CompanionEntity companion = restingScene(helper, true, BED_REST_GRIEVOUS_HEALTH);
+        BlockPos farSide = helper.absolutePos(new BlockPos(2, 2, 3));
+        companion.setPos(farSide.getX() + 0.5, farSide.getY(), farSide.getZ() + 0.5);
+        Mob zombie = stillZombie(helper, new BlockPos(9, 2, 3));
+        long[] walkingSince = {-1L};
+        helper.onEachTick(() -> {
+            long tick = helper.getTick();
+            if (walkingSince[0] < 0L) {
+                if (companion.sleep().claimedBed() != null && !companion.isSleeping()) {
+                    walkingSince[0] = tick;
+                    helper.getLevel().addFreshEntity(zombie);
+                } else {
+                    helper.assertTrue(tick < 100L, "test setup: she never set out for her bed");
+                }
+                return;
+            }
+            long sinceSighting = tick - walkingSince[0];
+            if (sinceSighting == 40L) {
+                helper.assertFalse(companion.bedRest().isRequested(), "a monster that sees the bed she walks to cancels the rest, not just this walk");
+                zombie.discard();
+            }
+            if (sinceSighting > 0L && sinceSighting < 700L) {
+                helper.assertFalse(companion.isSleeping(), "she lay down " + sinceSighting + " ticks after the monster showed up, long before the idle delay");
+            }
+            if (sinceSighting == 700L) {
+                helper.succeed();
+            }
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 800, batch = "bedRestDay")
+    public static void aHitWhileRestingEndsTheRestAndSheDoesNotGoStraightBack(GameTestHelper helper) {
+        CompanionEntity companion = restingScene(helper, false, BED_REST_GRIEVOUS_HEALTH);
+        long[] laidDownAt = {-1L};
+        helper.onEachTick(() -> {
+            long tick = helper.getTick();
+            if (laidDownAt[0] < 0L) {
+                if (companion.isSleeping()) {
+                    laidDownAt[0] = tick;
+                } else {
+                    helper.assertTrue(tick < BED_REST_BED_DEADLINE_TICKS, "she never lay down in her bed by day");
+                }
+                return;
+            }
+            long inBed = tick - laidDownAt[0];
+            if (inBed == 40L) {
+                companion.hurt(helper.getLevel().damageSources().generic(), 1.0F);
+            }
+            if (inBed == 45L) {
+                helper.assertFalse(companion.isSleeping(), "damage wakes her");
+                helper.assertFalse(companion.bedRest().isRequested(), "and ends the rest");
+            }
+            if (inBed > 45L && inBed < 600L) {
+                helper.assertFalse(companion.isSleeping(), "she lay down again " + inBed + " ticks after the hit, long before the idle delay");
+            }
+            if (inBed == 600L) {
+                helper.succeed();
+            }
+        });
+    }
+
+    private static void assertNoReturnToBedAfter(GameTestHelper helper, CompanionEntity companion, Runnable theCall, Runnable followUp, int getsUpWithinTicks, String call) {
+        long[] laidDownAt = {-1L};
+        helper.onEachTick(() -> {
+            long tick = helper.getTick();
+            if (laidDownAt[0] < 0L) {
+                if (companion.isSleeping()) {
+                    laidDownAt[0] = tick;
+                } else {
+                    helper.assertTrue(tick < BED_REST_BED_DEADLINE_TICKS, "she never lay down in her bed by day");
+                }
+                return;
+            }
+            long inBed = tick - laidDownAt[0];
+            if (inBed == 40L) {
+                theCall.run();
+            }
+            if (inBed == 40L + getsUpWithinTicks) {
+                helper.assertFalse(companion.isSleeping(), call + " gets her out of bed within " + getsUpWithinTicks + " ticks");
+                helper.assertFalse(companion.bedRest().isRequested(), call + " ends the rest within " + getsUpWithinTicks + " ticks");
+            }
+            if (inBed == 70L) {
+                followUp.run();
+            }
+            if (inBed > 40L + getsUpWithinTicks && inBed < 600L) {
+                helper.assertFalse(companion.isSleeping(), "after " + call + " she lay down again " + inBed + " ticks into the test, long before the idle delay");
+            }
+            if (inBed == 600L) {
+                helper.succeed();
+            }
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 800, batch = "bedRestDay")
+    public static void changingHerModeWhileSheRestsGetsHerUpAndComingBackHomeDoesNotSendHerBack(GameTestHelper helper) {
+        CompanionEntity companion = restingScene(helper, false, BED_REST_GRIEVOUS_HEALTH);
+        assertNoReturnToBedAfter(helper, companion, () -> companion.setMode(CompanionMode.FOLLOW), () -> companion.setMode(CompanionMode.HOME), 3, "a change of mode");
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 800, batch = "bedRestDay")
+    public static void beingCalledAwayWhileSheRestsGetsHerUpWithoutHurryingBackToBed(GameTestHelper helper) {
+        CompanionEntity companion = restingScene(helper, false, BED_REST_GRIEVOUS_HEALTH);
+        assertNoReturnToBedAfter(helper, companion, () -> companion.wakeUp(CompanionSleep.WakeCause.TRAVEL), () -> {}, 3, "a summon or a send home");
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 800, batch = "bedRestDay")
+    public static void herOwnerOpeningHerScreenWhileSheRestsGetsHerUpAndSheStaysUp(GameTestHelper helper) {
+        layStoneFloor(helper, 0, 0, 31, 31);
+        buildTestBedroom(helper, 0, false);
+        ServerPlayer owner = placeMockOwner(helper, 3, 2);
+        CompanionEntity companion = bedRestCompanion(helper, BED_REST_DAYTIME, BED_REST_GRIEVOUS_HEALTH);
+        companion.setOwnerUUID(owner.getUUID());
+        driveBedRest(companion, BedRestPolicy.IDLE_TICKS_BEFORE_BED);
+        helper.assertTrue(companion.bedRest().isRequested(), "test setup: she asks for bed");
+        helper.getLevel().addFreshEntity(companion);
+        companion.setOnGround(true);
+        assertNoReturnToBedAfter(helper, companion,
+                () -> CompanionAttention.onOptionsScreenPresence(owner, companion.getId(), true),
+                () -> CompanionAttention.onOptionsScreenPresence(owner, companion.getId(), false),
+                BedRestPolicy.REVIEW_INTERVAL_TICKS + 2,
+                "her owner opening her options screen");
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 800, batch = "bedRestDay")
+    public static void aRestingCompanionHandedFoodGetsUpAndEatsInsteadOfStayingInBed(GameTestHelper helper) {
+        CompanionEntity companion = restingScene(helper, false, 8.0F);
+        long[] laidDownAt = {-1L};
+        helper.onEachTick(() -> {
+            long tick = helper.getTick();
+            if (laidDownAt[0] < 0L) {
+                if (companion.isSleeping()) {
+                    laidDownAt[0] = tick;
+                } else {
+                    helper.assertTrue(tick < BED_REST_BED_DEADLINE_TICKS, "she never lay down in her bed by day");
+                }
+                return;
+            }
+            long inBed = tick - laidDownAt[0];
+            if (inBed == 40L) {
+                companion.getInventory().setItem(0, new ItemStack(Items.BREAD, 3));
+            }
+            if (inBed == 200L) {
+                helper.assertFalse(companion.isSleeping(), "with food in her hotbar and under three quarters health she gets up to eat");
+                helper.assertTrue(companion.getInventory().getItem(0).getCount() < 3, "she ate some of the bread");
+                helper.assertFalse(companion.bedRest().isRequested(), "and the rest is over");
+                helper.succeed();
+            }
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 1300, batch = "bedRestDawn")
+    public static void aWoundedCompanionRegeneratesWhileSheSleepsThroughTheNightAndStopsInTheMorning(GameTestHelper helper) {
+        layStoneFloor(helper, 0, 0, 31, 31);
+        buildTestBedroom(helper, 0, false);
+        CompanionEntity companion = bedRestCompanion(helper, BED_REST_NIGHTTIME, 12.0F);
+        helper.getLevel().addFreshEntity(companion);
+        companion.setOnGround(true);
+        long[] laidDownAt = {-1L};
+        float[] healthAtDawn = {-1.0F};
+        helper.onEachTick(() -> {
+            long tick = helper.getTick();
+            if (laidDownAt[0] < 0L) {
+                if (companion.isSleeping()) {
+                    laidDownAt[0] = tick;
+                } else {
+                    helper.assertTrue(tick < BED_REST_BED_DEADLINE_TICKS, "she never went to bed at night");
+                }
+                return;
+            }
+            long inBed = tick - laidDownAt[0];
+            if (inBed == 150L) {
+                helper.assertValueEqual(companion.getHealth(), 12.0F, "less than one interval asleep she has not healed yet");
+                helper.assertFalse(companion.bedRest().isRequested(), "at night she is in bed because it is night, not because of a rest");
+            }
+            if (inBed == 170L) {
+                helper.assertValueEqual(companion.getHealth(), 13.0F, "one interval asleep she has healed half a heart");
+            }
+            if (inBed == 330L) {
+                helper.assertValueEqual(companion.getHealth(), 14.0F, "two intervals asleep she has healed one heart");
+                helper.getLevel().setDayTime(BED_REST_DAYTIME);
+            }
+            if (inBed == 380L) {
+                assertAwakeAndUpright(helper, companion, "50 ticks after daybreak");
+                helper.assertTrue(companion.sleep().lastWakeCause() == CompanionSleep.WakeCause.NOT_BEDTIME, "the morning wake is the night's own, not a rest ending: " + companion.sleep().lastWakeCause());
+                healthAtDawn[0] = companion.getHealth();
+            }
+            if (inBed == 780L) {
+                assertAwakeAndUpright(helper, companion, "450 ticks after daybreak");
+                helper.assertValueEqual(companion.getHealth(), healthAtDawn[0], "out of bed and not yet resting she heals nothing");
+                helper.succeed();
+            }
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 900, batch = "bedRestNight")
+    public static void aCompanionWhoLaidDownUnhurtRegeneratesWhenHealthIsLostWhileSheSleeps(GameTestHelper helper) {
+        layStoneFloor(helper, 0, 0, 31, 31);
+        buildTestBedroom(helper, 0, false);
+        CompanionEntity companion = bedRestCompanion(helper, BED_REST_NIGHTTIME, 20.0F);
+        helper.getLevel().addFreshEntity(companion);
+        companion.setOnGround(true);
+        long[] laidDownAt = {-1L};
+        helper.onEachTick(() -> {
+            long tick = helper.getTick();
+            if (laidDownAt[0] < 0L) {
+                if (companion.isSleeping()) {
+                    laidDownAt[0] = tick;
+                    helper.assertValueEqual(companion.getHealth(), 20.0F, "test setup: she laid down at full health");
+                } else {
+                    helper.assertTrue(tick < BED_REST_BED_DEADLINE_TICKS, "she never went to bed at night");
+                }
+                return;
+            }
+            long inBed = tick - laidDownAt[0];
+            if (inBed == 40L) {
+                companion.setHealth(14.0F);
+            }
+            if (inBed == 190L) {
+                helper.assertValueEqual(companion.getHealth(), 14.0F, "less than one interval after losing health in bed she has not healed yet");
+            }
+            if (inBed == 210L) {
+                helper.assertValueEqual(companion.getHealth(), 15.0F, "one interval after losing health in bed she has healed half a heart");
+            }
+            if (inBed == 370L) {
+                helper.assertValueEqual(companion.getHealth(), 16.0F, "two intervals after losing health in bed she has healed one heart");
+                helper.assertTrue(companion.isSleeping(), "and she is still asleep");
+                helper.succeed();
+            }
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 900, batch = "bedRestGuardOn")
+    public static void aDaytimeBedRestSurvivesATickListenerThatWakesSleepersWhileTheGuardListens(GameTestHelper helper) {
+        CompanionEntity companion = restingScene(helper, false, BED_REST_GRIEVOUS_HEALTH);
+        TickListenerWaker waker = new TickListenerWaker(List.of(companion), true);
+        helper.runAfterDelay(898, waker::close);
+        long[] laidDownAt = {-1L};
+        helper.onEachTick(waker.closingIfItFails(() -> {
+            long tick = helper.getTick();
+            if (laidDownAt[0] < 0L) {
+                if (companion.isSleeping()) {
+                    laidDownAt[0] = tick;
+                } else {
+                    helper.assertTrue(tick < BED_REST_BED_DEADLINE_TICKS, "she never lay down in her bed by day");
+                }
+                return;
+            }
+            long inBed = tick - laidDownAt[0];
+            helper.assertTrue(companion.isSleeping(), "a tick-event listener woke her " + inBed + " ticks into her daytime rest although the guard listens");
+            helper.assertTrue(companion.sleep().refusedWakeCount() >= waker.wakeAttempts,
+                    "every wake the listener asked for must be refused: " + waker.wakeAttempts + " attempts, " + companion.sleep().refusedWakeCount() + " refused");
+            if (inBed == 170L) {
+                helper.assertValueEqual(companion.getHealth(), BED_REST_GRIEVOUS_HEALTH + 1.0F, "she heals half a heart per interval while the listener keeps trying to wake her");
+            }
+            if (inBed == 330L) {
+                helper.assertTrue(waker.wakeAttempts >= 300, "the listener only tried to wake her " + waker.wakeAttempts + " times, so this test proves nothing");
+                helper.assertValueEqual(companion.getHealth(), BED_REST_GRIEVOUS_HEALTH + 2.0F, "two intervals into the rest she has healed one heart");
+                waker.close();
+                helper.succeed();
+            }
+        }));
     }
 }

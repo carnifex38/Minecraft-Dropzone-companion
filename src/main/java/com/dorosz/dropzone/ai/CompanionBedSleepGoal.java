@@ -86,7 +86,7 @@ public class CompanionBedSleepGoal extends Goal {
 
     @Override
     public boolean canUse() {
-        if (!CompanionSleep.isBedtime(this.companion)) {
+        if (!CompanionSleep.wantsToBeInBed(this.companion)) {
             return false;
         }
         if (this.companion.isSleeping()) {
@@ -116,8 +116,8 @@ public class CompanionBedSleepGoal extends Goal {
     @Override
     public boolean canContinueToUse() {
         this.wakeCauseIfStoppedNow = this.companion.isDismissalRequested() ? WakeCause.TRAVEL : WakeCause.PREEMPTED;
-        if (!CompanionSleep.isBedtime(this.companion)) {
-            this.wakeCauseIfStoppedNow = WakeCause.NOT_BEDTIME;
+        if (!CompanionSleep.wantsToBeInBed(this.companion)) {
+            this.wakeCauseIfStoppedNow = this.companion.sleep().causeOfNoLongerWantingBed();
             return false;
         }
         boolean lying = this.companion.isSleeping();
@@ -236,6 +236,7 @@ public class CompanionBedSleepGoal extends Goal {
     }
 
     private void giveUpBedBecauseOf(Monster watcher) {
+        this.companion.bedRest().cancel();
         int streak = this.companion.sleep().giveUp(this.companion.level().getGameTime());
         ResourceLocation watcherType = BuiltInRegistries.ENTITY_TYPE.getKey(watcher.getType());
         this.companion.debugCombatLog("companion bedSleep: {} can see the bed, giving it up (give-up number {} in a row)", watcherType, streak);

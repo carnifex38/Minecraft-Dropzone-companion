@@ -67,6 +67,13 @@ public final class FoodRestock {
         return isHomeAndFree(companion) && isBelowRestockLevel(companion) && hasHotbarRoom(companion);
     }
 
+    public static boolean kitchenCouldFeed(CompanionEntity companion) {
+        return companion.level() instanceof ServerLevel level
+                && companion.getFoodAtHand().items() > 0
+                && hasHotbarRoom(companion)
+                && findFoodChest(companion, level).isPresent();
+    }
+
     public record FoodChest(BlockPos pos, Set<FoodListEntry> keptFood) {}
 
     public static Optional<FoodChest> beginRoute(CompanionEntity companion, ServerLevel level, ChestVisit visit) {

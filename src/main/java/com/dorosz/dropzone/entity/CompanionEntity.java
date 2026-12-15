@@ -1828,6 +1828,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.tickWellFedRegen();
         if (!this.level().isClientSide()) {
             this.settleSleepState();
+            this.bedRest.tick();
             this.dropDeadTarget();
             CompanionSpells.tick(this);
             this.syncEngagedState();
@@ -1870,8 +1871,8 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             }
             return;
         }
-        if (!CompanionSleep.isBedtime(this)) {
-            this.wakeUp(CompanionSleep.WakeCause.NOT_BEDTIME);
+        if (!CompanionSleep.wantsToBeInBed(this)) {
+            this.wakeUp(this.sleep.causeOfNoLongerWantingBed());
         } else if (!this.isLyingInItsBed()) {
             this.wakeUp(CompanionSleep.WakeCause.NOT_IN_BED);
         }
@@ -1982,6 +1983,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     private final CompanionAttention attention = new CompanionAttention(this);
     private final CompanionNoticing noticing = new CompanionNoticing(this);
     private final CompanionSleep sleep = new CompanionSleep(this);
+    private final CompanionBedRest bedRest = new CompanionBedRest(this);
     private final LineMemory lineMemory = new LineMemory();
 
     public CompanionAttention attention() {
@@ -1990,6 +1992,10 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
     public CompanionSleep sleep() {
         return this.sleep;
+    }
+
+    public CompanionBedRest bedRest() {
+        return this.bedRest;
     }
 
     public CompanionNoticing noticing() {

@@ -13,6 +13,7 @@ import net.minecraft.world.level.Level;
 public final class CompanionSleep {
     public enum WakeCause {
         NOT_BEDTIME(false),
+        BED_REST_OVER(false),
         NOT_IN_BED(true),
         TRAVEL(false),
         PREEMPTED(true),
@@ -41,6 +42,8 @@ public final class CompanionSleep {
 
     private final CompanionEntity companion;
     private long layDownTick = NOT_LYING;
+    private boolean layingDownForARest;
+    private WakeCause lastWakeCause = WakeCause.UNKNOWN;
     private long restUntilTick;
     private long lastGiveUpTick;
     private int giveUpStreak;
@@ -113,6 +116,18 @@ public final class CompanionSleep {
         return companion.getMode() == CompanionMode.HOME && isNight(companion.level());
     }
 
+    public static boolean wantsToBeInBed(CompanionEntity companion) {
+        return isBedtime(companion) || (companion.getMode() == CompanionMode.HOME && companion.bedRest().isRequested());
+    }
+
+    public WakeCause lastWakeCause() {
+        return this.lastWakeCause;
+    }
+
+    public WakeCause causeOfNoLongerWantingBed() {
+        return this.layingDownForARest ? WakeCause.BED_REST_OVER : WakeCause.NOT_BEDTIME;
+    }
+
     public static long giveUpCooldownTicks(int streak) {
         int doublings = Math.max(0, Math.min(streak - 1, 30));
         return Math.min((long) FIRST_GIVE_UP_COOLDOWN_TICKS << doublings, LONGEST_GIVE_UP_COOLDOWN_TICKS);
@@ -144,14 +159,18 @@ public final class CompanionSleep {
 
     public void onLaidDown(long now) {
         this.layDownTick = now;
+        this.layingDownForARest = !isBedtime(this.companion);
         this.refusedWakes = 0;
     }
 
     public void onWoke(long now) {
         WakeCause cause = this.expectedWake;
+        this.lastWakeCause = cause;
         this.expectedWake = WakeCause.UNKNOWN;
         long layingTicks = this.layDownTick == NOT_LYING ? Long.MAX_VALUE : now - this.layDownTick;
         this.layDownTick = NOT_LYING;
+        this.layingDownForARest = false;
+        this.companion.bedRest().onWoke();
         if (this.refusedWakes > 0) {
             this.companion.debugCombatLog("companion sleep: refused {} wake attempts from tick-event listeners before this wake", this.refusedWakes);
             this.refusedWakes = 0;
@@ -187,7 +206,7 @@ public final class CompanionSleep {
                 .collect(Collectors.joining(", ", "[", "]"));
     }
 
-    private static boolean isNight(Level level) {
+    public static boolean isNight(Level level) {
         return level.getDayTime() % DAY_LENGTH_TICKS >= NIGHT_START_TICK;
     }
 
