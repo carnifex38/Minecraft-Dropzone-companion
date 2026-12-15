@@ -21781,6 +21781,34 @@ public final class DropzoneGameTests {
     }
 
     @GameTest(template = "empty", timeoutTicks = 100)
+    public static void aCompanionLandingOnFarmlandAfterAFallLeavesTheSoilAndItsCropAloneWhereAZombieWouldTrampleIt(GameTestHelper helper) {
+        layStoneFloor(helper, 0, 0, 12, 12);
+        BlockPos companionGround = helper.absolutePos(new BlockPos(2, 1, 2));
+        BlockPos zombieGround = helper.absolutePos(new BlockPos(8, 1, 2));
+        for (BlockPos ground : List.of(companionGround, zombieGround)) {
+            helper.getLevel().setBlockAndUpdate(ground, Blocks.FARMLAND.defaultBlockState());
+            helper.getLevel().setBlockAndUpdate(ground.above(), Blocks.CARROTS.defaultBlockState());
+        }
+        CompanionEntity companion = createCompanion(helper);
+        companion.setPos(companionGround.getX() + 0.5D, companionGround.getY() + 5.0D, companionGround.getZ() + 0.5D);
+        helper.getLevel().addFreshEntity(companion);
+        Mob zombie = EntityType.ZOMBIE.create(helper.getLevel());
+        zombie.setPersistenceRequired();
+        zombie.setPos(zombieGround.getX() + 0.5D, zombieGround.getY() + 5.0D, zombieGround.getZ() + 0.5D);
+        helper.getLevel().addFreshEntity(zombie);
+
+        helper.runAfterDelay(40, () -> {
+            helper.assertTrue(helper.getLevel().getBlockState(zombieGround).is(Blocks.DIRT),
+                    "test setup: a zombie that falls five blocks onto the same kind of farmland must trample it, or this test proves nothing");
+            helper.assertTrue(helper.getLevel().getBlockState(companionGround).is(Blocks.FARMLAND),
+                    "a companion that falls five blocks onto farmland must not trample it, whatever vanilla's random roll says");
+            helper.assertTrue(helper.getLevel().getBlockState(companionGround.above()).is(Blocks.CARROTS),
+                    "the crop on that farmland must still be standing");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
     public static void theMiningLeashNeverReachesPastTheTetherDistanceThatTeleportsHerToHerOwner(GameTestHelper helper) {
         CompanionEntity companion = awkwardOreCompanion(helper);
         helper.assertValueEqual(CompanionOpportunisticMiningGoal.leashBlocks(companion), 12.0D, "Following Range 12 plus the margin is 18, but the default Tether Distance of 12 teleports her home first");

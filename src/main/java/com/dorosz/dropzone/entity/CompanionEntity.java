@@ -1971,6 +1971,11 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         return true;
     }
 
+    @Override
+    public boolean canTrample(BlockState state, BlockPos pos, float fallDistance) {
+        return false;
+    }
+
     private static final int PICKUP_RETRY_TICKS = 20;
     private int pickupRetryTick;
 
