@@ -489,7 +489,7 @@
       <div class="item">
         <span class="status built">Built</span>
         <h3>Allies and enemies</h3>
-        <p>The Allies and Enemies screen, opened from the Behavior tab, keeps two lists of players per owner, 32 names each. Allies are never attacked, never fought back against and cannot hurt your companions. Enemies are fought like hostile mobs: Aggressive companions go for one within 16 blocks, Reactive ones within 8, Passive ones not at all. The screen also holds Protect my companions from me, which stops your own blows hurting them, and Retaliate Against Players.</p>
+        <p>The Allies and Enemies screen, opened from the Behavior tab, keeps two lists of players per owner, 32 names each. Allies are never attacked, never fought back against and cannot hurt your companions. Enemies are fought like hostile mobs: Aggressive companions go for one within 16 blocks, Reactive ones within 8, Passive ones not at all. The screen also holds three switches: Protect my companions from me, which stops your own blows hurting them; Retaliate Against Players; and Assist Strangers, which makes a companion that is not Passive step in when a monster is attacking another player or companion within 24 blocks.</p>
       </div>
       <div class="item">
         <span class="status built">Built</span>
@@ -827,6 +827,11 @@
         <p>A drag-and-drop container with the hotbar, general storage and six equipment slots, each drawn as a real slot box.</p>
       </div>
       <div class="item">
+        <span class="status built">Built</span>
+        <h3>Crafting in the companion's window</h3>
+        <p>The 2x2 grid on the player's half of the inventory screen works like the one in your own inventory: put items in, take the result, and shift-click the result to craft repeatedly into your inventory. Whatever is left in the grid comes back to you when you close the window. The grid is yours and is not saved with the companion.</p>
+      </div>
+      <div class="item">
         <span class="status done">Done</span>
         <h3>The Companions window</h3>
         <p>Press K for a card for every companion you own, even one in another dimension: face, name, a pill for Following, At home, Staying or Wandering, health when it is near, and where it is. Select one for Summon, Send home, Manage (opens its Behavior and Work tabs, dimmed when it is too far away to be loaded) and Formation, beside a still model you can turn by dragging.</p>
@@ -907,7 +912,7 @@
   <section>
     <div class="section-head">
       <h2>Fixes</h2>
-      <span class="count-pill">36 fixes</span>
+      <span class="count-pill">37 fixes</span>
     </div>
     <p class="section-sub">Short notes on what was broken and is now fixed. Most were found in play-testing and are covered by automated tests; not every one has been re-checked in a real game yet.</p>
     <h3 class="fix-group">Combat and casting</h3>
@@ -954,6 +959,7 @@
     <ul class="fix-list">
       <li><b>Fits any screen size</b><span>Every screen lays out from the size of the game window, down to the smallest Minecraft allows.</span></li>
       <li><b>Stands still for its screens</b><span>A companion waits and faces you while its options, inventory or backpack screen is open.</span></li>
+      <li><b>Inventory window edge</b><span>The odd lighter edge beside the stats box no longer shows; a fill was painting over the panel's right shadow.</span></li>
       <li><b>Armor panel in the right order</b><span>Your armor in the companion's inventory screen no longer shows upside down.</span></li>
       <li><b>A Profile list that scrolls</b><span>Option boxes show six rows and scroll for the rest.</span></li>
       <li><b>The Companions window keeps up</b><span>It refreshes every second, so mode and health stay current.</span></li>
@@ -981,7 +987,7 @@
 
   <footer>
     <span>As of December 2026.</span>
-    <span class="tags">combat &middot; homebase &middot; customization &middot; m6-foundation &middot; m6-mining &middot; m6-woodcutting &middot; m6-farming &middot; m6-fishing &middot; m6-husbandry &middot; doors-and-ladders &middot; job-optimization &middot; crafting &middot; m6-cooking &middot; polishing &middot; survival-acquisition &middot; chat-and-relationships &middot; companion-formation-v2 &middot; optimization-v3 &middot; kiting-rework &middot; integrations &middot; cleric-profile &middot; companion-attends-open-screens &middot; iron-cast-animations &middot; hns-weapon-style-animations &middot; noticing-engine &middot; sleep-state-fix &middot; gui-scale-independence &middot; dedicated-server-fixes &middot; scan-deadline-fix &middot; follow-mining &middot; farm-water &middot; work-site-guide &middot; hns-sleep-guard &middot; bed-fixes &middot; site-chest-reach &middot; fishing-card-hint &middot; farm-hotbar-seeds &middot; farm-idle-recheck &middot; kitchen-table-crafting &middot; behavior-tab-redesign &middot; player-relations &middot; courier-chest-fix &middot; retreat-half-damage &middot; ranger-animal-tag &middot; animal-copy-mending &middot; paladin-mystic-knight &middot; health-bars &middot; calm-back-off &middot; swing-footwork &middot; scout-stair-path &middot; scout-pit-falls &middot; caster-walking-back-off &middot; nearest-attacker-reflex &middot; caster-swarm-box &middot; caster-attacker-back-off &middot; reflex-every-tick &middot; food-at-hand &middot; kitchen-food-list &middot; companions-window &middot; bed-rest &middot; farmland-trample &middot; mode-pill-colours &middot; switch-columns &middot; underground-base-fixes &middot; pit-rescue &middot; woodcutting-leaves-and-replant &middot; redundancy-review</span>
+    <span class="tags">combat &middot; homebase &middot; customization &middot; m6-foundation &middot; m6-mining &middot; m6-woodcutting &middot; m6-farming &middot; m6-fishing &middot; m6-husbandry &middot; doors-and-ladders &middot; job-optimization &middot; crafting &middot; m6-cooking &middot; polishing &middot; survival-acquisition &middot; chat-and-relationships &middot; companion-formation-v2 &middot; optimization-v3 &middot; kiting-rework &middot; integrations &middot; cleric-profile &middot; companion-attends-open-screens &middot; iron-cast-animations &middot; hns-weapon-style-animations &middot; noticing-engine &middot; sleep-state-fix &middot; gui-scale-independence &middot; dedicated-server-fixes &middot; scan-deadline-fix &middot; follow-mining &middot; farm-water &middot; work-site-guide &middot; hns-sleep-guard &middot; bed-fixes &middot; site-chest-reach &middot; fishing-card-hint &middot; farm-hotbar-seeds &middot; farm-idle-recheck &middot; kitchen-table-crafting &middot; behavior-tab-redesign &middot; player-relations &middot; courier-chest-fix &middot; retreat-half-damage &middot; ranger-animal-tag &middot; animal-copy-mending &middot; paladin-mystic-knight &middot; health-bars &middot; calm-back-off &middot; swing-footwork &middot; scout-stair-path &middot; scout-pit-falls &middot; caster-walking-back-off &middot; nearest-attacker-reflex &middot; caster-swarm-box &middot; caster-attacker-back-off &middot; reflex-every-tick &middot; food-at-hand &middot; kitchen-food-list &middot; companions-window &middot; bed-rest &middot; farmland-trample &middot; mode-pill-colours &middot; switch-columns &middot; underground-base-fixes &middot; pit-rescue &middot; woodcutting-leaves-and-replant &middot; redundancy-review &middot; inventory-crafting-grid &middot; assist-strangers-move</span>
   </footer>
 
 </div>
