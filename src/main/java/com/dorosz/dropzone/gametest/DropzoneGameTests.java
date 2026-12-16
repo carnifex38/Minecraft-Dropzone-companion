@@ -281,6 +281,9 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Arrow;
+import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.CraftingContainer;
+import net.minecraft.world.inventory.ResultSlot;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.item.Item;
@@ -5236,7 +5239,7 @@ public final class DropzoneGameTests {
             CompanionBackpacks.install(previousBackpacks);
         }
 
-        helper.assertValueEqual(menu.slots.size(), 83, "menu slot count");
+        helper.assertValueEqual(menu.slots.size(), 83 + 5, "menu slot count: the documented ones plus the five crafting slots");
         assertSlot(helper, menu, 6, 9);
         assertSlot(helper, menu, 32, 35);
         assertSlot(helper, menu, 33, 0);
@@ -5250,6 +5253,95 @@ public final class DropzoneGameTests {
         assertSlot(helper, menu, 73, 35);
         assertSlot(helper, menu, 74, 0);
         assertSlot(helper, menu, 82, 8);
+        helper.succeed();
+    }
+
+    private static Slot craftResultSlotOf(CompanionMenu menu) {
+        for (Slot slot : menu.slots) {
+            if (slot instanceof ResultSlot) {
+                return slot;
+            }
+        }
+        throw new IllegalStateException("the companion menu has no crafting result slot");
+    }
+
+    private static List<Slot> craftInputSlotsOf(CompanionMenu menu) {
+        return menu.slots.stream().filter(slot -> slot.container instanceof CraftingContainer).toList();
+    }
+
+    private static int countInInventory(Player player, Item item) {
+        int total = 0;
+        for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
+            ItemStack stack = player.getInventory().getItem(i);
+            if (stack.is(item)) {
+                total += stack.getCount();
+            }
+        }
+        return total;
+    }
+
+    @GameTest(template = "empty")
+    public static void theCraftingGridOfTheCompanionMenuCraftsLikeThePlayersOwnAndLeavesTheCompanionsHandAlone(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
+        CompanionMenu menu = new CompanionMenu(7, player.getInventory(), companion);
+        Slot result = craftResultSlotOf(menu);
+        List<Slot> inputs = craftInputSlotsOf(menu);
+
+        helper.assertValueEqual(inputs.size(), 4, "a two by two grid");
+        helper.assertValueEqual(result.index, menu.slots.size() - 5, "the crafting slots come last, so no earlier slot index moves");
+        helper.assertTrue(result.getItem().isEmpty(), "an empty grid crafts nothing");
+
+        inputs.get(0).set(new ItemStack(Items.OAK_PLANKS));
+        inputs.get(2).set(new ItemStack(Items.OAK_PLANKS));
+        helper.assertTrue(result.getItem().is(Items.STICK) && result.getItem().getCount() == 4, "two planks one above the other make four sticks");
+        helper.assertTrue(menu.slots.get(0).getItem().is(Items.IRON_SWORD), "the result must not show in the companion's main hand, which is menu slot zero");
+
+        menu.clicked(result.index, 0, ClickType.PICKUP, player);
+        helper.assertTrue(menu.getCarried().is(Items.STICK) && menu.getCarried().getCount() == 4, "taking the result puts four sticks on the cursor");
+        helper.assertTrue(inputs.get(0).getItem().isEmpty() && inputs.get(2).getItem().isEmpty(), "crafting uses up one of each ingredient");
+        helper.assertTrue(result.getItem().isEmpty(), "with the ingredients gone the result is empty again");
+        helper.assertTrue(companion.getItemBySlot(EquipmentSlot.MAINHAND).is(Items.IRON_SWORD), "the companion keeps her sword");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void shiftClickingTheCompanionMenusCraftResultCraftsEverythingIntoTheInventory(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        CompanionMenu menu = new CompanionMenu(7, player.getInventory(), companion);
+        Slot result = craftResultSlotOf(menu);
+        List<Slot> inputs = craftInputSlotsOf(menu);
+
+        inputs.get(1).set(new ItemStack(Items.OAK_LOG, 3));
+        helper.assertTrue(result.getItem().is(Items.OAK_PLANKS) && result.getItem().getCount() == 4, "one log makes four planks");
+
+        menu.clicked(result.index, 0, ClickType.QUICK_MOVE, player);
+        helper.assertValueEqual(countInInventory(player, Items.OAK_PLANKS), 12, "shift-clicking crafts all three logs into twelve planks");
+        helper.assertTrue(inputs.get(1).getItem().isEmpty(), "every log was used");
+        helper.assertTrue(result.getItem().isEmpty(), "nothing is left to craft");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void closingTheCompanionMenuReturnsWhateverIsLeftInTheCraftingGrid(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        CompanionMenu menu = new CompanionMenu(7, player.getInventory(), companion);
+        List<Slot> inputs = craftInputSlotsOf(menu);
+
+        inputs.get(0).set(new ItemStack(Items.COBBLESTONE, 5));
+        inputs.get(3).set(new ItemStack(Items.DIRT, 2));
+        helper.assertValueEqual(countInInventory(player, Items.COBBLESTONE), 0, "the cobblestone is in the grid, not the inventory");
+
+        menu.removed(player);
+        helper.assertValueEqual(countInInventory(player, Items.COBBLESTONE), 5, "the cobblestone comes back to the player");
+        helper.assertValueEqual(countInInventory(player, Items.DIRT), 2, "the dirt comes back to the player");
+        helper.assertTrue(inputs.get(0).getItem().isEmpty() && inputs.get(3).getItem().isEmpty(), "the grid is empty after closing");
         helper.succeed();
     }
 
@@ -16006,7 +16098,7 @@ public final class DropzoneGameTests {
         try {
             CompanionBackpacks.install(BackpackIntegration.NONE);
             CompanionAccessories.install(AccessoryIntegration.NONE);
-            helper.assertValueEqual(new CompanionMenu(1, new Inventory(player), companion).slots.size(), 83, "without integrations the menu keeps only its documented slots");
+            helper.assertValueEqual(new CompanionMenu(1, new Inventory(player), companion).slots.size(), 83 + 5, "without integrations the menu keeps only its documented slots and the crafting slots");
 
             AccessoryStandIn standIn = new AccessoryStandIn()
                     .withGroup("ring", 2, Items.GOLD_INGOT).withGroup("back", 1, Items.CHEST).withGroup("curio", 9, Items.EMERALD);
@@ -16014,7 +16106,7 @@ public final class DropzoneGameTests {
             Inventory inventory = new Inventory(player);
             CompanionMenu menu = new CompanionMenu(1, inventory, companion);
 
-            helper.assertValueEqual(menu.slots.size(), 83 + 12, "twelve accessory slots follow the documented ones");
+            helper.assertValueEqual(menu.slots.size(), 83 + 12 + 5, "twelve accessory slots follow the documented ones, then the crafting slots");
             helper.assertValueEqual(menu.accessorySlots().size(), 12, "one menu slot per accessory slot");
             helper.assertValueEqual(menu.slots.indexOf(menu.accessorySlots().get(0)), 83, "accessory slots start right after the documented indices");
             helper.assertValueEqual(menu.accessoryPanelWidth(), 2 * 18 + 14, "twelve slots need two columns");
@@ -16100,7 +16192,7 @@ public final class DropzoneGameTests {
             CompanionAccessories.install(new AccessoryStandIn().withGroup("curio", 60, Items.GOLD_INGOT));
             CompanionMenu menu = new CompanionMenu(1, new Inventory(player), companion);
             helper.assertValueEqual(menu.accessorySlots().size(), CompanionMenu.MAX_ACCESSORY_SLOTS, "extra slots are left out");
-            helper.assertValueEqual(menu.slots.size(), 83 + 48, "the documented slots plus the capped column set");
+            helper.assertValueEqual(menu.slots.size(), 83 + 48 + 5, "the documented slots plus the capped column set and the crafting slots");
             helper.assertValueEqual(menu.accessoryPanelWidth(), 6 * 18 + 14, "forty-eight slots fill six columns");
         } finally {
             CompanionAccessories.install(previousAccessories);
@@ -16125,7 +16217,7 @@ public final class DropzoneGameTests {
             companion.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.CHEST));
             CompanionMenu menu = new CompanionMenu(1, new Inventory(player), companion);
 
-            helper.assertValueEqual(menu.slots.size(), 83 + 54, "the backpack window adds fifty-four slots");
+            helper.assertValueEqual(menu.slots.size(), 83 + 54 + 5, "the backpack window adds fifty-four slots, then the crafting slots");
             helper.assertValueEqual(menu.backpackWindowSlots().size(), 54, "the window is nine columns by six rows");
             helper.assertValueEqual(menu.backpackSlotCount(), 81, "the menu knows the size of the worn pack when it is created");
             helper.assertTrue(menu.backpackAvailable(), "a worn pack makes the backpack button available");

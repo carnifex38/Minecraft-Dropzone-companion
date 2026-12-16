@@ -228,18 +228,13 @@ public class CompanionInventoryScreen extends AbstractContainerScreen<CompanionM
         };
     }
 
-    private static final int CRAFTING_AREA_X1 = 92;
-    private static final int CRAFTING_AREA_Y1 = 9;
-    private static final int CRAFTING_AREA_X2 = 175;
-    private static final int CRAFTING_AREA_Y2 = 61;
-
     private static final int PANEL_BACKGROUND_COLOR = 0xFFC6C6C6;
 
     private static final ResourceLocation HEART_ICON_SPRITE = ResourceLocation.withDefaultNamespace("hud/heart/full");
     private static final ResourceLocation ARMOR_ICON_SPRITE = ResourceLocation.withDefaultNamespace("hud/armor_full");
     private static final int STATS_ICON_SIZE = 9;
-    private static final int STATS_X = CRAFTING_AREA_X1 + 2;
-    private static final int STATS_HEALTH_ROW_Y = CRAFTING_AREA_Y1 + 4;
+    private static final int STATS_X = InventoryPanelArt.STATS_AREA_LEFT + 2;
+    private static final int STATS_HEALTH_ROW_Y = InventoryPanelArt.STATS_AREA_TOP + 4;
     private static final int STATS_BAR_X = STATS_X + STATS_ICON_SIZE + 3;
     private static final int STATS_BAR_WIDTH = 64;
     private static final int STATS_BAR_HEIGHT = 8;
@@ -260,14 +255,14 @@ public class CompanionInventoryScreen extends AbstractContainerScreen<CompanionM
         graphics.blit(TEXTURE, x + CompanionMenu.COMPANION_PANEL_X, y, 0, 0, PANEL_WIDTH, PANEL_HEIGHT);
         graphics.blit(TEXTURE, x + CompanionMenu.PLAYER_PANEL_X, y, 0, 0, PANEL_WIDTH, PANEL_HEIGHT);
 
+        graphics.fill(
+                x + CompanionMenu.COMPANION_PANEL_X + InventoryPanelArt.STATS_AREA_LEFT, y + InventoryPanelArt.STATS_AREA_TOP,
+                x + CompanionMenu.COMPANION_PANEL_X + InventoryPanelArt.STATS_AREA_RIGHT, y + InventoryPanelArt.STATS_AREA_BOTTOM,
+                PANEL_BACKGROUND_COLOR
+        );
         graphics.blit(
                 TEXTURE, x + CompanionMenu.COMPANION_PANEL_X + CompanionMenu.MAINHAND_X, y + CompanionMenu.MAINHAND_Y,
                 CompanionMenu.OFFHAND_X, CompanionMenu.OFFHAND_Y, 18, 18
-        );
-        graphics.fill(
-                x + CompanionMenu.COMPANION_PANEL_X + CRAFTING_AREA_X1, y + CRAFTING_AREA_Y1,
-                x + CompanionMenu.COMPANION_PANEL_X + CRAFTING_AREA_X2, y + CRAFTING_AREA_Y2,
-                PANEL_BACKGROUND_COLOR
         );
         this.renderCompanionStats(graphics, x + CompanionMenu.COMPANION_PANEL_X, y);
         this.renderAccessoryPanel(graphics, x, y);

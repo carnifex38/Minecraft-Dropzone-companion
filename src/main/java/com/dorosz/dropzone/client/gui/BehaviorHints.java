@@ -15,7 +15,6 @@ final class BehaviorHints {
         TETHER_DISTANCE,
         FOOD_AT_HAND,
         USE_LANTERN,
-        ASSIST_STRANGERS,
         ALLIES_AND_ENEMIES,
         CHAT_SETTINGS,
         RELEASE;

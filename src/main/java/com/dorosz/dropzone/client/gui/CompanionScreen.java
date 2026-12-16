@@ -26,7 +26,6 @@ import com.dorosz.dropzone.ai.woodcutting.CompanionWoodCuttingController;
 import com.dorosz.dropzone.client.debug.HomeRadiusDebugState;
 import com.dorosz.dropzone.client.debug.WorkRadiusDebugState;
 import com.dorosz.dropzone.client.skin.SkinLibrary;
-import com.dorosz.dropzone.entity.CombatDuty;
 import com.dorosz.dropzone.entity.CombatProfile;
 import com.dorosz.dropzone.entity.CombatStance;
 import com.dorosz.dropzone.entity.LowHealthResponse;
@@ -51,7 +50,6 @@ import com.dorosz.dropzone.network.SetCompanionPersonalityPayload;
 import com.dorosz.dropzone.network.ReleaseCompanionPayload;
 import com.dorosz.dropzone.network.RequestDismissalPayload;
 import com.dorosz.dropzone.network.SetAllWorkJobsEnabledPayload;
-import com.dorosz.dropzone.network.SetCombatDutyPayload;
 import com.dorosz.dropzone.network.SetCombatProfilePayload;
 import com.dorosz.dropzone.network.SetCombatStancePayload;
 import com.dorosz.dropzone.network.SetLowHealthResponsePayload;
@@ -703,7 +701,7 @@ public class CompanionScreen extends Screen {
                 .mapToInt(toggle -> this.font.width(Component.translatable(toggle.labelKey())))
                 .max()
                 .orElse(0);
-        int columns = CanvasLayout.toggleColumns(w, widestLabel);
+        int columns = Math.min(toggles.size(), CanvasLayout.toggleColumns(w, widestLabel));
         for (int i = 0; i < toggles.size(); i++) {
             BehaviorToggle toggle = toggles.get(i);
             int column = i % columns;
@@ -902,10 +900,7 @@ public class CompanionScreen extends Screen {
 
         y = this.addToggleGrid(x, y, w, List.of(
                 new BehaviorToggle("dropzone.screen.behavior.use_lantern", BehaviorHints.Setting.USE_LANTERN,
-                        this.companion.isLanternEnabled(), this::toggleLantern),
-                new BehaviorToggle("dropzone.screen.behavior.assist_strangers", BehaviorHints.Setting.ASSIST_STRANGERS,
-                        this.companion.isCombatDutyEnabled(CombatDuty.ASSIST_STRANGERS),
-                        enabled -> this.toggleCombatDuty(CombatDuty.ASSIST_STRANGERS, enabled))
+                        this.companion.isLanternEnabled(), this::toggleLantern)
         ));
 
         y = this.addFieldRow(x, y, w, "dropzone.screen.behavior.allies_and_enemies", Component.empty(),
@@ -1062,12 +1057,6 @@ public class CompanionScreen extends Screen {
     private void toggleLantern(boolean enabled) {
         this.companion.setLanternEnabled(enabled);
         PacketDistributor.sendToServer(new SetLanternEnabledPayload(this.companion.getId(), enabled));
-        this.rebuild();
-    }
-
-    private void toggleCombatDuty(CombatDuty duty, boolean enabled) {
-        this.companion.setCombatDutyEnabled(duty, enabled);
-        PacketDistributor.sendToServer(new SetCombatDutyPayload(this.companion.getId(), duty, enabled));
         this.rebuild();
     }
 

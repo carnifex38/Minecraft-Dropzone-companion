@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -77,6 +78,20 @@ class BehaviorHintsTest {
         for (BehaviorHints.Setting setting : BehaviorHints.Setting.values()) {
             assertLine(lines, setting.key(), 0);
         }
+    }
+
+    @Test
+    void theAlliesAndEnemiesScreenLabelsEverySwitchItHolds() throws IOException {
+        Map<String, String> lines = englishLines();
+        assertLine(lines, "dropzone.screen.relations.protect_from_owner", 0);
+        assertLine(lines, "dropzone.screen.relations.retaliate_against_players", 0);
+        assertLine(lines, "dropzone.screen.relations.assist_strangers", 0);
+    }
+
+    @Test
+    void theAlliesAndEnemiesHintNamesTheStrangersSwitchSinceItLivesThere() throws IOException {
+        String hint = englishLines().get(BehaviorHints.Setting.ALLIES_AND_ENEMIES.key());
+        assertTrue(hint.toLowerCase(Locale.ROOT).contains("strangers"), hint);
     }
 
     @Test

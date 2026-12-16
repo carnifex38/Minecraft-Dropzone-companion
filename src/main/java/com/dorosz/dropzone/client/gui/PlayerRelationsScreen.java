@@ -29,6 +29,7 @@ public final class PlayerRelationsScreen extends DialogScreen {
     private static final int SECTION_HEIGHT = 12;
     private static final int PREFERRED_BODY_HEIGHT = 150;
     private static final int FOOTER_ROWS = 3;
+    private static final int SWITCH_ROWS = 3;
     private static final int PANEL_FILL_COLOR = 0xF0101010;
 
     private final Screen parent;
@@ -67,7 +68,7 @@ public final class PlayerRelationsScreen extends DialogScreen {
     }
 
     private static int contentHeight(PlayerRelations.Snapshot snapshot) {
-        return 2 * (ROW_HEIGHT + ROW_GAP) + listHeight(snapshot.allies().size()) + listHeight(snapshot.enemies().size()) - ROW_GAP;
+        return SWITCH_ROWS * (ROW_HEIGHT + ROW_GAP) + listHeight(snapshot.allies().size()) + listHeight(snapshot.enemies().size()) - ROW_GAP;
     }
 
     private static int footerHeight() {
@@ -95,7 +96,12 @@ public final class PlayerRelationsScreen extends DialogScreen {
                 snapshot.protectFromOwner(), on -> PacketDistributor.sendToServer(EditPlayerRelationsPayload.setProtectFromOwner(on))));
         y += ROW_HEIGHT + ROW_GAP;
         this.addBodyWidget(new ToggleRow(x, y, w, ROW_HEIGHT, Component.translatable("dropzone.screen.relations.retaliate_against_players"),
-                this.companion.isCombatDutyEnabled(CombatDuty.RETALIATE_AGAINST_PLAYERS), this::setRetaliateAgainstPlayers));
+                this.companion.isCombatDutyEnabled(CombatDuty.RETALIATE_AGAINST_PLAYERS),
+                on -> this.setCombatDuty(CombatDuty.RETALIATE_AGAINST_PLAYERS, on)));
+        y += ROW_HEIGHT + ROW_GAP;
+        this.addBodyWidget(new ToggleRow(x, y, w, ROW_HEIGHT, Component.translatable("dropzone.screen.relations.assist_strangers"),
+                this.companion.isCombatDutyEnabled(CombatDuty.ASSIST_STRANGERS),
+                on -> this.setCombatDuty(CombatDuty.ASSIST_STRANGERS, on)));
         y += ROW_HEIGHT + ROW_GAP;
         y = this.addList(x, y, w, "dropzone.screen.relations.allies", snapshot.allies());
         this.addList(x, y, w, "dropzone.screen.relations.enemies", snapshot.enemies());
@@ -136,9 +142,9 @@ public final class PlayerRelationsScreen extends DialogScreen {
         return y;
     }
 
-    private void setRetaliateAgainstPlayers(boolean enabled) {
-        this.companion.setCombatDutyEnabled(CombatDuty.RETALIATE_AGAINST_PLAYERS, enabled);
-        PacketDistributor.sendToServer(new SetCombatDutyPayload(this.companion.getId(), CombatDuty.RETALIATE_AGAINST_PLAYERS, enabled));
+    private void setCombatDuty(CombatDuty duty, boolean enabled) {
+        this.companion.setCombatDutyEnabled(duty, enabled);
+        PacketDistributor.sendToServer(new SetCombatDutyPayload(this.companion.getId(), duty, enabled));
         this.rebuild();
     }
 

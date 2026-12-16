@@ -13,15 +13,27 @@ import com.dorosz.dropzone.entity.CombatProfile;
 import com.dorosz.dropzone.entity.CompanionBackpacks;
 import com.dorosz.dropzone.entity.CompanionEntity;
 
+import net.minecraft.network.protocol.game.ClientboundContainerSetSlotPacket;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Container;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.CraftingContainer;
 import net.minecraft.world.inventory.DataSlot;
 import net.minecraft.world.inventory.InventoryMenu;
+import net.minecraft.world.inventory.ResultContainer;
+import net.minecraft.world.inventory.ResultSlot;
 import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.inventory.TransientCraftingContainer;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.CraftingInput;
+import net.minecraft.world.item.crafting.CraftingRecipe;
+import net.minecraft.world.item.crafting.RecipeHolder;
+import net.minecraft.world.item.crafting.RecipeType;
+import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.items.IItemHandlerModifiable;
 import net.neoforged.neoforge.items.ItemHandlerHelper;
 import net.neoforged.neoforge.items.ItemStackHandler;
@@ -39,6 +51,11 @@ public class CompanionMenu extends AbstractContainerMenu {
     public static final int OFFHAND_Y = 62;
     public static final int ANIMAL_TAG_X = 152;
     public static final int ANIMAL_TAG_Y = 62;
+    private static final int CRAFT_GRID_SIZE = 2;
+    private static final int CRAFT_GRID_X = 98;
+    private static final int CRAFT_GRID_Y = 18;
+    private static final int CRAFT_RESULT_X = 154;
+    private static final int CRAFT_RESULT_Y = 28;
 
     public static final int MAINHAND_X = 77;
     public static final int MAINHAND_Y = 44;
@@ -100,6 +117,10 @@ public class CompanionMenu extends AbstractContainerMenu {
     private final int accessoryColumns;
     private final int accessoryStart;
     private final boolean hasBackpackWindow;
+    private final Player player;
+    private final CraftingContainer craftSlots = new TransientCraftingContainer(this, CRAFT_GRID_SIZE, CRAFT_GRID_SIZE);
+    private final ResultContainer resultSlots = new ResultContainer();
+    private final int craftResultIndex;
     private final DataSlot backpackSlotCount = DataSlot.standalone();
     private final DataSlot backpackExpanded = DataSlot.standalone();
     private final DataSlot backpackScrollRow = DataSlot.standalone();
@@ -109,6 +130,7 @@ public class CompanionMenu extends AbstractContainerMenu {
         this.companion = companion;
         this.clientSide = playerInventory.player.level().isClientSide;
         Player player = playerInventory.player;
+        this.player = player;
 
         this.addSlot(new LivingEquipmentSlot(
                 new EquipmentSlotContainer(companion, EquipmentSlot.MAINHAND), companion, EquipmentSlot.MAINHAND,
@@ -165,6 +187,14 @@ public class CompanionMenu extends AbstractContainerMenu {
         this.hasBackpackWindow = CompanionBackpacks.isPresent();
         if (this.hasBackpackWindow) {
             this.addBackpackWindowSlots(companion);
+        }
+
+        this.craftResultIndex = this.slots.size();
+        this.addSlot(new ResultSlot(player, this.craftSlots, this.resultSlots, 0, PLAYER_PANEL_X + CRAFT_RESULT_X, CRAFT_RESULT_Y));
+        for (int row = 0; row < CRAFT_GRID_SIZE; row++) {
+            for (int col = 0; col < CRAFT_GRID_SIZE; col++) {
+                this.addSlot(new Slot(this.craftSlots, col + row * CRAFT_GRID_SIZE, PLAYER_PANEL_X + CRAFT_GRID_X + col * SLOT_PITCH, CRAFT_GRID_Y + row * SLOT_PITCH));
+            }
         }
 
         this.addDataSlot(this.backpackSlotCount);
@@ -340,8 +370,43 @@ public class CompanionMenu extends AbstractContainerMenu {
     }
 
     @Override
+    public void slotsChanged(Container container) {
+        if (container == this.craftSlots) {
+            this.refreshCraftingResult();
+        }
+    }
+
+    private void refreshCraftingResult() {
+        Level level = this.player.level();
+        if (level.isClientSide || !(this.player instanceof ServerPlayer serverPlayer)) {
+            return;
+        }
+        CraftingInput input = this.craftSlots.asCraftInput();
+        ItemStack output = ItemStack.EMPTY;
+        Optional<RecipeHolder<CraftingRecipe>> recipe = level.getServer().getRecipeManager().getRecipeFor(RecipeType.CRAFTING, input, level);
+        if (recipe.isPresent() && this.resultSlots.setRecipeUsed(level, serverPlayer, recipe.get())) {
+            ItemStack assembled = recipe.get().value().assemble(input, level.registryAccess());
+            if (assembled.isItemEnabled(level.enabledFeatures())) {
+                output = assembled;
+            }
+        }
+        this.resultSlots.setItem(0, output);
+        this.setRemoteSlot(this.craftResultIndex, output);
+        serverPlayer.connection.send(new ClientboundContainerSetSlotPacket(this.containerId, this.incrementStateId(), this.craftResultIndex, output));
+    }
+
+    @Override
+    public void removed(Player player) {
+        super.removed(player);
+        this.resultSlots.clearContent();
+        if (!player.level().isClientSide) {
+            this.clearContainer(player, this.craftSlots);
+        }
+    }
+
+    @Override
     public boolean canTakeItemForPickAll(ItemStack stack, Slot slot) {
-        return slot.isActive() && super.canTakeItemForPickAll(stack, slot);
+        return slot.container != this.resultSlots && slot.isActive() && super.canTakeItemForPickAll(stack, slot);
     }
 
     @Override
@@ -363,6 +428,9 @@ public class CompanionMenu extends AbstractContainerMenu {
                 if (!this.moveItemStackTo(stackInSlot, PLAYER_INV_START, BASE_SLOT_COUNT, true)) {
                     return ItemStack.EMPTY;
                 }
+                if (index == this.craftResultIndex) {
+                    slot.onQuickCraft(stackInSlot, result);
+                }
             } else if (!this.quickMoveFromPlayerInventory(stackInSlot, index)) {
                 return ItemStack.EMPTY;
             }
@@ -376,6 +444,9 @@ public class CompanionMenu extends AbstractContainerMenu {
                 return ItemStack.EMPTY;
             }
             slot.onTake(player, stackInSlot);
+            if (index == this.craftResultIndex) {
+                player.drop(stackInSlot, false);
+            }
         }
         return result;
     }
