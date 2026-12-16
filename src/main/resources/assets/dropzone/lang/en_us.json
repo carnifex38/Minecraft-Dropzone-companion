@@ -18,6 +18,8 @@
   "dropzone.message.no_safe_summon_spot": "No safe spot to bring your companion to. Move somewhere more open and try again.",
   "dropzone.message.no_home_set": "This companion has no home set.",
   "dropzone.message.no_backpack": "This companion is not wearing a backpack.",
+  "dropzone.message.pit_rescue_home": "%s was trapped with no way out and has been sent home.",
+  "dropzone.message.pit_rescue_to_owner": "%s was trapped with no way out and has been brought to you.",
   "dropzone.message.home_blocked": "Home is blocked. Clear a safe standing space and try again.",
   "dropzone.message.companion_unreachable": "Could not reach that companion right now. Try again in a moment.",
   "dropzone.message.summon_pending": "Calling %s. This can take a few seconds when they are far away.",

@@ -11,6 +11,7 @@ public final class FailedTargetTracker {
     private static final long EXPIRY_MS = 15_000L;
     private static final long FAILURE_MEMORY_MS = 5 * 60_000L;
     private static final int PERMANENT_FAILURE_THRESHOLD = 3;
+    private static final int FORGET_RADIUS_BLOCKS = 2;
 
     private record FailureRecord(int count, long expiresAt) {}
 
@@ -59,6 +60,17 @@ public final class FailedTargetTracker {
             return false;
         }
         return record.count() >= PERMANENT_FAILURE_THRESHOLD;
+    }
+
+    public void forgetAround(BlockPos opened) {
+        this.expirations.keySet().removeIf(key -> isNear(key, opened));
+        this.failureRecords.keySet().removeIf(key -> isNear(key, opened));
+    }
+
+    private static boolean isNear(long key, BlockPos center) {
+        return Math.abs(BlockPos.getX(key) - center.getX()) <= FORGET_RADIUS_BLOCKS
+                && Math.abs(BlockPos.getY(key) - center.getY()) <= FORGET_RADIUS_BLOCKS
+                && Math.abs(BlockPos.getZ(key) - center.getZ()) <= FORGET_RADIUS_BLOCKS;
     }
 
     public void clear() {

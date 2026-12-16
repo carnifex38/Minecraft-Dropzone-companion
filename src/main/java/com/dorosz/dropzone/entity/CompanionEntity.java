@@ -79,6 +79,7 @@ import com.dorosz.dropzone.ai.combat.CompanionWeaponSelectionGoal;
 import com.dorosz.dropzone.ai.pathfinding.CompanionFenceGateGoal;
 import com.dorosz.dropzone.ai.pathfinding.CompanionMoveControl;
 import com.dorosz.dropzone.ai.pathfinding.CompanionPathNavigation;
+import com.dorosz.dropzone.ai.rescue.CompanionPitRescueGoal;
 import com.dorosz.dropzone.ai.social.CompanionBarkGoal;
 import com.dorosz.dropzone.ai.social.CompanionPendingSpeechGoal;
 import com.dorosz.dropzone.ai.social.CompanionPeriodicSocialGoal;
@@ -318,7 +319,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.INT);
     public static final int MIN_WORK_RADIUS = 16;
     public static final int MAX_WORK_RADIUS = 128;
-    private static final int DEFAULT_WORK_RADIUS = 48;
+    private static final int DEFAULT_WORK_RADIUS = 32;
 
     private static final EntityDataAccessor<Boolean> DATA_BREAKS_ENABLED =
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
@@ -2202,6 +2203,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.goalSelector.addGoal(2, new CompanionSpellcastingGoal(this, SpellcastingIntegration.Role.HEAL));
         this.goalSelector.addGoal(2, new CompanionEmergencyRetreatGoal(this));
         this.goalSelector.addGoal(2, new CompanionReturnToPostGoal(this));
+        this.goalSelector.addGoal(2, new CompanionPitRescueGoal(this));
 
         this.goalSelector.addGoal(2, new CompanionWeaponSelectionGoal(this));
 

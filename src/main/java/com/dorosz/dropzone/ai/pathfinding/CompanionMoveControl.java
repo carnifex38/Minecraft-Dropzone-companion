@@ -6,8 +6,11 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.control.MoveControl;
 import net.minecraft.world.level.block.FenceGateBlock;
+import net.minecraft.world.level.pathfinder.Node;
+import net.minecraft.world.level.pathfinder.Path;
 
 public class CompanionMoveControl extends MoveControl {
+    private static final double CLIMB_NODE_PASSED_HEIGHT = 0.6D;
 
     private boolean strafeLookAheadChecked;
 
@@ -101,5 +104,19 @@ public class CompanionMoveControl extends MoveControl {
         float yaw = (float) (Mth.atan2(zDif, xDif) * 180.0F / (float) Math.PI) - 90.0F;
         this.mob.setYRot(this.rotlerp(this.mob.getYRot(), yaw, 90.0F));
         this.mob.setSpeed((float) (this.speedModifier * this.mob.getAttributeValue(Attributes.MOVEMENT_SPEED)));
+        if (!this.mob.horizontalCollision && isClimbingUpTowardNextPathNode()) {
+            this.mob.getJumpControl().jump();
+        }
+    }
+
+    private boolean isClimbingUpTowardNextPathNode() {
+        Path path = this.mob.getNavigation().getPath();
+        if (path == null || path.isDone() || path.getNextNodeIndex() == 0) {
+            return false;
+        }
+        Node previous = path.getNode(path.getNextNodeIndex() - 1);
+        Node next = path.getNextNode();
+        return previous.x == next.x && previous.z == next.z && next.y > previous.y
+                && this.mob.getY() < next.y + CLIMB_NODE_PASSED_HEIGHT;
     }
 }

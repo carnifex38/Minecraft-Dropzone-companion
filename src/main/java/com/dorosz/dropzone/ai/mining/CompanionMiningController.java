@@ -56,6 +56,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.pathfinder.Node;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -180,7 +181,7 @@ public final class CompanionMiningController {
                 BlockPos navTarget = approachDestination(companion, serverLevel, target);
                 boolean alreadyThere = navTarget.equals(companion.blockPosition());
                 Path path = alreadyThere ? null : approachPath(companion, state, navTarget);
-                boolean reachable = !alreadyThere && CompanionEntity.isPathUsable(path, target, MINE_RANGE_SQR);
+                boolean reachable = !alreadyThere && isApproachPathUsable(companion, state, path, target);
                 if (state.activeSitePos() != null) {
                     Dropzone.LOGGER.info(
                             "{} {} approaching target {} via waypoint {} (distance {}) from {} reachable={} alreadyThere={}",
@@ -244,7 +245,7 @@ public final class CompanionMiningController {
     private static Path approachPath(CompanionEntity companion, CompanionMiningState state, BlockPos navTarget) {
         if (state.activeSiteTask() == null && companion.canProbePathNow()) {
             Path scoutPath = companion.probePath(navTarget, 1, SCOUT_PROBE_RANGE, SCOUT_PROBE_NODES);
-            if (CompanionEntity.isPathUsable(scoutPath, navTarget, MINE_RANGE_SQR)) {
+            if (isUsableMiningPath(companion, scoutPath, navTarget)) {
                 return scoutPath;
             }
         }
@@ -870,7 +871,25 @@ public final class CompanionMiningController {
             return true;
         }
         Path path = companion.probePath(pos, 1, SCOUT_PROBE_RANGE, SCOUT_PROBE_NODES);
-        return CompanionEntity.isPathUsable(path, pos, MINE_RANGE_SQR);
+        return isUsableMiningPath(companion, path, pos);
+    }
+
+    private static boolean isApproachPathUsable(CompanionEntity companion, CompanionMiningState state, @Nullable Path path, BlockPos target) {
+        return state.activeSiteTask() == null
+                ? isUsableMiningPath(companion, path, target)
+                : CompanionEntity.isPathUsable(path, target, MINE_RANGE_SQR);
+    }
+
+    private static boolean isUsableMiningPath(CompanionEntity companion, @Nullable Path path, BlockPos target) {
+        if (path == null || path.getNodeCount() == 0) {
+            return false;
+        }
+        if (path.canReach()) {
+            return true;
+        }
+        Node end = path.getNode(path.getNodeCount() - 1);
+        Vec3 eyeAtEnd = new Vec3(end.x + 0.5D, end.y + companion.getEyeHeight(), end.z + 0.5D);
+        return eyeAtEnd.distanceToSqr(Vec3.atCenterOf(target)) <= MINE_RANGE_SQR;
     }
 
     private static boolean isStillValidTarget(CompanionEntity companion, BlockPos pos) {
@@ -1018,6 +1037,24 @@ public final class CompanionMiningController {
         }
         level.setBlockAndUpdate(pos, expected);
         return true;
+    }
+
+    private static final int RESCUE_DIG_MIN_TICKS = 6;
+    private static final int RESCUE_DIG_MAX_TICKS = 80;
+    private static final float RESCUE_DIG_CORRECT_TOOL_FACTOR = 30.0F;
+    private static final float RESCUE_DIG_WRONG_TOOL_FACTOR = 100.0F;
+
+    public static int ticksToDigForRescue(CompanionEntity companion, ServerLevel level, BlockPos pos) {
+        BlockState state = level.getBlockState(pos);
+        ensureToolEquippedFor(companion, state);
+        ItemStack tool = companion.getItemBySlot(EquipmentSlot.MAINHAND);
+        float toolSpeed = Math.max(1.0F, tool.getDestroySpeed(state));
+        float factor = tool.isCorrectToolForDrops(state) ? RESCUE_DIG_CORRECT_TOOL_FACTOR : RESCUE_DIG_WRONG_TOOL_FACTOR;
+        return Mth.clamp(Mth.ceil(state.getDestroySpeed(level, pos) * factor / toolSpeed), RESCUE_DIG_MIN_TICKS, RESCUE_DIG_MAX_TICKS);
+    }
+
+    public static boolean digBlockForRescue(CompanionEntity companion, ServerLevel level, BlockPos pos) {
+        return tryMineTunnelBlock(companion, level, pos);
     }
 
     private static boolean tryMineTunnelBlock(CompanionEntity companion, ServerLevel level, BlockPos pos) {
@@ -1191,6 +1228,7 @@ public final class CompanionMiningController {
         if (!level.destroyBlock(pos, false, companion, 512)) {
             return false;
         }
+        companion.getMiningState().failedTargets().forgetAround(pos);
         for (ItemStack drop : drops) {
             ItemStack remainder = AssignedStorage.insertIntoCargo(companion, drop);
             if (!remainder.isEmpty()) {
