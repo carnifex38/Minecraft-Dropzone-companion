@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Dropzone Companion Log</title>
-<meta name="claude:search" content="A development log for Dropzone Companion, a NeoForge 1.21.1 companion mod for Minecraft. It lists what the companion can do today as status cards with progress pills, grouped into combat, home base, work and jobs, mod integrations, hardening and extras, and ends with ideas that are not scheduled yet. Also called a changelog or project status page.">
+<meta name="claude:search" content="A development log for Dropzone Companion, a NeoForge 1.21.1 companion mod for Minecraft. It lists what the companion can do today as cards grouped by what a player cares about: combat, combat profiles and magic, home base, following and movement, work and jobs, personality and chat, customizing and managing companions, and mod support. Fixes are kept in a separate short list, and the page ends with ideas that are not scheduled yet. Also called a changelog or project status page.">
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -328,6 +328,67 @@
     font-family: "IBM Plex Mono", monospace;
     line-height: 1.9;
   }
+
+  .status.built { background: var(--slate-soft); color: var(--slate-ink); border-color: transparent; }
+  .item .status { min-width: 60px; text-align: center; }
+
+  .legend {
+    margin: -26px 0 44px;
+    color: var(--muted);
+    font-size: 13.5px;
+  }
+
+  .legend b {
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  .legend .done-word { color: var(--moss-ink); }
+  .legend .built-word { color: var(--slate-ink); }
+
+  .fix-group {
+    margin: 22px 0 8px;
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  .fix-group:first-of-type { margin-top: 0; }
+
+  .fix-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    overflow: hidden;
+  }
+
+  .fix-list li {
+    display: grid;
+    grid-template-columns: minmax(150px, 240px) 1fr;
+    gap: 2px 18px;
+    padding: 9px 18px;
+    border-top: 1px solid var(--border);
+    font-size: 14px;
+    line-height: 1.45;
+  }
+
+  .fix-list li:first-child { border-top: 0; }
+  .fix-list b { font-weight: 600; color: var(--ink); }
+  .fix-list span { color: var(--ink-soft); }
+
+  @media (max-width: 560px) {
+    .fix-list li { grid-template-columns: 1fr; }
+  }
 </style>
 </head>
 <body>
@@ -337,815 +398,578 @@
   <div class="masthead">
     <div class="eyebrow">Dropzone &middot; NeoForge 1.21.1 &middot; Companion Mod</div>
     <h1>Development Log</h1>
-    <p>A running record of what the companion can do today, and what's still ahead — organized by the same milestones the mod was actually built in.</p>
+    <p>What the companion can do today, written for the people who play with it. Fixes have their own short list near the end.</p>
   </div>
 
   <div class="overview">
     <div class="stat">
-      <div class="n">7<small>/7</small></div>
-      <div class="label">Combat AI overhaul</div>
+      <div class="n">8</div>
+      <div class="label">Work jobs</div>
       <div class="track">
-        <i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i>
+        <i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i>
       </div>
     </div>
     <div class="stat">
-      <div class="n">6<small>/6</small></div>
-      <div class="label">Home Base system</div>
+      <div class="n">9</div>
+      <div class="label">Combat profiles</div>
       <div class="track">
-        <i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i>
+        <i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i>
       </div>
     </div>
     <div class="stat">
-      <div class="n">10<small>/10</small></div>
-      <div class="label">Work &amp; jobs</div>
+      <div class="n">10</div>
+      <div class="label">Personalities</div>
       <div class="track">
         <i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i>
       </div>
     </div>
     <div class="stat">
-      <div class="n">65<small>+</small></div>
-      <div class="label">Systems shipped &amp; live-tested</div>
+      <div class="n">4</div>
+      <div class="label">Mods supported</div>
       <div class="track">
-        <i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i>
+        <i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i>
       </div>
     </div>
   </div>
 
+  <p class="legend"><b class="done-word">Done</b> means confirmed working in a real game. <b class="built-word">Built</b> means finished and passing its automated tests, waiting to be seen in a real game.</p>
+
   <section>
     <div class="section-head">
-      <h2>Foundations</h2>
-      <span class="count-pill">movement &middot; combat basics &middot; gear</span>
+      <h2>Combat</h2>
+      <span class="count-pill">stances &middot; kiting &middot; survival</span>
     </div>
-    <p class="section-sub">The base the companion has been built on top of since the earliest milestones.</p>
+    <p class="section-sub">How the companion fights, and how it stays alive.</p>
     <div class="items">
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Taming &amp; parkour-aware pathfinding</h3>
-        <p>Real jump-shortcut and safe-drop pathing, not just flat-ground navigation — the companion can take a genuine shortcut over a ledge instead of walking all the way around.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Doors, fence gates, ladders &amp; vines</h3>
-        <p>Opens wooden doors and fence gates on the way through and closes them behind it, and climbs ladders and vines — so a base with real doorways and towers is fully walkable.</p>
-      </div>
       <div class="item">
         <span class="status done">Done</span>
         <h3>Combat stances</h3>
-        <p>Passive, Defensive, Reactive, Aggressive — how eagerly the companion picks or joins a fight, selectable per-companion.</p>
+        <p>Passive, Defensive, Reactive or Aggressive, set per companion. It defends you, helps with whatever you are fighting, hits back when struck, and on Aggressive hunts nearby hostiles.</p>
       </div>
       <div class="item">
         <span class="status done">Done</span>
-        <h3>Reactive melee combat &amp; target selection</h3>
-        <p>Defends the owner, assists whatever the owner is fighting, retaliates when hit, and (on Aggressive) proactively hunts nearby hostiles.</p>
+        <h3>Gear upgrades, crits and sweeps</h3>
+        <p>Swaps to better gear it is carrying. Falling attacks crit and swords sweep, the same mechanics a player gets.</p>
       </div>
       <div class="item">
         <span class="status done">Done</span>
-        <h3>Real equipment &amp; inventory screen</h3>
-        <p>A genuine drag-and-drop container GUI — hotbar, general storage, and six real equipment slots, each rendered as an actual slot box, not a menu mock-up.</p>
+        <h3>Eats, drinks and heals mid-fight</h3>
+        <p>Eats, drinks and throws potions with the real animations, regenerates when well fed, and flees to heal when critically hurt and outnumbered.</p>
       </div>
       <div class="item">
         <span class="status done">Done</span>
-        <h3>Weapon-swap AI &amp; combat profiles</h3>
-        <p>Automatically upgrades to better gear it's carrying. Pure Melee, Pure Ranged, Adaptive, and Melee-First Hybrid profiles decide when it should be swinging versus shooting.</p>
+        <h3>Low Health setting</h3>
+        <p>Choose per companion: Retreat to heal (only with food in its hotbar), Always retreat, or Stand your ground. A retreat is one flee, one bite, then holding its distance on a five-second cooldown; a wounded companion that does not retreat fights carefully, kiting even a single zombie.</p>
       </div>
       <div class="item">
-        <span class="status done">Done</span>
-        <h3>Critical hits &amp; sweep attacks</h3>
-        <p>Real fall-triggered crits and sword sweep, the same mechanics a player gets.</p>
-      </div>
-    </div>
-  </section>
-
-  <section>
-    <div class="section-head">
-      <h2>Multi-Mob Combat AI Overhaul</h2>
-      <span class="count-pill">7 / 7 sub-milestones</span>
-    </div>
-    <p class="section-sub">What the companion does once it's outnumbered, not just fighting one thing at a time.</p>
-    <div class="items">
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>1 &middot; Health &amp; resource management</h3>
-        <p>Real held-item eating, drinking, and potion-throwing with the actual animations, passive well-fed regen, and an emergency flee-then-heal when critically hurt and outnumbered.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>2 &middot; Shared threat &amp; escape-route sensing</h3>
-        <p>One reusable "how much danger is nearby, and where's the best way out" system every other combat behavior below is built on.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>3 &middot; Swarm kiting</h3>
-        <p>Fights a pack the way a player does. It keeps three or more pursuers in the band between its own 2.8-block reach and a zombie's 1.4, strikes whoever steps into that band first, backs off only when one gets inside 2 blocks, and holds its ground otherwise — still facing the primary threat, and checking the ground behind it, one-block steps included, before every move. Archers and other ranged attackers never count as pursuers, so a pack of skeletons is fought rather than backed away from. A Spellcaster or Cleric that knows an attack spell keeps six blocks off a pack instead and casts at the nearest zombie; the Hardening section has that card. Rebuilt in November 2026 after the first version either kited too far to land a hit or traded blows at equal reach.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>4 &middot; Trapped / last stand</h3>
-        <p>When there's truly nowhere left to run, it fights back for real — focusing the weakest nearby attacker to thin the crowd fastest — instead of standing there healing undefended.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>5 &middot; Surrounded / escape</h3>
-        <p>Sorts the pack by bearing, finds the widest free gap between neighbouring pursuers, and sprints through it the moment it is surrounded or two of them crowd inside 2 blocks. A debug overlay (/dropzone debugkiting) draws the pack outline, the chosen gap, and both reach rings live.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>6 &middot; Low Health setting</h3>
-        <p>A per-companion choice on the Behavior card: Retreat to heal (only while it has food in its hotbar), Always retreat, or Stand your ground. A retreat is now one flee, one bite, then holding its distance while it regenerates, with a five-second cooldown — not the sprint-stop-sprint loop a hungry companion used to fall into. A wounded companion that cannot or will not retreat fights carefully instead, kiting even a single zombie.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>7 &middot; Finishes the fight</h3>
-        <p>Once its target drops, anything still chasing it is next — in Follow, Wander, and Home mode alike, and even just outside its home radius — so a pack is finished before it goes back to following you or wandering the base, instead of walking off with zombies on its heels.</p>
-      </div>
-    </div>
-  </section>
-
-  <section>
-    <div class="section-head">
-      <h2>Home Base &amp; Companion Management</h2>
-      <span class="count-pill">6 / 6 milestones</span>
-    </div>
-    <p class="section-sub">The newer, larger system: giving the companion a home to be sent to and, eventually, a life to lead there.</p>
-    <div class="items">
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>M1 &middot; Home Base foundation</h3>
-        <p>A dedicated tab, plus a shift-right-click flow to set Home or assign a storage chest, an adjustable Home Radius with an in-world boundary you can toggle on, and duty switches ready for the milestones below to wire up.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>M2 &middot; Smart dismissal</h3>
-        <p>"Return to Home" walks away naturally and teleports off once it's out of sight or far enough — or recalls instantly if it's genuinely boxed in. Stays put once it arrives; won't wander back to you on its own.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>M3 &middot; Death handling &amp; inventory persistence</h3>
-        <p>Cancels the death entirely — heals to full and teleports Home with everything it was carrying still equipped, instead of dying and dropping its gear for real. A forced kill or falling into the void still work as a genuine override.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>M4 &middot; Idle base life</h3>
-        <p>Wanders near Home when there's nothing else to do, and finds a real bed to sleep through the night in — waking at dawn or the moment a hostile actually enters its territory.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>M5 &middot; Base defense</h3>
-        <p>Engages hostiles that enter the Home Radius. It can now briefly step past that boundary to actually close in on something attacking from just outside it (bounded, so a kiting attacker can't lure it away indefinitely), settling back into idle base life once the fight ends. Also closed a friendly-fire gap where two of a player's own companions could end up fighting each other.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>M6 &middot; Farming, gathering &amp; storage loop</h3>
-        <p>Grew into the full Work &amp; Jobs system below: seven working jobs, placed Work Sites, shared storage, and a Courier to tie it together — then grew an eighth, Smelting, that the roadmap never planned for.</p>
-      </div>
-    </div>
-  </section>
-
-  <section>
-    <div class="section-head">
-      <h2>M6 &middot; Work &amp; Jobs</h2>
-      <span class="count-pill">10 / 10 jobs &amp; systems</span>
-    </div>
-    <p class="section-sub">A companion at Home picks up real work from the Work tab, using placed Work Site markers to know where to do it and shared storage to know where things go.</p>
-    <div class="items">
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Work tab &amp; tiered job scheduler</h3>
-        <p>Per-job settings that persist, a Work Radius, and a scheduler that runs jobs by priority tier with a Job Timer, takes breaks between jobs, deposits cargo at the base, and yields to higher-tier work at checkpoints.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Mining &middot; Scout, Tunnel, Branch &amp; Quarry</h3>
-        <p>Scout mines exposed, allowed, fluid-safe ore near the companion. Placed markers define a Tunnel, a Branch mine that builds its own multi-floor spiral staircase, or a Quarry clear-cut with a perimeter staircase — each with an in-world preview of the dig.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Wood Cutting &middot; free roam &amp; Grove</h3>
-        <p>Fells the whole trunk of an allowed tree one log at a time and leaves the leaves alone. A Grove Work Site clears every grown tree in a plot and replants a matching sapling at each base — a renewable farm that is never "done".</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Farming &middot; Field Work Site</h3>
-        <p>One crop per Field (any vanilla or modded crop), chosen on the marker itself. Tills bare ground, plants, harvests mature crops, and replants immediately, indefinitely.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Fishing &middot; Fishing Hole &amp; opportunistic casts</h3>
-        <p>Casts and reels a genuine fishing rod with the real vanilla bobber at a Fishing Hole Work Site — or on its own initiative while following or wandering near water, dropping each catch into its chest.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Husbandry &middot; pen Work Site</h3>
-        <p>Collect Milk, Shear Wool, Collect Eggs, Breed Animals, and Auto-Slaughter Surplus, each toggleable, all through the genuine vanilla interactions. Several pens are served first-come, first-served.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Crafting &middot; Workshop &amp; bills</h3>
-        <p>A Workshop marker with a real crafting table and RimWorld-style bills set on the marker: "do 10 times" or "until you have 64". The companion gathers the materials from storage, crafts at the table with real recipe assembly, and delivers the results.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Logistics &middot; Storehouse, site chests &amp; Courier</h3>
-        <p>Storehouse markers turn chests and barrels into shared storage every job draws from and deposits into. Chests within four blocks of a site's work area, a double chest when either half is that close, are that site's own supply, and a missing tool is fetched from storage. A Courier keeps sites stocked to their Stock rules and hauls workers' chests into the Storehouse, honoring a searchable Never Collect list.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Cooking &middot; Kitchen Work Site</h3>
-        <p>A Kitchen marker with a smoker, a furnace, a crafting table, or any mix of them — smoker preferred for cooking. Bills for cooked food, an explicit Fuel list so nothing burns without permission, and real vanilla cook time and fuel instead of instant assembly; food that is crafted rather than cooked, such as bread, stews, pies, cookies, and cake, is made at the crafting table from the same bill list.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Smelting &middot; Smelter Work Site</h3>
-        <p>Runs on the same furnace driver Cooking built: a blast furnace or furnace makes anything smelting or blasting produces that isn't food — ingots, glass, stone, charcoal, dyes — choosing the right station per bill and smelting a full stack at a time.</p>
-      </div>
-    </div>
-  </section>
-
-  <section>
-    <div class="section-head">
-      <h2>Chat, Relationship &amp; Behavior</h2>
-      <span class="count-pill">12 / 12 milestones, roadmap complete</span>
-    </div>
-    <p class="section-sub">A full personality and relationship system on top of everything above — the companion has a character now, not just a job list.</p>
-    <div class="items">
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Ten personality archetypes</h3>
-        <p>Each with its own voice, gift preferences, and how chatty or sentimental it is — from a formal, dutiful Knight to a stammering, warming-up Bashful Bloomer.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Relationships, tiers &amp; gifting</h3>
-        <p>A five-tier bond — Stranger through Bonded — that grows on liked and loved gifts, with banked healing food and a chance at a bonus tool, weapon, or armor piece thrown in.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Relationship milestones you can feel</h3>
-        <p>The companion speaks up unprompted, in character, the instant a relationship levels up or down — not just on your next hello — and its Info tab now shows exactly where you stand.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Event barks &amp; memory callbacks</h3>
-        <p>Unprompted in-character comments on real moments — ore struck, a mob downed, a new biome or structure, day breaking — that it can bring back up again later, unprompted, the way a person would.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Chat commands &amp; world-state questions</h3>
-        <p>Plain-English typed commands (follow me, go home, a stance change) and questions (nearest ore, have you found a village yet) — all rule-based pattern matching, no LLM involved, and it remembers who it's mid-conversation with.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Companion-to-companion banter</h3>
-        <p>Two of the same owner's companions strike up their own small talk when they're near each other, friendlier or more of a rivalry depending on how their personalities actually match up.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>A real floating speech bubble</h3>
-        <p>Dialogue renders as a genuine bubble in the world above the companion's head, not just a line of chat text, complete with a tail pointing back at whoever's speaking.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Player Config screen</h3>
-        <p>Reached through the vanilla Mods menu — sliders and toggles for exactly how much of the companion's chatter you want to see, per category, per player.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Natural conversational pacing</h3>
-        <p>Replies to a chat message land after a believable pause instead of instantly, while anything time-critical — a command taking effect, a call for help in a fight — still happens right away.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Creative-mode personality override</h3>
-        <p>Swap a companion's personality directly from its Info tab while in creative mode, for testing or just picking a favorite voice — locked in survival so it stays something the companion earns, not something you set.</p>
-      </div>
-    </div>
-  </section>
-
-  <section>
-    <div class="section-head">
-      <h2>Follow Formation</h2>
-      <span class="count-pill">2 / 2 slices, live-tested</span>
-    </div>
-    <p class="section-sub">Following that looks like a party walking together — a row behind you instead of a crowd on your heels, and a grid to arrange it.</p>
-    <div class="items">
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>A row behind you, not a crowd on your heels</h3>
-        <p>Followers take their own squares in a 5x5 grid around you — one directly behind, more fanning out along the row — that turns with the direction you're actually walking, never with where you're looking, so you can stop and turn round to talk to them without them circling you.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Squares that read the ground</h3>
-        <p>Every square has to be on your walking level — one block up or down at most — and somewhere the pathfinder itself would stand: never over a drop, inside a wall, on a fence top or a magma block. Dirt paths, farmland, slabs and carpets all count as floor, the way they do for you.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Single file through the narrow bits</h3>
-        <p>A one-wide bridge, a ledge, a tunnel, a fenced corner: the moment any square is unusable the group drops into single file along the exact blocks you just walked, and fans back out a second after you reach open ground.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Keeps walking while you do</h3>
-        <p>No more stop-and-resume: a follower holds its square while you keep moving and only settles once you've actually stood still, hops steps without stalling, and lands directly in its square when it teleports to catch up.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Formation grid in the Companion List</h3>
-        <p>Press K, pick a companion, press Formation: your own face in the centre, every follower's face on its current square. Click any square to send that companion there — click one another companion holds and the two swap — or press Auto to hand the choice back.</p>
-      </div>
-    </div>
-  </section>
-
-  <section>
-    <div class="section-head">
-      <h2>Mod Integrations &middot; Hackers 'n Slashers</h2>
-      <span class="count-pill">integrations-v0.1.0 &middot; 12 / 12 pieces, 9 live-tested</span>
-    </div>
-    <p class="section-sub">The same companion plus an optional layer that only wakes up when another mod is installed. Without that mod the jar behaves exactly like the vanilla baseline.</p>
-    <div class="items">
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Release lines</h3>
-        <p>Until November 7 the vanilla baseline (tags vanilla-v*, jar dropzone-&lt;version&gt;.jar) and the mod-integration line (tags integrations-v*, jar dropzone-&lt;version&gt;-integrations.jar) were never merged into each other. Now master carries the integration layer too; the last vanilla-only commit is abde914, and pushing either kind of tag still builds the jar and attaches it to the GitHub release on its own.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>An integration layer that stays out of the way</h3>
-        <p>The mod asks the loaded mod list for the ids it knows and activates one integration per mod it finds, so every piece below sits behind that check — none of the other mod's classes are touched while it's absent, and the GameTests assert the vanilla outcome without it and the integrated one with it.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Every Hackers 'n Slashers weapon counts</h3>
-        <p>Any weapon style the mod recognises — maces, tridents, modded blades included — is a melee weapon in the companion's hands, two-handed styles stow its shield, and a behavior override keeps it out of the mod's stealth vetoes and threat retargeting, so it still defends its owner from players and keeps its own target.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>The player's own swings, weapon by weapon</h3>
-        <p>The companion plays the mod's player attack animations through the Player Animation Library — torso winding back, head and legs following, exactly as in your own third-person view. Each of the mod's eighteen melee weapon styles swings its own combo: swords and axes alternate the left and right swing, a katana runs its four-step combo, daggers stab quickly, spears and tridents thrust, maces smash, and staffs sweep. A modded weapon is matched to its style by name, so Simply Swords' katanas, claymores and halberds get the katana, greatsword and spear combos, and only the styles whose preset has a jumping slam open with it. The combo stays alive for the same 80 ticks a player gets and carries across targets.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Ready, walking &amp; sprinting poses</h3>
-        <p>Between swings the companion holds the stance its weapon's preset names for standing still, walking and sprinting, and eases from one to the next over five ticks instead of snapping. The stance sits under the swing, so an attack always wins, and it only shows while the companion is standing, awake, on foot and not mid-swing.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Power attacks wind up first</h3>
-        <p>A power attack is no longer an instant lunge: the companion plays the charge-up pose its weapon's preset names, then releases into the power move about 0.6 seconds later, and the hit lands after the wind-up instead of before it. A chakram's power attack is its throw. Automated tests pin the timing; the wind-up pose itself is drawing that no test can see, and it has not been confirmed in a live game yet.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Reach follows the weapon</h3>
-        <p>Each weapon style has its own reach, worked out from the length of the blade in its preset: 2.5 blocks for the sword family, 2.8 for katanas and rapiers, 3.0 for staffs, maces and hammers, 3.3 for spears, tridents, glaives, scythes and battleaxes, 3.5 for a greatsword. The companion starts its swing, lands its hit and picks its kiting strike distance from that figure, so a halberd out-reaches a sword. Tests pin the table and the kiting distance; how it feels in a fight has not been confirmed in a live game yet.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Bows get their draw pose</h3>
-        <p>A companion with a bow holds the bow preset's idle, walking and sprinting stances, and while it draws, the draw pose with its arms turning with its head, up and down and side to side, the way vanilla's own bow pose does. Main-hand, right-handed bows only, and not yet confirmed in a live game.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Trails, sounds &amp; real attack timing</h3>
-        <p>The mod's weapon trails follow the blade, swings use its swing and impact sounds, and the hit lands inside the move's own attack window instead of vanilla's one-second cadence.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Shield guard, parry &amp; riposte</h3>
-        <p>With a shield in its offhand the companion raises guard as attackers close in, parries inside the window to stagger whoever hit it, answers with a riposte for extra damage, and lowers the shield to swing.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Stays asleep through the stealth system</h3>
-        <p>A companion could lie down in her bed, get up again a moment later, walk round and try again, whenever her owner was close enough to notice her. The cause was this mod's stealth system: on every tick it wakes any sleeping mob of the animal and villager kind that a player has noticed, and a companion is one. It does so on the server and again on each player's own copy of her, so a first fix that guarded only the server left her asleep there while every screen drew her standing on the bed. While the mod is loaded, a wake nobody announced is now refused on both sides. Her own wakes (dawn, a monster in view, a missing bed, Home, Summon, a dismissal) and any damage still wake her. The first refusal in each sleep writes one log line, on the client as well as the server, which is how to see it working; the guard refuses any wake asked for from that event, whoever asks. Three automated tests drive a stand-in for the mod's wake, and in a development client the companions lay in bed all night with that one line each and no warning. It has not run on a dedicated server: the server and every player's copy of the mod need this build.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Keeps backing away through its swings</h3>
-        <p>With this mod's animated combat on, a companion facing a crowd of zombies would stand and swing. The mod suspends a companion's whole AI for the length of each swing, so the speed it had when the swing began, about a tenth of its walking speed, stayed for the entire swing, which was most of every fight. While the mod holds its AI, a kiting companion now repeats its last back-off step and ticks its own movement, so it follows the mod's own slow-down as it changes: about a tenth of its speed for the wind-up, three quarters while the hit lands, full speed after. Without the mod nothing changes, and the slow-down values themselves are untouched, because lowering them would also make the companion slide into its target in an ordinary one-on-one fight. Measured with twelve zombies chasing one companion for 600 ticks (eight runs, no player standing near): the damage it took fell from 72 on average to 14.6, and strikes landed from more than 2 blocks away rose from 4 to 14 a run; it also finishes the fight slower, with about 2 of the 12 zombies still alive at the end against fewer than 1 before. The maintainer tried it in a live game and reported it working better: the companion and the player both slow down while they swing, which is how this mod works and was left alone, and the companion still backs up whenever it has room. It was not measured with zombies that go for the player first, because this mod refuses the stand-in player the tests use, and it has not been tried on a dedicated server.</p>
-      </div>
-    </div>
-  </section>
-
-  <section>
-    <div class="section-head">
-      <h2>Mod Integrations &middot; Backpacks, Curios &amp; Spells</h2>
-      <span class="count-pill">7 / 7 pieces, live-tested</span>
-    </div>
-    <p class="section-sub">Three more mods behind the same check: a backpack for cargo, a slot column for what the companion wears, and a spellbook it casts from. Each wakes up only when its mod is installed.</p>
-    <div class="items">
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Cargo in a Sophisticated Backpack</h3>
-        <p>A backpack in the companion's chest slot is its backpack: everything it picks up and every job's cargo goes into it first, deposit trips empty it, and a Backpack button on the inventory screen grows the window with the pack's slots, with a Full screen button for that mod's own screen.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Curios slots beside the inventory</h3>
-        <p>The companion gets the ten default Curios slot types (head, necklace, back, body, bracelet, hands, ring, belt, charm, curio) as a column on the left of its inventory window. What it wears takes effect, shows on its model unless hidden, and drops when it dies, and a Sophisticated Backpack worn in the back slot works as cargo while the chest slot keeps its armor.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Casting from a spellbook or staff</h3>
-        <p>With Iron's Spells 'n Spellbooks installed the companion has a spellbook slot. The attack and healing spells of the book in it, or of a spell-imbued staff in hand, are cast in combat with the companion's own mana pool, cooldowns, and cast times: bolts and missiles between sword swings, a heal when it is hurt.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Spellcaster profile</h3>
-        <p>A Spellcaster entry in the Profile picker, offered only with Iron's, makes the companion hold 6 to 14 blocks from its target and cast, step away from anything that closes in, and hand the fight to melee while its mana recovers. It never swaps what is in its hand by itself.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Cleric: heals, buffs, and attacks</h3>
-        <p>The party's healer. It heals the neediest of its owner, its fellow companions, and itself first, casts Fortify and Haste on them once a fight starts and not before, attacks with Guiding Bolt, Wisp, and Sunbeam, keeps back enough mana to heal, and stays close to its owner instead of chasing a far target.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>A spell list for each class</h3>
-        <p>Iron's has far more spells than any class uses, so the Behavior tab lists what the selected class can cast below the four option boxes (Heals, Buffs, and Attacks), green with its level when the companion's book or staff holds the spell and grey when not, with a gold line for carried spells the class ignores.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Cast animations</h3>
-        <p>A casting companion plays Iron's own animation for each spell: a quick flick for an instant spell, a held two-armed pose for a timed one, and a short release when the spell lands, faded out if the cast is interrupted. Iron's only ever animated players, so the server now announces every cast to the clients nearby and a new animator poses the companion's model from Iron's Player Animator file, next to the Hackers 'n Slashers swings.</p>
-      </div>
-    </div>
-  </section>
-
-  <section>
-    <div class="section-head">
-      <h2>Hardening &middot; Review, Damage &amp; Kiting</h2>
-      <span class="count-pill">19 / 19 fixes &amp; checks, 753 GameTests</span>
-    </div>
-    <p class="section-sub">A sweep of the integration layer for leaks, lag, and dead code, a damage bug that let a companion one-shot a warden, the first measurement of kiting against real chasing mobs, a work scan that could drop an ore or log right beside the companion, a run of bed faults found by putting companions through whole nights in tests, a Courier that shuffled one item in and out of a chest, an armor panel drawn upside down, archers and casters that backed away as fast as a flee and then casters that crept, a companion that ignored the zombie biting it, casters that stood punching inside a pack and one that let a second zombie bite her, the hit-back reflex that missed its turn, a Scout that stood above ore instead of walking down to it and then fell down the shaft beside the steps, and companions that trampled the field they landed on.</p>
-    <div class="items">
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>A review of every integration</h3>
-        <p>Hackers 'n Slashers, Sophisticated Backpacks, Curios, and Iron's Spells were read for dead code, leaks, and lag. Two memory leaks are fixed (a swing-animation controller per companion kept a whole client world alive after every dimension change, and a spell mid-cast kept its target alive after its caster was removed), refused ground pickups are retried every twenty ticks instead of every tick, and the unused code is gone. Whatever a test can reach has one that fails without the fix.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Rods are not staves</h3>
-        <p>With Hackers 'n Slashers installed, that mod's habit of recognising a weapon style by the words in an item's name read fishing, blaze, end, and lightning rods and sugar cane as two-handed staves, so an angler stowed its shield and fought with its rod. Only an item that actually deals damage can be a melee weapon style now.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>The Cleric heals whoever needs it most</h3>
-        <p>It used to pick at random among the heals that were ready, so an owner at 20 percent health could wait while the Cleric healed itself at 55. It now takes the lowest health fraction first, and a cast no longer completes from a caster that has died.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Damage that stays where it belongs</h3>
-        <p>A companion killed a warden in one hit with Hackers 'n Slashers' animated combat on. The cause was how that mod restores damage after a delayed swing: it wrote the total back as the base value, so the companion's base attack damage grew with every swing and was saved that way (one companion carried 998 against a design value of 4). The base is now held at 4 every tick, which also repairs companions saved with the inflated value, and its hits are back to the weapon's damage.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Kiting, measured against real chasers</h3>
-        <p>Every earlier kiting test used frozen zombies. Against real chasing ones, kiting cut the damage a companion took by 65 to 97 percent in vanilla and by 33 to 63 percent with the animated swings, which slowed its footwork for most of a fight; a later fix, described in the Hackers 'n Slashers section, keeps it stepping back through those swings. A companion at 6 health that died to a single zombie without kiting took no damage with it.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Archers are not a swarm</h3>
-        <p>Skeletons and other ranged attackers no longer count as pursuers. A group of them used to put the companion into kiting with nothing to back away from, so it stood still in the arrows, or ran from archers nine to twelve blocks away, while its sword goal could not run. With the animated swings on, against four skeletons it took 54 to 78 damage and left some standing; with kiting out of the way it takes 25 to 44 and finishes all four.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>A scan that keeps what is beside it</h3>
-        <p>A miner or woodcutter roaming for work searches outward for a target, and stops after three milliseconds of wall-clock time so a big search cannot stall the server. It also checked that clock right after finding a candidate, so a hiccup of that length in the middle of a scan, most likely a garbage-collection pause, threw away an ore or log it could have worked without taking a step. Two runs of the automated tests failed on 2026-11-09 because a companion missed an ore or a log one or two blocks away; the pause itself was never caught, so that is the likeliest cause, not a proven one. A scan now looks at its nearest two thousand positions before it consults the clock at all, and returns anything within reach whatever the clock says; the budget still ends the search beyond that. Six automated tests hand the scans a clock that is already spent.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Beds for a whole household</h3>
-        <p>Three test nights put companions to bed at home, after being dismissed, and after Home and Summon from the Companion List. None of them reproduced the flicker without Hackers 'n Slashers, but they found five real faults, each now pinned by a test that fails without its fix. A Home companion whose owner was offline sat down and never went to bed. Two companions walking through a one-block door together shoved each other and stood there, so companions that are walking a path no longer push each other, and a bed no path reaches is skipped for 15, 30, 60 and then 120 seconds instead of a flat two minutes. Companions sent Home to one cell all chose the same bed, so beds are now claimed, and one found taken on arrival is searched past after a second. A wake caused by Home, Summon or a dismissal no longer starts the five-second rest she takes after an ordinary wake. A bed behind a wall could be missed by the short path search, so a walk to bed now examines at least 1,536 positions, up from 384. None of it has been tried on a server.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>A Courier that leaves a chest alone</h3>
-        <p>A play-tester watched the Courier open a chest, take an item out and put it back in again, over and over, while several jobs were running. There were two causes. The list of chests to restock from began with the chests of whichever site any job was holding at that moment, so a Courier filling a short chest could pick the item up from that same chest and carry it straight back. And the Courier counted whatever another job was carrying as its own load, so a farmer's planting seeds, just taken from the field chest, were handed back to it and the storehouse was never visited. It now never takes from the chest it is filling and counts only what it picked up itself. New automated tests cover both causes, among them scenes with a real Courier working beside a busy farmer or crafter; the shuffle only appears when the Courier outranks the job holding the site. It has not been seen in a live game yet.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>The armor panel in the right order</h3>
-        <p>The player's half of the companion's inventory screen showed your equipped armor upside down: the helmet slot showed what you wear on your feet, and putting a piece on through the panel dressed the opposite body slot. The panel was reading the four armor slots of your inventory in the wrong order. It now follows the order vanilla uses, and new tests cover it. A piece already stored in the wrong slot by the bug is not moved back. It has not been seen in a live game yet.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Backing away without a sprint</h3>
-        <p>Rangers and Pure Ranged companions now keep an 8-block standoff: when an enemy comes within 8 blocks they step away and keep shooting, unless they are cornered or on Stay. The first version searched for a path several times a second per archer and cost 2 to 3 milliseconds of every server tick with eight archers under pressure; it was replaced by the same cheap look-ahead steering the kiting goal uses, which costs about a tenth of that. A back-off now moves at walking pace, the calm pace kiting uses, and not the pace of a flee; the only fast movement left in a fight is the low-health emergency retreat. Drawing a bow now slows a companion to a fifth of its speed, as it does a player. The Spellcaster and Cleric, whose retreat used to walk at the speed of a flee, were first slowed too far: the casters card below has the measurements. The maintainer saw the first versions (a flee-speed back-off, then twice walking pace) and asked for the slower pace twice; the final archer pace and the bow slow-down have not been reported from a live game.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>The Scout takes the stairs</h3>
-        <p>A companion at Home with Mining scouting on found coal in the side wall of a pit with steps down and stood on the surface above it, looking down, instead of walking down. Picking the ore used a correct path down the steps, but walking there asked vanilla for its own path, and vanilla moves a solid block's destination up to the first open cell above the block's column, which for ore in a pit wall is the surface directly overhead. She walked there, was still too far to mine, and gave up the ore after a 100-tick timeout. A plain Scout walk now follows the same path that picked the ore and falls back to the old one only when that path is unavailable; Tunnel, Branch and Quarry walks are untouched. One new test builds a pit with its only staircase on the far wall and coal in the side wall; it failed before the change and passes now. Two limits remain: a path that only gets within 5 blocks of an ore still counts as reachable, so an ore that no complete route reaches can still send her to the rim, and Wood Cutting asks vanilla for its paths the same way, which was left alone because felling has worked in play. The maintainer then tried it in a live pit and reported three more faults, each described in the next card.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>The Scout stays on her feet</h3>
-        <p>The stairs fix was not the end of it: the maintainer sent three more reports from the same pit, each describing her getting further than the one before, and each found a separate fault. First, coal in a pit of one-block steps, with no cell she could stand on touching it, and she was back on the rim looking down. The walk used the route that had picked the ore only when that route came within a block of it; coal beside a shaft has no such cell, so the route, which ended one diagonal step short, was thrown away for vanilla's, which stands her on the rim. She now walks any route the choice of ore accepts. Second, she went down the steps and then fell the rest of the shaft, nine blocks and six health. From three blocks away she mined the coal that was the floor of the last cell of her own route, kept walking the old route and stepped onto it. A Scout now stops walking when it starts to mine, and refuses a block in the row under her feet unless solid, dry ground lies beneath it. Third, she seemed to try to stop, slipped off the block and fell again. Her tunnel along the lip of the shaft was two blocks high, and the path search planned a jump across the shaft from under a ceiling that left 0.05 blocks of headroom, so the jump rose 0.05 blocks instead of about 1.25; she landed at once, the jump was judged failed and she stopped, but she was already past the middle of her takeoff block, on the very edge, with her next step still pending, and crept off. No jump is planned from under a low ceiling now, and a failed jump puts her back in the middle of her takeoff block and cancels the pending step. Each was reproduced before it was fixed, in a copy of the pit made from the maintainer's saved world; after the first two fixes she mined the vein from the stairs at full health in that copy, and six new tests cover the three. The save cannot say whether the maintainer's own last fall was exactly this jump, and the replay's fall was 6.9 blocks. The jump fix has not been tried in a live game. Left alone: ore within 5 blocks of her route but farther than that from her eyes still makes her stand about five seconds until the attempt times out.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Casters back away at a walk</h3>
-        <p>A Spellcaster or Cleric that a zombie was chasing slowed to a crawl while it cast, though the maintainer's own player is not slowed by casting. There were two causes. Its back-off had been set the night before to match the archers' calm pace, but it was a walk along a searched path at a speed setting of 0.3, and a path walk applies that setting twice: measured over one second, the old back-off covered 0.32 blocks against 3.51 for a plain walk, about a ninth, while the archers' own steered back-off had always matched walking pace at 3.52. The earlier card's line that the back-off was about 0.3 of walking speed was wrong for both. And a spell with a cast time (Lightning Lance, Magic Arrow, Acid Orb and Fireball among them, not the instant ones such as Magic Missile, Firebolt and Guiding Bolt) held the caster still for the whole cast. A Spellcaster or Cleric fighting from range now backs away on foot, facing the enemy, at exactly walking pace (3.51 blocks against 3.51 for a walker in the same test), and keeps moving at half that pace, 1.76 blocks a second, through a spell with a cast time. Iron's slows a player to a fifth during those casts and never slows a mob, so the half is a starting value to tune in play, and it is one number. With nowhere to step for 30 ticks a caster hands the fight to melee for 60, and a heal or buff with a cast time still holds her for the cast, because the mod only starts one when no enemy is within 5 to 10 blocks. Four new tests cover it, each failing when its part is switched off. It has not been tried in a live game, and a caster pinned against a fence rather than a wall may keep pressing, because the look-ahead counts a fence top as a step.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Hitting back at the zombie that bites</h3>
-        <p>A companion fighting one zombie did not hit a second that was biting her. The reflex that swings at the nearest adjacent chaser other than her main target, asked for in August 2026, returned early whenever she was aggressive, a guard meant to avoid a double swing with kiting; but vanilla's melee goal keeps that flag on for the whole fight, so the reflex never ran in an ordinary one, and no test had ever covered it. A held target made it worse, because only a goal with a lower priority number can take over from a running one, so a biter was ignored until the target held by the finish-the-attackers or owner goals was dead. It turned up while looking into the maintainer's report that kiting does not really work against a crowd of zombies, of which the swing footwork card is the other half. In a test, a 100-health companion with an iron sword held a 200-health zombie while a second zombie bit her, and over 160 ticks the biter lost 2.8 health. The reflex now runs through the ordinary fight and stays out only where another goal already delivers the strikes: kiting, a caster at range and the last stand of the emergency retreat. It does not change who she faces; it only spends a swing on whoever is beside her. The test now asks that both zombies lose at least 12 health in 160 ticks, where the biter lost 1.9 before; a second test, which fails when the old guard is put back, pins where the reflex stays out. The maintainer tried it in a live game and said it looks better; the next day a second fault in the same reflex turned up, in the last card of this section. Not fixed: a bow in hand still switches the reflex off, a biter still cannot take the main target from a held one, and attackers of the owner do not count as chasers.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Casters cast from inside a swarm</h3>
-        <p>A play-tester gave a Spellcaster Magic Missile and a full mana bar, set three zombies on her, and watched her punch for several seconds before she cast. Probe fights showed why. Against one or two zombies her first cast came on the third tick, but with three the swarm-kiting goal outranked the caster's own goal, so she backed around for about 220 ticks, punched 15 to 18 times and cast first on tick 235 to 256 or not at all. A Spellcaster or Cleric that knows an attack spell now keeps the swarm response but changes its shape: she backs off until the nearest zombie is six blocks away, the distance her single-target goal already keeps, instead of two; she casts at the closest zombie rather than at her current target; she still runs for the widest gap when the zombies close around her; and she walks at half pace, never sprinting, while a spell with a cast time charges. With no spell ready for about a second and a half she goes back to the two-block box and fights with her weapon until her mana returns. In probe fights with real chasing zombies her first cast came on the third tick, the closest a zombie got was about 4.7 to 6.1 blocks, and she punched 0 to 1 times and took 0 to 3 damage. The debug overlay shows the six-block ring. Five new tests cover it, three of them with the real Magic Missile and Lightning Lance (they need Iron's); with the new box switched off they fail. The maintainer tried a Spellcaster and a melee companion against four or more chasing zombies and said both worked, without saying what they checked, so the empty-mana fallback and the spells with a cast time are tests only, and so is the Cleric.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>A caster steps away from the zombie that bites</h3>
-        <p>With one or two zombies on her, the swarm response does not start (it needs three), and the caster's own back-off measured only the distance to her current target, which flips between the two zombies. With the far one as her target she stood still while the other closed to 1.7 blocks. She now also backs away from the nearest monster that is targeting her, is not a shooter, and is in sight and inside six blocks, while she keeps facing and casting at her target, at half pace during a spell with a cast time. The look-up reuses the nearby-monster scan other goals already make and runs every five ticks, so it usually costs no extra entity search. Two tests, with a motionless zombie two blocks away that targets her and her own target thirteen blocks off, fail when the look-up is switched off. Tests only; not tried in a live game.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>The hit-back reflex that missed its turn</h3>
-        <p>The test for hitting back at the zombie that bites failed in about two full runs in five, always with the same figure: the biter had lost 2.82 health, which is three sweep hits of 0.94 and not one swing from the reflex. Following it found a real fault. The reflex swung from inside the check that decides whether a goal may start, and Minecraft only makes that check on every second tick of a mob's life; the melee goal runs every tick, so a swing that became ready on the other ticks went to the melee goal. With Hackers 'n Slashers the companion's swings repeat every 16 ticks, so the same kind of tick came up every time: a zombie standing right beside her lost 0.0 health in 160 ticks in six of eight runs with the old code, and the two that passed fit the entity number that decides which ticks it uses. Without the mod the melee goal's own 20-tick cooldown leaves about seven ready ticks of both kinds per swing, so the reflex only fired when the biter happened to be within reach in that window. The reflex is now a goal that stays running while she has a target and could use a weapon, and it checks every tick. While a biter is within reach it now gets every ready swing first, which is what was asked for in August, and her held target gets them again once the biter falls or steps out of reach. The hunt also showed the half-pace caster test failing in two runs of seven for a test reason, since the caster had no target until about tick 25 and so nothing backed away inside the measured window, and the old zombie-bite test used a real zombie that, in the failing traces, fell about 80 ticks behind her; both tests now use motionless zombies and a target set by the test. A new assertion that the reflex ticks every tick fails with the old code in both the plain and the Hackers 'n Slashers runs, and the zombie-bite test itself failed in about three of four Hackers 'n Slashers runs with the old code and in none of five with the new. The maintainer's live tests used four or more zombies, where kiting does the striking, so this reflex has not been seen live since the change.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Companions no longer trample farmland</h3>
-        <p>The test where a Courier who also farms restocks a field's chest failed on a fifth chest opening in about a third of the runs of 2026-12-14 (20 of 62 archived runs), always with the same timeline apart from a one-tick shift. The one random input was vanilla's farmland trample: a creature that lands on farmland turns it to dirt with a chance of its fall distance minus a half, and a companion is big enough to count. In that scene the companion hops onto the Work Site marker's corner beside the field chest, slides off its edge and lands on the field next to it; vanilla does not count the landing step, so the chance was about 27 percent, which matched what was measured (4 of 14 instrumented runs). A trampled column became dirt and its carrot was uprooted, so the farmer found a till job and a plant job with nothing to plant, fetched carrots from the Storehouse, planted them, put the rest in the field chest and the Courier hauled them away again: the tester's "takes an item out and puts it back". A companion now never tramples farmland. A new test drops a companion and a zombie five blocks onto carrot farmland, where the chance is certain, and requires the zombie's column to turn to dirt, so it cannot pass without the roll, and the companion's to stay farmland with its crop; with vanilla's behaviour restored it failed 3 of 3 runs. Tests only: it has not been tried in a live game, the hop onto the marker block is left as it is, and how much of that test's failure rate this explains is not settled, since the archive's rate by suite size is not accounted for by it.</p>
-      </div>
-    </div>
-  </section>
-
-  <section>
-    <div class="section-head">
-      <h2>Beyond the Roadmap</h2>
-      <span class="count-pill">50 / 50, off-roadmap</span>
-    </div>
-    <p class="section-sub">Standalone features outside the milestone roadmap — letting a companion go for good, making the one you keep look like yours, and a run of small quality-of-life extras along the way.</p>
-    <div class="items">
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Release Companion</h3>
-        <p>Give up ownership entirely through a two-click confirm — it becomes untamed and free to be re-tamed by anyone, or genuinely killed, dropping everything it was carrying for real.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Skin picker, model variant &amp; rename</h3>
-        <p>A new Customize tab: a searchable gallery of live, rotating 3D skin previews sourced from a drop-in folder, slim-vs-classic body switching with armor that actually fits either one, and a name that shows above its head.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Armor visibility toggle</h3>
-        <p>A small corner dot on each equipment slot hides a worn armor piece from view without touching its armor value — purely cosmetic, click to toggle.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Lantern behavior</h3>
-        <p>Equips a real lantern in its offhand — swapping a shield out for it — whenever it's awake somewhere dark, with a debounce so it doesn't flicker in and out walking through dark and lit spots quickly. Away the instant it sleeps.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Tether Distance</h3>
-        <p>Three presets — Default, Large, Max — for how far behind its owner the companion can fall before teleporting to catch up, instead of one fixed distance for everyone.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Bounded Wander &amp; steadier tracking</h3>
-        <p>Wander mode now stays within an adjustable radius of wherever it was set, rather than roaming unbounded — and following/chasing no longer gets fooled by a quick jump across a gap or a ledge overhang into thinking its owner went down.</p>
+        <span class="status built">Built</span>
+        <h3>Half damage while retreating</h3>
+        <p>A companion in an emergency retreat takes half of the damage from blows and arrows until it has recovered. Fire, lava and falls are not halved.</p>
       </div>
       <div class="item">
         <span class="status done">Done</span>
-        <h3>Import a skin from a URL</h3>
-        <p>Paste a link to a PNG instead of dropping one into the skins folder — fetched fresh by whichever client is looking, so it needs no local file and actually survives a reload, a reinstall, or a different PC the way a dropped-in skin file can't.</p>
+        <h3>Swarm kiting</h3>
+        <p>Against three or more pursuers it fights the way a player does: it strikes whoever steps into reach, backs off only when one gets too close, and checks the ground behind it before every step. Archers do not count as pursuers. Against real chasing zombies kiting cut the damage taken by 65 to 97 percent in vanilla.</p>
       </div>
       <div class="item">
         <span class="status done">Done</span>
-        <h3>A head that actually looks around</h3>
-        <p>Glances at nearby players, snaps to focus on whatever it's fighting, and watches its owner while its inventory screen is open — the same layered head behavior vanilla villagers and pillagers already use, given to the companion for the first time.</p>
+        <h3>Surrounded, trapped, and finishing the fight</h3>
+        <p>Surrounded, it sprints through the widest gap between pursuers. With nowhere left to run it fights back, weakest attacker first. Once its target drops it finishes whatever is still chasing before it goes back to following or wandering. /dropzone debugkiting draws the pack, the gap and the reach rings.</p>
       </div>
       <div class="item">
         <span class="status done">Done</span>
-        <h3>A real target for hostile mobs</h3>
-        <p>Zombies, skeletons, and every other unconditionally hostile mob now actually notice and attack the companion — it was previously invisible to their targeting, the same way a tamed wolf still is, so a real nearby player is still always preferred. Endermen and Zombified Piglins are deliberately left alone, keeping their vanilla neutral-until-provoked behavior intact.</p>
+        <h3>Hostile mobs go after companions</h3>
+        <p>Zombies, skeletons and every other always-hostile mob notice and attack a companion, though a real player nearby is still preferred. Endermen and Zombified Piglins keep their neutral-until-provoked behavior.</p>
       </div>
       <div class="item">
         <span class="status done">Done</span>
         <h3>Companions back each other up</h3>
-        <p>A companion under attack — or one already fighting something on its own — gets help from any nearby same-owner companion whose own hands are free, whether they're following you together or both stationed at the same home base. Companions with different owners never join each other's fights.</p>
+        <p>A companion under attack, or already fighting, gets help from any nearby companion of the same owner whose hands are free, whether they follow you together or share a home base. Companions of different owners never join each other's fights.</p>
       </div>
       <div class="item">
-        <span class="status done">Done</span>
-        <h3>Crosses dimensions on its own</h3>
-        <p>Falling behind its owner in the Nether, being sent home from one, or recovering from a defeat while away — a companion now makes the crossing itself in all three cases, arriving right beside its owner or its stored home instead of being stranded on the wrong side of a portal.</p>
+        <span class="status built">Built</span>
+        <h3>Allies and enemies</h3>
+        <p>The Allies and Enemies screen, opened from the Behavior tab, keeps two lists of players per owner, 32 names each. Allies are never attacked, never fought back against and cannot hurt your companions. Enemies are fought like hostile mobs: Aggressive companions go for one within 16 blocks, Reactive ones within 8, Passive ones not at all. The screen also holds Protect my companions from me, which stops your own blows hurting them, and Retaliate Against Players.</p>
       </div>
       <div class="item">
-        <span class="status done">Done</span>
-        <h3>Companion List</h3>
-        <p>A keybind opens a private roster of every companion you own — including ones off exploring a completely different dimension — with Summon and Send home buttons for the one you pick, no walking over to find them first. The window was redesigned on 2026-12-14; the Companions window card at the end of Beyond the Roadmap describes it.</p>
+        <span class="status built">Built</span>
+        <h3>A health bar over a fighting companion</h3>
+        <p>A thin bar floats over its head while it has a target and while it is at or below half health, shifting from green to red with a pale segment for the health just lost. Casters get a blue mana strip. Display Settings sets it to Off, When fighting or Always.</p>
       </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <h2>Combat profiles and magic</h2>
+      <span class="count-pill">ranged &middot; ranger &middot; casters</span>
+    </div>
+    <p class="section-sub">Pick a profile on the Behavior tab. Spellcaster, Cleric, Paladin and Mystic Knight need Iron's Spells 'n Spellbooks.</p>
+    <div class="items">
       <div class="item">
         <span class="status done">Done</span>
-        <h3>Survival acquisition &middot; recipe &amp; natural spawn</h3>
-        <p>A Work Site marker is now a survival crafting recipe — a sign atop two fences, any wood — instead of creative-only. A small house also generates naturally in plains and forest-family biomes, about as rare as a village, with one untamed companion waiting beside it to tame the normal way, wearing one of your own custom skins instead of plain Steve when you have any.</p>
+        <h3>Melee, ranged and adaptive</h3>
+        <p>Pure Melee, Pure Ranged, Adaptive and Melee-First Hybrid decide when the companion swings and when it shoots.</p>
       </div>
       <div class="item">
-        <span class="status done">Done</span>
-        <h3>Multi-companion performance pass</h3>
-        <p>A built-in AI profiler (/dropzone debugprofile), a cheaper pathfinding node evaluator with a path-type cache, throttled and capped combat scans, and a code-verified tick-budget audit kept in the repository with eight of its findings fixed so far, the newest being a chat question about the nearest structure or biome that no longer freezes the server while it searches and a blocked mining site that no longer rescans itself every other tick — a party of companions in a horde fight no longer drags the server.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Party cap &amp; roster coordinates</h3>
-        <p>At most three companions follow one player at a time — the rest wait in Stay, Wander, or Home — and the Companion List shows where each one currently is.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Stay post &middot; stand and fight</h3>
-        <p>Stay is no longer a sitting duck. The block the companion is told to stay on becomes its post: it sits there, stands up to fight anything that comes within 16 blocks of it, eats when it's wounded, then walks back to that exact block and sits down again — and it lets anything that drifts past the radius go rather than chase it across the map. The post survives a save and reload.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>No more wobble after a recovery</h3>
-        <p>A companion that had just been saved from death could flicker between upright and a tilt for as long as it lived, whenever a mod pushed its health to clients a tick before the recovery heal arrived. It now drops that stale dying lean itself the moment it's alive.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Stands still for its screens</h3>
-        <p>Shift-right-clicking a companion to open its options, its inventory, or its backpack no longer lets it walk away while you are in the screen. While any of those screens is open it stops where it is and turns to face you, and it walks on again once the last one closes. It still fights back if something attacks it, and a sleeping companion stays asleep. The options screen exists only on your side of the connection, so it now tells the server when it opens and closes. Seven automated tests cover all of this; it has not been tried in a live game yet.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Notices you coming and going</h3>
-        <p>A companion now reacts when its owner comes back after a while, wakes in the morning, or goes to bed, without greeting every time. Most moments pass in silence, some earn a turn of the head, some a speech bubble, and after a day or more away a few words in chat. How often depends on the bond and on a per-companion Attentiveness setting (Reserved, Normal, Attentive) in the Display Settings dialog (called Chat Settings before December 2026) that the Behavior tab opens, which only shows in creative mode; the day after a spoken morning is always silent, only one companion speaks per player at a time, and every kind of line now avoids repeating its last two picks. The odds were tuned with a 300-day simulation (a Bonded, Attentive companion speaks on about four mornings in ten), and a Config switch turns the whole thing off. Sixteen automated tests and sixty-six unit tests cover it; it has not been tried in a live game yet.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>No more lying on the ground</h3>
-        <p>A companion could be found lying face up on bare ground, nowhere near a bed. A dedicated server keeps its clock running while nobody is online, so a companion left in bed when you logged off, or whose chunk unloaded while you were far away, could load back in after dawn still asleep with nothing able to wake it, and wander the base on its back until the next morning. Summon moved a sleeper but sent it straight back to its bed, and Home left it lying on the floor. A sleeping companion now wakes the moment it is out of Home mode, past dawn, or away from its bed, and Summon and Home wake it before they move it; one saved lying before the fix is repaired as soon as it loads. Ten automated tests cover it; it has not been tried on a dedicated server yet.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Fits any screen size</h3>
-        <p>Every screen was laid out for one setup, GUI scale 3 on a 1080p monitor, and ran off the edge or overlapped on anything smaller. In Minecraft's default window the Customize tab lost its preview and skin fields past the right edge, the Work tab's job names ran under their priority badges, the inventory's backpack and Curios panels hung off the screen, and the Companion List and the settings dialog (then called Chat Settings, now Display Settings) ran off the bottom with no way to scroll. Each screen now works out its layout from the size of the game window, down to the smallest Minecraft allows. On narrower windows the tab rail shrinks to icons with the names as tooltips, text that does not fit ends in an ellipsis and a tooltip instead of overlapping, the Customize tab keeps both its columns, the Companion List and Display Settings keep their title and Done button in place while the rows between them scroll, and the inventory shifts just far enough to keep its side panels visible, handing a big backpack to its own screen when the slots cannot fit. Long hints wrap, and the Chat Settings sliders read Frequency instead of a raw key. On a 1080p screen at GUI scale 3 the layout is otherwise as it was. Nineteen unit tests pin the arithmetic and every screen was checked by screenshot at eight window sizes from 320x240 to 1280x720; hover tooltips and a hands-on click-through have not been tried in a live game yet.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Home and Summon land on solid ground</h3>
-        <p>Sneak-clicking the top of a bed to set Home could store the spot on the roof of the room, or on the hillside above a tunnel: the search for somewhere to stand looked upward through solid blocks for a full-height floor, and a bed is shorter than a block, so it climbed through the ceiling. Summon had a related fault and refused to bring a companion to an owner standing on carpet, a slab, a path, farmland, soul sand, or snow (&ldquo;No safe spot&rdquo;). Both now use the check Minecraft applies when a rider gets off a mount: it tries the spot asked for first, then takes the nearest valid spot within four blocks, never through a wall or ceiling. The Set Home prompt, which always said Shift, now names whichever key you bound to sneak. A Home set before the fix keeps its old spot until you set it again. Six automated tests cover it; it has not been tried on a dedicated server yet.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Going to bed without the flicker</h3>
-        <p>A companion heading for bed could lie down and get up again every few seconds when a monster kept coming into view and leaving it: in a test with a monster in view for 40 of every 120 ticks she lay down 11 times in 1,650 ticks. She now waits ten quiet seconds before she tries, waits twice as long each time she gives up in a row (from 5 seconds up to 80), and ignores monsters that are dead, allied with her, or that would not stop a player sleeping anyway, such as an Enderman or Zombified Piglin nobody has angered. The same test now sees 4 lie-downs, no longer a few seconds apart; a monster that keeps seeing her bed still keeps her up. The third give-up in a row writes one line to the server log naming the monster. This turned out not to be what the dedicated server was showing: a warning in a development client's log named Hackers 'n Slashers' stealth system, which was waking her beside her owner, and that has its own fix (see its card, above). It is the likeliest cause on the server, not a proven one, because the fix has not run there. Two automated tests cover the monster case.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Far Summon and Home wait for the chunk</h3>
-        <p>Summon from far away was reported to fail on a dedicated server while it worked in single player. It could not be reproduced: a test that waits until the companion's chunk has really unloaded, then summons her, passes, so this is a precaution and not a confirmed cure. A Summon now waits thirty seconds instead of ten, renews its hold on her chunk every five seconds, wakes a smaller patch of land around her so she arrives sooner (33 ticks against 50 in the slowest test case), and says on the action bar that it is calling her. A timeout always leaves a warning line in the server log, and that line is what to report if it still fails. Home had a hole of its own: nothing loaded the home's chunk, so sending a companion home from far away ended in &ldquo;Home is blocked&rdquo;; it now wakes that chunk and waits for it. Four automated tests cover it; none of it has been tried on the server yet.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Mines beside you while following</h3>
-        <p>Mining used to happen only while a companion was at Home. A companion that is following you and carries a pickaxe now mines safe ore near you as you walk, without waiting for you to stop, keeps the drops in her cargo, and Follow brings her back when she is done. She goes no farther from you than her Following Range plus six blocks, and never past her Tether Distance, so she can fall behind an owner who keeps sprinting; a companion hurt enough to want her food eats it first. The Mining card has a Following Range slider (4, 6, 8 or 12 blocks, default 8) and a Mine While Following toggle (on by default), and the ore white and black lists are the ones Scout already uses. She mines only ore with an open face and no water or lava beside it, not under falling gravel, and never the block under you or under her; she needs the mobGriefing game rule on and a pickaxe that can get the ore's drops, and she gives up if you walk off. Ore you placed yourself counts like any other, so the toggle and the black list are the controls. Along the way a fault in the job toggles was fixed: the first click on a companion that had never touched one was dropped, and the toggle reverted on the next sync. Automated tests cover it. The first version, which waited for you to stand still, was seen working in a live game; going for ore while you keep walking has not been tried in a live game yet.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Farm fields keep their water</h3>
-        <p>Farmers were reported not finishing their fields. Freshly tilled farmland turns back into dirt in about a minute when there is no water within four blocks and no crop on it, so on a big field the first tiles had gone before the last was tilled and the farmer kept tilling the same ground. The marker now puts a block of water in the ground beneath itself, the middle of the field, when it is set to Farming and again each time a farmer claims the field, which also repairs fields made before and water someone removed. It never digs through hard ground and never makes water that would flow away. A farmer who carries seeds also sows each tile the moment she has tilled it, because a crop keeps farmland alive without water; her order of work is otherwise unchanged. One block of water reaches a 9 by 9 square while a field can be 16 by 16, so the outer tiles of a big field rely on their crop, and a second block placed by hand covers them. Seven automated tests cover it; it has not been tried in a live game yet.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Work Site Guide</h3>
-        <p>Players did not realise that a job needs a Work Site, a marker block, before a companion does anything with it. The Work tab now has a Work Site Guide row above the job list. It opens a page of short steps with an item icon beside each: craft a marker (a sign on top of two fences), place it where she should work, open it and pick its Job, set its size and turn on Show Preview, put chests within reach, set Home and switch the job on, and a list of which site each job uses. The tab opens on this page for a companion with no job enabled. An earlier version put a note and a button on every job's card and was removed as clutter, so the guide lives only on its own page. The distances in its text come from the same numbers the code uses, and unit tests fail if a line is missing, unused or takes the wrong figures. The page itself has not been seen in a live game yet.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Chests around the whole work area</h3>
-        <p>A site's own chests used to be the ones within four blocks of its marker block, so a big Field, 16 by 16 for instance, needed its chest standing among the crops. The reach now follows the work area you sized: a chest counts when it is within four blocks of that area to the sides, one block below it or two above, and everything the old box around the marker covered still counts, so nothing that registered stops registering. It holds for every kind of site: a Field, a Grove, a pen, the whole volume of a Tunnel, Quarry or Branch mine, and the Workshop, Kitchen and Smelter. A Fishing Hole and a Storehouse still measure from their marker alone. A double chest counts when either of its halves is in reach and is listed once, so a worker gets all 54 slots. A chest that only the wider reach touches stays a Storehouse's storage, and is not also the site's, when it stands inside that Storehouse's footprint, and a chest two sites both reach belongs to both, with the Courier never hauling one site's stocked items out through the other. Show Preview draws the reach in violet, the marker screen's Site Chests row counts what is inside it, and the Work Site Guide and the row's tooltip state the rule. Seventeen automated tests cover it; the Storehouse rule, the Courier's protection and the either-half rule were each proved by switching it off and watching a test fail. In a live game a chest placed for the new reach was detected, and so was a double chest sticking one block out of it; a farmer or Courier using such a chest, resizing a site, and the Storehouse and shared-chest rules have not been tried live yet.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>The Fishing card says how it fishes</h3>
-        <p>A play-tester switched Fishing on for a companion at Home with a rod in her hotbar and nothing happened, and the card gave no way to tell why: its hint said only that the job needs three by three blocks of open water. At Home the job runs only at a claimed Fishing Hole Work Site, and the cast with no marker exists only while she is following you or wandering with the field on Auto. The hint on the Fishing card now names both: on Auto, while following you or wandering, she casts at water within the Idle Radius when she stands still, if she carries a rod, and at Home she needs a Fishing Hole Work Site near that water. Only the text and the name of its translation key changed, no behavior. The card was seen in a live game at one GUI scale, where the hint wraps to four lines and the Idle Radius slider sits clear below it; the other scales have not been checked.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>A farmer plants from her hotbar</h3>
-        <p>A play-tester finished a farm field's ground by hand and put a stack of 64 wheat seeds into one of the farmer's hotbar slots, and she never planted it: 63 tiles of farmland held 5 crops. Every job looks for its supplies in her cargo only, the three inventory rows below the hotbar and a worn backpack, because the hotbar is where her tools and gear live, so a seed in a hotbar slot was invisible to her. She found none, asked storage, found none there, and waited with her claim on the field and nothing in the log. Seeds in the hotbar now count when she plants a bare tile, sows a freshly tilled one and replants after a harvest. She spends cargo seeds first, then the hotbar stack, and goes to storage only when neither holds a seed. Wood Cutting saplings, Husbandry feed, Mining material, Crafting and Smelting inputs and the Courier still read cargo only, so a stack in a hotbar is still invisible to those jobs. Six automated tests cover it, and four of them fail without the change. In a live game she replanted the field.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>An idle farmer looks once a minute</h3>
-        <p>A farmer with nothing to do used to look over her whole field every two seconds, thirty times a minute, whether or not anything had changed. A farmer whose last look found nothing to do now leaves the field alone for a minute before looking again. Nothing that is working waits: a farmer in the middle of a field carries on tile after tile, a Force Assign starts at once, the first look after you load a world is immediate, and switching the job off and on again, or sending her Home again, gives her a fresh look instead of an older wait. Only Farming asks for this so far, every other job is still looked at every two seconds, and it is the first slice of the performance audit's scheduler finding, which is still open. Eight automated tests cover it, three of them failing without the wait. In a live game she tilled and planted what had been left half done and, after the missing ground was patched, came back and finished the rest. The one-minute wait itself was not timed.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>The Kitchen crafts what needs a table</h3>
-        <p>A play-tester's Kitchen had everything for bread and a Bread bill, and the companion never made it. She never even walked to the Kitchen: it knew only smoking and smelting recipes, so a bill for anything else was set aside for thirty seconds, over and over, with only a quiet line in the server log each time. A Kitchen can now work with just a crafting table, and a smoker or furnace is optional. At the table she crafts bread, mushroom, beetroot and rabbit stew, pumpkin pie, cookies and cake, and any other food with an ordinary crafting recipe, one craft every one and a half seconds, and carries the food to the chest beside the Kitchen like the cooked kind. Cooked and crafted bills share one list and are worked in its order, a bill she cannot make yet is set aside for thirty seconds while the next one runs, and a cake's empty milk buckets come back to the chest. The three stews need bowls, which are not food, so those come from a Workshop bill or from you, and ingredients that must be made first, a rabbit stew's cooked rabbit and baked potato for one, are bills of their own. The Workshop shares the new crafting code and behaves as before. Eight automated tests cover it, and in a live game the Kitchen made the food that needs the crafting table; which foods were tried, and a dedicated server, have not been reported. A server needs the same build as the players' game, because an older server drops a bread bill that a newer client offers.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>A Behavior tab that shows every choice</h3>
-        <p>A play-tester said the profile picker explained its options only in tooltips, and the maintainer asked for the whole tab to be rebuilt. A panel is now pinned at the top of the Behavior tab: it describes the companion's current stance in a sentence, shows its Mode, Profile and Low Health as chips and, when there is room, a turning preview of the companion. Below it Mode, Stance, Low Health and Profile each sit in a box of their own with a numbered label and a short description, every option a button with the current one ticked, and hovering any option or setting swaps the panel for a line saying what it does. The four boxes share one row at the usual window size and go two by two, then stacked, on a narrower one. From GUI scale 3 up the tab's own text is drawn smaller (two thirds of its size at scale 3) so that it all fits. The old dropdowns and the Profile picker's tooltips are gone. Unit tests pin the sizing on every window from 320 by 240 up. The one-row layout, the smaller text and the boxes were seen in a live game; the latest change, each box's description moved up under its label, and the hover hints were not.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Home in Mode, and Behavior and Work from the Companion List</h3>
-        <p>Mode now lists Home as a fourth button. Picking it does what Return to Home on the Home Base tab does: the companion walks out of sight and reappears at its Home in Home mode, from another dimension too, so it needs a Home to be set; with none the button is dimmed and its hint says so. The Companion List (K) gained a Behavior button and a Work button that open that companion's options on that tab; the redesign of 2026-12-14 merged them into one Manage button, which needs the companion to be near enough to be loaded on your side and is dimmed with a tooltip that says to summon it first when it is not. The Home button has not been tried in a live game yet; the Companions window card at the end of this section says what was seen of the new window.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Display Settings from the Behavior tab</h3>
-        <p>The Display Settings dialog (called Chat Settings until the health bars joined it), with its master switch, speech bubbles, the three kinds of unprompted talk and their frequency sliders, replies, command acknowledgments and Companion Noticing, used to open only from the Mods menu's Config button. The Behavior tab now has a Display Settings row that opens it; the row no longer shows On or Off. Opened from a companion's Behavior tab in creative mode, the dialog also holds that companion's Attentiveness, which used to sit under Other settings on that tab: it now sits under Companion Noticing, clicking it steps through Reserved, Normal and Attentive, and a line beneath says what the chosen level means. It shows only while Companion Noticing is on. It has not been tried in a live game yet.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Allies, enemies and your own blows</h3>
-        <p>Damage you cause no longer hurts your own companions, and a switch on the new Allies and Enemies screen, opened from a row on the Behavior tab, turns that off. The same screen keeps two lists of players for each owner, 32 names each. Allies are players your companions never attack, never fight back against and cannot be hurt by. Enemies are fought like hostile mobs, with or without Retaliate: Aggressive companions go for one within 16 blocks, Reactive ones within 8, and Passive ones not at all. The lists belong to the owner, so they cover every companion you have. Eleven new automated tests cover it. The screen's drawing at different GUI scales and adding a player by typed name, which takes a second player, have not been tried in a live game.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>She stands where she can mine</h3>
-        <p>A play-tester reported that a mining companion positions herself where she cannot reach the ore. She walked to the nearest cell she could get to, often the wrong side of a wall, and stood there until the attempt timed out, while ore overhead or across a gap that she could have mined from a better cell was refused outright. She now picks a standing spot first: a cell near the ore with room to stand, a floor, a clear line to the ore, and close enough to her owner that the walk cannot end the errand. She walks there, and if there is no such spot or the walk does not get her there she gives up on that ore at once. Three new automated tests cover a ceiling ore, ore sealed behind rock and ore beyond a wall, and each failed on the old code. They have not been tried in a live game yet.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Half damage while retreating</h3>
-        <p>A companion in an emergency retreat, from the moment she backs away until she has recovered, now takes half of the damage an enemy deals her. The halving comes after armor and potion effects and applies to damage with an attacker behind it, a mob's blow or the arrow of whoever shot it, but not to fire, lava, falls or other damage with no attacker. It applies under both Retreat to heal and Always retreat, ends when the retreat ends, and the two hints on the Low Health box say so. A new automated test pins the halving and its end. It has not been tried in a live game yet.</p>
+        <span class="status built">Built</span>
+        <h3>Archers keep their distance</h3>
+        <p>Rangers and Pure Ranged companions keep an 8-block standoff: when an enemy comes closer they step away at walking pace and keep shooting, unless cornered or on Stay. Drawing a bow slows them to a fifth of their speed, as it does a player.</p>
       </div>
       <div class="item">
         <span class="status done">Done</span>
         <h3>A Ranger with an animal companion</h3>
-        <p>A Ranger entry joins the Profile picker. It fights from a distance with a bow, like Pure Ranged, and brings along a copy of one of your tame animals. Craft an Animal Tag (a paper in the bottom left, a paper in the middle and an iron nugget in the upper right) and right-click a tame animal of yours with it: the tag remembers the animal, and the animal itself stays exactly where it is. Put the registered tag in the Animal slot that only a Ranger's inventory screen has, and a copy of the animal appears beside the Ranger. Take the tag out, change the Ranger to another profile or release the companion, and the copy goes and the tag goes back to you; registering another animal replaces the copy. Only a tame animal that is yours and walks on the ground can be registered: a wolf, a cat or a horse works, while a parrot, an untamed animal or another player's pet is refused with a message. The copy drops nothing and gives no experience, the Ranger can never hurt it, your own blows are refused while Protect my companions from me is on, and it ignores clicks. If it falls it returns after 2 minutes and the action bar says so. The Behavior tab explains all of this while Ranger is selected. Twenty-eight new automated tests cover this card and the next one. In a live game the maintainer saw it work; which parts they checked was not reported in detail, and it has not been tried on a dedicated server.</p>
+        <p>Craft an Animal Tag and right-click a tame animal of yours with it; put the tag in the Animal slot of a Ranger's inventory and a copy of the animal appears beside the Ranger. The copy follows the Ranger's stance, mends on its own out of combat, ignores your blows while Protect my companions from me is on, teleports to keep up and returns after 2 minutes if it falls. Take the tag out and the copy goes.</p>
       </div>
       <div class="item">
         <span class="status done">Done</span>
-        <h3>The animal copy follows the Ranger's stance</h3>
-        <p>The copy walks with the companion's own pathfinder, the one that opens doors and fence gates, climbs ladders and crosses gaps, and it teleports to the Ranger when it falls behind by the companion's Tether Distance (12, 32 or 64 blocks), never in the middle of a fight, where it keeps walking back instead. The tests show it planning a route up a ladder and jumping a one-block gap; doors and fence gates use the companion's own goals and have no test of their own for the copy. It never retreats: everything that would make an animal flee, panic or sit is taken away, so it stands its ground at any health. What it attacks follows the Ranger's stance, read live, so changing the stance on the Behavior tab changes the copy at once. Passive never fights, even when hit. Defensive fights back at whatever hurt it and takes the Ranger's own target, which in this stance exists only while the Ranger defends itself or its owner. Reactive does the same and also joins any fight you start, because the Ranger does. Aggressive also hunts monsters within 16 blocks of the Ranger. For what it picks by itself the copy follows the Ranger's allies and enemies and leaves calm neutral mobs, such as a zombified piglin, alone; it never targets its Ranger, another copy or the Ranger's owner, and it gives up a chase that takes it more than 24 blocks from the Ranger. While the Ranger sleeps the copy walks up and stands beside it in its ordinary pose, with no sleeping or sitting animation because not every animal has one. An animal with no attack, a horse, only follows. In a live game the maintainer saw the Ranger and its copy work; which stances were checked, and whether the sleeping was, was not reported. The teleport at the Tether Distance was reproduced and fixed in tests and has not been seen in a live game. It has not been tried on a dedicated server.</p>
+        <h3>Casting from a spellbook or staff</h3>
+        <p>With Iron's Spells 'n Spellbooks, the attack and healing spells of the book in the companion's spellbook slot, or of a spell-imbued staff in hand, are cast in combat with its own mana pool, cooldowns and cast times: bolts between sword swings, a heal when it is hurt.</p>
       </div>
       <div class="item">
         <span class="status done">Done</span>
-        <h3>The animal copy mends and keeps your own blows off</h3>
-        <p>You have no way to heal the copy, so it now mends on its own: half a point of health a second while it is out of combat, which means neither it nor the Ranger has a target and the copy has neither been struck by a creature nor struck one in the last 5 seconds. A wolf with 40 health is whole again in about 80 seconds, inside the 2 minutes a fallen copy takes to return. Only the copy mends, never the animal it was copied from. The copy also follows the protection you already set for your companions: while Protect my companions from me is on, which it is by default, your own blows and arrows do nothing to it, and with the switch off they hurt it, though it still does not attack you. Players on your Allies list cannot hurt it either, and anyone else can. The Ranger can never hurt it. This replaces a rule that always shielded the copy from you. In a pack with Hackers 'n Slashers a blow was still felt although no health was lost, most likely because that mod reacts to a hit before the old rule cancelled it, so the check now comes first, on the swing itself and again on the damage. Four new automated tests cover the switch on and off, the Allies list and the mending rules. The maintainer tried it in a live game with Hackers 'n Slashers loaded and reported it working; which checks they ran was not reported, and it has not been tried on a dedicated server.</p>
+        <h3>Spellcaster</h3>
+        <p>Holds 6 to 14 blocks from its target and casts, steps away from anything that closes in, and hands the fight to melee while its mana recovers. It never swaps what is in its hand by itself.</p>
       </div>
       <div class="item">
         <span class="status done">Done</span>
-        <h3>Paladin, Mystic Knight and who may cast</h3>
-        <p>Two more entries in the Profile picker, offered only with Iron's Spells 'n Spellbooks. The Paladin heals like a Cleric (Blessing of Life, Heal, Greater Heal), fortifies its allies and fights at sword range with holy attacks (Guiding Bolt, Sunbeam, Divine Smite): seven spells. The Mystic Knight buffs itself before a fight (Fortify, Echoing Strikes, Haste, Charge), strikes with Flaming Strike and, when two or more enemies stand within 5 blocks, bursts the crowd with Heat Surge, Frostwave, Shockwave or Stomp: nine spells. Both cast attack spells with an enemy right beside them, with no minimum range, and neither uses a bow. The spell choice was made from Iron's own spell guides. Until now every profile cast from the book in its slot; the maintainer's rule was that a companion not assigned to a magic class should not cast, so only the four magic classes, Spellcaster, Cleric, Paladin and Mystic Knight, cast at all. A Melee, Adaptive, Pure Ranged or Ranger companion ignores a spellbook or staff, shows no mana strip and lists no spells in the Behavior tab. Real-mod tests cover every spell of both new tables and the Mystic Knight's buff-then-burst opening; neither profile has been seen casting in a live game, and the rule that the other profiles do not cast has not been seen either.</p>
+        <h3>Cleric</h3>
+        <p>The party's healer. It heals the neediest of its owner, its fellow companions and itself, casts Fortify and Haste once a fight starts, attacks with Guiding Bolt, Wisp and Sunbeam, and keeps enough mana back to heal.</p>
+      </div>
+      <div class="item">
+        <span class="status built">Built</span>
+        <h3>Paladin and Mystic Knight</h3>
+        <p>The Paladin heals like a Cleric, fortifies its allies and fights at sword range with holy attacks. The Mystic Knight buffs itself before a fight, strikes with Flaming Strike and bursts a crowd of two or more with Heat Surge, Frostwave, Shockwave or Stomp. Only these four classes cast; a melee, ranged or Ranger companion ignores a spellbook or staff.</p>
       </div>
       <div class="item">
         <span class="status done">Done</span>
-        <h3>A health bar over a fighting companion</h3>
-        <p>A thin bar floats over a companion's head from the moment it has a target, stays for a few seconds after the fight and for as long as it is at or below half health, goes green through amber to red as health drops, and shows a pale segment for the health just lost. A companion that casts from an Iron's spellbook or staff gets a thin blue mana strip under it. A Health Bars setting, per player, switches it Off, When fighting (the default) or Always. It lives in the dialog that used to be called Chat Settings, now Display Settings, which opens from the Mods menu's Config button and from the Behavior tab. The maintainer's first look showed the bar and the strip drawing, with the strip cut into the hair of the full-size player model and the bar touching the name tag; a layout fix moved them clear, and that fix, the fade, the see-through pass, the damage segment and the setting have not been reported from a live game since. Unit tests pin when a bar shows and hides, and GameTests pin the two synced values and the mana percentage. It has not been tried on a dedicated server.</p>
+        <h3>See what a class can cast</h3>
+        <p>The Behavior tab lists the spells the selected class can cast: green with its level when the companion's book or staff holds the spell, grey when not, and a gold line for carried spells the class ignores.</p>
       </div>
       <div class="item">
         <span class="status done">Done</span>
-        <h3>A Profile list that scrolls</h3>
-        <p>With Paladin and Mystic Knight the Profile column had nine entries and outgrew its card. Every option box now shows six rows at most, with a thin scroll bar in its padding for the rest: the wheel over the box scrolls one row a notch, and a click or drag on the bar jumps to it. Only the Profile column has more than six entries today. The window opens on the current profile and stays where you left it, even after a pick. The arithmetic is pinned by unit tests; it has not been seen in a live game.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Companions at home keep their own food</h3>
-        <p>A companion at home had no way to heal herself: the only food she ever held was what you handed her. A new Food at Hand setting on the Behavior tab, after Tether Distance, says how much she keeps: Off, 3, 5, 8, 12 or 16 items, 5 by default. When she is in Home mode, awake, not fighting and not at bedtime, and the safe food in her hotbar has fallen under half of that number (two of five), she walks to a chest at a Kitchen her owner placed inside her Work Radius, takes what she is short of, and goes back to what she was doing. She takes one kind of food, whichever the chest holds most of, and may leave a job or the walk to bed for it. A trip that finds nothing or fails is not tried again for ten seconds. At home she now starts eating below 75% health instead of 50%; away from home it is still half. She also no longer takes or eats food that makes her ill. A harmful effect is recognised by its category rather than by the item's name, so a food mod's poisonous foods are covered too, and chorus fruit is never taken because it teleports. Before, she preferred foods that carry effects, so rotten flesh in her hotbar was eaten before bread, and a hotbar of only rotten flesh counted as something to heal with when she decided whether to retreat. Eleven new tests cover it, among them a companion walking five blocks to a real chest and not going again; with each rule switched off in turn, the tests that pin it fail. The maintainer's screenshot shows the slider on the Behavior tab reading 5 items; the trip, the eating at home and the refusal of bad food have been seen in tests only. A dedicated server needs the same jar as the client.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>The Kitchen keeps a list of food to leave</h3>
-        <p>Which foods a companion may take from a Kitchen's chest is a list on the Kitchen marker rather than a rule fixed in the code, so a food mod's foods can be covered without a new version of the mod. The Kitchen's screen has a section, Food Left in the Chest, after Fuel, with a chip for each entry: an item chip shows the item, a tag chip shows the first food of the tag with a # in its corner and a tooltip naming the tag. Clicking a chip removes it; a + chip opens the item picker, limited to food items, and a # chip opens a tag picker that lists every item tag in your game holding at least one food, with a search box. A tag covers every food of every mod that carries it, including foods added later. A new list starts with four tags, food poisoning, golden food, raw meat and raw fish; a Kitchen saved before this loads those four, and a list you empty stays empty. Each Kitchen has its own list, shared by every companion that uses it, and the server accepts a change only from the player who placed the marker, drops items that do not exist and stops at 64 entries. Harmful-effect food and chorus fruit are a fixed rule that no list can switch off, so they are not chips. Four tests cover the default list, saving and loading, the list changing what she takes, the fixed rule and the encoding, and one of them found a real bug: a bare # decoded as the tag minecraft:, now fixed. Nobody has looked at this screen in a game: the chips, the tooltips and both pickers are drawn by the game's own renderer and are unchecked, and no test pins the server's check that the sender placed the marker.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>A Companions window of cards and a still figure</h3>
-        <p>The window on K was rebuilt from a concept the maintainer drew and then amended: the game's own colours, no repeated status marker, Behavior and Work merged into one button, and the title shortened to Companions. On a wide enough window it has two columns. On the left is a card for every companion you own: her face, her name, a pill that says Following (green), At home (yellow), Staying or Wandering (grey), a heart and her health when she is near enough to be loaded, and the dimension and block position she is at (her last known place when she is away), ending in a dashed tile that says how to tame another one. The highlighted card is the selected companion, and the arrow keys move between cards. On the right are a model of her and four buttons: Summon, Send home, Manage and Formation, with Done below. Manage opens her options on the Behavior tab, the Work tab one click away, and is dimmed with a tooltip when she is too far away to be loaded on your side; it is not called Customize because that is already a tab of the options window. The model is a still figure in a neutral pose rather than the live companion, because the maintainer did not want a picture that animates: dragging in its box turns it, it wears her armour and holds her items when she is loaded, and a companion who is far away or in another dimension still gets a figure, in her bare skin. Her name is not repeated beside it, the heading is teal green, and the text on the cards is drawn at the same smaller size as the Behavior tab's. On a narrower or shorter window, down to 320 by 240, it becomes one column: a strip of faces above one card and the same buttons, scrolling when they do not fit. The list sent to the client now carries each companion's mode and health, so a dedicated server must run the same jar. Seven unit tests sweep the layout over 80 window sizes, and two game tests pin the mode and health in the list, one of them for a companion who is unloaded. The maintainer tried the wide layout with two companions at home in a live game over several screenshots and said it works correctly; the narrow layout, the Formation view inside the new window, the Summon, Send home and Manage buttons and a companion who is far away were not reported.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>A badly hurt companion rests in her bed</h3>
-        <p>A companion at home with nothing to eat had no way to heal: Food at Hand fills her hotbar from a Kitchen, but with no Kitchen, or an empty chest, a wound stayed. Now a companion in Home mode who is below half of her health (under 10 of 20), has nothing in her hotbar she would eat, is not fighting, working or being called away, has not been hit lately, and whose owner does not have her screen open, walks to her bed after sitting idle by day for 90 seconds, lies down and heals half a heart every eight seconds until she is whole, about two and a half minutes from one point of health. Once she has started she keeps asking for bed until she is whole, so a rest that a hit or a visit interrupted at 15 of 20 starts again after another 90 seconds; a scratch above half health, or a wound of exactly half, sends her nowhere. If a Kitchen could feed her (Food at Hand on, room in her hotbar, a chest holding food she may take) she waits for the restock instead. Anything that would wake her at night wakes her from a rest: a hit, a monster that can see the bed, a change of mode, Summon or Home, her owner opening her screen, a job to do, and food handed to her, which she gets up to eat. None of these sends her straight back, she sits idle for the full 90 seconds again. A night's sleep heals her the same way, half a heart every eight seconds at any health, so a night mends any wound. Only the hotbar counts as food, and nothing tells the player she is resting except the debug log. One consequence is left open for the maintainer: a companion at 55 percent with an empty hotbar stays at 55 percent, because she neither rests above half health nor has food to eat. The maintainer asked for it to count as a grievous wound, below 50 percent or below 25, and the 50 percent end was used; 25 percent is a one-line change, and every other number is a constant in the same class. Ten unit tests and 26 GameTests cover it, and switching each rule off in turn fails the tests that pin it. With Hackers 'n Slashers loaded, the sleep guard that stops that mod waking sleepers holds by day too; a test simulates that mod's wake with the guard installed, and the real mod was not loaded. None of it has been tried in a live game.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Colour in the Companions window, and a list that keeps up</h3>
-        <p>The maintainer asked, from a screenshot, for the mode pill on each card to be yellow for At home and green for Following, text and box alike. Following is a plain green rather than the teal of the menus, At home is yellow, and Staying and Wandering stay grey; the colours are constants in one small class. The same evening a screenshot showed the pills staying as they were until the window was closed and opened again, because the window asked the server for its list only when it opened, and once a second in the Formation view. It now asks once a second in either view, and again four ticks after a click on Summon or Send home so the answer shows at once, and it rebuilds its widgets only when the subtitle, the selection, the state of the Auto button or whether the list is empty changes, so that the Manage tooltip does not restart every second. Three unit tests pin the colours (a teal Following and an orange At home are refused) and four pin the refresh clock, each seen failing when its rule was broken; the rule for rebuilding lives in the screen and has no unit test. Neither the colours nor the refresh have been reported on from a live game since they were built.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Two switches side by side, and Retaliate with the Allies</h3>
-        <p>On the Behavior tab, Use Lantern and Assist Strangers now share a row when the card is wide enough to hold the widest label twice over, and stack when it is not, so a long translation or a 320 by 240 window cuts no text. They are the tab's only two switches now, because the maintainer asked for Retaliate Against Players to move into the Allies and Enemies dialog, where it sits under "Protect my companions from me". The dialog is the same for every companion you own, but that switch is the setting of one companion, so the dialog is now opened with the companion whose Behavior tab it came from; the switch's own hover hint went with it, and the Allies and Enemies hint mentions it. Three unit tests pin the column arithmetic. The Home and Work tabs' switches are still one column. This has not been reported on from a live game.</p>
+        <h3>Cast animations</h3>
+        <p>A casting companion plays Iron's own animation for each spell: a quick flick for an instant spell, a held two-armed pose for a timed one, and a short release when the spell lands.</p>
       </div>
     </div>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <h2>Home base</h2>
+      <span class="count-pill">home &middot; beds &middot; rest &middot; rescue</span>
+    </div>
+    <p class="section-sub">Where the companion lives when it is not with you.</p>
+    <div class="items">
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Home Base and Return to Home</h3>
+        <p>Shift-right-click to set Home or assign a storage chest, with an adjustable Home Radius and an in-world boundary you can toggle. Return to Home walks away naturally and teleports once it is out of sight or far enough, or recalls instantly if it is boxed in. It stays put once it arrives.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>A defeat sends it home</h3>
+        <p>Instead of dying, a companion heals to full and teleports Home with everything it was carrying still equipped. A forced kill or the void is still final.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Idle base life</h3>
+        <p>Wanders near Home when there is nothing else to do, finds a real bed to sleep through the night, and wakes at dawn or the moment a hostile enters its territory.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Base defense</h3>
+        <p>Fights hostiles that enter the Home Radius, and can step briefly past the boundary to close in on something attacking from just outside it. The step is bounded, so a kiting attacker cannot lure it away indefinitely.</p>
+      </div>
+      <div class="item">
+        <span class="status built">Built</span>
+        <h3>Rests in bed when badly hurt</h3>
+        <p>A Home companion below half health with nothing to eat walks to her bed after sitting idle by day for 90 seconds and heals half a heart every eight seconds until she is whole. A hit, a monster that can see the bed, a job to do, food handed to her or you opening her screen gets her up. A night's sleep heals the same way.</p>
+      </div>
+      <div class="item">
+        <span class="status built">Built</span>
+        <h3>Food at Hand</h3>
+        <p>A Behavior tab setting (Off, 3, 5, 8, 12 or 16 items, 5 by default) for how much food a Home companion keeps. When her hotbar runs low she walks to a chest at a Kitchen inside her Work Radius, takes what she is short of, and goes back to what she was doing. At home she eats below 75 percent health and never takes or eats food that makes her ill. The Kitchen's screen has a Food Left in the Chest list of items and item tags that she leaves alone.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Digs herself out of a pit</h3>
+        <p>A companion stuck in a pit she cannot walk out of waits about ten seconds, then digs a staircase through natural terrain (at most 16 blocks) and walks out. With nothing to dig she is sent Home, or to you when following, with a chat line. It leaves Stay, sleeping, riding, fighting and mine-site work alone.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <h2>Following and movement</h2>
+      <span class="count-pill">formation &middot; tether &middot; dimensions</span>
+    </div>
+    <p class="section-sub">How it keeps up with you and finds its way.</p>
+    <div class="items">
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Walks like a player</h3>
+        <p>Takes real jump shortcuts and safe drops, opens wooden doors and fence gates on the way through and closes them behind it, and climbs ladders and vines.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>A row behind you, not a crowd on your heels</h3>
+        <p>Followers take squares in a 5x5 grid around you, one directly behind and more fanning out along the row. The grid turns with the direction you are walking, never with where you are looking, and followers keep walking while you do.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Squares that read the ground</h3>
+        <p>A square has to be on your level and somewhere the pathfinder would stand, never over a drop, inside a wall or on a fence top. Where any square is unusable, such as a one-wide bridge or a tunnel, the group drops into single file along the blocks you just walked and fans back out in open ground.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Place followers yourself</h3>
+        <p>Press K, pick a companion, press Formation: your face in the centre and every follower's face on its square. Click a square to send that companion there (click one another companion holds and the two swap), or press Auto to hand the choice back.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Party cap</h3>
+        <p>At most three companions follow one player at a time. The rest wait in Stay, Wander or Home.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Tether Distance</h3>
+        <p>Three presets, Default, Large and Max, for how far behind you a companion can fall before it teleports to catch up.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Wander and Stay</h3>
+        <p>Wander stays within an adjustable radius of where it was set. Stay makes the block you pick its post: it sits there, stands up to fight anything within 16 blocks, eats when wounded, then walks back to that exact block. The post survives a save and reload.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Crosses dimensions on its own</h3>
+        <p>Falling behind you in the Nether, being sent home from one, or recovering from a defeat while away: the companion makes the crossing itself and arrives beside you or at its stored home.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <h2>Work and jobs</h2>
+      <span class="count-pill">8 jobs &middot; work sites &middot; storage</span>
+    </div>
+    <p class="section-sub">Jobs are switched on from the Work tab, and most use a Work Site, a marker block you place where the work happens.</p>
+    <div class="items">
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>The Work tab and its scheduler</h3>
+        <p>Per-job settings that persist, a Work Radius (32 blocks by default), and a scheduler that runs jobs by priority with a Job Timer, takes breaks between jobs, deposits cargo at the base, and yields to higher priority work.</p>
+      </div>
+      <div class="item">
+        <span class="status built">Built</span>
+        <h3>Work Sites and the Work Site Guide</h3>
+        <p>A Work Site marker is a survival recipe: a sign on top of two fences, any wood. The Work Site Guide row on the Work tab walks through placing one, picking its job and size, turning on Show Preview, putting chests within reach and switching the job on, and opens by itself for a companion with no job enabled.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Mining</h3>
+        <p>A Scout mines exposed, allowed, fluid-safe ore near the companion. Placed markers define a Tunnel, a Branch mine that builds its own multi-floor spiral staircase, or a Quarry with a perimeter staircase, each with an in-world preview of the dig.</p>
+      </div>
+      <div class="item">
+        <span class="status built">Built</span>
+        <h3>Mining while following</h3>
+        <p>A following companion with a pickaxe mines safe ore near you as you walk, keeps the drops, and comes back when done. The Mining card has a Following Range slider (4, 6, 8 or 12 blocks) and a Mine While Following toggle, on by default. She never goes past her Tether Distance and gives up if you walk off.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Wood Cutting</h3>
+        <p>Fells a whole trunk one log at a time. A Grove Work Site clears every grown tree in a plot, a renewable farm that is never done.</p>
+      </div>
+      <div class="item">
+        <span class="status built">Built</span>
+        <h3>Through leaves, and replanting every tree</h3>
+        <p>A log wrapped in leaves can be chopped from up to 7 blocks away when the sight line crosses only leaves, logs and non-solid blocks; stone still blocks it, and leaves are never broken. Every felled tree is replanted with its own sapling, in a Grove and in free roam. Modded trees work when their sapling can be worked out from the trunk's name.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Farming</h3>
+        <p>One crop per Field, vanilla or modded, chosen on the marker. Tills bare ground, plants, harvests mature crops and replants immediately, indefinitely.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Fishing</h3>
+        <p>Casts and reels a real fishing rod with the vanilla bobber at a Fishing Hole Work Site, dropping each catch into its chest. While following or wandering with the field on Auto it also casts at water within the Idle Radius when it stands still.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Husbandry</h3>
+        <p>Collect Milk, Shear Wool, Collect Eggs, Breed Animals and Auto-Slaughter Surplus, each toggleable, all through the real vanilla interactions. Several pens are served first come, first served.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Crafting</h3>
+        <p>A Workshop marker with a real crafting table and bills set on the marker: do 10 times, or until you have 64. The companion fetches the materials from storage, crafts at the table and delivers the results.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Cooking and the Kitchen</h3>
+        <p>A Kitchen marker with a smoker, a furnace, a crafting table, or any mix. Cooked food uses real cook time and an explicit Fuel list; bread, stews, pies, cookies, cake and other crafted food are made at the table from the same bill list. Stews need bowls, which come from a Workshop bill or from you.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Smelting</h3>
+        <p>A blast furnace or furnace makes anything smelting or blasting produces that is not food, choosing the right station per bill and smelting a full stack at a time.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Storehouse and Courier</h3>
+        <p>Storehouse markers turn chests and barrels into shared storage every job draws from and deposits into, and a missing tool is fetched from it. A Courier keeps sites stocked to their Stock rules and hauls workers' chests into the Storehouse, honoring a searchable Never Collect list.</p>
+      </div>
+      <div class="item">
+        <span class="status built">Built</span>
+        <h3>Chests around the whole work area</h3>
+        <p>A site's own chests are those within four blocks of its whole work area, not just its marker, so a big Field's chest can stand beside it instead of among the crops. Show Preview draws the reach in violet.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <h2>Personality and chat</h2>
+      <span class="count-pill">voices &middot; bonds &middot; chatter</span>
+    </div>
+    <p class="section-sub">Who the companion is, and how it talks to you.</p>
+    <div class="items">
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Ten personalities</h3>
+        <p>Ten archetypes, each with its own voice, gift preferences and how chatty or sentimental it is, from a formal, dutiful Knight to a stammering, warming-up Bashful Bloomer.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Relationships and gifts</h3>
+        <p>A five-tier bond, Stranger through Bonded, that grows on liked and loved gifts, with banked healing food and a chance at a bonus tool, weapon or armor piece. The companion speaks up the moment the bond levels up or down, and its Info tab shows where you stand.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Talks about what happens</h3>
+        <p>Unprompted, in-character comments on real moments, such as ore struck, a mob downed, a new biome or structure, or day breaking, that it can bring back up later the way a person would.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Chat commands and questions</h3>
+        <p>Typed commands (follow me, go home, a stance change) and questions (nearest ore, have you found a village yet) in plain English, matched by rules with no LLM involved. Replies land after a believable pause, while a command or a call for help in a fight still happens right away.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Companions chat with each other</h3>
+        <p>Two of the same owner's companions strike up small talk when they are near each other, friendlier or more of a rivalry depending on how their personalities match.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>A real speech bubble</h3>
+        <p>Dialogue is a bubble in the world above the companion's head, with a tail pointing back at the speaker, not just a line of chat.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Display Settings</h3>
+        <p>Reached through the Mods menu's Config button: sliders and toggles for how much of the companion's chatter you see, per category and per player.</p>
+      </div>
+      <div class="item">
+        <span class="status built">Built</span>
+        <h3>Notices you coming and going</h3>
+        <p>A companion reacts when you come back after a while, wake in the morning or go to bed: most moments pass in silence, some earn a turn of the head or a speech bubble, and after a day away a few words in chat. A per-companion Attentiveness setting (Reserved, Normal, Attentive) in creative mode, and a Config switch, control how often.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Creative-mode personality override</h3>
+        <p>In creative mode, swap a companion's personality from its Info tab. It is locked in survival so it stays something the companion earns.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <h2>Getting, customizing and managing</h2>
+      <span class="count-pill">skins &middot; menus &middot; the Companions window</span>
+    </div>
+    <p class="section-sub">Finding a companion, making it yours, and keeping track of it.</p>
+    <div class="items">
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Finding one in the wild</h3>
+        <p>A small house generates in plains and forest-family biomes, about as rare as a village, with one untamed companion waiting beside it to tame the normal way. It wears one of your custom skins if you have any.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Skins, body type and name</h3>
+        <p>The Customize tab has a searchable gallery of live, rotating 3D skin previews from a drop-in folder, slim or classic body with armor that fits either, and a name shown above its head.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Skins from a URL</h3>
+        <p>Paste a link to a PNG instead of dropping a file in the skins folder. Every client fetches it itself, so it survives a reinstall or a different PC.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Armor visibility toggle</h3>
+        <p>A small corner dot on each equipment slot hides a worn armor piece from view without touching its armor value.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Lantern</h3>
+        <p>Equips a real lantern in its offhand, swapping a shield out, whenever it is awake somewhere dark, and puts it away the instant it sleeps.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>A head that looks around</h3>
+        <p>Glances at nearby players, snaps to whatever it is fighting, and watches you while its inventory screen is open.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>A real inventory screen</h3>
+        <p>A drag-and-drop container with the hotbar, general storage and six equipment slots, each drawn as a real slot box.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>The Companions window</h3>
+        <p>Press K for a card for every companion you own, even one in another dimension: face, name, a pill for Following, At home, Staying or Wandering, health when it is near, and where it is. Select one for Summon, Send home, Manage (opens its Behavior and Work tabs, dimmed when it is too far away to be loaded) and Formation, beside a still model you can turn by dragging.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>The Behavior tab</h3>
+        <p>Mode (Follow, Stay, Wander, Home), Stance, Low Health and Profile sit in boxes with a numbered label and a short description, and a panel at the top describes the companion's current stance. Hovering any option or setting says what it does. Display Settings and Allies and Enemies open from here.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Release Companion</h3>
+        <p>Give up ownership with a two-click confirm: the companion becomes untamed and free to be tamed by anyone, or is genuinely killed, dropping everything it carried.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <h2>Mod support: Hackers 'n Slashers</h2>
+      <span class="count-pill">animated combat</span>
+    </div>
+    <p class="section-sub">Each integration switches on only when its mod is installed. Without it the companion plays exactly as it does in vanilla.</p>
+    <div class="items">
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Every Hackers 'n Slashers weapon counts</h3>
+        <p>Any weapon style the mod recognises, maces, tridents and modded blades included, is a melee weapon in the companion's hands. Two-handed styles stow its shield, and it still defends you from players and keeps its own target.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Weapon-by-weapon swings</h3>
+        <p>The companion plays the mod's player attack animations for each of its eighteen melee styles: swords and axes alternate left and right, a katana runs a four-step combo, daggers stab, spears and tridents thrust, maces smash. A modded weapon is matched to its style by name, so Simply Swords' katanas, claymores and halberds work. Between swings it holds the weapon's ready, walking and sprinting stances, the mod's trails and sounds follow the blade, and the hit lands inside the move's own attack window.</p>
+      </div>
+      <div class="item">
+        <span class="status built">Built</span>
+        <h3>Power attacks wind up first</h3>
+        <p>A power attack is no longer an instant lunge: the companion plays the weapon's charge-up pose and releases about 0.6 seconds later, with the hit landing after the wind-up. A chakram's power attack is its throw.</p>
+      </div>
+      <div class="item">
+        <span class="status built">Built</span>
+        <h3>Reach follows the weapon</h3>
+        <p>Each style has its own reach, from 2.5 blocks for the sword family and 3.0 for staffs and maces to 3.5 for a greatsword, and the companion swings, lands hits and picks its kiting distance from it, so a halberd out-reaches a sword.</p>
+      </div>
+      <div class="item">
+        <span class="status built">Built</span>
+        <h3>Bows get their draw pose</h3>
+        <p>A companion with a bow holds the bow preset's idle, walking and sprinting stances, and its arms follow its head while it draws. Main-hand, right-handed bows only.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Shield guard, parry and riposte</h3>
+        <p>With a shield in its offhand the companion raises guard as attackers close in, parries inside the window to stagger whoever hit it, answers with a riposte for extra damage, and lowers the shield to swing.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <h2>Mod support: Backpacks and Curios</h2>
+      <span class="count-pill">storage &middot; accessories</span>
+    </div>
+    <p class="section-sub">Iron's Spells 'n Spellbooks is covered under Combat profiles and magic.</p>
+    <div class="items">
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Cargo in a Sophisticated Backpack</h3>
+        <p>A backpack in the companion's chest slot is its backpack: everything it picks up and every job's cargo goes into it first, and deposit trips empty it. A Backpack button on the inventory screen grows the window with the pack's slots, with a Full screen button for that mod's own screen.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Curios slots beside the inventory</h3>
+        <p>The ten default Curios slot types (head, necklace, back, body, bracelet, hands, ring, belt, charm, curio) sit as a column beside its inventory. What it wears takes effect and shows on its model unless hidden, and a Sophisticated Backpack worn in the back slot works as cargo.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <h2>Fixes</h2>
+      <span class="count-pill">36 fixes</span>
+    </div>
+    <p class="section-sub">Short notes on what was broken and is now fixed. Most were found in play-testing and are covered by automated tests; not every one has been re-checked in a real game yet.</p>
+    <h3 class="fix-group">Combat and casting</h3>
+    <ul class="fix-list">
+      <li><b>Hits back at the one that bites</b><span>A companion fighting one zombie now swings at a second one biting her instead of ignoring it.</span></li>
+      <li><b>Casters back away at a walk</b><span>Spellcasters and Clerics retreat at walking pace, and at half that through a spell with a cast time, instead of crawling.</span></li>
+      <li><b>Casters cast from inside a swarm</b><span>They keep six blocks off a swarm, cast at the nearest zombie, and step away from one that is biting.</span></li>
+      <li><b>Archers are not a swarm</b><span>Skeletons and other shooters no longer send the companion kiting with nothing to back away from.</span></li>
+      <li><b>Keeps backing away through swings</b><span>With Hackers 'n Slashers' animated swings on, a kiting companion no longer stands in the swarm: damage taken in a twelve-zombie test fell from 72 to about 15.</span></li>
+      <li><b>Damage stays where it belongs</b><span>With Hackers 'n Slashers, attack damage no longer grows with every swing; one companion reached 998 and killed a warden in one hit.</span></li>
+      <li><b>Rods are not staves</b><span>Fishing, blaze, end and lightning rods and sugar cane are no longer read as two-handed staves.</span></li>
+      <li><b>The Cleric heals the neediest</b><span>It heals whoever has the lowest health fraction first, not a random one.</span></li>
+      <li><b>No more wobble after a recovery</b><span>A companion saved from death no longer keeps tilting between upright and leaning.</span></li>
+      <li><b>Companions no longer trample farmland</b><span>Landing on a field no longer turns the soil to dirt and uproots the crop.</span></li>
+    </ul>
+    <h3 class="fix-group">Mining, farming and work</h3>
+    <ul class="fix-list">
+      <li><b>Scouts take the stairs</b><span>A Scout walks down a pit's steps to ore in the wall instead of standing on the rim looking down.</span></li>
+      <li><b>Scouts stay on their feet</b><span>No more mining the block she is about to step on, or planning a jump from under a low ceiling and falling into the shaft.</span></li>
+      <li><b>Stands where she can mine</b><span>A mining companion picks a spot she can actually mine from and gives up an unreachable ore at once.</span></li>
+      <li><b>Partly mined veins and eye reach</b><span>Scouts finish the rest of a vein they started and stop waiting on ore just out of eye reach.</span></li>
+      <li><b>Scans keep what is beside them</b><span>A miner or woodcutter no longer skips an ore or log next to it when the server hiccups mid-scan.</span></li>
+      <li><b>Hanging vines</b><span>Vines and cave vines hanging from a ceiling are climbable, so they no longer trap her.</span></li>
+      <li><b>Courier leaves a chest alone</b><span>The Courier no longer takes an item out of a chest and puts it back, or hands a farmer her seeds back.</span></li>
+      <li><b>Farm fields keep their water</b><span>A Field marker puts a block of water in the ground beneath itself so tilled soil stops drying out before the field is finished.</span></li>
+      <li><b>A farmer plants from her hotbar</b><span>Seeds in her hotbar count when she plants and replants.</span></li>
+      <li><b>An idle farmer looks once a minute</b><span>A farmer with nothing to do rechecks her field once a minute instead of every two seconds.</span></li>
+      <li><b>The Fishing card says how it fishes</b><span>Its hint names both ways: a Fishing Hole at Home, or open water while following.</span></li>
+      <li><b>Performance pass</b><span>A profiler (/dropzone debugprofile), cheaper pathfinding and throttled combat scans keep a party of companions from dragging the server.</span></li>
+      <li><b>Integration memory leaks</b><span>Two leaks are fixed (swing animations after a dimension change, a spell mid-cast), and refused pickups are retried less often.</span></li>
+    </ul>
+    <h3 class="fix-group">Home, beds and travel</h3>
+    <ul class="fix-list">
+      <li><b>Beds for a whole household</b><span>Companions claim separate beds, no longer shove each other in a doorway, and search further for a bed behind a wall.</span></li>
+      <li><b>Bed without the flicker</b><span>She no longer lies down and gets up every few seconds because a monster keeps coming into view.</span></li>
+      <li><b>Stays asleep</b><span>With Hackers 'n Slashers installed, its stealth system no longer wakes a sleeping companion beside you.</span></li>
+      <li><b>No more lying on the ground</b><span>A companion left in bed when the server kept running no longer wakes at dawn lying on bare ground.</span></li>
+      <li><b>Home and Summon land on solid ground</b><span>Setting Home on a bed no longer stores the roof above it, and Summon works from carpet, slabs, paths and farmland.</span></li>
+      <li><b>Far Summon and Home wait for the chunk</b><span>Summon waits up to 30 seconds for her chunk, and Home now loads its chunk instead of ending in "Home is blocked".</span></li>
+      <li><b>Pit rescue after a teleport</b><span>A companion trapped again after being sent Home still digs herself out.</span></li>
+      <li><b>Underground Home wander</b><span>Home wander stays inside the Home Radius in a rock base and walks back when she is outside it.</span></li>
+    </ul>
+    <h3 class="fix-group">Menus and interface</h3>
+    <ul class="fix-list">
+      <li><b>Fits any screen size</b><span>Every screen lays out from the size of the game window, down to the smallest Minecraft allows.</span></li>
+      <li><b>Stands still for its screens</b><span>A companion waits and faces you while its options, inventory or backpack screen is open.</span></li>
+      <li><b>Armor panel in the right order</b><span>Your armor in the companion's inventory screen no longer shows upside down.</span></li>
+      <li><b>A Profile list that scrolls</b><span>Option boxes show six rows and scroll for the rest.</span></li>
+      <li><b>The Companions window keeps up</b><span>It refreshes every second, so mode and health stay current.</span></li>
+    </ul>
   </section>
 
   <section>
     <div class="section-head">
       <h2>Ideas on the shelf</h2>
     </div>
-    <p class="section-sub">Named, not forgotten — just not scheduled yet.</p>
+    <p class="section-sub">Named, not forgotten, just not scheduled yet.</p>
     <div class="items">
       <div class="item">
         <span class="status parked">Idea</span>
         <h3>Gear resupply from the Storehouse</h3>
-        <p>Letting a companion re-equip worn armor and weapons from shared storage the same way it already fetches a missing pickaxe, axe, or hoe.</p>
+        <p>Letting a companion re-equip worn armor and weapons from shared storage the same way it already fetches a missing pickaxe, axe or hoe.</p>
       </div>
       <div class="item">
         <span class="status parked">Idea</span>
@@ -1156,8 +980,8 @@
   </section>
 
   <footer>
-    <span>Status reflects everything confirmed working in live testing, as of December 2026.</span>
-    <span class="tags">combat &middot; homebase &middot; customization &middot; m6-foundation &middot; m6-mining &middot; m6-woodcutting &middot; m6-farming &middot; m6-fishing &middot; m6-husbandry &middot; doors-and-ladders &middot; job-optimization &middot; crafting &middot; m6-cooking &middot; polishing &middot; survival-acquisition &middot; chat-and-relationships &middot; companion-formation-v2 &middot; optimization-v3 &middot; kiting-rework &middot; integrations &middot; cleric-profile &middot; companion-attends-open-screens &middot; iron-cast-animations &middot; hns-weapon-style-animations &middot; noticing-engine &middot; sleep-state-fix &middot; gui-scale-independence &middot; dedicated-server-fixes &middot; scan-deadline-fix &middot; follow-mining &middot; farm-water &middot; work-site-guide &middot; hns-sleep-guard &middot; bed-fixes &middot; site-chest-reach &middot; fishing-card-hint &middot; farm-hotbar-seeds &middot; farm-idle-recheck &middot; kitchen-table-crafting &middot; behavior-tab-redesign &middot; player-relations &middot; courier-chest-fix &middot; retreat-half-damage &middot; ranger-animal-tag &middot; animal-copy-mending &middot; paladin-mystic-knight &middot; health-bars &middot; calm-back-off &middot; swing-footwork &middot; scout-stair-path &middot; scout-pit-falls &middot; caster-walking-back-off &middot; nearest-attacker-reflex &middot; caster-swarm-box &middot; caster-attacker-back-off &middot; reflex-every-tick &middot; food-at-hand &middot; kitchen-food-list &middot; companions-window &middot; bed-rest &middot; farmland-trample &middot; mode-pill-colours &middot; switch-columns</span>
+    <span>As of December 2026.</span>
+    <span class="tags">combat &middot; homebase &middot; customization &middot; m6-foundation &middot; m6-mining &middot; m6-woodcutting &middot; m6-farming &middot; m6-fishing &middot; m6-husbandry &middot; doors-and-ladders &middot; job-optimization &middot; crafting &middot; m6-cooking &middot; polishing &middot; survival-acquisition &middot; chat-and-relationships &middot; companion-formation-v2 &middot; optimization-v3 &middot; kiting-rework &middot; integrations &middot; cleric-profile &middot; companion-attends-open-screens &middot; iron-cast-animations &middot; hns-weapon-style-animations &middot; noticing-engine &middot; sleep-state-fix &middot; gui-scale-independence &middot; dedicated-server-fixes &middot; scan-deadline-fix &middot; follow-mining &middot; farm-water &middot; work-site-guide &middot; hns-sleep-guard &middot; bed-fixes &middot; site-chest-reach &middot; fishing-card-hint &middot; farm-hotbar-seeds &middot; farm-idle-recheck &middot; kitchen-table-crafting &middot; behavior-tab-redesign &middot; player-relations &middot; courier-chest-fix &middot; retreat-half-damage &middot; ranger-animal-tag &middot; animal-copy-mending &middot; paladin-mystic-knight &middot; health-bars &middot; calm-back-off &middot; swing-footwork &middot; scout-stair-path &middot; scout-pit-falls &middot; caster-walking-back-off &middot; nearest-attacker-reflex &middot; caster-swarm-box &middot; caster-attacker-back-off &middot; reflex-every-tick &middot; food-at-hand &middot; kitchen-food-list &middot; companions-window &middot; bed-rest &middot; farmland-trample &middot; mode-pill-colours &middot; switch-columns &middot; underground-base-fixes &middot; pit-rescue &middot; woodcutting-leaves-and-replant &middot; redundancy-review</span>
   </footer>
 
 </div>
