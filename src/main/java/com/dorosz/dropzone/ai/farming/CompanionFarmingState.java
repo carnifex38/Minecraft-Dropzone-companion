@@ -2,6 +2,7 @@ package com.dorosz.dropzone.ai.farming;
 
 import javax.annotation.Nullable;
 
+import com.dorosz.dropzone.ai.work.FailedPositions;
 import com.dorosz.dropzone.homebase.ChestVisit;
 
 import net.minecraft.core.BlockPos;
@@ -13,7 +14,7 @@ public final class CompanionFarmingState {
         HARVEST
     }
 
-    private final FarmingFailedTargetTracker failedTargets = new FarmingFailedTargetTracker();
+    private final FailedPositions failedTargets = new FailedPositions();
 
     @Nullable
     private BlockPos targetPos;
@@ -68,7 +69,7 @@ public final class CompanionFarmingState {
         this.activeSitePos = null;
     }
 
-    public FarmingFailedTargetTracker failedTargets() {
+    public FailedPositions failedTargets() {
         return this.failedTargets;
     }
 

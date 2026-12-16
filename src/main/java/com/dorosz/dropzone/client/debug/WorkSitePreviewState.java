@@ -27,10 +27,6 @@ public final class WorkSitePreviewState {
         return Collections.unmodifiableSet(visible);
     }
 
-    public static void remove(BlockPos pos) {
-        visible.remove(pos);
-    }
-
     public static void clear() {
         visible.clear();
     }

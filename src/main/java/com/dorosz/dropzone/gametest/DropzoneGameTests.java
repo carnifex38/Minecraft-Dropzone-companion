@@ -50,7 +50,6 @@ import com.dorosz.dropzone.ai.combat.CompanionRangedAttackGoal;
 import com.dorosz.dropzone.ai.combat.CompanionShieldGuardGoal;
 import com.dorosz.dropzone.ai.combat.CompanionSpellcasterGoal;
 import com.dorosz.dropzone.ai.combat.CompanionSpellcastingGoal;
-import com.dorosz.dropzone.ai.combat.CompanionSwingFootwork;
 import com.dorosz.dropzone.ai.combat.CompanionWeaponSelectionGoal;
 import com.dorosz.dropzone.ai.combat.TargetCompanionGoal;
 import com.dorosz.dropzone.ai.pathfinding.CompanionNodeEvaluator;
@@ -1787,17 +1786,20 @@ public final class DropzoneGameTests {
             CompanionWoodCuttingController.tick(companion);
         }
 
-        for (int i = 0; i < trunkHeight; i++) {
+        helper.assertFalse(helper.getLevel().getBlockState(base).is(Blocks.OAK_LOG), "the base log was not chopped");
+        for (int i = 1; i < trunkHeight; i++) {
             helper.assertTrue(helper.getLevel().getBlockState(base.above(i)).isAir(), "trunk log at height " + i + " was not chopped");
         }
         helper.assertTrue(helper.getLevel().getBlockState(branch).isAir(), "the side branch was not chopped");
         helper.assertTrue(helper.getLevel().getBlockState(branchTip).isAir(), "the branch tip was not chopped");
         helper.assertFalse(companion.getWoodCuttingState().isFelling(), "felling should be finished once every log is down");
         helper.assertTrue(
-                helper.getLevel().getBlockState(base).isAir(), "free-roam felling must not replant, even with a matching sapling in cargo"
+                helper.getLevel().getBlockState(base).is(Blocks.OAK_SAPLING),
+                "free-roam felling should replant the felled species from the tree's own sapling"
         );
         helper.assertValueEqual(
-                companion.getInventory().getItem(CompanionEntity.HOTBAR_SIZE).getCount(), 4, "free-roam felling must not consume saplings"
+                companion.getInventory().getItem(CompanionEntity.HOTBAR_SIZE).getCount(), 4,
+                "free-roam felling must not spend saplings she carries, which are reserved for a Grove"
         );
         helper.assertFalse(CompanionWoodCuttingController.isActive(companion), "nothing should be left to fell, so no second trip");
         helper.succeed();
@@ -1973,6 +1975,10 @@ public final class DropzoneGameTests {
                 helper.assertTrue(helper.getLevel().getBlockState(base.above(i)).isAir(), "trunk log at height " + i + " was not chopped");
             }
             helper.assertTrue(helper.getLevel().getBlockState(base).is(Blocks.OAK_SAPLING), "a sapling should have been replanted at the felled trunk's base");
+            helper.assertTrue(
+                    companion.getInventory().getItem(CompanionEntity.HOTBAR_SIZE).isEmpty(),
+                    "the sapling she was stocked with should be the one planted, not the tree's own"
+            );
 
             boolean gotLog = false;
             for (int slot = CompanionEntity.HOTBAR_SIZE; slot < companion.getInventory().getContainerSize(); slot++) {
@@ -2037,7 +2043,7 @@ public final class DropzoneGameTests {
     }
 
     @GameTest(template = "empty")
-    public static void groveFellsAnywayWhenNoSaplingExistsAnywhere(GameTestHelper helper) {
+    public static void groveReplantsFromTheTreesOwnSaplingWhenNoSaplingExistsAnywhere(GameTestHelper helper) {
         CompanionEntity companion = setUpHomeWoodcutter(helper);
         companion.getInventory().setItem(0, new ItemStack(Items.IRON_AXE));
 
@@ -2063,16 +2069,20 @@ public final class DropzoneGameTests {
                     companion.getWoodCuttingState().isWithdrawing(), "with no sapling in cargo or chest there is nothing to fetch, so no trip"
             );
             CompanionWoodCuttingController.tick(companion);
-            helper.assertTrue(helper.getLevel().getBlockState(base).isAir(), "the tree should still be felled without a sapling");
-            helper.assertFalse(helper.getLevel().getBlockState(base).is(Blocks.OAK_SAPLING), "nothing should be replanted without a sapling");
+            helper.assertTrue(
+                    helper.getLevel().getBlockState(base).is(Blocks.OAK_SAPLING),
+                    "with no sapling in cargo or chest the felled tree's own sapling should be replanted"
+            );
+            helper.assertFalse(AssignedStorage.hasInCargo(companion, Items.OAK_SAPLING), "the tree's own sapling is planted, not carried");
             helper.succeed();
         });
     }
 
     @GameTest(template = "empty")
-    public static void groveDoesNotReplantWithoutAMatchingSaplingInCargo(GameTestHelper helper) {
+    public static void groveReplantsTheFelledSpeciesAndKeepsStockedSaplingsOfAnotherSpecies(GameTestHelper helper) {
         CompanionEntity companion = setUpHomeWoodcutter(helper);
         companion.getInventory().setItem(0, new ItemStack(Items.IRON_AXE));
+        companion.getInventory().setItem(CompanionEntity.HOTBAR_SIZE, new ItemStack(Items.SPRUCE_SAPLING, 2));
 
         BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
         var placed = ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH);
@@ -2085,12 +2095,19 @@ public final class DropzoneGameTests {
             site.setGroveLength(3);
 
             BlockPos base = helper.absolutePos(new BlockPos(1, 2, 0));
+            helper.getLevel().setBlockAndUpdate(base.below(), Blocks.DIRT.defaultBlockState());
             helper.getLevel().setBlockAndUpdate(base, Blocks.OAK_LOG.defaultBlockState());
 
             helper.assertTrue(CompanionWoodCuttingController.isActive(companion), "expected the companion to claim and target the grove");
             CompanionWoodCuttingController.tick(companion);
 
-            helper.assertTrue(helper.getLevel().getBlockState(base).isAir(), "the trunk should still be felled even without a sapling to replant");
+            helper.assertTrue(
+                    helper.getLevel().getBlockState(base).is(Blocks.OAK_SAPLING),
+                    "an oak must be replanted as an oak even though the only sapling she carries is spruce"
+            );
+            helper.assertValueEqual(
+                    companion.getInventory().getItem(CompanionEntity.HOTBAR_SIZE).getCount(), 2, "the spruce saplings are for spruce trees and must stay in cargo"
+            );
             helper.succeed();
         });
     }

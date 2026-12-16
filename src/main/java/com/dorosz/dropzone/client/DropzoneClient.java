@@ -24,6 +24,7 @@ import com.dorosz.dropzone.client.healthbar.HealthBarTracker;
 import com.dorosz.dropzone.client.speech.SpeechBubbleRenderer;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.network.CompanionListSink;
+import com.dorosz.dropzone.network.PersonalityRosterSink;
 import com.dorosz.dropzone.network.PlayerRelationsSink;
 import com.dorosz.dropzone.network.WorkSiteCompanionCandidatesSink;
 import com.dorosz.dropzone.worksite.WorkSiteMarkerBlock;
@@ -147,5 +148,6 @@ public class DropzoneClient {
         WorkSiteCompanionCandidatesSink.clear();
         CompanionListSink.clear();
         PlayerRelationsSink.clear();
+        PersonalityRosterSink.clear();
     }
 }

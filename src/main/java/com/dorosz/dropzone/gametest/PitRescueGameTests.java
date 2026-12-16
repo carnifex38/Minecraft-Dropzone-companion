@@ -213,4 +213,26 @@ public final class PitRescueGameTests {
             helper.succeed();
         });
     }
+
+    @GameTest(template = "empty", batch = "pitRescueSecondTrap", timeoutTicks = 2400)
+    public static void aCompanionTrappedAgainAfterBeingSentHomeStillDigsHerselfOut(GameTestHelper helper) {
+        int rise = 3;
+        buildPlatformWithAPit(helper, rise);
+        int solidBefore = solidBlocksOnPlatform(helper, surfaceFeetY(rise));
+        BlockPos home = abs(helper, HOME_X, surfaceFeetY(rise), HOME_Z);
+        BlockPos pitFloor = abs(helper, 15, PIT_FLOOR_FEET_Y, 15);
+        int surfaceY = abs(helper, 0, surfaceFeetY(rise), 0).getY();
+        CompanionEntity companion = companionInThePit(helper, home, CompanionMode.HOME, false);
+        helper.runAtTickTime(10, () -> helper.assertTrue(companion.tickCount > 0, "the companion is not being ticked, so the test cannot show anything"));
+        helper.runAtTickTime(900, () -> {
+            helper.assertTrue(isNear(companion, home, 4.0D), "the first trapping did not send her home, she is at " + companion.position());
+            companion.getInventory().setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
+            companion.teleportTo(pitFloor.getX() + 0.5D, pitFloor.getY(), pitFloor.getZ() + 0.5D);
+        });
+        helper.succeedWhen(() -> {
+            int removed = solidBefore - solidBlocksOnPlatform(helper, surfaceFeetY(rise));
+            helper.assertTrue(removed >= 2, "she has not dug since she was put back in the pit, " + removed + " blocks were removed, she is at " + companion.position());
+            helper.assertTrue(companion.getY() >= surfaceY - 0.01D, "she is still in the pit at y=" + companion.getY() + ", the surface is at y=" + surfaceY);
+        });
+    }
 }

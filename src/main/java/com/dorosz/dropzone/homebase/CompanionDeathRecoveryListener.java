@@ -81,7 +81,7 @@ public final class CompanionDeathRecoveryListener {
                 recovered = arrived;
                 arrivedHome = true;
                 if (recovered.level() instanceof ServerLevel arrivedLevel) {
-                    playArrivalEffects(arrivedLevel, recovered.position());
+                    CompanionDimensionTravel.playTeleportEffects(arrivedLevel, recovered.position());
                 }
                 recovered.setMode(CompanionMode.HOME);
             }
@@ -120,10 +120,5 @@ public final class CompanionDeathRecoveryListener {
     private static void playRevivalEffects(ServerLevel serverLevel, Vec3 pos) {
         serverLevel.sendParticles(ParticleTypes.TOTEM_OF_UNDYING, pos.x, pos.y + 0.5D, pos.z, 20, 0.4, 0.4, 0.4, 0.05);
         serverLevel.playSound(null, BlockPos.containing(pos), SoundEvents.TOTEM_USE, SoundSource.NEUTRAL, 1.0F, 1.0F);
-    }
-
-    private static void playArrivalEffects(ServerLevel serverLevel, Vec3 pos) {
-        serverLevel.sendParticles(ParticleTypes.POOF, pos.x, pos.y + 0.5D, pos.z, 12, 0.3, 0.3, 0.3, 0.02);
-        serverLevel.playSound(null, BlockPos.containing(pos), SoundEvents.ENDERMAN_TELEPORT, SoundSource.NEUTRAL, 1.0F, 1.0F);
     }
 }

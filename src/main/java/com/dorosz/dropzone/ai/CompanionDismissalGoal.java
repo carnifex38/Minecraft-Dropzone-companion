@@ -8,13 +8,10 @@ import com.dorosz.dropzone.entity.CompanionMode;
 import com.dorosz.dropzone.homebase.CompanionDimensionTravel;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.util.DefaultRandomPos;
@@ -141,14 +138,15 @@ public class CompanionDismissalGoal extends Goal {
     private void vanishAndTeleport() {
         Optional<BlockPos> homePos = this.companion.getHomePos();
         ResourceKey<Level> homeDimension = this.companion.getHomeDimension();
-        ServerLevel homeLevel = homeDimension != null && this.companion.level() instanceof ServerLevel currentLevel
-                ? currentLevel.getServer().getLevel(homeDimension)
+        ServerLevel departureLevel = this.companion.level() instanceof ServerLevel currentLevel ? currentLevel : null;
+        ServerLevel homeLevel = homeDimension != null && departureLevel != null
+                ? departureLevel.getServer().getLevel(homeDimension)
                 : null;
         if (homePos.isPresent() && homeLevel != null) {
-            this.playVanishEffects(this.companion.position());
+            CompanionDimensionTravel.playTeleportEffects(departureLevel, this.companion.position());
             CompanionEntity arrived = CompanionDimensionTravel.travelTo(this.companion, homeLevel, homePos.get());
             if (arrived != null) {
-                this.playVanishEffects(arrived.position());
+                CompanionDimensionTravel.playTeleportEffects(homeLevel, arrived.position());
                 arrived.setMode(CompanionMode.HOME);
             } else if (this.companion.getOwner() instanceof ServerPlayer owner) {
                 owner.displayClientMessage(Component.translatable("dropzone.message.home_blocked"), false);
@@ -157,12 +155,5 @@ public class CompanionDismissalGoal extends Goal {
 
         this.dismissalComplete = true;
         this.companion.getNavigation().stop();
-    }
-
-    private void playVanishEffects(Vec3 pos) {
-        if (this.companion.level() instanceof ServerLevel serverLevel) {
-            serverLevel.sendParticles(ParticleTypes.POOF, pos.x, pos.y + 0.5D, pos.z, 12, 0.3, 0.3, 0.3, 0.02);
-        }
-        this.companion.level().playSound(null, BlockPos.containing(pos), SoundEvents.ENDERMAN_TELEPORT, SoundSource.NEUTRAL, 1.0F, 1.0F);
     }
 }

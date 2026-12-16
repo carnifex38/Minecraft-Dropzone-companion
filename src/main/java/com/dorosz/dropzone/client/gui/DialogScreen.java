@@ -45,10 +45,6 @@ abstract class DialogScreen extends Screen {
         this.bodyScroll = Mth.clamp(this.bodyScroll, 0, this.maxBodyScroll());
     }
 
-    protected final int bodyTop() {
-        return this.bodyTop;
-    }
-
     protected final int bodyScrollPixels() {
         return (int) Math.round(this.bodyScroll);
     }

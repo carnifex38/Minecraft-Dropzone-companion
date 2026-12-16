@@ -1,8 +1,6 @@
 package com.dorosz.dropzone.worldgen;
 
 import com.dorosz.dropzone.Dropzone;
-import com.dorosz.dropzone.entity.CompanionEntity;
-import com.dorosz.dropzone.entity.ModEntityTypes;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
@@ -11,7 +9,6 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.RandomizableContainer;
-import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.ServerLevelAccessor;
 import net.minecraft.world.level.StructureManager;
@@ -103,7 +100,7 @@ public class CompanionHousePiece extends TemplateStructurePiece {
         assignLoot(level, random);
         BlockPos spawnPos = this.templatePosition.offset(StructureTemplate.calculateRelativePosition(this.placeSettings, COMPANION_SPAWN_OFFSET));
         if (box.isInside(spawnPos)) {
-            spawnCompanion(level, random, spawnPos);
+            StructureCompanionSpawner.spawnAt(level, random, spawnPos);
         }
     }
 
@@ -120,16 +117,5 @@ public class CompanionHousePiece extends TemplateStructurePiece {
     private void assignLootAt(WorldGenLevel level, RandomSource random, BlockPos localOffset, ResourceKey<LootTable> lootTable) {
         BlockPos worldPos = this.templatePosition.offset(StructureTemplate.calculateRelativePosition(this.placeSettings, localOffset));
         RandomizableContainer.setBlockEntityLootTable(level, random, worldPos, lootTable);
-    }
-
-    private void spawnCompanion(WorldGenLevel level, RandomSource random, BlockPos spawnPos) {
-        CompanionEntity companion = ModEntityTypes.COMPANION.get().create(level.getLevel());
-        if (companion == null) {
-            return;
-        }
-        companion.setAutoSkinEnabled(true);
-        companion.moveTo(spawnPos.getX() + 0.5, spawnPos.getY(), spawnPos.getZ() + 0.5, random.nextFloat() * 360.0F, 0.0F);
-        companion.finalizeSpawn(level, level.getCurrentDifficultyAt(spawnPos), MobSpawnType.STRUCTURE, null);
-        level.addFreshEntityWithPassengers(companion);
     }
 }

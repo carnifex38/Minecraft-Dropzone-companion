@@ -4,6 +4,7 @@ import java.util.UUID;
 
 import javax.annotation.Nullable;
 
+import com.dorosz.dropzone.ai.work.RecentFailures;
 import com.dorosz.dropzone.homebase.ChestVisit;
 
 import net.minecraft.core.BlockPos;
@@ -18,7 +19,7 @@ public final class CompanionHusbandryState {
         SLAUGHTER
     }
 
-    private final HusbandryFailedTargetTracker failedTargets = new HusbandryFailedTargetTracker();
+    private final RecentFailures<UUID> failedTargets = new RecentFailures<>();
 
     @Nullable
     private BlockPos activeSitePos;
@@ -107,7 +108,7 @@ public final class CompanionHusbandryState {
         return ++this.dropsSettleTicks;
     }
 
-    public HusbandryFailedTargetTracker failedTargets() {
+    public RecentFailures<UUID> failedTargets() {
         return this.failedTargets;
     }
 

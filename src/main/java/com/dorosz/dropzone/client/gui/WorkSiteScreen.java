@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
@@ -133,7 +132,7 @@ public class WorkSiteScreen extends Screen {
     private FieldPickerContext fieldPicker;
     private boolean cropPickerOpen;
     private String cropPickerFilter = "";
-    private CropCandidateGrid cropCandidateGrid;
+    private ItemCandidateGrid<CropOption> cropCandidateGrid;
     private boolean billPickerOpen;
     private boolean stockPickerOpen;
     private boolean neverCollectPickerOpen;
@@ -146,7 +145,7 @@ public class WorkSiteScreen extends Screen {
     private int cardMaxScroll;
     private int cardContentHeight;
     private String pickerFilter = "";
-    private ItemCandidateGrid pickerGrid;
+    private ItemCandidateGrid<Item> pickerGrid;
     private CraftingBillList billList;
     private double billListScroll;
     private CraftingBillList stockList;
@@ -1135,7 +1134,7 @@ public class WorkSiteScreen extends Screen {
         this.addRenderableWidget(search);
         y += SEARCH_HEIGHT + ROW_GAP;
 
-        this.pickerGrid = new ItemCandidateGrid(x, y, w, PICKER_GRID_HEIGHT, candidates, onPick);
+        this.pickerGrid = ItemCandidateGrid.ofItems(x, y, w, PICKER_GRID_HEIGHT, candidates, onPick);
         this.pickerGrid.setFilter(this.pickerFilter);
         this.addRenderableWidget(this.pickerGrid);
         y += PICKER_GRID_HEIGHT + ROW_GAP;
@@ -1268,7 +1267,10 @@ public class WorkSiteScreen extends Screen {
         this.addRenderableWidget(search);
         y += SEARCH_HEIGHT + ROW_GAP;
 
-        this.cropCandidateGrid = new CropCandidateGrid(x, y, w, PICKER_GRID_HEIGHT, cropOptions(), this::pickCrop);
+        this.cropCandidateGrid = new ItemCandidateGrid<>(
+                x, y, w, PICKER_GRID_HEIGHT,
+                Component.translatable("dropzone.worksite.crops_widget"), Component.translatable("dropzone.worksite.crop_picker_narration"),
+                cropOptions(), CropOption::seedItem, this::pickCrop);
         this.cropCandidateGrid.setFilter(this.cropPickerFilter);
         this.addRenderableWidget(this.cropCandidateGrid);
         y += PICKER_GRID_HEIGHT + ROW_GAP;
@@ -1483,48 +1485,6 @@ public class WorkSiteScreen extends Screen {
         g.fill(centerX - 2, topY + 1, centerX + 3, topY + 2, color);
         g.fill(centerX - 1, topY + 2, centerX + 2, topY + 3, color);
         g.fill(centerX, topY + 3, centerX + 1, topY + 4, color);
-    }
-
-    private static final class ToggleRow extends AbstractWidget {
-        private final boolean on;
-        private final Consumer<Boolean> onToggle;
-
-        ToggleRow(int x, int y, int w, int h, Component label, boolean on, Consumer<Boolean> onToggle) {
-            super(x, y, w, h, label);
-            this.on = on;
-            this.onToggle = onToggle;
-        }
-
-        @Override
-        protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-            g.fill(this.getX(), this.getY(), this.getX() + this.width, this.getY() + this.height, this.isHovered ? 0x24FFFFFF : 0x14FFFFFF);
-            Font font = Minecraft.getInstance().font;
-            int textY = centeredTextY(this.getY(), this.height, font.lineHeight);
-            g.drawString(font, this.getMessage(), this.getX() + 6, textY, 0xD9FFFFFF, false);
-
-            int switchWidth = 26;
-            int switchHeight = 12;
-            int switchX = this.getX() + this.width - 6 - switchWidth;
-            int switchY = this.getY() + (this.height - switchHeight) / 2;
-            g.fill(switchX, switchY, switchX + switchWidth, switchY + switchHeight, this.on ? ACCENT_COLOR() : 0x4DFFFFFF);
-            int knobSize = switchHeight - 4;
-            int knobX = this.on ? switchX + switchWidth - knobSize - 2 : switchX + 2;
-            g.fill(knobX, switchY + 2, knobX + knobSize, switchY + 2 + knobSize, 0xFFFFFFFF);
-        }
-
-        @Override
-        public boolean mouseClicked(double mouseX, double mouseY, int button) {
-            if (button != 0 || !this.isMouseOver(mouseX, mouseY)) {
-                return false;
-            }
-            this.onToggle.accept(!this.on);
-            return true;
-        }
-
-        @Override
-        protected void updateWidgetNarration(NarrationElementOutput narrationElementOutput) {
-            narrationElementOutput.add(NarratedElementType.TITLE, this.getMessage());
-        }
     }
 
     private static final class SectionLabel extends AbstractWidget {
@@ -1985,126 +1945,6 @@ public class WorkSiteScreen extends Screen {
         @Override
         protected void updateWidgetNarration(NarrationElementOutput narrationElementOutput) {
             narrationElementOutput.add(NarratedElementType.TITLE, this.getMessage());
-        }
-    }
-
-    private static final class CropCandidateGrid extends AbstractWidget {
-        private static final int CELL_WIDTH = 64;
-        private static final int CELL_HEIGHT = 34;
-
-        private final List<CropOption> allCrops;
-        private final Consumer<CropOption> onPick;
-        private List<CropOption> visible;
-        private String filter = "";
-        private String lastFilterApplied;
-        private double scrollOffset;
-
-        CropCandidateGrid(int x, int y, int w, int h, List<CropOption> crops, Consumer<CropOption> onPick) {
-            super(x, y, w, h, Component.translatable("dropzone.worksite.crops_widget"));
-            this.allCrops = crops;
-            this.visible = crops;
-            this.onPick = onPick;
-        }
-
-        void setFilter(String filter) {
-            this.filter = filter == null ? "" : filter.toLowerCase(Locale.ROOT);
-        }
-
-        private int columns() {
-            return Math.max(1, this.width / CELL_WIDTH);
-        }
-
-        private List<CropOption> filtered() {
-            if (this.filter.isEmpty()) {
-                return this.allCrops;
-            }
-            List<CropOption> result = new ArrayList<>();
-            for (CropOption option : this.allCrops) {
-                if (option.seedItem().getDefaultInstance().getHoverName().getString().toLowerCase(Locale.ROOT).contains(this.filter)) {
-                    result.add(option);
-                }
-            }
-            return result;
-        }
-
-        private int maxScroll(int columns) {
-            int rows = (this.visible.size() + columns - 1) / columns;
-            int contentHeight = rows * CELL_HEIGHT;
-            return Math.max(0, contentHeight - this.height);
-        }
-
-        @Override
-        protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-            if (!this.filter.equals(this.lastFilterApplied)) {
-                this.visible = this.filtered();
-                this.lastFilterApplied = this.filter;
-            }
-
-            g.fill(this.getX(), this.getY(), this.getX() + this.width, this.getY() + this.height, 0x33000000);
-
-            Font font = Minecraft.getInstance().font;
-            if (this.visible.isEmpty()) {
-                g.drawWordWrap(font, Component.translatable("dropzone.screen.picker.no_matches"), this.getX() + 4, this.getY() + 4, this.width - 8, 0xAAAAAA);
-                return;
-            }
-
-            int columns = this.columns();
-            this.scrollOffset = Mth.clamp(this.scrollOffset, 0, this.maxScroll(columns));
-
-            g.enableScissor(this.getX(), this.getY(), this.getX() + this.width, this.getY() + this.height);
-            for (int i = 0; i < this.visible.size(); i++) {
-                int col = i % columns;
-                int row = i / columns;
-                int cellX = this.getX() + col * CELL_WIDTH;
-                int cellY = this.getY() + row * CELL_HEIGHT - (int) this.scrollOffset;
-                if (cellY + CELL_HEIGHT < this.getY() || cellY > this.getY() + this.height) {
-                    continue;
-                }
-                CropOption option = this.visible.get(i);
-                boolean hovered = mouseX >= cellX && mouseX < cellX + CELL_WIDTH && mouseY >= cellY && mouseY < cellY + CELL_HEIGHT;
-                if (hovered) {
-                    g.fill(cellX, cellY, cellX + CELL_WIDTH, cellY + CELL_HEIGHT, 0x33FFFFFF);
-                }
-                g.renderItem(new ItemStack(option.seedItem()), cellX + 4, cellY + 4);
-                String name = option.seedItem().getDefaultInstance().getHoverName().getString();
-                int maxWidth = CELL_WIDTH - 22;
-                String label = font.width(name) <= maxWidth ? name : font.plainSubstrByWidth(name, maxWidth - font.width("...")) + "...";
-                g.drawString(font, Component.literal(label), cellX + 22, cellY + 8, 0xFFFFFFFF, false);
-            }
-            g.disableScissor();
-        }
-
-        @Override
-        public boolean mouseClicked(double mouseX, double mouseY, int button) {
-            if (button != 0 || !this.isMouseOver(mouseX, mouseY)) {
-                return false;
-            }
-            int columns = this.columns();
-            for (int i = 0; i < this.visible.size(); i++) {
-                int col = i % columns;
-                int row = i / columns;
-                int cellX = this.getX() + col * CELL_WIDTH;
-                int cellY = this.getY() + row * CELL_HEIGHT - (int) this.scrollOffset;
-                if (mouseX >= cellX && mouseX < cellX + CELL_WIDTH && mouseY >= cellY && mouseY < cellY + CELL_HEIGHT) {
-                    this.onPick.accept(this.visible.get(i));
-                    return true;
-                }
-            }
-            return true;
-        }
-
-        @Override
-        public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-            if (!this.isMouseOver(mouseX, mouseY)) {
-                return false;
-            }
-            this.scrollOffset = Mth.clamp(this.scrollOffset - scrollY * (CELL_HEIGHT / 2.0), 0, this.maxScroll(this.columns()));
-            return true;
-        }
-
-        @Override
-        protected void updateWidgetNarration(NarrationElementOutput narrationElementOutput) {
-            narrationElementOutput.add(NarratedElementType.TITLE, Component.translatable("dropzone.worksite.crop_picker_narration"));
         }
     }
 }

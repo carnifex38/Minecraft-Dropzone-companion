@@ -445,7 +445,7 @@ public class CompanionScreen extends Screen {
 
     private ItemPickerTarget itemPicker;
     private String itemPickerFilter = "";
-    private ItemCandidateGrid itemCandidateGrid;
+    private ItemCandidateGrid<Item> itemCandidateGrid;
 
     private record FieldPickerContext(String title, List<Component> optionLabels, int currentIndex, IntConsumer onPick, @Nullable List<Component> optionTooltips) {}
 
@@ -474,10 +474,6 @@ public class CompanionScreen extends Screen {
     private double workListScrollOffset;
     private int workListContentHeight;
     private int workListMaxScroll;
-
-    public CompanionScreen(CompanionEntity companion) {
-        this(companion, Tab.BEHAVIOR);
-    }
 
     private CompanionScreen(CompanionEntity companion, Tab startingTab) {
         super(Component.translatable("dropzone.screen.companion.title"));
@@ -1601,7 +1597,7 @@ public class CompanionScreen extends Screen {
 
         int gridBottom = this.cardBottom() - CARD_PADDING - ROW_GAP - ROW_HEIGHT;
         int gridHeight = Math.max(40, gridBottom - y);
-        this.itemCandidateGrid = new ItemCandidateGrid(x, y, w, gridHeight, available, this::pickWorkItem);
+        this.itemCandidateGrid = ItemCandidateGrid.ofItems(x, y, w, gridHeight, available, this::pickWorkItem);
         this.itemCandidateGrid.setFilter(this.itemPickerFilter);
         this.addCardWidget(this.itemCandidateGrid);
         y += gridHeight + ROW_GAP;

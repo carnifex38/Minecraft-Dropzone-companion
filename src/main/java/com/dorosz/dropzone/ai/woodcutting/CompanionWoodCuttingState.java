@@ -7,6 +7,7 @@ import java.util.List;
 
 import javax.annotation.Nullable;
 
+import com.dorosz.dropzone.ai.work.FailedPositions;
 import com.dorosz.dropzone.homebase.ChestVisit;
 
 import net.minecraft.core.BlockPos;
@@ -14,7 +15,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
 
 public final class CompanionWoodCuttingState {
-    private final WoodCuttingFailedTargetTracker failedTargets = new WoodCuttingFailedTargetTracker();
+    private final FailedPositions failedTargets = new FailedPositions();
 
     @Nullable
     private BlockPos targetPos;
@@ -48,6 +49,10 @@ public final class CompanionWoodCuttingState {
     public void clearTarget() {
         this.targetPos = null;
         this.approachTicks = 0;
+    }
+
+    public int approachTicks() {
+        return this.approachTicks;
     }
 
     public int incrementApproachTicks() {
@@ -143,7 +148,7 @@ public final class CompanionWoodCuttingState {
         return this.chestVisit;
     }
 
-    public WoodCuttingFailedTargetTracker failedTargets() {
+    public FailedPositions failedTargets() {
         return this.failedTargets;
     }
 

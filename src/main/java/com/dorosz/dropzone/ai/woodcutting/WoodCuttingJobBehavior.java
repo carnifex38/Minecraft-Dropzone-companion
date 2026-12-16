@@ -37,7 +37,7 @@ public final class WoodCuttingJobBehavior implements WorkJobBehavior {
 
     @Override
     public boolean isReservedCargo(CompanionEntity companion, ItemStack stack) {
-        return companion.isJobEnabled(WorkJob.WOOD_CUTTING) && CompanionWoodCuttingController.isReplantableSapling(stack);
+        return companion.isJobEnabled(WorkJob.WOOD_CUTTING) && TreeSaplings.isReplantableSapling(stack);
     }
 
     @Override

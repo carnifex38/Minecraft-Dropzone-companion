@@ -14,12 +14,9 @@ import com.dorosz.dropzone.entity.CompanionMode;
 import com.dorosz.dropzone.homebase.CompanionDimensionTravel;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.item.PickaxeItem;
@@ -53,7 +50,6 @@ public class CompanionPitRescueGoal extends Goal {
     private long nextWalkOrderTick;
     private int blocksDug;
     private boolean noDiggingRoute;
-    private boolean finished;
     @Nullable
     private EscapePlanner.DigStep step;
     private int digIndex;
@@ -75,13 +71,13 @@ public class CompanionPitRescueGoal extends Goal {
     @Override
     public boolean canUse() {
         this.refreshConfinement();
-        return !this.finished && this.nextAction() != Action.NONE;
+        return this.nextAction() != Action.NONE;
     }
 
     @Override
     public boolean canContinueToUse() {
         this.refreshConfinement();
-        return !this.finished && this.nextAction() != Action.NONE;
+        return this.nextAction() != Action.NONE;
     }
 
     @Override
@@ -91,7 +87,6 @@ public class CompanionPitRescueGoal extends Goal {
 
     @Override
     public void start() {
-        this.finished = false;
         this.forgetCurrentStep();
     }
 
@@ -339,12 +334,11 @@ public class CompanionPitRescueGoal extends Goal {
             return;
         }
         Dropzone.LOGGER.info("[dropzone-rescue] {} was sent {} after {} ticks confined", arrived.getUUID(), toOwner ? "to her owner" : "home", this.confinedForTicks());
-        this.playVanishEffects(level, before);
-        this.playVanishEffects((ServerLevel) arrived.level(), arrived.position());
+        CompanionDimensionTravel.playTeleportEffects(level, before);
+        CompanionDimensionTravel.playTeleportEffects((ServerLevel) arrived.level(), arrived.position());
         if (owner != null) {
             owner.displayClientMessage(Component.translatable(toOwner ? "dropzone.message.pit_rescue_to_owner" : "dropzone.message.pit_rescue_home", arrived.getDisplayName()), false);
         }
-        this.finished = true;
         this.endEpisode();
     }
 
@@ -367,10 +361,5 @@ public class CompanionPitRescueGoal extends Goal {
             return null;
         }
         return CompanionDimensionTravel.travelTo(this.companion, homeLevel, homePos.get());
-    }
-
-    private void playVanishEffects(ServerLevel level, Vec3 pos) {
-        level.sendParticles(ParticleTypes.POOF, pos.x, pos.y + 0.5D, pos.z, 12, 0.3, 0.3, 0.3, 0.02);
-        level.playSound(null, BlockPos.containing(pos), SoundEvents.ENDERMAN_TELEPORT, SoundSource.NEUTRAL, 1.0F, 1.0F);
     }
 }
