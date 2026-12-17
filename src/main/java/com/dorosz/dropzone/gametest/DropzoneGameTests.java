@@ -2854,7 +2854,7 @@ public final class DropzoneGameTests {
     }
 
     @GameTest(template = "empty")
-    public static void farmingIgnoresACropOfADifferentSpeciesInItsFootprint(GameTestHelper helper) {
+    public static void farmingLeavesAGrowingCropOfADifferentSpeciesAloneButHarvestsItOnceRipe(GameTestHelper helper) {
         CompanionEntity companion = setUpHomeFarmer(helper);
 
         BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
@@ -2868,12 +2868,19 @@ public final class DropzoneGameTests {
 
             BlockPos ground = helper.absolutePos(new BlockPos(1, 1, 0));
             helper.getLevel().setBlockAndUpdate(ground, Blocks.FARMLAND.defaultBlockState());
-            helper.getLevel().setBlockAndUpdate(ground.above(), Blocks.CARROTS.defaultBlockState().setValue(CropBlock.AGE, 7));
+            helper.getLevel().setBlockAndUpdate(ground.above(), Blocks.CARROTS.defaultBlockState().setValue(CropBlock.AGE, 2));
 
             helper.assertFalse(
-                    CompanionFarmingController.isActive(companion), "a field configured for wheat should ignore a different species growing in its footprint"
+                    CompanionFarmingController.isActive(companion), "a field configured for wheat should leave a different species alone while it is still growing"
             );
-            helper.assertTrue(helper.getLevel().getBlockState(ground.above()).is(Blocks.CARROTS), "the unrelated carrot crop should be left untouched");
+            helper.assertTrue(helper.getLevel().getBlockState(ground.above()).is(Blocks.CARROTS), "the growing carrot crop should be left untouched");
+
+            helper.getLevel().setBlockAndUpdate(ground.above(), Blocks.CARROTS.defaultBlockState().setValue(CropBlock.AGE, 7));
+            helper.assertTrue(
+                    CompanionFarmingController.isActive(companion), "ripe carrots on a square planned for wheat are harvested so the planned crop can take their place"
+            );
+            CompanionFarmingController.tick(companion);
+            helper.assertTrue(helper.getLevel().getBlockState(ground.above()).isAir(), "the ripe carrots should have been harvested");
             helper.succeed();
         });
     }

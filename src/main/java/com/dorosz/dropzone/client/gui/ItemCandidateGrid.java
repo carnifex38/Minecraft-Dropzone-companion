@@ -14,18 +14,27 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
 final class ItemCandidateGrid<T> extends ScrollingCellGrid<ItemCandidateGrid.Entry<T>> {
-    private static final int CELL_WIDTH = 64;
-    private static final int CELL_HEIGHT = 34;
-    private static final CellGridLayout LAYOUT = new CellGridLayout(CELL_WIDTH, CELL_HEIGHT, 0x33000000, 4);
+    private static final int ICON_COLUMN_WIDTH = 22;
+    private static final CellGridLayout LAYOUT = new CellGridLayout(64, 34, 0x33000000, 4);
 
     record Entry<T>(T value, ItemStack icon, String name, String searchKey) {}
 
+    private final CellGridLayout cellLayout;
     private final List<Entry<T>> allEntries;
     private List<Entry<T>> matching;
     private String lastFilterApplied;
+    private String truncatedNameUnderMouse;
 
     ItemCandidateGrid(int x, int y, int w, int h, Component title, Component narration, List<T> candidates, Function<T, Item> itemOf, Consumer<T> onPick) {
-        super(x, y, w, h, title, narration, LAYOUT, entry -> onPick.accept(entry.value()));
+        this(x, y, w, h, title, narration, candidates, itemOf, onPick, LAYOUT);
+    }
+
+    ItemCandidateGrid(
+            int x, int y, int w, int h, Component title, Component narration, List<T> candidates, Function<T, Item> itemOf, Consumer<T> onPick,
+            CellGridLayout cellLayout
+    ) {
+        super(x, y, w, h, title, narration, cellLayout, entry -> onPick.accept(entry.value()));
+        this.cellLayout = cellLayout;
         List<Entry<T>> entries = new ArrayList<>(candidates.size());
         for (T candidate : candidates) {
             ItemStack icon = new ItemStack(itemOf.apply(candidate));
@@ -69,14 +78,33 @@ final class ItemCandidateGrid<T> extends ScrollingCellGrid<ItemCandidateGrid.Ent
     }
 
     @Override
-    protected void renderCell(GuiGraphics g, Entry<T> entry, int cellX, int cellY, boolean hovered) {
-        if (hovered) {
-            g.fill(cellX, cellY, cellX + CELL_WIDTH, cellY + CELL_HEIGHT, 0x33FFFFFF);
+    protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        this.truncatedNameUnderMouse = null;
+        super.renderWidget(g, mouseX, mouseY, partialTick);
+        if (this.truncatedNameUnderMouse != null) {
+            g.renderTooltip(Minecraft.getInstance().font, Component.literal(this.truncatedNameUnderMouse), mouseX, mouseY);
         }
-        g.renderItem(entry.icon(), cellX + 4, cellY + 4);
+    }
+
+    @Override
+    protected void renderCell(GuiGraphics g, Entry<T> entry, int cellX, int cellY, boolean hovered) {
+        int cellWidth = this.cellLayout.cellWidth();
+        int cellHeight = this.cellLayout.cellHeight();
+        if (hovered) {
+            g.fill(cellX, cellY, cellX + cellWidth, cellY + cellHeight, 0x33FFFFFF);
+        }
+        g.renderItem(entry.icon(), cellX + 4, cellY + (cellHeight - 16) / 2);
         Font font = Minecraft.getInstance().font;
-        int maxWidth = CELL_WIDTH - 22;
-        String label = font.width(entry.name()) <= maxWidth ? entry.name() : font.plainSubstrByWidth(entry.name(), maxWidth - font.width("...")) + "...";
-        g.drawString(font, Component.literal(label), cellX + 22, cellY + 8, 0xFFFFFFFF, false);
+        int maxWidth = cellWidth - ICON_COLUMN_WIDTH;
+        boolean truncated = font.width(entry.name()) > maxWidth;
+        String label = truncated ? font.plainSubstrByWidth(entry.name(), maxWidth - font.width("...")) + "..." : entry.name();
+        if (hovered && truncated) {
+            this.truncatedNameUnderMouse = entry.name();
+        }
+        g.drawString(font, Component.literal(label), cellX + ICON_COLUMN_WIDTH, cellTextTop(cellY, cellHeight, font), 0xFFFFFFFF, false);
+    }
+
+    private static int cellTextTop(int cellY, int cellHeight, Font font) {
+        return cellY + (cellHeight - font.lineHeight) / 2;
     }
 }

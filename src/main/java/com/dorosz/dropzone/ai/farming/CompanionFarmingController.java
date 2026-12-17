@@ -1,5 +1,7 @@
 package com.dorosz.dropzone.ai.farming;
 
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -14,6 +16,7 @@ import com.dorosz.dropzone.homebase.AssignedStorage;
 import com.dorosz.dropzone.homebase.CargoSupplyController;
 import com.dorosz.dropzone.homebase.ChestTripController;
 import com.dorosz.dropzone.homebase.StorageNetwork;
+import com.dorosz.dropzone.worksite.FieldCropKind;
 import com.dorosz.dropzone.worksite.FieldGeometry;
 import com.dorosz.dropzone.worksite.FieldWater;
 import com.dorosz.dropzone.worksite.WorkSiteFinder;
@@ -21,17 +24,21 @@ import com.dorosz.dropzone.worksite.WorkSiteMarkerBlockEntity;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.HoeItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.CropBlock;
+import net.minecraft.world.level.block.SweetBerryBushBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.phys.Vec3;
 
 public final class CompanionFarmingController {
@@ -51,6 +58,8 @@ public final class CompanionFarmingController {
     );
 
     private record TargetAndAction(BlockPos pos, CompanionFarmingState.Action action) {}
+
+    private record PlantCandidate(BlockPos pos, double distSqr) {}
 
     private sealed interface FieldTargetResult {
         record Found(BlockPos pos, CompanionFarmingState.Action action) implements FieldTargetResult {}
@@ -96,17 +105,22 @@ public final class CompanionFarmingController {
         CompanionFarmingState state = companion.getFarmingState();
         if (state.isWithdrawing()) {
             int ticks = state.incrementWithdrawTicks();
-            Item neededItem = resolveNeededSeedItem(companion, serverLevel);
+            WorkSiteMarkerBlockEntity withdrawSite = resolveActiveFieldSite(companion, serverLevel);
+            Map<Item, Integer> needs = state.withdrawNeeds();
+            if (withdrawSite != null) {
+                needs.keySet().retainAll(withdrawSite.plannedSeedItems(serverLevel));
+            }
             boolean tripOver;
-            if (neededItem == null) {
+            if (withdrawSite == null || needs.isEmpty() && !state.chestVisit().isOpen()) {
                 ChestTripController.abandon(companion, state.chestVisit());
                 tripOver = true;
             } else {
-                tripOver = CargoSupplyController.tick(companion, ticks, neededItem, state.chestVisit());
+                tripOver = CargoSupplyController.tick(companion, ticks, needs, state.chestVisit());
             }
             if (tripOver) {
-                state.setWithdrawing(false);
-                state.setLastWithdrawAttemptTick(serverLevel.getGameTime());
+                boolean broughtNothing = state.withdrewNothing();
+                state.endWithdrawing();
+                state.setLastWithdrawAttemptTick(broughtNothing ? serverLevel.getGameTime() : Long.MIN_VALUE);
                 companion.markWorkCheckpoint();
             }
             return;
@@ -159,7 +173,7 @@ public final class CompanionFarmingController {
                 site.release(companion);
             }
             state.clearActiveSite();
-            state.setWithdrawing(false);
+            state.endWithdrawing();
         }
     }
 
@@ -171,26 +185,7 @@ public final class CompanionFarmingController {
 
     public static boolean isReplantableSeed(CompanionEntity companion, ItemStack stack) {
         WorkSiteMarkerBlockEntity site = resolveActiveFieldSite(companion, companion.level());
-        if (site == null) {
-            return false;
-        }
-        Item seedItem = resolveSeedItem(companion.level(), site);
-        return seedItem != null && stack.is(seedItem);
-    }
-
-    @Nullable
-    private static Item resolveNeededSeedItem(CompanionEntity companion, ServerLevel level) {
-        WorkSiteMarkerBlockEntity site = resolveActiveFieldSite(companion, level);
-        return site == null ? null : resolveSeedItem(level, site);
-    }
-
-    @Nullable
-    private static Item resolveSeedItem(Level level, WorkSiteMarkerBlockEntity site) {
-        Block cropBlock = site.cropBlock();
-        if (!(cropBlock instanceof CropBlock crop)) {
-            return null;
-        }
-        return crop.getCloneItemStack(level, site.getBlockPos(), cropBlock.defaultBlockState()).getItem();
+        return site != null && site.plannedSeedItems(companion.level()).contains(stack.getItem());
     }
 
     private static Optional<TargetAndAction> findFieldTarget(CompanionEntity companion, ServerLevel level) {
@@ -211,7 +206,7 @@ public final class CompanionFarmingController {
                 return Optional.empty();
             }
             if (!candidate.tryClaim(companion)) {
-                state.setWithdrawing(false);
+                state.endWithdrawing();
                 return Optional.empty();
             }
             state.setActiveSite(candidate.getBlockPos());
@@ -272,44 +267,56 @@ public final class CompanionFarmingController {
 
     private static FieldTargetResult findFieldWorkTarget(CompanionEntity companion, ServerLevel level, WorkSiteMarkerBlockEntity site) {
         CompanionFarmingState state = companion.getFarmingState();
-        Block cropBlock = site.cropBlock();
-        if (cropBlock == null) {
-            return new FieldTargetResult.Idle();
-        }
         BlockPos companionPos = companion.blockPosition();
 
         BlockPos bestHarvest = null;
         double bestHarvestDistSqr = Double.MAX_VALUE;
-        BlockPos bestPlant = null;
-        double bestPlantDistSqr = Double.MAX_VALUE;
+        PlantCandidate bestPlantWithSeedInHand = null;
+        Map<Item, Integer> squaresMissingSeed = new LinkedHashMap<>();
+        Map<Item, Boolean> carriedBySeed = new HashMap<>();
         BlockPos bestTill = null;
         double bestTillDistSqr = Double.MAX_VALUE;
 
-        for (BlockPos ground : FieldGeometry.footprintColumns(site)) {
-            if (!level.isAreaLoaded(ground, 0)) {
+        for (FieldGeometry.FieldCell cell : FieldGeometry.cells(site)) {
+            BlockPos ground = cell.ground();
+            Block planned = site.cropBlockAt(cell.side(), cell.forward());
+            if (planned == null || !level.isAreaLoaded(ground, 0)) {
+                continue;
+            }
+            FieldCropKind plannedKind = FieldCropKind.of(planned);
+            if (plannedKind == null) {
                 continue;
             }
             BlockPos above = ground.above();
-            BlockState groundState = level.getBlockState(ground);
+            BlockState aboveState = level.getBlockState(above);
 
-            if (groundState.is(Blocks.FARMLAND)) {
-                BlockState aboveState = level.getBlockState(above);
-                if (aboveState.getBlock() == cropBlock && cropBlock instanceof CropBlock crop && crop.isMaxAge(aboveState)) {
-                    if (!state.failedTargets().isRecentlyFailed(above)) {
-                        double distSqr = above.distSqr(companionPos);
-                        if (bestHarvest == null || distSqr < bestHarvestDistSqr) {
-                            bestHarvest = above.immutable();
-                            bestHarvestDistSqr = distSqr;
-                        }
-                    }
-                } else if (isClearOrReplaceable(aboveState) && !state.failedTargets().isRecentlyFailed(above)) {
-                    double distSqr = above.distSqr(companionPos);
-                    if (bestPlant == null || distSqr < bestPlantDistSqr) {
-                        bestPlant = above.immutable();
-                        bestPlantDistSqr = distSqr;
+            BlockPos harvestPos = harvestTargetFor(level, site, planned, above, aboveState);
+            if (harvestPos != null) {
+                if (!state.failedTargets().isRecentlyFailed(harvestPos)) {
+                    double distSqr = harvestPos.distSqr(companionPos);
+                    if (bestHarvest == null || distSqr < bestHarvestDistSqr) {
+                        bestHarvest = harvestPos.immutable();
+                        bestHarvestDistSqr = distSqr;
                     }
                 }
-            } else if (isTillable(groundState) && isClearOrReplaceable(level.getBlockState(above)) && !state.failedTargets().isRecentlyFailed(ground)) {
+                continue;
+            }
+
+            BlockState groundState = level.getBlockState(ground);
+            if (plannedKind.acceptsGround(groundState)) {
+                if (isClearOrReplaceable(aboveState) && !state.failedTargets().isRecentlyFailed(above)) {
+                    Item seed = FieldCropKind.seedItem(planned, level);
+                    PlantCandidate candidate = new PlantCandidate(above.immutable(), above.distSqr(companionPos));
+                    if (carriedBySeed.computeIfAbsent(seed, carried -> carriesSeed(companion, carried))) {
+                        if (bestPlantWithSeedInHand == null || candidate.distSqr() < bestPlantWithSeedInHand.distSqr()) {
+                            bestPlantWithSeedInHand = candidate;
+                        }
+                    } else {
+                        squaresMissingSeed.merge(seed, 1, Integer::sum);
+                    }
+                }
+            } else if (plannedKind.needsTilledGround() && isTillable(groundState) && isClearOrReplaceable(aboveState)
+                    && !state.failedTargets().isRecentlyFailed(ground)) {
                 double distSqr = ground.distSqr(companionPos);
                 if (bestTill == null || distSqr < bestTillDistSqr) {
                     bestTill = ground.immutable();
@@ -324,24 +331,44 @@ public final class CompanionFarmingController {
         if (bestHarvest != null) {
             return acceptIfReachable(companion, state, bestHarvest, CompanionFarmingState.Action.HARVEST);
         }
-        if (bestPlant != null) {
-            Item seedItem = resolveSeedItem(level, site);
-            if (seedItem != null && !carriesSeed(companion, seedItem)) {
-                if (!ChestTripController.isOnCooldown(level, state.lastWithdrawAttemptTick())) {
-                    if (StorageNetwork.beginWithdrawRoute(companion, level, state.chestVisit(), seedItem, site)) {
-                        Dropzone.LOGGER.info(
-                                "[dropzone-field] {} has no {} in cargo for site {}, fetching some from storage", companion.getUUID(), seedItem, site.getBlockPos()
-                        );
-                        state.setWithdrawing(true);
-                    } else {
-                        state.setLastWithdrawAttemptTick(level.getGameTime());
-                    }
-                }
-                return new FieldTargetResult.WaitingOnSupply();
-            }
-            return acceptIfReachable(companion, state, bestPlant, CompanionFarmingState.Action.PLANT);
+        if (bestPlantWithSeedInHand != null) {
+            return acceptIfReachable(companion, state, bestPlantWithSeedInHand.pos(), CompanionFarmingState.Action.PLANT);
+        }
+        if (!squaresMissingSeed.isEmpty()) {
+            fetchMissingSeeds(companion, level, site, squaresMissingSeed);
+            return new FieldTargetResult.WaitingOnSupply();
         }
         return new FieldTargetResult.Idle();
+    }
+
+    @Nullable
+    private static BlockPos harvestTargetFor(Level level, WorkSiteMarkerBlockEntity site, Block planned, BlockPos above, BlockState aboveState) {
+        if (FieldHarvestRules.methodAt(level, site, above, planned).isPresent()) {
+            return above;
+        }
+        BlockPos fruit = FieldHarvestRules.fruitBesideAttachedStem(above, aboveState);
+        return fruit != null && FieldHarvestRules.methodAt(level, site, fruit).isPresent() ? fruit : null;
+    }
+
+    private static void fetchMissingSeeds(
+            CompanionEntity companion, ServerLevel level, WorkSiteMarkerBlockEntity site, Map<Item, Integer> squaresMissingSeed
+    ) {
+        CompanionFarmingState state = companion.getFarmingState();
+        if (ChestTripController.isOnCooldown(level, state.lastWithdrawAttemptTick())) {
+            return;
+        }
+        Map<Item, Integer> needs = new LinkedHashMap<>();
+        squaresMissingSeed.forEach((seed, squares) -> needs.put(seed, Math.min(squares, CargoSupplyController.WITHDRAW_STACK_CAP)));
+        List<BlockPos> route = StorageNetwork.planWithdrawalRoute(StorageNetwork.sources(companion, level, site), needs);
+        if (route.isEmpty()) {
+            state.setLastWithdrawAttemptTick(level.getGameTime());
+            return;
+        }
+        Dropzone.LOGGER.info(
+                "[dropzone-field] {} has no seeds in cargo for site {}, fetching {} from storage in one trip", companion.getUUID(), site.getBlockPos(), needs
+        );
+        state.chestVisit().beginRoute(route);
+        state.beginWithdrawing(needs);
     }
 
     private static boolean isClearOrReplaceable(BlockState state) {
@@ -373,16 +400,24 @@ public final class CompanionFarmingController {
         if (site == null) {
             return false;
         }
-        Block cropBlock = site.cropBlock();
-        if (cropBlock == null) {
-            return false;
-        }
         BlockState state = level.getBlockState(pos);
         return switch (action) {
-            case HARVEST -> state.getBlock() == cropBlock && cropBlock instanceof CropBlock crop && crop.isMaxAge(state);
-            case PLANT -> isClearOrReplaceable(state) && level.getBlockState(pos.below()).is(Blocks.FARMLAND);
-            case TILL -> isTillable(state) && isClearOrReplaceable(level.getBlockState(pos.above()));
+            case HARVEST -> FieldHarvestRules.methodAt(level, site, pos).isPresent();
+            case PLANT -> {
+                FieldCropKind kind = plannedKindAboveGround(site, pos.below());
+                yield kind != null && isClearOrReplaceable(state) && kind.acceptsGround(level.getBlockState(pos.below()));
+            }
+            case TILL -> {
+                FieldCropKind kind = plannedKindAboveGround(site, pos);
+                yield kind != null && kind.needsTilledGround() && isTillable(state) && isClearOrReplaceable(level.getBlockState(pos.above()));
+            }
         };
+    }
+
+    @Nullable
+    private static FieldCropKind plannedKindAboveGround(WorkSiteMarkerBlockEntity site, BlockPos ground) {
+        Block planned = site.cropBlockAboveGround(ground);
+        return planned == null ? null : FieldCropKind.of(planned);
     }
 
     private static boolean isTillable(BlockState state) {
@@ -397,28 +432,64 @@ public final class CompanionFarmingController {
         if (site == null) {
             return false;
         }
-        Block cropBlock = site.cropBlock();
-        BlockState state = level.getBlockState(pos);
-        if (cropBlock == null || state.getBlock() != cropBlock || !(cropBlock instanceof CropBlock crop) || !crop.isMaxAge(state)) {
+        Optional<FieldHarvestRules.Method> method = FieldHarvestRules.methodAt(level, site, pos);
+        if (method.isEmpty()) {
             return false;
         }
+        BlockState state = level.getBlockState(pos);
+        return switch (method.get()) {
+            case BREAK_AND_REPLANT -> breakAndReplant(companion, level, site, pos, state);
+            case BREAK_FRUIT -> breakAndCollect(companion, level, pos, state);
+            case PICK_BERRIES -> pickBerries(companion, level, pos, state);
+        };
+    }
 
-        ItemStack seedTemplate = crop.getCloneItemStack(level, pos, state);
-        ItemStack tool = companion.getItemBySlot(EquipmentSlot.MAINHAND);
-        List<ItemStack> drops = Block.getDrops(state, level, pos, level.getBlockEntity(pos), companion, tool);
+    private static boolean breakAndReplant(CompanionEntity companion, ServerLevel level, WorkSiteMarkerBlockEntity site, BlockPos pos, BlockState state) {
+        Block planned = site.cropBlockAboveGround(pos.below());
+        if (planned == null) {
+            return false;
+        }
+        ItemStack seedTemplate = new ItemStack(FieldCropKind.seedItem(planned, level));
+        List<ItemStack> drops = harvestDrops(companion, level, pos, state);
         if (!level.destroyBlock(pos, false, companion, 512)) {
             return false;
         }
+        tryReplant(companion, level, pos, planned, drops, seedTemplate);
+        collectIntoCargo(companion, level, pos, drops);
+        return true;
+    }
 
-        tryReplant(companion, level, pos, cropBlock, drops, seedTemplate);
+    private static boolean breakAndCollect(CompanionEntity companion, ServerLevel level, BlockPos pos, BlockState state) {
+        List<ItemStack> drops = harvestDrops(companion, level, pos, state);
+        if (!level.destroyBlock(pos, false, companion, 512)) {
+            return false;
+        }
+        collectIntoCargo(companion, level, pos, drops);
+        return true;
+    }
 
+    private static boolean pickBerries(CompanionEntity companion, ServerLevel level, BlockPos pos, BlockState state) {
+        boolean fullyGrown = state.getValue(SweetBerryBushBlock.AGE) >= SweetBerryBushBlock.MAX_AGE;
+        int berries = 1 + level.random.nextInt(2) + (fullyGrown ? 1 : 0);
+        BlockState picked = state.setValue(SweetBerryBushBlock.AGE, 1);
+        level.setBlock(pos, picked, Block.UPDATE_CLIENTS);
+        level.playSound(null, pos, SoundEvents.SWEET_BERRY_BUSH_PICK_BERRIES, SoundSource.BLOCKS, 1.0F, 0.8F + level.random.nextFloat() * 0.4F);
+        level.gameEvent(GameEvent.BLOCK_CHANGE, pos, GameEvent.Context.of(companion, picked));
+        collectIntoCargo(companion, level, pos, List.of(new ItemStack(Items.SWEET_BERRIES, berries)));
+        return true;
+    }
+
+    private static List<ItemStack> harvestDrops(CompanionEntity companion, ServerLevel level, BlockPos pos, BlockState state) {
+        return Block.getDrops(state, level, pos, level.getBlockEntity(pos), companion, companion.getItemBySlot(EquipmentSlot.MAINHAND));
+    }
+
+    private static void collectIntoCargo(CompanionEntity companion, ServerLevel level, BlockPos pos, List<ItemStack> drops) {
         for (ItemStack drop : drops) {
             ItemStack remainder = AssignedStorage.insertIntoCargo(companion, drop);
             if (!remainder.isEmpty()) {
                 Block.popResource(level, pos, remainder);
             }
         }
-        return true;
     }
 
     private static void tryReplant(
@@ -473,17 +544,17 @@ public final class CompanionFarmingController {
         if (site == null) {
             return false;
         }
-        Block cropBlock = site.cropBlock();
+        Block planned = site.cropBlockAboveGround(pos.below());
+        FieldCropKind kind = planned == null ? null : FieldCropKind.of(planned);
         BlockState aboveState = level.getBlockState(pos);
-        if (cropBlock == null || !isClearOrReplaceable(aboveState) || !level.getBlockState(pos.below()).is(Blocks.FARMLAND)) {
+        if (kind == null || !isClearOrReplaceable(aboveState) || !kind.acceptsGround(level.getBlockState(pos.below()))) {
             return false;
         }
-        BlockState cropState = cropBlock.defaultBlockState();
+        BlockState cropState = planned.defaultBlockState();
         if (!cropState.canSurvive(level, pos)) {
             return false;
         }
-        Item seedItem = resolveSeedItem(level, site);
-        ItemStack seed = seedItem == null ? ItemStack.EMPTY : takeCarriedSeed(companion, seedItem);
+        ItemStack seed = takeCarriedSeed(companion, FieldCropKind.seedItem(planned, level));
         if (seed.isEmpty()) {
             return false;
         }
@@ -521,11 +592,6 @@ public final class CompanionFarmingController {
         if (!level.destroyBlock(pos, false, companion, 512)) {
             return;
         }
-        for (ItemStack drop : drops) {
-            ItemStack remainder = AssignedStorage.insertIntoCargo(companion, drop);
-            if (!remainder.isEmpty()) {
-                Block.popResource(level, pos, remainder);
-            }
-        }
+        collectIntoCargo(companion, level, pos, drops);
     }
 }

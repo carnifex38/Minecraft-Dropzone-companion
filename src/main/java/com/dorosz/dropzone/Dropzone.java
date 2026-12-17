@@ -100,7 +100,7 @@ import com.dorosz.dropzone.network.ReleaseWorkSiteClaimPayload;
 import com.dorosz.dropzone.network.RequestWorkSiteCompanionCandidatesPayload;
 import com.dorosz.dropzone.network.SetWorkSiteCategoryPayload;
 import com.dorosz.dropzone.network.SetWorkSiteCraftingBillsPayload;
-import com.dorosz.dropzone.network.SetWorkSiteCropPayload;
+import com.dorosz.dropzone.network.SetWorkSiteCropPlanPayload;
 import com.dorosz.dropzone.network.SetWorkSiteStationFuelPayload;
 import com.dorosz.dropzone.network.SetWorkSiteKeptFoodPayload;
 import com.dorosz.dropzone.network.SetWorkSiteNeverCollectPayload;
@@ -897,13 +897,13 @@ public class Dropzone {
                 }
         );
         event.registrar("1").playToServer(
-                SetWorkSiteCropPayload.TYPE,
-                SetWorkSiteCropPayload.STREAM_CODEC,
+                SetWorkSiteCropPlanPayload.TYPE,
+                SetWorkSiteCropPlanPayload.STREAM_CODEC,
                 (payload, context) -> {
                     if (context.player() instanceof ServerPlayer serverPlayer
                             && loadedBlockEntity(serverPlayer.serverLevel(), payload.pos()) instanceof WorkSiteMarkerBlockEntity site
                             && site.isPlacedBy(serverPlayer)) {
-                        site.setCrop(payload.cropId());
+                        site.setCropPlan(payload.plan());
                     }
                 }
         );

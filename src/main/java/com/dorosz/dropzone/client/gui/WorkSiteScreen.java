@@ -1,9 +1,12 @@
 package com.dorosz.dropzone.client.gui;
 
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
@@ -20,7 +23,7 @@ import com.dorosz.dropzone.network.ReleaseWorkSiteClaimPayload;
 import com.dorosz.dropzone.network.RequestWorkSiteCompanionCandidatesPayload;
 import com.dorosz.dropzone.network.SetWorkSiteCategoryPayload;
 import com.dorosz.dropzone.network.SetWorkSiteCraftingBillsPayload;
-import com.dorosz.dropzone.network.SetWorkSiteCropPayload;
+import com.dorosz.dropzone.network.SetWorkSiteCropPlanPayload;
 import com.dorosz.dropzone.network.SetWorkSiteStationFuelPayload;
 import com.dorosz.dropzone.network.SetWorkSiteKeptFoodPayload;
 import com.dorosz.dropzone.network.SetWorkSiteNeverCollectPayload;
@@ -30,6 +33,9 @@ import com.dorosz.dropzone.network.SetWorkSiteMiningTaskPayload;
 import com.dorosz.dropzone.network.WorkSiteCompanionCandidatesPayload;
 import com.dorosz.dropzone.network.WorkSiteCompanionCandidatesSink;
 import com.dorosz.dropzone.worksite.CraftingBill;
+import com.dorosz.dropzone.worksite.FieldCropKind;
+import com.dorosz.dropzone.worksite.FieldCropOptions;
+import com.dorosz.dropzone.worksite.FieldCropPlan;
 import com.dorosz.dropzone.worksite.FoodListEntry;
 import com.dorosz.dropzone.worksite.ItemIdSets;
 import com.dorosz.dropzone.worksite.FurnaceSiteGeometry;
@@ -52,7 +58,6 @@ import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.narration.NarratedElementType;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -64,8 +69,8 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.CropBlock;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 public class WorkSiteScreen extends Screen {
@@ -112,6 +117,10 @@ public class WorkSiteScreen extends Screen {
     private static final int TITLE_ROW_HEIGHT = 16;
     private static final int SEARCH_HEIGHT = 18;
     private static final int PICKER_GRID_HEIGHT = 140;
+    private static final int CROP_LIST_HEIGHT = 80;
+    private static final int MIN_PLAN_GRID_HEIGHT = 112;
+    private static final int MAX_PLAN_GRID_HEIGHT = 230;
+    private static final CellGridLayout CROP_LIST_LAYOUT = new CellGridLayout(116, 24, 0x33000000, 4);
     private static final int BILL_ROW_HEIGHT = 22;
     private static final int MAX_VISIBLE_BILL_ROWS = 5;
     private static final int CRAFTING_CARD_WIDTH = 320;
@@ -133,6 +142,10 @@ public class WorkSiteScreen extends Screen {
     private boolean cropPickerOpen;
     private String cropPickerFilter = "";
     private ItemCandidateGrid<CropOption> cropCandidateGrid;
+    private FieldCropPlan cropPlanDraft;
+    private FieldPlanGridWidget cropPlanGrid;
+    private final BitSet cropPlanSelection = new BitSet();
+    private final Map<ResourceLocation, ItemStack> cropIcons = new HashMap<>();
     private boolean billPickerOpen;
     private boolean stockPickerOpen;
     private boolean neverCollectPickerOpen;
@@ -365,10 +378,18 @@ public class WorkSiteScreen extends Screen {
 
     private int computeCropPickerHeight() {
         int h = TITLE_ROW_HEIGHT;
+        h += this.planGridHeight() + ROW_GAP;
+        h += ROW_HEIGHT + ROW_GAP;
         h += SEARCH_HEIGHT + ROW_GAP;
-        h += PICKER_GRID_HEIGHT + ROW_GAP;
+        h += CROP_LIST_HEIGHT + ROW_GAP;
         h += ROW_HEIGHT;
         return h;
+    }
+
+    private int planGridHeight() {
+        int fixedHeight = TITLE_ROW_HEIGHT + (ROW_HEIGHT + ROW_GAP) * 2 + SEARCH_HEIGHT + ROW_GAP + CROP_LIST_HEIGHT + ROW_GAP + CARD_PADDING * 2;
+        int available = this.height - this.cardMargin() * 2 - fixedHeight;
+        return Mth.clamp(available, MIN_PLAN_GRID_HEIGHT, MAX_PLAN_GRID_HEIGHT);
     }
 
     private void buildMainWidgets(int x, int y, int w) {
@@ -434,10 +455,7 @@ public class WorkSiteScreen extends Screen {
                     this.site.offsetVertical(), WorkSiteIntField.OFFSET_VERTICAL);
             y = this.addPreviewToggle(x, y, w);
         } else if (category == WorkJob.FARMING) {
-            List<CropOption> crops = cropOptions();
-            int cropIndex = indexOfCrop(crops, this.site.cropBlockId());
-            Item cropItem = cropIndex >= 0 ? crops.get(cropIndex).seedItem() : Items.WHEAT_SEEDS;
-            this.addRenderableWidget(new CropRow(x, y, w, ROW_HEIGHT, cropItem, this::openCropPicker));
+            this.addRenderableWidget(this.cropRow(x, y, w));
             y += ROW_HEIGHT + ROW_GAP;
             y = this.addIntStepper(x, y, w, "dropzone.field.field_width", WorkSiteMarkerBlockEntity.MIN_FIELD_WIDTH, WorkSiteMarkerBlockEntity.MAX_FIELD_WIDTH,
                     this.site.fieldWidth(), WorkSiteIntField.FIELD_WIDTH);
@@ -775,15 +793,39 @@ public class WorkSiteScreen extends Screen {
         this.rebuild();
     }
 
-    private void setCrop(ResourceLocation cropId) {
-        this.site.setCrop(cropId);
-        PacketDistributor.sendToServer(new SetWorkSiteCropPayload(this.site.getBlockPos(), cropId));
+    private CropRow cropRow(int x, int y, int w) {
+        List<ResourceLocation> used = this.site.plannedCropIds();
+        if (used.isEmpty()) {
+            return new CropRow(x, y, w, ROW_HEIGHT, Items.WHEAT_SEEDS, Component.translatable("dropzone.worksite.crops_none"), this::openCropPicker);
+        }
+        Item icon = seedItemOf(used.get(0));
+        Component label = used.size() > 1
+                ? Component.translatable("dropzone.worksite.crops_count", used.size())
+                : Component.literal(icon.getDefaultInstance().getHoverName().getString());
+        return new CropRow(x, y, w, ROW_HEIGHT, icon, label, this::openCropPicker);
+    }
+
+    private static Item seedItemOf(ResourceLocation blockId) {
+        for (CropOption option : cropOptions()) {
+            if (option.blockId().equals(blockId)) {
+                return option.seedItem();
+            }
+        }
+        Block block = BuiltInRegistries.BLOCK.get(blockId);
+        Level level = Minecraft.getInstance().level;
+        return level != null && FieldCropKind.isSupported(block) ? FieldCropKind.seedItem(block, level) : Items.WHEAT_SEEDS;
+    }
+
+    private ItemStack cropIcon(ResourceLocation blockId) {
+        return this.cropIcons.computeIfAbsent(blockId, id -> new ItemStack(seedItemOf(id)));
     }
 
     private void openCropPicker() {
         this.leaveMainPage();
         this.cropPickerOpen = true;
         this.cropPickerFilter = "";
+        this.cropPlanDraft = this.site.cropPlanCopy();
+        this.cropPlanSelection.clear();
         this.rebuild();
     }
 
@@ -793,9 +835,16 @@ public class WorkSiteScreen extends Screen {
         this.rebuild();
     }
 
-    private void pickCrop(CropOption option) {
-        this.setCrop(option.blockId());
+    private void applyCropPlan() {
+        this.site.setCropPlan(this.cropPlanDraft);
+        PacketDistributor.sendToServer(new SetWorkSiteCropPlanPayload(this.site.getBlockPos(), this.cropPlanDraft));
         this.closeCropPicker();
+    }
+
+    private void pickCrop(CropOption option) {
+        if (this.cropPlanGrid != null) {
+            this.cropPlanGrid.assignSelected(option.blockId());
+        }
     }
 
     private int itemListHeight(List<CraftingBill> rows) {
@@ -1252,7 +1301,28 @@ public class WorkSiteScreen extends Screen {
     }
 
     private void buildCropPickerWidgets(int x, int y, int w) {
-        y = this.addSectionLabel(x, y, w, "dropzone.worksite.select_crop");
+        y = this.addSectionLabel(x, y, w, "dropzone.worksite.plan_field");
+
+        int gridHeight = this.planGridHeight();
+        this.cropPlanGrid = new FieldPlanGridWidget(
+                x, y, w, gridHeight, this.site.fieldWidth(), this.site.fieldLength(), this.cropPlanDraft, this.site.cropBlockId(),
+                this.cropPlanSelection, this::cropIcon);
+        this.addRenderableWidget(this.cropPlanGrid);
+        y += gridHeight + ROW_GAP;
+
+        int selectAllWidth = (w - CHIP_GAP * 2) * 3 / 10;
+        int clearWidth = (w - CHIP_GAP * 2) * 25 / 100;
+        int leaveEmptyWidth = w - CHIP_GAP * 2 - selectAllWidth - clearWidth;
+        this.addRenderableWidget(Button.builder(Component.translatable("dropzone.worksite.plan_select_all"), b -> this.cropPlanGrid.selectAll())
+                .bounds(x, y, selectAllWidth, ROW_HEIGHT)
+                .build());
+        this.addRenderableWidget(Button.builder(Component.translatable("dropzone.worksite.plan_clear_selection"), b -> this.cropPlanGrid.clearSelection())
+                .bounds(x + selectAllWidth + CHIP_GAP, y, clearWidth, ROW_HEIGHT)
+                .build());
+        this.addRenderableWidget(Button.builder(Component.translatable("dropzone.worksite.plan_leave_empty"), b -> this.cropPlanGrid.leaveSelectedEmpty())
+                .bounds(x + selectAllWidth + clearWidth + CHIP_GAP * 2, y, leaveEmptyWidth, ROW_HEIGHT)
+                .build());
+        y += ROW_HEIGHT + ROW_GAP;
 
         EditBox search = new EditBox(this.font, x, y, w, SEARCH_HEIGHT, Component.translatable("dropzone.screen.item_picker.search"));
         search.setMaxLength(64);
@@ -1268,15 +1338,19 @@ public class WorkSiteScreen extends Screen {
         y += SEARCH_HEIGHT + ROW_GAP;
 
         this.cropCandidateGrid = new ItemCandidateGrid<>(
-                x, y, w, PICKER_GRID_HEIGHT,
+                x, y, w, CROP_LIST_HEIGHT,
                 Component.translatable("dropzone.worksite.crops_widget"), Component.translatable("dropzone.worksite.crop_picker_narration"),
-                cropOptions(), CropOption::seedItem, this::pickCrop);
+                cropOptions(), CropOption::seedItem, this::pickCrop, CROP_LIST_LAYOUT);
         this.cropCandidateGrid.setFilter(this.cropPickerFilter);
         this.addRenderableWidget(this.cropCandidateGrid);
-        y += PICKER_GRID_HEIGHT + ROW_GAP;
+        y += CROP_LIST_HEIGHT + ROW_GAP;
 
+        int halfWidth = (w - CHIP_GAP) / 2;
         this.addRenderableWidget(Button.builder(Component.translatable("gui.cancel"), b -> this.closeCropPicker())
-                .bounds(x, y, w, ROW_HEIGHT)
+                .bounds(x, y, halfWidth, ROW_HEIGHT)
+                .build());
+        this.addRenderableWidget(Button.builder(Component.translatable("dropzone.worksite.plan_done"), b -> this.applyCropPlan())
+                .bounds(x + halfWidth + CHIP_GAP, y, w - halfWidth - CHIP_GAP, ROW_HEIGHT)
                 .build());
     }
 
@@ -1288,26 +1362,12 @@ public class WorkSiteScreen extends Screen {
             return cropOptionsCache;
         }
         List<CropOption> options = new ArrayList<>();
-        for (Block block : BuiltInRegistries.BLOCK) {
-            if (!(block instanceof CropBlock crop)) {
-                continue;
-            }
-            ResourceLocation id = BuiltInRegistries.BLOCK.getKey(block);
-            ItemStack seed = crop.getCloneItemStack(Minecraft.getInstance().level, BlockPos.ZERO, block.defaultBlockState());
-            options.add(new CropOption(id, seed.getItem()));
+        for (FieldCropOptions.Option option : FieldCropOptions.all(Minecraft.getInstance().level)) {
+            options.add(new CropOption(option.blockId(), option.seed()));
         }
         options.sort(Comparator.comparing(option -> option.seedItem().getDefaultInstance().getHoverName().getString()));
         cropOptionsCache = List.copyOf(options);
         return cropOptionsCache;
-    }
-
-    private static int indexOfCrop(List<CropOption> options, ResourceLocation id) {
-        for (int i = 0; i < options.size(); i++) {
-            if (options.get(i).blockId().equals(id)) {
-                return i;
-            }
-        }
-        return -1;
     }
 
     private void openCompanionPicker() {
@@ -1683,11 +1743,13 @@ public class WorkSiteScreen extends Screen {
 
     private static final class CropRow extends AbstractWidget {
         private final Item item;
+        private final Component valueLabel;
         private final Runnable onClick;
 
-        CropRow(int x, int y, int w, int h, Item item, Runnable onClick) {
+        CropRow(int x, int y, int w, int h, Item item, Component valueLabel, Runnable onClick) {
             super(x, y, w, h, Component.translatable("dropzone.field.crop"));
             this.item = item;
+            this.valueLabel = valueLabel;
             this.onClick = onClick;
         }
 
@@ -1707,7 +1769,7 @@ public class WorkSiteScreen extends Screen {
             int iconX = arrowX - 6 - 16;
             g.renderItem(new ItemStack(this.item), iconX, iconY);
 
-            String name = this.item.getDefaultInstance().getHoverName().getString();
+            String name = this.valueLabel.getString();
             int nameRight = iconX - 4;
             int nameMaxWidth = Math.max(0, nameRight - (this.getX() + 60));
             String label = font.width(name) <= nameMaxWidth

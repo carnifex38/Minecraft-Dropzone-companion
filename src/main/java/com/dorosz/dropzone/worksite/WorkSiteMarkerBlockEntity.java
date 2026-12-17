@@ -19,6 +19,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
@@ -26,9 +27,10 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.CropBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -129,6 +131,9 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
     private UUID haulClaimedBy;
     private long haulClaimExpiresAtTick = Long.MIN_VALUE;
     private ResourceLocation cropBlockId = DEFAULT_CROP;
+    private FieldCropPlan cropPlan = FieldCropPlan.unassigned();
+    @Nullable
+    private Set<Item> plannedSeedItemsCache;
     private List<CraftingBill> craftingBills = List.of();
 
     @Nullable
@@ -473,18 +478,72 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
         return this.cropBlockId;
     }
 
+    public FieldCropPlan cropPlanCopy() {
+        return this.cropPlan.copy();
+    }
+
     @Nullable
-    public Block cropBlock() {
-        Block block = BuiltInRegistries.BLOCK.get(this.cropBlockId);
-        return block instanceof CropBlock ? block : null;
+    public Block cropBlockAt(int side, int forward) {
+        ResourceLocation crop = this.cropPlan.cropAt(side, forward, this.cropBlockId);
+        if (crop == null) {
+            return null;
+        }
+        Block block = BuiltInRegistries.BLOCK.get(crop);
+        return FieldCropKind.isSupported(block) ? block : null;
+    }
+
+    @Nullable
+    public Block cropBlockAboveGround(BlockPos ground) {
+        FieldGeometry.FieldCell cell = FieldGeometry.cellAt(this, ground);
+        return cell == null ? null : this.cropBlockAt(cell.side(), cell.forward());
+    }
+
+    public List<ResourceLocation> plannedCropIds() {
+        return this.cropPlan.usedCrops(this.fieldWidth, this.fieldLength, this.cropBlockId);
+    }
+
+    public Set<Item> plannedSeedItems(Level level) {
+        Set<Item> cached = this.plannedSeedItemsCache;
+        if (cached == null) {
+            Set<Item> seeds = new LinkedHashSet<>();
+            addSeedItem(seeds, level, this.cropBlockId);
+            for (ResourceLocation crop : this.cropPlan.paletteCrops()) {
+                addSeedItem(seeds, level, crop);
+            }
+            cached = Collections.unmodifiableSet(seeds);
+            this.plannedSeedItemsCache = cached;
+        }
+        return cached;
+    }
+
+    private static void addSeedItem(Set<Item> seeds, Level level, ResourceLocation cropId) {
+        Block block = BuiltInRegistries.BLOCK.get(cropId);
+        if (FieldCropKind.isSupported(block)) {
+            seeds.add(FieldCropKind.seedItem(block, level));
+        }
+    }
+
+    public static boolean isSupportedCrop(ResourceLocation cropId) {
+        return FieldCropKind.isSupported(BuiltInRegistries.BLOCK.get(cropId));
     }
 
     public void setCrop(ResourceLocation cropBlockId) {
-        if (BuiltInRegistries.BLOCK.get(cropBlockId) instanceof CropBlock) {
+        if (isSupportedCrop(cropBlockId)) {
             this.cropBlockId = cropBlockId;
-            this.clearCompletion();
-            this.syncToClients();
+            this.cropPlan = FieldCropPlan.unassigned();
+            this.cropPlanChanged();
         }
+    }
+
+    public void setCropPlan(FieldCropPlan plan) {
+        this.cropPlan = plan.retaining(WorkSiteMarkerBlockEntity::isSupportedCrop);
+        this.cropPlanChanged();
+    }
+
+    private void cropPlanChanged() {
+        this.plannedSeedItemsCache = null;
+        this.clearCompletion();
+        this.syncToClients();
     }
 
     public List<CraftingBill> craftingBills() {
@@ -837,6 +896,7 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
         tag.putBoolean("ReceivesDeposits", this.receivesDeposits);
         tag.putString("Kind", this.kind.name());
         tag.putString("CropBlockId", this.cropBlockId.toString());
+        tag.put("CropPlan", this.cropPlan.save());
         tag.putString("CraftingBills", CraftingBill.encodeList(this.craftingBills));
         tag.putString("StockRules", CraftingBill.encodeList(this.stockRules));
         tag.putString("NeverCollect", ItemIdSets.encode(this.neverCollect));
@@ -898,7 +958,11 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
         this.storehouseScanTick = Long.MIN_VALUE;
         this.siteScanTick = Long.MIN_VALUE;
         ResourceLocation loadedCrop = tag.contains("CropBlockId") ? ResourceLocation.tryParse(tag.getString("CropBlockId")) : null;
-        this.cropBlockId = loadedCrop != null && BuiltInRegistries.BLOCK.get(loadedCrop) instanceof CropBlock ? loadedCrop : DEFAULT_CROP;
+        this.cropBlockId = loadedCrop != null && isSupportedCrop(loadedCrop) ? loadedCrop : DEFAULT_CROP;
+        this.cropPlan = tag.contains("CropPlan", Tag.TAG_COMPOUND)
+                ? FieldCropPlan.load(tag.getCompound("CropPlan"), WorkSiteMarkerBlockEntity::isSupportedCrop)
+                : FieldCropPlan.unassigned();
+        this.plannedSeedItemsCache = null;
         this.craftingBills = List.copyOf(CraftingBill.decodeList(tag.getString("CraftingBills")));
         this.stockRules = List.copyOf(CraftingBill.decodeList(tag.getString("StockRules")));
         if (tag.contains("StationFuel")) {
