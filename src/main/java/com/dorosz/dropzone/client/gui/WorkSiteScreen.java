@@ -120,7 +120,7 @@ public class WorkSiteScreen extends Screen {
     private static final int CROP_LIST_HEIGHT = 80;
     private static final int MIN_PLAN_GRID_HEIGHT = 112;
     private static final int MAX_PLAN_GRID_HEIGHT = 230;
-    private static final CellGridLayout CROP_LIST_LAYOUT = new CellGridLayout(116, 24, 0x33000000, 4);
+    private static final CellGridLayout CROP_LIST_LAYOUT = new CellGridLayout(116, 20, 0x33000000, 4);
     private static final int BILL_ROW_HEIGHT = 22;
     private static final int MAX_VISIBLE_BILL_ROWS = 5;
     private static final int CRAFTING_CARD_WIDTH = 320;
@@ -1340,7 +1340,7 @@ public class WorkSiteScreen extends Screen {
         this.cropCandidateGrid = new ItemCandidateGrid<>(
                 x, y, w, CROP_LIST_HEIGHT,
                 Component.translatable("dropzone.worksite.crops_widget"), Component.translatable("dropzone.worksite.crop_picker_narration"),
-                cropOptions(), CropOption::seedItem, this::pickCrop, CROP_LIST_LAYOUT);
+                cropOptions(), CropOption::seedItem, this::pickCrop, CROP_LIST_LAYOUT, ScaledText.currentScale());
         this.cropCandidateGrid.setFilter(this.cropPickerFilter);
         this.addRenderableWidget(this.cropCandidateGrid);
         y += CROP_LIST_HEIGHT + ROW_GAP;

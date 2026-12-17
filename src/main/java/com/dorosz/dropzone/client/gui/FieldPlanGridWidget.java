@@ -1,6 +1,7 @@
 package com.dorosz.dropzone.client.gui;
 
 import java.util.BitSet;
+import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 
@@ -16,6 +17,7 @@ import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -24,7 +26,8 @@ final class FieldPlanGridWidget extends AbstractWidget {
     private static final int MAX_CELL_SIZE = 28;
     private static final int MIN_CELL_SIZE = 4;
     private static final int CELL_GAP = 1;
-    private static final int STATUS_HEIGHT = 20;
+    private static final int STATUS_GAP = 4;
+    private static final int MAX_STATUS_LINES = 3;
     private static final int ICON_SIZE = 16;
     private static final int CELL_FILL = 0x26FFFFFF;
     private static final int LEFT_EMPTY_FILL = 0x14000000;
@@ -41,6 +44,8 @@ final class FieldPlanGridWidget extends AbstractWidget {
     private final ResourceLocation unassignedCrop;
     private final BitSet selection;
     private final Function<ResourceLocation, ItemStack> iconOf;
+    private final float textScale;
+    private final int statusLines;
 
     private int anchorCell = -1;
     private BitSet selectionBeforeDrag = new BitSet();
@@ -57,6 +62,9 @@ final class FieldPlanGridWidget extends AbstractWidget {
         this.unassignedCrop = unassignedCrop;
         this.selection = selection;
         this.iconOf = iconOf;
+        this.textScale = ScaledText.currentScale();
+        int hintLines = ScaledText.lineCount(Minecraft.getInstance().font, Component.translatable("dropzone.worksite.plan_hint"), width, this.textScale);
+        this.statusLines = Mth.clamp(hintLines, 1, MAX_STATUS_LINES);
     }
 
     int selectedCount() {
@@ -109,8 +117,12 @@ final class FieldPlanGridWidget extends AbstractWidget {
 
     private int cellSize() {
         int fitWidth = (this.width - (this.columns - 1) * CELL_GAP) / this.columns;
-        int fitHeight = (this.height - STATUS_HEIGHT - (this.rows - 1) * CELL_GAP) / this.rows;
+        int fitHeight = (this.height - this.statusHeight() - (this.rows - 1) * CELL_GAP) / this.rows;
         return Mth.clamp(Math.min(fitWidth, fitHeight), MIN_CELL_SIZE, MAX_CELL_SIZE);
+    }
+
+    private int statusHeight() {
+        return STATUS_GAP + this.statusLines * ScaledText.lineHeight(this.textScale);
     }
 
     private int gridLeft(int cellSize) {
@@ -155,8 +167,12 @@ final class FieldPlanGridWidget extends AbstractWidget {
         Component status = this.selection.isEmpty()
                 ? Component.translatable("dropzone.worksite.plan_hint")
                 : Component.translatable("dropzone.worksite.plan_selected", this.selection.cardinality());
-        int statusTop = this.getY() + this.height - STATUS_HEIGHT + 4;
-        g.drawWordWrap(font, status, this.getX(), statusTop, this.width, STATUS_COLOR);
+        int lineHeight = ScaledText.lineHeight(this.textScale);
+        int statusTop = this.getY() + this.height - this.statusLines * lineHeight;
+        List<FormattedCharSequence> lines = ScaledText.wrap(font, status, this.width, this.textScale, this.statusLines);
+        for (int line = 0; line < lines.size(); line++) {
+            ScaledText.draw(g, font, lines.get(line), this.getX(), statusTop + line * lineHeight, STATUS_COLOR, this.textScale);
+        }
     }
 
     private void renderCell(GuiGraphics g, int column, int row, int cellX, int cellY, int size) {

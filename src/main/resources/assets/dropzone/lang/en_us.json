@@ -456,7 +456,7 @@
   "dropzone.worksite.plan_selected": "Selected: %s",
   "dropzone.worksite.plan_select_all": "Select All",
   "dropzone.worksite.plan_clear_selection": "Clear",
-  "dropzone.worksite.plan_leave_empty": "Leave Empty",
+  "dropzone.worksite.plan_leave_empty": "Leave Fallow",
   "dropzone.worksite.plan_done": "Done",
   "dropzone.worksite.crops_count": "%s crops",
   "dropzone.worksite.crops_none": "None",

@@ -20,21 +20,23 @@ final class ItemCandidateGrid<T> extends ScrollingCellGrid<ItemCandidateGrid.Ent
     record Entry<T>(T value, ItemStack icon, String name, String searchKey) {}
 
     private final CellGridLayout cellLayout;
+    private final float textScale;
     private final List<Entry<T>> allEntries;
     private List<Entry<T>> matching;
     private String lastFilterApplied;
     private String truncatedNameUnderMouse;
 
     ItemCandidateGrid(int x, int y, int w, int h, Component title, Component narration, List<T> candidates, Function<T, Item> itemOf, Consumer<T> onPick) {
-        this(x, y, w, h, title, narration, candidates, itemOf, onPick, LAYOUT);
+        this(x, y, w, h, title, narration, candidates, itemOf, onPick, LAYOUT, 1.0F);
     }
 
     ItemCandidateGrid(
             int x, int y, int w, int h, Component title, Component narration, List<T> candidates, Function<T, Item> itemOf, Consumer<T> onPick,
-            CellGridLayout cellLayout
+            CellGridLayout cellLayout, float textScale
     ) {
         super(x, y, w, h, title, narration, cellLayout, entry -> onPick.accept(entry.value()));
         this.cellLayout = cellLayout;
+        this.textScale = textScale;
         List<Entry<T>> entries = new ArrayList<>(candidates.size());
         for (T candidate : candidates) {
             ItemStack icon = new ItemStack(itemOf.apply(candidate));
@@ -95,16 +97,12 @@ final class ItemCandidateGrid<T> extends ScrollingCellGrid<ItemCandidateGrid.Ent
         }
         g.renderItem(entry.icon(), cellX + 4, cellY + (cellHeight - 16) / 2);
         Font font = Minecraft.getInstance().font;
-        int maxWidth = cellWidth - ICON_COLUMN_WIDTH;
-        boolean truncated = font.width(entry.name()) > maxWidth;
-        String label = truncated ? font.plainSubstrByWidth(entry.name(), maxWidth - font.width("...")) + "..." : entry.name();
-        if (hovered && truncated) {
+        Component name = Component.literal(entry.name());
+        int labelSpace = cellWidth - ICON_COLUMN_WIDTH;
+        if (hovered && !ScaledText.fits(font, name, labelSpace, this.textScale)) {
             this.truncatedNameUnderMouse = entry.name();
         }
-        g.drawString(font, Component.literal(label), cellX + ICON_COLUMN_WIDTH, cellTextTop(cellY, cellHeight, font), 0xFFFFFFFF, false);
-    }
-
-    private static int cellTextTop(int cellY, int cellHeight, Font font) {
-        return cellY + (cellHeight - font.lineHeight) / 2;
+        int textY = GuiTheme.centeredTextY(cellY, cellHeight, ScaledText.lineHeight(this.textScale));
+        ScaledText.draw(g, font, ScaledText.fit(font, name, labelSpace, this.textScale), cellX + ICON_COLUMN_WIDTH, textY, 0xFFFFFFFF, this.textScale);
     }
 }
