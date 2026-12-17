@@ -689,7 +689,17 @@
       <div class="item">
         <span class="status done">Done</span>
         <h3>Farming</h3>
-        <p>One crop per Field, vanilla or modded, chosen on the marker. Tills bare ground, plants, harvests mature crops and replants immediately, indefinitely.</p>
+        <p>Tills bare ground, plants, harvests mature crops and replants immediately, indefinitely. Vanilla or modded crops, and one Field can mix them.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>A different crop on every square</h3>
+        <p>The Crops row on a Field marker opens the Plan Field window: the field's plot with a seed list under it, where a click or a drag paints a crop onto squares or leaves them empty. One Field can grow carrots, potatoes, wheat and more side by side, and a crop that needs soul sand is never planted on ordinary soil. The farmer fetches every seed the field needs from storage in one trip, taking only as many as the squares call for.</p>
+      </div>
+      <div class="item">
+        <span class="status built">Built</span>
+        <h3>Every vanilla crop, planted and harvested</h3>
+        <p>Wheat, beetroot, carrots, potatoes, melon, pumpkin, torchflower, pitcher plant, sweet berries and nether wart all work. Melons and pumpkins are cut from beside their stems, which keep growing; sweet berries are picked without breaking the bush; torchflowers and pitcher plants are broken when ripe and replanted from seeds she carries. A ripe crop that is not the one planned for its square is harvested and replanted with the planned one, and a growing one is left alone.</p>
       </div>
       <div class="item">
         <span class="status done">Done</span>
@@ -912,7 +922,7 @@
   <section>
     <div class="section-head">
       <h2>Fixes</h2>
-      <span class="count-pill">37 fixes</span>
+      <span class="count-pill">38 fixes</span>
     </div>
     <p class="section-sub">Short notes on what was broken and is now fixed. Most were found in play-testing and are covered by automated tests; not every one has been re-checked in a real game yet.</p>
     <h3 class="fix-group">Combat and casting</h3>
@@ -940,6 +950,7 @@
       <li><b>Farm fields keep their water</b><span>A Field marker puts a block of water in the ground beneath itself so tilled soil stops drying out before the field is finished.</span></li>
       <li><b>A farmer plants from her hotbar</b><span>Seeds in her hotbar count when she plants and replants.</span></li>
       <li><b>An idle farmer looks once a minute</b><span>A farmer with nothing to do rechecks her field once a minute instead of every two seconds.</span></li>
+      <li><b>A mixed field plants in one go</b><span>A farmer with several crops on one Field fetches every seed in a single trip to storage instead of walking off between crops.</span></li>
       <li><b>The Fishing card says how it fishes</b><span>Its hint names both ways: a Fishing Hole at Home, or open water while following.</span></li>
       <li><b>Performance pass</b><span>A profiler (/dropzone debugprofile), cheaper pathfinding and throttled combat scans keep a party of companions from dragging the server.</span></li>
       <li><b>Integration memory leaks</b><span>Two leaks are fixed (swing animations after a dimension change, a spell mid-cast), and refused pickups are retried less often.</span></li>
@@ -987,7 +998,7 @@
 
   <footer>
     <span>As of December 2026.</span>
-    <span class="tags">combat &middot; homebase &middot; customization &middot; m6-foundation &middot; m6-mining &middot; m6-woodcutting &middot; m6-farming &middot; m6-fishing &middot; m6-husbandry &middot; doors-and-ladders &middot; job-optimization &middot; crafting &middot; m6-cooking &middot; polishing &middot; survival-acquisition &middot; chat-and-relationships &middot; companion-formation-v2 &middot; optimization-v3 &middot; kiting-rework &middot; integrations &middot; cleric-profile &middot; companion-attends-open-screens &middot; iron-cast-animations &middot; hns-weapon-style-animations &middot; noticing-engine &middot; sleep-state-fix &middot; gui-scale-independence &middot; dedicated-server-fixes &middot; scan-deadline-fix &middot; follow-mining &middot; farm-water &middot; work-site-guide &middot; hns-sleep-guard &middot; bed-fixes &middot; site-chest-reach &middot; fishing-card-hint &middot; farm-hotbar-seeds &middot; farm-idle-recheck &middot; kitchen-table-crafting &middot; behavior-tab-redesign &middot; player-relations &middot; courier-chest-fix &middot; retreat-half-damage &middot; ranger-animal-tag &middot; animal-copy-mending &middot; paladin-mystic-knight &middot; health-bars &middot; calm-back-off &middot; swing-footwork &middot; scout-stair-path &middot; scout-pit-falls &middot; caster-walking-back-off &middot; nearest-attacker-reflex &middot; caster-swarm-box &middot; caster-attacker-back-off &middot; reflex-every-tick &middot; food-at-hand &middot; kitchen-food-list &middot; companions-window &middot; bed-rest &middot; farmland-trample &middot; mode-pill-colours &middot; switch-columns &middot; underground-base-fixes &middot; pit-rescue &middot; woodcutting-leaves-and-replant &middot; redundancy-review &middot; inventory-crafting-grid &middot; assist-strangers-move</span>
+    <span class="tags">combat &middot; homebase &middot; customization &middot; m6-foundation &middot; m6-mining &middot; m6-woodcutting &middot; m6-farming &middot; m6-fishing &middot; m6-husbandry &middot; doors-and-ladders &middot; job-optimization &middot; crafting &middot; m6-cooking &middot; polishing &middot; survival-acquisition &middot; chat-and-relationships &middot; companion-formation-v2 &middot; optimization-v3 &middot; kiting-rework &middot; integrations &middot; cleric-profile &middot; companion-attends-open-screens &middot; iron-cast-animations &middot; hns-weapon-style-animations &middot; noticing-engine &middot; sleep-state-fix &middot; gui-scale-independence &middot; dedicated-server-fixes &middot; scan-deadline-fix &middot; follow-mining &middot; farm-water &middot; work-site-guide &middot; hns-sleep-guard &middot; bed-fixes &middot; site-chest-reach &middot; fishing-card-hint &middot; farm-hotbar-seeds &middot; farm-idle-recheck &middot; kitchen-table-crafting &middot; behavior-tab-redesign &middot; player-relations &middot; courier-chest-fix &middot; retreat-half-damage &middot; ranger-animal-tag &middot; animal-copy-mending &middot; paladin-mystic-knight &middot; health-bars &middot; calm-back-off &middot; swing-footwork &middot; scout-stair-path &middot; scout-pit-falls &middot; caster-walking-back-off &middot; nearest-attacker-reflex &middot; caster-swarm-box &middot; caster-attacker-back-off &middot; reflex-every-tick &middot; food-at-hand &middot; kitchen-food-list &middot; companions-window &middot; bed-rest &middot; farmland-trample &middot; mode-pill-colours &middot; switch-columns &middot; underground-base-fixes &middot; pit-rescue &middot; woodcutting-leaves-and-replant &middot; redundancy-review &middot; inventory-crafting-grid &middot; assist-strangers-move &middot; crop-plan</span>
   </footer>
 
 </div>
