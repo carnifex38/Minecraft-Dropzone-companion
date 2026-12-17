@@ -28,6 +28,7 @@ import com.dorosz.dropzone.network.CompanionSpeechSink;
 import com.dorosz.dropzone.ranger.ModRangerComponents;
 import com.dorosz.dropzone.ranger.ModRangerItems;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.renderer.item.ItemProperties;
 import net.minecraft.resources.ResourceLocation;
@@ -40,12 +41,16 @@ import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
+import net.neoforged.neoforge.client.settings.KeyConflictContext;
 import org.lwjgl.glfw.GLFW;
 
 @EventBusSubscriber(modid = Dropzone.MODID, value = Dist.CLIENT)
 public class DropzoneClientSetup {
     public static final KeyMapping OPEN_COMPANION_LIST = new KeyMapping(
             "key.dropzone.companion_list", GLFW.GLFW_KEY_K, "key.categories.dropzone");
+    public static final KeyMapping PARTY_WHEEL = new KeyMapping(
+            "key.dropzone.party_wheel", KeyConflictContext.IN_GAME, InputConstants.Type.KEYSYM,
+            GLFW.GLFW_KEY_GRAVE_ACCENT, "key.categories.dropzone");
 
     @SubscribeEvent
     static void registerRenderers(EntityRenderersEvent.RegisterRenderers event) {
@@ -138,5 +143,6 @@ public class DropzoneClientSetup {
     @SubscribeEvent
     static void registerKeyMappings(RegisterKeyMappingsEvent event) {
         event.register(OPEN_COMPANION_LIST);
+        event.register(PARTY_WHEEL);
     }
 }

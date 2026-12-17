@@ -970,6 +970,20 @@ For performance, `/dropzone debugprofile` toggles the companion AI profiler: a `
 - Open the same Kitchen as a second player (or after giving the marker away) and confirm the edit does not apply: only the player who placed it can change the list, and the server ignores the packet from anyone else.
 - Not covered by tests and worth a look: the chips' layout at every GUI scale (the grid's height is computed from the chip count plus two add chips), a Kitchen whose chest is a barrel, a double chest, and a chest at the very edge of the Kitchen's chest reach; two companions restocking from the same chest; a modded food that a food mod tags as raw or poisonous (Farmer's Delight raw meats, Undergarden or Twilight Forest raw meats) staying in the chest.
 
+### Party order wheel prototype (2026-12-17)
+
+Client only and never seen live; orders are not sent, so only the input and the drawing can be checked. The key is the grave accent (backtick) by default and is rebound under Options, Controls, Dropzone Companion, Party Order Wheel; also try a mouse thumb button.
+- Follow with one or two companions. Tap the key: an action-bar line says no order has been given yet. Hold it for about a fifth of a second: the wheel opens at the screen centre with the camera frozen, and walking with WASD still works. Release: it closes.
+- Move the mouse: the white square follows, the slice or hub segment under it lights up, and the camera does not turn. Release on Follow, Hold or Stance: an action-bar line starts with "Prototype" and names the order and the commanded companion. Release without moving: nothing happens.
+- Release on a hub segment: "Now commanding" and that name; the next time the wheel opens that segment is shaded as chosen. A hub segment with no companion is dim and ignores the release.
+- Dividers: the gaps between the four order slices, between the hub segments and around the hub must be straight bands of the same width from the rim to the centre, not wedges that pinch towards the middle (seen as wrong in the first live run, then fixed; look again at GUI scale 2, 3 and 4).
+- Weapon swing (needs Hackers 'n Slashers installed, since it swings on the raw mouse event; the first fix missed it): with a weapon in hand, select an order by releasing, and also try clicking left and right mouse while the wheel is open and just as you release; the hand must not swing, no block must break and nothing must be hit, from pressing the key until about a quarter of a second after the wheel closes. A tap must not swallow your next attack.
+- With the wheel open: scroll changes who is commanded and the hotbar does not move; keys 1 to 4 do the same, and the held slot does not change. Left and right click do nothing, and a block you were breaking stops.
+- Aim at a zombie, then at a block, then at the air before holding: the top slice reads "Attack <name>", "Mine <block>" or "Attack", and a later flick of the mouse does not change it while the wheel is open.
+- Tap after giving an order: the line says it would repeat that order for that companion. Press with no companion following: one line says none are following, and the wheel does not open.
+- Hold the key and open the inventory (E) or chat while the wheel is up: the wheel must disappear and stay gone until the key is released and pressed again. Alt-tab away while it is open: it closes. Check at GUI scale 2, 3 and 4 that the labels fit their slices.
+- Other mods: the backtick is the default because R and C are each bound several times in the test pack's `options.txt`; confirm nothing else in the pack uses the backtick.
+
 ## Documentation and Git hygiene
 
 - `README.md` owns newcomer setup, player-visible capabilities, and current gaps.
