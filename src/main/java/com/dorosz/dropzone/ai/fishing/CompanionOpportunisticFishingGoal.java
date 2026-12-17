@@ -25,7 +25,7 @@ import net.minecraft.world.phys.Vec3;
 public class CompanionOpportunisticFishingGoal extends Goal {
     public static final int[] IDLE_RADIUS_STEPS = {4, 8, 12, 16};
 
-    private static final int AUTO_FIELD_INDEX = 0;
+    public static final int WHILE_FOLLOWING_TOGGLE_INDEX = 0;
     private static final int SHORE_SEARCH_RADIUS = 4;
     private static final double SPEED_MODIFIER = 1.0D;
     private static final double CAST_RANGE = 5.0D;
@@ -131,10 +131,7 @@ public class CompanionOpportunisticFishingGoal extends Goal {
     }
 
     private boolean isEligible() {
-        if (!this.companion.isJobEnabled(WorkJob.FISHING)) {
-            return false;
-        }
-        if (this.companion.getWorkJobSettings(WorkJob.FISHING).fieldIndex() != AUTO_FIELD_INDEX) {
+        if (!this.companion.getWorkJobSettings(WorkJob.FISHING).isTaskToggleOn(WorkJob.FISHING, WHILE_FOLLOWING_TOGGLE_INDEX)) {
             return false;
         }
         CompanionMode mode = this.companion.getMode();

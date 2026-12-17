@@ -14,7 +14,8 @@ class WorkJobSettingsTest {
     @Test
     void aFreshJobReportsItsDefaultTogglesBeforeAnyHasBeenStored() {
         assertTrue(FRESH.isTaskToggleOn(WorkJob.MINING, 0));
-        assertTrue(FRESH.isTaskToggleOn(WorkJob.MINING, 1));
+        assertFalse(FRESH.isTaskToggleOn(WorkJob.MINING, 1));
+        assertFalse(FRESH.isTaskToggleOn(WorkJob.FISHING, 0));
         assertFalse(FRESH.isTaskToggleOn(WorkJob.WOOD_CUTTING, 0));
         assertTrue(FRESH.isTaskToggleOn(WorkJob.COURIER, 0));
         assertTrue(FRESH.isTaskToggleOn(WorkJob.HUSBANDRY, 4));
@@ -48,10 +49,15 @@ class WorkJobSettingsTest {
     }
 
     @Test
+    void turningOnFishWhileFollowingStoresIt() {
+        assertArrayEquals(new boolean[] {true}, FRESH.withTaskToggle(WorkJob.FISHING, 0, true).taskToggles());
+    }
+
+    @Test
     void anIndexOutsideTheJobsToggleCountChangesNothing() {
         assertSame(FRESH, FRESH.withTaskToggle(WorkJob.MINING, 2, true));
         assertSame(FRESH, FRESH.withTaskToggle(WorkJob.MINING, -1, true));
-        assertSame(FRESH, FRESH.withTaskToggle(WorkJob.FISHING, 0, true));
+        assertSame(FRESH, FRESH.withTaskToggle(WorkJob.CRAFTING, 0, true));
     }
 
     @Test

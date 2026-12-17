@@ -45,6 +45,7 @@ import com.dorosz.dropzone.ai.fishing.CompanionFishingState;
 import com.dorosz.dropzone.ai.food.CompanionFoodRestockGoal;
 import com.dorosz.dropzone.ai.food.FoodRules;
 import com.dorosz.dropzone.ai.husbandry.CompanionHusbandryState;
+import com.dorosz.dropzone.ai.fishing.CompanionFisherBedtimeDropOffGoal;
 import com.dorosz.dropzone.ai.fishing.CompanionOpportunisticFishingGoal;
 import com.dorosz.dropzone.ai.mining.CompanionMiningState;
 import com.dorosz.dropzone.ai.mining.CompanionOpportunisticMiningGoal;
@@ -1523,6 +1524,17 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         }
     }
 
+    private void migrateAdventureSettings() {
+        this.setWorkJobSettings(
+                WorkJob.MINING,
+                AdventureSettingsMigration.forMining(this.isJobEnabled(WorkJob.MINING), this.getWorkJobSettings(WorkJob.MINING))
+        );
+        this.setWorkJobSettings(
+                WorkJob.FISHING,
+                AdventureSettingsMigration.forFishing(this.isJobEnabled(WorkJob.FISHING), this.getWorkJobSettings(WorkJob.FISHING))
+        );
+    }
+
     public boolean isJobEnabled(WorkJob job) {
         return switch (job) {
             case MINING -> this.entityData.get(DATA_WORK_MINING_ENABLED);
@@ -2261,6 +2273,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.goalSelector.addGoal(6, new CompanionOpportunisticFishingGoal(this));
         this.goalSelector.addGoal(6, new CompanionFoodRestockGoal(this));
         this.goalSelector.addGoal(7, new CompanionWanderGoal(this, 1.0D));
+        this.goalSelector.addGoal(7, new CompanionFisherBedtimeDropOffGoal(this));
 
         this.goalSelector.addGoal(8, new CompanionBedSleepGoal(this));
         this.goalSelector.addGoal(9, new CompanionJobGoal(this));
@@ -3329,6 +3342,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             tag.putBoolean("WorkEnabled." + job.name(), this.isJobEnabled(job));
             tag.putString("WorkSettings." + job.name(), this.getWorkJobSettings(job).encode());
         }
+        tag.putInt(AdventureSettingsMigration.VERSION_KEY, AdventureSettingsMigration.CURRENT_VERSION);
         tag.putString("WorkWhitelist.MINING", encodeItemSet(this.getWorkJobWhitelist(WorkJob.MINING)));
         tag.putString("WorkBlacklist.MINING", encodeItemSet(this.getWorkJobBlacklist(WorkJob.MINING)));
         tag.putString("WorkWhitelist.FARMING", encodeItemSet(this.getWorkJobWhitelist(WorkJob.FARMING)));
@@ -3553,6 +3567,9 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             if (tag.contains("WorkSettings." + job.name())) {
                 this.setWorkJobSettings(job, WorkJobSettings.decode(tag.getString("WorkSettings." + job.name())));
             }
+        }
+        if (!tag.contains(AdventureSettingsMigration.VERSION_KEY)) {
+            this.migrateAdventureSettings();
         }
         if (tag.contains("WorkWhitelist.MINING")) {
             this.setWorkJobWhitelist(WorkJob.MINING, decodeItemSet(tag.getString("WorkWhitelist.MINING")));

@@ -124,7 +124,7 @@ public class CompanionOpportunisticMiningGoal extends Goal {
         if (owner == null || !owner.isAlive() || owner.level() != level || this.companion.getMode() != CompanionMode.FOLLOW) {
             return false;
         }
-        if (!this.companion.isJobEnabled(WorkJob.MINING) || this.companion.isPassenger()) {
+        if (this.companion.isPassenger()) {
             return false;
         }
         if (this.companion.getTarget() != null || this.companion.isDismissalRequested() || CompanionHealthEatingGoal.wantsToStartHealing(this.companion)) {

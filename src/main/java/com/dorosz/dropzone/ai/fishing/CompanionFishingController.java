@@ -6,6 +6,7 @@ import java.util.Optional;
 import javax.annotation.Nullable;
 
 import com.dorosz.dropzone.Dropzone;
+import com.dorosz.dropzone.ai.work.CompanionBreakController;
 import com.dorosz.dropzone.ai.work.ControlLossReason;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.WorkJob;
@@ -35,6 +36,7 @@ public final class CompanionFishingController {
     private static final int SHORE_SEARCH_RADIUS = 4;
     private static final int APPROACH_TIMEOUT_TICKS = 100;
     private static final int SITE_SEARCH_RADIUS = 12;
+    public static final int CATCHES_BEFORE_DROP_OFF = 10;
 
     private record FishingTarget(BlockPos spot, BlockPos standPos) {}
 
@@ -43,7 +45,7 @@ public final class CompanionFishingController {
             return false;
         }
         CompanionFishingState state = companion.getFishingState();
-        if (state.isWithdrawing()) {
+        if (state.isWithdrawing() || state.isDroppingOff()) {
             return true;
         }
         if (!hasRodAvailable(companion)) {
@@ -81,6 +83,24 @@ public final class CompanionFishingController {
                 state.setLastWithdrawAttemptTick(level.getGameTime());
                 companion.markWorkCheckpoint();
             }
+            return;
+        }
+
+        if (state.isDroppingOff()) {
+            int ticks = state.incrementDropOffTicks();
+            if (CompanionBreakController.tickDepositTrip(companion, ticks, state.chestVisit())) {
+                state.endDropOff(level.getGameTime());
+                companion.markWorkCheckpoint();
+            }
+            return;
+        }
+        if (shouldDropOffCatch(companion, state, level)) {
+            CompanionAnglerRig.stop(companion);
+            state.beginDropOff();
+            Dropzone.LOGGER.info(
+                    "[dropzone-fishing] {} holds {} catches, taking them to the site chest before fishing on",
+                    companion.getUUID(), state.caughtSinceDropOff()
+            );
             return;
         }
 
@@ -124,6 +144,28 @@ public final class CompanionFishingController {
         }
     }
 
+    public static int catchStillHeld(CompanionEntity companion) {
+        int itemsInCargo = 0;
+        for (ItemStack stack : AssignedStorage.depositableCargo(companion, held -> CompanionBreakController.isReservedCargo(companion, held))) {
+            itemsInCargo += stack.getCount();
+        }
+        return companion.getFishingState().catchStillHeld(itemsInCargo);
+    }
+
+    private static boolean shouldDropOffCatch(CompanionEntity companion, CompanionFishingState state, ServerLevel level) {
+        if (state.caughtSinceDropOff() < CATCHES_BEFORE_DROP_OFF || ChestTripController.isOnCooldown(level, state.lastDropOffAttemptTick())) {
+            return false;
+        }
+        if (catchStillHeld(companion) < CATCHES_BEFORE_DROP_OFF) {
+            return false;
+        }
+        if (!CompanionBreakController.hasDepositWork(companion)) {
+            state.markDropOffAttempt(level.getGameTime());
+            return false;
+        }
+        return true;
+    }
+
     private static boolean hasRodAvailable(CompanionEntity companion) {
         if (companion.hasToolType(FishingRodItem.class)) {
             return true;
@@ -154,6 +196,9 @@ public final class CompanionFishingController {
         ChestTripController.abandon(companion, state.chestVisit());
         CompanionAnglerRig.stop(companion);
         state.clearTargetSpot();
+        if (reason != ControlLossReason.INTERRUPTED) {
+            state.cancelDropOff();
+        }
         if (reason == ControlLossReason.YIELDED) {
             WorkSiteMarkerBlockEntity site = resolveActiveFishingSite(companion, companion.level());
             if (site != null) {
@@ -173,7 +218,9 @@ public final class CompanionFishingController {
 
     private static void deliverCatch(CompanionEntity companion, List<ItemStack> drops) {
         for (ItemStack drop : drops) {
+            int offered = drop.getCount();
             ItemStack remainder = AssignedStorage.insertIntoCargo(companion, drop);
+            companion.getFishingState().noteCatch(offered - remainder.getCount());
             if (!remainder.isEmpty()) {
                 Block.popResource(companion.level(), companion.blockPosition(), remainder);
             }

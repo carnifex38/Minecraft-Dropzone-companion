@@ -5,6 +5,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import com.dorosz.dropzone.Dropzone;
+import com.dorosz.dropzone.ai.mining.CompanionOpportunisticMiningGoal;
 import com.dorosz.dropzone.ai.mining.FailedTargetTracker;
 import com.dorosz.dropzone.ai.formation.FormationResolver;
 import com.dorosz.dropzone.entity.CompanionEntity;
@@ -84,7 +85,11 @@ public final class FollowMiningVeinGameTests {
         BlockPos start = abs(helper, 27, 2, 11);
         companion.setPos(start.getX() + 0.5D, start.getY(), start.getZ() + 0.5D);
         companion.setMode(CompanionMode.FOLLOW);
-        companion.setJobEnabled(WorkJob.MINING, true);
+        companion.setWorkJobSettings(
+                WorkJob.MINING,
+                companion.getWorkJobSettings(WorkJob.MINING)
+                        .withTaskToggle(WorkJob.MINING, CompanionOpportunisticMiningGoal.WHILE_FOLLOWING_TOGGLE_INDEX, true)
+        );
         companion.getInventory().setItem(0, new ItemStack(Items.IRON_PICKAXE));
         level.addFreshEntity(companion);
         companion.setOnGround(true);

@@ -79,6 +79,7 @@ import com.dorosz.dropzone.worksite.ModWorkSiteItems;
 import com.dorosz.dropzone.worksite.WorkSiteGuide;
 import com.dorosz.dropzone.ranger.ModRangerItems;
 
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
@@ -215,7 +216,7 @@ public class CompanionScreen extends Screen {
 
     private record WorkCategoryDef(
             WorkJob job, String label, Item icon,
-            WorkFieldDef field, List<WorkSliderDef> sliders, List<WorkToggleDef> taskToggles, List<WorkChipGroupDef> chipGroups,
+            @Nullable WorkFieldDef field, List<WorkSliderDef> sliders, List<WorkToggleDef> taskToggles, List<WorkChipGroupDef> chipGroups,
             @Nullable String hint
     ) {}
 
@@ -251,6 +252,11 @@ public class CompanionScreen extends Screen {
             "dropzone.screen.behavior.mode_label", List.of("dropzone.work_option.auto", "dropzone.work_option.manual")
     );
 
+    private static final Map<WorkJob, String> JOB_OFF_NOTICES = Map.of(
+            WorkJob.MINING, "dropzone.work_notice.mining_off",
+            WorkJob.FISHING, "dropzone.work_notice.fishing_off"
+    );
+
     private static final List<WorkCategoryDef> WORK_CATEGORIES = List.of(
             new WorkCategoryDef(
                     WorkJob.MINING, "dropzone.job.mining", Items.IRON_PICKAXE,
@@ -271,9 +277,9 @@ public class CompanionScreen extends Screen {
             ),
             new WorkCategoryDef(
                     WorkJob.FISHING, "dropzone.job.fishing", Items.FISHING_ROD,
-                    AUTO_MANUAL_FIELD,
+                    null,
                     List.of(new WorkSliderDef("dropzone.slider.idle_radius", CompanionOpportunisticFishingGoal.IDLE_RADIUS_STEPS, "dropzone.unit.blocks")),
-                    List.of(),
+                    List.of(new WorkToggleDef("dropzone.work_toggle.fish_while_following")),
                     List.of(),
                     "dropzone.work_hint.fishing"
             ),
@@ -364,7 +370,7 @@ public class CompanionScreen extends Screen {
 
         WorkCategoryState(CompanionEntity companion, WorkCategoryDef def) {
             WorkJobSettings settings = companion.getWorkJobSettings(def.job());
-            this.fieldOptionIndex = Mth.clamp(settings.fieldIndex(), 0, def.field().optionLabels().size() - 1);
+            this.fieldOptionIndex = def.field() == null ? 0 : Mth.clamp(settings.fieldIndex(), 0, def.field().optionLabels().size() - 1);
             this.sliderIndices = padSliders(settings.sliderIndices(), def.sliders());
             this.taskToggleStates = padToggles(settings.taskToggles(), def.job(), def.taskToggles());
             for (WorkChipGroupDef group : def.chipGroups()) {
@@ -1488,15 +1494,22 @@ public class CompanionScreen extends Screen {
             return this.addWrappedTextRow(x, y, w, Component.translatable("dropzone.screen.work.station_bills_2"));
         }
 
-        List<String> fieldLabels = def.field().optionLabels();
-        Component fieldValue = Component.translatable(fieldLabels.get(state.fieldOptionIndex));
-        List<Component> fieldOptionComponents = fieldLabels.stream().<Component>map(Component::translatable).toList();
-        y = this.addFieldRow(x, y, w, def.field().label(), fieldValue, () -> this.openFieldPicker(
-                def.field().label(), fieldOptionComponents, state.fieldOptionIndex, picked -> this.setWorkField(def, state, picked)
-        ));
+        WorkFieldDef fieldDef = def.field();
+        if (fieldDef != null) {
+            List<String> fieldLabels = fieldDef.optionLabels();
+            Component fieldValue = Component.translatable(fieldLabels.get(state.fieldOptionIndex));
+            List<Component> fieldOptionComponents = fieldLabels.stream().<Component>map(Component::translatable).toList();
+            y = this.addFieldRow(x, y, w, fieldDef.label(), fieldValue, () -> this.openFieldPicker(
+                    fieldDef.label(), fieldOptionComponents, state.fieldOptionIndex, picked -> this.setWorkField(def, state, picked)
+            ));
+        }
 
         if (def.hint() != null) {
             y = this.addWrappedTextRow(x, y, w, Component.translatable(def.hint()));
+        }
+        String jobOffNotice = JOB_OFF_NOTICES.get(def.job());
+        if (jobOffNotice != null && !this.companion.isJobEnabled(def.job())) {
+            y = this.addWrappedTextRow(x, y, w, Component.translatable(jobOffNotice).withStyle(ChatFormatting.GOLD));
         }
 
         for (int sliderIndex = 0; sliderIndex < def.sliders().size(); sliderIndex++) {

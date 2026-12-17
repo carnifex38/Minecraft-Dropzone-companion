@@ -1,8 +1,8 @@
 package com.dorosz.dropzone.entity;
 
 public enum WorkJob {
-    MINING(true, true),
-    FISHING(),
+    MINING(true, false),
+    FISHING(false),
     FARMING(),
     HUSBANDRY(true, true, true, true, true),
     WOOD_CUTTING(false),

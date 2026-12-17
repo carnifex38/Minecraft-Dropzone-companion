@@ -116,6 +116,7 @@ import com.dorosz.dropzone.entity.CompanionAccessories;
 import com.dorosz.dropzone.entity.CompanionAttention;
 import com.dorosz.dropzone.entity.CompanionBackpacks;
 import com.dorosz.dropzone.entity.CompanionCombat;
+import com.dorosz.dropzone.entity.AdventureSettingsMigration;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.CompanionNoticing;
 import com.dorosz.dropzone.entity.CompanionSpellAnimations;
@@ -5651,6 +5652,7 @@ public final class DropzoneGameTests {
                     }
                 }
                 helper.assertTrue(gotCatch, "no catch deposited into cargo yet");
+                helper.assertTrue(companion.getFishingState().caughtSinceDropOff() > 0, "a catch has to be counted toward the next drop-off at the chest");
             });
         });
     }
@@ -5800,7 +5802,11 @@ public final class DropzoneGameTests {
         BlockPos start = helper.absolutePos(new BlockPos(5, 2, 4));
         companion.setPos(start.getX() + 0.5D, start.getY(), start.getZ() + 0.5D);
         companion.setMode(CompanionMode.FOLLOW);
-        companion.setJobEnabled(WorkJob.MINING, true);
+        companion.setWorkJobSettings(
+                WorkJob.MINING,
+                companion.getWorkJobSettings(WorkJob.MINING)
+                        .withTaskToggle(WorkJob.MINING, CompanionOpportunisticMiningGoal.WHILE_FOLLOWING_TOGGLE_INDEX, true)
+        );
         companion.getInventory().setItem(0, new ItemStack(Items.IRON_PICKAXE));
         BlockPos orePos = helper.absolutePos(new BlockPos(8, 2, 4));
         helper.getLevel().setBlockAndUpdate(orePos, Blocks.IRON_ORE.defaultBlockState());
@@ -5825,10 +5831,60 @@ public final class DropzoneGameTests {
     }
 
     @GameTest(template = "empty", timeoutTicks = 200)
-    public static void aFollowingCompanionLeavesOreAloneWhenTheMiningJobIsOff(GameTestHelper helper) {
+    public static void aFollowingCompanionStillMinesOreWhenTheMiningJobIsOff(GameTestHelper helper) {
         AdventureScene scene = adventureScene(helper);
         scene.companion().setJobEnabled(WorkJob.MINING, false);
-        assertAdventureMiningStaysOff(helper, scene.companion(), "mining while following belongs to the Mining job, so it must stay off with the job off");
+        CompanionOpportunisticMiningGoal goal = new CompanionOpportunisticMiningGoal(scene.companion());
+        helper.assertTrue(goal.canUse(), "Mine While Following has its own switch, so it must work with the Mining job off");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void aFollowingCompanionLeavesOreAloneUntilMineWhileFollowingIsTurnedOn(GameTestHelper helper) {
+        AdventureScene scene = adventureScene(helper);
+        scene.companion().setJobEnabled(WorkJob.MINING, true);
+        scene.companion().setWorkJobSettings(WorkJob.MINING, WorkJobSettings.EMPTY);
+        assertAdventureMiningStaysOff(helper, scene.companion(), "a companion that never turned the toggle on must not mine while following, even with the Mining job on");
+    }
+
+    @GameTest(template = "empty")
+    public static void aSaveFromBeforeTheAdventureSettingsSplitKeepsOnlyWhatItsJobSwitchesAllowed(GameTestHelper helper) {
+        CompoundTag legacy = createCompanion(helper).saveWithoutId(new CompoundTag());
+        legacy.remove(AdventureSettingsMigration.VERSION_KEY);
+        legacy.putString("WorkSettings.MINING", "0;2,2;");
+        legacy.putString("WorkSettings.FISHING", "0;2;");
+        legacy.putBoolean("WorkEnabled.MINING", true);
+        legacy.putBoolean("WorkEnabled.FISHING", true);
+        CompanionEntity jobsOn = createCompanion(helper);
+        jobsOn.load(legacy);
+        helper.assertTrue(jobsOn.isWorkToggleOn(WorkJob.MINING, CompanionOpportunisticMiningGoal.WHILE_FOLLOWING_TOGGLE_INDEX), "an older save with the Mining job on must keep mining while following");
+        helper.assertTrue(jobsOn.isWorkToggleOn(WorkJob.FISHING, CompanionOpportunisticFishingGoal.WHILE_FOLLOWING_TOGGLE_INDEX), "an older save with the Fishing job on and Auto set must keep fishing while following");
+        legacy.putBoolean("WorkEnabled.MINING", false);
+        legacy.putBoolean("WorkEnabled.FISHING", false);
+        CompanionEntity jobsOff = createCompanion(helper);
+        jobsOff.load(legacy);
+        helper.assertFalse(jobsOff.isWorkToggleOn(WorkJob.MINING, CompanionOpportunisticMiningGoal.WHILE_FOLLOWING_TOGGLE_INDEX), "an older save with the Mining job off must not start mining while following");
+        helper.assertFalse(jobsOff.isWorkToggleOn(WorkJob.FISHING, CompanionOpportunisticFishingGoal.WHILE_FOLLOWING_TOGGLE_INDEX), "an older save with the Fishing job off must not start fishing while following");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aCurrentSaveKeepsMineAndFishWhileFollowingOnWithTheirJobsOff(GameTestHelper helper) {
+        CompanionEntity source = createCompanion(helper);
+        source.setJobEnabled(WorkJob.MINING, false);
+        source.setJobEnabled(WorkJob.FISHING, false);
+        source.setWorkJobSettings(
+                WorkJob.MINING,
+                source.getWorkJobSettings(WorkJob.MINING).withTaskToggle(WorkJob.MINING, CompanionOpportunisticMiningGoal.WHILE_FOLLOWING_TOGGLE_INDEX, true)
+        );
+        source.setWorkJobSettings(
+                WorkJob.FISHING,
+                source.getWorkJobSettings(WorkJob.FISHING).withTaskToggle(WorkJob.FISHING, CompanionOpportunisticFishingGoal.WHILE_FOLLOWING_TOGGLE_INDEX, true)
+        );
+        CompanionEntity loaded = loadCopy(helper, source);
+        helper.assertTrue(loaded.isWorkToggleOn(WorkJob.MINING, CompanionOpportunisticMiningGoal.WHILE_FOLLOWING_TOGGLE_INDEX), "Mine While Following must survive a save with the Mining job off");
+        helper.assertTrue(loaded.isWorkToggleOn(WorkJob.FISHING, CompanionOpportunisticFishingGoal.WHILE_FOLLOWING_TOGGLE_INDEX), "Fish While Following must survive a save with the Fishing job off");
+        helper.succeed();
     }
 
     @GameTest(template = "empty", timeoutTicks = 200)
@@ -5993,7 +6049,7 @@ public final class DropzoneGameTests {
         companion.setPos(origin.getX() + 0.5, origin.getY(), origin.getZ() + 0.5);
         companion.setMode(CompanionMode.FOLLOW);
         companion.setJobEnabled(WorkJob.FISHING, true);
-        companion.setWorkJobSettings(WorkJob.FISHING, new WorkJobSettings(0, new int[] {0}, new boolean[0]));
+        companion.setWorkJobSettings(WorkJob.FISHING, new WorkJobSettings(0, new int[] {0}, new boolean[] {true}));
         companion.getInventory().setItem(0, new ItemStack(Items.FISHING_ROD));
         placeWaterPool(helper, origin.offset(3, 0, 0), 1);
 
@@ -6016,7 +6072,7 @@ public final class DropzoneGameTests {
         companion.setPos(origin.getX() + 0.5, origin.getY(), origin.getZ() + 0.5);
         companion.setMode(CompanionMode.FOLLOW);
         companion.setJobEnabled(WorkJob.FISHING, true);
-        companion.setWorkJobSettings(WorkJob.FISHING, new WorkJobSettings(0, new int[] {0}, new boolean[0]));
+        companion.setWorkJobSettings(WorkJob.FISHING, new WorkJobSettings(0, new int[] {0}, new boolean[] {true}));
         companion.getInventory().setItem(0, new ItemStack(Items.FISHING_ROD));
         placeWaterPool(helper, origin.offset(3, 0, 0), 1);
 
@@ -6046,7 +6102,7 @@ public final class DropzoneGameTests {
         companion.setPos(origin.getX() + 0.5, origin.getY(), origin.getZ() + 0.5);
         companion.setMode(CompanionMode.FOLLOW);
         companion.setJobEnabled(WorkJob.FISHING, true);
-        companion.setWorkJobSettings(WorkJob.FISHING, new WorkJobSettings(0, new int[] {0}, new boolean[0]));
+        companion.setWorkJobSettings(WorkJob.FISHING, new WorkJobSettings(0, new int[] {0}, new boolean[] {true}));
         companion.getInventory().setItem(0, new ItemStack(Items.FISHING_ROD));
         placeWaterPool(helper, origin.offset(3, 0, 0), 1);
         companion.setDeltaMovement(0.3, 0.0, 0.0);
@@ -6074,19 +6130,56 @@ public final class DropzoneGameTests {
     }
 
     @GameTest(template = "empty")
-    public static void opportunisticFishingStaysInactiveInManualMode(GameTestHelper helper) {
+    public static void opportunisticFishingStaysInactiveWhenFishWhileFollowingIsOff(GameTestHelper helper) {
         CompanionEntity companion = createCompanion(helper);
         BlockPos origin = helper.absolutePos(new BlockPos(0, 2, 0));
         companion.setPos(origin.getX() + 0.5, origin.getY(), origin.getZ() + 0.5);
         companion.setMode(CompanionMode.FOLLOW);
         companion.setJobEnabled(WorkJob.FISHING, true);
-        companion.setWorkJobSettings(WorkJob.FISHING, new WorkJobSettings(1, new int[] {2}, new boolean[0]));
+        companion.setWorkJobSettings(WorkJob.FISHING, new WorkJobSettings(0, new int[] {2}, new boolean[] {false}));
         companion.getInventory().setItem(0, new ItemStack(Items.FISHING_ROD));
         placeWaterPool(helper, origin.offset(6, 0, 0), 1);
 
         CompanionOpportunisticFishingGoal goal = new CompanionOpportunisticFishingGoal(companion);
-        helper.assertFalse(goal.canUse(), "Manual mode should mean Work Site only - the opportunistic goal must never activate");
+        helper.assertFalse(goal.canUse(), "with Fish While Following off the opportunistic goal must never activate, whatever the job switch says");
         helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void opportunisticFishingStillRunsWhenTheFishingJobIsOff(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos origin = helper.absolutePos(new BlockPos(0, 2, 0));
+        companion.setPos(origin.getX() + 0.5, origin.getY(), origin.getZ() + 0.5);
+        companion.setMode(CompanionMode.FOLLOW);
+        companion.setJobEnabled(WorkJob.FISHING, false);
+        companion.setWorkJobSettings(WorkJob.FISHING, new WorkJobSettings(0, new int[] {0}, new boolean[] {true}));
+        companion.getInventory().setItem(0, new ItemStack(Items.FISHING_ROD));
+        placeWaterPool(helper, origin.offset(3, 0, 0), 1);
+
+        CompanionOpportunisticFishingGoal goal = new CompanionOpportunisticFishingGoal(companion);
+        helper.assertFalse(goal.canUse(), "expected the goal to start waiting out its commit delay");
+        helper.runAfterDelay(CompanionOpportunisticFishingGoal.COMMIT_DELAY_TICKS, () -> {
+            helper.assertTrue(goal.canUse(), "Fish While Following has its own switch, so it must work with the Fishing job off");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void opportunisticFishingStaysInactiveUntilFishWhileFollowingIsTurnedOn(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        BlockPos origin = helper.absolutePos(new BlockPos(0, 2, 0));
+        companion.setPos(origin.getX() + 0.5, origin.getY(), origin.getZ() + 0.5);
+        companion.setMode(CompanionMode.FOLLOW);
+        companion.setJobEnabled(WorkJob.FISHING, true);
+        companion.getInventory().setItem(0, new ItemStack(Items.FISHING_ROD));
+        placeWaterPool(helper, origin.offset(3, 0, 0), 1);
+
+        CompanionOpportunisticFishingGoal goal = new CompanionOpportunisticFishingGoal(companion);
+        helper.assertFalse(goal.canUse(), "expected the goal to start waiting out its commit delay");
+        helper.runAfterDelay(CompanionOpportunisticFishingGoal.COMMIT_DELAY_TICKS + 10, () -> {
+            helper.assertFalse(goal.canUse(), "with the job on but Fish While Following never turned on, she must not cast while following");
+            helper.succeed();
+        });
     }
 
     @GameTest(template = "empty")
@@ -6096,6 +6189,7 @@ public final class DropzoneGameTests {
         companion.setPos(origin.getX() + 0.5, origin.getY(), origin.getZ() + 0.5);
         companion.setMode(CompanionMode.HOME);
         companion.setJobEnabled(WorkJob.FISHING, true);
+        companion.setWorkJobSettings(WorkJob.FISHING, new WorkJobSettings(0, new int[] {0}, new boolean[] {true}));
         companion.getInventory().setItem(0, new ItemStack(Items.FISHING_ROD));
         placeWaterPool(helper, origin.offset(6, 0, 0), 1);
 
@@ -6111,7 +6205,7 @@ public final class DropzoneGameTests {
         companion.setPos(origin.getX() + 0.5, origin.getY(), origin.getZ() + 0.5);
         companion.setMode(CompanionMode.WANDER);
         companion.setJobEnabled(WorkJob.FISHING, true);
-        companion.setWorkJobSettings(WorkJob.FISHING, new WorkJobSettings(0, new int[] {0}, new boolean[0]));
+        companion.setWorkJobSettings(WorkJob.FISHING, new WorkJobSettings(0, new int[] {0}, new boolean[] {true}));
         companion.getInventory().setItem(0, new ItemStack(Items.FISHING_ROD));
 
         CompanionOpportunisticFishingGoal goal = new CompanionOpportunisticFishingGoal(companion);
@@ -6132,7 +6226,7 @@ public final class DropzoneGameTests {
         companion.setPos(origin.getX() + 0.5, origin.getY(), origin.getZ() + 0.5);
         companion.setMode(CompanionMode.WANDER);
         companion.setJobEnabled(WorkJob.FISHING, true);
-        companion.setWorkJobSettings(WorkJob.FISHING, new WorkJobSettings(0, new int[] {0}, new boolean[0]));
+        companion.setWorkJobSettings(WorkJob.FISHING, new WorkJobSettings(0, new int[] {0}, new boolean[] {true}));
         companion.getInventory().setItem(0, new ItemStack(Items.FISHING_ROD));
 
         BlockPos chestPos = helper.absolutePos(new BlockPos(-8, 2, 0));

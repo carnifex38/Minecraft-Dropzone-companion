@@ -21,6 +21,11 @@ public final class CompanionFishingState {
     private long lastWithdrawAttemptTick = Long.MIN_VALUE;
     private final ChestVisit chestVisit = new ChestVisit();
 
+    private int caughtSinceDropOff;
+    private boolean droppingOff;
+    private int dropOffTicksElapsed;
+    private long lastDropOffAttemptTick = Long.MIN_VALUE;
+
     @Nullable
     public BlockPos activeSitePos() {
         return this.activeSitePos;
@@ -86,12 +91,62 @@ public final class CompanionFishingState {
         return this.chestVisit;
     }
 
+    public int caughtSinceDropOff() {
+        return this.caughtSinceDropOff;
+    }
+
+    public void noteCatch(int items) {
+        this.caughtSinceDropOff += Math.max(0, items);
+    }
+
+    public int catchStillHeld(int itemsInCargo) {
+        this.caughtSinceDropOff = Math.min(this.caughtSinceDropOff, Math.max(0, itemsInCargo));
+        return this.caughtSinceDropOff;
+    }
+
+    public boolean isDroppingOff() {
+        return this.droppingOff;
+    }
+
+    public void beginDropOff() {
+        this.droppingOff = true;
+        this.dropOffTicksElapsed = 0;
+        this.chestVisit.clear();
+    }
+
+    public void endDropOff(long now) {
+        this.droppingOff = false;
+        this.dropOffTicksElapsed = 0;
+        this.lastDropOffAttemptTick = now;
+    }
+
+    public void cancelDropOff() {
+        this.droppingOff = false;
+        this.dropOffTicksElapsed = 0;
+    }
+
+    public int incrementDropOffTicks() {
+        return ++this.dropOffTicksElapsed;
+    }
+
+    public long lastDropOffAttemptTick() {
+        return this.lastDropOffAttemptTick;
+    }
+
+    public void markDropOffAttempt(long now) {
+        this.lastDropOffAttemptTick = now;
+    }
+
     public void reset() {
         this.clearActiveSite();
         this.clearTargetSpot();
         this.withdrawing = false;
         this.withdrawTicksElapsed = 0;
         this.lastWithdrawAttemptTick = Long.MIN_VALUE;
+        this.caughtSinceDropOff = 0;
+        this.droppingOff = false;
+        this.dropOffTicksElapsed = 0;
+        this.lastDropOffAttemptTick = Long.MIN_VALUE;
         this.chestVisit.clear();
     }
 }

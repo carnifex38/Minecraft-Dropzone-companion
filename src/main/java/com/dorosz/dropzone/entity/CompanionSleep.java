@@ -207,7 +207,11 @@ public final class CompanionSleep {
     }
 
     public static boolean isNight(Level level) {
-        return level.getDayTime() % DAY_LENGTH_TICKS >= NIGHT_START_TICK;
+        return isNightAt(level.getDayTime());
+    }
+
+    public static boolean isNightAt(long dayTime) {
+        return dayTime % DAY_LENGTH_TICKS >= NIGHT_START_TICK;
     }
 
     private static String callerSummary() {
