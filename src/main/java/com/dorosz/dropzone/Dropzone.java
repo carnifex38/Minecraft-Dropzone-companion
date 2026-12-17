@@ -48,6 +48,7 @@ import com.dorosz.dropzone.homebase.CompanionListing;
 import com.dorosz.dropzone.homebase.PendingAssignmentLifecycle;
 import com.dorosz.dropzone.homebase.PendingAssignmentState;
 import com.dorosz.dropzone.homebase.CompanionParty;
+import com.dorosz.dropzone.homebase.PartyOrders;
 import com.dorosz.dropzone.homebase.PendingCompanionCommandQueue;
 import com.dorosz.dropzone.social.PersonalityRegistry;
 import com.dorosz.dropzone.inventory.ModMenuTypes;
@@ -81,6 +82,7 @@ import com.dorosz.dropzone.worksite.WorkSiteKind;
 import com.dorosz.dropzone.worksite.WorkSiteMarkerBlockEntity;
 import com.dorosz.dropzone.network.CompanionListPayload;
 import com.dorosz.dropzone.network.CompanionListSink;
+import com.dorosz.dropzone.network.PartyOrderPayload;
 import com.dorosz.dropzone.network.PersonalityRosterPayload;
 import com.dorosz.dropzone.network.PersonalityRosterSink;
 import com.dorosz.dropzone.network.PlayerRelationsPayload;
@@ -315,6 +317,15 @@ public class Dropzone {
                         } else if (!CompanionParty.tryJoin(companion, serverPlayer)) {
                             serverPlayer.displayClientMessage(CompanionParty.partyFullMessage(serverPlayer.getServer(), serverPlayer), false);
                         }
+                    }
+                }
+        );
+        event.registrar("1").playToServer(
+                PartyOrderPayload.TYPE,
+                PartyOrderPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer) {
+                        PartyOrders.apply(serverPlayer, payload.entityIds(), payload.kind());
                     }
                 }
         );

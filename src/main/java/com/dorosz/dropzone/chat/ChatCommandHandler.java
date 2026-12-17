@@ -5,6 +5,7 @@ import java.util.Optional;
 
 import com.dorosz.dropzone.entity.CombatStance;
 import com.dorosz.dropzone.entity.CompanionEntity;
+import com.dorosz.dropzone.entity.CompanionMode;
 import com.dorosz.dropzone.homebase.CompanionParty;
 import com.dorosz.dropzone.homebase.PendingCompanionCommandQueue;
 
@@ -38,7 +39,12 @@ public final class ChatCommandHandler {
         };
     }
 
-    private static Optional<String> setStance(CompanionEntity companion, ServerPlayer player, CombatStance stance) {
+    public static Optional<String> hold(CompanionEntity companion, ServerPlayer player) {
+        companion.setMode(CompanionMode.STAY);
+        return acknowledge(companion, player, "chat.cmd_hold", Component.translatable("dropzone.message.now_holding"));
+    }
+
+    public static Optional<String> setStance(CompanionEntity companion, ServerPlayer player, CombatStance stance) {
         companion.setStance(stance);
         Component fallback = Component.translatable("dropzone.message.stance_set", Component.translatable(stanceLabelKey(stance)));
         return acknowledge(companion, player, "chat.cmd_stance_" + stance.name().toLowerCase(Locale.ROOT), fallback);

@@ -112,7 +112,7 @@ public final class PartyWheelPainter {
                 font, Component.translatable("dropzone.wheel.commanding", wheel.targetName(wheel.target())), (int) centerX, top, TEXT);
         int bottom = (int) Math.round(centerY + geometry.outerRadius()) + 8;
         graphics.drawCenteredString(font, Component.translatable("dropzone.wheel.hint"), (int) centerX, bottom, TEXT_HINT);
-        graphics.drawCenteredString(font, Component.translatable("dropzone.wheel.prototype"), (int) centerX, bottom + font.lineHeight + 2, TEXT_DIM);
+        graphics.drawCenteredString(font, Component.translatable("dropzone.wheel.attack_not_sent"), (int) centerX, bottom + font.lineHeight + 2, TEXT_DIM);
     }
 
     private static ItemStack iconFor(PartyOrder order) {

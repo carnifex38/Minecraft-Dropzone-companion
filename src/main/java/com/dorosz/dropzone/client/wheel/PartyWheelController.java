@@ -3,10 +3,17 @@ package com.dorosz.dropzone.client.wheel;
 import com.dorosz.dropzone.client.DropzoneClientSetup;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.CompanionMode;
+import com.dorosz.dropzone.homebase.CompanionParty;
+import com.dorosz.dropzone.homebase.PartyOrderKind;
+import com.dorosz.dropzone.network.PartyOrderPayload;
 
 import java.util.ArrayList;
-import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 
 import javax.annotation.Nullable;
 
@@ -24,12 +31,13 @@ import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.neoforged.neoforge.client.event.CalculatePlayerTurnEvent;
 import net.neoforged.neoforge.client.event.InputEvent;
+import net.neoforged.neoforge.network.PacketDistributor;
 import org.lwjgl.glfw.GLFW;
 
 public final class PartyWheelController {
     public static final long HOLD_THRESHOLD_MILLIS = 150L;
     public static final long POST_CLOSE_GRACE_MILLIS = 250L;
-    public static final int MAX_PARTY_SIZE = 3;
+    public static final int MAX_PARTY_SIZE = CompanionParty.MAX_FOLLOWERS;
     public static final int TARGET_KEY_COUNT = 4;
 
     private static final PartyWheelController INSTANCE = new PartyWheelController();
@@ -38,6 +46,7 @@ public final class PartyWheelController {
     private WheelOffset offset = WheelOffset.ZERO;
     private int target = PartyTargets.ALL;
     private List<PartyMember> party = List.of();
+    private final Set<Integer> heldFromWheel = new HashSet<>();
     private WheelCrosshair crosshair = WheelCrosshair.NOTHING;
     @Nullable
     private IssuedOrder lastOrder;
@@ -168,10 +177,42 @@ public final class PartyWheelController {
             return;
         }
         int repeatTarget = PartyTargets.clamp(this.lastOrder.target(), this.party.size());
+        PartyOrder order = this.lastOrder.order();
+        if (order.sentKind().isPresent()) {
+            this.issue(minecraft, order, repeatTarget);
+            return;
+        }
         this.say(minecraft, Component.translatable(
                 "dropzone.wheel.message.tap_repeat",
-                orderName(this.lastOrder.order(), WheelCrosshair.NOTHING),
+                orderName(order, WheelCrosshair.NOTHING),
                 this.targetName(repeatTarget)));
+    }
+
+    private void issue(Minecraft minecraft, PartyOrder order, int orderTarget) {
+        Optional<PartyOrderKind> kind = order.sentKind();
+        if (kind.isEmpty()) {
+            this.say(minecraft, Component.translatable(
+                    "dropzone.wheel.message.ordered", orderName(order, this.crosshair), this.targetName(orderTarget)));
+            return;
+        }
+        List<Integer> entityIds = this.entityIdsFor(orderTarget);
+        if (entityIds.isEmpty()) {
+            return;
+        }
+        PacketDistributor.sendToServer(new PartyOrderPayload(entityIds, kind.get()));
+        switch (kind.get()) {
+            case HOLD -> this.heldFromWheel.addAll(entityIds);
+            case FOLLOW -> this.heldFromWheel.removeAll(entityIds);
+            case NEXT_STANCE -> {
+            }
+        }
+    }
+
+    private List<Integer> entityIdsFor(int orderTarget) {
+        if (orderTarget == PartyTargets.ALL || orderTarget > this.party.size()) {
+            return this.party.stream().map(PartyMember::entityId).toList();
+        }
+        return List.of(this.party.get(orderTarget - 1).entityId());
     }
 
     private void release(Minecraft minecraft) {
@@ -186,10 +227,7 @@ public final class PartyWheelController {
             case ORDER -> {
                 PartyOrder order = hit.order();
                 this.lastOrder = new IssuedOrder(this.target, order);
-                this.say(minecraft, Component.translatable(
-                        "dropzone.wheel.message.ordered",
-                        orderName(order, this.crosshair),
-                        this.targetName(this.target)));
+                this.issue(minecraft, order, this.target);
             }
             case NONE -> {
             }
@@ -199,23 +237,30 @@ public final class PartyWheelController {
     private void refreshParty(Minecraft minecraft) {
         if (minecraft.level == null || minecraft.player == null) {
             this.party = List.of();
+            this.heldFromWheel.clear();
             return;
         }
-        List<CompanionEntity> followers = new ArrayList<>();
+        Map<Integer, CompanionEntity> companionsById = new HashMap<>();
+        List<Integer> followerIds = new ArrayList<>();
+        List<Integer> heldIds = new ArrayList<>();
         for (Entity entity : minecraft.level.entitiesForRendering()) {
-            if (entity instanceof CompanionEntity companion
-                    && companion.isTame()
-                    && companion.isOwnedBy(minecraft.player)
-                    && companion.getMode() == CompanionMode.FOLLOW) {
-                followers.add(companion);
+            if (!(entity instanceof CompanionEntity companion) || !companion.isTame() || !companion.isOwnedBy(minecraft.player)) {
+                continue;
+            }
+            CompanionMode mode = companion.getMode();
+            if (mode == CompanionMode.FOLLOW) {
+                followerIds.add(companion.getId());
+                companionsById.put(companion.getId(), companion);
+            } else if (mode == CompanionMode.STAY && this.heldFromWheel.contains(companion.getId())) {
+                heldIds.add(companion.getId());
+                companionsById.put(companion.getId(), companion);
+            } else if (mode != CompanionMode.STAY) {
+                this.heldFromWheel.remove(companion.getId());
             }
         }
-        followers.sort(Comparator.comparingInt(Entity::getId));
         List<PartyMember> members = new ArrayList<>();
-        for (CompanionEntity companion : followers) {
-            if (members.size() < MAX_PARTY_SIZE) {
-                members.add(new PartyMember(companion.getId(), companion.getDisplayName()));
-            }
+        for (int entityId : PartyRoster.select(followerIds, heldIds, MAX_PARTY_SIZE)) {
+            members.add(new PartyMember(entityId, companionsById.get(entityId).getDisplayName()));
         }
         this.party = List.copyOf(members);
     }

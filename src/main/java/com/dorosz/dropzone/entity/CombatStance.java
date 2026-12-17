@@ -8,5 +8,10 @@ public enum CombatStance {
 
     REACTIVE,
 
-    AGGRESSIVE
+    AGGRESSIVE;
+
+    public CombatStance next() {
+        CombatStance[] stances = values();
+        return stances[(this.ordinal() + 1) % stances.length];
+    }
 }
