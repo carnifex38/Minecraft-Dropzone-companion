@@ -602,9 +602,9 @@
   <section>
     <div class="section-head">
       <h2>Following and movement</h2>
-      <span class="count-pill">formation &middot; tether &middot; dimensions</span>
+      <span class="count-pill">formation &middot; tether &middot; dimensions &middot; orders</span>
     </div>
-    <p class="section-sub">How it keeps up with you and finds its way.</p>
+    <p class="section-sub">How it keeps up with you, finds its way and takes your orders.</p>
     <div class="items">
       <div class="item">
         <span class="status done">Done</span>
@@ -645,6 +645,21 @@
         <span class="status done">Done</span>
         <h3>Crosses dimensions on its own</h3>
         <p>Falling behind you in the Nether, being sent home from one, or recovering from a defeat while away: the companion makes the crossing itself and arrives beside you or at its stored home.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>A command wheel for your party</h3>
+        <p>Hold the Party Order Wheel key (the backtick key unless you change it in Controls) and a ring opens over the game while your mouse steers a cursor in it. The centre chooses who you are commanding, All or one of up to three companions shown by their faces (scroll or press 1 to 4); the ring gives Attack, Follow, Hold, Move There and Stance, and the Stance slice steps the stance and shows the one they are in, or Mix when they differ. Click a slice or release the key on it to give the order; a quick tap of the key repeats the last order, and your hand never swings.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Point, then order</h3>
+        <p>Aim before you open the wheel. Attack sends the companion after the creature under your crosshair, up to 48 blocks away; Attack on an ore within 32 blocks has it mine the whole connected vein (up to 64 blocks, deepslate included) if it carries a pickaxe that can break it. Move There sends it to the ground you are looking at and holds it there, and each companion answers in its own voice.</p>
+      </div>
+      <div class="item">
+        <span class="status built">Built</span>
+        <h3>A new order replaces the old one</h3>
+        <p>Give an order and the companion drops what it was doing: Move cancels a walk or a fight, and Follow ends an attack or a mine order that was still running. While an Attack or Mine order runs the tether does not pull it back, so it can go as far as the fight or the vein takes it; the tether brings it home once the order is over.</p>
       </div>
     </div>
   </section>
@@ -998,7 +1013,7 @@
 
   <footer>
     <span>As of December 2026.</span>
-    <span class="tags">combat &middot; homebase &middot; customization &middot; m6-foundation &middot; m6-mining &middot; m6-woodcutting &middot; m6-farming &middot; m6-fishing &middot; m6-husbandry &middot; doors-and-ladders &middot; job-optimization &middot; crafting &middot; m6-cooking &middot; polishing &middot; survival-acquisition &middot; chat-and-relationships &middot; companion-formation-v2 &middot; optimization-v3 &middot; kiting-rework &middot; integrations &middot; cleric-profile &middot; companion-attends-open-screens &middot; iron-cast-animations &middot; hns-weapon-style-animations &middot; noticing-engine &middot; sleep-state-fix &middot; gui-scale-independence &middot; dedicated-server-fixes &middot; scan-deadline-fix &middot; follow-mining &middot; farm-water &middot; work-site-guide &middot; hns-sleep-guard &middot; bed-fixes &middot; site-chest-reach &middot; fishing-card-hint &middot; farm-hotbar-seeds &middot; farm-idle-recheck &middot; kitchen-table-crafting &middot; behavior-tab-redesign &middot; player-relations &middot; courier-chest-fix &middot; retreat-half-damage &middot; ranger-animal-tag &middot; animal-copy-mending &middot; paladin-mystic-knight &middot; health-bars &middot; calm-back-off &middot; swing-footwork &middot; scout-stair-path &middot; scout-pit-falls &middot; caster-walking-back-off &middot; nearest-attacker-reflex &middot; caster-swarm-box &middot; caster-attacker-back-off &middot; reflex-every-tick &middot; food-at-hand &middot; kitchen-food-list &middot; companions-window &middot; bed-rest &middot; farmland-trample &middot; mode-pill-colours &middot; switch-columns &middot; underground-base-fixes &middot; pit-rescue &middot; woodcutting-leaves-and-replant &middot; redundancy-review &middot; inventory-crafting-grid &middot; assist-strangers-move &middot; crop-plan</span>
+    <span class="tags">combat &middot; homebase &middot; customization &middot; m6-foundation &middot; m6-mining &middot; m6-woodcutting &middot; m6-farming &middot; m6-fishing &middot; m6-husbandry &middot; doors-and-ladders &middot; job-optimization &middot; crafting &middot; m6-cooking &middot; polishing &middot; survival-acquisition &middot; chat-and-relationships &middot; companion-formation-v2 &middot; optimization-v3 &middot; kiting-rework &middot; integrations &middot; cleric-profile &middot; companion-attends-open-screens &middot; iron-cast-animations &middot; hns-weapon-style-animations &middot; noticing-engine &middot; sleep-state-fix &middot; gui-scale-independence &middot; dedicated-server-fixes &middot; scan-deadline-fix &middot; follow-mining &middot; farm-water &middot; work-site-guide &middot; hns-sleep-guard &middot; bed-fixes &middot; site-chest-reach &middot; fishing-card-hint &middot; farm-hotbar-seeds &middot; farm-idle-recheck &middot; kitchen-table-crafting &middot; behavior-tab-redesign &middot; player-relations &middot; courier-chest-fix &middot; retreat-half-damage &middot; ranger-animal-tag &middot; animal-copy-mending &middot; paladin-mystic-knight &middot; health-bars &middot; calm-back-off &middot; swing-footwork &middot; scout-stair-path &middot; scout-pit-falls &middot; caster-walking-back-off &middot; nearest-attacker-reflex &middot; caster-swarm-box &middot; caster-attacker-back-off &middot; reflex-every-tick &middot; food-at-hand &middot; kitchen-food-list &middot; companions-window &middot; bed-rest &middot; farmland-trample &middot; mode-pill-colours &middot; switch-columns &middot; underground-base-fixes &middot; pit-rescue &middot; woodcutting-leaves-and-replant &middot; redundancy-review &middot; inventory-crafting-grid &middot; assist-strangers-move &middot; crop-plan &middot; party-order-wheel</span>
   </footer>
 
 </div>
