@@ -47,11 +47,13 @@ public final class PartyOrders {
                 for (CompanionEntity companion : targets) {
                     ChatCommandHandler.handle(companion, player, ChatCommand.FOLLOW);
                 }
+                PartyOrderFeedback.release(player, targets);
             }
             case HOLD -> {
                 for (CompanionEntity companion : targets) {
                     ChatCommandHandler.hold(companion, player);
                 }
+                PartyOrderFeedback.release(player, targets);
             }
             case NEXT_STANCE -> {
                 CombatStance next = targets.get(0).getStance().next();
@@ -67,15 +69,17 @@ public final class PartyOrders {
         if (targets.isEmpty() || !(player.level().getEntity(victimEntityId) instanceof LivingEntity victim) || !victim.isAlive()) {
             return;
         }
-        boolean anyObeyed = false;
+        List<CompanionEntity> attackers = new ArrayList<>();
         for (CompanionEntity companion : targets) {
             if (!refusesToAttack(companion, player, victim)) {
                 ChatCommandHandler.attack(companion, player, victim);
-                anyObeyed = true;
+                attackers.add(companion);
             }
         }
-        if (!anyObeyed) {
+        if (attackers.isEmpty()) {
             player.displayClientMessage(Component.translatable("dropzone.message.attack_refused", victim.getDisplayName()), true);
+        } else {
+            PartyOrderFeedback.attackOutline(player, attackers, victim.getId());
         }
     }
 
@@ -96,16 +100,22 @@ public final class PartyOrders {
 
     private static void moveTo(ServerPlayer player, ServerLevel level, List<CompanionEntity> targets, BlockPos requested) {
         Set<BlockPos> claimed = new HashSet<>();
-        boolean anyMoved = false;
+        List<CompanionEntity> movers = new ArrayList<>();
+        BlockPos beamCell = null;
         for (CompanionEntity companion : targets) {
             Optional<HomePositioning.StandingSpot> spot = unclaimedSpotNear(level, companion, requested, claimed);
             if (spot.isPresent()) {
                 ChatCommandHandler.moveTo(companion, player, spot.get().cell());
-                anyMoved = true;
+                movers.add(companion);
+                if (beamCell == null) {
+                    beamCell = spot.get().cell();
+                }
             }
         }
-        if (!anyMoved) {
+        if (movers.isEmpty()) {
             player.displayClientMessage(Component.translatable("dropzone.message.move_no_spot"), true);
+        } else {
+            PartyOrderFeedback.moveBeam(player, movers, beamCell);
         }
     }
 
@@ -131,6 +141,7 @@ public final class PartyOrders {
             return;
         }
         List<BlockPos> vein = OreVein.collect(level, orePos);
+        List<CompanionEntity> miners = new ArrayList<>();
         for (CompanionEntity companion : targets) {
             if (companion.getMode() != CompanionMode.FOLLOW) {
                 ChatCommandHandler.refuseMiningWhileHolding(companion, player);
@@ -138,8 +149,10 @@ public final class PartyOrders {
                 ChatCommandHandler.refuseMiningWithoutPickaxe(companion, player, ore);
             } else {
                 ChatCommandHandler.mine(companion, player, ore, vein);
+                miners.add(companion);
             }
         }
+        PartyOrderFeedback.veinOutline(player, miners, vein);
     }
 
     public static boolean refusesToAttack(CompanionEntity companion, ServerPlayer commander, LivingEntity victim) {

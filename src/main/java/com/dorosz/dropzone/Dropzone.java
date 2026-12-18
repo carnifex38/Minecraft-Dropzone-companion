@@ -84,6 +84,8 @@ import com.dorosz.dropzone.network.CompanionListPayload;
 import com.dorosz.dropzone.network.CompanionListSink;
 import com.dorosz.dropzone.network.PartyAttackOrderPayload;
 import com.dorosz.dropzone.network.PartyBlockOrderPayload;
+import com.dorosz.dropzone.network.PartyOrderFeedbackPayload;
+import com.dorosz.dropzone.network.PartyOrderFeedbackSink;
 import com.dorosz.dropzone.network.PartyOrderPayload;
 import com.dorosz.dropzone.network.PersonalityRosterPayload;
 import com.dorosz.dropzone.network.PersonalityRosterSink;
@@ -271,6 +273,11 @@ public class Dropzone {
                 CompanionSpeechPayload.TYPE,
                 CompanionSpeechPayload.STREAM_CODEC,
                 (payload, context) -> CompanionSpeechSink.handle(payload)
+        );
+        event.registrar("1").playToClient(
+                PartyOrderFeedbackPayload.TYPE,
+                PartyOrderFeedbackPayload.STREAM_CODEC,
+                (payload, context) -> PartyOrderFeedbackSink.handle(payload)
         );
         event.registrar("1").playToClient(
                 CompanionMiningDebugClearPayload.TYPE,

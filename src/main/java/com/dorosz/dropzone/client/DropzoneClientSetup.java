@@ -5,6 +5,7 @@ import com.dorosz.dropzone.client.debug.ClientBarkDebugCache;
 import com.dorosz.dropzone.client.debug.ClientKitingDebugCache;
 import com.dorosz.dropzone.client.debug.ClientMiningDebugCache;
 import com.dorosz.dropzone.client.debug.ClientPathDebugCache;
+import com.dorosz.dropzone.client.feedback.ClientOrderMarkers;
 import com.dorosz.dropzone.client.gui.ChatConfigScreen;
 import com.dorosz.dropzone.client.gui.CompanionInventoryScreen;
 import com.dorosz.dropzone.client.render.ClientFishingHookCache;
@@ -25,6 +26,7 @@ import com.dorosz.dropzone.network.CompanionKitingDebugSink;
 import com.dorosz.dropzone.network.CompanionMiningDebugSink;
 import com.dorosz.dropzone.network.CompanionPathDebugSink;
 import com.dorosz.dropzone.network.CompanionSpeechSink;
+import com.dorosz.dropzone.network.PartyOrderFeedbackSink;
 import com.dorosz.dropzone.ranger.ModRangerComponents;
 import com.dorosz.dropzone.ranger.ModRangerItems;
 
@@ -59,6 +61,7 @@ public class DropzoneClientSetup {
         CompanionBarkDebugSink.install(ClientBarkDebugCache::handle);
         CompanionKitingDebugSink.install(ClientKitingDebugCache::handle);
         CompanionSpeechSink.install(ClientSpeechBubbleCache::handle);
+        PartyOrderFeedbackSink.install(ClientOrderMarkers::handle);
         CompanionFishingHookSink.install(ClientFishingHookCache::handle, ClientFishingHookCache::clear);
         SkinLibrary.scan();
         event.registerEntityRenderer(ModEntityTypes.COMPANION.get(), CompanionRenderer::new);
