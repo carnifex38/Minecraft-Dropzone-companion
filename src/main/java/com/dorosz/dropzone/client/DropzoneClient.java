@@ -18,6 +18,7 @@ import com.dorosz.dropzone.client.debug.WorkSitePreviewRenderer;
 import com.dorosz.dropzone.client.debug.WorkSitePreviewState;
 import com.dorosz.dropzone.client.gui.CompanionListScreen;
 import com.dorosz.dropzone.client.feedback.ClientOrderMarkers;
+import com.dorosz.dropzone.client.feedback.AttackTargetOutline;
 import com.dorosz.dropzone.client.feedback.OrderMarkerRenderer;
 import com.dorosz.dropzone.client.gui.CompanionScreen;
 import com.dorosz.dropzone.client.gui.WorkSiteScreen;
@@ -71,6 +72,7 @@ public class DropzoneClient {
         SpeechBubbleRenderer.onRenderLevelStage(event);
         HealthBarRenderer.onRenderLevelStage(event);
         OrderMarkerRenderer.onRenderLevelStage(event);
+        AttackTargetOutline.onRenderLevelStage(event);
     }
 
     @SubscribeEvent

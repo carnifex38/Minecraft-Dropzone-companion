@@ -36,6 +36,27 @@ class OrderMarkerTimelineTest {
     }
 
     @Test
+    void aMarkerCountsAsVisibleOnlyWhileItIsAboveTheVisibilityFloor() {
+        PartyFeedbackKind kind = PartyFeedbackKind.ATTACK;
+        int lifetime = OrderMarkerTimeline.lifetimeTicks(kind);
+        assertFalse(OrderMarkerTimeline.isVisible(kind, -2.0F));
+        assertFalse(OrderMarkerTimeline.isVisible(kind, 0.0F));
+        assertTrue(OrderMarkerTimeline.isVisible(kind, OrderMarkerTimeline.RISE_TICKS));
+        assertTrue(OrderMarkerTimeline.isVisible(kind, lifetime / 2.0F));
+        assertTrue(OrderMarkerTimeline.isVisible(kind, lifetime - 10.0F));
+        assertFalse(OrderMarkerTimeline.isVisible(kind, lifetime - 0.01F));
+        assertFalse(OrderMarkerTimeline.isVisible(kind, lifetime));
+        assertFalse(OrderMarkerTimeline.isVisible(kind, lifetime + 5.0F));
+    }
+
+    @Test
+    void aReleaseIsNeverVisible() {
+        for (float age = -5.0F; age < 200.0F; age += 0.5F) {
+            assertFalse(OrderMarkerTimeline.isVisible(PartyFeedbackKind.RELEASE, age));
+        }
+    }
+
+    @Test
     void aMarkerIsInvisibleBeforeItStartsAndAfterItEnds() {
         assertEquals(0.0F, OrderMarkerTimeline.intensity(-3.0F, LIFETIME), TOLERANCE);
         assertEquals(0.0F, OrderMarkerTimeline.intensity(0.0F, LIFETIME), TOLERANCE);

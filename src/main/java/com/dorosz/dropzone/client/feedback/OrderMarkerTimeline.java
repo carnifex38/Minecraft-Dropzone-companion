@@ -10,6 +10,7 @@ public final class OrderMarkerTimeline {
     public static final float FALL_TICKS = 20.0F;
     public static final float PULSE_PERIOD_TICKS = 16.0F;
     public static final float PULSE_FLOOR = 0.6F;
+    public static final float MIN_VISIBLE_INTENSITY = 0.02F;
 
     private OrderMarkerTimeline() {}
 
@@ -34,6 +35,10 @@ public final class OrderMarkerTimeline {
         float falling = Math.min(1.0F, (lifetimeTicks - ageTicks) / FALL_TICKS);
         float linear = Math.min(rising, falling);
         return linear * linear * (3.0F - 2.0F * linear);
+    }
+
+    public static boolean isVisible(PartyFeedbackKind kind, float ageTicks) {
+        return intensity(ageTicks, lifetimeTicks(kind)) > MIN_VISIBLE_INTENSITY;
     }
 
     public static float pulse(float ageTicks) {

@@ -32,7 +32,6 @@ public final class OrderMarkerRenderer {
     private static final double PAD_THICKNESS = 0.02D;
     private static final double OUTLINE_GROWTH = 0.04D;
     private static final double OUTLINE_WIDTH = 3.0D;
-    private static final float MIN_VISIBLE_INTENSITY = 0.02F;
 
     private static final int MOVE_COLOR = GuiTheme.ACCENT_COLOR();
     private static final int ATTACK_COLOR = GuiTheme.DANGER_COLOR();
@@ -76,16 +75,18 @@ public final class OrderMarkerRenderer {
 
         for (OrderMarkerBook.Entry<ClientOrderMarkers.Shape> marker : markers) {
             float age = (now - marker.startedAtTick()) + partialTick;
-            float intensity = OrderMarkerTimeline.intensity(age, OrderMarkerTimeline.lifetimeTicks(marker.kind()));
-            if (intensity <= MIN_VISIBLE_INTENSITY) {
+            if (!OrderMarkerTimeline.isVisible(marker.kind(), age)) {
                 continue;
             }
+            float intensity = OrderMarkerTimeline.intensity(age, OrderMarkerTimeline.lifetimeTicks(marker.kind()));
             float glow = intensity * OrderMarkerTimeline.pulse(age);
             ClientOrderMarkers.Shape shape = marker.payload();
             if (marker.kind() == PartyFeedbackKind.MOVE) {
                 drawBeam(poseStack, buffers, camera, shape.blocks(), intensity, glow, partialTick, now);
             } else if (marker.kind() == PartyFeedbackKind.ATTACK) {
-                drawTargetOutline(poseStack, buffers, camera, level.getEntity(shape.targetEntityId()), glow, partialTick);
+                if (!AttackTargetOutline.isAvailable(event.getLevelRenderer())) {
+                    drawTargetBox(poseStack, buffers, camera, level.getEntity(shape.targetEntityId()), glow, partialTick);
+                }
             } else if (marker.kind() == PartyFeedbackKind.MINE) {
                 drawVeinOutline(poseStack, buffers, camera, level, shape.blocks(), glow);
             }
@@ -114,7 +115,7 @@ public final class OrderMarkerRenderer {
         drawBox(poseStack, buffers, camera, pad, MOVE_COLOR, glow);
     }
 
-    private static void drawTargetOutline(
+    private static void drawTargetBox(
             PoseStack poseStack, MultiBufferSource.BufferSource buffers, Vec3 camera, Entity target, float glow, float partialTick
     ) {
         if (target == null || !target.isAlive()) {
