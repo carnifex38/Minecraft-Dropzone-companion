@@ -4,6 +4,8 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import javax.annotation.Nullable;
 
@@ -31,15 +33,35 @@ final class AdventureOreFinder {
     private AdventureOreFinder() {}
 
     static Optional<Errand> find(CompanionEntity companion, ServerLevel level, LivingEntity owner, int rangeBlocks) {
-        Vec3 eye = companion.getEyePosition();
         List<BlockPos> candidates = collectCandidates(companion, level, owner, rangeBlocks);
+        double leashBlocks = CompanionOpportunisticMiningGoal.leashBlocks(companion);
+        return firstReachable(companion, level, candidates, pos -> findStandingSpot(companion, level, owner, pos, leashBlocks));
+    }
+
+    static Optional<Errand> findOrdered(CompanionEntity companion, ServerLevel level, LivingEntity owner) {
+        CompanionMineOrder order = companion.mineOrder();
+        order.forgetWhere(pos -> !OreBlocks.isOre(level.getBlockState(pos)));
+        FailedTargetTracker failedTargets = companion.getMiningState().failedTargets();
+        List<BlockPos> candidates = order.remaining().stream()
+                .filter(pos -> !failedTargets.isRecentlyFailed(pos) && isWorthMining(companion, level, owner, pos, true))
+                .collect(Collectors.toCollection(ArrayList::new));
+        if (candidates.isEmpty()) {
+            order.clear();
+            return Optional.empty();
+        }
+        return firstReachable(companion, level, candidates, pos -> MiningStandingSpots.findReachableAnywhere(companion, level, pos));
+    }
+
+    private static Optional<Errand> firstReachable(
+            CompanionEntity companion, ServerLevel level, List<BlockPos> candidates, Function<BlockPos, Optional<BlockPos>> standingSpotFor) {
+        Vec3 eye = companion.getEyePosition();
         candidates.sort(Comparator.comparingDouble(pos -> eye.distanceToSqr(Vec3.atCenterOf(pos))));
         int reachabilityChecks = 0;
         for (BlockPos pos : candidates) {
             if (canMineFromHere(companion, level, pos)) {
                 return Optional.of(new Errand(pos, null));
             }
-            Optional<BlockPos> standAt = findStandingSpot(companion, level, owner, pos);
+            Optional<BlockPos> standAt = standingSpotFor.apply(pos);
             if (standAt.isPresent()) {
                 return Optional.of(new Errand(pos, standAt.get()));
             }
@@ -51,13 +73,18 @@ final class AdventureOreFinder {
         return Optional.empty();
     }
 
-    static Optional<BlockPos> findStandingSpot(CompanionEntity companion, ServerLevel level, LivingEntity owner, BlockPos orePos) {
-        return MiningStandingSpots.findReachable(companion, level, orePos, owner.blockPosition(), CompanionOpportunisticMiningGoal.leashBlocks(companion) - 1.0D);
+    static Optional<BlockPos> findStandingSpot(CompanionEntity companion, ServerLevel level, LivingEntity owner, BlockPos orePos, double leashBlocks) {
+        return MiningStandingSpots.findReachable(
+                companion, level, orePos, owner.blockPosition(), leashBlocks - 1.0D, MiningStandingSpots.NEARBY);
     }
 
     static boolean isWorthMining(CompanionEntity companion, ServerLevel level, LivingEntity owner, BlockPos pos) {
+        return isWorthMining(companion, level, owner, pos, false);
+    }
+
+    static boolean isWorthMining(CompanionEntity companion, ServerLevel level, LivingEntity owner, BlockPos pos, boolean forced) {
         BlockState state = level.getBlockState(pos);
-        if (!CompanionMiningController.isMinable(companion, state)) {
+        if (!CompanionMiningController.isMinable(companion, state, forced)) {
             return false;
         }
         if (!companion.hasToolForDrops(PickaxeItem.class, state)) {

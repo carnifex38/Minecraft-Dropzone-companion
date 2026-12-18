@@ -79,6 +79,91 @@
         "With you. That's not changing."
       ]
     },
+    "chat.cmd_hold": {
+      "stranger": [
+        "Holding. Noted."
+      ],
+      "acquaintance": [
+        "Understood. Holding position."
+      ],
+      "friend": [
+        "Holding. Return when convenient."
+      ],
+      "close": [
+        "Holding position. I'll be here when you return."
+      ],
+      "bonded": [
+        "Holding. Waiting is efficient when it's for you."
+      ]
+    },
+    "chat.cmd_attack": {
+      "stranger": [
+        "Target: %s. Engaging."
+      ],
+      "acquaintance": [
+        "The %s. Understood. Engaging."
+      ],
+      "friend": [
+        "Engaging the %s. Efficient."
+      ],
+      "close": [
+        "The %s will be dealt with. Stay clear."
+      ],
+      "bonded": [
+        "The %s is already handled. Proceeding."
+      ]
+    },
+    "chat.cmd_move": {
+      "stranger": [
+        "Relocating. Noted."
+      ],
+      "acquaintance": [
+        "Understood. Moving to that position."
+      ],
+      "friend": [
+        "Moving to the location. I'll hold it."
+      ],
+      "close": [
+        "Relocating. I'll hold that position."
+      ],
+      "bonded": [
+        "Moving. I'll be at that spot when needed."
+      ]
+    },
+    "chat.cmd_mine": {
+      "stranger": [
+        "The %s. Understood. Mining."
+      ],
+      "acquaintance": [
+        "Mining the %s vein. A reasonable use of time."
+      ],
+      "friend": [
+        "Clearing the %s vein. Efficient."
+      ],
+      "close": [
+        "The whole %s vein. Estimated: not long."
+      ],
+      "bonded": [
+        "The %s vein, entirely. Consider it done."
+      ]
+    },
+    "chat.cmd_mine_no_pickaxe": {
+      "stranger": [
+        "No suitable pick for %s. Unable to proceed."
+      ],
+      "acquaintance": [
+        "This pick cannot break %s. A better one is needed."
+      ],
+      "friend": [
+        "Cannot break %s with the current pick. Please supply a better one."
+      ],
+      "close": [
+        "No viable pick for %s. Fix that and I proceed."
+      ],
+      "bonded": [
+        "I cannot mine the %s without a better pick. Please correct that."
+      ]
+    },
     "chat.cmd_home": {
       "stranger": [
         "Returning home. Understood."

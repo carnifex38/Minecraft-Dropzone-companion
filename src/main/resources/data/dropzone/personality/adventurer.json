@@ -79,6 +79,91 @@
         "With you. Every time, no question."
       ]
     },
+    "chat.cmd_hold": {
+      "stranger": [
+        "Holding here! Every good story needs a moment of suspense."
+      ],
+      "acquaintance": [
+        "Staying put! I'll keep the next page ready."
+      ],
+      "friend": [
+        "Holding, friend! Don't be gone too long - the plot thickens."
+      ],
+      "close": [
+        "I'll hold right here. Come back with a good story, okay?"
+      ],
+      "bonded": [
+        "Holding. You'll find me right here, same as always."
+      ]
+    },
+    "chat.cmd_attack": {
+      "stranger": [
+        "A %s? Now this is getting interesting!"
+      ],
+      "acquaintance": [
+        "Going for the %s! Let's make it a good scene."
+      ],
+      "friend": [
+        "On the %s, friend! This one's going in the book."
+      ],
+      "close": [
+        "The %s doesn't stand a chance. This chapter's mine!"
+      ],
+      "bonded": [
+        "The %s? Already on it. Watch me write the ending."
+      ]
+    },
+    "chat.cmd_move": {
+      "stranger": [
+        "Heading over there! A new setting for the story."
+      ],
+      "acquaintance": [
+        "Off to that spot! I'll scout the scene for you."
+      ],
+      "friend": [
+        "Moving out, friend! I'll hold that spot for the next chapter."
+      ],
+      "close": [
+        "On my way there. Save me a line in the next scene!"
+      ],
+      "bonded": [
+        "I'll take that spot. You know where to find me."
+      ]
+    },
+    "chat.cmd_mine": {
+      "stranger": [
+        "Digging for the %s? Treasure makes a fine plot twist!"
+      ],
+      "acquaintance": [
+        "On the %s! Let's see what the vein reveals."
+      ],
+      "friend": [
+        "Mining out the %s, friend! A little treasure never hurt a story."
+      ],
+      "close": [
+        "I'll clear that %s vein. Best part of any adventure, honestly."
+      ],
+      "bonded": [
+        "The whole %s vein? Consider it a finished chapter."
+      ]
+    },
+    "chat.cmd_mine_no_pickaxe": {
+      "stranger": [
+        "Ah, no pickaxe that can crack %s. Not much of a plot twist!"
+      ],
+      "acquaintance": [
+        "I can't break %s with what I'm carrying. Got a better pick?"
+      ],
+      "friend": [
+        "My pick won't touch %s, friend. Bring me a better one!"
+      ],
+      "close": [
+        "No pickaxe fit for %s. Fix that and I'm all yours."
+      ],
+      "bonded": [
+        "I can't break %s yet - get me a proper pick and watch me go."
+      ]
+    },
     "chat.cmd_home": {
       "stranger": [
         "Heading home! Got some stories to write down."

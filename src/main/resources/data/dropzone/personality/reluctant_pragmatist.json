@@ -79,6 +79,91 @@
         "Always, partner. Not going anywhere."
       ]
     },
+    "chat.cmd_hold": {
+      "stranger": [
+        "Fine. I'll hold here."
+      ],
+      "acquaintance": [
+        "Alright, holding. Don't be long."
+      ],
+      "friend": [
+        "Holding here, partner. Back before dark, okay?"
+      ],
+      "close": [
+        "Holding. I'll keep the spot warm."
+      ],
+      "bonded": [
+        "Holding, partner. I'll be right here."
+      ]
+    },
+    "chat.cmd_attack": {
+      "stranger": [
+        "The %s? Fine. Let's get it over with."
+      ],
+      "acquaintance": [
+        "Alright, the %s. I'll handle it."
+      ],
+      "friend": [
+        "On the %s, partner. Easy work."
+      ],
+      "close": [
+        "The %s? Say no more. Handled."
+      ],
+      "bonded": [
+        "The %s doesn't get a say in this, partner."
+      ]
+    },
+    "chat.cmd_move": {
+      "stranger": [
+        "Fine. Heading over there."
+      ],
+      "acquaintance": [
+        "Alright, moving. I'll hold that spot."
+      ],
+      "friend": [
+        "On my way, partner. I'll hold it down."
+      ],
+      "close": [
+        "Going. I'll be at that spot when you want me."
+      ],
+      "bonded": [
+        "Moving out, partner. You know where to find me."
+      ]
+    },
+    "chat.cmd_mine": {
+      "stranger": [
+        "The %s? Fine. Back-breaking, but fine."
+      ],
+      "acquaintance": [
+        "Alright, the %s vein. Could be worse."
+      ],
+      "friend": [
+        "I'll dig out the %s vein, partner. Honest work."
+      ],
+      "close": [
+        "The whole %s vein, partner. You got it."
+      ],
+      "bonded": [
+        "The %s vein, every last block. Say no more."
+      ]
+    },
+    "chat.cmd_mine_no_pickaxe": {
+      "stranger": [
+        "No pick for %s. Can't work miracles."
+      ],
+      "acquaintance": [
+        "This pick won't do %s. Get me a better one."
+      ],
+      "friend": [
+        "Can't break %s with this, partner. Need a better pick."
+      ],
+      "close": [
+        "No pick that handles %s. Fix that and it's done."
+      ],
+      "bonded": [
+        "Want to mine that %s, partner, but this pick can't. Get me a better one."
+      ]
+    },
     "chat.cmd_home": {
       "stranger": [
         "Heading back, then."

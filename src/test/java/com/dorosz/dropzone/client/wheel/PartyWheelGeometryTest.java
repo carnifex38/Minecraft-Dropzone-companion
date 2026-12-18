@@ -2,6 +2,7 @@ package com.dorosz.dropzone.client.wheel;
 
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -17,11 +18,21 @@ class PartyWheelGeometryTest {
     }
 
     @Test
-    void theFourCardinalDirectionsOutsideTheHubPickTheFourOrdersClockwiseFromTheTop() {
+    void theOrdersRunAttackFollowHoldMoveStanceClockwiseFromTheTop() {
+        assertArrayEquals(
+                new PartyOrder[] {PartyOrder.ATTACK, PartyOrder.FOLLOW, PartyOrder.HOLD, PartyOrder.MOVE, PartyOrder.STANCE},
+                PartyOrder.values());
         assertEquals(WheelHit.order(PartyOrder.ATTACK), WHEEL.hit(new WheelOffset(0.0D, -RING_DISTANCE)));
-        assertEquals(WheelHit.order(PartyOrder.FOLLOW), WHEEL.hit(new WheelOffset(RING_DISTANCE, 0.0D)));
-        assertEquals(WheelHit.order(PartyOrder.HOLD), WHEEL.hit(new WheelOffset(0.0D, RING_DISTANCE)));
-        assertEquals(WheelHit.order(PartyOrder.STANCE), WHEEL.hit(new WheelOffset(-RING_DISTANCE, 0.0D)));
+    }
+
+    @Test
+    void everyOrderIsPickedAtTheCentreDirectionOfItsOwnSlice() {
+        for (PartyOrder order : PartyOrder.values()) {
+            double radians = Math.toRadians(order.centerDegreesClockwiseFromUp());
+            assertEquals(
+                    WheelHit.order(order),
+                    WHEEL.hit(new WheelOffset(Math.sin(radians) * RING_DISTANCE, -Math.cos(radians) * RING_DISTANCE)));
+        }
     }
 
     @Test
@@ -34,12 +45,14 @@ class PartyWheelGeometryTest {
     }
 
     @Test
-    void anOrderSliceSpansFortyFiveDegreesEitherSideOfItsDirection() {
-        double justInside = Math.toRadians(44.0D);
-        double justOutside = Math.toRadians(46.0D);
+    void anOrderSliceSpansHalfASliceEitherSideOfItsDirection() {
+        double half = PartyOrder.halfSliceDegrees();
+        assertEquals(36.0D, half, 1.0E-9D);
+        double justInside = Math.toRadians(half - 1.0D);
+        double justOutside = Math.toRadians(half + 1.0D);
         assertEquals(PartyOrder.ATTACK, WHEEL.hit(new WheelOffset(Math.sin(justInside) * RING_DISTANCE, -Math.cos(justInside) * RING_DISTANCE)).order());
         assertEquals(PartyOrder.FOLLOW, WHEEL.hit(new WheelOffset(Math.sin(justOutside) * RING_DISTANCE, -Math.cos(justOutside) * RING_DISTANCE)).order());
-        double justLeftOfUp = Math.toRadians(-44.0D);
+        double justLeftOfUp = Math.toRadians(-(half - 1.0D));
         assertEquals(PartyOrder.ATTACK, WHEEL.hit(new WheelOffset(Math.sin(justLeftOfUp) * RING_DISTANCE, -Math.cos(justLeftOfUp) * RING_DISTANCE)).order());
     }
 
@@ -51,15 +64,16 @@ class PartyWheelGeometryTest {
     }
 
     @Test
-    void hubSegmentsSitOnTheDiagonalsWhileOrderSlicesSitOnTheCardinals() {
+    void hubSegmentsSitOnTheDiagonalsWhileOrderSlicesAreSpreadAroundTheRing() {
         assertEquals(315.0D, PartyWheelGeometry.hubSegmentCenterDegrees(0));
         assertEquals(45.0D, PartyWheelGeometry.hubSegmentCenterDegrees(1));
         assertEquals(225.0D, PartyWheelGeometry.hubSegmentCenterDegrees(2));
         assertEquals(135.0D, PartyWheelGeometry.hubSegmentCenterDegrees(3));
-        assertEquals(0, PartyOrder.ATTACK.centerDegreesClockwiseFromUp());
-        assertEquals(90, PartyOrder.FOLLOW.centerDegreesClockwiseFromUp());
-        assertEquals(180, PartyOrder.HOLD.centerDegreesClockwiseFromUp());
-        assertEquals(270, PartyOrder.STANCE.centerDegreesClockwiseFromUp());
+        assertEquals(0.0D, PartyOrder.ATTACK.centerDegreesClockwiseFromUp(), 1.0E-9D);
+        assertEquals(72.0D, PartyOrder.FOLLOW.centerDegreesClockwiseFromUp(), 1.0E-9D);
+        assertEquals(144.0D, PartyOrder.HOLD.centerDegreesClockwiseFromUp(), 1.0E-9D);
+        assertEquals(216.0D, PartyOrder.MOVE.centerDegreesClockwiseFromUp(), 1.0E-9D);
+        assertEquals(288.0D, PartyOrder.STANCE.centerDegreesClockwiseFromUp(), 1.0E-9D);
         assertThrows(IllegalArgumentException.class, () -> PartyWheelGeometry.hubSegmentCenterDegrees(4));
     }
 

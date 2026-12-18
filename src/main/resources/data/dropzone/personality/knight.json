@@ -79,6 +79,91 @@
         "With you. That's not an oath - that's just how it is now."
       ]
     },
+    "chat.cmd_hold": {
+      "stranger": [
+        "As you command. I shall hold this ground."
+      ],
+      "acquaintance": [
+        "Understood. I will hold this position."
+      ],
+      "friend": [
+        "I shall hold here, friend. Return when you will."
+      ],
+      "close": [
+        "I hold this post for you. Come back safely."
+      ],
+      "bonded": [
+        "I hold, as always. You will find me here."
+      ]
+    },
+    "chat.cmd_attack": {
+      "stranger": [
+        "The %s? As you command. I shall engage."
+      ],
+      "acquaintance": [
+        "I shall face the %s. Stand behind me."
+      ],
+      "friend": [
+        "The %s, friend? Consider it faced."
+      ],
+      "close": [
+        "The %s will answer to my blade. Rest easy."
+      ],
+      "bonded": [
+        "The %s falls to me. I would not have it any other way."
+      ]
+    },
+    "chat.cmd_move": {
+      "stranger": [
+        "As you command. I shall take that position."
+      ],
+      "acquaintance": [
+        "Understood. I will hold that ground."
+      ],
+      "friend": [
+        "I go to that place, friend. I shall hold it for you."
+      ],
+      "close": [
+        "I will hold that ground in your name. Return when ready."
+      ],
+      "bonded": [
+        "I shall stand there, and no further. Come find me."
+      ]
+    },
+    "chat.cmd_mine": {
+      "stranger": [
+        "The %s? As you wish. I shall break the vein."
+      ],
+      "acquaintance": [
+        "I shall work the %s vein. A humble duty."
+      ],
+      "friend": [
+        "Breaking the %s vein, friend. Honest work."
+      ],
+      "close": [
+        "I will clear the whole %s vein. It is little to ask."
+      ],
+      "bonded": [
+        "The %s vein shall be cleared, every stone of it."
+      ]
+    },
+    "chat.cmd_mine_no_pickaxe": {
+      "stranger": [
+        "I regret I have no pick fit to break %s."
+      ],
+      "acquaintance": [
+        "My pick cannot break %s. A better tool is needed."
+      ],
+      "friend": [
+        "I cannot break %s with this pick, friend. Find me a stronger one."
+      ],
+      "close": [
+        "No pick of mine can break %s. Provide one and I shall oblige."
+      ],
+      "bonded": [
+        "I long to clear the %s, but my pick is too weak. Forgive me."
+      ]
+    },
     "chat.cmd_home": {
       "stranger": [
         "As you command. I shall return home."

@@ -40,7 +40,7 @@ public final class PartyWheelGeometry {
             int quadrant = (int) Math.floor(degrees / DEGREES_PER_QUADRANT) % HUB_SEGMENT_COUNT;
             return WheelHit.hub(HUB_SEGMENT_BY_QUADRANT[quadrant]);
         }
-        int sliceIndex = (int) Math.floor((degrees + DEGREES_PER_QUADRANT / 2.0D) / DEGREES_PER_QUADRANT) % PartyOrder.values().length;
+        int sliceIndex = (int) Math.floor((degrees + PartyOrder.halfSliceDegrees()) / PartyOrder.sliceDegrees()) % PartyOrder.values().length;
         return WheelHit.order(PartyOrder.atSliceIndex(sliceIndex));
     }
 

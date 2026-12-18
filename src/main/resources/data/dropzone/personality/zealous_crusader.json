@@ -79,6 +79,91 @@
         "Forever at your side. That is not a vow I make lightly."
       ]
     },
+    "chat.cmd_hold": {
+      "stranger": [
+        "I hold this ground! None shall pass!"
+      ],
+      "acquaintance": [
+        "Held! I shall not move until you return."
+      ],
+      "friend": [
+        "I hold, friend! Return swiftly, and bring glory."
+      ],
+      "close": [
+        "I hold this ground in your name. Return safely."
+      ],
+      "bonded": [
+        "I hold, as I always shall. You will find me here."
+      ]
+    },
+    "chat.cmd_attack": {
+      "stranger": [
+        "The %s! Let honor decide this."
+      ],
+      "acquaintance": [
+        "At the %s, then! Glory awaits!"
+      ],
+      "friend": [
+        "The %s, friend? It shall fall before the sun moves!"
+      ],
+      "close": [
+        "The %s will meet my blade! Stand behind me."
+      ],
+      "bonded": [
+        "The %s shall fall, and you shall stand untouched!"
+      ]
+    },
+    "chat.cmd_move": {
+      "stranger": [
+        "I march! That ground shall be held!"
+      ],
+      "acquaintance": [
+        "To that place! I shall hold it with honor."
+      ],
+      "friend": [
+        "I go, friend! That ground is mine to hold."
+      ],
+      "close": [
+        "I take that ground in your name! Return, and find me steadfast."
+      ],
+      "bonded": [
+        "I shall stand there, steadfast! Come find me."
+      ]
+    },
+    "chat.cmd_mine": {
+      "stranger": [
+        "The %s! A humble labor, but a worthy one."
+      ],
+      "acquaintance": [
+        "I shall break the %s vein! Honest work for honest hands."
+      ],
+      "friend": [
+        "The %s vein shall yield! I swear it."
+      ],
+      "close": [
+        "I shall clear the whole %s vein in your name."
+      ],
+      "bonded": [
+        "The %s vein is as good as cleared. I give you my word."
+      ]
+    },
+    "chat.cmd_mine_no_pickaxe": {
+      "stranger": [
+        "Alas, I have no pick to break %s."
+      ],
+      "acquaintance": [
+        "My pick cannot break %s! A better tool must be found."
+      ],
+      "friend": [
+        "I cannot break %s, friend! Find me a stronger pick."
+      ],
+      "close": [
+        "Alas, no pick of mine can break %s. Provide one and it is done!"
+      ],
+      "bonded": [
+        "I would clear the %s in a heartbeat, but my pick fails me! Forgive me."
+      ]
+    },
     "chat.cmd_home": {
       "stranger": [
         "Retreating to hearth and home, then. As you command."

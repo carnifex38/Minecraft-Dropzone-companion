@@ -47,6 +47,7 @@ import com.dorosz.dropzone.ai.food.FoodRules;
 import com.dorosz.dropzone.ai.husbandry.CompanionHusbandryState;
 import com.dorosz.dropzone.ai.fishing.CompanionFisherBedtimeDropOffGoal;
 import com.dorosz.dropzone.ai.fishing.CompanionOpportunisticFishingGoal;
+import com.dorosz.dropzone.ai.mining.CompanionMineOrder;
 import com.dorosz.dropzone.ai.mining.CompanionMiningState;
 import com.dorosz.dropzone.ai.mining.CompanionOpportunisticMiningGoal;
 import com.dorosz.dropzone.ai.woodcutting.CompanionWoodCuttingState;
@@ -57,6 +58,8 @@ import com.dorosz.dropzone.ai.combat.CompanionActiveDefenseGoal;
 import com.dorosz.dropzone.ai.combat.CompanionAssistAllyGoal;
 import com.dorosz.dropzone.ai.combat.CompanionAssistStrangerGoal;
 import com.dorosz.dropzone.ai.combat.CompanionAssistOwnerGoal;
+import com.dorosz.dropzone.ai.combat.CompanionAttackOrder;
+import com.dorosz.dropzone.ai.combat.CompanionOrderedAttackGoal;
 import com.dorosz.dropzone.ai.combat.CompanionDefendOwnerGoal;
 import com.dorosz.dropzone.ai.combat.CompanionEmergencyRetreatGoal;
 import com.dorosz.dropzone.ai.combat.CompanionEquipmentUpgradeGoal;
@@ -174,6 +177,7 @@ import net.minecraft.world.item.ArrowItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.PickaxeItem;
 import net.minecraft.world.item.PotionItem;
 import net.minecraft.world.item.ShieldItem;
 import net.minecraft.world.item.UseAnim;
@@ -568,8 +572,15 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         return ordinal >= 0 && ordinal < modes.length ? modes[ordinal] : CompanionMode.WANDER;
     }
 
+    public void holdAt(BlockPos post) {
+        this.setMode(CompanionMode.STAY);
+        this.setStayPost(post);
+    }
+
     public void setMode(CompanionMode mode) {
         this.entityData.set(DATA_MODE, mode.ordinal());
+        this.attackOrder.clear();
+        this.mineOrder.clear();
 
         this.setOrderedToSit(mode == CompanionMode.STAY);
         this.setStayPost(mode == CompanionMode.STAY ? this.blockPosition() : null);
@@ -692,6 +703,29 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         return this.getHealth() < this.getMaxHealth() * RETREAT_HEALTH_FRACTION;
     }
 
+    private final CompanionAttackOrder attackOrder = new CompanionAttackOrder();
+    private final CompanionMineOrder mineOrder = new CompanionMineOrder();
+
+    public CompanionMineOrder mineOrder() {
+        return this.mineOrder;
+    }
+
+    public boolean isOnOrderedErrand() {
+        long now = this.level().getGameTime();
+        return this.attackOrder.isActive(now) || (this.mineOrder.isActive(now) && this.hasToolType(PickaxeItem.class));
+    }
+
+    public void dropTheCurrentTaskForANewOrder() {
+        this.attackOrder.clear();
+        this.mineOrder.clear();
+        this.setTarget(null);
+        this.getNavigation().stop();
+    }
+
+    public CompanionAttackOrder attackOrder() {
+        return this.attackOrder;
+    }
+
     private boolean emergencyRetreating;
 
     public boolean isEmergencyRetreating() {
@@ -780,6 +814,9 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     @Override
     public boolean shouldTryTeleportToOwner() {
         LivingEntity owner = this.getOwner();
+        if (this.isOnOrderedErrand()) {
+            return false;
+        }
         double threshold = this.getTetherDistance().blocks();
         return owner != null && this.distanceToSqr(owner) >= threshold * threshold;
     }
@@ -1952,7 +1989,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     }
 
     private void checkForUnexpectedFollowGap() {
-        if (this.getMode() != CompanionMode.FOLLOW || this.unableToMoveToOwner()) {
+        if (this.getMode() != CompanionMode.FOLLOW || this.unableToMoveToOwner() || this.isOnOrderedErrand()) {
             this.resetUnexpectedFollowGap();
             return;
         }
@@ -2281,6 +2318,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
         this.goalSelector.addGoal(11, new RandomLookAroundGoal(this));
 
+        this.targetSelector.addGoal(0, new CompanionOrderedAttackGoal(this));
         this.targetSelector.addGoal(1, new CompanionDefendOwnerGoal(this));
         this.targetSelector.addGoal(2, new CompanionAssistOwnerGoal(this));
         this.targetSelector.addGoal(3, new CompanionSelfDefenseGoal(this));

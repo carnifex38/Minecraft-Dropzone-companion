@@ -37,18 +37,14 @@ import com.dorosz.dropzone.worksite.WorkSiteMarkerBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
-import net.minecraft.tags.TagKey;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.AxeItem;
 import net.minecraft.world.item.HoeItem;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.item.PickaxeItem;
 import net.minecraft.world.item.ShovelItem;
 import net.minecraft.world.level.GameRules;
@@ -67,7 +63,6 @@ public final class CompanionMiningController {
     public static final int[] SEARCH_RADIUS_STEPS = {16, 32, 48, 64};
     public static final int BLOCKED_SITE_SCAN_RETRY_TICKS = 40;
 
-    private static final TagKey<Item> ORES_TAG = TagKey.create(Registries.ITEM, ResourceLocation.fromNamespaceAndPath("c", "ores"));
     private static final Direction[] FACES = Direction.values();
     private static final int SEARCH_HEIGHT_SPAN = 8;
     private static final int MAX_BLOCKS_PER_SCAN = 400_000;
@@ -965,18 +960,17 @@ public final class CompanionMiningController {
     }
 
     static boolean isMinable(CompanionEntity companion, BlockState state) {
-        if (state.isAir()) {
+        return isMinable(companion, state, false);
+    }
+
+    static boolean isMinable(CompanionEntity companion, BlockState state, boolean forced) {
+        if (!OreBlocks.isOre(state)) {
             return false;
         }
-        Item item = state.getBlock().asItem();
-        if (item == Items.AIR) {
-            return false;
+        if (forced) {
+            return true;
         }
-        boolean tagged = item.builtInRegistryHolder().is(ORES_TAG);
-        if (!tagged) {
-            return false;
-        }
-        ResourceLocation id = BuiltInRegistries.ITEM.getKey(item);
+        ResourceLocation id = BuiltInRegistries.ITEM.getKey(state.getBlock().asItem());
         if (companion.getWorkJobBlacklist(WorkJob.MINING).contains(id)) {
             return false;
         }
@@ -1207,11 +1201,15 @@ public final class CompanionMiningController {
     }
 
     static boolean tryMineScoutBlock(CompanionEntity companion, ServerLevel level, BlockPos pos) {
+        return tryMineScoutBlock(companion, level, pos, false);
+    }
+
+    static boolean tryMineScoutBlock(CompanionEntity companion, ServerLevel level, BlockPos pos, boolean forced) {
         if (!level.getGameRules().getBoolean(GameRules.RULE_MOBGRIEFING)) {
             return false;
         }
         BlockState state = level.getBlockState(pos);
-        if (!isMinable(companion, state)) {
+        if (!isMinable(companion, state, forced)) {
             return false;
         }
         if (leavesCompanionOverAHole(companion, level, pos)) {

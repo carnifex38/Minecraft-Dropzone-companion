@@ -79,6 +79,91 @@
         "Right here. Not going anywhere, not ever."
       ]
     },
+    "chat.cmd_hold": {
+      "stranger": [
+        "Hold here? Fine. Boring, but fine."
+      ],
+      "acquaintance": [
+        "Holding. Don't take long, I get restless."
+      ],
+      "friend": [
+        "I'll hold. Anything comes near, it regrets it."
+      ],
+      "close": [
+        "Holding the spot. Hurry back before I get bored."
+      ],
+      "bonded": [
+        "Holding. I'll keep the place safe until you're back."
+      ]
+    },
+    "chat.cmd_attack": {
+      "stranger": [
+        "A %s? Finally, something to hit."
+      ],
+      "acquaintance": [
+        "On the %s! Try to keep up."
+      ],
+      "friend": [
+        "I'll handle the %s. Watch and learn."
+      ],
+      "close": [
+        "That %s is toast. Count on it."
+      ],
+      "bonded": [
+        "The %s picked a bad day. Nothing's getting past me."
+      ]
+    },
+    "chat.cmd_move": {
+      "stranger": [
+        "Heading there. Try to keep up."
+      ],
+      "acquaintance": [
+        "Going. I'll hold that spot."
+      ],
+      "friend": [
+        "On it. Anything shows up there, it's mine."
+      ],
+      "close": [
+        "Moving out. I'll hold it until you whistle."
+      ],
+      "bonded": [
+        "That spot's mine now. Come find me."
+      ]
+    },
+    "chat.cmd_mine": {
+      "stranger": [
+        "The %s? Fine. Smashing rocks counts as fighting."
+      ],
+      "acquaintance": [
+        "On the %s. Hitting stuff is hitting stuff."
+      ],
+      "friend": [
+        "Smashing out the %s! Best chore you've given me yet."
+      ],
+      "close": [
+        "I'll pound that %s vein flat. Sit back."
+      ],
+      "bonded": [
+        "The %s vein? Gone before you finish asking."
+      ]
+    },
+    "chat.cmd_mine_no_pickaxe": {
+      "stranger": [
+        "No pick for %s. Ridiculous."
+      ],
+      "acquaintance": [
+        "This pick's too weak for %s. Get me a real one."
+      ],
+      "friend": [
+        "Can't break %s with this junk. Find me something better."
+      ],
+      "close": [
+        "No pickaxe that can break %s. That's on you. Fix it."
+      ],
+      "bonded": [
+        "I want to smash that %s. Get me a proper pick and watch."
+      ]
+    },
     "chat.cmd_home": {
       "stranger": [
         "Fine, heading back."

@@ -41,11 +41,11 @@ class PartyTargetsTest {
     }
 
     @Test
-    void theOrdersAreAFixedFourInClockwiseOrder() {
-        assertEquals(4, PartyOrder.values().length);
+    void theOrdersAreAFixedFiveInClockwiseOrder() {
+        assertEquals(5, PartyOrder.values().length);
         assertSame(PartyOrder.ATTACK, PartyOrder.atSliceIndex(0));
-        assertSame(PartyOrder.STANCE, PartyOrder.atSliceIndex(3));
-        assertSame(PartyOrder.ATTACK, PartyOrder.atSliceIndex(4));
+        assertSame(PartyOrder.STANCE, PartyOrder.atSliceIndex(4));
+        assertSame(PartyOrder.ATTACK, PartyOrder.atSliceIndex(5));
         assertSame(PartyOrder.STANCE, PartyOrder.atSliceIndex(-1));
     }
 }

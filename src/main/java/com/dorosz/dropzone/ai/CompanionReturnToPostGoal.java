@@ -1,6 +1,7 @@
 package com.dorosz.dropzone.ai;
 
 import java.util.EnumSet;
+import java.util.Optional;
 
 import com.dorosz.dropzone.entity.CompanionEntity;
 
@@ -17,6 +18,7 @@ public class CompanionReturnToPostGoal extends Goal {
 
     private final CompanionEntity companion;
     private int ticksSinceRepath;
+    private BlockPos pathedToPost;
     private int stalledTicks;
     private double lastDistanceToPost;
 
@@ -47,6 +49,13 @@ public class CompanionReturnToPostGoal extends Goal {
 
     @Override
     public void tick() {
+        if (!this.companion.getStayPost().equals(Optional.ofNullable(this.pathedToPost))) {
+            this.stalledTicks = 0;
+            this.lastDistanceToPost = this.distanceToPost();
+            this.ticksSinceRepath = 0;
+            this.pathToPost();
+            return;
+        }
         if (++this.ticksSinceRepath < REPATH_INTERVAL_TICKS) {
             return;
         }
@@ -77,6 +86,7 @@ public class CompanionReturnToPostGoal extends Goal {
     }
 
     private void pathToPost() {
+        this.pathedToPost = this.companion.getStayPost().orElse(null);
         Vec3 center = this.companion.stayPostCenter();
         this.companion.getNavigation().moveTo(center.x, center.y, center.z, RETURN_SPEED);
     }

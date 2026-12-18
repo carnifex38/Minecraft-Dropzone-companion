@@ -35,6 +35,7 @@ public class CompanionOpportunisticMiningGoal extends Goal {
     private static final int RESCAN_INTERVAL_TICKS = 20;
     private static final int REPATH_INTERVAL_TICKS = 20;
     private static final int APPROACH_TIMEOUT_TICKS = 160;
+    private static final int ORDERED_APPROACH_TICKS_PER_BLOCK = 10;
     private static final int SWING_WINDUP_TICKS = 10;
     private static final double ARRIVED_RANGE_SQR = 1.44D;
     private static final String SCAN_BUCKET = AiProfiler.SCAN_PREFIX + "miningFollowScan";
@@ -48,7 +49,9 @@ public class CompanionOpportunisticMiningGoal extends Goal {
     @Nullable
     private BlockPos standAt;
     private long approachStartedTick;
+    private int approachTimeoutTicks = APPROACH_TIMEOUT_TICKS;
     private long windupStartedTick = -1L;
+    private boolean targetIsOrdered;
 
     public CompanionOpportunisticMiningGoal(CompanionEntity companion) {
         this.companion = companion;
@@ -78,10 +81,17 @@ public class CompanionOpportunisticMiningGoal extends Goal {
             return false;
         }
         LivingEntity owner = this.companion.getOwner();
-        if (!this.isEligible(level, owner, rangeBlocks(this.companion)) || !this.rescanThrottle.ready(level.getGameTime(), RESCAN_INTERVAL_TICKS)) {
+        if (!this.isEligible(level, owner)) {
             return false;
         }
-        return this.findAndCacheTarget(level, owner);
+        boolean ordered = this.companion.mineOrder().isActive(level.getGameTime());
+        if (!ordered && !this.opportunisticMiningAllowed(owner, rangeBlocks(this.companion))) {
+            return false;
+        }
+        if (!this.rescanThrottle.ready(level.getGameTime(), RESCAN_INTERVAL_TICKS)) {
+            return false;
+        }
+        return this.findAndCacheTarget(level, owner, rangeBlocks(this.companion));
     }
 
     @Override
@@ -90,14 +100,14 @@ public class CompanionOpportunisticMiningGoal extends Goal {
             return false;
         }
         LivingEntity owner = this.companion.getOwner();
-        if (!this.isEligible(level, owner, leashBlocks(this.companion)) || this.target == null) {
+        if (!this.isEligible(level, owner) || this.target == null || !this.isWithinTargetKindReach(owner)) {
             return false;
         }
         if (this.isStillWorthMining(level, owner, this.target)) {
             return true;
         }
         this.clearTarget();
-        return this.findAndCacheTarget(level, owner);
+        return this.findAndCacheTarget(level, owner, leashBlocks(this.companion));
     }
 
     @Override
@@ -120,7 +130,7 @@ public class CompanionOpportunisticMiningGoal extends Goal {
         this.clearTarget();
     }
 
-    private boolean isEligible(ServerLevel level, @Nullable LivingEntity owner, double reachBlocks) {
+    private boolean isEligible(ServerLevel level, @Nullable LivingEntity owner) {
         if (owner == null || !owner.isAlive() || owner.level() != level || this.companion.getMode() != CompanionMode.FOLLOW) {
             return false;
         }
@@ -130,26 +140,53 @@ public class CompanionOpportunisticMiningGoal extends Goal {
         if (this.companion.getTarget() != null || this.companion.isDismissalRequested() || CompanionHealthEatingGoal.wantsToStartHealing(this.companion)) {
             return false;
         }
-        if (!level.getGameRules().getBoolean(GameRules.RULE_MOBGRIEFING) || !this.companion.hasToolType(PickaxeItem.class)) {
-            return false;
-        }
+        return level.getGameRules().getBoolean(GameRules.RULE_MOBGRIEFING) && this.companion.hasToolType(PickaxeItem.class);
+    }
+
+    private boolean isWithinTargetKindReach(LivingEntity owner) {
+        return this.targetIsOrdered || this.opportunisticMiningAllowed(owner, leashBlocks(this.companion));
+    }
+
+    private boolean opportunisticMiningAllowed(LivingEntity owner, double reachBlocks) {
         WorkJobSettings settings = this.companion.getWorkJobSettings(WorkJob.MINING);
-        if (!settings.isTaskToggleOn(WorkJob.MINING, WHILE_FOLLOWING_TOGGLE_INDEX)) {
-            return false;
-        }
+        return settings.isTaskToggleOn(WorkJob.MINING, WHILE_FOLLOWING_TOGGLE_INDEX) && this.isWithinReach(owner, reachBlocks);
+    }
+
+    private boolean isWithinReach(LivingEntity owner, double reachBlocks) {
         return this.companion.distanceToSqr(owner) <= reachBlocks * reachBlocks;
     }
 
     private boolean isStillWorthMining(ServerLevel level, LivingEntity owner, BlockPos pos) {
+        if (this.companion.getMiningState().failedTargets().isRecentlyFailed(pos)) {
+            return false;
+        }
+        if (this.targetIsOrdered) {
+            return this.companion.mineOrder().remaining().contains(pos)
+                    && AdventureOreFinder.isWorthMining(this.companion, level, owner, pos, true);
+        }
         double leash = leashBlocks(this.companion);
         return owner.blockPosition().distSqr(pos) <= leash * leash
-                && !this.companion.getMiningState().failedTargets().isRecentlyFailed(pos)
-                && AdventureOreFinder.isWorthMining(this.companion, level, owner, pos);
+                && AdventureOreFinder.isWorthMining(this.companion, level, owner, pos, false);
     }
 
-    private boolean findAndCacheTarget(ServerLevel level, LivingEntity owner) {
+    private Optional<AdventureOreFinder.Errand> findErrand(ServerLevel level, LivingEntity owner, double opportunisticReachBlocks) {
+        this.targetIsOrdered = false;
+        if (this.companion.mineOrder().isActive(level.getGameTime())) {
+            Optional<AdventureOreFinder.Errand> ordered = AdventureOreFinder.findOrdered(this.companion, level, owner);
+            this.targetIsOrdered = ordered.isPresent();
+            if (ordered.isPresent()) {
+                return ordered;
+            }
+        }
+        if (!this.opportunisticMiningAllowed(owner, opportunisticReachBlocks)) {
+            return Optional.empty();
+        }
+        return AdventureOreFinder.find(this.companion, level, owner, rangeBlocks(this.companion));
+    }
+
+    private boolean findAndCacheTarget(ServerLevel level, LivingEntity owner, double opportunisticReachBlocks) {
         long started = AiProfiler.start();
-        Optional<AdventureOreFinder.Errand> found = AdventureOreFinder.find(this.companion, level, owner, rangeBlocks(this.companion));
+        Optional<AdventureOreFinder.Errand> found = this.findErrand(level, owner, opportunisticReachBlocks);
         AiProfiler.record(SCAN_BUCKET, started);
         if (found.isEmpty()) {
             return false;
@@ -157,10 +194,15 @@ public class CompanionOpportunisticMiningGoal extends Goal {
         this.target = found.get().ore();
         this.standAt = found.get().standAt();
         this.approachStartedTick = level.getGameTime();
+        this.approachTimeoutTicks = this.targetIsOrdered
+                ? APPROACH_TIMEOUT_TICKS + (int) Math.ceil(Math.sqrt(this.companion.blockPosition().distSqr(this.target)) * ORDERED_APPROACH_TICKS_PER_BLOCK)
+                : APPROACH_TIMEOUT_TICKS;
         this.windupStartedTick = -1L;
         BlockState oreState = level.getBlockState(this.target);
         this.companion.recordOreDiscovered(oreState);
-        this.companion.tryBark("event.ore_found", oreState.getBlock().getName().getString());
+        if (!this.targetIsOrdered) {
+            this.companion.tryBark("event.ore_found", oreState.getBlock().getName().getString());
+        }
         return true;
     }
 
@@ -175,14 +217,18 @@ public class CompanionOpportunisticMiningGoal extends Goal {
             return;
         }
         BlockPos mined = this.target;
+        boolean ordered = this.targetIsOrdered;
         this.clearTarget();
-        if (!CompanionMiningController.tryMineScoutBlock(this.companion, level, mined)) {
+        if (!CompanionMiningController.tryMineScoutBlock(this.companion, level, mined, ordered)) {
             this.companion.getMiningState().failedTargets().recordFailure(mined);
             return;
         }
+        if (ordered) {
+            this.companion.mineOrder().finish(mined);
+        }
         LivingEntity owner = this.companion.getOwner();
         if (owner != null) {
-            this.findAndCacheTarget(level, owner);
+            this.findAndCacheTarget(level, owner, leashBlocks(this.companion));
         }
     }
 
@@ -190,7 +236,7 @@ public class CompanionOpportunisticMiningGoal extends Goal {
         if (this.target == null) {
             return;
         }
-        if (now - this.approachStartedTick >= APPROACH_TIMEOUT_TICKS) {
+        if (now - this.approachStartedTick >= this.approachTimeoutTicks) {
             this.failTarget();
             return;
         }
@@ -206,7 +252,7 @@ public class CompanionOpportunisticMiningGoal extends Goal {
         if (!this.companion.canProbePathNow() || !this.repathThrottle.ready(now, REPATH_INTERVAL_TICKS)) {
             return;
         }
-        Path path = MiningStandingSpots.pathTo(this.companion, spot);
+        Path path = MiningStandingSpots.pathTo(this.companion, spot, this.targetIsOrdered ? MiningStandingSpots.FAR : MiningStandingSpots.NEARBY);
         if (path == null) {
             this.failTarget();
             return;
@@ -220,7 +266,10 @@ public class CompanionOpportunisticMiningGoal extends Goal {
         if (owner == null || this.target == null) {
             return null;
         }
-        return AdventureOreFinder.findStandingSpot(this.companion, level, owner, this.target).orElse(null);
+        if (this.targetIsOrdered) {
+            return MiningStandingSpots.findReachableAnywhere(this.companion, level, this.target).orElse(null);
+        }
+        return AdventureOreFinder.findStandingSpot(this.companion, level, owner, this.target, leashBlocks(this.companion)).orElse(null);
     }
 
     private boolean hasArrivedAt(BlockPos spot) {

@@ -28,7 +28,7 @@ public record PartyOrderPayload(List<Integer> entityIds, PartyOrderKind kind) im
         this(readEntityIds(buffer), buffer.readEnum(PartyOrderKind.class));
     }
 
-    private static List<Integer> readEntityIds(FriendlyByteBuf buffer) {
+    static List<Integer> readEntityIds(FriendlyByteBuf buffer) {
         int count = buffer.readVarInt();
         if (count < 0 || count > MAX_TARGETS) {
             throw new DecoderException("A party order may name at most " + MAX_TARGETS + " companions, got " + count);
@@ -40,11 +40,15 @@ public record PartyOrderPayload(List<Integer> entityIds, PartyOrderKind kind) im
         return entityIds;
     }
 
-    private void write(FriendlyByteBuf buffer) {
-        buffer.writeVarInt(this.entityIds.size());
-        for (int entityId : this.entityIds) {
+    static void writeEntityIds(FriendlyByteBuf buffer, List<Integer> entityIds) {
+        buffer.writeVarInt(entityIds.size());
+        for (int entityId : entityIds) {
             buffer.writeVarInt(entityId);
         }
+    }
+
+    private void write(FriendlyByteBuf buffer) {
+        writeEntityIds(buffer, this.entityIds);
         buffer.writeEnum(this.kind);
     }
 

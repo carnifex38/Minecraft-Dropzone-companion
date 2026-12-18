@@ -54,7 +54,7 @@ public class CompanionFollowGoal extends FollowOwnerGoal {
             return false;
         }
         LivingEntity owner = this.companion.getOwner();
-        if (owner == null || this.companion.unableToMoveToOwner()) {
+        if (owner == null || this.companion.unableToMoveToOwner() || this.companion.isOnOrderedErrand()) {
             return false;
         }
         double distSqr = this.companion.distanceToSqr(followTarget(this.companion, owner));
@@ -134,6 +134,10 @@ public class CompanionFollowGoal extends FollowOwnerGoal {
         }
         if (this.companion.unableToMoveToOwner()) {
             logDrop("unableToMoveToOwner() is true");
+            return false;
+        }
+        if (this.companion.isOnOrderedErrand()) {
+            logDrop("an ordered errand is running");
             return false;
         }
         LivingEntity owner = this.companion.getOwner();

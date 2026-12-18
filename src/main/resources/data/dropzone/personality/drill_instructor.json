@@ -79,6 +79,91 @@
         "With you. Not going anywhere, and that's final."
       ]
     },
+    "chat.cmd_hold": {
+      "stranger": [
+        "Hold position. Understood."
+      ],
+      "acquaintance": [
+        "Holding. Don't make me wait long."
+      ],
+      "friend": [
+        "Holding here. Get back quick."
+      ],
+      "close": [
+        "Held. Don't go getting into trouble without me."
+      ],
+      "bonded": [
+        "Holding. I'll be right here, same as always."
+      ]
+    },
+    "chat.cmd_attack": {
+      "stranger": [
+        "Target: %s. Moving."
+      ],
+      "acquaintance": [
+        "The %s. Consider it handled."
+      ],
+      "friend": [
+        "Engaging the %s. Stay behind me."
+      ],
+      "close": [
+        "That %s picked the wrong fight. I've got this."
+      ],
+      "bonded": [
+        "The %s is done. Don't even bother watching."
+      ]
+    },
+    "chat.cmd_move": {
+      "stranger": [
+        "Moving out. Don't dawdle."
+      ],
+      "acquaintance": [
+        "Taking that position. Now."
+      ],
+      "friend": [
+        "Moving to the spot. I'll hold it until you say otherwise."
+      ],
+      "close": [
+        "Going. I'll have that spot secured before you blink."
+      ],
+      "bonded": [
+        "Position taken. Nobody gets past me there."
+      ]
+    },
+    "chat.cmd_mine": {
+      "stranger": [
+        "Mining the %s. Stand clear."
+      ],
+      "acquaintance": [
+        "Clearing the %s. Stay out of the way."
+      ],
+      "friend": [
+        "On the %s vein. I'll strip it clean."
+      ],
+      "close": [
+        "That %s vein is mine. Don't touch my work."
+      ],
+      "bonded": [
+        "The %s vein, all of it. I don't leave a job half done."
+      ]
+    },
+    "chat.cmd_mine_no_pickaxe": {
+      "stranger": [
+        "No pick for %s. Sloppy supply work."
+      ],
+      "acquaintance": [
+        "This pick won't touch %s. Get me a better one."
+      ],
+      "friend": [
+        "Can't break %s with this. Fix my kit."
+      ],
+      "close": [
+        "No pick fit for %s. That's on us - sort it out."
+      ],
+      "bonded": [
+        "I need a better pick for %s. Get me one and I'll finish the job."
+      ]
+    },
     "chat.cmd_home": {
       "stranger": [
         "Heading back. Don't get comfortable there."

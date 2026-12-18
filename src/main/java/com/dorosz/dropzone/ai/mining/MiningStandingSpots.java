@@ -23,8 +23,7 @@ final class MiningStandingSpots {
     private static final double MAX_EYE_DISTANCE_SQR = MAX_EYE_DISTANCE * MAX_EYE_DISTANCE;
     private static final int SEARCH_REACH = (int) Math.ceil(MAX_EYE_DISTANCE);
     private static final int MAX_PROBED_SPOTS = 24;
-    private static final float PROBE_RANGE = 32.0F;
-    private static final int PROBE_NODES = 384;
+    private static final double NO_LEASH = Double.POSITIVE_INFINITY;
     private static final int EXACT_CELL_ACCURACY = 0;
     private static final double ARRIVAL_DRIFT = 0.4D;
     private static final double[][] ARRIVAL_OFFSETS = {
@@ -35,9 +34,15 @@ final class MiningStandingSpots {
             {-ARRIVAL_DRIFT, -ARRIVAL_DRIFT}
     };
 
+    record Probe(float range, int maxNodes) {}
+
+    static final Probe NEARBY = new Probe(32.0F, 384);
+    static final Probe FAR = new Probe(64.0F, 1024);
+
     private MiningStandingSpots() {}
 
-    static Optional<BlockPos> findReachable(CompanionEntity companion, ServerLevel level, BlockPos orePos, BlockPos leashCenter, double leashBlocks) {
+    static Optional<BlockPos> findReachable(
+            CompanionEntity companion, ServerLevel level, BlockPos orePos, BlockPos leashCenter, double leashBlocks, Probe probe) {
         List<BlockPos> spots = candidates(companion, level, orePos, leashCenter, leashBlocks);
         if (spots.isEmpty()) {
             return Optional.empty();
@@ -45,18 +50,22 @@ final class MiningStandingSpots {
         if (!companion.canProbePathNow()) {
             return Optional.of(spots.get(0));
         }
-        Path path = reachingPath(companion, new HashSet<>(spots));
+        Path path = reachingPath(companion, new HashSet<>(spots), probe);
         return path == null ? Optional.empty() : Optional.of(path.getTarget());
     }
 
-    @Nullable
-    static Path pathTo(CompanionEntity companion, BlockPos spot) {
-        return reachingPath(companion, Set.of(spot));
+    static Optional<BlockPos> findReachableAnywhere(CompanionEntity companion, ServerLevel level, BlockPos orePos) {
+        return findReachable(companion, level, orePos, orePos, NO_LEASH, FAR);
     }
 
     @Nullable
-    private static Path reachingPath(CompanionEntity companion, Set<BlockPos> targets) {
-        Path path = companion.probePath(targets, EXACT_CELL_ACCURACY, PROBE_RANGE, PROBE_NODES);
+    static Path pathTo(CompanionEntity companion, BlockPos spot, Probe probe) {
+        return reachingPath(companion, Set.of(spot), probe);
+    }
+
+    @Nullable
+    private static Path reachingPath(CompanionEntity companion, Set<BlockPos> targets, Probe probe) {
+        Path path = companion.probePath(targets, EXACT_CELL_ACCURACY, probe.range(), probe.maxNodes());
         return path != null && path.canReach() ? path : null;
     }
 

@@ -30,4 +30,24 @@ final class WheelShapes {
         }
         BufferUploader.drawWithShader(buffer.buildOrThrow());
     }
+
+    static void strokeSector(
+            Matrix4f pose,
+            double centerX,
+            double centerY,
+            double innerRadius,
+            double outerRadius,
+            double startDegrees,
+            double endDegrees,
+            double gapPixels,
+            double thickness,
+            int argb
+    ) {
+        double[] triangles = SectorOutline.borderTriangles(centerX, centerY, innerRadius, outerRadius, startDegrees, endDegrees, gapPixels, thickness);
+        BufferBuilder buffer = Tesselator.getInstance().begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
+        for (int index = 0; index < triangles.length; index += 2) {
+            buffer.addVertex(pose, (float) triangles[index], (float) triangles[index + 1], 0.0F).setColor(argb);
+        }
+        BufferUploader.drawWithShader(buffer.buildOrThrow());
+    }
 }

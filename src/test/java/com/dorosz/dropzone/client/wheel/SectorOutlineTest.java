@@ -114,4 +114,84 @@ class SectorOutlineTest {
             assertEquals(120.0D, Math.hypot(outer[0] - CENTER_X, outer[1] - CENTER_Y), EPSILON);
         }
     }
+
+
+    private static final double BORDER = 1.0D;
+    private static final double BORDER_TOLERANCE = 1.0E-6D;
+    private static final double CORNER_SLACK = 0.05D;
+
+    private static double[] border(double inner, double outer, double start, double end) {
+        return SectorOutline.borderTriangles(CENTER_X, CENTER_Y, inner, outer, start, end, GAP, BORDER);
+    }
+
+    private static double radiusOf(double[] triangles, int index) {
+        return Math.hypot(triangles[index] - CENTER_X, triangles[index + 1] - CENTER_Y);
+    }
+
+    private static double degreesOf(double[] triangles, int index) {
+        double degrees = Math.toDegrees(Math.atan2(triangles[index] - CENTER_X, -(triangles[index + 1] - CENTER_Y)));
+        return degrees < 0.0D ? degrees + 360.0D : degrees;
+    }
+
+    @Test
+    void everyBorderQuadHasTheRequestedThickness() {
+        double[] triangles = border(55.0D, 120.0D, 36.0D, 108.0D);
+        assertTrue(triangles.length >= SectorOutline.VALUES_PER_BORDER_EDGE * 4);
+        assertEquals(0, triangles.length % SectorOutline.VALUES_PER_BORDER_EDGE);
+        for (int quad = 0; quad < triangles.length; quad += SectorOutline.VALUES_PER_BORDER_EDGE) {
+            double across = Math.hypot(triangles[quad + 2] - triangles[quad + 4], triangles[quad + 3] - triangles[quad + 5]);
+            assertEquals(BORDER, across, BORDER_TOLERANCE, "quad at " + quad);
+        }
+    }
+
+    @Test
+    void theBorderOfARingSliceStaysInsideTheSliceItOutlines() {
+        double[] triangles = border(55.0D, 120.0D, 36.0D, 108.0D);
+        for (int index = 0; index < triangles.length; index += 2) {
+            double radius = radiusOf(triangles, index);
+            assertTrue(radius >= 55.0D - BORDER_TOLERANCE && radius <= 120.0D + CORNER_SLACK, "radius " + radius);
+            double degrees = degreesOf(triangles, index);
+            assertTrue(degrees >= 36.0D - BORDER_TOLERANCE && degrees <= 108.0D + BORDER_TOLERANCE, "angle " + degrees);
+        }
+    }
+
+    @Test
+    void theBorderOfAHubSegmentStaysInsideItAndCoversBothRadialEdgesAndTheArc() {
+        double[] triangles = border(0.0D, 60.0D, 45.0D, 135.0D);
+        boolean touchesTheOuterArc = false;
+        for (int index = 0; index < triangles.length; index += 2) {
+            double radius = radiusOf(triangles, index);
+            assertTrue(radius <= 60.0D + CORNER_SLACK, "radius " + radius);
+            double degrees = degreesOf(triangles, index);
+            assertTrue(degrees >= 45.0D - BORDER_TOLERANCE && degrees <= 135.0D + BORDER_TOLERANCE, "angle " + degrees);
+            touchesTheOuterArc |= Math.abs(radius - 60.0D) < BORDER_TOLERANCE;
+        }
+        assertTrue(touchesTheOuterArc, "the border must run along the outer arc");
+        int arcQuads = (int) Math.ceil(90.0D / SectorOutline.STEP_DEGREES);
+        assertTrue(triangles.length / SectorOutline.VALUES_PER_BORDER_EDGE >= arcQuads + 2);
+    }
+
+    @Test
+    void theBorderRunsAlongTheInnerArcOfARingSliceToo() {
+        double[] triangles = border(55.0D, 120.0D, 36.0D, 108.0D);
+        boolean touchesTheInnerArc = false;
+        boolean touchesTheOuterArc = false;
+        for (int index = 0; index < triangles.length; index += 2) {
+            double radius = radiusOf(triangles, index);
+            touchesTheInnerArc |= Math.abs(radius - 55.0D) < BORDER_TOLERANCE;
+            touchesTheOuterArc |= Math.abs(radius - 120.0D) < BORDER_TOLERANCE;
+        }
+        assertTrue(touchesTheInnerArc && touchesTheOuterArc);
+    }
+
+    @Test
+    void theBorderIsTheSameWhicheverWayRoundTheSliceIsWound() {
+        double[] clockwise = border(55.0D, 120.0D, 36.0D, 108.0D);
+        double[] mirrored = SectorOutline.borderTriangles(CENTER_X, CENTER_Y, 55.0D, 120.0D, -108.0D, -36.0D, GAP, BORDER);
+        assertEquals(clockwise.length, mirrored.length);
+        for (int index = 0; index < mirrored.length; index += 2) {
+            double radius = Math.hypot(mirrored[index] - CENTER_X, mirrored[index + 1] - CENTER_Y);
+            assertTrue(radius >= 55.0D - BORDER_TOLERANCE && radius <= 120.0D + CORNER_SLACK, "radius " + radius);
+        }
+    }
 }

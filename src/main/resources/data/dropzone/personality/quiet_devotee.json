@@ -79,6 +79,91 @@
         "With you. That's not changing, not ever."
       ]
     },
+    "chat.cmd_hold": {
+      "stranger": [
+        "Okay. I'll wait here."
+      ],
+      "acquaintance": [
+        "Sure, I'll stay here."
+      ],
+      "friend": [
+        "I'll hold here. Come back soon."
+      ],
+      "close": [
+        "Holding here. I'll be right here."
+      ],
+      "bonded": [
+        "I'll wait. I don't mind waiting for you."
+      ]
+    },
+    "chat.cmd_attack": {
+      "stranger": [
+        "The %s? Okay. I'll try."
+      ],
+      "acquaintance": [
+        "I'll go for the %s."
+      ],
+      "friend": [
+        "The %s - I'll take it. Stay safe."
+      ],
+      "close": [
+        "I'll handle the %s. Don't worry about me."
+      ],
+      "bonded": [
+        "The %s won't reach you. I promise."
+      ]
+    },
+    "chat.cmd_move": {
+      "stranger": [
+        "Okay. I'll go there."
+      ],
+      "acquaintance": [
+        "I'll go to that spot."
+      ],
+      "friend": [
+        "Heading there. I'll wait for you."
+      ],
+      "close": [
+        "I'll be there. Come find me."
+      ],
+      "bonded": [
+        "I'll wait there, wherever you want me."
+      ]
+    },
+    "chat.cmd_mine": {
+      "stranger": [
+        "The %s? Okay. I'll mine it."
+      ],
+      "acquaintance": [
+        "I'll dig out the %s."
+      ],
+      "friend": [
+        "I'll mine the whole %s vein for you."
+      ],
+      "close": [
+        "The %s vein. I'll take care of it."
+      ],
+      "bonded": [
+        "I'll clear the %s vein. It's no trouble."
+      ]
+    },
+    "chat.cmd_mine_no_pickaxe": {
+      "stranger": [
+        "I don't have a pickaxe for %s. Sorry."
+      ],
+      "acquaintance": [
+        "My pick can't break %s. Sorry."
+      ],
+      "friend": [
+        "I can't mine %s with this pick. I'm sorry."
+      ],
+      "close": [
+        "No pick that breaks %s. I'd do it if I could."
+      ],
+      "bonded": [
+        "I'd mine the %s for you, but my pick can't. Sorry."
+      ]
+    },
     "chat.cmd_home": {
       "stranger": [
         "Alright, heading home."

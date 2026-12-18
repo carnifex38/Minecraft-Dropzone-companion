@@ -7,17 +7,20 @@ import javax.annotation.Nullable;
 import com.dorosz.dropzone.homebase.PartyOrderKind;
 
 public enum PartyOrder {
-    ATTACK(0, null),
-    FOLLOW(90, PartyOrderKind.FOLLOW),
-    HOLD(180, PartyOrderKind.HOLD),
-    STANCE(270, PartyOrderKind.NEXT_STANCE);
+    ATTACK(null),
+    FOLLOW(PartyOrderKind.FOLLOW),
+    HOLD(PartyOrderKind.HOLD),
+    MOVE(null),
+    STANCE(PartyOrderKind.NEXT_STANCE);
 
-    private final int centerDegreesClockwiseFromUp;
+    public static final long STANCE_CONFIRMATION_HOLD_MILLIS = 500L;
+
+    private static final double FULL_TURN_DEGREES = 360.0D;
+
     @Nullable
     private final PartyOrderKind sentKind;
 
-    PartyOrder(int centerDegreesClockwiseFromUp, @Nullable PartyOrderKind sentKind) {
-        this.centerDegreesClockwiseFromUp = centerDegreesClockwiseFromUp;
+    PartyOrder(@Nullable PartyOrderKind sentKind) {
         this.sentKind = sentKind;
     }
 
@@ -25,8 +28,24 @@ public enum PartyOrder {
         return Optional.ofNullable(this.sentKind);
     }
 
-    public int centerDegreesClockwiseFromUp() {
-        return this.centerDegreesClockwiseFromUp;
+    public long confirmationHoldMillis() {
+        return this == STANCE ? STANCE_CONFIRMATION_HOLD_MILLIS : 0L;
+    }
+
+    public boolean needsAim() {
+        return this == ATTACK || this == MOVE;
+    }
+
+    public double centerDegreesClockwiseFromUp() {
+        return this.ordinal() * sliceDegrees();
+    }
+
+    public static double sliceDegrees() {
+        return FULL_TURN_DEGREES / values().length;
+    }
+
+    public static double halfSliceDegrees() {
+        return sliceDegrees() / 2.0D;
     }
 
     public static PartyOrder atSliceIndex(int sliceIndex) {

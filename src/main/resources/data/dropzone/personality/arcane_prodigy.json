@@ -79,6 +79,91 @@
         "With you, permanently. That's not theory - that's fact now."
       ]
     },
+    "chat.cmd_hold": {
+      "stranger": [
+        "Holding position. I'll observe the currents from here."
+      ],
+      "acquaintance": [
+        "Stationary, then. The area bears watching."
+      ],
+      "friend": [
+        "I'll hold here. Don't wander far - the threads get tangled."
+      ],
+      "close": [
+        "Holding. I'll keep the current steady until you're back."
+      ],
+      "bonded": [
+        "Holding, as always. You'll find the current right where you left it."
+      ]
+    },
+    "chat.cmd_attack": {
+      "stranger": [
+        "A %s. Time to test a theory."
+      ],
+      "acquaintance": [
+        "The %s - a fine subject for an experiment."
+      ],
+      "friend": [
+        "Engaging the %s! Let's see how it reacts under pressure."
+      ],
+      "close": [
+        "The %s has no idea what's coming. I've run the numbers."
+      ],
+      "bonded": [
+        "The %s is already as good as studied. Consider it handled."
+      ]
+    },
+    "chat.cmd_move": {
+      "stranger": [
+        "Relocating. The vantage there should be informative."
+      ],
+      "acquaintance": [
+        "Moving to that spot. I'll take notes on the way."
+      ],
+      "friend": [
+        "Going! I'll hold that position until you're ready for me."
+      ],
+      "close": [
+        "On my way. That spot has promising currents, I think."
+      ],
+      "bonded": [
+        "Relocating - and I'll keep that spot warm for you."
+      ]
+    },
+    "chat.cmd_mine": {
+      "stranger": [
+        "The %s? Mineral composition is always worth a closer look."
+      ],
+      "acquaintance": [
+        "On the %s. The vein's structure should be instructive."
+      ],
+      "friend": [
+        "Mining the %s! I'll catalogue the whole vein as I go."
+      ],
+      "close": [
+        "I'll strip the %s vein clean. A tidy bit of applied theory."
+      ],
+      "bonded": [
+        "The %s vein, entirely. I'll even sort the results for you."
+      ]
+    },
+    "chat.cmd_mine_no_pickaxe": {
+      "stranger": [
+        "I lack a pickaxe capable of breaking %s. A flaw in the experiment."
+      ],
+      "acquaintance": [
+        "My tools won't break %s. I'd need a sturdier pick."
+      ],
+      "friend": [
+        "Can't crack %s with this pick. Bring me something better?"
+      ],
+      "close": [
+        "No pick that can break %s. Remedy that and I'll do the rest."
+      ],
+      "bonded": [
+        "The %s needs a better pick than mine. Get me one and it's done."
+      ]
+    },
     "chat.cmd_home": {
       "stranger": [
         "Returning home. The current will keep, I suppose."

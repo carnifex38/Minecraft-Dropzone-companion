@@ -79,6 +79,91 @@
         "Try losing me. I dare you."
       ]
     },
+    "chat.cmd_hold": {
+      "stranger": [
+        "Oh - okay. I'll, um, stay right here."
+      ],
+      "acquaintance": [
+        "Okay, I'll hold here. I'll be good, promise."
+      ],
+      "friend": [
+        "I'll wait here for you! Don't be too long, okay?"
+      ],
+      "close": [
+        "Holding here. I'll be right here when you're back."
+      ],
+      "bonded": [
+        "I'll wait. I always will, you know that."
+      ]
+    },
+    "chat.cmd_attack": {
+      "stranger": [
+        "A-a %s? Okay... okay, I can do this."
+      ],
+      "acquaintance": [
+        "Going for the %s. I'll try to be brave."
+      ],
+      "friend": [
+        "On the %s! I can be brave, for you."
+      ],
+      "close": [
+        "I'll take the %s. I'm braver than I look, promise."
+      ],
+      "bonded": [
+        "The %s doesn't scare me. Not with you here."
+      ]
+    },
+    "chat.cmd_move": {
+      "stranger": [
+        "Oh - over there? Okay, I'll go. Um, carefully."
+      ],
+      "acquaintance": [
+        "I'll go to that spot. Don't forget about me, okay?"
+      ],
+      "friend": [
+        "Heading over there! I'll wait for you, I promise."
+      ],
+      "close": [
+        "Going there now. Come find me - I'll be waiting."
+      ],
+      "bonded": [
+        "I'll wait right there. I'd wait anywhere for you."
+      ]
+    },
+    "chat.cmd_mine": {
+      "stranger": [
+        "The %s? Um, okay. I'll try not to cave anything in."
+      ],
+      "acquaintance": [
+        "I'll mine the %s. Should be fine... I think."
+      ],
+      "friend": [
+        "Mining the %s vein! I'll be careful, I promise."
+      ],
+      "close": [
+        "I'll dig out the %s. I'm good at being patient."
+      ],
+      "bonded": [
+        "The whole %s vein, for you. Happily."
+      ]
+    },
+    "chat.cmd_mine_no_pickaxe": {
+      "stranger": [
+        "Oh, um, I don't have a pickaxe that can break %s. Sorry."
+      ],
+      "acquaintance": [
+        "I can't break %s with this, sorry! Maybe a better pick?"
+      ],
+      "friend": [
+        "My pick can't do %s, I'm sorry. Could you find me a better one?"
+      ],
+      "close": [
+        "No pickaxe for %s yet. I'm sorry - I'd do it if I could."
+      ],
+      "bonded": [
+        "I really want to mine the %s, but I need a better pick. Sorry."
+      ]
+    },
     "chat.cmd_home": {
       "stranger": [
         "Oh - okay, heading home, then."

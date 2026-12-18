@@ -1,10 +1,15 @@
 package com.dorosz.dropzone.client.wheel;
 
 import com.dorosz.dropzone.client.DropzoneClientSetup;
+import com.dorosz.dropzone.client.skin.SkinLibrary;
+import com.dorosz.dropzone.entity.CombatStance;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.CompanionMode;
 import com.dorosz.dropzone.homebase.CompanionParty;
 import com.dorosz.dropzone.homebase.PartyOrderKind;
+import com.dorosz.dropzone.homebase.PartyBlockOrderKind;
+import com.dorosz.dropzone.network.PartyAttackOrderPayload;
+import com.dorosz.dropzone.network.PartyBlockOrderPayload;
 import com.dorosz.dropzone.network.PartyOrderPayload;
 
 import java.util.ArrayList;
@@ -22,13 +27,10 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.MouseHandler;
 import net.minecraft.client.Options;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.phys.BlockHitResult;
-import net.minecraft.world.phys.EntityHitResult;
-import net.minecraft.world.phys.HitResult;
 import net.neoforged.neoforge.client.event.CalculatePlayerTurnEvent;
 import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -43,6 +45,9 @@ public final class PartyWheelController {
     private static final PartyWheelController INSTANCE = new PartyWheelController();
 
     private final PartyWheelState state = new PartyWheelState(HOLD_THRESHOLD_MILLIS, POST_CLOSE_GRACE_MILLIS);
+    private final WheelFade fade = new WheelFade();
+    private final PredictedStances predictedStances = new PredictedStances();
+    private final ClickedSelection clicks = new ClickedSelection();
     private WheelOffset offset = WheelOffset.ZERO;
     private int target = PartyTargets.ALL;
     private List<PartyMember> party = List.of();
@@ -60,6 +65,10 @@ public final class PartyWheelController {
 
     public boolean isOpen() {
         return this.state.isOpen();
+    }
+
+    public float opacity(long nowMillis) {
+        return this.fade.opacity(nowMillis);
     }
 
     public WheelOffset offset() {
@@ -82,6 +91,31 @@ public final class PartyWheelController {
         return PartyWheelGeometry.forOuterRadius(PartyWheelPainter.outerRadiusFor(Minecraft.getInstance().getWindow().getGuiScaledHeight()));
     }
 
+    public Optional<ResourceLocation> skinOf(int target) {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (target <= PartyTargets.ALL || target > this.party.size() || minecraft.level == null) {
+            return Optional.empty();
+        }
+        if (minecraft.level.getEntity(this.party.get(target - 1).entityId()) instanceof CompanionEntity companion) {
+            return Optional.of(SkinLibrary.textureFor(companion));
+        }
+        return Optional.empty();
+    }
+
+    public StanceReadout stanceReadout() {
+        Minecraft minecraft = Minecraft.getInstance();
+        List<CombatStance> stances = new ArrayList<>();
+        long now = Util.getMillis();
+        if (minecraft.level != null) {
+            for (int entityId : this.entityIdsFor(this.target)) {
+                if (minecraft.level.getEntity(entityId) instanceof CompanionEntity companion) {
+                    stances.add(this.predictedStances.effective(entityId, companion.getStance(), now));
+                }
+            }
+        }
+        return StanceReadout.of(stances);
+    }
+
     public Component targetName(int target) {
         if (target == PartyTargets.ALL || target > this.party.size()) {
             return Component.translatable("dropzone.wheel.all");
@@ -96,6 +130,7 @@ public final class PartyWheelController {
         this.refreshParty(minecraft);
         if (this.state.isOpen()) {
             this.consumeTargetKeys(minecraft);
+            this.clicks.cursorOver(this.geometry().hit(this.offset));
         }
         if (this.state.guardsInteractions(Util.getMillis())) {
             this.releaseHeldInteractions(minecraft);
@@ -132,10 +167,15 @@ public final class PartyWheelController {
         if (event.getAction() != GLFW.GLFW_PRESS || !this.state.guardsInteractions(Util.getMillis())) {
             return;
         }
-        Options options = Minecraft.getInstance().options;
+        Minecraft minecraft = Minecraft.getInstance();
+        Options options = minecraft.options;
         int button = event.getButton();
-        if (options.keyAttack.matchesMouse(button) || options.keyUse.matchesMouse(button) || options.keyPickItem.matchesMouse(button)) {
+        boolean choosing = options.keyAttack.matchesMouse(button) || options.keyUse.matchesMouse(button);
+        if (choosing || options.keyPickItem.matchesMouse(button)) {
             event.setCanceled(true);
+        }
+        if (choosing && this.state.isOpen()) {
+            this.clickSlice(minecraft);
         }
     }
 
@@ -153,21 +193,27 @@ public final class PartyWheelController {
                 || !minecraft.isWindowActive()
                 || minecraft.player.isDeadOrDying()
                 || (this.state.isOpen() && this.party.isEmpty());
-        PartyWheelState.Transition transition = this.state.update(keyDown, interrupted, !this.party.isEmpty(), Util.getMillis());
+        long now = Util.getMillis();
+        PartyWheelState.Transition transition = this.state.update(keyDown, interrupted, !this.party.isEmpty(), now);
         switch (transition) {
-            case OPENED -> this.open(minecraft);
+            case OPENED -> {
+                this.open(minecraft);
+                this.fade.fadeIn(now);
+            }
             case TAPPED -> this.tap(minecraft);
-            case RELEASED -> this.release(minecraft);
+            case RELEASED -> this.fade.fadeOutAfterHolding(now, this.release(minecraft));
+            case CANCELLED -> this.fade.hideAtOnce();
             case REFUSED -> this.say(minecraft, Component.translatable("dropzone.wheel.message.no_party"));
-            case CANCELLED, NONE -> {
+            case NONE -> {
             }
         }
     }
 
     private void open(Minecraft minecraft) {
         this.offset = WheelOffset.ZERO;
+        this.clicks.reset();
         this.target = PartyTargets.clamp(this.target, this.party.size());
-        this.crosshair = sampleCrosshair(minecraft);
+        this.crosshair = WheelAim.sample(minecraft);
         this.releaseHeldInteractions(minecraft);
     }
 
@@ -178,21 +224,52 @@ public final class PartyWheelController {
         }
         int repeatTarget = PartyTargets.clamp(this.lastOrder.target(), this.party.size());
         PartyOrder order = this.lastOrder.order();
-        if (order.sentKind().isPresent()) {
-            this.issue(minecraft, order, repeatTarget);
+        if (order.needsAim()) {
+            this.issueAimed(minecraft, order, repeatTarget, WheelAim.sample(minecraft));
             return;
         }
-        this.say(minecraft, Component.translatable(
-                "dropzone.wheel.message.tap_repeat",
-                orderName(order, WheelCrosshair.NOTHING),
-                this.targetName(repeatTarget)));
+        this.issue(minecraft, order, repeatTarget);
+    }
+
+    private void issueAimed(Minecraft minecraft, PartyOrder order, int orderTarget, WheelCrosshair aim) {
+        List<Integer> entityIds = this.entityIdsFor(orderTarget);
+        if (entityIds.isEmpty()) {
+            return;
+        }
+        if (order == PartyOrder.ATTACK) {
+            this.attack(minecraft, entityIds, aim);
+        } else {
+            this.move(minecraft, entityIds, aim);
+        }
+    }
+
+    private void attack(Minecraft minecraft, List<Integer> entityIds, WheelCrosshair aim) {
+        if (aim.kind() == WheelCrosshair.Kind.ENTITY) {
+            PacketDistributor.sendToServer(new PartyAttackOrderPayload(entityIds, aim.entityId()));
+        } else if (aim.orePos() != null) {
+            PacketDistributor.sendToServer(new PartyBlockOrderPayload(entityIds, PartyBlockOrderKind.MINE, aim.orePos()));
+        } else {
+            this.say(minecraft, Component.translatable("dropzone.wheel.message.nothing_to_attack"));
+        }
+    }
+
+    private void move(Minecraft minecraft, List<Integer> entityIds, WheelCrosshair aim) {
+        BlockPos target = aim.moveTarget();
+        if (target == null) {
+            this.say(minecraft, Component.translatable("dropzone.wheel.message.nothing_to_move_to"));
+            return;
+        }
+        PacketDistributor.sendToServer(new PartyBlockOrderPayload(entityIds, PartyBlockOrderKind.MOVE, target));
+        this.heldFromWheel.addAll(entityIds);
     }
 
     private void issue(Minecraft minecraft, PartyOrder order, int orderTarget) {
+        if (order.needsAim()) {
+            this.issueAimed(minecraft, order, orderTarget, this.crosshair);
+            return;
+        }
         Optional<PartyOrderKind> kind = order.sentKind();
         if (kind.isEmpty()) {
-            this.say(minecraft, Component.translatable(
-                    "dropzone.wheel.message.ordered", orderName(order, this.crosshair), this.targetName(orderTarget)));
             return;
         }
         List<Integer> entityIds = this.entityIdsFor(orderTarget);
@@ -203,7 +280,18 @@ public final class PartyWheelController {
         switch (kind.get()) {
             case HOLD -> this.heldFromWheel.addAll(entityIds);
             case FOLLOW -> this.heldFromWheel.removeAll(entityIds);
-            case NEXT_STANCE -> {
+            case NEXT_STANCE -> this.predictNextStance(entityIds);
+        }
+    }
+
+    private void predictNextStance(List<Integer> entityIds) {
+        Minecraft minecraft = Minecraft.getInstance();
+        long now = Util.getMillis();
+        for (int entityId : entityIds) {
+            if (minecraft.level != null && minecraft.level.getEntity(entityId) instanceof CompanionEntity companion) {
+                CombatStance next = this.predictedStances.effective(entityId, companion.getStance(), now).next();
+                this.predictedStances.predict(entityIds, next, now);
+                return;
             }
         }
     }
@@ -215,23 +303,43 @@ public final class PartyWheelController {
         return List.of(this.party.get(orderTarget - 1).entityId());
     }
 
-    private void release(Minecraft minecraft) {
+    private long release(Minecraft minecraft) {
         WheelHit hit = this.geometry().hit(this.offset);
-        switch (hit.region()) {
-            case HUB -> {
-                if (PartyTargets.isSelectable(hit.hubSegment(), this.party.size())) {
-                    this.target = hit.hubSegment();
-                    this.say(minecraft, Component.translatable("dropzone.wheel.message.commanding", this.targetName(this.target)));
-                }
-            }
-            case ORDER -> {
-                PartyOrder order = hit.order();
-                this.lastOrder = new IssuedOrder(this.target, order);
-                this.issue(minecraft, order, this.target);
-            }
-            case NONE -> {
-            }
+        if (this.clicks.releaseRepeatsTheClick(hit)) {
+            return 0L;
         }
+        this.apply(minecraft, hit);
+        return hit.region() == WheelHit.Region.ORDER ? hit.order().confirmationHoldMillis() : 0L;
+    }
+
+    private void clickSlice(Minecraft minecraft) {
+        WheelHit hit = this.geometry().hit(this.offset);
+        if (this.apply(minecraft, hit)) {
+            this.clicks.clicked(hit);
+        }
+    }
+
+    private boolean apply(Minecraft minecraft, WheelHit hit) {
+        return switch (hit.region()) {
+            case HUB -> this.selectTarget(minecraft, hit.hubSegment());
+            case ORDER -> this.giveOrder(minecraft, hit.order());
+            case NONE -> false;
+        };
+    }
+
+    private boolean selectTarget(Minecraft minecraft, int hubSegment) {
+        if (!PartyTargets.isSelectable(hubSegment, this.party.size())) {
+            return false;
+        }
+        this.target = hubSegment;
+        this.say(minecraft, Component.translatable("dropzone.wheel.message.commanding", this.targetName(this.target)));
+        return true;
+    }
+
+    private boolean giveOrder(Minecraft minecraft, PartyOrder order) {
+        this.lastOrder = new IssuedOrder(this.target, order);
+        this.issue(minecraft, order, this.target);
+        return true;
     }
 
     private void refreshParty(Minecraft minecraft) {
@@ -291,28 +399,15 @@ public final class PartyWheelController {
         return switch (order) {
             case ATTACK -> switch (crosshair.kind()) {
                 case ENTITY -> Component.translatable("dropzone.wheel.order.attack_target", crosshair.name());
-                case BLOCK -> Component.translatable("dropzone.wheel.order.mine_target", crosshair.name());
+                case BLOCK -> crosshair.orePos() != null
+                        ? Component.translatable("dropzone.wheel.order.mine_target", crosshair.name())
+                        : Component.translatable("dropzone.wheel.order.attack");
                 case NOTHING -> Component.translatable("dropzone.wheel.order.attack");
             };
             case FOLLOW -> Component.translatable("dropzone.wheel.order.follow");
             case HOLD -> Component.translatable("dropzone.wheel.order.hold");
+            case MOVE -> Component.translatable(crosshair.moveTarget() != null ? "dropzone.wheel.order.move_there" : "dropzone.wheel.order.move");
             case STANCE -> Component.translatable("dropzone.wheel.order.stance");
         };
-    }
-
-    private static WheelCrosshair sampleCrosshair(Minecraft minecraft) {
-        HitResult hit = minecraft.hitResult;
-        if (hit instanceof EntityHitResult entityHit
-                && entityHit.getEntity() instanceof LivingEntity living
-                && !(living instanceof CompanionEntity companion && minecraft.player != null && companion.isOwnedBy(minecraft.player))) {
-            return new WheelCrosshair(WheelCrosshair.Kind.ENTITY, living.getDisplayName());
-        }
-        if (hit instanceof BlockHitResult blockHit && hit.getType() == HitResult.Type.BLOCK && minecraft.level != null) {
-            BlockState block = minecraft.level.getBlockState(blockHit.getBlockPos());
-            if (!block.isAir()) {
-                return new WheelCrosshair(WheelCrosshair.Kind.BLOCK, block.getBlock().getName());
-            }
-        }
-        return WheelCrosshair.NOTHING;
     }
 }
