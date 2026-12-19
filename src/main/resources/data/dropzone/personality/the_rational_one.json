@@ -1821,6 +1821,69 @@
         "Noted. I will update my plans accordingly.",
         "Thank you for the report. Adequate."
       ]
+    },
+    "banter.topic.work_mining.open": {
+      "any": [
+        "Vein yield is above average, %2$s. Continue.",
+        "%2$s, tunnel integrity is acceptable. Efficiency could improve by five percent.",
+        "Torch coverage at this depth is adequate, %2$s."
+      ]
+    },
+    "banter.topic.work_wood_cutting.open": {
+      "any": [
+        "%2$s, a replanting rate of one to one is sustainable. Maintain it.",
+        "Chopping speed is nominal, %2$s. Keep the rhythm.",
+        "Wood stock is sufficient for two days, %2$s. Plan accordingly."
+      ]
+    },
+    "banter.topic.work_farming.open": {
+      "any": [
+        "%2$s, crop yield is steady. Soil moisture is optimal.",
+        "Harvest timing matters, %2$s. Cutting on time raises yield measurably.",
+        "Field status: stable, %2$s. No intervention needed."
+      ]
+    },
+    "banter.topic.work_fishing.open": {
+      "any": [
+        "%2$s, catch rate is within expectations. Patience is a resource.",
+        "Bite frequency: low, %2$s. Move the line if it stays low.",
+        "Current stock: adequate, %2$s. Continue."
+      ]
+    },
+    "banter.topic.work_husbandry.open": {
+      "any": [
+        "%2$s, herd size is stable. Breeding rate acceptable.",
+        "Feed supply is sufficient for the week, %2$s.",
+        "Animal health: good, %2$s. No concerns."
+      ]
+    },
+    "banter.topic.work_cooking.open": {
+      "any": [
+        "%2$s, nutritional value of this meal is sufficient. Taste is secondary.",
+        "Cooking time is within tolerance, %2$s.",
+        "Meals are being produced at a good rate, %2$s."
+      ]
+    },
+    "banter.topic.work_smelting.open": {
+      "any": [
+        "%2$s, furnace uptime is high. Fuel consumption is acceptable.",
+        "Ingot output matches expectations, %2$s.",
+        "Smelting queue: manageable, %2$s."
+      ]
+    },
+    "banter.topic.work_crafting.open": {
+      "any": [
+        "%2$s, crafting accuracy is high. Waste is minimal.",
+        "Tool durability should improve with this batch, %2$s.",
+        "Workshop output is steady, %2$s. Adequate."
+      ]
+    },
+    "banter.work.reply": {
+      "any": [
+        "Acknowledged, %1$s.",
+        "Agreed. Continue.",
+        "Understood. Efficient."
+      ]
     }
   }
 }

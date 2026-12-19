@@ -1822,6 +1822,69 @@
         "That sounds scary, and kind of wonderful. I'm glad you're okay.",
         "I wish I'd been there. I mean it. Next time, maybe."
       ]
+    },
+    "banter.topic.work_mining.open": {
+      "any": [
+        "Um, %2$s, it's kind of dark down here. But I like working with you.",
+        "Sorry, %2$s, I keep apologizing to the rocks. Is that weird?",
+        "%2$s, do you think the ore minds being dug up? Sorry. Silly question."
+      ]
+    },
+    "banter.topic.work_wood_cutting.open": {
+      "any": [
+        "%2$s, I feel bad for the trees. But we replant them, so... that's okay, right?",
+        "Um, the forest is so peaceful, %2$s. I don't want to be too loud.",
+        "I hope I'm cutting these right, %2$s. Sorry if I'm slow."
+      ]
+    },
+    "banter.topic.work_farming.open": {
+      "any": [
+        "%2$s, the sprouts are so tiny and brave. I really love them.",
+        "Um, I hope I'm not trampling anything, %2$s. Sorry!",
+        "Look, %2$s, a new row came in. It makes me happy."
+      ]
+    },
+    "banter.topic.work_fishing.open": {
+      "any": [
+        "%2$s, it's so quiet by the water. I don't mind waiting.",
+        "Um, I got a bite, but I'm too nervous to pull. Sorry, %2$s.",
+        "I like fishing with you, %2$s. It doesn't need talking."
+      ]
+    },
+    "banter.topic.work_husbandry.open": {
+      "any": [
+        "%2$s, the calves are so soft. I hope I'm not bothering them.",
+        "Um, I think the chickens like me, %2$s. Maybe.",
+        "Sorry, %2$s, I talk to the sheep. They don't judge."
+      ]
+    },
+    "banter.topic.work_cooking.open": {
+      "any": [
+        "%2$s, I made extra, in case anyone's hungry. Um, you can have some.",
+        "I hope it tastes okay, %2$s. I followed the recipe really carefully.",
+        "Um, the kitchen is warm, %2$s. I like it here."
+      ]
+    },
+    "banter.topic.work_smelting.open": {
+      "any": [
+        "%2$s, the furnace is so bright. I keep staring at it. Sorry.",
+        "I hope I'm not wasting fuel, %2$s. I'm trying to be careful.",
+        "Um, it's kind of nice watching things melt, %2$s."
+      ]
+    },
+    "banter.topic.work_crafting.open": {
+      "any": [
+        "%2$s, I made this myself. Um, it's not perfect, but I tried.",
+        "Sorry if I'm slow at this, %2$s. I want to get it right.",
+        "I hope the others like what I make, %2$s."
+      ]
+    },
+    "banter.work.reply": {
+      "any": [
+        "Oh, um, yes. I think so too, %1$s.",
+        "Thanks for talking with me, %1$s.",
+        "Sorry, I don't know what to say. But I agree."
+      ]
     }
   }
 }

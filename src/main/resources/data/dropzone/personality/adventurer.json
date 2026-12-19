@@ -1807,6 +1807,69 @@
         "Ha! Next time I'm coming along, %1$s. No arguments.",
         "That's a story! Say it again, slower."
       ]
+    },
+    "banter.topic.work_mining.open": {
+      "any": [
+        "Every swing down here could hit diamonds, %2$s. Every swing!",
+        "%2$s, ever notice mines have the best echoes? Perfect for dramatic speeches.",
+        "Struck coal again, %2$s. I'm calling it legendary until somebody checks."
+      ]
+    },
+    "banter.topic.work_wood_cutting.open": {
+      "any": [
+        "Ten trees down, %2$s, and each one fell like a plot twist.",
+        "%2$s, I swear the forest groans every time I chop. It knows who I am.",
+        "Timber, %2$s! I never get tired of shouting it."
+      ]
+    },
+    "banter.topic.work_farming.open": {
+      "any": [
+        "Look at those rows, %2$s! Tomorrow's heroes eat what we plant today.",
+        "%2$s, farming is just slow adventure. The monsters are weeds.",
+        "Wheat everywhere, %2$s. Epic, in a quiet way."
+      ]
+    },
+    "banter.topic.work_fishing.open": {
+      "any": [
+        "Any bite yet, %2$s? I want the one that got away to have a name.",
+        "%2$s, fishing is waiting for a story to bite. I'm very patient. Okay, I'm not.",
+        "Big one, %2$s! Wait, no. Boot. Still counts."
+      ]
+    },
+    "banter.topic.work_husbandry.open": {
+      "any": [
+        "These animals have more personality than most heroes, %2$s.",
+        "%2$s, I've named every cow. Don't ask me to eat one.",
+        "Look at the little ones, %2$s. A new generation, ready for adventure."
+      ]
+    },
+    "banter.topic.work_cooking.open": {
+      "any": [
+        "Something smells legendary, %2$s. Save me a bite!",
+        "%2$s, a hero marches on a full stomach. Cook faster!",
+        "Every great quest starts and ends at a table, %2$s."
+      ]
+    },
+    "banter.topic.work_smelting.open": {
+      "any": [
+        "Watch that furnace glow, %2$s. Raw ore into treasure, just like the stories.",
+        "%2$s, smelting is basically alchemy. I love it.",
+        "Another ingot, %2$s. Another piece of the legend."
+      ]
+    },
+    "banter.topic.work_crafting.open": {
+      "any": [
+        "%2$s, I made this myself. It'll have its own song one day.",
+        "Every tool starts as a pile of nothing, %2$s. Best kind of origin story.",
+        "Hammer, tongs, glory, %2$s. Let's make something worth telling."
+      ]
+    },
+    "banter.work.reply": {
+      "any": [
+        "Ha! Right, %1$s? I'll tell that story later.",
+        "You always find the fun in it, %1$s.",
+        "Agreed! Back to the legend."
+      ]
     }
   }
 }

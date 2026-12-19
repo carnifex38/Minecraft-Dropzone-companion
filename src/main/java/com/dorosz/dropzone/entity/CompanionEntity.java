@@ -2220,6 +2220,37 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.lastFoodRestockAttemptTick = tick;
     }
 
+    public Optional<WorkJob> activeWorkJob() {
+        if (!this.workJobRunning || this.isOnBreak()) {
+            return Optional.empty();
+        }
+        if (this.miningState.activeSitePos() != null) {
+            return Optional.of(WorkJob.MINING);
+        }
+        if (this.woodCuttingState.activeSitePos() != null) {
+            return Optional.of(WorkJob.WOOD_CUTTING);
+        }
+        if (this.farmingState.activeSitePos() != null) {
+            return Optional.of(WorkJob.FARMING);
+        }
+        if (this.fishingState.activeSitePos() != null) {
+            return Optional.of(WorkJob.FISHING);
+        }
+        if (this.husbandryState.activeSitePos() != null) {
+            return Optional.of(WorkJob.HUSBANDRY);
+        }
+        if (this.getFurnaceWorkState(WorkJob.COOKING).activeSitePos() != null) {
+            return Optional.of(WorkJob.COOKING);
+        }
+        if (this.getFurnaceWorkState(WorkJob.SMELTING).activeSitePos() != null) {
+            return Optional.of(WorkJob.SMELTING);
+        }
+        if (this.craftingState.activeSitePos() != null) {
+            return Optional.of(WorkJob.CRAFTING);
+        }
+        return Optional.empty();
+    }
+
     public Optional<BlockPos> activeWorkSitePos() {
         for (BlockPos sitePos : this.claimedSitePositions()) {
             if (sitePos != null) {

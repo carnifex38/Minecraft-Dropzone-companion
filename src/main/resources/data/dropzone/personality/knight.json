@@ -1807,6 +1807,69 @@
         "A worthy tale, %1$s. I shall remember it.",
         "I confess I envy you, %1$s. Next time, I march with you."
       ]
+    },
+    "banter.topic.work_mining.open": {
+      "any": [
+        "Honest labor, %2$s. There is nobility in the dark.",
+        "I confess, %2$s, the quiet of the mine steadies the soul.",
+        "Strike true, %2$s. The earth yields to patient hands."
+      ]
+    },
+    "banter.topic.work_wood_cutting.open": {
+      "any": [
+        "A felled tree gives shelter, %2$s. That is no small thing.",
+        "%2$s, I confess I find the work of the axe a worthy discipline.",
+        "We replant what we take, %2$s. That is the way of an honorable woodsman."
+      ]
+    },
+    "banter.topic.work_farming.open": {
+      "any": [
+        "The harvest is a vow kept, %2$s.",
+        "%2$s, I confess, tending the soil is as sacred to me as the sword.",
+        "Good furrows, %2$s. A well-kept field is a kingdom in miniature."
+      ]
+    },
+    "banter.topic.work_fishing.open": {
+      "any": [
+        "A knight learns patience at the water's edge, %2$s.",
+        "I confess, %2$s, there is peace in waiting for the line.",
+        "May the river be generous, %2$s."
+      ]
+    },
+    "banter.topic.work_husbandry.open": {
+      "any": [
+        "A good shepherd guards before he herds, %2$s.",
+        "%2$s, I confess, I feel a duty to every creature in this pen.",
+        "The herd thrives, %2$s. That is worth more than any trophy."
+      ]
+    },
+    "banter.topic.work_cooking.open": {
+      "any": [
+        "A shared meal is the oldest oath, %2$s.",
+        "I confess, %2$s, I would sooner defend this kitchen than a castle.",
+        "The table is set, %2$s. Let us break bread in good company."
+      ]
+    },
+    "banter.topic.work_smelting.open": {
+      "any": [
+        "Fire and ore, %2$s. The forge is where a knight's armor is born.",
+        "%2$s, I confess, the glow of a furnace stirs old memories.",
+        "Pure metal from raw stone, %2$s. A fitting parable."
+      ]
+    },
+    "banter.topic.work_crafting.open": {
+      "any": [
+        "A tool well made is a tool well loved, %2$s.",
+        "%2$s, I confess I envy your steady hands at the bench.",
+        "Craft it well, %2$s. Someone will trust their life to it."
+      ]
+    },
+    "banter.work.reply": {
+      "any": [
+        "Well said, %1$s. Let us continue.",
+        "I concur, %1$s. Good work, both of us.",
+        "Quite so, %1$s. To our duties."
+      ]
     }
   }
 }

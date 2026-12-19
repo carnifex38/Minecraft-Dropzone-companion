@@ -932,6 +932,17 @@ Built 2026-12-18 after topic banter, pinned by unit tests and GameTests, not see
 - Restart the game: an old story should not be retold afterwards (the log is not saved).
 - Retellings should be the most common topic after you come back from an outing, but never closer than 90 seconds apart and never about the same story twice to the same companion.
 
+### Work-site chatter
+
+Built 2026-12-18 after the retelling, pinned by unit tests and GameTests, not seen in a live game. Needs two companions at work near each other, Companion Banter switched on.
+
+- Put two companions on Work Sites whose areas touch (or within 12 blocks of each other), say a miner next to a woodcutter, and let them work for a few minutes. One should say something about their own job, addressing the other by name, as a bubble and a chat line, and the other should answer.
+- Try one of each job (Mining, Wood Cutting, Farming, Fishing, Husbandry, Cooking, Smelting, Crafting): each should talk about its own job, never about the partner's.
+- A working companion standing next to an idle one (Home, nothing to do, or on a break) should not start a job topic.
+- Courier never talks shop.
+- The same job should not repeat for about seven and a half minutes, and in all there should never be two exchanges closer than 90 seconds apart.
+- With a companion who has just come back from the field, the retelling should win over a job topic.
+
 ### Player relations: owner protection, allies and enemies
 
 - Not seen live yet, and the typed-name path and the Allies and Enemies screen need two players (a second account or a second client on the same world). Open a companion's Behavior tab and click Allies and Enemies. The screen should list "Protect my companions from me" (on), empty Allies and Enemies lists, a name box with Add Ally and Add Enemy, and Done, with a second switch, "Retaliate Against Players", under the first (added 2026-12-14, not seen live; it is the setting of the companion whose Behavior tab you opened the screen from: flip it, press Done, reopen the screen and confirm it stayed, and open the screen from a second companion and confirm it shows that companion's own value); check it at GUI scales 1 to 4 (the title and the footer stay put, the rows between them scroll, nothing runs off the window).

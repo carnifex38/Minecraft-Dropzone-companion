@@ -18,7 +18,8 @@ public record ConversationSituation(
         Optional<Place> biome,
         Optional<Place> dimension,
         Optional<Place> structure,
-        Optional<Recap> recap
+        Optional<Recap> recap,
+        Optional<String> workKey
 ) {
     public enum Weather {
         CLEAR(""),
@@ -74,6 +75,7 @@ public record ConversationSituation(
         private Optional<Place> dimension = Optional.empty();
         private Optional<Place> structure = Optional.empty();
         private Optional<Recap> recap = Optional.empty();
+        private Optional<String> workKey = Optional.empty();
 
         private Builder(String ownerName, String partnerName) {
             this.ownerName = ownerName;
@@ -150,11 +152,16 @@ public record ConversationSituation(
             return this;
         }
 
+        public Builder work(String workKey) {
+            this.workKey = Optional.of(workKey);
+            return this;
+        }
+
         public ConversationSituation build() {
             return new ConversationSituation(
                     this.ownerName, this.partnerName, this.ownerSurvival, this.ownerHealthFraction, this.ownerFoodLevel,
                     this.ticksSinceRest, this.ownerArmorValue, this.blocksBrokenRecently, this.partnerHealthFraction,
-                    this.partnerDefeatCount, this.weather, this.underground, this.biome, this.dimension, this.structure, this.recap);
+                    this.partnerDefeatCount, this.weather, this.underground, this.biome, this.dimension, this.structure, this.recap, this.workKey);
         }
     }
 }

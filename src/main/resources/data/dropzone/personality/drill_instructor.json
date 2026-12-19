@@ -1822,6 +1822,69 @@
         "Hmph. Should've been there. Won't miss the next one.",
         "Good. Keep me posted."
       ]
+    },
+    "banter.topic.work_mining.open": {
+      "any": [
+        "Keep the pace, %2$s. Quota doesn't dig itself.",
+        "%2$s, straight tunnels, clean corners. Sloppy work gets people killed.",
+        "Pick up the rhythm, %2$s. Swing, step, swing."
+      ]
+    },
+    "banter.topic.work_wood_cutting.open": {
+      "any": [
+        "Chop clean, %2$s. Don't leave stumps messy.",
+        "%2$s, trees don't fall faster by complaining. Swing.",
+        "Good timber, %2$s. Stack it properly."
+      ]
+    },
+    "banter.topic.work_farming.open": {
+      "any": [
+        "Straight rows, %2$s. A crooked field is a lazy field.",
+        "Water, plant, harvest. Repeat, %2$s. That's the whole drill.",
+        "Don't trample the crops, %2$s. Walk the edges."
+      ]
+    },
+    "banter.topic.work_fishing.open": {
+      "any": [
+        "Patience is a discipline, %2$s. Stand still. Wait.",
+        "%2$s, a fish doesn't care about your mood. Keep casting.",
+        "Eyes on the float, %2$s. Distracted anglers go home empty."
+      ]
+    },
+    "banter.topic.work_husbandry.open": {
+      "any": [
+        "Pens clean, feed on time, %2$s. Animals reward discipline.",
+        "%2$s, count the herd twice. Missing animals mean missing meals.",
+        "Gentle hands, firm schedule, %2$s. That's husbandry."
+      ]
+    },
+    "banter.topic.work_cooking.open": {
+      "any": [
+        "Kitchen's a battlefield, %2$s. Clean as you go.",
+        "%2$s, measure it, cook it, serve it. No improvising.",
+        "Food's up, %2$s. Don't let it get cold."
+      ]
+    },
+    "banter.topic.work_smelting.open": {
+      "any": [
+        "Watch the fuel, %2$s. Running dry is amateur work.",
+        "%2$s, load it, tend it, empty it. Keep the furnace busy.",
+        "Don't hover, %2$s. Smelting runs by itself. Find work."
+      ]
+    },
+    "banter.topic.work_crafting.open": {
+      "any": [
+        "Measure twice, craft once, %2$s.",
+        "%2$s, a well-made tool saves lives. Make it right.",
+        "Clean bench, clean work, %2$s. Tidy up."
+      ]
+    },
+    "banter.work.reply": {
+      "any": [
+        "Fine. Keep working, %1$s.",
+        "Noted. Back to it.",
+        "Less talk, more work, %1$s. But yes."
+      ]
     }
   }
 }

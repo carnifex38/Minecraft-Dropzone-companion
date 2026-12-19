@@ -1807,6 +1807,69 @@
         "I wish I'd been there... but I'm glad to hear it.",
         "Mm. I'll think about that for a while."
       ]
+    },
+    "banter.topic.work_mining.open": {
+      "any": [
+        "It's peaceful down here, %2$s. Just the sound of the pickaxe.",
+        "%2$s, I hope the tunnel's safe. I'll keep an ear out.",
+        "I like working beside you, %2$s. It's quiet, but good."
+      ]
+    },
+    "banter.topic.work_wood_cutting.open": {
+      "any": [
+        "The forest smells nice, %2$s. I don't mind the work.",
+        "%2$s, each chop sounds like a small heartbeat. I like it.",
+        "I hope the birds don't mind us, %2$s."
+      ]
+    },
+    "banter.topic.work_farming.open": {
+      "any": [
+        "The garden's coming along, %2$s. It makes me happy.",
+        "%2$s, I water them gently. I think they can tell.",
+        "A quiet field, %2$s. Just us and the growing things."
+      ]
+    },
+    "banter.topic.work_fishing.open": {
+      "any": [
+        "The water's calm, %2$s. I could sit here all day.",
+        "%2$s, I'm not even sure I want to catch anything. It's lovely.",
+        "Shall we wait together, %2$s? No hurry."
+      ]
+    },
+    "banter.topic.work_husbandry.open": {
+      "any": [
+        "The animals trust us, %2$s. That means something.",
+        "%2$s, the lambs follow me around. I don't mind.",
+        "They're so gentle, %2$s. I hope they're happy here."
+      ]
+    },
+    "banter.topic.work_cooking.open": {
+      "any": [
+        "I hope everyone likes it, %2$s. I made it with care.",
+        "%2$s, warm food feels like a small kindness.",
+        "Something simple tonight, %2$s. Simple is good."
+      ]
+    },
+    "banter.topic.work_smelting.open": {
+      "any": [
+        "The fire's warm, %2$s. I could stand here all evening.",
+        "%2$s, watching the metal change is oddly calming.",
+        "I hope the fuel lasts, %2$s. I'll keep watch."
+      ]
+    },
+    "banter.topic.work_crafting.open": {
+      "any": [
+        "I hope it turns out nicely, %2$s. I'm taking my time.",
+        "%2$s, each stitch, each nail... it's a quiet kind of care.",
+        "Small things, made well, %2$s. That's enough for me."
+      ]
+    },
+    "banter.work.reply": {
+      "any": [
+        "Mm. Yes, I think so too, %1$s.",
+        "I like working near you, %1$s.",
+        "It's nice to hear you say that."
+      ]
     }
   }
 }

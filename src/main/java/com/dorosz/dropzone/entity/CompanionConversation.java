@@ -1,6 +1,7 @@
 package com.dorosz.dropzone.entity;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -66,9 +67,13 @@ public final class CompanionConversation {
             return Result.NOT_HANDLED;
         }
         AdventureLog adventures = ConversationBook.adventuresOf(owner.getUUID());
+        Optional<WorkJob> job = this.companion.activeWorkJob();
         CompanionEntity partner = neighbours.stream()
                 .filter(neighbour -> adventures.bestFor(this.companion.getUUID(), neighbour.getUUID(), now).isPresent())
                 .findFirst()
+                .or(() -> job.isPresent()
+                        ? neighbours.stream().filter(neighbour -> neighbour.activeWorkJob().isPresent()).findFirst()
+                        : Optional.empty())
                 .orElse(neighbours.get(0));
         ConversationSituation situation = this.situation(level, owner, partner, ledger, adventures, now);
         Optional<ConversationChoice> choice = ConversationPlanner.plan(situation, ledger, now, this.companion.getRandom()::nextDouble);
@@ -140,6 +145,9 @@ public final class CompanionConversation {
         if (!ledger.isCoolingDown(ConversationTopic.AREA_STRUCTURE, now)) {
             NotableStructure.fromPosition(level.structureManager(), ownerPos)
                     .ifPresent(structure -> builder.structure(structure.name(), structureWord(structure)));
+        }
+        if (partner.activeWorkJob().isPresent()) {
+            this.companion.activeWorkJob().ifPresent(job -> builder.work(job.name().toLowerCase(Locale.ROOT)));
         }
         adventures.bestFor(this.companion.getUUID(), partner.getUUID(), now)
                 .ifPresent(event -> builder.recap(event.kind(), Long.toString(event.id()), event.subject()));

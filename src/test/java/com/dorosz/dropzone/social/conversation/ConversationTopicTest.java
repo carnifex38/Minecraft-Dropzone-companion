@@ -111,6 +111,38 @@ class ConversationTopicTest {
     }
 
     @Test
+    void aWorkTopicIsEligibleOnlyForTheJobThePairIsDoing() {
+        ConversationSituation mining = calm().work("mining").build();
+
+        for (ConversationTopic topic : ConversationTopic.values()) {
+            assertEquals(topic == ConversationTopic.WORK_MINING, topic.isEligible(mining), topic + " against a mining pair");
+        }
+        assertTrue(ConversationTopic.WORK_MINING.isWork());
+        assertFalse(ConversationTopic.RECAP_PLACE.isWork());
+    }
+
+    @Test
+    void everyWorkJobHasItsOwnTopicAndNoWorkTopicTracksASubject() {
+        for (String job : new String[] {"mining", "wood_cutting", "farming", "fishing", "husbandry", "cooking", "smelting", "crafting"}) {
+            ConversationSituation situation = calm().work(job).build();
+            long eligible = java.util.Arrays.stream(ConversationTopic.values()).filter(topic -> topic.isEligible(situation)).count();
+            assertEquals(1L, eligible, job);
+            ConversationTopic topic = ConversationTopic.valueOf("WORK_" + job.toUpperCase(java.util.Locale.ROOT));
+            assertEquals("", topic.subjectKey(situation));
+            assertFalse(topic.requiresNewSubject());
+            assertEquals(java.util.Optional.of("banter.work.reply"), topic.fixedReplyKey());
+        }
+    }
+
+    @Test
+    void aWorkOpenerAddressesThePartner() {
+        String[] args = ConversationTopic.WORK_FARMING.openerArgs(calm().work("farming").build());
+
+        assertEquals("Mia", args[1]);
+        assertEquals("Peter", args[2]);
+    }
+
+    @Test
     void weatherIsRainOnlyWhileItRainsAndThunderOnlyDuringAStorm() {
         assertEquals(ConversationSituation.Weather.CLEAR, ConversationSituation.Weather.of(false, false));
         assertEquals(ConversationSituation.Weather.CLEAR, ConversationSituation.Weather.of(false, true));

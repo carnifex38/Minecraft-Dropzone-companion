@@ -1824,6 +1824,69 @@
         "Sounds like a good one. Tell me more later.",
         "Ha. Wouldn't have missed it if I'd known."
       ]
+    },
+    "banter.topic.work_mining.open": {
+      "any": [
+        "Rock's the only thing here that hits back, %2$s. I like it.",
+        "%2$s, you dig, I watch the tunnel. Nothing gets past me.",
+        "Good steady swing, %2$s. Almost like fighting, but quieter."
+      ]
+    },
+    "banter.topic.work_wood_cutting.open": {
+      "any": [
+        "Nice chop, %2$s. Trees don't fight back, which is its own kind of boring.",
+        "%2$s, I keep one ear on the forest. Something's always out there.",
+        "Timber, %2$s. Splits just like a skull. Sorry. Habit."
+      ]
+    },
+    "banter.topic.work_farming.open": {
+      "any": [
+        "Fields are peaceful, %2$s. I'll stand guard anyway.",
+        "%2$s, scarecrows and me. We're a team.",
+        "Pull the weeds, %2$s. I'll pull the zombies."
+      ]
+    },
+    "banter.topic.work_fishing.open": {
+      "any": [
+        "Waiting's the hard part, %2$s. I'd rather hit something.",
+        "%2$s, catch anything? Don't make me wade in there.",
+        "Quiet water, %2$s. I don't trust quiet water."
+      ]
+    },
+    "banter.topic.work_husbandry.open": {
+      "any": [
+        "Cows are tougher than they look, %2$s. I respect that.",
+        "%2$s, no wolf gets through me to touch the herd.",
+        "Good animals, %2$s. They'd make decent guards, honestly."
+      ]
+    },
+    "banter.topic.work_cooking.open": {
+      "any": [
+        "Smells good, %2$s. Fighting runs on food.",
+        "%2$s, make it hearty. I'm not eating salad.",
+        "Save me the biggest piece, %2$s. I've earned it."
+      ]
+    },
+    "banter.topic.work_smelting.open": {
+      "any": [
+        "Furnace heat is the good kind of heat, %2$s. Nobody's swinging at me.",
+        "%2$s, you tend it, I'll guard it.",
+        "Iron, %2$s. Next best thing to a sword."
+      ]
+    },
+    "banter.topic.work_crafting.open": {
+      "any": [
+        "Make it strong, %2$s. Things break when I use them.",
+        "%2$s, that's a solid piece. I'd trust it in a fight.",
+        "Good workmanship, %2$s. I'll test it on something."
+      ]
+    },
+    "banter.work.reply": {
+      "any": [
+        "Heh. Yeah. Back to it, %1$s.",
+        "Right on, %1$s.",
+        "Can't argue with that."
+      ]
     }
   }
 }

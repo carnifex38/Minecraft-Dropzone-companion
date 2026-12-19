@@ -19,7 +19,15 @@ public enum ConversationTopic {
     AREA_STRUCTURE("area_structure", 2.5, 12000L, true, EnumSet.of(ConversationMood.AGREE, ConversationMood.WORRY, ConversationMood.SHRUG)),
     RECAP_PLACE("recap_place", 4.0, 3000L, Optional.of("banter.recap.reply")),
     RECAP_FALL("recap_fall", 4.0, 3000L, Optional.of("banter.recap.reply")),
-    RECAP_SCARE("recap_scare", 5.0, 3000L, Optional.of("banter.recap.reply"));
+    RECAP_SCARE("recap_scare", 5.0, 3000L, Optional.of("banter.recap.reply")),
+    WORK_MINING("work_mining", 2.0, 9000L, Optional.of("banter.work.reply")),
+    WORK_WOOD_CUTTING("work_wood_cutting", 2.0, 9000L, Optional.of("banter.work.reply")),
+    WORK_FARMING("work_farming", 2.0, 9000L, Optional.of("banter.work.reply")),
+    WORK_FISHING("work_fishing", 2.0, 9000L, Optional.of("banter.work.reply")),
+    WORK_HUSBANDRY("work_husbandry", 2.0, 9000L, Optional.of("banter.work.reply")),
+    WORK_COOKING("work_cooking", 2.0, 9000L, Optional.of("banter.work.reply")),
+    WORK_SMELTING("work_smelting", 2.0, 9000L, Optional.of("banter.work.reply")),
+    WORK_CRAFTING("work_crafting", 2.0, 9000L, Optional.of("banter.work.reply"));
 
     public static final double OWNER_HURT_MAX_HEALTH_FRACTION = 0.35;
     public static final int OWNER_HUNGRY_MAX_FOOD_LEVEL = 6;
@@ -78,6 +86,10 @@ public enum ConversationTopic {
         return this.moods;
     }
 
+    public boolean isWork() {
+        return this.key.startsWith("work_");
+    }
+
     public boolean isRecap() {
         return this.key.startsWith("recap_");
     }
@@ -103,6 +115,7 @@ public enum ConversationTopic {
             case RECAP_PLACE -> hasRecap(situation, AdventureEvent.Kind.PLACE);
             case RECAP_FALL -> hasRecap(situation, AdventureEvent.Kind.FALL);
             case RECAP_SCARE -> hasRecap(situation, AdventureEvent.Kind.SCARE);
+            case WORK_MINING, WORK_WOOD_CUTTING, WORK_FARMING, WORK_FISHING, WORK_HUSBANDRY, WORK_COOKING, WORK_SMELTING, WORK_CRAFTING -> situation.workKey().filter(job -> ("work_" + job).equals(this.key)).isPresent();
         };
     }
 

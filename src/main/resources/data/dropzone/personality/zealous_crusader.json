@@ -1807,6 +1807,69 @@
         "A tale worthy of song, %1$s! Tell it again!",
         "Alas that I missed it! But what a story, %1$s!"
       ]
+    },
+    "banter.topic.work_mining.open": {
+      "any": [
+        "Dig deep, %2$s! The earth shall yield its treasures to the righteous!",
+        "Every stone is a foe conquered, %2$s! Onward!",
+        "The mine echoes with our labor, %2$s! A song of stone and glory!"
+      ]
+    },
+    "banter.topic.work_wood_cutting.open": {
+      "any": [
+        "Fell them all, %2$s! Let the forest know our names!",
+        "The axe sings, %2$s! A hymn of timber!",
+        "Each tree falls with honor, %2$s! And we replant with greater honor!"
+      ]
+    },
+    "banter.topic.work_farming.open": {
+      "any": [
+        "Behold the harvest, %2$s! The fruits of our valor!",
+        "We sow in faith, %2$s, and reap in glory!",
+        "The fields stretch out like a banner, %2$s!"
+      ]
+    },
+    "banter.topic.work_fishing.open": {
+      "any": [
+        "Cast boldly, %2$s! The sea rewards the brave!",
+        "Each catch is a victory, %2$s!",
+        "Patience is a virtue worthy of legends, %2$s!"
+      ]
+    },
+    "banter.topic.work_husbandry.open": {
+      "any": [
+        "Tend the herd, %2$s! A shepherd is a king in his own right!",
+        "Behold our flock, %2$s! May they grow ever stronger!",
+        "The animals trust us, %2$s! We shall not betray that!"
+      ]
+    },
+    "banter.topic.work_cooking.open": {
+      "any": [
+        "A feast fit for heroes, %2$s! Let the cauldron bubble!",
+        "Great deeds begin with great meals, %2$s!",
+        "The kitchen is a battlefield of flavor, %2$s! Charge!"
+      ]
+    },
+    "banter.topic.work_smelting.open": {
+      "any": [
+        "The forge burns bright, %2$s! Ore becomes legend!",
+        "Behold the molten glory, %2$s!",
+        "Let the furnace roar, %2$s! Steel awaits!"
+      ]
+    },
+    "banter.topic.work_crafting.open": {
+      "any": [
+        "We craft with purpose, %2$s! Each tool a vow!",
+        "Behold what our hands have wrought, %2$s!",
+        "A fine blade begins at this bench, %2$s! Let us make greatness!"
+      ]
+    },
+    "banter.work.reply": {
+      "any": [
+        "Hear hear, %1$s! Onward!",
+        "Well spoken, %1$s! To work!",
+        "A fine sentiment, %1$s! Let us proceed!"
+      ]
     }
   }
 }

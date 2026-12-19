@@ -1807,6 +1807,69 @@
         "Hm. I regret not being present. Please send your notes.",
         "Noted, %1$s. I will check it against my own data."
       ]
+    },
+    "banter.topic.work_mining.open": {
+      "any": [
+        "Ore density here is above average, %2$s. I have a theory about the strata.",
+        "%2$s, the way the stone fractures tells you where the veins run. Observe.",
+        "Efficiency is up four percent since we changed the tunnel angle, %2$s. Note it."
+      ]
+    },
+    "banter.topic.work_wood_cutting.open": {
+      "any": [
+        "%2$s, the ring count says this oak is sixty years old. Fascinating. Also, firewood.",
+        "Observe the grain, %2$s. Every tree is a record of its seasons.",
+        "Felling angle matters, %2$s. A clean drop saves nearly a minute."
+      ]
+    },
+    "banter.topic.work_farming.open": {
+      "any": [
+        "%2$s, crop rotation is optimization with soil. I find it elegant.",
+        "Hydration looks ideal, %2$s. Yield should be excellent.",
+        "Wheat growth is stochastic, %2$s, and yet somehow reliable. Fascinating."
+      ]
+    },
+    "banter.topic.work_fishing.open": {
+      "any": [
+        "Bite frequency correlates with the light, %2$s. I'm collecting data.",
+        "%2$s, fishing is applied patience. I dislike patience, but the data is good.",
+        "The water here favors salmon, %2$s. Observe the pattern."
+      ]
+    },
+    "banter.topic.work_husbandry.open": {
+      "any": [
+        "Breeding pairs are a lesson in genetics, %2$s. Very clean results.",
+        "%2$s, the herd's behavior is more organized than a guild. Fascinating.",
+        "Feed ratios matter, %2$s. I adjusted them slightly. No one objected."
+      ]
+    },
+    "banter.topic.work_cooking.open": {
+      "any": [
+        "%2$s, cooking is chemistry with consequences. Mind the heat.",
+        "Temperature and timing, %2$s. Everything else is garnish.",
+        "I measured the stew, %2$s. It is acceptable. Possibly very good."
+      ]
+    },
+    "banter.topic.work_smelting.open": {
+      "any": [
+        "%2$s, the furnace is a controlled star. I adore it.",
+        "Ore to ingot at nearly one to one, %2$s. Efficient.",
+        "Observe the glow, %2$s. Color tells temperature. I'm taking notes."
+      ]
+    },
+    "banter.topic.work_crafting.open": {
+      "any": [
+        "%2$s, a recipe is a hypothesis you can hold. I like that.",
+        "Tolerance matters, %2$s. A good tool is a measured tool.",
+        "I'm refining this design, %2$s. The third iteration is promising."
+      ]
+    },
+    "banter.work.reply": {
+      "any": [
+        "A fair observation, %1$s. I shall note it.",
+        "Quite. Back to the data.",
+        "Interesting, %1$s. I had not considered that."
+      ]
     }
   }
 }

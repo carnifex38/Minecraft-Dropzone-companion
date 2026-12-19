@@ -1825,6 +1825,69 @@
         "Glad I stayed, then. Mostly.",
         "Noted. Don't expect me to be sorry I missed it."
       ]
+    },
+    "banter.topic.work_mining.open": {
+      "any": [
+        "Stone doesn't dig itself, %2$s. Pass the pickaxe.",
+        "%2$s, don't tell me it's the thrill of the dig. It's rocks.",
+        "Good vein, %2$s. Don't make a speech about it."
+      ]
+    },
+    "banter.topic.work_wood_cutting.open": {
+      "any": [
+        "More logs, %2$s. Always more logs.",
+        "%2$s, the axe is dull again. Not my fault.",
+        "Trees are free, %2$s. Time isn't."
+      ]
+    },
+    "banter.topic.work_farming.open": {
+      "any": [
+        "Crops grow when they want, %2$s. We just show up.",
+        "%2$s, weeds again. They never take a day off.",
+        "Another harvest, %2$s. Could be worse."
+      ]
+    },
+    "banter.topic.work_fishing.open": {
+      "any": [
+        "Fishing's mostly standing around, %2$s. I'm good at that.",
+        "%2$s, bite or no bite, I'm still paid in fish.",
+        "If something bites, you pull. Don't overthink it, %2$s."
+      ]
+    },
+    "banter.topic.work_husbandry.open": {
+      "any": [
+        "Cows eat, cows produce, %2$s. Simplest job we've got.",
+        "%2$s, count the sheep and don't fall asleep.",
+        "Animals don't care about your mood, %2$s. Feed them anyway."
+      ]
+    },
+    "banter.topic.work_cooking.open": {
+      "any": [
+        "Dinner's a task, not a performance, %2$s.",
+        "%2$s, hot food and no commentary. That's the whole recipe.",
+        "It's done when it's done, %2$s. Stop hovering."
+      ]
+    },
+    "banter.topic.work_smelting.open": {
+      "any": [
+        "Furnaces are the only coworkers who don't complain, %2$s.",
+        "%2$s, load, wait, unload. Nothing more.",
+        "Watch the fuel, %2$s. That's the only drama."
+      ]
+    },
+    "banter.topic.work_crafting.open": {
+      "any": [
+        "It's a tool, %2$s, not a masterpiece. It just has to work.",
+        "%2$s, measure once, curse twice, fix it.",
+        "Done is better than perfect, %2$s."
+      ]
+    },
+    "banter.work.reply": {
+      "any": [
+        "Yeah. Sure, %1$s.",
+        "Can't argue. Back to work.",
+        "Fine. Pass the tool."
+      ]
     }
   }
 }

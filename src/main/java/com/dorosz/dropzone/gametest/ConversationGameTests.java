@@ -12,6 +12,8 @@ import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.entity.CompanionConversation;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.CompanionMode;
+import com.dorosz.dropzone.entity.WorkJob;
+import com.dorosz.dropzone.entity.WorkSiteJobType;
 import com.dorosz.dropzone.social.PersonalityDefinition;
 import com.dorosz.dropzone.social.PersonalityRegistry;
 import com.dorosz.dropzone.social.RelationshipTier;
@@ -66,6 +68,33 @@ public final class ConversationGameTests {
                 scene.ledger().recordTopic(topic, "cooled", scene.now() - ConversationLedger.EXCHANGE_GAP_TICKS);
             }
         }
+    }
+
+    private static void putToWork(CompanionEntity companion, WorkJob job) {
+        var site = companion.blockPosition();
+        switch (job) {
+            case MINING -> companion.getMiningState().setActiveSite(site, WorkSiteJobType.TUNNEL);
+            case WOOD_CUTTING -> companion.getWoodCuttingState().setActiveSite(site);
+            case FARMING -> companion.getFarmingState().setActiveSite(site);
+            case FISHING -> companion.getFishingState().setActiveSite(site);
+            case HUSBANDRY -> companion.getHusbandryState().setActiveSite(site);
+            case COOKING, SMELTING -> companion.getFurnaceWorkState(job).setActiveSite(site);
+            case CRAFTING -> companion.getCraftingState().setActiveSite(site);
+            case COURIER -> {}
+        }
+        companion.setWorkJobRunning(true);
+    }
+
+    private static void clearWork(CompanionEntity companion) {
+        companion.getMiningState().clearActiveSite();
+        companion.getWoodCuttingState().clearActiveSite();
+        companion.getFarmingState().clearActiveSite();
+        companion.getFishingState().clearActiveSite();
+        companion.getHusbandryState().clearActiveSite();
+        companion.getFurnaceWorkState(WorkJob.COOKING).clearActiveSite();
+        companion.getFurnaceWorkState(WorkJob.SMELTING).clearActiveSite();
+        companion.getCraftingState().clearActiveSite();
+        companion.setWorkJobRunning(false);
     }
 
     private static boolean spokeTopic(Scene scene, ConversationTopic topic) {
@@ -440,6 +469,110 @@ public final class ConversationGameTests {
         AdventureLog adventures = ConversationBook.adventuresOf(scene.owner().getUUID());
         var told = adventures.bestFor(scene.first().getUUID(), UUID.randomUUID(), scene.now());
         helper.assertTrue(told.isPresent() && told.get().kind() == AdventureEvent.Kind.SCARE, "a near death should be in the log");
+        finish(helper, scene);
+    }
+
+    @GameTest(template = "empty")
+    public static void everyJobIsReadFromTheStateThatHoldsItsSite(GameTestHelper helper) {
+        Scene scene = scene(helper);
+        CompanionEntity companion = scene.first();
+        helper.assertTrue(companion.activeWorkJob().isEmpty(), "a companion with no job is not working");
+        for (WorkJob job : WorkJob.values()) {
+            if (job == WorkJob.COURIER) {
+                continue;
+            }
+            clearWork(companion);
+            putToWork(companion, job);
+            helper.assertTrue(companion.activeWorkJob().equals(Optional.of(job)), "a companion at a " + job + " site should report " + job + " but reports " + companion.activeWorkJob());
+        }
+        clearWork(companion);
+        finish(helper, scene);
+    }
+
+    @GameTest(template = "empty")
+    public static void aCompanionOnABreakOrBetweenJobsIsNotWorking(GameTestHelper helper) {
+        Scene scene = scene(helper);
+        CompanionEntity companion = scene.first();
+        putToWork(companion, WorkJob.FARMING);
+        helper.assertTrue(companion.activeWorkJob().isPresent(), "a farmer at a site should be working");
+
+        companion.setBreakEndsAtTick(scene.now() + 200L);
+        helper.assertTrue(companion.activeWorkJob().isEmpty(), "a companion on a break is not working");
+
+        companion.setBreakEndsAtTick(0L);
+        companion.setWorkJobRunning(false);
+        helper.assertTrue(companion.activeWorkJob().isEmpty(), "a companion whose job is not running is not working");
+        clearWork(companion);
+        finish(helper, scene);
+    }
+
+    @GameTest(template = "empty")
+    public static void twoCompanionsWorkingNearEachOtherTalkAboutTheJob(GameTestHelper helper) {
+        Scene scene = scene(helper);
+        coolEverythingExcept(scene, ConversationTopic.WORK_FISHING);
+        putToWork(scene.first(), WorkJob.FISHING);
+        putToWork(scene.second(), WorkJob.WOOD_CUTTING);
+
+        Optional<String> line = scene.first().tryInitiateBanter();
+
+        assertTopicSpoken(helper, scene, ConversationTopic.WORK_FISHING, line, scene.second().getName().getString());
+        clearWork(scene.first());
+        clearWork(scene.second());
+        finish(helper, scene);
+    }
+
+    @GameTest(template = "empty")
+    public static void aWorkerDoesNotTalkJobToACompanionWhoIsNotWorking(GameTestHelper helper) {
+        Scene scene = scene(helper);
+        coolEverythingExcept(scene, ConversationTopic.WORK_MINING);
+        putToWork(scene.first(), WorkJob.MINING);
+
+        scene.first().tryInitiateBanter();
+
+        helper.assertFalse(spokeTopic(scene, ConversationTopic.WORK_MINING), "nobody to talk shop with");
+        clearWork(scene.first());
+        finish(helper, scene);
+    }
+
+    @GameTest(template = "empty")
+    public static void anIdleCompanionNeverStartsAJobTopic(GameTestHelper helper) {
+        Scene scene = scene(helper);
+        coolEverythingExcept(scene, ConversationTopic.WORK_MINING, ConversationTopic.WORK_FISHING, ConversationTopic.WORK_FARMING);
+        putToWork(scene.second(), WorkJob.MINING);
+
+        scene.first().tryInitiateBanter();
+
+        for (ConversationTopic topic : new ConversationTopic[] {ConversationTopic.WORK_MINING, ConversationTopic.WORK_FISHING, ConversationTopic.WORK_FARMING}) {
+            helper.assertFalse(spokeTopic(scene, topic), "an idle speaker has no job to talk about: " + topic);
+        }
+        clearWork(scene.second());
+        finish(helper, scene);
+    }
+
+    @GameTest(template = "empty")
+    public static void aWorkerPrefersAColleagueWhoIsAlsoWorkingOverANearerIdleOne(GameTestHelper helper) {
+        ServerPlayer owner = PartyOrderGameTests.ownerOnAFloor(helper);
+        owner.setGameMode(GameType.SURVIVAL);
+        CompanionEntity speaker = PartyOrderGameTests.companionOwnedBy(helper, owner.getUUID(), 0, CompanionMode.STAY);
+        CompanionEntity idle = PartyOrderGameTests.companionOwnedBy(helper, owner.getUUID(), 1, CompanionMode.STAY);
+        CompanionEntity colleague = PartyOrderGameTests.companionOwnedBy(helper, owner.getUUID(), 2, CompanionMode.STAY);
+        ConversationBook.clear(owner.getUUID());
+        NoticeFloor.clear(owner.getUUID());
+        OwnerActivity.clear(owner.getUUID());
+        long now = helper.getLevel().getGameTime();
+        Scene scene = new Scene(owner, speaker, colleague, ConversationBook.of(owner.getUUID()), now);
+        coolEverythingExcept(scene, ConversationTopic.WORK_CRAFTING);
+        idle.setPos(speaker.getX() + 1.0, speaker.getY(), speaker.getZ());
+        colleague.setPos(speaker.getX() + 6.0, speaker.getY(), speaker.getZ());
+        putToWork(speaker, WorkJob.CRAFTING);
+        putToWork(colleague, WorkJob.COOKING);
+
+        Optional<String> line = speaker.tryInitiateBanter();
+
+        assertTopicSpoken(helper, scene, ConversationTopic.WORK_CRAFTING, line, colleague.getName().getString());
+        helper.assertTrue(idle.pendingSpeechCount() == 0, "the idle companion should not answer");
+        clearWork(speaker);
+        clearWork(colleague);
         finish(helper, scene);
     }
 
