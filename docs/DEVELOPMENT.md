@@ -908,6 +908,19 @@ Live-tested across five original rounds plus three further live-testing passes (
 - In the Config screen turn "Companion Noticing" off: bubbles and chat lines for these moments stop, but the head turn still happens. Turn Speech Bubble off instead: the bubble-only lines must not appear in chat as a substitute.
 - Release a companion and re-tame it: Attentiveness must be back to Normal and it must not greet you as if you had been away since before the release.
 
+### Topic banter: companions talk about you, the group and the area
+
+Built 2026-12-18, pinned by unit tests and GameTests, not seen in a live game. Needs two owned companions of the same player standing within 8 blocks of each other and of you (within 30 blocks to hear them), Companion Banter switched on in the Config screen.
+
+- Get hurt to 35 percent health or less in survival and stand near two companions. Within a few minutes one should say a line about you (using your name) as a speech bubble and a chat line, and the other should answer 1.5 to 2.5 seconds later. Creative mode must never get a hurt or hungry line.
+- Let your food drop to 6 or less, then stay awake for three in-game days (or set the stat with a command), then wear four diamond pieces, then mine a lot (over 250 blocks in half a minute): each should produce its own topic about you, never two topics in a row inside 90 seconds.
+- Hurt one companion to half health or less, or let one pass 20 defeats: the other (or it) should mention that companion by name, and the veteran line should include the kill count.
+- Walk into a new biome: expect a line naming the biome in lowercase words. Walk back and forth over the same border: it must not repeat for the same biome inside 20 minutes. Go underground with no sky above, into the Nether, or into a village: each should give an area line, the structure one naming the structure.
+- Watch for spam: with Banter on at the default frequency a pair should talk about something every few minutes at most, and a topic must never be said twice inside its cooldown. Turn the Banter category off, or drag its frequency down, and the topics must stop or thin out like the old banter does.
+- Read the lines in different personalities (a Knight against an Adventurer): the voices should differ, a friendly pair should lean to worry and agreement, a rival pair to teasing. Every line should make sense whichever tier you are at, because the tier is not used yet.
+- If one companion has just greeted you (a noticing moment), no topic should follow within 400 ticks.
+- The old pair banter ("Companion-to-Companion Banter" above) must still happen when nothing is worth a topic, and never in the same 90 seconds as a topic.
+
 ### Player relations: owner protection, allies and enemies
 
 - Not seen live yet, and the typed-name path and the Allies and Enemies screen need two players (a second account or a second client on the same world). Open a companion's Behavior tab and click Allies and Enemies. The screen should list "Protect my companions from me" (on), empty Allies and Enemies lists, a name box with Add Ally and Add Enemy, and Done, with a second switch, "Retaliate Against Players", under the first (added 2026-12-14, not seen live; it is the setting of the companion whose Behavior tab you opened the screen from: flip it, press Done, reopen the screen and confirm it stayed, and open the screen from a second companion and confirm it shows that companion's own value); check it at GUI scales 1 to 4 (the title and the footer stay put, the rows between them scroll, nothing runs off the window).

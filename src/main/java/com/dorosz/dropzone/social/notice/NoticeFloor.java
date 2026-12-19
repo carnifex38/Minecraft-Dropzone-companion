@@ -23,6 +23,11 @@ public final class NoticeFloor {
         return claimed[0];
     }
 
+    public static boolean isClear(UUID playerId, long now) {
+        Long last = LAST_SPOKEN_TICK.get(playerId);
+        return last == null || now < last || now - last >= WINDOW_TICKS;
+    }
+
     public static void clear(UUID playerId) {
         LAST_SPOKEN_TICK.remove(playerId);
     }

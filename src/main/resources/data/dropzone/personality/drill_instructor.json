@@ -1682,6 +1682,118 @@
         "Sleep well. I mean it.",
         "Good night. I'll hold the line."
       ]
+    },
+    "banter.topic.owner_hurt.open": {
+      "any": [
+        "%1$s is half dead and still walking. Sloppy, %2$s. Keep them behind us.",
+        "Look at %1$s's health. That's not a tactic, that's a mistake.",
+        "%1$s needs to heal. Now. Not after the next fight, %2$s, now."
+      ]
+    },
+    "banter.topic.owner_hungry.open": {
+      "any": [
+        "%1$s is starving, %2$s. Empty stomach, empty tank. Eat something.",
+        "%1$s forgot to eat again. Discipline starts with the plate.",
+        "Hunger bar's low. Sloppy. Feed %1$s before they collapse."
+      ]
+    },
+    "banter.topic.owner_sleepless.open": {
+      "any": [
+        "%1$s hasn't slept in days, %2$s. Sloppy rest means sloppy work.",
+        "No sleep, no focus. %1$s is running on stubbornness.",
+        "%2$s, make sure %1$s sleeps. I'm not carrying a zombie-eyed leader into a fight."
+      ]
+    },
+    "banter.topic.owner_armor.open": {
+      "any": [
+        "%1$s finally has proper armor, %2$s. About time. Now keep it in repair.",
+        "Good armor on %1$s. Don't let it make them careless.",
+        "%1$s's armor is decent, %2$s. Armor isn't skill, though. Remember that."
+      ]
+    },
+    "banter.topic.owner_digging.open": {
+      "any": [
+        "%1$s has been digging nonstop, %2$s. Good. Keep that tempo.",
+        "Look at %1$s dig. That's the kind of work I can respect.",
+        "%2$s, %1$s digs like they mean it. Don't slack off now."
+      ]
+    },
+    "banter.topic.partner_hurt.open": {
+      "any": [
+        "%2$s, you're bleeding. Not acceptable. Fix it.",
+        "You're hurt, %2$s. Sit it out until you can fight right.",
+        "Low health, %2$s. Sloppy. Heal up."
+      ]
+    },
+    "banter.topic.partner_veteran.open": {
+      "any": [
+        "%4$s kills, %2$s. Decent. Don't get comfortable.",
+        "Your record's fine, %2$s. %4$s down. Now do %4$s more.",
+        "%2$s, %4$s victories earned respect. Not applause."
+      ]
+    },
+    "banter.topic.area_weather.open": {
+      "any": [
+        "No excuses for %1$s, %2$s. Keep moving.",
+        "A little %1$s never hurt anyone. Get on with it.",
+        "Weather's turned, %2$s. Keep your footing in this %1$s."
+      ]
+    },
+    "banter.topic.area_underground.open": {
+      "any": [
+        "Underground, %2$s. Eyes up, torches ready, and no wandering off.",
+        "Tight spaces, bad light. This is where mistakes cost you, %2$s.",
+        "Keep your head in the tunnel, %2$s. Dark doesn't forgive."
+      ]
+    },
+    "banter.topic.area_biome.open": {
+      "any": [
+        "The %1$s, %2$s. New ground means new risks. Stay sharp.",
+        "Different terrain, %2$s. The %1$s will bite if you let it.",
+        "We're in the %1$s now. Don't treat it like home turf, %2$s."
+      ]
+    },
+    "banter.topic.area_dimension.open": {
+      "any": [
+        "The %1$s, %2$s. No mistakes here. Eyes open.",
+        "This is the %1$s. Everything wants you dead, %2$s. Act like it.",
+        "Sharp focus, %2$s. The %1$s punishes sloppiness."
+      ]
+    },
+    "banter.topic.area_structure.open": {
+      "any": [
+        "The %1$s, %2$s. Don't wander in blind. Plan first.",
+        "Structure ahead. The %1$s. Move in as a group, %2$s.",
+        "Eyes up, %2$s. The %1$s means loot and trouble, in equal amounts."
+      ]
+    },
+    "banter.topic.reply.agree": {
+      "any": [
+        "Right. Don't repeat it, just do it.",
+        "Correct, %1$s. For once.",
+        "Agreed. Move on."
+      ]
+    },
+    "banter.topic.reply.worry": {
+      "any": [
+        "That's a problem. Fix it before it's a crisis.",
+        "Don't like it, %1$s. Don't like it at all.",
+        "Keep eyes on that. I mean it."
+      ]
+    },
+    "banter.topic.reply.tease": {
+      "any": [
+        "Wow, %1$s. Very insightful. Do you want a medal?",
+        "Is that your best observation? Try again.",
+        "Careful, %1$s. You almost sounded useful."
+      ]
+    },
+    "banter.topic.reply.shrug": {
+      "any": [
+        "Not my concern, %1$s. Move on.",
+        "Whatever. Back to work.",
+        "Noted. Doesn't change the plan."
+      ]
     }
   }
 }

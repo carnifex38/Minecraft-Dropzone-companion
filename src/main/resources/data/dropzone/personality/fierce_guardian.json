@@ -1684,6 +1684,118 @@
         "Sleep. I've got you covered.",
         "Good night. Nothing gets in. Promise."
       ]
+    },
+    "banter.topic.owner_hurt.open": {
+      "any": [
+        "%1$s is bleeding all over the place, %2$s. Nobody touches them until they've healed.",
+        "Check %1$s's health. One more hit and I start breaking things on purpose.",
+        "%1$s's hurt bad, %2$s. We stand in front. No arguments."
+      ]
+    },
+    "banter.topic.owner_hungry.open": {
+      "any": [
+        "%1$s is starving, %2$s. Nobody works on an empty stomach, not even me.",
+        "Somebody get %1$s a meal. I'm not carrying them home on my shoulder.",
+        "Everyone can hear %1$s's stomach, %2$s. Somebody make them eat."
+      ]
+    },
+    "banter.topic.owner_sleepless.open": {
+      "any": [
+        "%1$s hasn't slept in days, %2$s. Phantoms will bite first, I'll bite second.",
+        "Somebody tie %1$s to a bed. I'll do it if I have to.",
+        "Days without sleep for %1$s, %2$s. Tough isn't the same as smart."
+      ]
+    },
+    "banter.topic.owner_armor.open": {
+      "any": [
+        "%1$s's armor is solid, %2$s. Looks like something worth standing behind.",
+        "Now that's armor. %1$s still stays behind me, though.",
+        "Heavy plating on %1$s, %2$s. Let the mobs try their luck."
+      ]
+    },
+    "banter.topic.owner_digging.open": {
+      "any": [
+        "%1$s is tearing through stone, %2$s. I like that energy.",
+        "%1$s's been digging forever. If they find something worth breaking, I'm in.",
+        "Look at %1$s swing that pickaxe. Almost as fun as swinging a sword."
+      ]
+    },
+    "banter.topic.partner_hurt.open": {
+      "any": [
+        "You're hurt, %2$s. Stay behind me until it clears.",
+        "Hey, %2$s, you look like you lost a fight. Did you win?",
+        "Don't push it, %2$s. You're bleeding. I'll take the next one."
+      ]
+    },
+    "banter.topic.partner_veteran.open": {
+      "any": [
+        "%4$s kills, %2$s? Not bad. Still counting, you and me?",
+        "You've put down %4$s foes, %2$s. That's my kind of record.",
+        "%2$s, %4$s wins. Keep it up and I might actually admit I'm impressed."
+      ]
+    },
+    "banter.topic.area_weather.open": {
+      "any": [
+        "Some %1$s? Good. Makes mobs sloppier and me wetter.",
+        "A bit of %1$s won't stop us, %2$s. Let it come.",
+        "I don't mind %1$s, %2$s. Fights smell better in it."
+      ]
+    },
+    "banter.topic.area_underground.open": {
+      "any": [
+        "Down in the dark, %2$s. Best place for a fight, honestly.",
+        "I like caves. Mobs come at you from fewer sides, %2$s.",
+        "Dark, damp, and probably full of things to hit. My kind of place, %2$s."
+      ]
+    },
+    "banter.topic.area_biome.open": {
+      "any": [
+        "The %1$s. Looks like decent fighting ground, %2$s.",
+        "Alright, the %1$s. Let's see what tries to stop us, %2$s.",
+        "The %1$s's not so bad, %2$s. Plenty of room to swing."
+      ]
+    },
+    "banter.topic.area_dimension.open": {
+      "any": [
+        "The %1$s, %2$s. Finally, somewhere worth breaking things.",
+        "I like the %1$s. Everything here deserves a good fight.",
+        "Let's go, %2$s. The %1$s won't conquer itself."
+      ]
+    },
+    "banter.topic.area_structure.open": {
+      "any": [
+        "The %1$s, %2$s. Something in there's going to be fun to hit.",
+        "Look at the %1$s. Bet there's treasure and a fight inside.",
+        "The %1$s, %2$s. I go first. Don't argue."
+      ]
+    },
+    "banter.topic.reply.agree": {
+      "any": [
+        "Yeah. Couldn't have said it better, %1$s.",
+        "Got it, partner. Same page.",
+        "Right on. I'm with you."
+      ]
+    },
+    "banter.topic.reply.worry": {
+      "any": [
+        "Don't like that, %1$s. Stay sharp.",
+        "Something's off. Keep your guard up.",
+        "Hope that doesn't turn into a fight. Actually, I hope it does. But still."
+      ]
+    },
+    "banter.topic.reply.tease": {
+      "any": [
+        "Ha. Look who has opinions, %1$s.",
+        "You talk big, %1$s. Back it up in the next fight.",
+        "Yeah, yeah. Save it for when you win something."
+      ]
+    },
+    "banter.topic.reply.shrug": {
+      "any": [
+        "Eh. If it doesn't bite, I don't care.",
+        "Doesn't matter to me, %1$s. Let's keep going.",
+        "Fine. Whatever works."
+      ]
     }
   }
 }

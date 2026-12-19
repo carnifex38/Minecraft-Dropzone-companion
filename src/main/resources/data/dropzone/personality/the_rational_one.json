@@ -1681,6 +1681,118 @@
         "Sleep well. I'll keep an eye on things.",
         "Good night. No analysis. Just rest."
       ]
+    },
+    "banter.topic.owner_hurt.open": {
+      "any": [
+        "%1$s's health is critical, %2$s. Probability of surviving another hit: low.",
+        "Status: %1$s is badly wounded. Recommendation: stop taking risks.",
+        "%2$s, %1$s should heal. Statistically, they have no spare hits."
+      ]
+    },
+    "banter.topic.owner_hungry.open": {
+      "any": [
+        "%1$s's food level is low, %2$s. Efficiency drops with hunger.",
+        "%1$s has not eaten recently. This is an avoidable inefficiency.",
+        "Inventory check: %1$s needs food. Priority: high."
+      ]
+    },
+    "banter.topic.owner_sleepless.open": {
+      "any": [
+        "%1$s's last sleep: several days ago, %2$s. Phantom spawns are statistically inevitable.",
+        "Sleep debt for %1$s is significant. This should be addressed.",
+        "Fact, %2$s: %1$s needs a bed. Fatigue compounds."
+      ]
+    },
+    "banter.topic.owner_armor.open": {
+      "any": [
+        "%1$s's armor rating is high, %2$s. Damage taken should drop considerably.",
+        "Equipment assessment: %1$s is well protected. Acceptable.",
+        "%2$s, %1$s's armor reduces risk measurably. Good investment."
+      ]
+    },
+    "banter.topic.owner_digging.open": {
+      "any": [
+        "%1$s has excavated a considerable volume, %2$s. Impressive throughput.",
+        "Estimate: %1$s has broken hundreds of blocks recently. I'd check the pickaxe.",
+        "%2$s, %1$s's pace is constant. Efficient. I'd merely suggest light sources."
+      ]
+    },
+    "banter.topic.partner_hurt.open": {
+      "any": [
+        "%2$s, your health is below half. Recommend recovery.",
+        "You are injured, %2$s. Reduce engagements until you heal.",
+        "Note: %2$s is hurt. Please avoid unnecessary risk."
+      ]
+    },
+    "banter.topic.partner_veteran.open": {
+      "any": [
+        "%2$s, your record stands at %4$s defeats. A consistent result.",
+        "%4$s victories, %2$s. The trend is favorable.",
+        "Tally: %4$s enemies defeated by %2$s. Good work."
+      ]
+    },
+    "banter.topic.area_weather.open": {
+      "any": [
+        "Weather report, %2$s: %1$s. Visibility reduced. Proceed carefully.",
+        "This %1$s will pass. Probably. Check your gear for moisture.",
+        "Note, %2$s: %1$s reduces visibility. Stay alert."
+      ]
+    },
+    "banter.topic.area_underground.open": {
+      "any": [
+        "Depth is significant, %2$s. Light levels low. Spawn risk elevated.",
+        "We are well below ground, %2$s. Mark the route back.",
+        "Underground conditions noted, %2$s. Torch usage should be increased."
+      ]
+    },
+    "banter.topic.area_biome.open": {
+      "any": [
+        "Biome change: the %1$s, %2$s. Adjust expectations accordingly.",
+        "The %1$s has different hazards, %2$s. I'll keep a count.",
+        "Noted: we are in the %1$s, %2$s. Resource distribution will differ."
+      ]
+    },
+    "banter.topic.area_dimension.open": {
+      "any": [
+        "Dimension: the %1$s, %2$s. Hazard level: high. Proceed with caution.",
+        "We are in the %1$s. Mark the portal, %2$s. Retreat route essential.",
+        "The %1$s, %2$s. Unfamiliar rules apply. Observe before acting."
+      ]
+    },
+    "banter.topic.area_structure.open": {
+      "any": [
+        "Structure detected: the %1$s, %2$s. Expect hazards and loot.",
+        "The %1$s, %2$s. Recommend a measured approach.",
+        "%2$s, the %1$s may hold resources. Risk assessment is advised first."
+      ]
+    },
+    "banter.topic.reply.agree": {
+      "any": [
+        "Correct, %1$s. No notes.",
+        "Agreed. The data aligns.",
+        "Accurate. Proceed."
+      ]
+    },
+    "banter.topic.reply.worry": {
+      "any": [
+        "Concerning. Mitigation advisable.",
+        "Risk noted, %1$s. I will monitor.",
+        "Not ideal. We should plan for it."
+      ]
+    },
+    "banter.topic.reply.tease": {
+      "any": [
+        "An astute observation, %1$s. Eventually.",
+        "Your logic is surprisingly adequate.",
+        "Barely worth mentioning, %1$s, and yet you did."
+      ]
+    },
+    "banter.topic.reply.shrug": {
+      "any": [
+        "Irrelevant to the objective, %1$s.",
+        "Noted. Low priority.",
+        "No action required."
+      ]
     }
   }
 }

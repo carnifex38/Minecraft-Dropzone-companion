@@ -1667,6 +1667,118 @@
         "Sleep easy. I've got the watch.",
         "Good night. Truly. Rest."
       ]
+    },
+    "banter.topic.owner_hurt.open": {
+      "any": [
+        "%1$s is gravely wounded, %2$s. We must guard them closely until they heal.",
+        "I confess, %2$s, %1$s's wounds trouble me. We shall not let another blow land.",
+        "%1$s's strength is nearly spent. Our oath is to be the shield, %2$s."
+      ]
+    },
+    "banter.topic.owner_hungry.open": {
+      "any": [
+        "%1$s has gone without food too long, %2$s. A knight guards the body as well as the cause.",
+        "I confess, %1$s's hunger worries me. Strength comes from the table, %2$s.",
+        "%1$s must eat, %2$s. I would not see them fail for want of bread."
+      ]
+    },
+    "banter.topic.owner_sleepless.open": {
+      "any": [
+        "%1$s has kept vigil for days, %2$s. Even the most steadfast must rest.",
+        "I confess, %1$s's lack of sleep troubles me. A weary leader is a perilous leader.",
+        "%2$s, %1$s must sleep. I will stand watch while they do."
+      ]
+    },
+    "banter.topic.owner_armor.open": {
+      "any": [
+        "%1$s's armor is fit for a champion, %2$s. A worthy shield for a worthy cause.",
+        "I confess, %2$s, %1$s's armor stirs my heart. It speaks of duty.",
+        "Such fine armor on %1$s. May it turn aside every blow."
+      ]
+    },
+    "banter.topic.owner_digging.open": {
+      "any": [
+        "%1$s toils tirelessly, %2$s. Honest labor, and nobly done.",
+        "I confess, %1$s's diligence humbles me. The stone yields to their will.",
+        "%2$s, %1$s digs with purpose. Let us guard their back while they work."
+      ]
+    },
+    "banter.topic.partner_hurt.open": {
+      "any": [
+        "%2$s, you are wounded. Let me take the vanguard until you recover.",
+        "Your wounds concern me, %2$s. A shield should not stand wounded.",
+        "Rest, %2$s. I shall bear the next blow."
+      ]
+    },
+    "banter.topic.partner_veteran.open": {
+      "any": [
+        "%4$s foes defeated, %2$s. A worthy record, borne with honor.",
+        "I confess, %2$s, your %4$s victories inspire me.",
+        "%2$s, %4$s battles won. May there be many more, and fewer wounds."
+      ]
+    },
+    "banter.topic.area_weather.open": {
+      "any": [
+        "The %1$s upon the road, %2$s. We shall endure it, as we endure all things.",
+        "This %1$s is no hindrance to duty, %2$s.",
+        "I confess, %2$s, there is something about %1$s that sharpens the heart."
+      ]
+    },
+    "banter.topic.area_underground.open": {
+      "any": [
+        "We descend into the dark, %2$s. Let us keep our oath and our torches.",
+        "Beneath the earth, %2$s, a knight's honor is tested by the lack of light.",
+        "I shall watch the tunnels, %2$s. Let nothing surprise us."
+      ]
+    },
+    "banter.topic.area_biome.open": {
+      "any": [
+        "We enter the %1$s, %2$s. May our oaths hold in unfamiliar lands.",
+        "The %1$s is a fair land, %2$s. We shall guard it as we pass.",
+        "I confess, %2$s, the %1$s stirs my sense of duty."
+      ]
+    },
+    "banter.topic.area_dimension.open": {
+      "any": [
+        "We have entered the %1$s, %2$s. Keep your oath close and your guard closer.",
+        "The %1$s is no place for the faint, %2$s. I shall stand at your side.",
+        "I confess, %2$s, the %1$s unsettles even me."
+      ]
+    },
+    "banter.topic.area_structure.open": {
+      "any": [
+        "The %1$s stands before us, %2$s. Let us enter with care and honor.",
+        "I confess, %2$s, the %1$s calls to my sense of duty.",
+        "We shall guard the %1$s's secrets as we find them, %2$s."
+      ]
+    },
+    "banter.topic.reply.agree": {
+      "any": [
+        "I concur, %1$s. Well said.",
+        "Truly spoken, %1$s. I share the sentiment.",
+        "Your words are sound. I accept them."
+      ]
+    },
+    "banter.topic.reply.worry": {
+      "any": [
+        "This troubles me, %1$s. We must be vigilant.",
+        "A grave matter. Let us watch over it.",
+        "I do not like this, %1$s. We shall not be caught unprepared."
+      ]
+    },
+    "banter.topic.reply.tease": {
+      "any": [
+        "Ha, %1$s. You jest, and yet you are not wrong.",
+        "A bold remark, %1$s. I shall remember it.",
+        "You speak as if you were a sage, %1$s. Hm."
+      ]
+    },
+    "banter.topic.reply.shrug": {
+      "any": [
+        "As it may be, %1$s. Duty continues.",
+        "I have no strong view, %1$s. We shall see.",
+        "Perhaps. Let us press on."
+      ]
     }
   }
 }

@@ -24,6 +24,18 @@ class NoticeFloorTest {
     }
 
     @Test
+    void checkingTheFloorDoesNotClaimIt() {
+        UUID player = UUID.randomUUID();
+
+        assertTrue(NoticeFloor.isClear(player, 1000L));
+        assertTrue(NoticeFloor.isClear(player, 1000L));
+        assertTrue(NoticeFloor.tryClaim(player, 1000L));
+        assertFalse(NoticeFloor.isClear(player, 1000L + NoticeFloor.WINDOW_TICKS - 1L));
+        assertTrue(NoticeFloor.isClear(player, 1000L + NoticeFloor.WINDOW_TICKS));
+        assertTrue(NoticeFloor.isClear(player, 10L), "a clock that moved backwards must not hold the floor");
+    }
+
+    @Test
     void playersDoNotShareAFloor() {
         UUID first = UUID.randomUUID();
         UUID second = UUID.randomUUID();

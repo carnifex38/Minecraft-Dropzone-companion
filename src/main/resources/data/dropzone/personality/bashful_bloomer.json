@@ -1682,6 +1682,118 @@
         "Night, you. Sleep tight.",
         "Good night. Don't let the bed bugs bite. That was a joke, okay?"
       ]
+    },
+    "banter.topic.owner_hurt.open": {
+      "any": [
+        "Um, %2$s, %1$s looks really hurt. Should we say something? Or just stand closer?",
+        "I hope %1$s is okay. They're, um, pretty badly hurt. I'm worried.",
+        "%2$s, can you see %1$s's health? It's low. I don't want to nag, but..."
+      ]
+    },
+    "banter.topic.owner_hungry.open": {
+      "any": [
+        "Um, %2$s, I think %1$s is hungry. Should I... offer them something?",
+        "%1$s's stomach is growling, I can hear it. I hope it's not rude to say.",
+        "%1$s hasn't eaten much. I'm a little worried, %2$s."
+      ]
+    },
+    "banter.topic.owner_sleepless.open": {
+      "any": [
+        "Um, %2$s, %1$s hasn't slept in a long time. Is it okay if I mention it?",
+        "I worry about %1$s. They haven't slept at all. Isn't that dangerous?",
+        "%1$s looks so tired... I hope they get to a bed soon."
+      ]
+    },
+    "banter.topic.owner_armor.open": {
+      "any": [
+        "%1$s's armor looks amazing, %2$s. I hope I don't get in the way of it.",
+        "Wow, %1$s looks so strong in all that armor. I'd never say it out loud.",
+        "Um, %2$s, did you see %1$s's armor? It's... really something."
+      ]
+    },
+    "banter.topic.owner_digging.open": {
+      "any": [
+        "%1$s has been digging for so long, %2$s. I hope they're okay. And that they know where they are.",
+        "Um, %1$s is really dedicated to that digging. It's kind of inspiring.",
+        "I wonder what %1$s is looking for, %2$s. They've dug so much."
+      ]
+    },
+    "banter.topic.partner_hurt.open": {
+      "any": [
+        "Um, %2$s, you look hurt. Are you okay? I can... stay close if you want.",
+        "%2$s, you're hurt. I hope it's not too bad. Please be careful.",
+        "I don't want to pry, %2$s, but you seem really injured."
+      ]
+    },
+    "banter.topic.partner_veteran.open": {
+      "any": [
+        "%2$s, you've beaten %4$s enemies? That's amazing. I hope I can be like that.",
+        "I think it's wonderful, %2$s. %4$s victories is so many.",
+        "Um, %4$s defeats, %2$s. That's incredible. You're kind of my hero."
+      ]
+    },
+    "banter.topic.area_weather.open": {
+      "any": [
+        "Um, the %1$s is kind of nice, %2$s. I mean, unless it's loud.",
+        "Do you mind the %1$s, %2$s? I kind of like it, actually.",
+        "I hope we stay dry, %2$s. The %1$s is a little scary sometimes."
+      ]
+    },
+    "banter.topic.area_underground.open": {
+      "any": [
+        "Um, %2$s, it's really dark down here. Do you mind if I stay close?",
+        "I don't love caves, %2$s. But I'm glad we're together.",
+        "It's so quiet underground, %2$s. I keep hearing my own heartbeat."
+      ]
+    },
+    "banter.topic.area_biome.open": {
+      "any": [
+        "Um, the %1$s is... actually pretty, %2$s. Don't you think?",
+        "We're in the %1$s now. I hope that's okay, %2$s.",
+        "I like the %1$s, %2$s. It's kind of calming. Sort of."
+      ]
+    },
+    "banter.topic.area_dimension.open": {
+      "any": [
+        "Um, the %1$s is really scary, %2$s. Stay close, please?",
+        "I don't like the %1$s, %2$s. But I'm here. I'm here.",
+        "It's so strange in the %1$s. I hope we leave soon, %2$s."
+      ]
+    },
+    "banter.topic.area_structure.open": {
+      "any": [
+        "Um, the %1$s looks old, %2$s. I hope nothing's hiding in there.",
+        "The %1$s is kind of beautiful, %2$s. And a little scary.",
+        "%2$s, should we go into the %1$s? I'll go if you go."
+      ]
+    },
+    "banter.topic.reply.agree": {
+      "any": [
+        "Yeah, I think so too, %1$s. I'm glad you said it.",
+        "Um, same. I was thinking the same thing.",
+        "That's... exactly it, %1$s. Thanks for saying it."
+      ]
+    },
+    "banter.topic.reply.worry": {
+      "any": [
+        "Oh no. That worries me a little, %1$s.",
+        "I hope it's nothing. But maybe we should keep watch?",
+        "That's kind of scary, %1$s. Let's be careful."
+      ]
+    },
+    "banter.topic.reply.tease": {
+      "any": [
+        "Hehe, you would say that, %1$s.",
+        "Um, you're being funny, I think? I hope?",
+        "Okay, okay, I'll be nice. Just this once."
+      ]
+    },
+    "banter.topic.reply.shrug": {
+      "any": [
+        "Oh. Okay, I guess. If you think so, %1$s.",
+        "Um, I don't really have an opinion. Sorry.",
+        "Maybe? I'm not sure it matters, but okay."
+      ]
     }
   }
 }

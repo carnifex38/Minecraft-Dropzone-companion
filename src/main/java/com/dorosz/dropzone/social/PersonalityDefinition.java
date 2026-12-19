@@ -18,6 +18,8 @@ public record PersonalityDefinition(
         double dangerSeeking,
         double sentimentality
 ) {
+    public static final String ANY_TIER = "any";
+
     public static final Codec<PersonalityDefinition> CODEC = RecordCodecBuilder.create(instance -> instance.group(
             Codec.STRING.fieldOf("display_name").forGetter(PersonalityDefinition::displayName),
             Codec.STRING.optionalFieldOf("bio", "").forGetter(PersonalityDefinition::bio),
@@ -40,7 +42,11 @@ public record PersonalityDefinition(
             return List.of();
         }
         List<String> lines = byTier.get(tier.name().toLowerCase(Locale.ROOT));
-        return lines != null ? lines : List.of();
+        if (lines != null && !lines.isEmpty()) {
+            return lines;
+        }
+        List<String> anyTier = byTier.get(ANY_TIER);
+        return anyTier != null ? anyTier : List.of();
     }
 
     public GiftAffinity affinityFor(GiftCategory category) {

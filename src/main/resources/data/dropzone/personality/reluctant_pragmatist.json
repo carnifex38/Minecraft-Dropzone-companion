@@ -1685,6 +1685,118 @@
         "Sleep well, partner. I'll be here.",
         "Night. Glad you're back in one piece."
       ]
+    },
+    "banter.topic.owner_hurt.open": {
+      "any": [
+        "%1$s's health is shot, %2$s. Won't fix itself. Somebody say something.",
+        "Not my place, but %1$s looks one hit from the floor.",
+        "%1$s is running on fumes, %2$s. Bad plan, dull results."
+      ]
+    },
+    "banter.topic.owner_hungry.open": {
+      "any": [
+        "%1$s's food bar is low, %2$s. Can't dig on an empty stomach. Simple as that.",
+        "%1$s keeps skipping meals. Ruins the schedule, ruins the day.",
+        "Somebody tell %1$s to eat. I'll pass the bread, I just won't say it nicely."
+      ]
+    },
+    "banter.topic.owner_sleepless.open": {
+      "any": [
+        "%1$s is on day three without sleep, %2$s. Phantoms ahead, and I'm not paid enough for that.",
+        "A bed costs wool and planks. Sleep costs nothing. %1$s still doesn't use either.",
+        "%2$s, tell %1$s the bed isn't decorative. Please."
+      ]
+    },
+    "banter.topic.owner_armor.open": {
+      "any": [
+        "%1$s's armor is serious, %2$s. Good tools last. Good armor lasts longer.",
+        "Decent armor on %1$s. Nice to see someone investing in the long run.",
+        "%1$s's kit is solid, %2$s. Won't tell them. Might go to their head."
+      ]
+    },
+    "banter.topic.owner_digging.open": {
+      "any": [
+        "%1$s has been digging for a good while, %2$s. Honest work. I respect it.",
+        "That's a lot of stone for one person. %1$s better have a plan for it.",
+        "%2$s, %1$s is moving more rock than a quarry. Pickaxe durability won't hold forever."
+      ]
+    },
+    "banter.topic.partner_hurt.open": {
+      "any": [
+        "You're hurt, %2$s. Won't fix itself. Go eat something.",
+        "%2$s, you're limping. Don't make me carry you.",
+        "Low on health, %2$s. Bad habit, getting hit that much."
+      ]
+    },
+    "banter.topic.partner_veteran.open": {
+      "any": [
+        "%4$s kills, %2$s. Good tally. Doesn't pay the bills, but it's good.",
+        "You keep winning, %2$s. %4$s down. Don't let it go to your head.",
+        "%2$s, %4$s foes beaten. Not bad for someone who complains about the weather."
+      ]
+    },
+    "banter.topic.area_weather.open": {
+      "any": [
+        "More %1$s. Joy. Hope you waxed your gear, %2$s.",
+        "Weather's turned, %2$s. Same work, more %1$s.",
+        "%2$s, bring a dry bag next time. This %1$s isn't leaving."
+      ]
+    },
+    "banter.topic.area_underground.open": {
+      "any": [
+        "Cave work, %2$s. Honest and dirty. Mind the ceiling.",
+        "Underground again, %2$s. Torches are cheaper than regrets.",
+        "Ore's down here, %2$s. So is everything that wants to eat us."
+      ]
+    },
+    "banter.topic.area_biome.open": {
+      "any": [
+        "The %1$s, %2$s. Different dirt, same job.",
+        "Fine, the %1$s. Better learn where the trouble is, %2$s.",
+        "We're in the %1$s, %2$s. Check your supplies. Terrain changes the work."
+      ]
+    },
+    "banter.topic.area_dimension.open": {
+      "any": [
+        "The %1$s, %2$s. Bad air, bad ground, worse neighbors. Work fast.",
+        "Fine, the %1$s. Let's grab what we came for and go, %2$s.",
+        "I've been to nicer places than the %1$s, %2$s. Watch your step."
+      ]
+    },
+    "banter.topic.area_structure.open": {
+      "any": [
+        "The %1$s, %2$s. Loot and trouble. Always both.",
+        "Fine, the %1$s. Check for traps before touching anything, %2$s.",
+        "The %1$s's worth a look, %2$s. Quick in, quick out."
+      ]
+    },
+    "banter.topic.reply.agree": {
+      "any": [
+        "Yeah. Can't argue with that, %1$s.",
+        "Same. Won't make a speech about it.",
+        "Fair. Let's leave it at that."
+      ]
+    },
+    "banter.topic.reply.worry": {
+      "any": [
+        "Don't love it, %1$s. Won't fix itself.",
+        "That's going to be a problem if nobody does something.",
+        "Keep an eye on it. I'll keep the other eye."
+      ]
+    },
+    "banter.topic.reply.tease": {
+      "any": [
+        "Wow. Deep thoughts, %1$s.",
+        "Sure, %1$s. Whatever you say, boss.",
+        "Hm. Almost sounded like you cared."
+      ]
+    },
+    "banter.topic.reply.shrug": {
+      "any": [
+        "Eh. Not my department, %1$s.",
+        "Sure. Doesn't change the work.",
+        "If you say so. I'm busy."
+      ]
     }
   }
 }

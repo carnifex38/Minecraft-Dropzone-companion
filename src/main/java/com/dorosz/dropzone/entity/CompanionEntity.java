@@ -16,6 +16,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import javax.annotation.Nullable;
 
@@ -114,6 +115,8 @@ import com.dorosz.dropzone.social.RelationshipData;
 import com.dorosz.dropzone.social.RelationshipMemoryEntry;
 import com.dorosz.dropzone.social.RelationshipTier;
 import com.dorosz.dropzone.social.RelationshipTierChangeEvent;
+import com.dorosz.dropzone.social.conversation.ConversationBook;
+import com.dorosz.dropzone.social.conversation.ConversationLedger;
 import com.dorosz.dropzone.social.notice.LineMemory;
 import com.dorosz.dropzone.worksite.ItemIdSets;
 import com.dorosz.dropzone.worksite.WorkSiteMarkerBlockEntity;
@@ -268,8 +271,8 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     private static final double COMBAT_REACTION_RANGE = 12.0;
     private static final int RESPONSE_DELAY_MIN_TICKS = 10;
     private static final int RESPONSE_DELAY_MAX_TICKS = 25;
-    private static final int BANTER_REPLY_DELAY_MIN_TICKS = 30;
-    private static final int BANTER_REPLY_DELAY_MAX_TICKS = 50;
+    static final int BANTER_REPLY_DELAY_MIN_TICKS = 30;
+    static final int BANTER_REPLY_DELAY_MAX_TICKS = 50;
     private static final int NOTICE_DELAY_MIN_TICKS = 20;
     private static final int NOTICE_DELAY_MAX_TICKS = 50;
     private static final int NOTICING_CHECK_INTERVAL_TICKS = 40;
@@ -933,6 +936,22 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     }
 
     private Optional<String> chooseLine(String triggerKey, String detail, RelationshipTier tier) {
+        Optional<String> raw = this.pickRawLine(triggerKey, tier);
+        if (raw.isEmpty()) {
+            return Optional.empty();
+        }
+        String line = raw.get();
+        if (!detail.isEmpty()) {
+            try {
+                line = String.format(line, detail.toLowerCase(Locale.ROOT));
+            } catch (IllegalFormatException e) {
+                Dropzone.LOGGER.warn("Personality dialogue line for trigger '{}' is not a valid format string for detail '{}', speaking it unsubstituted: {}", triggerKey, detail, line);
+            }
+        }
+        return Optional.of(line);
+    }
+
+    private Optional<String> pickRawLine(String triggerKey, RelationshipTier tier) {
         PersonalityDefinition personality = this.resolvePersonality().orElseGet(() -> {
             List<Map.Entry<ResourceLocation, PersonalityDefinition>> candidates = List.copyOf(PersonalityRegistry.all().entrySet());
             if (candidates.isEmpty()) {
@@ -949,15 +968,36 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         if (lines.isEmpty()) {
             return Optional.empty();
         }
-        String line = this.lineMemory.pick(triggerKey + "@" + tier.name(), lines, this.getRandom()::nextInt);
-        if (!detail.isEmpty()) {
-            try {
-                line = String.format(line, detail.toLowerCase(Locale.ROOT));
-            } catch (IllegalFormatException e) {
-                Dropzone.LOGGER.warn("Personality dialogue line for trigger '{}' is not a valid format string for detail '{}', speaking it unsubstituted: {}", triggerKey, detail, line);
-            }
+        return Optional.of(this.lineMemory.pick(triggerKey + "@" + tier.name(), lines, this.getRandom()::nextInt));
+    }
+
+    Optional<String> speakTopicLine(String poolKey, RelationshipTier tier, long explicitDelayTicks, Object... args) {
+        Optional<String> raw = this.pickRawLine(poolKey, tier);
+        if (raw.isEmpty()) {
+            return Optional.empty();
         }
+        String line = raw.get();
+        try {
+            line = String.format(line, args);
+        } catch (IllegalFormatException e) {
+            Dropzone.LOGGER.warn("Personality dialogue line for trigger '{}' is not a valid format string, speaking it unsubstituted: {}", poolKey, line);
+        }
+        long delayTicks = explicitDelayTicks >= 0 ? explicitDelayTicks : this.defaultResponseDelayTicks(DialogueCategory.BANTER);
+        this.scheduleOrSpeak(DialogueCategory.BANTER, line, delayTicks, false);
         return Optional.of(line);
+    }
+
+    boolean hasLinesFor(String triggerKey, RelationshipTier tier) {
+        return this.resolvePersonality().map(personality -> !personality.linesFor(triggerKey, tier).isEmpty()).orElse(true);
+    }
+
+    boolean passesChattinessRoll() {
+        double chattiness = this.resolvePersonality().map(PersonalityDefinition::chattiness).orElse(1.0);
+        return this.getRandom().nextDouble() < chattiness;
+    }
+
+    boolean tryConsumeBanterThrottle() {
+        return this.banterThrottle.ready(this.level().getGameTime(), BANTER_COOLDOWN_TICKS);
     }
 
     private long defaultResponseDelayTicks(DialogueCategory category) {
@@ -1107,8 +1147,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         if (!(this.getOwner() instanceof Player owner)) {
             return Optional.empty();
         }
-        double chattiness = this.resolvePersonality().map(PersonalityDefinition::chattiness).orElse(1.0);
-        if (this.getRandom().nextDouble() >= chattiness) {
+        if (!this.passesChattinessRoll()) {
             return Optional.empty();
         }
         if (!throttle.ready(this.level().getGameTime(), cooldownTicks)) {
@@ -1169,6 +1208,16 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         if (!(this.getOwner() instanceof Player owner)) {
             return Optional.empty();
         }
+        if (owner instanceof ServerPlayer serverOwner) {
+            CompanionConversation.Result topical = this.conversation.tryTopic(serverOwner);
+            if (topical.handled()) {
+                return topical.line();
+            }
+        }
+        ConversationLedger ledger = ConversationBook.of(owner.getUUID());
+        if (!ledger.isOpen(serverLevel.getGameTime())) {
+            return Optional.empty();
+        }
         CompanionEntity partner = this.findBanterPartner(serverLevel, owner);
         if (partner == null) {
             return Optional.empty();
@@ -1180,6 +1229,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         String partnerName = partner.getName().getString();
         Optional<String> spoken = this.tryBanter(baseKey, baseKey + ".open", partnerName);
         spoken.ifPresent(line -> {
+            ledger.recordExchange(serverLevel.getGameTime());
             RelationshipTier sharedTier = this.getRelationship(owner.getUUID()).tier();
             long replyDelayTicks = BANTER_REPLY_DELAY_MIN_TICKS
                     + this.getRandom().nextInt(BANTER_REPLY_DELAY_MAX_TICKS - BANTER_REPLY_DELAY_MIN_TICKS + 1);
@@ -1218,14 +1268,25 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
     @Nullable
     public CompanionEntity findBanterPartner(ServerLevel level, Player owner) {
+        return this.idleOwnedNeighbours(level, owner)
+                .filter(other -> this.getUUID().compareTo(other.getUUID()) < 0)
+                .min(Comparator.comparingDouble(this::distanceToSqr))
+                .orElse(null);
+    }
+
+    @Nullable
+    CompanionEntity findTopicPartner(ServerLevel level, Player owner) {
+        return this.idleOwnedNeighbours(level, owner)
+                .min(Comparator.comparingDouble(this::distanceToSqr))
+                .orElse(null);
+    }
+
+    private Stream<CompanionEntity> idleOwnedNeighbours(ServerLevel level, Player owner) {
         AABB area = this.getBoundingBox().inflate(BANTER_RANGE);
         return level.getEntitiesOfClass(CompanionEntity.class, area).stream()
                 .filter(other -> other != this)
                 .filter(other -> other.isOwnedBy(owner))
-                .filter(other -> !other.isSleeping() && other.getTarget() == null)
-                .filter(other -> this.getUUID().compareTo(other.getUUID()) < 0)
-                .min(Comparator.comparingDouble(this::distanceToSqr))
-                .orElse(null);
+                .filter(other -> !other.isSleeping() && other.getTarget() == null);
     }
 
     public int getDefeatCount() {
@@ -2032,6 +2093,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
     private final CompanionAttention attention = new CompanionAttention(this);
     private final CompanionNoticing noticing = new CompanionNoticing(this);
+    private final CompanionConversation conversation = new CompanionConversation(this);
     private final CompanionSleep sleep = new CompanionSleep(this);
     private final CompanionBedRest bedRest = new CompanionBedRest(this);
     private final LineMemory lineMemory = new LineMemory();

@@ -1667,6 +1667,118 @@
         "Sleep well. The current knows your name by now.",
         "Good night. Truly, no theatrics. Rest."
       ]
+    },
+    "banter.topic.owner_hurt.open": {
+      "any": [
+        "Observation, %2$s: %1$s is badly hurt. The hypothesis that they are invincible is disproven.",
+        "%1$s's health is dangerously low. I would like to stop gathering evidence for that.",
+        "Note the way %1$s moves, %2$s. Injury, and a lot of it. We should intervene."
+      ]
+    },
+    "banter.topic.owner_hungry.open": {
+      "any": [
+        "%1$s's hunger is dangerously low, %2$s. A well-fed body is a well-reasoned one.",
+        "Fascinating: %1$s keeps working while starving. Not an efficient method.",
+        "Observation: %1$s needs food. Preferably cooked. I will not elaborate."
+      ]
+    },
+    "banter.topic.owner_sleepless.open": {
+      "any": [
+        "%1$s has not slept in days, %2$s. Phantoms follow sleeplessness like a predictable equation.",
+        "Sleep deprivation, long-term: %1$s is the experiment. I do not recommend it.",
+        "By my count %1$s is overdue for a bed by several nights, %2$s."
+      ]
+    },
+    "banter.topic.owner_armor.open": {
+      "any": [
+        "%1$s's armor rating is impressive, %2$s. The materials science alone deserves a lecture.",
+        "Fine plating on %1$s. I'd love to test its limits, in a controlled setting.",
+        "Observation: %1$s is well armored, %2$s. Survival odds up considerably."
+      ]
+    },
+    "banter.topic.owner_digging.open": {
+      "any": [
+        "%1$s excavates at a remarkable rate, %2$s. I would like to see the survey data.",
+        "Hours of digging by %1$s, %2$s. Either a plan or an obsession. Possibly both.",
+        "Observation: %1$s has moved a great deal of stone. The geology is... suggestive."
+      ]
+    },
+    "banter.topic.partner_hurt.open": {
+      "any": [
+        "%2$s, your health is notably low. I recommend recovery before the next experiment.",
+        "You are visibly injured, %2$s. I will say nothing about methodology.",
+        "Your wounds are not minor, %2$s. Please treat them, for science if nothing else."
+      ]
+    },
+    "banter.topic.partner_veteran.open": {
+      "any": [
+        "%2$s, %4$s defeats is a statistically significant sample. Impressive.",
+        "Your record of %4$s victories supports a clear hypothesis, %2$s: you're dangerous.",
+        "By my records, %2$s, you've felled %4$s enemies. Fascinating consistency."
+      ]
+    },
+    "banter.topic.area_weather.open": {
+      "any": [
+        "This %1$s is quite instructive, %2$s. Notice the pattern of the clouds.",
+        "Again with the %1$s. The atmospheric conditions are fascinating, if inconvenient.",
+        "I have a theory about this %1$s, %2$s. It involves pressure. Mostly."
+      ]
+    },
+    "banter.topic.area_underground.open": {
+      "any": [
+        "The geology here is remarkable, %2$s. I could study this stratum for days.",
+        "Notice how the air changes underground, %2$s. Cooler, still, watching.",
+        "We are well below the surface, %2$s. The ore distribution alone is worth a paper."
+      ]
+    },
+    "banter.topic.area_biome.open": {
+      "any": [
+        "The %1$s has a distinct character, %2$s. I'd like to catalog it.",
+        "Notice the shift in the %1$s, %2$s. Light, flora, even the air.",
+        "Fascinating, %2$s. The %1$s behaves differently from everywhere we've been."
+      ]
+    },
+    "banter.topic.area_dimension.open": {
+      "any": [
+        "The %1$s, %2$s. The physics here are wrong in fascinating ways.",
+        "We are in the %1$s. I have so many questions and so little time to ask them.",
+        "Observe the %1$s, %2$s. Everything about it defies the usual theory."
+      ]
+    },
+    "banter.topic.area_structure.open": {
+      "any": [
+        "The %1$s, %2$s. Architecture like this tells you who built it and why.",
+        "Look at the %1$s, %2$s. I want to study every block of it.",
+        "The %1$s deserves a careful survey, %2$s. Let's not rush the evidence."
+      ]
+    },
+    "banter.topic.reply.agree": {
+      "any": [
+        "Precisely, %1$s. Your reasoning holds.",
+        "A fair observation. I would have phrased it more elaborately.",
+        "Yes. The evidence supports you."
+      ]
+    },
+    "banter.topic.reply.worry": {
+      "any": [
+        "That troubles me, %1$s. I should like to see this resolved.",
+        "A concerning variable. Let us monitor it.",
+        "I do not love the implications, %1$s."
+      ]
+    },
+    "banter.topic.reply.tease": {
+      "any": [
+        "You observe the obvious, %1$s. Admirable, in its way.",
+        "An insight, %1$s. Alas, one I had hours ago.",
+        "Do continue, %1$s. I am sure it gets better."
+      ]
+    },
+    "banter.topic.reply.shrug": {
+      "any": [
+        "Noted. It does not change the data.",
+        "If you insist, %1$s. I have other hypotheses.",
+        "Interesting, in a limited way."
+      ]
     }
   }
 }

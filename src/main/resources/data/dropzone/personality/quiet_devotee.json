@@ -1667,6 +1667,118 @@
         "Sleep well, you. I'll keep things quiet.",
         "Good night. I'm glad you're here."
       ]
+    },
+    "banter.topic.owner_hurt.open": {
+      "any": [
+        "%1$s is really hurt, %2$s. I'd feel better if we stayed close.",
+        "I noticed %1$s's health is low. I just... didn't want to say it loudly.",
+        "%2$s, %1$s needs rest. I'll keep watch if you want."
+      ]
+    },
+    "banter.topic.owner_hungry.open": {
+      "any": [
+        "%1$s hasn't eaten in a while, %2$s. I'd say something, but...",
+        "I think %1$s is hungry. I saved a little food, if it helps.",
+        "%2$s, %1$s looks tired and hungry. Small things like that matter."
+      ]
+    },
+    "banter.topic.owner_sleepless.open": {
+      "any": [
+        "%1$s hasn't slept in days. I keep thinking I should mention it, %2$s.",
+        "I hope %1$s gets some rest soon. They look worn out.",
+        "%2$s, %1$s needs a bed. I'd carry the blanket myself."
+      ]
+    },
+    "banter.topic.owner_armor.open": {
+      "any": [
+        "%1$s's armor is really something, %2$s. Looks strong. I'm glad.",
+        "I noticed %1$s's new armor. It suits them, I think.",
+        "%2$s, %1$s looks safer in that armor. That helps me relax a little."
+      ]
+    },
+    "banter.topic.owner_digging.open": {
+      "any": [
+        "%1$s has been digging a long time, %2$s. They never complain. I admire that.",
+        "I think %1$s is happiest when they're working. It's nice to watch.",
+        "%2$s, %1$s's been at it for a while. I wonder if they'd like some water."
+      ]
+    },
+    "banter.topic.partner_hurt.open": {
+      "any": [
+        "%2$s, you're hurt. Are you okay? I'd feel better if you rested.",
+        "I noticed you're injured, %2$s. Don't push yourself, please.",
+        "You look hurt, %2$s. I can walk slower if it helps."
+      ]
+    },
+    "banter.topic.partner_veteran.open": {
+      "any": [
+        "%2$s, you've won %4$s fights. I think that's wonderful, even if I'd never say it loudly.",
+        "I'm proud of you, %2$s. %4$s defeats is no small thing.",
+        "%4$s victories... you make it look easy, %2$s."
+      ]
+    },
+    "banter.topic.area_weather.open": {
+      "any": [
+        "I like the %1$s, %2$s. It makes everything quieter.",
+        "Listen, %2$s. The %1$s... it's kind of nice.",
+        "More %1$s. At least it's gentle on the mind."
+      ]
+    },
+    "banter.topic.area_underground.open": {
+      "any": [
+        "It's calm down here, %2$s. I don't mind the dark.",
+        "The stone is so quiet. I like that, %2$s.",
+        "I hope we find our way back up, %2$s. But it's peaceful for now."
+      ]
+    },
+    "banter.topic.area_biome.open": {
+      "any": [
+        "The %1$s is nice, %2$s. I'd like to remember it.",
+        "I like how the %1$s feels, %2$s. Quiet in its own way.",
+        "We're in the %1$s now, %2$s. I hope it's gentle with us."
+      ]
+    },
+    "banter.topic.area_dimension.open": {
+      "any": [
+        "It's strange in the %1$s, %2$s. I'll stay close.",
+        "I don't love the %1$s, %2$s. But I'll be fine. I think.",
+        "The %1$s feels like another world, %2$s. I hope we find our way back."
+      ]
+    },
+    "banter.topic.area_structure.open": {
+      "any": [
+        "The %1$s looks old, %2$s. I wonder who lived there.",
+        "I like the %1$s, %2$s. It feels like it remembers something.",
+        "%2$s, the %1$s is a bit eerie. I'll be right behind you."
+      ]
+    },
+    "banter.topic.reply.agree": {
+      "any": [
+        "Yes, I think so too, %1$s.",
+        "Mm. That's what I was thinking.",
+        "I agree. I just didn't want to say it first."
+      ]
+    },
+    "banter.topic.reply.worry": {
+      "any": [
+        "That worries me a little, %1$s. I'll keep watching.",
+        "I hope it's okay. I really do.",
+        "Mm. Let's be careful. Please."
+      ]
+    },
+    "banter.topic.reply.tease": {
+      "any": [
+        "Hehe. You noticed, %1$s. Good eyes.",
+        "Careful, %1$s. You're making me smile.",
+        "That's... actually a little funny."
+      ]
+    },
+    "banter.topic.reply.shrug": {
+      "any": [
+        "Maybe. I don't know, %1$s.",
+        "Okay. If you say so.",
+        "I don't mind either way, honestly."
+      ]
     }
   }
 }

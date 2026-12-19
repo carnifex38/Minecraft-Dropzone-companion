@@ -1667,6 +1667,118 @@
         "Sleep well. I'll keep watch, as ever.",
         "Good night. No fanfare, just: rest."
       ]
+    },
+    "banter.topic.owner_hurt.open": {
+      "any": [
+        "%1$s bleeds for the cause, %2$s! But let it be a short bleed.",
+        "Brave %1$s is sorely wounded, %2$s! Let us shield them with glory!",
+        "A wounded hero is still a hero, %2$s, but a dead one is a tragedy. Guard %1$s."
+      ]
+    },
+    "banter.topic.owner_hungry.open": {
+      "any": [
+        "Even legends must eat, %2$s! Let us see %1$s fed before the next quest!",
+        "%1$s's belly cries out for a feast, %2$s! No hero conquers on an empty stomach!",
+        "A sacred meal for %1$s, %2$s! Sustenance is half the battle!"
+      ]
+    },
+    "banter.topic.owner_sleepless.open": {
+      "any": [
+        "%1$s guards the dawn for days, %2$s! But even a hero must lay down the sword.",
+        "Phantoms hunt the sleepless, %2$s! We must see %1$s to a bed before they arrive!",
+        "Great is %1$s's vigil, %2$s, but great too is the need for rest!"
+      ]
+    },
+    "banter.topic.owner_armor.open": {
+      "any": [
+        "Behold %1$s's armor, %2$s! Forged for glory and worn with honor!",
+        "Such gleaming armor, %2$s! %1$s marches like a champion of legend!",
+        "%1$s wears armor worthy of the sagas, %2$s! Let all foes tremble!"
+      ]
+    },
+    "banter.topic.owner_digging.open": {
+      "any": [
+        "%1$s carves the earth itself, %2$s! A quest of stone and sweat!",
+        "Behold %1$s's labors, %2$s! The mountain trembles before such resolve!",
+        "%1$s digs as though the gods themselves demanded it, %2$s. Magnificent!"
+      ]
+    },
+    "banter.topic.partner_hurt.open": {
+      "any": [
+        "Brave %2$s, you bear honorable wounds! But rest, so you may bear more!",
+        "You are wounded, %2$s! Let the battle wait until you are whole!",
+        "Such battle scars, %2$s! Wear them proudly, then heal."
+      ]
+    },
+    "banter.topic.partner_veteran.open": {
+      "any": [
+        "%4$s foes laid low, %2$s! Your name shall echo in the halls of legend!",
+        "%2$s, %4$s victories! Glory attends you!",
+        "A champion's tally, %2$s: %4$s foes felled! Let the bards take note!"
+      ]
+    },
+    "banter.topic.area_weather.open": {
+      "any": [
+        "Let the %1$s come, %2$s! The heavens test our resolve!",
+        "Behold, %2$s! The sky itself joins the battle with %1$s!",
+        "No %1$s shall dim our quest, %2$s!"
+      ]
+    },
+    "banter.topic.area_underground.open": {
+      "any": [
+        "Into the depths, %2$s! The earth itself shall bear witness to our valor!",
+        "Below the world we march, %2$s! Every shadow is a foe worth facing!",
+        "The dark calls, %2$s, and we answer with torches and courage!"
+      ]
+    },
+    "banter.topic.area_biome.open": {
+      "any": [
+        "The %1$s lies before us, %2$s! New lands, new glories!",
+        "Behold, %2$s! The %1$s! A fine field for deeds of valor!",
+        "We stride into the %1$s, %2$s! Let it learn our names!"
+      ]
+    },
+    "banter.topic.area_dimension.open": {
+      "any": [
+        "The %1$s, %2$s! A realm worthy of our greatest deeds!",
+        "Behold the %1$s, %2$s! Let all within know our names!",
+        "Into the %1$s we march, %2$s! Glory awaits the bold!"
+      ]
+    },
+    "banter.topic.area_structure.open": {
+      "any": [
+        "The %1$s, %2$s! Within lie trials worthy of our valor!",
+        "Behold the %1$s! What secrets await the brave, %2$s?",
+        "Into the %1$s we go, %2$s! Let its halls echo with our names!"
+      ]
+    },
+    "banter.topic.reply.agree": {
+      "any": [
+        "Well spoken, %1$s! Your words ring true!",
+        "Aye, %1$s! You speak as a champion!",
+        "Truly! My heart agrees with yours, %1$s!"
+      ]
+    },
+    "banter.topic.reply.worry": {
+      "any": [
+        "This troubles my spirit, %1$s! We must stand vigilant!",
+        "A dark omen! Let us watch with sharpened blades.",
+        "I fear for what it means, %1$s! But I shall not waver!"
+      ]
+    },
+    "banter.topic.reply.tease": {
+      "any": [
+        "Ha! You jest like a true knight, %1$s!",
+        "Bold words, %1$s! Let your sword follow them!",
+        "Ho! Even a hero may be teased, %1$s!"
+      ]
+    },
+    "banter.topic.reply.shrug": {
+      "any": [
+        "As the fates will, %1$s! We march on.",
+        "A trifle! Onward, %1$s!",
+        "No matter! Another victory awaits!"
+      ]
     }
   }
 }

@@ -1667,6 +1667,118 @@
         "Sleep well, you. Tomorrow we do something good.",
         "Good night. Today was a good one. They all are, with you."
       ]
+    },
+    "banter.topic.owner_hurt.open": {
+      "any": [
+        "%1$s is down to scraps, %2$s. Epic moment or terrible planning? Both, probably.",
+        "Did you see %1$s's health? Best story of the week, if they live to tell it.",
+        "%1$s looks rough, %2$s. Let's keep the sequel dramatic and the injuries minimal."
+      ]
+    },
+    "banter.topic.owner_hungry.open": {
+      "any": [
+        "%1$s's stomach is louder than the zombies, %2$s. Somebody feed this hero.",
+        "Have you noticed %1$s hasn't eaten in ages? That is NOT a story I want to tell.",
+        "%1$s is running on empty, %2$s. Even adventurers need breakfast."
+      ]
+    },
+    "banter.topic.owner_sleepless.open": {
+      "any": [
+        "%1$s hasn't slept in days, %2$s. Phantoms are going to be the next plot twist.",
+        "Days without a bed. %1$s has the stamina of a legend and the judgment of a zombie.",
+        "Has %1$s slept at all lately, %2$s? I'd tell that story, but I'd have to make it up."
+      ]
+    },
+    "banter.topic.owner_armor.open": {
+      "any": [
+        "Look at %1$s's armor, %2$s! Every dent has a story, and I want all of them.",
+        "%1$s is armored like a legend. Now we just need the legend part.",
+        "That armor on %1$s, %2$s. Shiny, strong, and ready for dramatic entrances."
+      ]
+    },
+    "banter.topic.owner_digging.open": {
+      "any": [
+        "%1$s has been digging for ages, %2$s. Either it's a treasure hunt or a very long grudge.",
+        "Look at %1$s go! So many blocks, so little caution. I love it.",
+        "%2$s, %1$s's tunnel is going to be a legend. Or a collapse. Either way, a story."
+      ]
+    },
+    "banter.topic.partner_hurt.open": {
+      "any": [
+        "You're limping, %2$s. Please tell me it's a good story.",
+        "Hey, %2$s, you're hurt! I'd say 'worth it', but only if it was cool.",
+        "%2$s, you look rough. Did something try to finish you off again?"
+      ]
+    },
+    "banter.topic.partner_veteran.open": {
+      "any": [
+        "%4$s victories, %2$s? That's a saga. I want every detail.",
+        "%2$s, you've beaten %4$s foes. With a record like that I'd never stop talking about it.",
+        "%4$s defeats and counting. You're writing a legend, %2$s."
+      ]
+    },
+    "banter.topic.area_weather.open": {
+      "any": [
+        "More %1$s, %2$s. Perfect weather for a dramatic scene.",
+        "This %1$s again! Every good adventure has weather. This one's just rude.",
+        "Nothing like %1$s to remind you you're alive, %2$s."
+      ]
+    },
+    "banter.topic.area_underground.open": {
+      "any": [
+        "Deep underground, %2$s. Caves, ores, and things that go bump. My favorite chapter.",
+        "I love it down here, %2$s. Every corner could hide a story.",
+        "Listen to that echo, %2$s. A cave always sounds like it's about to tell you something."
+      ]
+    },
+    "banter.topic.area_biome.open": {
+      "any": [
+        "The %1$s, %2$s! Every new place is a chapter I didn't know I was missing.",
+        "We made it to the %1$s. I wonder what the stories are here.",
+        "The %1$s feels different, %2$s. Good different. Adventure different."
+      ]
+    },
+    "banter.topic.area_dimension.open": {
+      "any": [
+        "The %1$s, %2$s! Every legend has a trip to the %1$s. This is ours.",
+        "We're really in the %1$s. I'm going to be telling this one for years.",
+        "The %1$s! Stay close, %2$s. Plot twists live here."
+      ]
+    },
+    "banter.topic.area_structure.open": {
+      "any": [
+        "The %1$s, %2$s! Every old place has a story. Let's go find this one.",
+        "Look, the %1$s! I bet there's something here worth bringing up again later.",
+        "We found the %1$s, %2$s. Fair warning: I'm going to be insufferable about it."
+      ]
+    },
+    "banter.topic.reply.agree": {
+      "any": [
+        "Right? That's exactly what I was thinking, %1$s!",
+        "Ha, you said it better than I could, %1$s.",
+        "Couldn't agree more. Put it in the book."
+      ]
+    },
+    "banter.topic.reply.worry": {
+      "any": [
+        "Hmm. That's the kind of thing that turns into a story I don't want to tell.",
+        "Keep an eye on that, %1$s. I mean it.",
+        "Now I'm a little worried. Not a lot. A little."
+      ]
+    },
+    "banter.topic.reply.tease": {
+      "any": [
+        "Oh, you would notice that, %1$s.",
+        "Look who's got opinions today.",
+        "Careful, %1$s. You sound almost serious."
+      ]
+    },
+    "banter.topic.reply.shrug": {
+      "any": [
+        "Eh, could be worse, %1$s. It usually is.",
+        "If you say so, %1$s. I'm just here for the next chapter.",
+        "Meh. Ask me when it's interesting."
+      ]
     }
   }
 }
