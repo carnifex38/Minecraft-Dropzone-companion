@@ -1727,9 +1727,9 @@
     },
     "banter.topic.partner_veteran.open": {
       "any": [
-        "%4$s kills, %2$s. Decent. Don't get comfortable.",
-        "Your record's fine, %2$s. %4$s down. Now do %4$s more.",
-        "%2$s, %4$s victories earned respect. Not applause."
+        "%4$s falls, %2$s. Every time you got up. That's the only stat that matters.",
+        "Down %4$s times and still on your feet, %2$s. Good. Stay up this time.",
+        "%2$s, %4$s knockdowns. Fine record, for a stubborn recruit. Don't add to it."
       ]
     },
     "banter.topic.area_weather.open": {

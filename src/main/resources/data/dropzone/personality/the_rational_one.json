@@ -1726,9 +1726,9 @@
     },
     "banter.topic.partner_veteran.open": {
       "any": [
-        "%2$s, your record stands at %4$s defeats. A consistent result.",
-        "%4$s victories, %2$s. The trend is favorable.",
-        "Tally: %4$s enemies defeated by %2$s. Good work."
+        "%2$s, you have fallen %4$s times and recovered each time. Resilience: confirmed.",
+        "Tally: %4$s falls, %4$s recoveries, %2$s. A consistent result.",
+        "%4$s falls, %2$s. Each one costly. Each one survived."
       ]
     },
     "banter.topic.area_weather.open": {

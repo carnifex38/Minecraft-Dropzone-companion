@@ -1730,9 +1730,9 @@
     },
     "banter.topic.partner_veteran.open": {
       "any": [
-        "%4$s kills, %2$s. Good tally. Doesn't pay the bills, but it's good.",
-        "You keep winning, %2$s. %4$s down. Don't let it go to your head.",
-        "%2$s, %4$s foes beaten. Not bad for someone who complains about the weather."
+        "%4$s falls, %2$s, and you keep getting back up. Stubborn. Useful.",
+        "Down %4$s times, %2$s. Not great odds, but you keep paying them off.",
+        "%2$s, %4$s times down. At some point it counts as a hobby."
       ]
     },
     "banter.topic.area_weather.open": {

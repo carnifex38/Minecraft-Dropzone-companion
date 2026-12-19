@@ -1727,9 +1727,9 @@
     },
     "banter.topic.partner_veteran.open": {
       "any": [
-        "%2$s, you've beaten %4$s enemies? That's amazing. I hope I can be like that.",
-        "I think it's wonderful, %2$s. %4$s victories is so many.",
-        "Um, %4$s defeats, %2$s. That's incredible. You're kind of my hero."
+        "Um, %2$s, you've fallen %4$s times and always gotten back up. That's really brave.",
+        "%4$s times, %2$s... I'd have given up. I think it's amazing that you didn't.",
+        "I hope it doesn't hurt too much, %2$s. You've gone down %4$s times, and you always come back."
       ]
     },
     "banter.topic.area_weather.open": {

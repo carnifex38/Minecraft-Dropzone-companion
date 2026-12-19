@@ -23,7 +23,7 @@ public enum ConversationTopic {
     public static final int OWNER_FINE_ARMOR_MIN_VALUE = 18;
     public static final int OWNER_DIGGING_MIN_BLOCKS = 250;
     public static final double PARTNER_HURT_MAX_HEALTH_FRACTION = 0.5;
-    public static final int PARTNER_VETERAN_MIN_DEFEATS = 20;
+    public static final int PARTNER_VETERAN_MIN_DEFEATS = 10;
 
     private final String key;
     private final double weight;

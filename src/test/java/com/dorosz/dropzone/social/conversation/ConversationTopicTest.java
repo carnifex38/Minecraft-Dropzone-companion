@@ -71,8 +71,8 @@ class ConversationTopicTest {
         assertFalse(ConversationTopic.OWNER_DIGGING.isEligible(calm().blocksBrokenRecently(249).build()));
         assertTrue(ConversationTopic.PARTNER_HURT.isEligible(calm().partnerHealthFraction(0.5).build()));
         assertFalse(ConversationTopic.PARTNER_HURT.isEligible(calm().partnerHealthFraction(0.51).build()));
-        assertTrue(ConversationTopic.PARTNER_VETERAN.isEligible(calm().partnerDefeatCount(20).build()));
-        assertFalse(ConversationTopic.PARTNER_VETERAN.isEligible(calm().partnerDefeatCount(19).build()));
+        assertTrue(ConversationTopic.PARTNER_VETERAN.isEligible(calm().partnerDefeatCount(10).build()));
+        assertFalse(ConversationTopic.PARTNER_VETERAN.isEligible(calm().partnerDefeatCount(9).build()));
     }
 
     @Test

@@ -1712,9 +1712,9 @@
     },
     "banter.topic.partner_veteran.open": {
       "any": [
-        "%4$s victories, %2$s? That's a saga. I want every detail.",
-        "%2$s, you've beaten %4$s foes. With a record like that I'd never stop talking about it.",
-        "%4$s defeats and counting. You're writing a legend, %2$s."
+        "%4$s times down and back up, %2$s? That's not a record, that's a saga.",
+        "Wait, you've fallen %4$s times and keep coming back, %2$s? Best comeback arc I've ever seen.",
+        "%2$s, %4$s falls and you're still smiling. I want that story told right."
       ]
     },
     "banter.topic.area_weather.open": {

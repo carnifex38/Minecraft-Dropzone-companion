@@ -1712,9 +1712,9 @@
     },
     "banter.topic.partner_veteran.open": {
       "any": [
-        "%4$s foes laid low, %2$s! Your name shall echo in the halls of legend!",
-        "%2$s, %4$s victories! Glory attends you!",
-        "A champion's tally, %2$s: %4$s foes felled! Let the bards take note!"
+        "%4$s times you fell, %2$s, and %4$s times you rose! The bards will sing it!",
+        "Fallen %4$s times and risen every one, %2$s! That is true glory!",
+        "%2$s! %4$s falls could not keep you down. Truly a champion!"
       ]
     },
     "banter.topic.area_weather.open": {

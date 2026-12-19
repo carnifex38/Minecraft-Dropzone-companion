@@ -1712,9 +1712,9 @@
     },
     "banter.topic.partner_veteran.open": {
       "any": [
-        "%2$s, you've won %4$s fights. I think that's wonderful, even if I'd never say it loudly.",
-        "I'm proud of you, %2$s. %4$s defeats is no small thing.",
-        "%4$s victories... you make it look easy, %2$s."
+        "%2$s, you've fallen %4$s times and come back each time. I'm glad, every time.",
+        "I counted, %2$s. %4$s times. I'm just happy you're still here.",
+        "%4$s falls, %2$s... I hope it doesn't hurt. Thank you for coming back."
       ]
     },
     "banter.topic.area_weather.open": {

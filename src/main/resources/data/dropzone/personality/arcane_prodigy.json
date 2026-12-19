@@ -1712,9 +1712,9 @@
     },
     "banter.topic.partner_veteran.open": {
       "any": [
-        "%2$s, %4$s defeats is a statistically significant sample. Impressive.",
-        "Your record of %4$s victories supports a clear hypothesis, %2$s: you're dangerous.",
-        "By my records, %2$s, you've felled %4$s enemies. Fascinating consistency."
+        "%2$s, %4$s recoveries is a remarkable sample. Your resilience deserves study.",
+        "By my records you have fallen %4$s times and returned each time, %2$s. Statistically, that is odd.",
+        "%4$s falls, %2$s, and no lasting effect. Fascinating. I would like to know how."
       ]
     },
     "banter.topic.area_weather.open": {

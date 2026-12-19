@@ -1729,9 +1729,9 @@
     },
     "banter.topic.partner_veteran.open": {
       "any": [
-        "%4$s kills, %2$s? Not bad. Still counting, you and me?",
-        "You've put down %4$s foes, %2$s. That's my kind of record.",
-        "%2$s, %4$s wins. Keep it up and I might actually admit I'm impressed."
+        "%4$s times down, %2$s, and you still get back up swinging. Respect.",
+        "You've been flattened %4$s times, %2$s, and you never stay down. That's my kind of partner.",
+        "%2$s, %4$s falls and you keep coming back. Tough as stone."
       ]
     },
     "banter.topic.area_weather.open": {

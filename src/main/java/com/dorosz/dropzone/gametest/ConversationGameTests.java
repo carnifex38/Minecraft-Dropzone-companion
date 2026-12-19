@@ -218,16 +218,16 @@ public final class ConversationGameTests {
     }
 
     @GameTest(template = "empty")
-    public static void aVeteranPartnerIsTalkedAboutWithTheirKillCount(GameTestHelper helper) {
+    public static void aPartnerWhoHasFallenOftenIsTalkedAboutWithTheirFallCount(GameTestHelper helper) {
         Scene scene = scene(helper);
         coolEverythingExcept(scene, ConversationTopic.PARTNER_VETERAN);
-        for (int i = 0; i < 23; i++) {
+        for (int i = 0; i < 12; i++) {
             scene.second().incrementDefeatCount();
         }
 
         Optional<String> line = scene.first().tryInitiateBanter();
 
-        assertTopicSpoken(helper, scene, ConversationTopic.PARTNER_VETERAN, line, "23");
+        assertTopicSpoken(helper, scene, ConversationTopic.PARTNER_VETERAN, line, "12");
         finish(helper, scene);
     }
 

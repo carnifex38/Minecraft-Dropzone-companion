@@ -1712,9 +1712,9 @@
     },
     "banter.topic.partner_veteran.open": {
       "any": [
-        "%4$s foes defeated, %2$s. A worthy record, borne with honor.",
-        "I confess, %2$s, your %4$s victories inspire me.",
-        "%2$s, %4$s battles won. May there be many more, and fewer wounds."
+        "%4$s times fallen, %2$s, and %4$s times returned. A worthy record of stubbornness.",
+        "I confess, %2$s, your %4$s recoveries stir my respect. A knight is measured by rising.",
+        "%2$s, %4$s falls and you stand yet. That is the whole of honor."
       ]
     },
     "banter.topic.area_weather.open": {
