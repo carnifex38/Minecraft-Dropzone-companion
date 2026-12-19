@@ -268,6 +268,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     private static final long BANTER_COOLDOWN_TICKS = 4800L;
     private static final long WORLD_QUERY_COOLDOWN_TICKS = 600L;
     private static final double BANTER_RANGE = 8.0;
+    private static final double TOPIC_RANGE = 12.0;
     private static final double COMBAT_REACTION_RANGE = 12.0;
     private static final int RESPONSE_DELAY_MIN_TICKS = 10;
     private static final int RESPONSE_DELAY_MAX_TICKS = 25;
@@ -1268,21 +1269,20 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
     @Nullable
     public CompanionEntity findBanterPartner(ServerLevel level, Player owner) {
-        return this.idleOwnedNeighbours(level, owner)
+        return this.idleOwnedNeighbours(level, owner, BANTER_RANGE)
                 .filter(other -> this.getUUID().compareTo(other.getUUID()) < 0)
                 .min(Comparator.comparingDouble(this::distanceToSqr))
                 .orElse(null);
     }
 
-    @Nullable
-    CompanionEntity findTopicPartner(ServerLevel level, Player owner) {
-        return this.idleOwnedNeighbours(level, owner)
-                .min(Comparator.comparingDouble(this::distanceToSqr))
-                .orElse(null);
+    List<CompanionEntity> topicNeighbours(ServerLevel level, Player owner) {
+        return this.idleOwnedNeighbours(level, owner, TOPIC_RANGE)
+                .sorted(Comparator.comparingDouble(this::distanceToSqr))
+                .toList();
     }
 
-    private Stream<CompanionEntity> idleOwnedNeighbours(ServerLevel level, Player owner) {
-        AABB area = this.getBoundingBox().inflate(BANTER_RANGE);
+    private Stream<CompanionEntity> idleOwnedNeighbours(ServerLevel level, Player owner, double range) {
+        AABB area = this.getBoundingBox().inflate(range);
         return level.getEntitiesOfClass(CompanionEntity.class, area).stream()
                 .filter(other -> other != this)
                 .filter(other -> other.isOwnedBy(owner))
@@ -1317,6 +1317,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             return Optional.empty();
         }
         this.markBiomeSeen(notable.get());
+        CompanionConversation.recordPlace(this, CompanionConversation.biomeWord(notable.get()), CompanionConversation.PRIORITY_BIOME);
         return this.tryBark(notable.get().triggerKey());
     }
 
@@ -1337,6 +1338,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             return Optional.empty();
         }
         this.markStructureFound(notable.get());
+        CompanionConversation.recordPlace(this, CompanionConversation.structureWord(notable.get()), CompanionConversation.PRIORITY_STRUCTURE);
         return this.tryBark(notable.get().triggerKey());
     }
 

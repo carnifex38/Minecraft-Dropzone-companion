@@ -17,7 +17,8 @@ public record ConversationSituation(
         boolean underground,
         Optional<Place> biome,
         Optional<Place> dimension,
-        Optional<Place> structure
+        Optional<Place> structure,
+        Optional<Recap> recap
 ) {
     public enum Weather {
         CLEAR(""),
@@ -50,6 +51,8 @@ public record ConversationSituation(
 
     public record Place(String key, String name) {}
 
+    public record Recap(AdventureEvent.Kind kind, String eventId, String subject) {}
+
     public static Builder builder(String ownerName, String partnerName) {
         return new Builder(ownerName, partnerName);
     }
@@ -70,6 +73,7 @@ public record ConversationSituation(
         private Optional<Place> biome = Optional.empty();
         private Optional<Place> dimension = Optional.empty();
         private Optional<Place> structure = Optional.empty();
+        private Optional<Recap> recap = Optional.empty();
 
         private Builder(String ownerName, String partnerName) {
             this.ownerName = ownerName;
@@ -141,11 +145,16 @@ public record ConversationSituation(
             return this;
         }
 
+        public Builder recap(AdventureEvent.Kind kind, String eventId, String subject) {
+            this.recap = Optional.of(new Recap(kind, eventId, subject));
+            return this;
+        }
+
         public ConversationSituation build() {
             return new ConversationSituation(
                     this.ownerName, this.partnerName, this.ownerSurvival, this.ownerHealthFraction, this.ownerFoodLevel,
                     this.ticksSinceRest, this.ownerArmorValue, this.blocksBrokenRecently, this.partnerHealthFraction,
-                    this.partnerDefeatCount, this.weather, this.underground, this.biome, this.dimension, this.structure);
+                    this.partnerDefeatCount, this.weather, this.underground, this.biome, this.dimension, this.structure, this.recap);
         }
     }
 }

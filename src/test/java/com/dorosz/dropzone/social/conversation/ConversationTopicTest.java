@@ -29,7 +29,7 @@ class ConversationTopicTest {
         Set<String> keys = new HashSet<>();
         for (ConversationTopic topic : ConversationTopic.values()) {
             assertTrue(keys.add(topic.key()), "duplicate key " + topic.key());
-            assertFalse(topic.moods().isEmpty(), topic + " has no reply mood");
+            assertTrue(!topic.moods().isEmpty() || topic.fixedReplyKey().isPresent(), topic + " has no reply");
             assertEquals("banter.topic." + topic.key() + ".open", topic.openKey());
             assertTrue(topic.weight() > 0.0);
         }
@@ -83,6 +83,31 @@ class ConversationTopicTest {
         assertTrue(ConversationTopic.AREA_BIOME.isEligible(calm().biome("minecraft:plains", "plains").build()));
         assertTrue(ConversationTopic.AREA_DIMENSION.isEligible(calm().dimension("minecraft:the_nether", "Nether").build()));
         assertTrue(ConversationTopic.AREA_STRUCTURE.isEligible(calm().structure("VILLAGE", "village").build()));
+    }
+
+    @Test
+    void aRetellingTopicIsEligibleOnlyForItsOwnKindOfEvent() {
+        ConversationSituation place = calm().recap(AdventureEvent.Kind.PLACE, "7", "village").build();
+        ConversationSituation fall = calm().recap(AdventureEvent.Kind.FALL, "8", "Rin").build();
+        ConversationSituation scare = calm().recap(AdventureEvent.Kind.SCARE, "9", "Peter").build();
+
+        assertTrue(ConversationTopic.RECAP_PLACE.isEligible(place));
+        assertFalse(ConversationTopic.RECAP_FALL.isEligible(place));
+        assertTrue(ConversationTopic.RECAP_FALL.isEligible(fall));
+        assertFalse(ConversationTopic.RECAP_SCARE.isEligible(fall));
+        assertTrue(ConversationTopic.RECAP_SCARE.isEligible(scare));
+        assertFalse(ConversationTopic.RECAP_PLACE.isEligible(scare));
+    }
+
+    @Test
+    void aRetellingOpenerGetsTheSubjectTheHearerAndTheOwnerAndTracksTheEvent() {
+        ConversationSituation situation = calm().recap(AdventureEvent.Kind.PLACE, "7", "ancient city").build();
+
+        assertArrayEquals(new String[] {"ancient city", "Mia", "Peter", ""}, ConversationTopic.RECAP_PLACE.openerArgs(situation));
+        assertEquals("7", ConversationTopic.RECAP_PLACE.subjectKey(situation));
+        assertTrue(ConversationTopic.RECAP_PLACE.isRecap());
+        assertFalse(ConversationTopic.OWNER_HURT.isRecap());
+        assertEquals("banter.recap.reply", ConversationTopic.RECAP_FALL.fixedReplyKey().orElseThrow());
     }
 
     @Test

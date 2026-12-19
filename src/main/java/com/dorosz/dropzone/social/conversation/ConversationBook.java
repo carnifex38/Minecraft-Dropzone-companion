@@ -6,6 +6,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 public final class ConversationBook {
     private static final Map<UUID, ConversationLedger> LEDGERS = new ConcurrentHashMap<>();
+    private static final Map<UUID, AdventureLog> ADVENTURES = new ConcurrentHashMap<>();
 
     private ConversationBook() {}
 
@@ -13,11 +14,17 @@ public final class ConversationBook {
         return LEDGERS.computeIfAbsent(owner, id -> new ConversationLedger());
     }
 
+    public static AdventureLog adventuresOf(UUID owner) {
+        return ADVENTURES.computeIfAbsent(owner, id -> new AdventureLog());
+    }
+
     public static void clear(UUID owner) {
         LEDGERS.remove(owner);
+        ADVENTURES.remove(owner);
     }
 
     public static void clearAll() {
         LEDGERS.clear();
+        ADVENTURES.clear();
     }
 }

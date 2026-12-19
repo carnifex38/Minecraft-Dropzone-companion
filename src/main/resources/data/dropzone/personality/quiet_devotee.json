@@ -1779,6 +1779,34 @@
         "Okay. If you say so.",
         "I don't mind either way, honestly."
       ]
+    },
+    "banter.topic.recap_place.open": {
+      "any": [
+        "%2$s, we went to the %1$s. I thought of you the whole time.",
+        "I'm glad you're here, %2$s. We saw the %1$s. I'll tell you about it, if you'd like.",
+        "The %1$s was lovely, %2$s. I wish you'd seen it."
+      ]
+    },
+    "banter.topic.recap_fall.open": {
+      "any": [
+        "%2$s, %1$s got hurt out there. It was hard to watch. They're okay now.",
+        "I wanted you to know, %2$s. %1$s fell, but came back. I was so relieved.",
+        "%1$s went down, %2$s. I stayed close. I hope that helped."
+      ]
+    },
+    "banter.topic.recap_scare.open": {
+      "any": [
+        "%2$s, %1$s almost didn't make it. I'm so relieved... I can barely say it.",
+        "I was so scared today, %2$s. %1$s was hurt badly. Please stay close to them.",
+        "%1$s was nearly lost, %2$s. I stayed by their side. I always will."
+      ]
+    },
+    "banter.recap.reply": {
+      "any": [
+        "Thank you for telling me, %1$s. I'm glad you're all right.",
+        "I wish I'd been there... but I'm glad to hear it.",
+        "Mm. I'll think about that for a while."
+      ]
     }
   }
 }

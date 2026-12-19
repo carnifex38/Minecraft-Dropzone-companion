@@ -75,6 +75,21 @@ class ConversationPlannerTest {
     }
 
     @Test
+    void aRetoldEventBeatsTheEverydayTopicsMostOfTheTime() {
+        ConversationSituation situation = calm().biome("minecraft:plains", "plains").recap(AdventureEvent.Kind.SCARE, "3", "Peter").build();
+        int scare = 0;
+        for (int step = 0; step < 1000; step++) {
+            double roll = step / 1000.0;
+            Optional<ConversationChoice> choice = ConversationPlanner.plan(situation, new ConversationLedger(), 10000L, () -> roll);
+            if (choice.orElseThrow().topic() == ConversationTopic.RECAP_SCARE) {
+                scare++;
+            }
+        }
+
+        assertEquals(ConversationTopic.RECAP_SCARE.weight() / (ConversationTopic.RECAP_SCARE.weight() + ConversationTopic.AREA_BIOME.weight()) * 1000.0, scare, 2.0);
+    }
+
+    @Test
     void aSituationWithEveryAreaTopicStillPlansExactlyOne() {
         ConversationSituation everything = calm()
                 .weather(ConversationSituation.Weather.RAIN)

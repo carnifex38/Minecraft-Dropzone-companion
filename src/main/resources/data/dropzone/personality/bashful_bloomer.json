@@ -1794,6 +1794,34 @@
         "Um, I don't really have an opinion. Sorry.",
         "Maybe? I'm not sure it matters, but okay."
       ]
+    },
+    "banter.topic.recap_place.open": {
+      "any": [
+        "Um, %2$s, we went to the %1$s. It was kind of amazing. I wish you'd been there.",
+        "I saw the %1$s, %2$s. I was scared, but I think I'd go again. With you.",
+        "%2$s, we found the %1$s. I hope you're not upset you missed it."
+      ]
+    },
+    "banter.topic.recap_fall.open": {
+      "any": [
+        "Um, %2$s, %1$s got really hurt out there. It was scary. They're okay now, I think.",
+        "%2$s, %1$s went down. I didn't know what to do. I hope I helped.",
+        "I should tell you, %2$s... %1$s fell out there. But they got back up."
+      ]
+    },
+    "banter.topic.recap_scare.open": {
+      "any": [
+        "Um, %2$s, %1$s almost died out there. I couldn't look. I'm so glad they're okay.",
+        "%2$s, %1$s was so close to... you know. I was really scared.",
+        "I think I should tell you, %2$s. %1$s nearly didn't make it. Please look after them."
+      ]
+    },
+    "banter.recap.reply": {
+      "any": [
+        "Oh. Um, thank you for telling me, %1$s.",
+        "That sounds scary, and kind of wonderful. I'm glad you're okay.",
+        "I wish I'd been there. I mean it. Next time, maybe."
+      ]
     }
   }
 }

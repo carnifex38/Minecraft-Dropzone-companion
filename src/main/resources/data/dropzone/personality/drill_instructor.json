@@ -1794,6 +1794,34 @@
         "Whatever. Back to work.",
         "Noted. Doesn't change the plan."
       ]
+    },
+    "banter.topic.recap_place.open": {
+      "any": [
+        "%2$s, we worked through the %1$s while you sat here. Next time you march with us.",
+        "The %1$s, %2$s. Rough ground, good work. You missed it.",
+        "We reached the %1$s today, %2$s. You'd have kept up. Probably."
+      ]
+    },
+    "banter.topic.recap_fall.open": {
+      "any": [
+        "%2$s, %1$s went down in the field. Sloppy footwork. They'll learn.",
+        "%1$s took a hit too many, %2$s. Back on their feet now. Don't repeat it.",
+        "Report, %2$s: %1$s fell. Recovered. Lesson noted."
+      ]
+    },
+    "banter.topic.recap_scare.open": {
+      "any": [
+        "%2$s, %1$s nearly died out there. Reckless. Keep an eye on them from now on.",
+        "One hit from dead. That's how close %1$s got, %2$s. Unacceptable.",
+        "Listen up, %2$s: %1$s got careless and nearly paid for it. We don't let that happen again."
+      ]
+    },
+    "banter.recap.reply": {
+      "any": [
+        "Understood, %1$s. Report received.",
+        "Hmph. Should've been there. Won't miss the next one.",
+        "Good. Keep me posted."
+      ]
     }
   }
 }

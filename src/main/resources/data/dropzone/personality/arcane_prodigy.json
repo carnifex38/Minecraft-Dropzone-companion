@@ -1779,6 +1779,34 @@
         "If you insist, %1$s. I have other hypotheses.",
         "Interesting, in a limited way."
       ]
+    },
+    "banter.topic.recap_place.open": {
+      "any": [
+        "%2$s, we passed through the %1$s. I took notes. You will want to read them.",
+        "You missed the %1$s, %2$s. The specimens alone justified the trip.",
+        "While you stayed here, %2$s, we reached the %1$s. I have data."
+      ]
+    },
+    "banter.topic.recap_fall.open": {
+      "any": [
+        "%2$s, %1$s fell in the last engagement. The recovery was clean. I documented it.",
+        "For your records, %2$s: %1$s went down and got back up. Resilience confirmed.",
+        "%1$s was defeated out there, %2$s. A useful lesson in tactics."
+      ]
+    },
+    "banter.topic.recap_scare.open": {
+      "any": [
+        "%2$s, %1$s survived with almost no health. The margin was remarkably thin.",
+        "For your records, %2$s: %1$s came within one hit of dying. I do not recommend repeating it.",
+        "%1$s was nearly killed, %2$s. The odds were poor. I would like them better next time."
+      ]
+    },
+    "banter.recap.reply": {
+      "any": [
+        "Fascinating. I would like the full account later, %1$s.",
+        "Hm. I regret not being present. Please send your notes.",
+        "Noted, %1$s. I will check it against my own data."
+      ]
     }
   }
 }

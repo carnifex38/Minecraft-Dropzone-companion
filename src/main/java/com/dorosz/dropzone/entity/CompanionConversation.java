@@ -2,10 +2,14 @@ package com.dorosz.dropzone.entity;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
+import com.dorosz.dropzone.social.NotableBiome;
 import com.dorosz.dropzone.social.NotableStructure;
 import com.dorosz.dropzone.social.PersonalityCompatibility;
 import com.dorosz.dropzone.social.RelationshipTier;
+import com.dorosz.dropzone.social.conversation.AdventureEvent;
+import com.dorosz.dropzone.social.conversation.AdventureLog;
 import com.dorosz.dropzone.social.conversation.ConversationBook;
 import com.dorosz.dropzone.social.conversation.ConversationChoice;
 import com.dorosz.dropzone.social.conversation.ConversationLedger;
@@ -24,6 +28,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.stats.Stats;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.level.Level;
 
 public final class CompanionConversation {
@@ -31,6 +36,12 @@ public final class CompanionConversation {
         static final Result NOT_HANDLED = new Result(false, Optional.empty());
         static final Result HELD_BACK = new Result(true, Optional.empty());
     }
+
+    public static final int PRIORITY_BIOME = 1;
+    public static final int PRIORITY_FALL = 2;
+    public static final int PRIORITY_STRUCTURE = 3;
+    public static final int PRIORITY_SCARE = 4;
+    private static final double WITNESS_RANGE = 32.0;
 
     private final CompanionEntity companion;
 
@@ -50,11 +61,16 @@ public final class CompanionConversation {
         if (!ledger.isOpen(now) || !NoticeFloor.isClear(owner.getUUID(), now)) {
             return Result.NOT_HANDLED;
         }
-        CompanionEntity partner = this.companion.findTopicPartner(level, owner);
-        if (partner == null) {
+        List<CompanionEntity> neighbours = this.companion.topicNeighbours(level, owner);
+        if (neighbours.isEmpty()) {
             return Result.NOT_HANDLED;
         }
-        ConversationSituation situation = this.situation(level, owner, partner, ledger, now);
+        AdventureLog adventures = ConversationBook.adventuresOf(owner.getUUID());
+        CompanionEntity partner = neighbours.stream()
+                .filter(neighbour -> adventures.bestFor(this.companion.getUUID(), neighbour.getUUID(), now).isPresent())
+                .findFirst()
+                .orElse(neighbours.get(0));
+        ConversationSituation situation = this.situation(level, owner, partner, ledger, adventures, now);
         Optional<ConversationChoice> choice = ConversationPlanner.plan(situation, ledger, now, this.companion.getRandom()::nextDouble);
         if (choice.isEmpty()) {
             return Result.NOT_HANDLED;
@@ -72,11 +88,20 @@ public final class CompanionConversation {
             return Result.HELD_BACK;
         }
         ledger.recordTopic(topic, choice.get().subjectKey(), now);
+        if (topic.isRecap()) {
+            adventures.markHeardByAbsentees(Long.parseLong(choice.get().subjectKey()), neighbours.stream().map(CompanionEntity::getUUID).toList());
+        }
         this.reply(partner, topic, tier, situation.ownerName());
         return new Result(true, opener);
     }
 
     private void reply(CompanionEntity partner, ConversationTopic topic, RelationshipTier tier, String ownerName) {
+        long delay = CompanionEntity.BANTER_REPLY_DELAY_MIN_TICKS
+                + this.companion.getRandom().nextInt(CompanionEntity.BANTER_REPLY_DELAY_MAX_TICKS - CompanionEntity.BANTER_REPLY_DELAY_MIN_TICKS + 1);
+        if (topic.fixedReplyKey().isPresent()) {
+            partner.speakTopicLine(topic.fixedReplyKey().get(), tier, delay, this.companion.getName().getString(), ownerName);
+            return;
+        }
         PersonalityCompatibility compatibility = this.companion.resolvePersonality()
                 .flatMap(mine -> partner.resolvePersonality().map(theirs -> PersonalityCompatibility.between(mine, theirs)))
                 .orElse(PersonalityCompatibility.NEUTRAL);
@@ -86,12 +111,10 @@ public final class CompanionConversation {
             case RIVAL -> ConversationMood.RIVAL_PREFERENCE;
         };
         ConversationMood mood = ConversationMood.choose(topic.moods(), preference, this.companion.getRandom()::nextDouble);
-        long delay = CompanionEntity.BANTER_REPLY_DELAY_MIN_TICKS
-                + this.companion.getRandom().nextInt(CompanionEntity.BANTER_REPLY_DELAY_MAX_TICKS - CompanionEntity.BANTER_REPLY_DELAY_MIN_TICKS + 1);
         partner.speakTopicLine(mood.poolKey(), tier, delay, this.companion.getName().getString(), ownerName);
     }
 
-    private ConversationSituation situation(ServerLevel level, ServerPlayer owner, CompanionEntity partner, ConversationLedger ledger, long now) {
+    private ConversationSituation situation(ServerLevel level, ServerPlayer owner, CompanionEntity partner, ConversationLedger ledger, AdventureLog adventures, long now) {
         BlockPos ownerPos = owner.blockPosition();
         ConversationSituation.Builder builder = ConversationSituation.builder(owner.getName().getString(), partner.getName().getString())
                 .ownerSurvival(owner.gameMode.isSurvival())
@@ -118,10 +141,40 @@ public final class CompanionConversation {
             NotableStructure.fromPosition(level.structureManager(), ownerPos)
                     .ifPresent(structure -> builder.structure(structure.name(), structureWord(structure)));
         }
+        adventures.bestFor(this.companion.getUUID(), partner.getUUID(), now)
+                .ifPresent(event -> builder.recap(event.kind(), Long.toString(event.id()), event.subject()));
         return builder.build();
     }
 
-    private static String structureWord(NotableStructure structure) {
+    public static void recordAdventure(
+            ServerLevel level, UUID ownerId, AdventureEvent.Kind kind, int priority, String subject, Optional<UUID> subjectCompanion, BlockPos center
+    ) {
+        List<UUID> witnesses = level.getEntitiesOfClass(CompanionEntity.class, new AABB(center).inflate(WITNESS_RANGE),
+                        companion -> ownerId.equals(companion.getOwnerUUID()))
+                .stream()
+                .map(CompanionEntity::getUUID)
+                .toList();
+        ConversationBook.adventuresOf(ownerId).record(kind, priority, subject, subjectCompanion, level.getGameTime(), witnesses);
+    }
+
+    public static void recordPlace(CompanionEntity discoverer, String spokenPlace, int priority) {
+        UUID ownerId = discoverer.getOwnerUUID();
+        if (ownerId != null && discoverer.level() instanceof ServerLevel level) {
+            recordAdventure(level, ownerId, AdventureEvent.Kind.PLACE, priority, spokenPlace, Optional.empty(), discoverer.blockPosition());
+        }
+    }
+
+    public static String biomeWord(NotableBiome biome) {
+        return switch (biome) {
+            case DESERT -> "desert";
+            case TAIGA -> "taiga";
+            case JUNGLE -> "jungle";
+            case MUSHROOM -> "mushroom fields";
+            case DEEP_DARK -> "deep dark";
+        };
+    }
+
+    public static String structureWord(NotableStructure structure) {
         return switch (structure) {
             case VILLAGE -> "village";
             case STRONGHOLD -> "stronghold";

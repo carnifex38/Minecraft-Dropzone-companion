@@ -1779,6 +1779,34 @@
         "If you say so, %1$s. I'm just here for the next chapter.",
         "Meh. Ask me when it's interesting."
       ]
+    },
+    "banter.topic.recap_place.open": {
+      "any": [
+        "You missed it, %2$s! We hit the %1$s and it was something else.",
+        "%2$s, you should've seen the %1$s. I'm saving this one for the campfire.",
+        "We found the %1$s while you were gone, %2$s. Next time you're coming along."
+      ]
+    },
+    "banter.topic.recap_fall.open": {
+      "any": [
+        "%2$s, you missed it! %1$s went down hard and came right back. Instant legend.",
+        "Heads up, %2$s: %1$s took a beating out there. Great story, bad day.",
+        "%1$s got knocked flat, %2$s. Don't worry, they're fine. The story is better than the bruise."
+      ]
+    },
+    "banter.topic.recap_scare.open": {
+      "any": [
+        "%2$s, %1$s almost died out there. Best near miss I've ever seen. Don't tell them I said that.",
+        "You should've seen %1$s, %2$s. One heart left. One! Legend material.",
+        "%1$s nearly bought it, %2$s. I'm still shaking, and also kind of thrilled."
+      ]
+    },
+    "banter.recap.reply": {
+      "any": [
+        "Wait, I missed all that? Tell me everything, %1$s!",
+        "Ha! Next time I'm coming along, %1$s. No arguments.",
+        "That's a story! Say it again, slower."
+      ]
     }
   }
 }

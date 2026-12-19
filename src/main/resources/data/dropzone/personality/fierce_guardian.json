@@ -1796,6 +1796,34 @@
         "Doesn't matter to me, %1$s. Let's keep going.",
         "Fine. Whatever works."
       ]
+    },
+    "banter.topic.recap_place.open": {
+      "any": [
+        "You should've seen us at the %1$s, %2$s. Plenty to hit, plenty to brag about.",
+        "%2$s, we hit the %1$s. Wish you'd been there swinging with us.",
+        "The %1$s was a good day, %2$s. You missed a good one."
+      ]
+    },
+    "banter.topic.recap_fall.open": {
+      "any": [
+        "%2$s, %1$s got flattened out there. Got up swinging, though. That's the way.",
+        "%1$s took a beating, %2$s. Next time I'm standing closer.",
+        "Rough fight, %2$s. %1$s went down. We're not letting it happen twice."
+      ]
+    },
+    "banter.topic.recap_scare.open": {
+      "any": [
+        "%2$s, %1$s almost went down for good. I stood in front of the next hit. Remember that.",
+        "%1$s was a hair from dead, %2$s. Nobody gets past me while I'm still standing.",
+        "That was close, %2$s. %1$s needs a bodyguard. I volunteer."
+      ]
+    },
+    "banter.recap.reply": {
+      "any": [
+        "Next time I'm there, %1$s. Count on it.",
+        "Sounds like a good one. Tell me more later.",
+        "Ha. Wouldn't have missed it if I'd known."
+      ]
     }
   }
 }

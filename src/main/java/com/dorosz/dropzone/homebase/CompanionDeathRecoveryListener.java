@@ -5,9 +5,11 @@ import java.util.Optional;
 
 import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.chat.DialogueCategory;
+import com.dorosz.dropzone.entity.CompanionConversation;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.CompanionMode;
 import com.dorosz.dropzone.social.DefeatMilestone;
+import com.dorosz.dropzone.social.conversation.AdventureEvent;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
@@ -57,6 +59,11 @@ public final class CompanionDeathRecoveryListener {
         Player witnessOwner = companion.getOwner() instanceof Player player ? player : null;
 
         event.setCanceled(true);
+        if (witnessOwner != null) {
+            CompanionConversation.recordAdventure(
+                    serverLevel, witnessOwner.getUUID(), AdventureEvent.Kind.FALL, CompanionConversation.PRIORITY_FALL,
+                    defeatedName, Optional.of(companion.getUUID()), originalPos);
+        }
         companion.setHealth(companion.getMaxHealth());
         companion.deathTime = 0;
         companion.hurtTime = 0;

@@ -1797,6 +1797,34 @@
         "Sure. Doesn't change the work.",
         "If you say so. I'm busy."
       ]
+    },
+    "banter.topic.recap_place.open": {
+      "any": [
+        "%2$s, we went through the %1$s. You didn't miss much. Okay, you missed some of it.",
+        "The %1$s, %2$s. Long walk, decent haul. You stayed. Smart.",
+        "We hit the %1$s today, %2$s. Won't call it fun. Won't call it boring either."
+      ]
+    },
+    "banter.topic.recap_fall.open": {
+      "any": [
+        "%2$s, %1$s went down in the last scrap. Got back up. Won't say it wasn't close.",
+        "%1$s took a bad one, %2$s. They're fine. Expensive lesson, though.",
+        "FYI, %2$s. %1$s fell. We patched it up. Moving on."
+      ]
+    },
+    "banter.topic.recap_scare.open": {
+      "any": [
+        "%2$s, %1$s was about half a heart from dead. Not great. Eat something, %1$s.",
+        "Close call, %2$s. %1$s nearly checked out. Somebody should tell them to duck.",
+        "%1$s almost died out there, %2$s. Again. I'm starting to take it personally."
+      ]
+    },
+    "banter.recap.reply": {
+      "any": [
+        "Huh. Well, thanks for the update, %1$s.",
+        "Glad I stayed, then. Mostly.",
+        "Noted. Don't expect me to be sorry I missed it."
+      ]
     }
   }
 }

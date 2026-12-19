@@ -1793,6 +1793,34 @@
         "Noted. Low priority.",
         "No action required."
       ]
+    },
+    "banter.topic.recap_place.open": {
+      "any": [
+        "%2$s, report: we reached the %1$s. You were not present. Noted.",
+        "Update, %2$s: the party visited the %1$s. Hazards were manageable.",
+        "We surveyed the %1$s, %2$s. I recommend you read my notes."
+      ]
+    },
+    "banter.topic.recap_fall.open": {
+      "any": [
+        "Report, %2$s: %1$s was defeated and recovered. Cause: insufficient caution.",
+        "%2$s, %1$s fell in combat. Recovery was complete. Loss of efficiency: minor.",
+        "Note, %2$s: %1$s went down. It will happen again. Plan for it."
+      ]
+    },
+    "banter.topic.recap_scare.open": {
+      "any": [
+        "%2$s, %1$s nearly died. Probability of survival at that point was low. Noted.",
+        "Report, %2$s: %1$s dropped to critical health. Survived. Margin: one hit.",
+        "%2$s, %1$s's near miss was avoidable. I recommend better armor."
+      ]
+    },
+    "banter.recap.reply": {
+      "any": [
+        "Information received, %1$s.",
+        "Noted. I will update my plans accordingly.",
+        "Thank you for the report. Adequate."
+      ]
     }
   }
 }

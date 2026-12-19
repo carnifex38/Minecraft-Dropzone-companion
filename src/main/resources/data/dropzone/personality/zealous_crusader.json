@@ -1779,6 +1779,34 @@
         "A trifle! Onward, %1$s!",
         "No matter! Another victory awaits!"
       ]
+    },
+    "banter.topic.recap_place.open": {
+      "any": [
+        "%2$s! We marched upon the %1$s! You should have been there!",
+        "Great was our journey to the %1$s, %2$s! Songs shall be sung!",
+        "We stood before the %1$s, %2$s! A day worthy of the sagas!"
+      ]
+    },
+    "banter.topic.recap_fall.open": {
+      "any": [
+        "%2$s! %1$s fell in the thick of battle, and rose again! Glorious!",
+        "Hear this, %2$s: %1$s was struck down and would not stay down! A hero's tale!",
+        "%1$s fell with honor, %2$s! Be proud!"
+      ]
+    },
+    "banter.topic.recap_scare.open": {
+      "any": [
+        "%2$s! %1$s stood at death's door and yet lived! A miracle of valor!",
+        "Hear me, %2$s: %1$s was a heartbeat from death and did not yield!",
+        "%1$s nearly fell, %2$s! But the fates would not have it! We shall guard them better!"
+      ]
+    },
+    "banter.recap.reply": {
+      "any": [
+        "Hear hear, %1$s! I shall be there next time!",
+        "A tale worthy of song, %1$s! Tell it again!",
+        "Alas that I missed it! But what a story, %1$s!"
+      ]
     }
   }
 }

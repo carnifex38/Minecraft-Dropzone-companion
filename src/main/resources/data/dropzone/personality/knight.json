@@ -1779,6 +1779,34 @@
         "I have no strong view, %1$s. We shall see.",
         "Perhaps. Let us press on."
       ]
+    },
+    "banter.topic.recap_place.open": {
+      "any": [
+        "I confess, %2$s, we have been to the %1$s. I wished for your sword beside mine.",
+        "%2$s, we have seen the %1$s. It was a worthy journey, and you were missed.",
+        "We passed through the %1$s, %2$s. I shall tell you of it, if you wish."
+      ]
+    },
+    "banter.topic.recap_fall.open": {
+      "any": [
+        "I must tell you, %2$s, that %1$s fell in battle. They rose again, and with honor.",
+        "%1$s was struck down, %2$s. I confess, it troubled me greatly.",
+        "A grim tale, %2$s: %1$s fell. But %1$s stands again, and that is what counts."
+      ]
+    },
+    "banter.topic.recap_scare.open": {
+      "any": [
+        "%2$s, %1$s was nearly slain. I shielded them as I could. I will do more.",
+        "I confess, %2$s, I feared for %1$s today. They stood at death's door.",
+        "%1$s came within a breath of death, %2$s. We shall not fail them again."
+      ]
+    },
+    "banter.recap.reply": {
+      "any": [
+        "I thank you for the account, %1$s. I wish I had been there.",
+        "A worthy tale, %1$s. I shall remember it.",
+        "I confess I envy you, %1$s. Next time, I march with you."
+      ]
     }
   }
 }

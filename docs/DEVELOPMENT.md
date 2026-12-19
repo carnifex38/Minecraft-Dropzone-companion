@@ -921,6 +921,17 @@ Built 2026-12-18, pinned by unit tests and GameTests, not seen in a live game. N
 - If one companion has just greeted you (a noticing moment), no topic should follow within 400 ticks.
 - The old pair banter ("Companion-to-Companion Banter" above) must still happen when nothing is worth a topic, and never in the same 90 seconds as a topic.
 
+### While you were away: companions retell what happened
+
+Built 2026-12-18 after topic banter, pinned by unit tests and GameTests, not seen in a live game. Needs three companions of one player (or two: one that goes out with you and one you leave at Home), Companion Banter switched on.
+
+- Leave a companion at Home (Home mode) and take another with you. Walk into a desert, taiga, jungle, mushroom fields or the deep dark, or into a village, stronghold, temple, fortress, mineshaft, ancient city or ocean monument, for the first time for that companion. Come back and stand near the Home companion: within a minute or two the companion that went with you should tell the Home one about it ("the stronghold" and so on), as a bubble and a chat line, and the Home one should answer.
+- Let your companion go down in a fight (it is recovered at Home) with another companion beside it. When the party meets a companion that was not there, expect a line naming the one who fell. The one who fell must not be told about it.
+- Get yourself down to two hearts or less in survival with companions around, then meet one that was not there. Expect a line about how close you came, using your name.
+- Three companions: only the one who missed it should be told, and only once; those who were there should not tell each other.
+- Restart the game: an old story should not be retold afterwards (the log is not saved).
+- Retellings should be the most common topic after you come back from an outing, but never closer than 90 seconds apart and never about the same story twice to the same companion.
+
 ### Player relations: owner protection, allies and enemies
 
 - Not seen live yet, and the typed-name path and the Allies and Enemies screen need two players (a second account or a second client on the same world). Open a companion's Behavior tab and click Allies and Enemies. The screen should list "Protect my companions from me" (on), empty Allies and Enemies lists, a name box with Add Ally and Add Enemy, and Done, with a second switch, "Retaliate Against Players", under the first (added 2026-12-14, not seen live; it is the setting of the companion whose Behavior tab you opened the screen from: flip it, press Done, reopen the screen and confirm it stayed, and open the screen from a second companion and confirm it shows that companion's own value); check it at GUI scales 1 to 4 (the title and the footer stay put, the rows between them scroll, nothing runs off the window).

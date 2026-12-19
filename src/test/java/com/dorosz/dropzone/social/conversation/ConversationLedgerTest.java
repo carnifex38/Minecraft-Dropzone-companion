@@ -5,6 +5,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -93,5 +94,17 @@ class ConversationLedgerTest {
         assertNotSame(ledger, ConversationBook.of(second));
         ConversationBook.clear(first);
         assertNotSame(ledger, ConversationBook.of(first));
+    }
+
+    @Test
+    void clearingAnOwnerAlsoForgetsTheirAdventures() {
+        UUID owner = UUID.randomUUID();
+        AdventureLog log = ConversationBook.adventuresOf(owner);
+        log.record(AdventureEvent.Kind.PLACE, 1, "jungle", java.util.Optional.empty(), 1000L, java.util.List.of(owner));
+
+        assertSame(log, ConversationBook.adventuresOf(owner));
+        assertEquals(1, ConversationBook.adventuresOf(owner).size());
+        ConversationBook.clear(owner);
+        assertEquals(0, ConversationBook.adventuresOf(owner).size());
     }
 }
