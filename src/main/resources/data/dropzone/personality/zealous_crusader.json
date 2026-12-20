@@ -455,7 +455,8 @@
         "I trust %s deeply. That trust is not given lightly, friend."
       ],
       "bonded": [
-        "I would not wish to undertake this quest without %s beside me, honestly."
+        "I would not wish to undertake this quest without %s beside me, honestly.",
+        "Glory is brighter with %s at my side! I would proclaim it in any hall!"
       ]
     },
     "banter.neutral.open": {
@@ -472,7 +473,8 @@
         "%s's way is not mine, yet I've come to respect it, truly."
       ],
       "bonded": [
-        "Different as our paths are, %s and I always see the quest through."
+        "Different as our paths are, %s and I always see the quest through.",
+        "Our banners differ, %s, yet we march toward the same horizon! I am the richer for it!"
       ]
     },
     "banter.rival.open": {
@@ -489,7 +491,8 @@
         "%s tests my patience regularly. I would not trade the challenge, though."
       ],
       "bonded": [
-        "%s and I argue as fiercely as we fight. I would have it no other way."
+        "%s and I argue as fiercely as we fight. I would have it no other way.",
+        "None challenge my every word as %s does, and I would not trade it for a throne!"
       ]
     },
     "banter.friendly.reply": {
@@ -506,7 +509,8 @@
         "Gladly returned, and meant."
       ],
       "bonded": [
-        "Always, and forever returned."
+        "Always, and forever returned.",
+        "And I say the same of you, proudly!"
       ]
     },
     "banter.neutral.reply": {
@@ -523,7 +527,8 @@
         "Fair enough, truly."
       ],
       "bonded": [
-        "I cannot disagree."
+        "I cannot disagree.",
+        "I will not dispute it! It serves us both well!"
       ]
     },
     "banter.rival.reply": {
@@ -540,7 +545,8 @@
         "Do not grow too bold."
       ],
       "bonded": [
-        "Do not let it go to your head."
+        "Do not let it go to your head.",
+        "Then I shall keep disagreeing, as ever! I would have it no other way!"
       ]
     },
     "chat.fallback": {
@@ -1011,7 +1017,8 @@
         "Longer underground than I'd realized. Do you fare well?"
       ],
       "bonded": [
-        "A good while down here, friend. Simply checking - are you well?"
+        "A good while down here, friend. Simply checking - are you well?",
+        "A good while below, friend! I am steadfast, but I would hear that you are as well!"
       ]
     },
     "event.underground_extended_deep": {
@@ -1028,7 +1035,8 @@
         "Quite deep, and a long stretch. Say if you wish to surface."
       ],
       "bonded": [
-        "Deep, and long, friend. Say the word, and we return to the sky."
+        "Deep, and long, friend. Say the word, and we return to the sky.",
+        "Deep, friend, and the hours turn! I keep faith gladly. Say the word, and we ascend!"
       ]
     },
     "event.underground_extended_extreme": {
@@ -1045,7 +1053,8 @@
         "Deep as it gets, long as it's been. Say if you wish to surface - no shame in that."
       ],
       "bonded": [
-        "Deep, and long, friend. I remain regardless, but say the word for the sky."
+        "Deep, and long, friend. I remain regardless, but say the word for the sky.",
+        "A long vigil in the deep, friend! I would keep it forever at your side, but say the word and I shall lead us to the sky!"
       ]
     },
     "event.sunlight_return_mid": {
@@ -1062,7 +1071,8 @@
         "Good to see the sky once more. A fine stretch, that."
       ],
       "bonded": [
-        "Good to have you back beneath the sun, friend. Ever a relief."
+        "Good to have you back beneath the sun, friend. Ever a relief.",
+        "We stand in the light again, friend! A fine thing, and finer with you beside me!"
       ]
     },
     "event.sunlight_return_deep": {
@@ -1079,7 +1089,8 @@
         "Deeper than I'd wish to return to soon. Glad we both made it back."
       ],
       "bonded": [
-        "A long way down, friend. Each return to light with you is a small victory."
+        "A long way down, friend. Each return to light with you is a small victory.",
+        "Out of the depths, friend! I would walk them again, so long as you walked them with me!"
       ]
     },
     "event.sunlight_return_extreme": {
@@ -1096,7 +1107,8 @@
         "A great deal, all at once. Simply glad we both stand here."
       ],
       "bonded": [
-        "Deep and long, friend. Worth every moment, watching you return."
+        "Deep and long, friend. Worth every moment, watching you return.",
+        "We have risen, friend, after a long and deep trial! It is my honor to have endured it beside you!"
       ]
     },
     "event.defeat_milestone_first": {

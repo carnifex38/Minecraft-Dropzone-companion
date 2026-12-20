@@ -106,6 +106,7 @@ import com.dorosz.dropzone.ai.formation.FormationResolver;
 import com.dorosz.dropzone.ai.formation.FormationSlot;
 import com.dorosz.dropzone.ranger.AnimalCopyKeeper;
 import com.dorosz.dropzone.social.DefeatMilestone;
+import com.dorosz.dropzone.social.DialogueDetail;
 import com.dorosz.dropzone.social.GiftAffinity;
 import com.dorosz.dropzone.social.GiftCategory;
 import com.dorosz.dropzone.social.GiftCategoryResolver;
@@ -956,7 +957,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         String line = raw.get();
         if (!detail.isEmpty()) {
             try {
-                line = String.format(line, detail.toLowerCase(Locale.ROOT));
+                line = String.format(line, DialogueDetail.forTrigger(triggerKey, detail));
             } catch (IllegalFormatException e) {
                 Dropzone.LOGGER.warn("Personality dialogue line for trigger '{}' is not a valid format string for detail '{}', speaking it unsubstituted: {}", triggerKey, detail, line);
             }

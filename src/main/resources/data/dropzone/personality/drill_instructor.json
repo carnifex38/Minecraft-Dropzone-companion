@@ -455,7 +455,8 @@
         "Trust %s completely. That doesn't happen easily with me."
       ],
       "bonded": [
-        "Wouldn't want anyone else covering me but %s, honestly."
+        "Wouldn't want anyone else covering me but %s, honestly.",
+        "I'd turn my back on %s in a fight without a second thought. Highest compliment I've got."
       ]
     },
     "banter.neutral.open": {
@@ -472,7 +473,8 @@
         "%s's steady, even if it's not how I'd do it."
       ],
       "bonded": [
-        "Different styles, %s and me, but nobody's complaining about the results."
+        "Different styles, %s and me, but nobody's complaining about the results.",
+        "Between %s and me, nothing gets dropped. Different methods, same standard."
       ]
     },
     "banter.rival.open": {
@@ -489,7 +491,8 @@
         "%s pushes my buttons constantly. Wouldn't trade the competition, though."
       ],
       "bonded": [
-        "%s and I have been racing each other since day one. Never stopping."
+        "%s and I have been racing each other since day one. Never stopping.",
+        "I'd outlast %s in any contest, any day. That's why I keep issuing the challenge."
       ]
     },
     "banter.friendly.reply": {
@@ -506,7 +509,8 @@
         "Damn right. Feeling's mutual."
       ],
       "bonded": [
-        "Always. Right back at you, every time."
+        "Always. Right back at you, every time.",
+        "Noted. Same. Don't make it weird."
       ]
     },
     "banter.neutral.reply": {
@@ -523,7 +527,8 @@
         "Yeah, fair."
       ],
       "bonded": [
-        "Can't say you're wrong."
+        "Can't say you're wrong.",
+        "Fair. Different ways, same result. That works for me."
       ]
     },
     "banter.rival.reply": {
@@ -540,7 +545,8 @@
         "Don't get used to winning."
       ],
       "bonded": [
-        "Enjoy it while it lasts."
+        "Enjoy it while it lasts.",
+        "Keep talking. I'm not going anywhere."
       ]
     },
     "chat.fallback": {
@@ -1026,7 +1032,8 @@
         "Longer than I realized down here. You holding up?"
       ],
       "bonded": [
-        "Been a while. Just checking - you good? Say the word either way."
+        "Been a while. Just checking - you good? Say the word either way.",
+        "Been a while underground. I'm good. You good? Don't answer with a shrug."
       ]
     },
     "event.underground_extended_deep": {
@@ -1043,7 +1050,8 @@
         "Deep and long. Say the word if you want up."
       ],
       "bonded": [
-        "Deep and long. Say it and we're heading for the sky."
+        "Deep and long. Say it and we're heading for the sky.",
+        "Deep and still going. I'm not tired, but I'm watching you. Call it when you're ready."
       ]
     },
     "event.underground_extended_extreme": {
@@ -1060,7 +1068,8 @@
         "Deep as it gets, long as it's been. Say if you want up, no shame."
       ],
       "bonded": [
-        "Deep and long. I'm with you either way, but say the word."
+        "Deep and long. I'm with you either way, but say the word.",
+        "Long, deep shift. I'll hold as long as you do, and not a minute under. Your call."
       ]
     },
     "event.sunlight_return_mid": {
@@ -1077,7 +1086,8 @@
         "Nice seeing the sky again. Solid stretch, that."
       ],
       "bonded": [
-        "Good to have you back in the sun. Every time's a relief."
+        "Good to have you back in the sun. Every time's a relief.",
+        "Back topside. Good. I count heads on the way up, and yours is the one I check first."
       ]
     },
     "event.sunlight_return_deep": {
@@ -1094,7 +1104,8 @@
         "Deeper than I'd like again soon. Glad we're both up."
       ],
       "bonded": [
-        "Long way down. Coming back up with you always feels good."
+        "Long way down. Coming back up with you always feels good.",
+        "Long haul down there. We came out the same way we went in, together. That's the only result I care about."
       ]
     },
     "event.sunlight_return_extreme": {
@@ -1111,7 +1122,8 @@
         "A lot, all at once. Just glad we're both standing here."
       ],
       "bonded": [
-        "Deep and long. Worth it just to watch you make it back."
+        "Deep and long. Worth it just to watch you make it back.",
+        "Out at last. Long, deep, and you didn't quit. Noted. Proud, if you must know."
       ]
     },
     "event.defeat_milestone_first": {

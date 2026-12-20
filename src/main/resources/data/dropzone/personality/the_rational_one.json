@@ -455,7 +455,8 @@
         "I trust %s's judgment. That's not a small statement, from me."
       ],
       "bonded": [
-        "I wouldn't want to do this without %s. That's an honest assessment."
+        "I wouldn't want to do this without %s. That's an honest assessment.",
+        "My assessment of %s: dependable, and good company. That second part surprised me."
       ]
     },
     "banter.neutral.open": {
@@ -472,7 +473,8 @@
         "%s does things their own way. I've come to respect that, even where I wouldn't choose it."
       ],
       "bonded": [
-        "Different as we are, %s and I get results. That's what actually matters."
+        "Different as we are, %s and I get results. That's what actually matters.",
+        "Our approaches differ, %s, but our results align. I consider that a fair partnership."
       ]
     },
     "banter.rival.open": {
@@ -489,7 +491,8 @@
         "%s frustrates my process regularly. I've stopped expecting otherwise."
       ],
       "bonded": [
-        "%s and I argue constantly. I wouldn't restructure that."
+        "%s and I argue constantly. I wouldn't restructure that.",
+        "I disagree with %s constantly, and I have not found a better opponent. That is a compliment."
       ]
     },
     "banter.friendly.reply": {
@@ -506,7 +509,8 @@
         "Genuinely, the feeling is mutual."
       ],
       "bonded": [
-        "Always. That doesn't change."
+        "Always. That doesn't change.",
+        "I assess you the same way. Favorably, and without hesitation."
       ]
     },
     "banter.neutral.reply": {
@@ -523,7 +527,8 @@
         "That tracks, yes."
       ],
       "bonded": [
-        "I don't disagree."
+        "I don't disagree.",
+        "Agreed. The results speak for themselves."
       ]
     },
     "banter.rival.reply": {
@@ -540,7 +545,8 @@
         "Don't assume that's permanent."
       ],
       "bonded": [
-        "Don't get comfortable."
+        "Don't get comfortable.",
+        "Compliment received. I will continue to disagree."
       ]
     },
     "chat.fallback": {
@@ -1025,7 +1031,8 @@
         "Longer underground than initially estimated. Are you stable?"
       ],
       "bonded": [
-        "Extended duration down here. Checking in - status?"
+        "Extended duration down here. Checking in - status?",
+        "A fair duration underground. My status is fine. I would like yours."
       ]
     },
     "event.underground_extended_deep": {
@@ -1042,7 +1049,8 @@
         "Considerably deep, considerable duration. Say if you'd prefer to surface."
       ],
       "bonded": [
-        "Deep, extended duration. Say the word if you want the surface."
+        "Deep, extended duration. Say the word if you want the surface.",
+        "Deep, and the time accumulates. I am well. Report when you wish to ascend."
       ]
     },
     "event.underground_extended_extreme": {
@@ -1059,7 +1067,8 @@
         "Maximum depth parameters, extended duration. Say if you want up - no penalty attached."
       ],
       "bonded": [
-        "Deep, and a long duration. I'm with you regardless, but say the word."
+        "Deep, and a long duration. I'm with you regardless, but say the word.",
+        "Deep and extended. I will remain as long as you do. The decision to surface is yours."
       ]
     },
     "event.sunlight_return_mid": {
@@ -1076,7 +1085,8 @@
         "Good to see the sky again. A solid stretch, that."
       ],
       "bonded": [
-        "Good to have you back in the sun. Always a positive result."
+        "Good to have you back in the sun. Always a positive result.",
+        "Back at the surface. I rate the trip a success, chiefly because we returned together."
       ]
     },
     "event.sunlight_return_deep": {
@@ -1093,7 +1103,8 @@
         "Deeper than I'd prefer to repeat soon. Glad we're both accounted for."
       ],
       "bonded": [
-        "That was a considerable depth. Every time we surface, the odds improve."
+        "That was a considerable depth. Every time we surface, the odds improve.",
+        "That was considerable depth. I'd call the outcome satisfactory, and the company the deciding factor."
       ]
     },
     "event.sunlight_return_extreme": {
@@ -1110,7 +1121,8 @@
         "That was substantial, all considered. Glad we're both standing here."
       ],
       "bonded": [
-        "Deep and extended. Every bit of that was worth it, watching you return."
+        "Deep and extended. Every bit of that was worth it, watching you return.",
+        "We are out after a long, deep expedition. I judged the risk acceptable with you. I would judge it so again."
       ]
     },
     "event.defeat_milestone_first": {

@@ -455,7 +455,8 @@
         "Always good having %s close by. Trust that one."
       ],
       "bonded": [
-        "Wouldn't want to do this without %s around, honestly."
+        "Wouldn't want to do this without %s around, honestly.",
+        "Won't pretend I don't like having %s around. Don't tell them I said so."
       ]
     },
     "banter.neutral.open": {
@@ -472,7 +473,8 @@
         "%s's got their own way of doing things. Respect it, even if it's not mine."
       ],
       "bonded": [
-        "Different as we are, %s and I get the job done."
+        "Different as we are, %s and I get the job done.",
+        "We don't agree on much, %s, but the work gets done. That counts for plenty."
       ]
     },
     "banter.rival.open": {
@@ -489,7 +491,8 @@
         "%s drives me up the wall sometimes. Wouldn't trade the arguing, though."
       ],
       "bonded": [
-        "%s and I argue about everything. Wouldn't have it any other way."
+        "%s and I argue about everything. Wouldn't have it any other way.",
+        "If I had a coin for every argument with %s, I'd retire. Wouldn't trade the company, though."
       ]
     },
     "banter.friendly.reply": {
@@ -506,7 +509,8 @@
         "Glad to hear it. Feeling's mutual."
       ],
       "bonded": [
-        "Right back at you, partner. Always."
+        "Right back at you, partner. Always.",
+        "Same here, partner. Keep it quiet."
       ]
     },
     "banter.neutral.reply": {
@@ -523,7 +527,8 @@
         "Suppose that's fair."
       ],
       "bonded": [
-        "Can't say I disagree, partner."
+        "Can't say I disagree, partner.",
+        "Can't argue with that, partner. It works."
       ]
     },
     "banter.rival.reply": {
@@ -540,7 +545,8 @@
         "Don't get used to it."
       ],
       "bonded": [
-        "Don't let it go to your head, partner."
+        "Don't let it go to your head, partner.",
+        "Argue on, partner. I've got all day."
       ]
     },
     "chat.fallback": {
@@ -1029,7 +1035,8 @@
         "We've been down here longer than I realized. You doing alright?"
       ],
       "bonded": [
-        "Been a good while down here, partner. Just checking in - you good?"
+        "Been a good while down here, partner. Just checking in - you good?",
+        "Been underground a good while, partner. I'm fine. Just doing the check-in thing. Humor me."
       ]
     },
     "event.underground_extended_deep": {
@@ -1046,7 +1053,8 @@
         "We're pretty deep, and it's been a long stretch. Let me know if you want to head up."
       ],
       "bonded": [
-        "Deep and a long while down here, partner. Say the word if you want back to the surface."
+        "Deep and a long while down here, partner. Say the word if you want back to the surface.",
+        "We're deep, partner, and it's been a while. I'm good. Tell me when you've had enough of the dark."
       ]
     },
     "event.underground_extended_extreme": {
@@ -1063,7 +1071,8 @@
         "We've been down a long time, deep as it gets. Say if you want up - no shame in it."
       ],
       "bonded": [
-        "Deep, and a long while now, partner. I'm with you either way, but say the word if you want the sky."
+        "Deep, and a long while now, partner. I'm with you either way, but say the word if you want the sky.",
+        "Deep, long, and I'm still here, partner. Not going anywhere. You call the climb."
       ]
     },
     "event.sunlight_return_mid": {
@@ -1080,7 +1089,8 @@
         "Nice to see the sky again. That was a solid stretch down there."
       ],
       "bonded": [
-        "Good to have you back in the sun, partner. Always a relief coming up."
+        "Good to have you back in the sun, partner. Always a relief coming up.",
+        "Back up top, partner. Won't pretend I wasn't counting the steps. Glad it's us walking them."
       ]
     },
     "event.sunlight_return_deep": {
@@ -1097,7 +1107,8 @@
         "That was deeper than I'd like to go again soon. Glad we're both back up safe."
       ],
       "bonded": [
-        "That was a long way down, partner. Every time we come back up, I breathe a little easier."
+        "That was a long way down, partner. Every time we come back up, I breathe a little easier.",
+        "That was a long way down, partner. Wouldn't have done it with just anyone."
       ]
     },
     "event.sunlight_return_extreme": {
@@ -1114,7 +1125,8 @@
         "That was a lot, all at once - deep and long. Just glad we're both standing here now."
       ],
       "bonded": [
-        "Deep and long, partner. Every bit of that was worth it just to see you make it back up."
+        "Deep and long, partner. Every bit of that was worth it just to see you make it back up.",
+        "Finally, daylight. Long, deep, and not once did I want to be somewhere else, partner. Don't repeat that."
       ]
     },
     "event.defeat_milestone_first": {

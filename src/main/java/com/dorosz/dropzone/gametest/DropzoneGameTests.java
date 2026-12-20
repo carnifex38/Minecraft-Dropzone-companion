@@ -12108,6 +12108,26 @@ public final class DropzoneGameTests {
     }
 
     @GameTest(template = "empty")
+    public static void aCompanionNameKeepsItsCaseInBanterAndAllyLinesWhileOtherDetailsStayLowercase(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        companion.setPersonalityId("dropzone:reluctant_pragmatist");
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        Optional<String> banter = companion.speakLineAtTier(DialogueCategory.BANTER, "banter.friendly.open", "Luna", RelationshipTier.STRANGER);
+        helper.assertValueEqual(banter, Optional.of("Not bad having Luna around."), "a partner's name must reach the banter line with its capital letter");
+        Optional<String> ally = companion.speakLineAtTier(DialogueCategory.EVENT_BARK, "event.ally_in_combat", "Luna", RelationshipTier.STRANGER);
+        helper.assertTrue(ally.isPresent() && ally.get().contains("Luna") && !ally.get().contains("luna"), "an ally's name must reach the ally line with its capital letter");
+        Optional<String> mob = companion.speakLineAtTier(DialogueCategory.EVENT_BARK, "event.mob_encounter", "Zombie", RelationshipTier.STRANGER);
+        helper.assertTrue(mob.isPresent() && mob.get().contains("zombie") && !mob.get().contains("Zombie"), "a mob name must still be lowercased so it reads mid-sentence");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void ambientLinesAndCallbacksAreSuppressedWhileSleeping(GameTestHelper helper) {
         ServerPlayer player = helper.makeMockServerPlayerInLevel();
         CompanionEntity companion = createCompanion(helper);

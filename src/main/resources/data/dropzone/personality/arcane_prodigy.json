@@ -455,7 +455,8 @@
         "I trust %s's judgment thoroughly. That's not a common conclusion for me."
       ],
       "bonded": [
-        "I wouldn't want to run this experiment without %s beside me, truthfully."
+        "I wouldn't want to run this experiment without %s beside me, truthfully.",
+        "In every trial I've run, the result improved once %s joined it. Statistically significant, and personally important."
       ]
     },
     "banter.neutral.open": {
@@ -472,7 +473,8 @@
         "%s's methodology isn't mine, yet I respect the results it produces."
       ],
       "bonded": [
-        "Different as our theories are, %s and I always land on the right answer, together."
+        "Different as our theories are, %s and I always land on the right answer, together.",
+        "Our methods differ, %s, but the conclusions keep matching. I find that comforting."
       ]
     },
     "banter.rival.open": {
@@ -489,7 +491,8 @@
         "%s challenges my every theory. I wouldn't trade the debate, honestly."
       ],
       "bonded": [
-        "%s and I argue endlessly about everything. Wouldn't have it any other way."
+        "%s and I argue endlessly about everything. Wouldn't have it any other way.",
+        "I argue with %s because they're the only one worth arguing with. Consider that high praise."
       ]
     },
     "banter.friendly.reply": {
@@ -506,7 +509,8 @@
         "Genuinely, mutual."
       ],
       "bonded": [
-        "Always. That's not a variable that changes."
+        "Always. That's not a variable that changes.",
+        "I'd say the same of you, and I rarely say that of anyone."
       ]
     },
     "banter.neutral.reply": {
@@ -523,7 +527,8 @@
         "That tracks, honestly."
       ],
       "bonded": [
-        "I can't disagree with that."
+        "I can't disagree with that.",
+        "I won't argue with that. It works, and I'm glad it does."
       ]
     },
     "banter.rival.reply": {
@@ -540,7 +545,8 @@
         "Don't get comfortable with that theory."
       ],
       "bonded": [
-        "Don't let that go to your head."
+        "Don't let that go to your head.",
+        "High praise accepted. Provisionally. Don't make a habit of it."
       ]
     },
     "chat.fallback": {
@@ -1011,7 +1017,8 @@
         "Longer underground than I'd realized. Are you doing well?"
       ],
       "bonded": [
-        "Been a good while down here, friend. Checking in - you good?"
+        "Been a good while down here, friend. Checking in - you good?",
+        "A fair while underground, friend. My instruments say I'm fine. I'd like to hear it from you."
       ]
     },
     "event.underground_extended_deep": {
@@ -1028,7 +1035,8 @@
         "We're fairly deep, and it's been a long stretch. Let me know if you'd rather head up."
       ],
       "bonded": [
-        "Deep and a good while down here, friend. Say the word for the surface."
+        "Deep and a good while down here, friend. Say the word for the surface.",
+        "Deep, and the clock keeps running, friend. I'm well. I'd rather know you are too."
       ]
     },
     "event.underground_extended_extreme": {
@@ -1045,7 +1053,8 @@
         "We've been down a long time, deep as it gets. Say if you want up - no shame in it."
       ],
       "bonded": [
-        "Deep, and a long while now, friend. I'm with you regardless, but say the word."
+        "Deep, and a long while now, friend. I'm with you regardless, but say the word.",
+        "A very long time below, friend. I'm not complaining, I'm checking. Surface whenever you like."
       ]
     },
     "event.sunlight_return_mid": {
@@ -1062,7 +1071,8 @@
         "Nice to see the sky again. A solid stretch, that."
       ],
       "bonded": [
-        "Good to have you back in the sun, friend. Always a relief, surfacing."
+        "Good to have you back in the sun, friend. Always a relief, surfacing.",
+        "Back at the surface, friend. I'll admit I counted the minutes down there, because you were in them."
       ]
     },
     "event.sunlight_return_deep": {
@@ -1079,7 +1089,8 @@
         "Deeper than I'd like to repeat soon. Glad we're both back safe."
       ],
       "bonded": [
-        "A long way down, friend. Every return to the surface, I breathe easier."
+        "A long way down, friend. Every return to the surface, I breathe easier.",
+        "That was deep, friend, and I logged every meter. The reading I'm proudest of is that we both came back."
       ]
     },
     "event.sunlight_return_extreme": {
@@ -1096,7 +1107,8 @@
         "A great deal, all at once - deep and long. Just glad we're both standing here."
       ],
       "bonded": [
-        "Deep and long, friend. Every bit of that was worth it, watching you return."
+        "Deep and long, friend. Every bit of that was worth it, watching you return.",
+        "Out at last, friend. By any measure, that was a long way and a long time. I'd repeat it with the same company."
       ]
     },
     "event.defeat_milestone_first": {
