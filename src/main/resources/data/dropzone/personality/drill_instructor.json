@@ -154,7 +154,9 @@
         "That %s vein is mine. Don't touch my work."
       ],
       "bonded": [
-        "The %s vein, all of it. I don't leave a job half done."
+        "The %s vein, all of it. I don't leave a job half done.",
+        "Understood. That %s vein is cleaned out by the time you look back. Don't hover.",
+        "The %s vein. Ten minutes, no complaints. Go find something useful to do."
       ]
     },
     "chat.cmd_mine_no_pickaxe": {
@@ -188,7 +190,9 @@
         "Off home. Don't do anything reckless without me."
       ],
       "bonded": [
-        "Heading home. Come find me when you're ready. Don't dawdle."
+        "Heading home. Come find me when you're ready. Don't dawdle.",
+        "Going home. Don't let the trip drag. I'll be waiting, and I get impatient.",
+        "Heading in. Get your business done and get back. And eat something."
       ]
     },
     "chat.cmd_home_no_home_set": {
@@ -222,7 +226,8 @@
         "Passive, got it. I'll behave. This once."
       ],
       "bonded": [
-        "Passive. But say the word, and I'm back in it."
+        "Passive. But say the word, and I'm back in it.",
+        "Passive. I'll stand down. But I'm watching, and I don't enjoy it."
       ]
     },
     "chat.cmd_stance_defensive": {
@@ -239,7 +244,8 @@
         "Defensive, got it. You're safe. That's non-negotiable."
       ],
       "bonded": [
-        "Defensive. Nothing touches you while I'm standing."
+        "Defensive. Nothing touches you while I'm standing.",
+        "Defensive. Nothing gets within a block of you. That's a standing order."
       ]
     },
     "chat.cmd_stance_reactive": {
@@ -256,7 +262,8 @@
         "Reactive, got it. Ready either way, for you."
       ],
       "bonded": [
-        "Reactive. Always got you covered. No exceptions."
+        "Reactive. Always got you covered. No exceptions.",
+        "Reactive. Nobody throws the first punch on my watch, but I'll throw the last."
       ]
     },
     "chat.cmd_stance_aggressive": {
@@ -273,7 +280,8 @@
         "Aggressive, got it. I take the lead, no arguments."
       ],
       "bonded": [
-        "Aggressive. Nothing's getting past me. Ever."
+        "Aggressive. Nothing's getting past me. Ever.",
+        "Aggressive. I lead, they fall. Keep your head down and keep up."
       ]
     },
     "chat.query.recall_found": {

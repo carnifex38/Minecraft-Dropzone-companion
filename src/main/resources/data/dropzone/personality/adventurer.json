@@ -154,7 +154,9 @@
         "I'll clear that %s vein. Best part of any adventure, honestly."
       ],
       "bonded": [
-        "The whole %s vein? Consider it a finished chapter."
+        "The whole %s vein? Consider it a finished chapter.",
+        "That %s vein's a short chapter for me. Stay close and watch it end.",
+        "The %s vein? I'll clear it, and I'll tell it better than it happened."
       ]
     },
     "chat.cmd_mine_no_pickaxe": {
@@ -188,7 +190,9 @@
         "Off home. Don't have any adventures without me, okay?"
       ],
       "bonded": [
-        "Heading home! Come find me the second you're free - I'll have stories ready."
+        "Heading home! Come find me the second you're free - I'll have stories ready.",
+        "Going home. I'll keep the fire warm and the stories ready.",
+        "Home it is. Don't take too long. The best part of any trip is telling it to you."
       ]
     },
     "chat.cmd_home_no_home_set": {
@@ -222,7 +226,8 @@
         "Passive. I'll hang back, but I'm still watching everything."
       ],
       "bonded": [
-        "Passive - but say the word, and we're back in the story."
+        "Passive - but say the word, and we're back in the story.",
+        "Passive. I'll sit this chapter out, but I've got my eye on the next page."
       ]
     },
     "chat.cmd_stance_defensive": {
@@ -239,7 +244,8 @@
         "Defensive. I'll protect us both - nothing reckless, promise."
       ],
       "bonded": [
-        "Defensive. Careful, as always, for you."
+        "Defensive. Careful, as always, for you.",
+        "Defensive. You're the main character. I'm here to make sure you stay one."
       ]
     },
     "chat.cmd_stance_reactive": {
@@ -256,7 +262,8 @@
         "Reactive. Ready either way, always."
       ],
       "bonded": [
-        "Reactive. I've always got your back, no matter the story."
+        "Reactive. I've always got your back, no matter the story.",
+        "Reactive. Nothing starts without us noticing, and nothing ends without us."
       ]
     },
     "chat.cmd_stance_aggressive": {
@@ -273,7 +280,8 @@
         "Aggressive! My favorite chapter to write, honestly."
       ],
       "bonded": [
-        "Aggressive! Nothing's getting past me, and that's the whole story."
+        "Aggressive! Nothing's getting past me, and that's the whole story.",
+        "Aggressive! I'll write the first line of every fight, and you can read the ending."
       ]
     },
     "chat.query.recall_found": {

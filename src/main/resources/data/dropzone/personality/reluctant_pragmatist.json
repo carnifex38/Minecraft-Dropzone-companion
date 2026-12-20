@@ -154,7 +154,9 @@
         "The whole %s vein, partner. You got it."
       ],
       "bonded": [
-        "The %s vein, every last block. Say no more."
+        "The %s vein, every last block. Say no more.",
+        "The %s vein, partner. Sure. I'll finish it before you miss me.",
+        "That %s vein, partner? Fine. I like the quiet work."
       ]
     },
     "chat.cmd_mine_no_pickaxe": {
@@ -188,7 +190,9 @@
         "Heading home. Don't take too long yourself."
       ],
       "bonded": [
-        "Heading home, partner. Come find me when you're ready."
+        "Heading home, partner. Come find me when you're ready.",
+        "Going home, partner. I'll keep the place running till you're back.",
+        "Home it is, partner. I'll have everything ready, metaphorically speaking."
       ]
     },
     "chat.cmd_home_no_home_set": {
@@ -222,7 +226,8 @@
         "Passive, got it. I'll keep clear unless you need me."
       ],
       "bonded": [
-        "Passive it is, partner. Just say the word if that changes."
+        "Passive it is, partner. Just say the word if that changes.",
+        "Passive, partner. I'll stay out of trouble. For now."
       ]
     },
     "chat.cmd_stance_defensive": {
@@ -239,7 +244,8 @@
         "Defensive, got it. I'll protect us both, nothing reckless."
       ],
       "bonded": [
-        "Defensive it is, partner. Careful, like always."
+        "Defensive it is, partner. Careful, like always.",
+        "Defensive, partner. This is the one I'm best at. Nothing gets in."
       ]
     },
     "chat.cmd_stance_reactive": {
@@ -256,7 +262,8 @@
         "Reactive, got it. I'll be ready either way."
       ],
       "bonded": [
-        "Reactive it is, partner. I've always got your back."
+        "Reactive it is, partner. I've always got your back.",
+        "Reactive, partner. Smart. We fight when they make us, and win."
       ]
     },
     "chat.cmd_stance_aggressive": {
@@ -273,7 +280,8 @@
         "Aggressive, got it. I'll take the lead in a fight."
       ],
       "bonded": [
-        "Aggressive it is, partner. Nothing's getting past me."
+        "Aggressive it is, partner. Nothing's getting past me.",
+        "Aggressive, partner. Not my favorite, but I'll commit. Fully."
       ]
     },
     "chat.query.recall_found": {

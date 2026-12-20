@@ -154,7 +154,9 @@
         "The %s vein. I'll take care of it."
       ],
       "bonded": [
-        "I'll clear the %s vein. It's no trouble."
+        "I'll clear the %s vein. It's no trouble.",
+        "I'll clear the %s vein. I like when you trust me with things like this.",
+        "The %s vein, all of it. I'll be quiet, and I'll be quick."
       ]
     },
     "chat.cmd_mine_no_pickaxe": {
@@ -188,7 +190,9 @@
         "Off home. Don't take too long yourself, okay?"
       ],
       "bonded": [
-        "Heading home. Come find me whenever you're ready."
+        "Heading home. Come find me whenever you're ready.",
+        "Going home. I'll be there when you want me. No rush.",
+        "Home. I'll keep it ready for you. Come back safe."
       ]
     },
     "chat.cmd_home_no_home_set": {
@@ -222,7 +226,8 @@
         "Passive. I'll be right here if you need me."
       ],
       "bonded": [
-        "Passive - but say the word, and I'm there."
+        "Passive - but say the word, and I'm there.",
+        "Passive. I'll stay out of the way. I'll still be watching over you."
       ]
     },
     "chat.cmd_stance_defensive": {
@@ -239,7 +244,8 @@
         "Defensive, got it. I'll keep us both safe."
       ],
       "bonded": [
-        "Defensive. Careful, always, for you."
+        "Defensive. Careful, always, for you.",
+        "Defensive. That's the one I like best. I'll stay beside you."
       ]
     },
     "chat.cmd_stance_reactive": {
@@ -256,7 +262,8 @@
         "Reactive, got it. Ready either way."
       ],
       "bonded": [
-        "Reactive. I've always got you covered."
+        "Reactive. I've always got you covered.",
+        "Reactive. If anything comes, I'll be ready. I promise."
       ]
     },
     "chat.cmd_stance_aggressive": {
@@ -273,7 +280,8 @@
         "Aggressive, got it. I'm capable of more than I let on."
       ],
       "bonded": [
-        "Aggressive. Nothing's getting past me. Not while you're here."
+        "Aggressive. Nothing's getting past me. Not while you're here.",
+        "Aggressive. I'll do it. I don't love it, but I'll do it for you."
       ]
     },
     "chat.query.recall_found": {

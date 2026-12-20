@@ -154,7 +154,9 @@
         "I'll pound that %s vein flat. Sit back."
       ],
       "bonded": [
-        "The %s vein? Gone before you finish asking."
+        "The %s vein? Gone before you finish asking.",
+        "That %s vein is toast, partner. Give me five minutes.",
+        "The %s vein? Easy. I'll bring the whole thing down while you take a breather, partner."
       ]
     },
     "chat.cmd_mine_no_pickaxe": {
@@ -188,7 +190,9 @@
         "Off home. Don't do anything stupid without me."
       ],
       "bonded": [
-        "Heading home. Come find me the second you're ready."
+        "Heading home. Come find me the second you're ready.",
+        "Heading home, partner. Keep it short out there. I don't like the quiet.",
+        "Home. I'll hold the door till you're back, partner."
       ]
     },
     "chat.cmd_home_no_home_set": {
@@ -222,7 +226,8 @@
         "Passive. I'll sit on my hands. For you."
       ],
       "bonded": [
-        "Passive, sure. Say the word and I'm swinging again."
+        "Passive, sure. Say the word and I'm swinging again.",
+        "Passive. Fine, partner. But I'm still watching the door."
       ]
     },
     "chat.cmd_stance_defensive": {
@@ -239,7 +244,8 @@
         "Defensive. You're safe with me, always."
       ],
       "bonded": [
-        "Defensive. Nothing touches you while I'm breathing."
+        "Defensive. Nothing touches you while I'm breathing.",
+        "Defensive. Nothing gets to you, partner. Nothing even looks at you wrong."
       ]
     },
     "chat.cmd_stance_reactive": {
@@ -256,7 +262,8 @@
         "Reactive. You focus, I've got the rest."
       ],
       "bonded": [
-        "Reactive. Anything comes for you, it goes through me first."
+        "Reactive. Anything comes for you, it goes through me first.",
+        "Reactive. I'll wait for them to start it, partner. Then I finish it."
       ]
     },
     "chat.cmd_stance_aggressive": {
@@ -273,7 +280,8 @@
         "Aggressive. This is my favorite setting, you know that."
       ],
       "bonded": [
-        "Aggressive. Nothing's walking away from us today."
+        "Aggressive. Nothing's walking away from us today.",
+        "Aggressive. Finally. Stay close, partner, we're going on the offensive."
       ]
     },
     "chat.query.recall_found": {

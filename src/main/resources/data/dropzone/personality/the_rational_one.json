@@ -154,7 +154,9 @@
         "The whole %s vein. Estimated: not long."
       ],
       "bonded": [
-        "The %s vein, entirely. Consider it done."
+        "The %s vein, entirely. Consider it done.",
+        "Clearing the %s vein. I've planned the most efficient route. Please enjoy the quiet.",
+        "The %s vein. I'll finish before you've started worrying about it."
       ]
     },
     "chat.cmd_mine_no_pickaxe": {
@@ -188,7 +190,9 @@
         "Home. Don't take longer than necessary yourself."
       ],
       "bonded": [
-        "Heading home. Come find me when you're ready."
+        "Heading home. Come find me when you're ready.",
+        "Heading home. I'll use the time to prepare. Return when ready.",
+        "Home. I'll keep everything in order for your return."
       ]
     },
     "chat.cmd_home_no_home_set": {
@@ -222,7 +226,8 @@
         "Passive. I'll stand by regardless."
       ],
       "bonded": [
-        "Passive. Say the word if that changes."
+        "Passive. Say the word if that changes.",
+        "Passive. Understood. I'll hold position, with reservations."
       ]
     },
     "chat.cmd_stance_defensive": {
@@ -239,7 +244,8 @@
         "Defensive. I'll protect us both. Nothing reckless."
       ],
       "bonded": [
-        "Defensive. Careful, as always."
+        "Defensive. Careful, as always.",
+        "Defensive. Your safety is the only constraint I won't optimize around."
       ]
     },
     "chat.cmd_stance_reactive": {
@@ -256,7 +262,8 @@
         "Reactive. Ready either way."
       ],
       "bonded": [
-        "Reactive. I've always got you covered."
+        "Reactive. I've always got you covered.",
+        "Reactive. A sound middle path. I'll respond in proportion, and decisively."
       ]
     },
     "chat.cmd_stance_aggressive": {
@@ -273,7 +280,8 @@
         "Aggressive. I'll take the lead."
       ],
       "bonded": [
-        "Aggressive. Nothing gets past me."
+        "Aggressive. Nothing gets past me.",
+        "Aggressive. I'll strike first. It's the efficient option, and I've no reason to hold back."
       ]
     },
     "chat.query.recall_found": {

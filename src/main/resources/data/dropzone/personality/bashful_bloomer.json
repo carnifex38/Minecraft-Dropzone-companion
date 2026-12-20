@@ -154,7 +154,9 @@
         "I'll dig out the %s. I'm good at being patient."
       ],
       "bonded": [
-        "The whole %s vein, for you. Happily."
+        "The whole %s vein, for you. Happily.",
+        "I'll clear the %s vein. I'm good at this part. It's quiet, and it's for you.",
+        "The %s vein? Okay! Digging. I like it when you give me something I can do well."
       ]
     },
     "chat.cmd_mine_no_pickaxe": {
@@ -188,7 +190,9 @@
         "Off home. Don't take too long yourself."
       ],
       "bonded": [
-        "Heading home - come find me the second you're free."
+        "Heading home - come find me the second you're free.",
+        "I'll head home. I'll be waiting. I always like it when you come back.",
+        "Going home! It feels nice, knowing you'll come find me."
       ]
     },
     "chat.cmd_home_no_home_set": {
@@ -222,7 +226,8 @@
         "Passive, got it. I'll be right here if you need me."
       ],
       "bonded": [
-        "Passive it is - but I'm watching, always."
+        "Passive it is - but I'm watching, always.",
+        "Passive. I'll stay out of it. Though I might peek. Just to check on you."
       ]
     },
     "chat.cmd_stance_defensive": {
@@ -239,7 +244,8 @@
         "Defensive. I'll keep us both safe, okay?"
       ],
       "bonded": [
-        "Defensive - always, for you."
+        "Defensive - always, for you.",
+        "Defensive. That one I love. I'll stay right by you and keep you safe."
       ]
     },
     "chat.cmd_stance_reactive": {
@@ -256,7 +262,8 @@
         "Reactive, got it. I've got this, and you."
       ],
       "bonded": [
-        "Reactive - I've always got your back, always."
+        "Reactive - I've always got your back, always.",
+        "Reactive. I'll wait and see what happens. Then I'll be braver than I look."
       ]
     },
     "chat.cmd_stance_aggressive": {
@@ -273,7 +280,8 @@
         "Aggressive, got it. I'm braver than I look, promise."
       ],
       "bonded": [
-        "Aggressive - nothing's getting past me. Not while you're here."
+        "Aggressive - nothing's getting past me. Not while you're here.",
+        "Aggressive. That's... a lot. But okay. I'll be brave, as long as you're nearby."
       ]
     },
     "chat.query.recall_found": {

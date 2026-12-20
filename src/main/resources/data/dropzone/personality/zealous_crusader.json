@@ -154,7 +154,9 @@
         "I shall clear the whole %s vein in your name."
       ],
       "bonded": [
-        "The %s vein is as good as cleared. I give you my word."
+        "The %s vein is as good as cleared. I give you my word.",
+        "The %s vein shall fall before my pick, friend! Toil is its own kind of prayer.",
+        "I shall clear the %s vein, friend, stone by stone, and sing while I do it!"
       ]
     },
     "chat.cmd_mine_no_pickaxe": {
@@ -188,7 +190,9 @@
         "Home, then. Don't tarry too long yourself."
       ],
       "bonded": [
-        "Homeward. Come find me the moment you're ready, and I'll be waiting."
+        "Homeward. Come find me the moment you're ready, and I'll be waiting.",
+        "Homeward, friend! I shall keep the hearth and the vigil until you return.",
+        "I return home, friend. Come to me when your work is done, and I shall greet you gladly!"
       ]
     },
     "chat.cmd_home_no_home_set": {
@@ -222,7 +226,8 @@
         "Passive. For you, I will hold my blade still."
       ],
       "bonded": [
-        "Passive, as you wish. But say the word, and glory returns."
+        "Passive, as you wish. But say the word, and glory returns.",
+        "Passive, friend. I stay my blade, though my heart does not rest."
       ]
     },
     "chat.cmd_stance_defensive": {
@@ -239,7 +244,8 @@
         "Defensive. You are safe behind my shield, always."
       ],
       "bonded": [
-        "Defensive. Nothing touches you while I draw breath."
+        "Defensive. Nothing touches you while I draw breath.",
+        "Defensive, friend! I stand between you and all harm, as I have sworn!"
       ]
     },
     "chat.cmd_stance_reactive": {
@@ -256,7 +262,8 @@
         "Reactive. Ready either way, always for you."
       ],
       "bonded": [
-        "Reactive. My blade answers the moment you need it."
+        "Reactive. My blade answers the moment you need it.",
+        "Reactive, friend! Let them strike first, and learn the cost!"
       ]
     },
     "chat.cmd_stance_aggressive": {
@@ -273,7 +280,8 @@
         "Aggressive! This is the calling I was forged for."
       ],
       "bonded": [
-        "Aggressive! Nothing stands between danger and you while I live."
+        "Aggressive! Nothing stands between danger and you while I live.",
+        "Aggressive! I shall carry the fight to them, friend, so it never reaches you!"
       ]
     },
     "chat.query.recall_found": {

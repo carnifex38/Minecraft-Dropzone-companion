@@ -154,7 +154,9 @@
         "I will clear the whole %s vein. It is little to ask."
       ],
       "bonded": [
-        "The %s vein shall be cleared, every stone of it."
+        "The %s vein shall be cleared, every stone of it.",
+        "The %s vein shall yield, friend. I'll work until the last stone is gone.",
+        "I will clear the %s vein, friend, and gladly. A quiet labor, but an honest one."
       ]
     },
     "chat.cmd_mine_no_pickaxe": {
@@ -188,7 +190,9 @@
         "Home, then. Don't tarry too long yourself."
       ],
       "bonded": [
-        "Heading home. Come find me whenever you're ready, no formality needed."
+        "Heading home. Come find me whenever you're ready, no formality needed.",
+        "I return home, friend. Come to me when you are ready. I shall keep the hearth.",
+        "Home, then, friend. I will wait, as I always do."
       ]
     },
     "chat.cmd_home_no_home_set": {
@@ -222,7 +226,8 @@
         "Passive. For you, I will keep my blade still."
       ],
       "bonded": [
-        "Passive. But say the word, and I'm ready in an instant."
+        "Passive. But say the word, and I'm ready in an instant.",
+        "Passive, friend. I stay my blade. But I watch, and I am ready."
       ]
     },
     "chat.cmd_stance_defensive": {
@@ -239,7 +244,8 @@
         "Defensive. You are safe under my watch, always."
       ],
       "bonded": [
-        "Defensive. Nothing touches you while I stand."
+        "Defensive. Nothing touches you while I stand.",
+        "Defensive, friend. I am your shield, and I shall not be moved."
       ]
     },
     "chat.cmd_stance_reactive": {
@@ -256,7 +262,8 @@
         "Reactive. Ready either way, for you."
       ],
       "bonded": [
-        "Reactive. My blade answers the moment you need it."
+        "Reactive. My blade answers the moment you need it.",
+        "Reactive. I shall answer any threat, friend, and not before."
       ]
     },
     "chat.cmd_stance_aggressive": {
@@ -273,7 +280,8 @@
         "Aggressive, got it. I take the lead, gladly."
       ],
       "bonded": [
-        "Aggressive. Nothing gets past me while you're near."
+        "Aggressive. Nothing gets past me while you're near.",
+        "Aggressive. I shall meet the foe first, friend, so that none reach you."
       ]
     },
     "chat.query.recall_found": {

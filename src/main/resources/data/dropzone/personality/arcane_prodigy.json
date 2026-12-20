@@ -154,7 +154,9 @@
         "I'll strip the %s vein clean. A tidy bit of applied theory."
       ],
       "bonded": [
-        "The %s vein, entirely. I'll even sort the results for you."
+        "The %s vein, entirely. I'll even sort the results for you.",
+        "The %s vein? I've mapped worse. I'll clear it neatly and in order.",
+        "Clearing the %s vein. The earth gives it up, if you ask correctly."
       ]
     },
     "chat.cmd_mine_no_pickaxe": {
@@ -188,7 +190,9 @@
         "Home. Don't take too long - I'll have things to show you."
       ],
       "bonded": [
-        "Heading home. Come find me the moment you're free - I'll be waiting, probably mid-theory."
+        "Heading home. Come find me the moment you're free - I'll be waiting, probably mid-theory.",
+        "Going home. I'll rearrange my notes until you arrive.",
+        "Home. I'll have tea and a theory ready when you come."
       ]
     },
     "chat.cmd_home_no_home_set": {
@@ -222,7 +226,8 @@
         "Passive, understood. I'll hold back, for you."
       ],
       "bonded": [
-        "Passive - though say the word, and the theory becomes practice again."
+        "Passive - though say the word, and the theory becomes practice again.",
+        "Passive. Fine. I'll observe, but I won't pretend I'm not itching to help."
       ]
     },
     "chat.cmd_stance_defensive": {
@@ -239,7 +244,8 @@
         "Defensive, got it. I'll keep us both intact - nothing reckless."
       ],
       "bonded": [
-        "Defensive. Careful, as the theory demands."
+        "Defensive. Careful, as the theory demands.",
+        "Defensive. You're the experiment I'd least like to lose. Stay close."
       ]
     },
     "chat.cmd_stance_reactive": {
@@ -256,7 +262,8 @@
         "Reactive, got it. Ready either way, for you."
       ],
       "bonded": [
-        "Reactive - I've always got you accounted for."
+        "Reactive - I've always got you accounted for.",
+        "Reactive. I'll hold my spell until something earns it."
       ]
     },
     "chat.cmd_stance_aggressive": {
@@ -273,7 +280,8 @@
         "Aggressive, got it! My favorite variable to test."
       ],
       "bonded": [
-        "Aggressive - nothing gets past the current while I'm watching."
+        "Aggressive - nothing gets past the current while I'm watching.",
+        "Aggressive. I'll strike first and explain afterward. You'll find it makes sense."
       ]
     },
     "chat.query.recall_found": {
