@@ -90,7 +90,15 @@ class ConversationTopicTest {
         ConversationSituation place = calm().recap(AdventureEvent.Kind.PLACE, "7", "village").build();
         ConversationSituation fall = calm().recap(AdventureEvent.Kind.FALL, "8", "Rin").build();
         ConversationSituation scare = calm().recap(AdventureEvent.Kind.SCARE, "9", "Peter").build();
+        ConversationSituation vow = calm().recap(AdventureEvent.Kind.VOW, "10", "Rin").build();
 
+        assertTrue(ConversationTopic.RECAP_VOW.isEligible(vow));
+        assertFalse(ConversationTopic.RECAP_VOW.isEligible(scare));
+        assertFalse(ConversationTopic.RECAP_SCARE.isEligible(vow));
+        assertEquals("10", ConversationTopic.RECAP_VOW.subjectKey(vow));
+        assertArrayEquals(new String[] {"Rin", "Mia", "Peter", ""}, ConversationTopic.RECAP_VOW.openerArgs(vow));
+        assertEquals("banter.recap.reply", ConversationTopic.RECAP_VOW.fixedReplyKey().orElseThrow());
+        assertTrue(ConversationTopic.RECAP_VOW.isRecap());
         assertTrue(ConversationTopic.RECAP_PLACE.isEligible(place));
         assertFalse(ConversationTopic.RECAP_FALL.isEligible(place));
         assertTrue(ConversationTopic.RECAP_FALL.isEligible(fall));

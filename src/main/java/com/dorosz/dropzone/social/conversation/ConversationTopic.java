@@ -20,6 +20,7 @@ public enum ConversationTopic {
     RECAP_PLACE("recap_place", 4.0, 3000L, Optional.of("banter.recap.reply")),
     RECAP_FALL("recap_fall", 4.0, 3000L, Optional.of("banter.recap.reply")),
     RECAP_SCARE("recap_scare", 5.0, 3000L, Optional.of("banter.recap.reply")),
+    RECAP_VOW("recap_vow", 6.0, 3000L, Optional.of("banter.recap.reply")),
     WORK_MINING("work_mining", 2.0, 9000L, Optional.of("banter.work.reply")),
     WORK_WOOD_CUTTING("work_wood_cutting", 2.0, 9000L, Optional.of("banter.work.reply")),
     WORK_FARMING("work_farming", 2.0, 9000L, Optional.of("banter.work.reply")),
@@ -115,6 +116,7 @@ public enum ConversationTopic {
             case RECAP_PLACE -> hasRecap(situation, AdventureEvent.Kind.PLACE);
             case RECAP_FALL -> hasRecap(situation, AdventureEvent.Kind.FALL);
             case RECAP_SCARE -> hasRecap(situation, AdventureEvent.Kind.SCARE);
+            case RECAP_VOW -> hasRecap(situation, AdventureEvent.Kind.VOW);
             case WORK_MINING, WORK_WOOD_CUTTING, WORK_FARMING, WORK_FISHING, WORK_HUSBANDRY, WORK_COOKING, WORK_SMELTING, WORK_CRAFTING -> situation.workKey().filter(job -> ("work_" + job).equals(this.key)).isPresent();
         };
     }
@@ -129,7 +131,7 @@ public enum ConversationTopic {
             case AREA_DIMENSION -> situation.dimension().map(ConversationSituation.Place::key).orElse("");
             case AREA_STRUCTURE -> situation.structure().map(ConversationSituation.Place::key).orElse("");
             case AREA_WEATHER -> situation.weather().name();
-            case RECAP_PLACE, RECAP_FALL, RECAP_SCARE -> situation.recap().map(ConversationSituation.Recap::eventId).orElse("");
+            case RECAP_PLACE, RECAP_FALL, RECAP_SCARE, RECAP_VOW -> situation.recap().map(ConversationSituation.Recap::eventId).orElse("");
             default -> "";
         };
     }
@@ -141,7 +143,7 @@ public enum ConversationTopic {
             case AREA_BIOME -> situation.biome().map(ConversationSituation.Place::name).orElse("");
             case AREA_DIMENSION -> situation.dimension().map(ConversationSituation.Place::name).orElse("");
             case AREA_STRUCTURE -> situation.structure().map(ConversationSituation.Place::name).orElse("");
-            case RECAP_PLACE, RECAP_FALL, RECAP_SCARE -> situation.recap().map(ConversationSituation.Recap::subject).orElse("");
+            case RECAP_PLACE, RECAP_FALL, RECAP_SCARE, RECAP_VOW -> situation.recap().map(ConversationSituation.Recap::subject).orElse("");
             default -> situation.ownerName();
         };
         String extra = this == PARTNER_VETERAN ? Integer.toString(situation.partnerDefeatCount()) : "";

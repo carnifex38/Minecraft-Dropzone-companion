@@ -119,15 +119,46 @@ class GrowthTreeViewTest {
     }
 
     @Test
-    void theSecretTierStaysHiddenEvenWhenItsBondIsReachedAndTheTierBeforeIsPicked() {
+    void theSecretTierStaysHiddenUntilTheTierBeforeIsPickedEvenAtItsBond() {
+        GrowthTreeView view = view(new CompanionGrowth(), 25, RelationshipTier.BONDED, MELEE_LANES);
+        GrowthTreeView.TierView secret = tier(view, "heart", 1);
+        assertEquals(TierState.HIDDEN, secret.state());
+        assertTrue(secret.secret());
+        assertTrue(secret.slots().get(0).options().stream().allMatch(option -> option.state() == OptionState.QUEUED && option.offer().isPresent()));
+    }
+
+    @Test
+    void theSecretTierWaitsOnceTheTierBeforeIsPickedButNeverCountsAsAWaitingPick() {
         CompanionGrowth growth = new CompanionGrowth();
         growth.recordPick("heart", 0, "test:cheerful");
         GrowthTreeView view = view(growth, 25, RelationshipTier.BONDED, MELEE_LANES);
         GrowthTreeView.TierView secret = tier(view, "heart", 1);
-        assertEquals(TierState.HIDDEN, secret.state());
-        assertTrue(secret.secret());
+        assertEquals(TierState.WAITING, secret.state());
+        assertTrue(secret.isPickable());
         assertEquals(0, view.tracks().stream().filter(track -> track.id().equals("heart")).findFirst().orElseThrow().picksWaiting());
-        assertTrue(secret.slots().get(0).options().stream().allMatch(option -> option.state() == OptionState.LOCKED && option.hasOffer()));
+        assertTrue(secret.slots().get(0).options().stream().allMatch(option -> option.state() == OptionState.AVAILABLE));
+        assertEquals("riddle.test", secret.slots().get(0).options().get(0).offer().orElseThrow().riddleKey());
+        assertEquals("test:keepsakes", secret.slots().get(0).options().get(1).offer().orElseThrow().itemTag());
+    }
+
+    @Test
+    void theSecretTierStaysLockedBelowItsBondEvenWithTheTierBeforePicked() {
+        CompanionGrowth growth = new CompanionGrowth();
+        growth.recordPick("heart", 0, "test:cheerful");
+        GrowthTreeView.TierView secret = tier(view(growth, 25, RelationshipTier.CLOSE, MELEE_LANES), "heart", 1);
+        assertEquals(TierState.LOCKED, secret.state());
+        assertTrue(secret.slots().get(0).options().stream().allMatch(option -> option.state() == OptionState.LOCKED));
+    }
+
+    @Test
+    void aPickedLifeBondOptionIsMarkedAndTheOtherIsNotChosen() {
+        CompanionGrowth growth = new CompanionGrowth();
+        growth.recordPick("heart", 0, "test:cheerful");
+        growth.recordPick("heart", 1, "test:sworn");
+        GrowthTreeView.TierView secret = tier(view(growth, 25, RelationshipTier.BONDED, MELEE_LANES), "heart", 1);
+        assertEquals(TierState.PICKED, secret.state());
+        assertEquals(OptionState.NOT_CHOSEN, secret.slots().get(0).options().get(0).state());
+        assertEquals(OptionState.PICKED, secret.slots().get(0).options().get(1).state());
     }
 
     @Test
@@ -169,8 +200,7 @@ class GrowthTreeViewTest {
                                                 true, tree(), standing, growth, perk -> true,
                                                 new GrowthPicks.Request(track.id(), tier.index(), slot.index(), option.index()));
                                         boolean selectable = option.state() == OptionState.AVAILABLE;
-                                        boolean refusedForOffer = option.hasOffer();
-                                        assertEquals(result == GrowthPicks.Result.OK && !refusedForOffer, selectable,
+                                        assertEquals(result == GrowthPicks.Result.OK, selectable,
                                                 track.id() + " tier " + tier.index() + " option " + option.index() + " at level " + level + " bond " + bond);
                                     }
                                 }

@@ -12,8 +12,6 @@ import com.dorosz.dropzone.growth.state.CompanionGrowth;
 import com.dorosz.dropzone.growth.state.GrowthPicks;
 
 public record GrowthTreeView(List<TrackView> tracks) {
-    public static final boolean OFFERS_AVAILABLE = false;
-
     public enum TierState {
         PICKED,
         WAITING,
@@ -33,7 +31,7 @@ public record GrowthTreeView(List<TrackView> tracks) {
         DISABLED
     }
 
-    public record OptionView(int index, String perkId, OptionState state, boolean hasOffer) {}
+    public record OptionView(int index, String perkId, OptionState state, Optional<TreeDefinition.Offer> offer) {}
 
     public record SlotView(int index, GrowthLane lane, Optional<String> group, boolean laneActive, List<OptionView> options) {
         public SlotView {
@@ -106,8 +104,8 @@ public record GrowthTreeView(List<TrackView> tracks) {
                         options.add(new OptionView(
                                 optionIndex,
                                 option.perkId(),
-                                optionState(check, growth.pickAt(track.id(), tierIndex), option, !tier.secret() || OFFERS_AVAILABLE),
-                                option.offer().isPresent()
+                                optionState(check, growth.pickAt(track.id(), tierIndex), option.perkId()),
+                                option.offer()
                         ));
                     }
                     slots.add(new SlotView(
@@ -129,7 +127,7 @@ public record GrowthTreeView(List<TrackView> tracks) {
         if (picked) {
             return TierState.PICKED;
         }
-        if (tier.secret() && (!previousPicked || !OFFERS_AVAILABLE)) {
+        if (tier.secret() && !previousPicked) {
             return TierState.HIDDEN;
         }
         if (!reached) {
@@ -138,15 +136,10 @@ public record GrowthTreeView(List<TrackView> tracks) {
         return previousPicked ? TierState.WAITING : TierState.QUEUED;
     }
 
-    private static OptionState optionState(
-            GrowthPicks.Result check,
-            Optional<String> pickedPerk,
-            TreeDefinition.Option option,
-            boolean offersUsable
-    ) {
+    private static OptionState optionState(GrowthPicks.Result check, Optional<String> pickedPerk, String perkId) {
         return switch (check) {
-            case OK -> option.offer().isPresent() && !offersUsable ? OptionState.LOCKED : OptionState.AVAILABLE;
-            case ALREADY_PICKED -> pickedPerk.filter(option.perkId()::equals).isPresent() ? OptionState.PICKED : OptionState.NOT_CHOSEN;
+            case OK -> OptionState.AVAILABLE;
+            case ALREADY_PICKED -> pickedPerk.filter(perkId::equals).isPresent() ? OptionState.PICKED : OptionState.NOT_CHOSEN;
             case PREVIOUS_TIER_UNPICKED -> OptionState.QUEUED;
             case LANE_INACTIVE -> OptionState.LANE_INACTIVE;
             case PERK_UNAVAILABLE -> OptionState.UNAVAILABLE;

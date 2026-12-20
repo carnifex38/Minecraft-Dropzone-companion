@@ -43,6 +43,7 @@ public final class CompanionConversation {
     public static final int PRIORITY_FALL = 2;
     public static final int PRIORITY_STRUCTURE = 3;
     public static final int PRIORITY_SCARE = 4;
+    public static final int PRIORITY_VOW = 5;
     private static final double WITNESS_RANGE = 32.0;
 
     private final CompanionEntity companion;

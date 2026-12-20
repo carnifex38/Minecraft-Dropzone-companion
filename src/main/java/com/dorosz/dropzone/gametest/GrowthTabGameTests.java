@@ -201,7 +201,7 @@ public final class GrowthTabGameTests {
 
     @SuppressWarnings("removal")
     @GameTest(template = "empty")
-    public static void theSecretLifeBondTierCannotBePickedBeforeItsItemsExist(GameTestHelper helper) {
+    public static void theLifeBondTierIsRefusedWhileTheOwnerCarriesNoKeepsake(GameTestHelper helper) {
         GrowthEffectGameTests.floor(helper, 8);
         ServerPlayer owner = GrowthEffectGameTests.owner(helper, 5);
         CompanionEntity companion = companionAt(helper, owner, 50, 700, CombatProfile.MELEE);
@@ -212,8 +212,9 @@ public final class GrowthTabGameTests {
             GrowthPicks.Request request = new GrowthPicks.Request("heart", 4, 0, 0);
             helper.assertValueEqual(GrowthService.check(companion, owner.getUUID(), request), GrowthPicks.Result.OK, "the rules alone accept the secret tier");
             GrowthRequests.Outcome refused = GrowthRequests.choose(owner, choose(companion, "heart", 4, 0, 0));
-            helper.assertValueEqual(refused.status(), GrowthRequests.Status.OFFER_NOT_AVAILABLE, "the secret pick");
+            helper.assertValueEqual(refused.status(), GrowthRequests.Status.MISSING_ITEM, "the secret pick without its item");
             helper.assertTrue(companion.growth().pickAt("heart", 4).isEmpty(), "no pick may be stored");
+            helper.assertTrue(companion.keepsake().isEmpty(), "no keepsake may be stored");
         } finally {
             companion.discard();
         }
@@ -289,9 +290,9 @@ public final class GrowthTabGameTests {
     @SuppressWarnings("removal")
     @GameTest(template = "empty")
     public static void theClientSinkKeepsTheSameObjectForAnUnchangedState(GameTestHelper helper) {
-        GrowthStatePayload first = new GrowthStatePayload(987_001, 10, 20, "dropzone:default", List.of());
-        GrowthStatePayload same = new GrowthStatePayload(987_001, 10, 20, "dropzone:default", List.of());
-        GrowthStatePayload changed = new GrowthStatePayload(987_001, 11, 20, "dropzone:default", List.of());
+        GrowthStatePayload first = new GrowthStatePayload(987_001, 10, 20, "dropzone:default", List.of(), "");
+        GrowthStatePayload same = new GrowthStatePayload(987_001, 10, 20, "dropzone:default", List.of(), "");
+        GrowthStatePayload changed = new GrowthStatePayload(987_001, 11, 20, "dropzone:default", List.of(), "");
         try {
             GrowthStateSink.handle(first);
             GrowthStateSink.handle(same);

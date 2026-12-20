@@ -4,15 +4,21 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.UUID;
 
 import com.dorosz.dropzone.entity.CompanionEntity;
+import com.dorosz.dropzone.growth.GrowthCeremony;
+import com.dorosz.dropzone.growth.GrowthOffers;
 import com.dorosz.dropzone.growth.GrowthService;
 import com.dorosz.dropzone.growth.data.GrowthRegistry;
 import com.dorosz.dropzone.growth.data.TreeDefinition;
 import com.dorosz.dropzone.growth.state.GrowthPicks;
 
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 public final class GrowthRequests {
@@ -20,7 +26,7 @@ public final class GrowthRequests {
         OK,
         NO_SUCH_COMPANION,
         NOT_OWNER,
-        OFFER_NOT_AVAILABLE,
+        MISSING_ITEM,
         REFUSED
     }
 
@@ -60,11 +66,30 @@ public final class GrowthRequests {
         if (checked != GrowthPicks.Result.OK) {
             return new Outcome(Status.REFUSED, Optional.of(checked));
         }
-        if (GrowthService.optionAt(companion, request).flatMap(TreeDefinition.Option::offer).isPresent()) {
-            return Outcome.of(Status.OFFER_NOT_AVAILABLE);
+        Optional<TreeDefinition.Offer> offer = GrowthService.optionAt(companion, request).flatMap(TreeDefinition.Option::offer);
+        if (offer.isPresent()) {
+            return offerKeepsake(player, companion, request, offer.get());
         }
         GrowthPicks.Result picked = GrowthService.pick(companion, player.getUUID(), request);
         return new Outcome(picked == GrowthPicks.Result.OK ? Status.OK : Status.REFUSED, Optional.of(picked));
+    }
+
+    private static Outcome offerKeepsake(ServerPlayer player, CompanionEntity companion, GrowthPicks.Request request, TreeDefinition.Offer offer) {
+        OptionalInt slot = GrowthOffers.slotOf(player.getInventory(), offer.itemTag());
+        if (slot.isEmpty()) {
+            player.displayClientMessage(Component.translatable("dropzone.growth.offer_missing"), true);
+            return Outcome.of(Status.MISSING_ITEM);
+        }
+        GrowthService.dropKeepsake(companion);
+        GrowthPicks.Result picked = GrowthService.pick(companion, player.getUUID(), request);
+        if (picked != GrowthPicks.Result.OK) {
+            return new Outcome(Status.REFUSED, Optional.of(picked));
+        }
+        ItemStack offered = player.getInventory().removeItem(slot.getAsInt(), 1);
+        companion.keepsake().keep(offered, request.trackId(), request.tierIndex());
+        String perkId = companion.growth().pickAt(request.trackId(), request.tierIndex()).orElse("");
+        GrowthCeremony.perform(player, companion, perkId);
+        return new Outcome(Status.OK, Optional.of(picked));
     }
 
     public static Outcome reset(ServerPlayer player, ResetGrowthPayload payload) {
@@ -87,6 +112,10 @@ public final class GrowthRequests {
         return true;
     }
 
+    private static String keepsakeItem(CompanionEntity companion) {
+        return companion.keepsake().isEmpty() ? "" : BuiltInRegistries.ITEM.getKey(companion.keepsake().stack().getItem()).toString();
+    }
+
     public static GrowthStatePayload stateOf(CompanionEntity companion, UUID ownerId) {
         List<GrowthStatePayload.Pick> picks = new ArrayList<>();
         for (Map.Entry<String, Map<Integer, String>> track : companion.growth().picksView().entrySet()) {
@@ -102,7 +131,8 @@ public final class GrowthRequests {
                 companion.growth().combatXp(),
                 companion.getRelationship(ownerId).points(),
                 treeId,
-                picks
+                picks,
+                keepsakeItem(companion)
         );
     }
 }

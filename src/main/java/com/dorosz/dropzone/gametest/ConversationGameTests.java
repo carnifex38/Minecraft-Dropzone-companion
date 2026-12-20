@@ -387,6 +387,34 @@ public final class ConversationGameTests {
     }
 
     @GameTest(template = "empty")
+    public static void aRetoldVowNamesTheCompanionWhoSworeAndTheOwner(GameTestHelper helper) {
+        Scene scene = scene(helper);
+        coolEverythingExcept(scene, ConversationTopic.RECAP_VOW);
+        ConversationBook.adventuresOf(scene.owner().getUUID())
+                .record(AdventureEvent.Kind.VOW, CompanionConversation.PRIORITY_VOW, "Rin", Optional.of(UUID.randomUUID()), scene.now(), List.of(scene.first().getUUID()));
+
+        Optional<String> line = scene.first().tryInitiateBanter();
+
+        assertTopicSpoken(helper, scene, ConversationTopic.RECAP_VOW, line, "Rin");
+        finish(helper, scene);
+    }
+
+    @GameTest(template = "empty")
+    public static void aVowOutranksEveryOtherKindOfEventWhenSeveralAreWaitingToBeTold(GameTestHelper helper) {
+        Scene scene = scene(helper);
+        UUID teller = scene.first().getUUID();
+        var adventures = ConversationBook.adventuresOf(scene.owner().getUUID());
+        adventures.record(AdventureEvent.Kind.SCARE, CompanionConversation.PRIORITY_SCARE, "Peter", Optional.empty(), scene.now(), List.of(teller));
+        adventures.record(AdventureEvent.Kind.VOW, CompanionConversation.PRIORITY_VOW, "Rin", Optional.of(UUID.randomUUID()), scene.now(), List.of(teller));
+        adventures.record(AdventureEvent.Kind.PLACE, 3, "stronghold", Optional.empty(), scene.now(), List.of(teller));
+
+        Optional<AdventureEvent> told = adventures.bestFor(teller, UUID.randomUUID(), scene.now());
+
+        helper.assertTrue(told.isPresent() && told.get().kind() == AdventureEvent.Kind.VOW, "the vow should be told first");
+        finish(helper, scene);
+    }
+
+    @GameTest(template = "empty")
     public static void theCompanionWhoMissedTheEventIsChosenOverANearerWitness(GameTestHelper helper) {
         ServerPlayer owner = PartyOrderGameTests.ownerOnAFloor(helper);
         owner.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);

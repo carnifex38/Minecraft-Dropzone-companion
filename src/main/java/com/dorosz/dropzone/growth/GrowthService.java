@@ -10,9 +10,13 @@ import com.dorosz.dropzone.growth.data.TreeDefinition;
 import com.dorosz.dropzone.growth.state.CombatProgress;
 import com.dorosz.dropzone.growth.state.CombatXpAward;
 import com.dorosz.dropzone.growth.state.CompanionGrowth;
+import com.dorosz.dropzone.growth.state.GrowthKeepsake;
 import com.dorosz.dropzone.growth.state.GrowthLevels;
 import com.dorosz.dropzone.growth.state.GrowthPicks;
 import com.dorosz.dropzone.growth.state.PicksWaiting;
+
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.ItemStack;
 
 public final class GrowthService {
     private GrowthService() {}
@@ -120,6 +124,44 @@ public final class GrowthService {
 
     public static void resetPicks(CompanionEntity companion) {
         companion.growth().clearPicks();
+        dropKeepsake(companion);
         companion.growthRuntime().refreshIfStale(companion);
+    }
+
+    public static void releaseLifeBond(CompanionEntity companion) {
+        GrowthKeepsake keepsake = companion.keepsake();
+        if (!keepsake.isEmpty()) {
+            companion.growth().clearPick(keepsake.trackId(), keepsake.tierIndex());
+        }
+        treeFor(companion.growth(), GrowthRegistry.definitions()).ifPresent(tree -> {
+            for (TreeDefinition.Track track : tree.tracks()) {
+                for (int tierIndex = 0; tierIndex < track.tiers().size(); tierIndex++) {
+                    if (pickedOfferedOption(companion.growth(), track, tierIndex)) {
+                        companion.growth().clearPick(track.id(), tierIndex);
+                    }
+                }
+            }
+        });
+        dropKeepsake(companion);
+        companion.growthRuntime().refreshIfStale(companion);
+    }
+
+    private static boolean pickedOfferedOption(CompanionGrowth growth, TreeDefinition.Track track, int tierIndex) {
+        Optional<String> picked = growth.pickAt(track.id(), tierIndex);
+        return picked.isPresent() && track.tiers().get(tierIndex).slots().stream()
+                .flatMap(slot -> slot.options().stream())
+                .anyMatch(option -> option.offer().isPresent() && option.perkId().equals(picked.get()));
+    }
+
+    public static Optional<ItemEntity> dropKeepsake(CompanionEntity companion) {
+        if (companion.keepsake().isEmpty()) {
+            return Optional.empty();
+        }
+        ItemStack stack = companion.keepsake().take();
+        ItemEntity dropped = companion.spawnAtLocation(stack);
+        if (dropped != null) {
+            GrowthKeepsake.markDropped(dropped);
+        }
+        return Optional.ofNullable(dropped);
     }
 }

@@ -661,6 +661,18 @@
         "Not today, %s. Not while I'm accounting for you."
       ]
     },
+    "event.growth_vow_spouse": {
+      "any": [
+        "I have run the numbers on this ring. The outcome is overwhelmingly yes.",
+        "Logic offers no objection. I accept, and the result is the best data I own."
+      ]
+    },
+    "event.growth_vow_sworn_friend": {
+      "any": [
+        "Oath recorded. My loyalty is no longer a variable. It is a constant.",
+        "I will keep this vow. It is the most efficient promise I have ever made."
+      ]
+    },
     "event.growth_pick_waiting": {
       "any": [
         "My capability has increased. Noted.",
@@ -1813,6 +1825,13 @@
         "Report, %2$s: %1$s was defeated and recovered. Cause: insufficient caution.",
         "%2$s, %1$s fell in combat. Recovery was complete. Loss of efficiency: minor.",
         "Note, %2$s: %1$s went down. It will happen again. Plan for it."
+      ]
+    },
+    "banter.topic.recap_vow.open": {
+      "any": [
+        "Report, %2$s: %1$s swore a vow to %3$s. Parameters met. Outcome: moving.",
+        "%2$s, for your records, %1$s has bound themself to %3$s. The bond tested well.",
+        "Note, %2$s: %1$s and %3$s are now formally sworn. I find the result illogical, and correct."
       ]
     },
     "banter.topic.recap_scare.open": {

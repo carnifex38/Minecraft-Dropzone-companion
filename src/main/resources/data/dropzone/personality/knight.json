@@ -647,6 +647,18 @@
         "Not today, %s. Not while I yet stand between you and them, friend."
       ]
     },
+    "event.growth_vow_spouse": {
+      "any": [
+        "I take this ring, and with it my whole heart. Until the last dawn, I am yours.",
+        "Never have I held a vow so gladly. My life, my sword, my heart: all yours."
+      ]
+    },
+    "event.growth_vow_sworn_friend": {
+      "any": [
+        "I swear it, by echo and by oath: your friend in every darkness, to the end.",
+        "This oath I take freely. It shall be kept until I can no longer keep anything."
+      ]
+    },
     "event.growth_pick_waiting": {
       "any": [
         "I feel my resolve deepen. I shall carry it well.",
@@ -1799,6 +1811,13 @@
         "I must tell you, %2$s, that %1$s fell in battle. They rose again, and with honor.",
         "%1$s was struck down, %2$s. I confess, it troubled me greatly.",
         "A grim tale, %2$s: %1$s fell. But %1$s stands again, and that is what counts."
+      ]
+    },
+    "banter.topic.recap_vow.open": {
+      "any": [
+        "I must tell you, %2$s, that %1$s swore a sacred vow to %3$s today. I bore witness, and was moved.",
+        "%2$s, %1$s bound themself to %3$s by oath this day. It was a fine thing to witness.",
+        "Hear this, %2$s: %1$s and %3$s are sworn, now and for good. I will not forget it."
       ]
     },
     "banter.topic.recap_scare.open": {

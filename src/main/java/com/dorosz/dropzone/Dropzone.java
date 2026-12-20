@@ -87,6 +87,7 @@ import com.dorosz.dropzone.network.PartyBlockOrderPayload;
 import com.dorosz.dropzone.network.PartyOrderFeedbackPayload;
 import com.dorosz.dropzone.network.PartyOrderFeedbackSink;
 import com.dorosz.dropzone.network.PartyOrderPayload;
+import com.dorosz.dropzone.growth.ModGrowthItems;
 import com.dorosz.dropzone.growth.network.GrowthNetwork;
 import com.dorosz.dropzone.network.PersonalityRosterPayload;
 import com.dorosz.dropzone.network.PersonalityRosterSink;
@@ -214,6 +215,7 @@ public class Dropzone {
         ModWorkSiteItems.ITEMS.register(modEventBus);
         ModRangerComponents.DATA_COMPONENTS.register(modEventBus);
         ModRangerItems.ITEMS.register(modEventBus);
+        ModGrowthItems.ITEMS.register(modEventBus);
 
         ModStructurePieceTypes.STRUCTURE_PIECE_TYPES.register(modEventBus);
         ModStructureTypes.STRUCTURE_TYPES.register(modEventBus);
@@ -241,6 +243,8 @@ public class Dropzone {
         }
         if (event.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES) {
             event.accept(ModRangerItems.ANIMAL_TAG);
+            event.accept(ModGrowthItems.PROMISE_RING);
+            event.accept(ModGrowthItems.OATH_CHARM);
         }
     }
 

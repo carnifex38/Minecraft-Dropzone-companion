@@ -77,6 +77,18 @@ public final class CompanionGrowth {
         this.structureRevision++;
     }
 
+    public boolean clearPick(String trackId, int tierIndex) {
+        TreeMap<Integer, String> track = this.picks.get(trackId);
+        if (track == null || track.remove(tierIndex) == null) {
+            return false;
+        }
+        if (track.isEmpty()) {
+            this.picks.remove(trackId);
+        }
+        this.structureRevision++;
+        return true;
+    }
+
     public void clearAll() {
         this.picks.clear();
         this.combatXp = 0;

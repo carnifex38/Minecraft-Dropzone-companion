@@ -665,6 +665,18 @@
         "Not today, %s. Not while I'm standing here, partner."
       ]
     },
+    "event.growth_vow_spouse": {
+      "any": [
+        "Well. Huh. A ring. Fine. Yes. Don't make a thing of it. I'm in.",
+        "I didn't plan on this. Don't regret it, though. Not even a bit."
+      ]
+    },
+    "event.growth_vow_sworn_friend": {
+      "any": [
+        "Sworn. Alright. I keep my word, you know that. Partner for good.",
+        "An oath's an oath. I'll hold up my end. Count on it."
+      ]
+    },
     "event.growth_pick_waiting": {
       "any": [
         "Huh. I'm better at this than I was. Useful.",
@@ -1817,6 +1829,13 @@
         "%2$s, %1$s went down in the last scrap. Got back up. Won't say it wasn't close.",
         "%1$s took a bad one, %2$s. They're fine. Expensive lesson, though.",
         "FYI, %2$s. %1$s fell. We patched it up. Moving on."
+      ]
+    },
+    "banter.topic.recap_vow.open": {
+      "any": [
+        "%2$s, %1$s swore a vow to %3$s today. Actual vow. Didn't expect it, but good for them.",
+        "Heads up, %2$s: %1$s and %3$s are bound now. Sworn. No making a thing of it.",
+        "%2$s, you missed it. %1$s promised %3$s the long haul. Fair enough."
       ]
     },
     "banter.topic.recap_scare.open": {

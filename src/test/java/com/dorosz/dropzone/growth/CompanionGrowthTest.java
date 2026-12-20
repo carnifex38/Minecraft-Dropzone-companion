@@ -75,6 +75,36 @@ class CompanionGrowthTest {
     }
 
     @Test
+    void clearingOnePickKeepsEveryOtherPickAndBumpsTheRevision() {
+        CompanionGrowth growth = new CompanionGrowth();
+        growth.recordPick("heart", 3, "dropzone:endurance");
+        growth.recordPick("heart", 4, "dropzone:spouse");
+        growth.recordPick("combat", 0, "dropzone:tough");
+        int revision = growth.structureRevision();
+
+        assertTrue(growth.clearPick("heart", 4));
+        assertEquals(Optional.empty(), growth.pickAt("heart", 4));
+        assertEquals(Optional.of("dropzone:endurance"), growth.pickAt("heart", 3));
+        assertEquals(Optional.of("dropzone:tough"), growth.pickAt("combat", 0));
+        assertEquals(2, growth.pickCount());
+        assertTrue(growth.structureRevision() > revision);
+
+        int afterClear = growth.structureRevision();
+        assertFalse(growth.clearPick("heart", 4));
+        assertFalse(growth.clearPick("nowhere", 0));
+        assertEquals(afterClear, growth.structureRevision());
+    }
+
+    @Test
+    void clearingTheLastPickOfATrackRemovesTheTrack() {
+        CompanionGrowth growth = new CompanionGrowth();
+        growth.recordPick("heart", 0, "dropzone:cheerful");
+        assertTrue(growth.clearPick("heart", 0));
+        assertTrue(growth.picksView().isEmpty());
+        assertTrue(growth.isEmpty());
+    }
+
+    @Test
     void aMissingTreeOverrideReadsAsEmpty() {
         CompanionGrowth growth = new CompanionGrowth();
         growth.setTreeOverride(null);

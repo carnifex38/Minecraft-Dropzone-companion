@@ -647,6 +647,18 @@
         "Not today, %s. Not while I'm accounting for the current around you, friend."
       ]
     },
+    "event.growth_vow_spouse": {
+      "any": [
+        "A hypothesis I never dared to test: that something could beat for two. The result exceeds every model.",
+        "I have no theory for this. I accept the ring, and I would rather not analyze it."
+      ]
+    },
+    "event.growth_vow_sworn_friend": {
+      "any": [
+        "An echo that keeps an oath. Elegant. I will keep my end, and I will remember the sound of it.",
+        "Sworn, by a shard that listens. I could not have constructed a better proof."
+      ]
+    },
     "event.growth_pick_waiting": {
       "any": [
         "Fascinating. Something in me has settled into a new pattern. I feel stronger.",
@@ -1799,6 +1811,13 @@
         "%2$s, %1$s fell in the last engagement. The recovery was clean. I documented it.",
         "For your records, %2$s: %1$s went down and got back up. Resilience confirmed.",
         "%1$s was defeated out there, %2$s. A useful lesson in tactics."
+      ]
+    },
+    "banter.topic.recap_vow.open": {
+      "any": [
+        "%2$s, for your records: %1$s made a vow to %3$s today. The conditions were quite moving.",
+        "%2$s, you should know that %1$s has sworn a lasting bond with %3$s. I documented it, then stopped documenting.",
+        "Note this, %2$s: %1$s has bound themself to %3$s. No theory predicted it. It holds anyway."
       ]
     },
     "banter.topic.recap_scare.open": {

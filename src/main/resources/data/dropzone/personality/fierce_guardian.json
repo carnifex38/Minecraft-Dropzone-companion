@@ -664,6 +664,18 @@
         "Not today, %s. Not while I'm here, partner."
       ]
     },
+    "event.growth_vow_spouse": {
+      "any": [
+        "A ring, huh. Then nothing touches you, and nothing ever will while I breathe.",
+        "Yeah. Yeah, I'm yours. Don't make it a big deal. It's a big deal."
+      ]
+    },
+    "event.growth_vow_sworn_friend": {
+      "any": [
+        "Sworn. Good. Now anything that wants you has to get through me. First.",
+        "I keep my word the way I keep my shield up. Always. Remember that."
+      ]
+    },
     "event.growth_pick_waiting": {
       "any": [
         "I feel stronger. Good. Nothing's getting past me now.",
@@ -1816,6 +1828,13 @@
         "%2$s, %1$s got flattened out there. Got up swinging, though. That's the way.",
         "%1$s took a beating, %2$s. Next time I'm standing closer.",
         "Rough fight, %2$s. %1$s went down. We're not letting it happen twice."
+      ]
+    },
+    "banter.topic.recap_vow.open": {
+      "any": [
+        "%2$s, %1$s swore a vow to %3$s today. Meant it, too. I'd know.",
+        "%2$s, %1$s and %3$s made it official. Sworn. Anyone who messes with that messes with us.",
+        "You missed it, %2$s. %1$s promised to stand by %3$s, and I believe them."
       ]
     },
     "banter.topic.recap_scare.open": {

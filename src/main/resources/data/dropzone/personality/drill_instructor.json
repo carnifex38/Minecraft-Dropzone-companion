@@ -662,6 +662,18 @@
         "Not today, %s. Not while I'm here."
       ]
     },
+    "event.growth_vow_spouse": {
+      "any": [
+        "Hm. A ring. Don't expect me to go soft. I'll be at your side regardless.",
+        "Fine. I accept. I'm not saying it twice, so listen close: yes."
+      ]
+    },
+    "event.growth_vow_sworn_friend": {
+      "any": [
+        "An oath, huh. Then it's binding. You'll find I don't break orders or promises.",
+        "Sworn. Good. Don't slack and I won't either."
+      ]
+    },
     "event.growth_pick_waiting": {
       "any": [
         "Finally. I feel sharper. Don't think that means we're done.",
@@ -1814,6 +1826,13 @@
         "%2$s, %1$s went down in the field. Sloppy footwork. They'll learn.",
         "%1$s took a hit too many, %2$s. Back on their feet now. Don't repeat it.",
         "Report, %2$s: %1$s fell. Recovered. Lesson noted."
+      ]
+    },
+    "banter.topic.recap_vow.open": {
+      "any": [
+        "%2$s, %1$s made a vow to %3$s today. Binding. No takebacks. Respect it.",
+        "%2$s, you missed it. %1$s swore to stand with %3$s. Held their word like a soldier, too.",
+        "Listen up, %2$s: %1$s and %3$s have a bond now, sworn proper. Don't make it awkward."
       ]
     },
     "banter.topic.recap_scare.open": {

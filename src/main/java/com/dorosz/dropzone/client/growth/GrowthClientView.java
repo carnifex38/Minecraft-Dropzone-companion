@@ -19,6 +19,10 @@ import com.dorosz.dropzone.growth.view.BondProgress;
 import com.dorosz.dropzone.growth.view.GrowthTreeView;
 import com.dorosz.dropzone.social.RelationshipTier;
 
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.ItemStack;
+
 public final class GrowthClientView {
     private GrowthClientView() {}
 
@@ -27,7 +31,8 @@ public final class GrowthClientView {
             CombatProgress combat,
             BondProgress bond,
             Set<GrowthLane> activeLanes,
-            Map<String, GrowthDefinitionsPayload.PerkEntry> perks
+            Map<String, GrowthDefinitionsPayload.PerkEntry> perks,
+            Optional<ItemStack> keepsake
     ) {
         public Snapshot {
             activeLanes = Set.copyOf(activeLanes);
@@ -76,7 +81,12 @@ public final class GrowthClientView {
                 standing,
                 perkId -> Optional.ofNullable(perks.get(perkId)).map(GrowthDefinitionsPayload.PerkEntry::available).orElse(false)
         );
-        return Optional.of(new Snapshot(view, combat, bond, lanes, perks));
+        return Optional.of(new Snapshot(view, combat, bond, lanes, perks, keepsakeStack(state.get().keepsakeItem())));
+    }
+
+    private static Optional<ItemStack> keepsakeStack(String itemId) {
+        ResourceLocation id = itemId.isEmpty() ? null : ResourceLocation.tryParse(itemId);
+        return id == null ? Optional.empty() : BuiltInRegistries.ITEM.getOptional(id).map(ItemStack::new);
     }
 
     public static int picksWaiting(Optional<Snapshot> snapshot) {

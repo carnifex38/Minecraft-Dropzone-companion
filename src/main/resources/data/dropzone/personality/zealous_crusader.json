@@ -647,6 +647,18 @@
         "Not today, %s! Not while I yet stand between you and them, friend."
       ]
     },
+    "event.growth_vow_spouse": {
+      "any": [
+        "Behold! A ring, and a heart given freely! This is the greatest quest of all!",
+        "I am yours, by every star! Let the heavens and the horde bear witness!"
+      ]
+    },
+    "event.growth_vow_sworn_friend": {
+      "any": [
+        "I swear it, by echo and by oath! Wherever you walk, I walk beside you!",
+        "A vow most sacred! I will carry it through every battle and beyond!"
+      ]
+    },
     "event.growth_pick_waiting": {
       "any": [
         "I feel the quest settle into my bones! I am stronger for it!",
@@ -1799,6 +1811,13 @@
         "%2$s! %1$s fell in the thick of battle, and rose again! Glorious!",
         "Hear this, %2$s: %1$s was struck down and would not stay down! A hero's tale!",
         "%1$s fell with honor, %2$s! Be proud!"
+      ]
+    },
+    "banter.topic.recap_vow.open": {
+      "any": [
+        "Hear me, %2$s! %1$s swore a sacred vow to %3$s today! It was glorious!",
+        "%2$s! %1$s and %3$s are bound by oath! Let it be known across the land!",
+        "%2$s, you missed a holy moment! %1$s promised %3$s a lifelong bond! I wept with joy!"
       ]
     },
     "banter.topic.recap_scare.open": {

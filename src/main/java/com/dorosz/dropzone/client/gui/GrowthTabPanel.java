@@ -7,9 +7,10 @@ import java.util.function.Consumer;
 import com.dorosz.dropzone.client.growth.GrowthClientView;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.growth.GrowthLane;
-import com.dorosz.dropzone.growth.GrowthMeter;
+import com.dorosz.dropzone.growth.GrowthOffers;
 import com.dorosz.dropzone.growth.network.ChooseGrowthPerkPayload;
 import com.dorosz.dropzone.growth.network.GrowthDefinitionsPayload;
+import com.dorosz.dropzone.growth.data.TreeDefinition;
 import com.dorosz.dropzone.growth.network.ResetGrowthPayload;
 import com.dorosz.dropzone.growth.view.BondProgress;
 import com.dorosz.dropzone.growth.view.GrowthTreeView;
@@ -17,8 +18,11 @@ import com.dorosz.dropzone.growth.view.PerkText;
 import com.dorosz.dropzone.growth.view.RomanNumerals;
 import com.dorosz.dropzone.social.RelationshipTier;
 
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -40,6 +44,7 @@ final class GrowthTabPanel {
     private String expandedKey = "";
     private boolean expansionSeeded;
     private boolean resetArmed;
+    private String offerArmedKey = "";
 
     GrowthTabPanel(CompanionEntity companion, Runnable rebuild) {
         this.companion = companion;
@@ -48,6 +53,7 @@ final class GrowthTabPanel {
 
     void disarm() {
         this.resetArmed = false;
+        this.offerArmedKey = "";
     }
 
     int build(int x, int y, int w, Optional<GrowthClientView.Snapshot> snapshot, Consumer<AbstractWidget> add) {
@@ -120,7 +126,13 @@ final class GrowthTabPanel {
                 Component.literal(Integer.toString(waiting)),
                 waiting > 0 ? WAITING_COLOR : 0xFFFFFFFF
         ));
-        return y + ROW_HEIGHT + ROW_GAP;
+        y += ROW_HEIGHT;
+        if (view.keepsake().isPresent()) {
+            y += INNER_GAP;
+            add.accept(new GrowthKeepsakeRow(x, y, w, Component.translatable("dropzone.screen.growth.keepsake"), view.keepsake().get()));
+            y += GrowthKeepsakeRow.HEIGHT;
+        }
+        return y + ROW_GAP;
     }
 
     private int addReset(int x, int y, int w, Consumer<AbstractWidget> add) {
@@ -168,6 +180,7 @@ final class GrowthTabPanel {
 
     private void toggle(String key) {
         this.expandedKey = key.equals(this.expandedKey) ? "" : key;
+        this.offerArmedKey = "";
         this.rebuild.run();
     }
 
@@ -207,20 +220,35 @@ final class GrowthTabPanel {
             Consumer<AbstractWidget> add
     ) {
         Optional<GrowthDefinitionsPayload.PerkEntry> perk = view.perk(option.perkId());
-        boolean chooseable = option.state() == GrowthTreeView.OptionState.AVAILABLE && tier.isPickable() && !option.hasOffer();
+        boolean actionable = option.state() == GrowthTreeView.OptionState.AVAILABLE && tier.isPickable();
+        boolean carriesOffered = option.offer().map(GrowthTabPanel::carriesOffered).orElse(true);
+        boolean chooseable = actionable && carriesOffered;
+        Component note = cardNote(slot, option, perk);
+        if (actionable && !carriesOffered && note.getString().isEmpty()) {
+            note = Component.translatable("dropzone.screen.growth.offer_missing");
+        }
         GrowthPerkCard card = new GrowthPerkCard(
                 x, y, w,
                 iconFor(perk),
                 perkName(option.perkId()),
                 cardTag(option.state()),
                 perkDescription(option.perkId(), perk),
+                option.offer().map(offer -> riddleText(offer.riddleKey())).orElse(Component.empty()),
                 perkSuits(option.perkId()),
-                cardNote(slot, option, perk),
-                cardLook(option.state(), chooseable),
+                note,
+                cardLook(option.state(), actionable),
                 chooseable
         );
         add.accept(card);
-        if (chooseable) {
+        if (chooseable && option.offer().isPresent()) {
+            String key = tierKey(track.id(), tier.index()) + ":" + slot.index() + ":" + option.index();
+            boolean armed = key.equals(this.offerArmedKey);
+            Component label = Component.translatable(armed ? "dropzone.screen.growth.offer_confirm" : "dropzone.screen.growth.offer");
+            add.accept(new ConfirmButton(
+                    x + GrowthPerkCard.PADDING, card.buttonTop(), w - 2 * GrowthPerkCard.PADDING, BUTTON_HEIGHT, label, armed, false,
+                    () -> this.onOfferClicked(key, track.id(), tier.index(), slot.index(), option.index())
+            ));
+        } else if (chooseable) {
             Button choose = Button.builder(
                     Component.translatable("dropzone.screen.growth.choose"),
                     button -> this.choose(track.id(), tier.index(), slot.index(), option.index())
@@ -228,6 +256,26 @@ final class GrowthTabPanel {
             add.accept(choose);
         }
         return y + card.getHeight() + INNER_GAP;
+    }
+
+    private void onOfferClicked(String key, String trackId, int tierIndex, int slotIndex, int optionIndex) {
+        if (!key.equals(this.offerArmedKey)) {
+            this.offerArmedKey = key;
+            this.rebuild.run();
+            return;
+        }
+        this.offerArmedKey = "";
+        this.choose(trackId, tierIndex, slotIndex, optionIndex);
+        this.rebuild.run();
+    }
+
+    private static boolean carriesOffered(TreeDefinition.Offer offer) {
+        LocalPlayer player = Minecraft.getInstance().player;
+        return player != null && GrowthOffers.carries(player.getInventory(), offer.itemTag());
+    }
+
+    private static Component riddleText(String riddleKey) {
+        return I18n.exists(riddleKey) ? Component.translatable(riddleKey).withStyle(ChatFormatting.ITALIC) : Component.empty();
     }
 
     private void choose(String trackId, int tierIndex, int slotIndex, int optionIndex) {
@@ -242,6 +290,9 @@ final class GrowthTabPanel {
         String numeral = RomanNumerals.of(tier.index() + 1);
         if (tier.state() == GrowthTreeView.TierState.HIDDEN) {
             return Component.literal(numeral);
+        }
+        if (tier.secret()) {
+            return Component.literal(numeral + "  ").append(Component.translatable("dropzone.screen.growth.life_bond"));
         }
         Component requirement = switch (track.meter()) {
             case COMBAT_LEVEL -> Component.translatable("dropzone.screen.growth.unlock_level", tier.unlock().level());

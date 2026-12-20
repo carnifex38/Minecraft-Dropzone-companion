@@ -11,7 +11,7 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 
-public record GrowthStatePayload(int entityId, int combatXp, int bondPoints, String treeId, List<Pick> picks) implements CustomPacketPayload {
+public record GrowthStatePayload(int entityId, int combatXp, int bondPoints, String treeId, List<Pick> picks, String keepsakeItem) implements CustomPacketPayload {
     public record Pick(String trackId, int tierIndex, String perkId) {}
 
     public static final int MAX_PICKS = 256;
@@ -42,7 +42,8 @@ public record GrowthStatePayload(int entityId, int combatXp, int bondPoints, Str
                     buffer.readUtf(GrowthDefinitionsPayload.MAX_ID_LENGTH)
             ));
         }
-        return new GrowthStatePayload(entityId, combatXp, bondPoints, treeId, picks);
+        String keepsakeItem = buffer.readUtf(GrowthDefinitionsPayload.MAX_ID_LENGTH);
+        return new GrowthStatePayload(entityId, combatXp, bondPoints, treeId, picks, keepsakeItem);
     }
 
     private void write(FriendlyByteBuf buffer) {
@@ -56,6 +57,7 @@ public record GrowthStatePayload(int entityId, int combatXp, int bondPoints, Str
             buffer.writeVarInt(pick.tierIndex());
             buffer.writeUtf(pick.perkId(), GrowthDefinitionsPayload.MAX_ID_LENGTH);
         }
+        buffer.writeUtf(this.keepsakeItem, GrowthDefinitionsPayload.MAX_ID_LENGTH);
     }
 
     @Override

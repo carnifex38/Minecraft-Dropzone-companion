@@ -139,6 +139,11 @@ public final class GrowthCommand {
             text.append(" (override \"").append(growth.treeOverride()).append("\")");
         }
         text.append("\n");
+        if (!companion.get().keepsake().isEmpty()) {
+            text.append("Keepsake ").append(companion.get().keepsake().stack().getHoverName().getString())
+                    .append(" backing ").append(companion.get().keepsake().trackId())
+                    .append(" tier ").append(companion.get().keepsake().tierIndex()).append("\n");
+        }
         if (growth.pickCount() == 0) {
             text.append("No picks.");
         }

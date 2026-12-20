@@ -662,6 +662,18 @@
         "Not today, %s. Not while I'm here for them."
       ]
     },
+    "event.growth_vow_spouse": {
+      "any": [
+        "I- um. For me? Yes. Yes, I do. I'm so sorry, I'm crying a little.",
+        "It's beautiful. I don't deserve... no. I do. Thank you. I'm keeping it forever."
+      ]
+    },
+    "event.growth_vow_sworn_friend": {
+      "any": [
+        "Oh. A friend who promises. Um, I promise too. A hundred times over.",
+        "I'll keep this. And my word. Both. Please don't make me say more, I'll cry."
+      ]
+    },
     "event.growth_pick_waiting": {
       "any": [
         "Oh - um, I think I got a little stronger? Maybe? I hope that's okay.",
@@ -1814,6 +1826,13 @@
         "Um, %2$s, %1$s got really hurt out there. It was scary. They're okay now, I think.",
         "%2$s, %1$s went down. I didn't know what to do. I hope I helped.",
         "I should tell you, %2$s... %1$s fell out there. But they got back up."
+      ]
+    },
+    "banter.topic.recap_vow.open": {
+      "any": [
+        "Um, %2$s, %1$s made a promise to %3$s today. It was so sweet. I had to look away.",
+        "%2$s, I saw something lovely. %1$s and %3$s made a vow. A real one. I'm still shaky.",
+        "%2$s, you weren't there, but %1$s swore to stay with %3$s. I think I cried. A little."
       ]
     },
     "banter.topic.recap_scare.open": {

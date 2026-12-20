@@ -88,10 +88,12 @@ import com.dorosz.dropzone.ai.rescue.CompanionPitRescueGoal;
 import com.dorosz.dropzone.ai.social.CompanionBarkGoal;
 import com.dorosz.dropzone.ai.social.CompanionPendingSpeechGoal;
 import com.dorosz.dropzone.ai.social.CompanionPeriodicSocialGoal;
+import com.dorosz.dropzone.growth.GrowthService;
 import com.dorosz.dropzone.growth.effect.DialogueWeights;
 import com.dorosz.dropzone.growth.effect.GrowthRuntime;
 import com.dorosz.dropzone.growth.state.CompanionGrowth;
 import com.dorosz.dropzone.growth.state.CompanionGrowthTag;
+import com.dorosz.dropzone.growth.state.GrowthKeepsake;
 import com.dorosz.dropzone.homebase.AssignedStorage;
 import com.dorosz.dropzone.homebase.CompanionParty;
 import com.dorosz.dropzone.homebase.CompanionRegistry;
@@ -216,6 +218,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     private long animalCopyReturnsAt;
     private final Map<UUID, RelationshipData> relationships = new HashMap<>();
     private CompanionGrowth growth = new CompanionGrowth();
+    private GrowthKeepsake keepsake = new GrowthKeepsake();
     private final GrowthRuntime growthRuntime = new GrowthRuntime();
     @Nullable
     private FormationSlot manualFormationSlot;
@@ -2128,7 +2131,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
     @Override
     public void pickUpItem(ItemEntity itemEntity) {
-        if (this.tickCount < this.pickupRetryTick) {
+        if (this.tickCount < this.pickupRetryTick || GrowthKeepsake.isDropped(itemEntity)) {
             return;
         }
         ItemStack stack = itemEntity.getItem();
@@ -2536,6 +2539,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.setAttentiveness(Attentiveness.NORMAL);
         this.noticing.reset();
         this.passiveBond.reset();
+        GrowthService.releaseLifeBond(this);
         this.setAllJobsEnabled(false);
         this.resetJobTiers();
         this.lastServedTicks.clear();
@@ -3350,6 +3354,10 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         return this.growth;
     }
 
+    public GrowthKeepsake keepsake() {
+        return this.keepsake;
+    }
+
     public GrowthRuntime growthRuntime() {
         return this.growthRuntime;
     }
@@ -3474,8 +3482,10 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         if (!this.passiveBond.isFresh()) {
             tag.putLongArray(PASSIVE_BOND_TAG, this.passiveBond.toArray());
         }
-        if (!this.growth.isEmpty()) {
-            tag.put(CompanionGrowthTag.KEY, CompanionGrowthTag.save(this.growth));
+        if (!this.growth.isEmpty() || !this.keepsake.isEmpty()) {
+            CompoundTag growthTag = CompanionGrowthTag.save(this.growth);
+            CompanionGrowthTag.putKeepsake(growthTag, this.keepsake, this.registryAccess());
+            tag.put(CompanionGrowthTag.KEY, growthTag);
         }
         if (this.manualFormationSlot != null) {
             tag.putInt("FormationSlotCol", this.manualFormationSlot.col());
@@ -3610,6 +3620,9 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.growth = tag.contains(CompanionGrowthTag.KEY, 10)
                 ? CompanionGrowthTag.load(tag.getCompound(CompanionGrowthTag.KEY))
                 : new CompanionGrowth();
+        this.keepsake = tag.contains(CompanionGrowthTag.KEY, 10)
+                ? CompanionGrowthTag.loadKeepsake(tag.getCompound(CompanionGrowthTag.KEY), this.registryAccess())
+                : new GrowthKeepsake();
         if (tag.contains("TetherDistance")) {
             try {
                 this.setTetherDistance(TetherDistance.valueOf(tag.getString("TetherDistance")));

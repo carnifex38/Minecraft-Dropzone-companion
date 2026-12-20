@@ -647,6 +647,18 @@
         "Not today, %s! Not while I'm here, friend."
       ]
     },
+    "event.growth_vow_spouse": {
+      "any": [
+        "Two hearts, one story. Best plot twist yet, and I didn't even see it coming!",
+        "A ring. For me. I'm going to be insufferable about this for the rest of the saga."
+      ]
+    },
+    "event.growth_vow_sworn_friend": {
+      "any": [
+        "Sworn friends! That's a legendary pairing right there. Cue the montage!",
+        "An oath, and a shard that remembers it. Okay, that's the best arc yet."
+      ]
+    },
     "event.growth_pick_waiting": {
       "any": [
         "Something just clicked in me. Chapter two just got a lot more interesting!",
@@ -1799,6 +1811,13 @@
         "%2$s, you missed it! %1$s went down hard and came right back. Instant legend.",
         "Heads up, %2$s: %1$s took a beating out there. Great story, bad day.",
         "%1$s got knocked flat, %2$s. Don't worry, they're fine. The story is better than the bruise."
+      ]
+    },
+    "banter.topic.recap_vow.open": {
+      "any": [
+        "%2$s, you missed it! %1$s made a vow to %3$s. A real one. Instant legend.",
+        "Big news, %2$s: %1$s swore to stand by %3$s for good. I almost cried. Almost.",
+        "%2$s, you weren't there, but %1$s and %3$s made it official today. Best chapter yet."
       ]
     },
     "banter.topic.recap_scare.open": {

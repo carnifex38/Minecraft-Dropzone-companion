@@ -9,7 +9,8 @@ public final class AdventureEvent {
     public enum Kind {
         PLACE,
         FALL,
-        SCARE
+        SCARE,
+        VOW
     }
 
     private final long id;

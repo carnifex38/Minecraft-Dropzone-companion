@@ -2,8 +2,10 @@ package com.dorosz.dropzone.growth.state;
 
 import java.util.Map;
 
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.world.item.ItemStack;
 
 public final class CompanionGrowthTag {
     public static final String KEY = "Growth";
@@ -12,6 +14,10 @@ public final class CompanionGrowthTag {
     private static final String COMBAT_XP = "CombatXp";
     private static final String TREE = "Tree";
     private static final String PICKS = "Picks";
+    private static final String KEEPSAKE = "Keepsake";
+    private static final String KEEPSAKE_STACK = "Stack";
+    private static final String KEEPSAKE_TRACK = "Track";
+    private static final String KEEPSAKE_TIER = "Tier";
 
     private CompanionGrowthTag() {}
 
@@ -32,6 +38,32 @@ public final class CompanionGrowthTag {
         }
         tag.put(PICKS, picks);
         return tag;
+    }
+
+    public static void putKeepsake(CompoundTag growthTag, GrowthKeepsake keepsake, HolderLookup.Provider registries) {
+        if (keepsake.isEmpty()) {
+            return;
+        }
+        CompoundTag tag = new CompoundTag();
+        tag.put(KEEPSAKE_STACK, keepsake.stack().save(registries));
+        tag.putString(KEEPSAKE_TRACK, keepsake.trackId());
+        tag.putInt(KEEPSAKE_TIER, keepsake.tierIndex());
+        growthTag.put(KEEPSAKE, tag);
+    }
+
+    public static GrowthKeepsake loadKeepsake(CompoundTag growthTag, HolderLookup.Provider registries) {
+        GrowthKeepsake keepsake = new GrowthKeepsake();
+        if (!growthTag.contains(KEEPSAKE, Tag.TAG_COMPOUND)) {
+            return keepsake;
+        }
+        CompoundTag tag = growthTag.getCompound(KEEPSAKE);
+        Tag stackTag = tag.get(KEEPSAKE_STACK);
+        if (stackTag == null) {
+            return keepsake;
+        }
+        ItemStack.parse(registries, stackTag)
+                .ifPresent(stack -> keepsake.keep(stack, tag.getString(KEEPSAKE_TRACK), tag.getInt(KEEPSAKE_TIER)));
+        return keepsake;
     }
 
     public static CompanionGrowth load(CompoundTag tag) {

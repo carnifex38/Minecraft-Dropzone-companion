@@ -51,4 +51,12 @@ class GrowthViewHelpersTest {
         assertEquals("pack.growth.perk.fire.walker.name", PerkText.nameKey("pack:fire/walker"));
         assertEquals("minecraft.growth.perk.bare.name", PerkText.nameKey("bare"));
     }
+
+    @Test
+    void aVowBarkKeyIsBuiltFromThePerkPath() {
+        assertEquals("event.growth_vow_spouse", PerkText.vowBarkKey("dropzone:spouse"));
+        assertEquals("event.growth_vow_sworn_friend", PerkText.vowBarkKey("dropzone:sworn_friend"));
+        assertEquals("event.growth_vow_grove_oath", PerkText.vowBarkKey("addon:grove/oath"));
+        assertEquals("event.growth_vow_bare", PerkText.vowBarkKey("bare"));
+    }
 }
