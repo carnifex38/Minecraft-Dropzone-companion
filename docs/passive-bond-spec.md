@@ -1,6 +1,6 @@
 # Dropzone Companion - Passive Bond (time together) (draft v1)
 
-Status: DRAFT written 2026-12-19. Nothing in this document is implemented. Target: Minecraft 1.21.1 and NeoForge 21.1.248. This is the small slice that growth decision D5 (`docs/growth-system-spec.md`) asks for before Growth M5. It stands alone: it changes the existing bond, not the growth system, and it is useful without growth.
+Status: BUILT 2026-12-19 (see section 6 for where the code settled a detail); not seen in a live game. Target: Minecraft 1.21.1 and NeoForge 21.1.248. This is the small slice that growth decision D5 (`docs/growth-system-spec.md`) asks for before Growth M5. It stands alone: it changes the existing bond, not the growth system, and it is useful without growth.
 
 ---
 
@@ -88,3 +88,14 @@ Manual check in `runClient`: follow for a few minutes and read the points with `
 - **Gifts stay faster.** With no gift cooldown, a stack of liked items still outpaces time. Changing gifts is out of scope here.
 - **Fixed numbers.** All five constants are guesses until played. They sit in one class.
 - **Benched.** A bonus for fighting together, slower gain at higher tiers, and a stop at Close were offered and not chosen. The first would add a combat listener to a slice meant to stay tiny.
+
+---
+
+## 6. As built
+
+- The previous pass's game time is a fourth value, kept in memory only. The accrual rule needs it, and not saving it means a long gap across a save can never pay out: the first pass after a load only starts the clock.
+- The saved form is one long array under the `PassiveBond` tag (window index, points in the window, accrued ticks), written only when not all zero; saved values are clamped on load.
+- Reaching the cap drops the accrued remainder, so a new window starts from zero progress.
+- The goal calls `CompanionEntity.tickPassiveBond`; `applyPassiveBond(long gameTime)` is public so GameTests can drive passes at chosen times without waiting.
+- A dead owner also counts as not together, beside the spectator rule. The conditions are gathered into `PassiveBond.Circumstances` so the whole rule is unit-tested, because the GameTest mock player cannot be made a spectator.
+- Details and tests: the Passive bond section of `docs/IMPLEMENTATION.md`.

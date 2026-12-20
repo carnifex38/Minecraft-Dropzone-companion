@@ -108,6 +108,7 @@ import com.dorosz.dropzone.social.GiftCategoryResolver;
 import com.dorosz.dropzone.social.GiftRewardPool;
 import com.dorosz.dropzone.social.NotableBiome;
 import com.dorosz.dropzone.social.NotableStructure;
+import com.dorosz.dropzone.social.PassiveBond;
 import com.dorosz.dropzone.social.PersonalityCompatibility;
 import com.dorosz.dropzone.social.PersonalityDefinition;
 import com.dorosz.dropzone.social.UndergroundDepthBand;
@@ -280,6 +281,8 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     private static final int NOTICE_DELAY_MIN_TICKS = 20;
     private static final int NOTICE_DELAY_MAX_TICKS = 50;
     private static final int NOTICING_CHECK_INTERVAL_TICKS = 40;
+    private static final int PASSIVE_BOND_CHECK_INTERVAL_TICKS = 40;
+    private static final String PASSIVE_BOND_TAG = "PassiveBond";
 
     private final TickThrottle barkThrottle;
     private final TickThrottle callbackThrottle;
@@ -2098,6 +2101,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
     private final CompanionAttention attention = new CompanionAttention(this);
     private final CompanionNoticing noticing = new CompanionNoticing(this);
+    private final PassiveBond passiveBond = new PassiveBond();
     private final CompanionConversation conversation = new CompanionConversation(this);
     private final CompanionSleep sleep = new CompanionSleep(this);
     private final CompanionBedRest bedRest = new CompanionBedRest(this);
@@ -2379,6 +2383,8 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
         this.goalSelector.addGoal(2, new CompanionPeriodicSocialGoal(this, NOTICING_CHECK_INTERVAL_TICKS, companion -> companion.noticing().tickPresence()));
 
+        this.goalSelector.addGoal(2, new CompanionPeriodicSocialGoal(this, PASSIVE_BOND_CHECK_INTERVAL_TICKS, CompanionEntity::tickPassiveBond));
+
         this.goalSelector.addGoal(2, new CompanionPendingSpeechGoal(this));
         this.goalSelector.addGoal(2, new CompanionMoveFlagWatchGoal(this));
 
@@ -2526,6 +2532,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.setCombatDutyEnabled(CombatDuty.RETALIATE_AGAINST_PLAYERS, true);
         this.setAttentiveness(Attentiveness.NORMAL);
         this.noticing.reset();
+        this.passiveBond.reset();
         this.setAllJobsEnabled(false);
         this.resetJobTiers();
         this.lastServedTicks.clear();
@@ -3361,6 +3368,37 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         return newTier;
     }
 
+    private void tickPassiveBond() {
+        if (this.level() instanceof ServerLevel serverLevel && this.isTame()) {
+            this.applyPassiveBond(serverLevel.getGameTime());
+        }
+    }
+
+    public int applyPassiveBond(long gameTime) {
+        int points = this.passiveBond.pass(gameTime, this.isTogetherWithOwner());
+        UUID ownerId = this.getOwnerUUID();
+        if (ownerId == null) {
+            return 0;
+        }
+        for (int point = 0; point < points; point++) {
+            this.adjustRelationshipPoints(ownerId, 1);
+        }
+        return points;
+    }
+
+    private boolean isTogetherWithOwner() {
+        if (!(this.getOwner() instanceof ServerPlayer owner)) {
+            return false;
+        }
+        return new PassiveBond.Circumstances(
+                this.getMode() == CompanionMode.FOLLOW,
+                this.isSleeping(),
+                owner.isAlive(),
+                owner.isSpectator(),
+                owner.distanceToSqr(this)
+        ).together();
+    }
+
     private void refreshOwnerRelationshipTierSync() {
         if (this.level().isClientSide()) {
             return;
@@ -3426,6 +3464,9 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         tag.putString("FoodAtHand", this.getFoodAtHand().name());
         tag.putString("Attentiveness", this.getAttentiveness().name());
         tag.putLongArray("Noticing", this.noticing.ledger().toArray());
+        if (!this.passiveBond.isFresh()) {
+            tag.putLongArray(PASSIVE_BOND_TAG, this.passiveBond.toArray());
+        }
         if (!this.growth.isEmpty()) {
             tag.put(CompanionGrowthTag.KEY, CompanionGrowthTag.save(this.growth));
         }
@@ -3558,6 +3599,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             }
         }
         this.noticing.ledger().restore(tag.getLongArray("Noticing"));
+        this.passiveBond.restore(tag.getLongArray(PASSIVE_BOND_TAG));
         this.growth = tag.contains(CompanionGrowthTag.KEY, 10)
                 ? CompanionGrowthTag.load(tag.getCompound(CompanionGrowthTag.KEY))
                 : new CompanionGrowth();

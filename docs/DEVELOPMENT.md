@@ -943,6 +943,17 @@ Built 2026-12-18 after the retelling, pinned by unit tests and GameTests, not se
 - The same job should not repeat for about seven and a half minutes, and in all there should never be two exchanges closer than 90 seconds apart.
 - With a companion who has just come back from the field, the retelling should win over a job topic.
 
+### Passive bond: time following raises the relationship
+
+Built 2026-12-19, pinned by unit tests and GameTests, not seen in a live game. Needs an operator and one tamed companion; `/dropzone debugrelationship <points>` prints the relationship total after applying the delta, so use `1` and subtract it, or `0`.
+
+- Put the companion in Follow and walk around with it for five minutes: the total should rise by about five. Standing still while it follows counts as well.
+- Switch it to Stay, Wander or Home, or send it to work: no gain. Stand more than 24 blocks away (use `/tp`) while it is set to Follow: no gain. Let it sleep: no gain. Set yourself to spectator, or die: no gain.
+- Keep following for more than 12 minutes inside one 20-minute window: the gain stops at 12 points and resumes when the next window begins. Windows are fixed slices of game time, not counted from when you started, and sleeping through a night must not change them.
+- Cross a tier passively (get a companion to 149 points with gifts or `debugrelationship 149`, then follow for a minute): the tier bark and the Info tab change as they do for a gift, once.
+- Quit and reload the world part-way through a minute: the progress carries over, though the first pass after loading adds nothing. Release the companion and tame it again: nothing carries over.
+- Two companions following you each earn their own points; that is intended.
+
 ### Growth M1: the growth debug command
 
 Built 2026-12-19, pinned by unit tests and GameTests, not seen in a live game. There is no screen and no effect yet, so this only checks that the data loads and the saved state behaves. Needs operator rights and one owned companion within 16 blocks.
