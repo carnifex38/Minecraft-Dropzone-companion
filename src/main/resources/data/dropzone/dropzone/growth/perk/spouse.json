@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "icon": "minecraft:heart_of_the_sea",
+  "icon": "dropzone:promise_ring",
   "effects": [
     {
       "type": "dropzone:damage_taken",

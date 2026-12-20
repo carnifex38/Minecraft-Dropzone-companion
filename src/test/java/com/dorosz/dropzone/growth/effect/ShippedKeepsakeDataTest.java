@@ -82,6 +82,8 @@ class ShippedKeepsakeDataTest {
             String itemPath = path(itemId);
 
             assertTrue(itemId.startsWith("dropzone:"), "the shipped tag holds a Dropzone item");
+            JsonObject perkFile = json(RESOURCES.resolve("data/dropzone/dropzone/growth/perk/" + path(option.perkId()) + ".json"));
+            assertEquals(itemId, perkFile.get("icon").getAsString(), "the card shows the keepsake, not an ingredient its riddle hints at");
             assertTrue(Files.exists(RESOURCES.resolve("assets/dropzone/models/item/" + itemPath + ".json")), "model for " + itemId);
             assertTrue(Files.exists(RESOURCES.resolve("assets/dropzone/textures/item/" + itemPath + ".png")), "texture for " + itemId);
             assertTrue(lang.containsKey("item.dropzone." + itemPath), "name for " + itemId);

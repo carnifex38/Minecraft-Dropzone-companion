@@ -67,7 +67,7 @@ The interactive mockup is not stored in the repository; section 5 is its content
 | Tree | `data/<ns>/dropzone/growth/tree/<path>.json` | server | tracks, tiers, lanes, unlocks, which perks sit in which slot |
 | Token tags | `data/<ns>/tags/item/growth/<name>.json` | server | the items a Life bond option accepts (1.21 tag directories are singular) |
 | Names | `assets/<ns>/lang/<locale>.json`, keys `dropzone.growth.perk.<ns>.<path>.name`, `.effect`, `.suits` | client | display text; `.effect` takes the perk's formatted numbers as arguments so the text never drifts from the data |
-| Icons | a vanilla item id in the perk file | client | node icon, no new textures |
+| Icons | an item id in the perk file (vanilla, except the two Life bond perks, which use their keepsake items) | client | node icon and card icon, no new textures |
 
 A perk id is the `<ns>:<path>` of its file, derived exactly as personality ids are. Directory names follow the race spec's `dropzone/<kind>` convention; the existing personality loader reads a bare `personality` directory.
 

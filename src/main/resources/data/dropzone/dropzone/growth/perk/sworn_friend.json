@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "icon": "minecraft:echo_shard",
+  "icon": "dropzone:oath_charm",
   "effects": [
     {
       "type": "dropzone:damage_taken",
