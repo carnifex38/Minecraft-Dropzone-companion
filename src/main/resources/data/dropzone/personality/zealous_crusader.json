@@ -302,7 +302,9 @@
         "I have crossed paths with %s more than once. Honor was upheld each time."
       ],
       "bonded": [
-        "We found %s together, if memory serves. A shared glory, that."
+        "We found %s together, if memory serves. A shared glory, that.",
+        "We found %s together, friend! I count it among our shared glories!",
+        "Aye, friend, we found %s together! I remember it with a full heart!"
       ]
     },
     "chat.query.recall_not_found": {
@@ -319,7 +321,9 @@
         "Not yet found. Our quest for it continues, together."
       ],
       "bonded": [
-        "Not yet, but we shall find %s together, I have no doubt."
+        "Not yet, but we shall find %s together, I have no doubt.",
+        "Not yet, friend, but %s waits for us! We shall find it together, and it shall be glorious!",
+        "We have not found %s yet, friend! What a fine thing to have left to seek, with you at my side!"
       ]
     },
     "chat.query.locate_found": {
@@ -336,7 +340,9 @@
         "%s, by my honest estimate. I'd stake my honor on it."
       ],
       "bonded": [
-        "%s. Trust me on this, as you always have."
+        "%s. Trust me on this, as you always have.",
+        "Hear me, friend: %s! I would not steer you wrong for all the glory in the world!",
+        "The path is clear, friend: %s! Lead on, and I shall guard every step!"
       ]
     },
     "chat.query.locate_not_found": {
@@ -353,7 +359,9 @@
         "Nothing on %s nearby. My search continues undeterred."
       ],
       "bonded": [
-        "No %s found close by yet, but I vow to find one for you."
+        "No sign of %s close by yet, but I vow to find one for you.",
+        "I have not found %s close by, friend! No matter, a vow does not tire!",
+        "No sign of %s yet, friend! The hunt goes on, and I would hunt it with none but you!"
       ]
     },
     "chat.feelings": {

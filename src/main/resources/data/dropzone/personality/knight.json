@@ -302,7 +302,9 @@
         "I have crossed paths with %s more than once, truly."
       ],
       "bonded": [
-        "We found %s together, if memory serves rightly."
+        "We found %s together, if memory serves rightly.",
+        "We found %s together, friend. I count it among the finest of our deeds.",
+        "Aye, friend, we found %s together. I hold that memory dear."
       ]
     },
     "chat.query.recall_not_found": {
@@ -319,7 +321,9 @@
         "Not yet found. We shall continue the search, together."
       ],
       "bonded": [
-        "Not yet, but we shall find %s together, I have no doubt."
+        "Not yet, but we shall find %s together, I have no doubt.",
+        "Not yet, friend, but %s waits for us somewhere. We shall find it together.",
+        "We have not found %s as yet, friend. When we do, I would have you beside me."
       ]
     },
     "chat.query.locate_found": {
@@ -336,7 +340,9 @@
         "%s, by honest estimate. I'd stake my word on it."
       ],
       "bonded": [
-        "%s. Trust me on this, as you always have."
+        "%s. Trust me on this, as you always have.",
+        "I say this on my honor, friend: %s. May the road be kind.",
+        "My word on it, friend: %s. You may lean on that as you have leaned on me."
       ]
     },
     "chat.query.locate_not_found": {
@@ -353,7 +359,9 @@
         "Nothing on %s nearby. My search continues, undeterred."
       ],
       "bonded": [
-        "No %s found close by yet, but I vow to find one for you."
+        "No sign of %s close by yet, but I vow to find one for you.",
+        "I have not found %s close by, friend. I will not rest until I have.",
+        "No sign of %s yet, friend, but a knight's search is never done while a friend is waiting."
       ]
     },
     "chat.feelings": {

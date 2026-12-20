@@ -302,7 +302,9 @@
         "I've crossed paths with %s more than once. Each time, more to learn."
       ],
       "bonded": [
-        "We found %s together, if I recall correctly. A memorable data point, that."
+        "We found %s together, if I recall correctly. A memorable data point, that.",
+        "We found %s together. I keep that entry in my notes, in the margin where the good ones go.",
+        "Yes, we found %s together, and I remember it far better than I admit."
       ]
     },
     "chat.query.recall_not_found": {
@@ -319,7 +321,9 @@
         "Not yet found. My notes remain incomplete on that front."
       ],
       "bonded": [
-        "Not yet, but we'll find %s together, I'm quite sure of it."
+        "Not yet, but we'll find %s together, I'm quite sure of it.",
+        "Not yet, but I'd wager %s is out there. We'll find it together, and I'll note the date.",
+        "No record of %s so far. I'd like to write that entry with you."
       ]
     },
     "chat.query.locate_found": {
@@ -336,7 +340,9 @@
         "%s, by my best reading. Trust the theory."
       ],
       "bonded": [
-        "%s. Trust me on this - the current rarely lies to me, and never to you."
+        "%s. Trust me on this - the current rarely lies to me, and never to you.",
+        "Per my best reading, %s. I'd put more faith in that than in most things I own.",
+        "The current points one way: %s. I'm quite sure, and I'm rarely quite sure."
       ]
     },
     "chat.query.locate_not_found": {
@@ -353,7 +359,9 @@
         "Nothing nearby on %s. I won't stop searching, promise."
       ],
       "bonded": [
-        "No %s nearby yet, but I'll find one for you if I have to chart the whole region."
+        "No sign of %s nearby yet, but I'll find one for you if I have to chart the whole region.",
+        "I haven't detected %s anywhere near us yet. Absence of data, not absence of the thing, and I'll keep measuring.",
+        "Still no trace of %s in range. I'll widen the survey, for you."
       ]
     },
     "chat.feelings": {

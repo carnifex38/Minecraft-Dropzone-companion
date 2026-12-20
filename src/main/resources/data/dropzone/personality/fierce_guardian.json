@@ -302,7 +302,9 @@
         "Found %s more than once. Getting easy, this."
       ],
       "bonded": [
-        "We've found %s together before. Good times, that."
+        "We've found %s together before. Good times, that.",
+        "We found %s together, partner. I'd do that one again, any day.",
+        "Yeah, partner, we found %s together. Glad it was you with me."
       ]
     },
     "chat.query.recall_not_found": {
@@ -319,7 +321,9 @@
         "No %s so far. We'll fix that."
       ],
       "bonded": [
-        "Not yet. We'll find %s together, promise."
+        "Not yet. We'll find %s together, promise.",
+        "Not yet, partner. But %s is out there, and we'll find it together. Count on that.",
+        "We haven't found %s yet. When we do, I'm taking the first watch."
       ]
     },
     "chat.query.locate_found": {
@@ -336,7 +340,9 @@
         "%s. I'd bet on it."
       ],
       "bonded": [
-        "%s. I'd stake my reputation on it, for you."
+        "%s. I'd stake my reputation on it, for you.",
+        "Here's what I've got, partner: %s. I'll walk point the whole way.",
+        "Straight talk, partner: %s. I wouldn't send you out wrong."
       ]
     },
     "chat.query.locate_not_found": {
@@ -353,7 +359,9 @@
         "Nothing close on %s. Doesn't mean I'll stop looking."
       ],
       "bonded": [
-        "No %s nearby yet. I'll find you one if it kills me."
+        "No sign of %s nearby yet. I'll find you one if it kills me.",
+        "Haven't found %s yet, partner. I'll keep looking, and I'll watch your back while I do.",
+        "Still no sign of %s, partner. Doesn't matter. I'm not going anywhere."
       ]
     },
     "chat.feelings": {

@@ -302,7 +302,9 @@
         "Correct. I've crossed paths with %s more than once."
       ],
       "bonded": [
-        "Yes. We found %s together, if I recall accurately."
+        "Yes. We found %s together, if I recall accurately.",
+        "Yes. We found %s together, and I recall it with a clarity I did not expect.",
+        "We found %s together. It is one of the data points I would choose to keep."
       ]
     },
     "chat.query.recall_not_found": {
@@ -319,7 +321,9 @@
         "No record of %s. That will change, eventually."
       ],
       "bonded": [
-        "Not yet. We'll find %s together, I expect."
+        "Not yet. We'll find %s together, I expect.",
+        "Not yet. But %s exists somewhere, and we will find it together. I am confident of that.",
+        "We have not found %s yet. The search is more agreeable with you than without."
       ]
     },
     "chat.query.locate_found": {
@@ -336,7 +340,9 @@
         "%s. I'd stake some confidence on that."
       ],
       "bonded": [
-        "%s. You can trust that figure."
+        "%s. You can trust that figure.",
+        "My estimate: %s. The margin of error is small, and I would not give you a figure I doubted.",
+        "Having weighed the evidence, %s. You may rely on it."
       ]
     },
     "chat.query.locate_not_found": {
@@ -353,7 +359,9 @@
         "No results on %s nearby. I won't stop checking."
       ],
       "bonded": [
-        "No %s found close by yet. I'll find one for you."
+        "No sign of %s close by yet. I'll find one for you.",
+        "I have not found %s nearby. The search continues, and I do not intend to fail you.",
+        "No sign of %s within range yet. That is a delay, not a conclusion."
       ]
     },
     "chat.feelings": {

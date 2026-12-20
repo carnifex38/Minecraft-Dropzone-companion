@@ -302,7 +302,9 @@
         "I have, more than once. %s and I go way back, story-wise."
       ],
       "bonded": [
-        "We found %s together, remember? Best story I've got."
+        "We found %s together, remember? Best story I've got.",
+        "Oh, we found %s together, all right. That one's going in the story, front and center.",
+        "You and me, we found %s. I'd tell that one again if you let me."
       ]
     },
     "chat.query.recall_not_found": {
@@ -319,7 +321,9 @@
         "Not yet. We'll find %s, and it'll be worth the wait, I promise."
       ],
       "bonded": [
-        "Not yet, but we'll find %s together. That's basically guaranteed."
+        "Not yet, but we'll find %s together. That's basically guaranteed.",
+        "Not yet, but %s is out there with our names on it. We'll find it together.",
+        "We haven't found %s yet. That just leaves something good for the road ahead."
       ]
     },
     "chat.query.locate_found": {
@@ -336,7 +340,9 @@
         "%s, I'd say. Fairly confident about that one."
       ],
       "bonded": [
-        "%s. Trust me - my instincts haven't let you down yet."
+        "%s. Trust me - my instincts haven't let you down yet.",
+        "Here's the lay of it: %s. Follow me and we'll make a story of the walk.",
+        "My gut says %s. It's been right every time with you, hasn't it?"
       ]
     },
     "chat.query.locate_not_found": {
@@ -353,7 +359,9 @@
         "Nothing yet on %s. I'll keep looking - good stories take time."
       ],
       "bonded": [
-        "No %s nearby yet, but I'll find one. That's a promise, not a guess."
+        "No sign of %s nearby yet, but I'll find one. That's a promise, not a guess.",
+        "I haven't turned up %s yet. Doesn't mean it's not out there, it means the adventure's still ahead.",
+        "Still no sign of %s. Give me a little longer, and I'll earn this one."
       ]
     },
     "chat.feelings": {
