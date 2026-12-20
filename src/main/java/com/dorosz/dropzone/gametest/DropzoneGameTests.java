@@ -12128,6 +12128,24 @@ public final class DropzoneGameTests {
     }
 
     @GameTest(template = "empty")
+    public static void aGameSuppliedMobNameGetsTheArticleItNeedsInASpokenLine(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        companion.setPersonalityId("dropzone:reluctant_pragmatist");
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        Optional<String> vowel = companion.speakLineAtTier(DialogueCategory.EVENT_BARK, "event.mob_encounter", "Enderman", RelationshipTier.STRANGER);
+        helper.assertValueEqual(vowel, Optional.of("Something's out there - an enderman. Stay sharp."), "a vowel-initial mob name must be spoken with an");
+        Optional<String> consonant = companion.speakLineAtTier(DialogueCategory.EVENT_BARK, "event.mob_encounter", "Zombie", RelationshipTier.STRANGER);
+        helper.assertValueEqual(consonant, Optional.of("Something's out there - a zombie. Stay sharp."), "a consonant-initial mob name must keep a");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void ambientLinesAndCallbacksAreSuppressedWhileSleeping(GameTestHelper helper) {
         ServerPlayer player = helper.makeMockServerPlayerInLevel();
         CompanionEntity companion = createCompanion(helper);

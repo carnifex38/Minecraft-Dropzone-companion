@@ -957,7 +957,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         String line = raw.get();
         if (!detail.isEmpty()) {
             try {
-                line = String.format(line, DialogueDetail.forTrigger(triggerKey, detail));
+                line = DialogueDetail.format(line, triggerKey, detail);
             } catch (IllegalFormatException e) {
                 Dropzone.LOGGER.warn("Personality dialogue line for trigger '{}' is not a valid format string for detail '{}', speaking it unsubstituted: {}", triggerKey, detail, line);
             }

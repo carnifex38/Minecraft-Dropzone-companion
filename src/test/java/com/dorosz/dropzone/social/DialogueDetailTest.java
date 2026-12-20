@@ -44,4 +44,43 @@ class DialogueDetailTest {
         assertFalse(DialogueDetail.namesACompanion("callback.event.ore_found"));
         assertFalse(DialogueDetail.namesACompanion("chat.cmd_attack"));
     }
+
+    @Test
+    void aVowelInitialNameTurnsAIntoAn() {
+        assertEquals("Something's out there - an enderman. Stay sharp.", DialogueDetail.format("Something's out there - a %s. Stay sharp.", "event.mob_encounter", "Enderman"));
+        assertEquals("an iron golem", DialogueDetail.format("a %s", "event.mob_encounter", "Iron Golem"));
+        assertEquals("an elder guardian", DialogueDetail.format("a %s", "chat.cmd_attack", "Elder Guardian"));
+    }
+
+    @Test
+    void aCapitalArticleKeepsItsCapital() {
+        assertEquals("An evoker! Perfect.", DialogueDetail.format("A %s! Perfect.", "event.mob_encounter", "Evoker"));
+        assertEquals("A zombie! Perfect.", DialogueDetail.format("A %s! Perfect.", "event.mob_encounter", "Zombie"));
+    }
+
+    @Test
+    void aConsonantInitialNameKeepsOrRestoresA() {
+        assertEquals("a zombie", DialogueDetail.format("a %s", "event.mob_encounter", "Zombie"));
+        assertEquals("a zombie", DialogueDetail.format("an %s", "event.mob_encounter", "Zombie"));
+        assertEquals("an enderman", DialogueDetail.format("an %s", "event.mob_encounter", "Enderman"));
+    }
+
+    @Test
+    void onlyAWholeWordArticleDirectlyBeforeTheSlotIsAdjusted() {
+        assertEquals("Dan fights the enderman", DialogueDetail.format("Dan fights the %s", "event.mob_encounter", "Enderman"));
+        assertEquals("Sedan enderman", DialogueDetail.format("Sedan %s", "event.mob_encounter", "Enderman"));
+        assertEquals("a quick look at an %s, a zombie after", DialogueDetail.agreeArticles("a quick look at a %s, a zombie after", "enderman"));
+        assertEquals("Trust me on enderman", DialogueDetail.format("Trust me on %s", "event.mob_encounter", "Enderman"));
+    }
+
+    @Test
+    void aLineWithoutADetailIsLeftExactlyAsWritten() {
+        assertEquals("a %s", DialogueDetail.agreeArticles("a %s", ""));
+        assertEquals("an %s", DialogueDetail.agreeArticles("an %s", ""));
+    }
+
+    @Test
+    void aCompanionNameAfterAnArticleKeepsItsCase() {
+        assertEquals("an Ernie", DialogueDetail.format("a %s", "banter.friendly.open", "Ernie"));
+    }
 }
