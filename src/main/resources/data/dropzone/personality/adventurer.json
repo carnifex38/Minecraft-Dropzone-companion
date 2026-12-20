@@ -59,7 +59,9 @@
       ],
       "bonded": [
         "Hey, you. Every single story worth telling starts with you showing up.",
-        "You're back! I don't even need a reason to be this happy about it."
+        "You're back! I don't even need a reason to be this happy about it.",
+        "Finally, my favorite audience. Sit down, I've got twelve new stories and one of them is actually true.",
+        "There you are! I kept a seat in the next chapter just for you."
       ]
     },
     "chat.cmd_follow": {
@@ -348,7 +350,10 @@
         "Genuinely great. Every day with you is worth telling someone about."
       ],
       "bonded": [
-        "The best I've felt in ages. You're the reason for that, and I'm not being subtle about it."
+        "The best I've felt in ages. You're the reason for that, and I'm not being subtle about it.",
+        "You want to know how I feel? Like the sequel is better than the original, and the original was already great.",
+        "Honestly? I've told this story a hundred times in my head and you're in every version. Even the ones where I'm the hero.",
+        "Stranger to bonded, and I never once ran out of things to say. Still haven't. Ask me again tomorrow."
       ]
     },
     "event.ally_in_combat": {

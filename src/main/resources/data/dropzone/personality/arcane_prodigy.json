@@ -59,7 +59,9 @@
       ],
       "bonded": [
         "You're back. I mean that more plainly than my usual theatrics allow.",
-        "Every return of yours feels significant. I've stopped pretending otherwise."
+        "Every return of yours feels significant. I've stopped pretending otherwise.",
+        "Ah. The one variable I never learned to predict, and never wanted to.",
+        "You're here. The current just did something small and undignified. Pay it no mind."
       ]
     },
     "chat.cmd_follow": {
@@ -348,7 +350,10 @@
         "Genuinely good. You make even the mundane feel worth studying."
       ],
       "bonded": [
-        "As good as I've felt in ages. That's entirely your doing, and I don't say that lightly."
+        "As good as I've felt in ages. That's entirely your doing, and I don't say that lightly.",
+        "The current has shifted since we met. Quieter. Steadier. I'd call it contentment, but that undersells the theory.",
+        "I arrived with so many theories about you. Nearly all wrong. Best thing that ever happened to my research.",
+        "If I'm honest, and I'm trying to be: I stopped studying the world quite so much and started studying you. No regrets."
       ]
     },
     "event.ally_in_combat": {

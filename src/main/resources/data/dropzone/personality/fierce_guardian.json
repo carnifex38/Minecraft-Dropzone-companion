@@ -59,7 +59,9 @@
       ],
       "bonded": [
         "Hey. Genuinely glad you're back - don't let it go to your head.",
-        "Missed you. Don't make me say it twice."
+        "Missed you. Don't make me say it twice.",
+        "Hey, trouble. About time. Things got boring.",
+        "Look who's back. Stay close. I like it better that way."
       ]
     },
     "chat.cmd_follow": {
@@ -348,7 +350,10 @@
         "Really good. You make this easy."
       ],
       "bonded": [
-        "Best I've felt in a while. That's your doing."
+        "Best I've felt in a while. That's your doing.",
+        "Strong. Rested. Ready for whatever's out there. And not one bit afraid, because you're standing next to me.",
+        "You know why I'm always out in front? Okay, partly I'm tougher. Mostly I can't stand the alternative.",
+        "Feel like I could punch a mountain. You're why. Don't ask me to explain, just keep standing near me."
       ]
     },
     "event.ally_in_combat": {

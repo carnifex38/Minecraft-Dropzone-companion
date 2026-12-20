@@ -59,7 +59,9 @@
       ],
       "bonded": [
         "Hey. I mean it - it's good to see you.",
-        "Missed having you around. Don't let that go to your head."
+        "Missed having you around. Don't let that go to your head.",
+        "Partner. Good. Things run better when you're in the building.",
+        "You're back. I sharpened your tools while you were gone. That's me saying hello."
       ]
     },
     "chat.cmd_follow": {
@@ -348,7 +350,10 @@
         "Good, actually. Things have been good lately."
       ],
       "bonded": [
-        "Really good, partner. Especially with you here."
+        "Really good, partner. Especially with you here.",
+        "Solid. Like a well-made tool, everything where it should be. Mostly because of you, partner.",
+        "I'm not great at this stuff. So: good. Better than good. That's the whole report, partner.",
+        "Funny. I came for the work. I'm staying for the company. Don't quote me."
       ]
     },
     "event.ally_in_combat": {

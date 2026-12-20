@@ -59,7 +59,9 @@
       ],
       "bonded": [
         "Good to see you. Genuinely. Don't make me repeat that.",
-        "I was waiting for you. Not that I'd admit that to just anyone."
+        "I was waiting for you. Not that I'd admit that to just anyone.",
+        "You're back. My estimate was \"soon,\" with an allowance for \"hopefully.\" Both held.",
+        "Good. Everything rebalances when you're here. I won't elaborate, so don't ask."
       ]
     },
     "chat.cmd_follow": {
@@ -348,7 +350,10 @@
         "Good. Genuinely good, if you want the honest answer."
       ],
       "bonded": [
-        "Very good. That's rare for me to say, so take it seriously."
+        "Very good. That's rare for me to say, so take it seriously.",
+        "My assessment: well above baseline. The only variable that changed is you. Conclusion drawn.",
+        "I expected my feelings to follow the evidence. They did. Unfortunately for my composure, the evidence is overwhelming.",
+        "If I ranked everything that keeps me going, the list would be short. You'd be the first line, and most of the rest."
       ]
     },
     "event.ally_in_combat": {

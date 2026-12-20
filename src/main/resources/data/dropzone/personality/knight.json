@@ -59,7 +59,9 @@
       ],
       "bonded": [
         "Hey. Yeah - I missed you. No formal speech needed for that one.",
-        "You're back. Glad doesn't begin to cover it, honestly."
+        "You're back. Glad doesn't begin to cover it, honestly.",
+        "You return, and the day is well. No more ceremony than that. None needed.",
+        "Ah. There you are. I kept the watch, and the watch kept me thinking of you."
       ]
     },
     "chat.cmd_follow": {
@@ -348,7 +350,10 @@
         "Truly good. These days with you feel worth every one."
       ],
       "bonded": [
-        "As good as I've ever been. That is entirely your doing."
+        "As good as I've ever been. That is entirely your doing.",
+        "I swore many oaths once. None felt as light to carry as the one I never had to say to you.",
+        "Content. A word I'd once have called a failing. With you it is simply true.",
+        "I used to stand at attention in your presence. Now I sit beside you. I find I prefer it."
       ]
     },
     "event.ally_in_combat": {

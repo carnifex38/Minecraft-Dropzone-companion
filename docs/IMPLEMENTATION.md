@@ -2307,3 +2307,13 @@ Built 2026-12-19, uncommitted, never seen live. The maintainer saw the node tree
 **Detail and cards.** The selected slot's detail keeps opening inline under its band, but its heading is now an accent `GrowthTextBlock` ("Combat · II · Melee") over the muted decision hint (or the unlock note); the "The decision" label and its lang key are gone. The cards keep the selected-row look of `ChoiceButton` (translucent fill, accent bar when chosen) at the smaller text size. The keepsake row, when there is a keepsake, sits under the boxes, then the two-entry legend, then Reset and its hint at the bottom.
 
 **Lang.** Added `growth.level`, `meter_level`, `meter_level_max`, `meter_level_max_short`, `meter_bond`, `meter_progress`, `waiting_short`, `section`, `chip`, `overview_title`, `overview.waiting`, `overview.next_both`, `overview.next_combat`, `overview.next_bond`, `overview.complete` and `perk_points`; removed `growth.title`, `combat_level`, `combat_level_max`, `xp_progress`, `xp_total`, `bond`, `bond_progress`, `decision`, `picks_waiting` and `overview.idle`.
+
+## Bonded-tier dialogue pass (2026-12-19)
+
+Written with the maintainer in chat before any file changed: the draft was posted line by line, then added as approved. Data only: `data/dropzone/personality/*.json`, no code, no lang keys.
+
+**Why.** Almost every tiered pool had exactly one `bonded` line per personality, so a bonded companion repeated itself (`greeting` and the notice pools had 2 to 3). Many of those single lines are also near-copies across personalities, differing only by a pet word ("partner", "friend"); the `event.night` and `event.respawn` pools are the clearest case and are not touched yet.
+
+**What was added.** Each of the ten personalities gained three extra `bonded` lines in `chat.feelings` (the answer to "how are you?") and two in `greeting`, so those pools now hold four lines at the bonded tier. The voice rule for the tier is "the mask comes off": one beat of the personality's habit and one beat of plain sincerity, and several lines look back at how the companion started (the Bloomer who apologised for standing in a room, the Knight who stood at attention, the Quiet Devotee who changed the subject). No line uses a `%s` placeholder, a name or a non-ASCII character, and the lines are pure additions, so no existing line changed.
+
+**Still open.** The same treatment for `notice.morning`, `notice.bedtime`, `notice.return.*`, `event.relationship_tier_up`, `gift.*`, `event.night` and `event.respawn`; and an optional bonded-only "looking back" remark while walking together, which would need a new trigger and was not built. A few personalities (the Drill Instructor, the Fierce Guardian) could stay prickly at this tier instead of warm.

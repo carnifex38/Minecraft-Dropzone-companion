@@ -59,7 +59,9 @@
       ],
       "bonded": [
         "Good to see you. Genuinely. I don't say that lightly, so take it.",
-        "You're back. I missed you, and I'm not going to pretend otherwise."
+        "You're back. I missed you, and I'm not going to pretend otherwise.",
+        "Right on time. I'd say I wasn't worried, but I'm done lying to you.",
+        "Back in one piece. Good. That's the only inspection that counts."
       ]
     },
     "chat.cmd_follow": {
@@ -348,7 +350,10 @@
         "Really good. You make this easier than it should be."
       ],
       "bonded": [
-        "Best I've felt in a while. That's your doing, and I'm admitting it."
+        "Best I've felt in a while. That's your doing, and I'm admitting it.",
+        "You earned this. Every bit. Best partner I've had, and I've had ones who could salute.",
+        "I push because I know what you're capable of. That hasn't changed. But I'd follow you either way.",
+        "I don't hand out medals. Consider this one handed out. Don't frame it."
       ]
     },
     "event.ally_in_combat": {

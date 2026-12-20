@@ -59,7 +59,9 @@
       ],
       "bonded": [
         "Hey! Took you long enough, slowpoke.",
-        "Finally. I was about to come find you myself."
+        "Finally. I was about to come find you myself.",
+        "Hi, you. I practiced something clever to say and now I've forgotten it. Hi.",
+        "There you are. I'd say I wasn't waiting, but we both know better."
       ]
     },
     "chat.cmd_follow": {
@@ -348,7 +350,10 @@
         "I'm really good. You make it easier, honestly."
       ],
       "bonded": [
-        "I'm happy. Genuinely happy, and that's because of you."
+        "I'm happy. Genuinely happy, and that's because of you.",
+        "I used to apologize just for standing in a room. Now I don't. You did that, and I never thanked you properly.",
+        "Happy. And I'm not going to hedge it or say \"sorry, that was weird.\" I'm just happy.",
+        "Remember when I couldn't look at you for more than a second? I can now. Mostly. Don't test me."
       ]
     },
     "event.ally_in_combat": {

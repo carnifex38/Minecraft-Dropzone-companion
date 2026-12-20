@@ -59,7 +59,9 @@
       ],
       "bonded": [
         "Hey, you. I'm not going to downplay this one - I'm really glad you're back.",
-        "Missed you. That's not a small thing for me to say out loud."
+        "Missed you. That's not a small thing for me to say out loud.",
+        "Oh, you're back. I'd tell you I wasn't counting the hours, but I was.",
+        "Hi. I'm smiling. I'm not going to pretend I'm not."
       ]
     },
     "chat.cmd_follow": {
@@ -348,7 +350,10 @@
         "I'm really good. You make that easier than you know."
       ],
       "bonded": [
-        "I'm happy. Genuinely. That's because of you, and I'm not hiding that anymore."
+        "I'm happy. Genuinely. That's because of you, and I'm not hiding that anymore.",
+        "I'm good. Really good. I used to change the subject when you asked. I'm not changing it.",
+        "There's a lot I don't say. But I've stopped hiding the part that matters: I'm so glad it's you.",
+        "Quiet, mostly. In a good way. You make the quiet feel like company."
       ]
     },
     "event.ally_in_combat": {

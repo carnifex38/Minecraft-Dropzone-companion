@@ -59,7 +59,9 @@
       ],
       "bonded": [
         "You've returned to me. I mean that with all the sincerity I have.",
-        "Every homecoming with you feels like a victory worth singing about."
+        "Every homecoming with you feels like a victory worth singing about.",
+        "Hail, friend! No banner, no fanfare. Only this: I am glad. So very glad.",
+        "The day is won, for you have returned to it."
       ]
     },
     "chat.cmd_follow": {
@@ -348,7 +350,10 @@
         "Truly well. These days with you feel like a story worth telling."
       ],
       "bonded": [
-        "As well as I've ever been. That is entirely your doing."
+        "As well as I've ever been. That is entirely your doing.",
+        "I have fought for banners, for causes, for glory. The one I'd gladly choose again is simply you.",
+        "Like a long campaign finally at its true end. Not victory. Home. That is you.",
+        "I used to call everything a quest. You are the one thing I never needed a word like that for. I'd follow you anywhere, plainly."
       ]
     },
     "event.ally_in_combat": {
