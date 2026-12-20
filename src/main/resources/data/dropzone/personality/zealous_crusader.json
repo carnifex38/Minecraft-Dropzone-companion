@@ -545,7 +545,9 @@
       ],
       "bonded": [
         "Every time, precisely correct. That is no accident, friend.",
-        "This is the kind of gift that fuels a partnership like ours."
+        "This is the kind of gift that fuels a partnership like ours.",
+        "A treasure fit for a relic hall! You honor me, friend.",
+        "Truly, you gave me what I needed before I knew to ask. Such is a bond, friend."
       ]
     },
     "gift.liked": {
@@ -563,7 +565,9 @@
         "You've a keen eye for what serves me well."
       ],
       "bonded": [
-        "Every time, you know precisely what I need. My thanks, truly."
+        "Every time, you know precisely what I need. My thanks, truly.",
+        "A fine gift, and well met. I accept it with a full heart.",
+        "This shall serve me well in the battles to come, friend. My thanks."
       ]
     },
     "gift.neutral": {
@@ -580,7 +584,8 @@
         "Not what I'd have chosen, yet it is the giving that matters."
       ],
       "bonded": [
-        "Whatever it may be, it is welcome, coming from you."
+        "Whatever it may be, it is welcome, coming from you.",
+        "Its purpose escapes me, but its giver does not. I accept it proudly."
       ]
     },
     "gift.disliked": {
@@ -597,7 +602,8 @@
         "I'll keep it, not from need, but because it came from you."
       ],
       "bonded": [
-        "Still not quite my taste, friend, but I know well what it means, coming from you."
+        "Still not quite my taste, friend, but I know well what it means, coming from you.",
+        "It is not what I'd have chosen, friend, but a gift freely given is an honor to take."
       ]
     },
     "gift.hated": {
@@ -615,7 +621,8 @@
         "Still rotten. I shall dispose of it quietly, worry not."
       ],
       "bonded": [
-        "Only the intent behind it stays my hand from casting it away at once."
+        "Only the intent behind it stays my hand from casting it away at once.",
+        "I shall not pretend I relish this, friend. But I will endure it for your sake, as I would a siege."
       ]
     },
     "event.ore_found": {

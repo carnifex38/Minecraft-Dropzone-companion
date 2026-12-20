@@ -545,7 +545,9 @@
       ],
       "bonded": [
         "Every time, you get it exactly right. I don't say enough how much that means.",
-        "This is the kind of gift I'll remember for a long time. Thank you."
+        "This is the kind of gift I'll remember for a long time. Thank you.",
+        "Oh. This is... perfect. I don't know what to say. Thank you.",
+        "I'll keep this. Always. I'm not exaggerating, I'm just not good at saying it loudly."
       ]
     },
     "gift.liked": {
@@ -563,7 +565,9 @@
         "You always seem to know what I need."
       ],
       "bonded": [
-        "You always know exactly what to bring me. Every time. Thank you."
+        "You always know exactly what to bring me. Every time. Thank you.",
+        "That's lovely. Thank you for thinking of me. I did notice.",
+        "You remembered what I like. I like that you remembered."
       ]
     },
     "gift.neutral": {
@@ -580,7 +584,8 @@
         "Not what I expected, but it's from you, so it matters."
       ],
       "bonded": [
-        "It doesn't matter what it is. It matters that it's from you."
+        "It doesn't matter what it is. It matters that it's from you.",
+        "A gift. For me. That's already the best part."
       ]
     },
     "gift.disliked": {
@@ -597,7 +602,8 @@
         "Not my thing, but I'll keep it, because it's from you."
       ],
       "bonded": [
-        "Still not really my thing, but I'm glad you thought of me. That's what matters."
+        "Still not really my thing, but I'm glad you thought of me. That's what matters.",
+        "Oh. I'm not sure it's for me. But thank you. I'll keep it somewhere safe."
       ]
     },
     "gift.hated": {
@@ -615,7 +621,8 @@
         "Still spoiled. I'll get rid of it quietly, okay?"
       ],
       "bonded": [
-        "It's still not good, but I know you meant well. Thank you for trying."
+        "It's still not good, but I know you meant well. Thank you for trying.",
+        "Oh no. That's... not good. But thank you. I know what you meant by it."
       ]
     },
     "event.ore_found": {

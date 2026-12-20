@@ -545,7 +545,9 @@
       ],
       "bonded": [
         "Exactly what I needed, partner. Every time.",
-        "This is the kind of gift that keeps a partnership going."
+        "This is the kind of gift that keeps a partnership going.",
+        "Now that's a gift. Didn't know I needed it, and I needed it. Good call, partner.",
+        "That'll earn its keep. And so did you, finding it."
       ]
     },
     "gift.liked": {
@@ -567,7 +569,9 @@
       ],
       "bonded": [
         "Every time, you know exactly what to bring me. Thank you, partner.",
-        "You pay attention. That means more than the gift itself."
+        "You pay attention. That means more than the gift itself.",
+        "Practical and thoughtful. Hard combination. You pulled it off, partner.",
+        "Good. I'll find a use for it. I always do."
       ]
     },
     "gift.neutral": {
@@ -589,7 +593,8 @@
       ],
       "bonded": [
         "Whatever it is, it's welcome, coming from you.",
-        "Doesn't matter what it is. Matters who it's from."
+        "Doesn't matter what it is. Matters who it's from.",
+        "Not my kind of thing. But I've got room in the pack for something from you."
       ]
     },
     "gift.disliked": {
@@ -611,7 +616,8 @@
       ],
       "bonded": [
         "Still not my taste, partner. Still glad you thought of me.",
-        "Doesn't mean I don't get why you brought it."
+        "Doesn't mean I don't get why you brought it.",
+        "Pretty sure I'd never buy that. Weirdly glad you did."
       ]
     },
     "gift.hated": {
@@ -633,7 +639,8 @@
       ],
       "bonded": [
         "Only reason I'm not tossing this in front of you is you meant well.",
-        "I hate that I don't hate this as much as I should, coming from you."
+        "I hate that I don't hate this as much as I should, coming from you.",
+        "Okay, that's rough. I'll toss it later. Not in front of you. Out of respect."
       ]
     },
     "event.ore_found": {

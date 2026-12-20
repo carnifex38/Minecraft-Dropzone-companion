@@ -545,7 +545,9 @@
       ],
       "bonded": [
         "Every single time, you get it exactly right. I love that about you.",
-        "This is the kind of gift I'll remember for a long time. Thank you."
+        "This is the kind of gift I'll remember for a long time. Thank you.",
+        "Oh. Oh, wow. You remembered. You actually remembered.",
+        "I'm not going to cry. I'm just going to hold this very tightly for a while."
       ]
     },
     "gift.liked": {
@@ -567,7 +569,9 @@
       ],
       "bonded": [
         "You always know exactly what to bring me. Every time.",
-        "You pay attention to me. That means more than you know."
+        "You pay attention to me. That means more than you know.",
+        "Thank you. I'm going to use this, and every time I do I'll think of you.",
+        "That's so nice! You always pay attention. I notice that, you know."
       ]
     },
     "gift.neutral": {
@@ -589,7 +593,8 @@
       ],
       "bonded": [
         "It doesn't matter what it is. It matters that it's from you.",
-        "Whatever it is, I'm grateful you thought of me."
+        "Whatever it is, I'm grateful you thought of me.",
+        "A gift! For me! I don't even need to know what it is. ...What is it?"
       ]
     },
     "gift.disliked": {
@@ -611,7 +616,8 @@
       ],
       "bonded": [
         "Still not really my thing, but I'm glad you thought of me. That's what matters most.",
-        "It's not my taste, but knowing it's from you makes it easy to keep."
+        "It's not my taste, but knowing it's from you makes it easy to keep.",
+        "Um, not really my thing. But thank you. I'll find a place for it, I promise."
       ]
     },
     "gift.hated": {
@@ -630,7 +636,8 @@
         "Still spoiled. I'll- I'll get rid of it quietly, okay?"
       ],
       "bonded": [
-        "It's still not good, but I know you meant well. Thank you for trying."
+        "It's still not good, but I know you meant well. Thank you for trying.",
+        "Oh no. Okay. I can't use that. But I love that you tried. Please don't try that one again."
       ]
     },
     "event.ore_found": {

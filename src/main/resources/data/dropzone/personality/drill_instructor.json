@@ -545,7 +545,9 @@
       ],
       "bonded": [
         "Every time, you nail it. That's not luck.",
-        "This is the kind of thing that keeps a partnership going. Thanks."
+        "This is the kind of thing that keeps a partnership going. Thanks.",
+        "Now that's what I call a good supply run. I'll make this count.",
+        "Hm. Good. Better than good. You've been taking notes, haven't you?"
       ]
     },
     "gift.liked": {
@@ -567,7 +569,9 @@
       ],
       "bonded": [
         "You always know what I need. Every time.",
-        "That means you're paying attention. Thanks."
+        "That means you're paying attention. Thanks.",
+        "Solid choice. Keep this up and I'll start to think you like me.",
+        "That'll do nicely. You're learning what I need before I do."
       ]
     },
     "gift.neutral": {
@@ -589,7 +593,8 @@
       ],
       "bonded": [
         "Doesn't matter what it is. Matters that you thought of me.",
-        "Whatever it is, it's welcome, coming from you."
+        "Whatever it is, it's welcome, coming from you.",
+        "Not my usual pick. But you brought it, so it gets a spot in my pack."
       ]
     },
     "gift.disliked": {
@@ -611,7 +616,8 @@
       ],
       "bonded": [
         "Still not really me, but I know what it means, coming from you.",
-        "Not my taste. Still glad you thought of me."
+        "Not my taste. Still glad you thought of me.",
+        "That's not for me. But the thought? That I'll take."
       ]
     },
     "gift.hated": {
@@ -630,7 +636,8 @@
         "Still rotten. I'll toss it somewhere out of sight, don't worry."
       ],
       "bonded": [
-        "Only reason I'm not chucking this right now is you meant well."
+        "Only reason I'm not chucking this right now is you meant well.",
+        "That is garbage, and I'm telling you straight. Thanks for the thought, though. Don't do it again."
       ]
     },
     "event.ore_found": {

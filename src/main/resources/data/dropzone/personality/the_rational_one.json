@@ -545,7 +545,9 @@
       ],
       "bonded": [
         "Every time, precisely correct. That's not coincidence.",
-        "This is the kind of thoughtfulness that sustains a partnership."
+        "This is the kind of thoughtfulness that sustains a partnership.",
+        "This exceeds my expectations. I had modest expectations. You still found the margin.",
+        "My assessment: ideal. My other assessment: I'm moved. Both stand."
       ]
     },
     "gift.liked": {
@@ -567,7 +569,9 @@
       ],
       "bonded": [
         "Every time, you calculate correctly what I need. Thank you.",
-        "You pay attention. That's worth more than the object itself."
+        "You pay attention. That's worth more than the object itself.",
+        "A sound choice. You've been collecting data on me, and I find I don't mind.",
+        "Useful. Appropriate. Thoughtful. In that order. Thank you."
       ]
     },
     "gift.neutral": {
@@ -589,7 +593,8 @@
       ],
       "bonded": [
         "The object matters less than who it's from.",
-        "Whatever it is, it's welcome. That's not a calculation, that's just true."
+        "Whatever it is, it's welcome. That's not a calculation, that's just true.",
+        "I see no use for this. I'll keep it all the same. The reasoning is non-technical."
       ]
     },
     "gift.disliked": {
@@ -611,7 +616,8 @@
       ],
       "bonded": [
         "Still not useful to me, but I understand exactly why you brought it.",
-        "Doesn't matter that it's not my preference. It's still appreciated."
+        "Doesn't matter that it's not my preference. It's still appreciated.",
+        "Not to my preference. The gesture is still the most valuable thing in the exchange."
       ]
     },
     "gift.hated": {
@@ -629,7 +635,8 @@
         "Still spoiled. I'll dispose of it discreetly."
       ],
       "bonded": [
-        "The only reason I'm not discarding this immediately is the intent behind it."
+        "The only reason I'm not discarding this immediately is the intent behind it.",
+        "This is objectively poor. I'm keeping my face neutral out of respect. Thank you."
       ]
     },
     "event.ore_found": {

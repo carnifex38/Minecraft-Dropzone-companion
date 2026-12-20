@@ -545,7 +545,9 @@
       ],
       "bonded": [
         "Every time, you nail it. That's not luck.",
-        "This is the kind of thing that keeps a fight going. Thanks, partner."
+        "This is the kind of thing that keeps a fight going. Thanks, partner.",
+        "Yes! That's what I'm talking about. You're getting good at this, partner.",
+        "Okay, that's actually perfect. I'm trying to act tough about it and I'm failing."
       ]
     },
     "gift.liked": {
@@ -567,7 +569,9 @@
       ],
       "bonded": [
         "You always know what I need. Every time.",
-        "That's the kind of thing that means you're paying attention. Thanks."
+        "That's the kind of thing that means you're paying attention. Thanks.",
+        "Good stuff. I'll put it to use before the next fight.",
+        "Nice. You're starting to know what I like. Dangerous, partner."
       ]
     },
     "gift.neutral": {
@@ -589,7 +593,8 @@
       ],
       "bonded": [
         "Doesn't matter what it is. Matters that you thought of me.",
-        "Whatever it is, it's welcome, coming from you."
+        "Whatever it is, it's welcome, coming from you.",
+        "Meh. Not for me. But you came all the way over to give it, so I'll keep it."
       ]
     },
     "gift.disliked": {
@@ -611,7 +616,8 @@
       ],
       "bonded": [
         "Still not really me, but I know what it means, coming from you.",
-        "Not my taste. Still glad you thought of me."
+        "Not my taste. Still glad you thought of me.",
+        "Not my style at all. I'll find a corner for it. Thanks, I guess. Partner."
       ]
     },
     "gift.hated": {
@@ -632,7 +638,8 @@
       ],
       "bonded": [
         "Only reason I'm not chucking this right now is you meant well.",
-        "Hate it. Don't hate that it's from you, though."
+        "Hate it. Don't hate that it's from you, though.",
+        "That's disgusting. Don't give me that again. ...I appreciate it though. A little."
       ]
     },
     "event.ore_found": {

@@ -545,7 +545,9 @@
       ],
       "bonded": [
         "Every time, precisely right. That's not coincidence, and we both know it.",
-        "This is the kind of gift that fuels a lifetime of theories. Thank you."
+        "This is the kind of gift that fuels a lifetime of theories. Thank you.",
+        "Remarkable. You picked the one thing I'd been quietly hoping for. How did you know?",
+        "I'd have chosen this myself, given a hundred tries. You did it in one."
       ]
     },
     "gift.liked": {
@@ -563,7 +565,9 @@
         "You've a good sense for what actually helps me."
       ],
       "bonded": [
-        "Every time, you know exactly what I need. Thank you, truly."
+        "Every time, you know exactly what I need. Thank you, truly.",
+        "Useful, and more thoughtful than you think. I do notice these things.",
+        "Ah, this will serve. The current approves, and so do I."
       ]
     },
     "gift.neutral": {
@@ -580,7 +584,8 @@
         "Not what I'd theorize about, but it's from you, so it matters."
       ],
       "bonded": [
-        "The object matters less than the fact you thought of me at all."
+        "The object matters less than the fact you thought of me at all.",
+        "I can't see a use for it yet. I'll study it anyway, because it's from you."
       ]
     },
     "gift.disliked": {
@@ -597,7 +602,8 @@
         "I'll keep it, not for study, but because you brought it."
       ],
       "bonded": [
-        "Still not quite my interest, but I know exactly what it means, coming from you."
+        "Still not quite my interest, but I know exactly what it means, coming from you.",
+        "Not to my taste. But I'll admit I'm moved that you tried."
       ]
     },
     "gift.hated": {
@@ -615,7 +621,8 @@
         "Still rotten. I'll dispose of it quietly, don't worry."
       ],
       "bonded": [
-        "Only the intent behind it stays me from discarding this immediately."
+        "Only the intent behind it stays me from discarding this immediately.",
+        "That is, objectively, terrible. And I'm smiling anyway. Make of that what you will."
       ]
     },
     "event.ore_found": {

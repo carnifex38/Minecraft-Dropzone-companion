@@ -545,7 +545,9 @@
       ],
       "bonded": [
         "Every time, precisely correct. That is no accident, friend.",
-        "This is the kind of gift that fuels a partnership like ours."
+        "This is the kind of gift that fuels a partnership like ours.",
+        "A gift worthy of a feast hall. I accept it gladly, friend.",
+        "You've given me exactly what I'd have asked for, had I asked. I am humbled."
       ]
     },
     "gift.liked": {
@@ -563,7 +565,9 @@
         "You've a keen eye for what serves me well."
       ],
       "bonded": [
-        "Every time, you know precisely what I need. My thanks, truly."
+        "Every time, you know precisely what I need. My thanks, truly.",
+        "A good gift, and well chosen. I shall make fine use of it.",
+        "Your thoughtfulness serves me better than armor, friend. And this, too, will serve."
       ]
     },
     "gift.neutral": {
@@ -580,7 +584,8 @@
         "Not what I'd have chosen, yet it is the giving that matters."
       ],
       "bonded": [
-        "Whatever it may be, it is welcome, coming from you."
+        "Whatever it may be, it is welcome, coming from you.",
+        "I am unsure of its use, but I accept it with all courtesy, and some affection."
       ]
     },
     "gift.disliked": {
@@ -597,7 +602,8 @@
         "I'll keep it, not from need, but because it came from you."
       ],
       "bonded": [
-        "Still not quite my taste, friend, but I know well what it means, coming from you."
+        "Still not quite my taste, friend, but I know well what it means, coming from you.",
+        "It is not to my taste, friend. Yet I accept it as I'd accept any gift of yours: gladly."
       ]
     },
     "gift.hated": {
@@ -615,7 +621,8 @@
         "Still rotten. I shall dispose of it quietly, worry not."
       ],
       "bonded": [
-        "Only the intent behind it stays my hand from casting it away at once."
+        "Only the intent behind it stays my hand from casting it away at once.",
+        "I will not pretend to relish this. But I honor the hand that gave it."
       ]
     },
     "event.ore_found": {

@@ -545,7 +545,9 @@
       ],
       "bonded": [
         "Every time, exactly right. That's not luck, that's you knowing me.",
-        "This is the kind of gift that becomes a whole chapter on its own."
+        "This is the kind of gift that becomes a whole chapter on its own.",
+        "Oh, this is the good stuff. Quick, remind me to tell everyone you gave me this.",
+        "You found exactly the right thing. I'm adding this to the list of best days, and the list is long."
       ]
     },
     "gift.liked": {
@@ -563,7 +565,9 @@
         "You've got a great eye for what I actually need."
       ],
       "bonded": [
-        "Every time, you know exactly what to bring me. Thank you, truly."
+        "Every time, you know exactly what to bring me. Thank you, truly.",
+        "Nice! This is coming on the next adventure with us. Good pick.",
+        "Useful, and it makes a good story. Two for one."
       ]
     },
     "gift.neutral": {
@@ -580,7 +584,8 @@
         "Not what I'd have picked, but it's from you, so it counts."
       ],
       "bonded": [
-        "Doesn't matter what it is - matters that you thought of me at all."
+        "Doesn't matter what it is - matters that you thought of me at all.",
+        "Not sure what I'd do with it, but I'll find a use. Or a story. Probably a story."
       ]
     },
     "gift.disliked": {
@@ -597,7 +602,8 @@
         "Not my thing, but I'll keep it around, because it's from you."
       ],
       "bonded": [
-        "Still not really me, but I know exactly what it means, coming from you."
+        "Still not really me, but I know exactly what it means, coming from you.",
+        "Ha, not my kind of thing, but you looked so pleased giving it. That's the best part."
       ]
     },
     "gift.hated": {
@@ -615,7 +621,8 @@
         "Still rotten. I'll toss it somewhere quiet, don't worry."
       ],
       "bonded": [
-        "Only reason I'm not tossing this right now is you meant well."
+        "Only reason I'm not tossing this right now is you meant well.",
+        "Okay, that one's going straight back out. But I'm telling this story forever. Fondly."
       ]
     },
     "event.ore_found": {
