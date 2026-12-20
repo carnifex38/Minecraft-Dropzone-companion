@@ -15,6 +15,7 @@ import com.dorosz.dropzone.growth.network.GrowthDefinitionsPayload;
 import com.dorosz.dropzone.growth.data.TreeDefinition;
 import com.dorosz.dropzone.growth.network.ResetGrowthPayload;
 import com.dorosz.dropzone.growth.view.BondProgress;
+import com.dorosz.dropzone.growth.view.GrowthProgress;
 import com.dorosz.dropzone.growth.view.GrowthTreeLayout;
 import com.dorosz.dropzone.growth.view.GrowthTreeView;
 import com.dorosz.dropzone.growth.view.PerkText;
@@ -66,28 +67,59 @@ final class GrowthTabPanel {
     }
 
     BehaviorHintPanel.Content overview(Component name, GrowthClientView.Snapshot view, boolean compact, int textWidth, float textScale) {
-        int waiting = view.tree().picksWaiting();
+        GrowthProgress progress = GrowthProgress.of(view.tree());
         Component title = Component.translatable("dropzone.screen.growth.overview_title", name);
-        Component text = waiting > 0
-                ? Component.translatable("dropzone.screen.growth.overview.waiting", name, waiting)
-                : Component.translatable("dropzone.screen.growth.overview.idle", name);
-        Component combatValue = Component.translatable("dropzone.screen.growth.level", view.combat().level());
-        Component bondValue = tierName(view.bond().tier());
-        Component waitingValue = Component.literal(Integer.toString(waiting));
-        List<Component> chips = List.of(
-                chip("dropzone.screen.growth.track.combat", combatValue),
-                chip("dropzone.screen.growth.track.heart", bondValue),
-                chip("dropzone.screen.growth.picks_waiting", waitingValue)
-        );
+        Component text = overviewText(name, view.tree().picksWaiting(), progress);
+        List<Component> chips = compact ? List.of() : progressChips(progress, false);
         Font font = Minecraft.getInstance().font;
         if (!BehaviorHintPanel.chipsFit(font, chips, textWidth, textScale)) {
-            chips = List.of(combatValue, bondValue, waitingValue);
+            chips = progressChips(progress, true);
+            if (!BehaviorHintPanel.chipsFit(font, chips, textWidth, textScale)) {
+                chips = List.of();
+            }
         }
-        return new BehaviorHintPanel.Content(title, text, compact ? List.of() : chips);
+        return new BehaviorHintPanel.Content(title, text, chips);
     }
 
-    private static Component chip(String groupKey, Component value) {
-        return Component.translatable("dropzone.screen.growth.chip", Component.translatable(groupKey), value);
+    private static Component overviewText(Component name, int waiting, GrowthProgress progress) {
+        if (waiting > 0) {
+            return Component.translatable("dropzone.screen.growth.overview.waiting", name, waiting);
+        }
+        if (progress.nextCombat().isPresent() && progress.nextBond().isPresent()) {
+            return Component.translatable(
+                    "dropzone.screen.growth.overview.next_both", name, progress.nextCombat().get().unlock().level(), nextPickValue(progress.nextBond().get()));
+        }
+        if (progress.nextCombat().isPresent()) {
+            return Component.translatable("dropzone.screen.growth.overview.next_combat", name, progress.nextCombat().get().unlock().level());
+        }
+        if (progress.nextBond().isPresent()) {
+            return Component.translatable("dropzone.screen.growth.overview.next_bond", name, nextPickValue(progress.nextBond().get()));
+        }
+        return Component.translatable("dropzone.screen.growth.overview.complete", name);
+    }
+
+    private static List<Component> progressChips(GrowthProgress progress, boolean shortLabels) {
+        List<Component> chips = new ArrayList<>();
+        Component chosenLabel = Component.translatable(shortLabels ? "dropzone.screen.growth.perks_chosen_short" : "dropzone.screen.growth.perks_chosen");
+        chips.add(chip(chosenLabel, Component.literal(progress.chosen() + " / " + progress.total())));
+        progress.nextCombat().ifPresent(next -> chips.add(chip(nextPickLabel(next, shortLabels), nextPickValue(next))));
+        progress.nextBond().ifPresent(next -> chips.add(chip(nextPickLabel(next, shortLabels), nextPickValue(next))));
+        return chips;
+    }
+
+    private static Component nextPickLabel(GrowthProgress.NextPick next, boolean shortLabels) {
+        return shortLabels
+                ? Component.translatable("dropzone.screen.growth.next_pick_short")
+                : Component.translatable("dropzone.screen.growth.next_pick", trackName(next.trackId()));
+    }
+
+    private static Component nextPickValue(GrowthProgress.NextPick next) {
+        return next.unlock().tier().<Component>map(GrowthTabPanel::tierName)
+                .orElseGet(() -> Component.translatable("dropzone.screen.growth.level", next.unlock().level()));
+    }
+
+    private static Component chip(Component label, Component value) {
+        return Component.translatable("dropzone.screen.growth.chip", label, value);
     }
 
     int build(int x, int y, int w, float textScale, Optional<GrowthClientView.Snapshot> snapshot, Consumer<AbstractWidget> add) {
@@ -194,25 +226,33 @@ final class GrowthTabPanel {
                     "dropzone.screen.growth.section", String.format(Locale.ROOT, "%02d", number), trackName(track.id()).getString().toUpperCase(Locale.ROOT));
             Component subtitle = this.trackSubtitle(view, track);
             boolean waiting = track.picksWaiting() > 0;
-            if (waiting) {
-                subtitle = Component.translatable("dropzone.screen.growth.subtitle_waiting", subtitle, track.picksWaiting());
-            }
+            List<Component> subtitles = waiting
+                    ? List.of(
+                            Component.translatable("dropzone.screen.growth.subtitle_waiting", subtitle, track.picksWaiting()),
+                            Component.translatable("dropzone.screen.growth.waiting_short", track.picksWaiting()))
+                    : List.of(subtitle);
             entries.add(new GrowthTreeHeader.Entry(
-                    header.rect(), title, subtitle, waiting ? WAITING_COLOR : MUTED_TEXT, trackMeter(view, track), trackFraction(view, track)));
+                    header.rect(), title, subtitles, waiting ? WAITING_COLOR : MUTED_TEXT, trackMeters(view, track), trackFraction(view, track)));
         }
         GrowthTreeHeader header = new GrowthTreeHeader(x, y, w, textScale, entries);
         add.accept(header);
         return y + header.getHeight();
     }
 
-    private static Component trackMeter(GrowthClientView.Snapshot view, GrowthTreeView.TrackView track) {
+    private static List<Component> trackMeters(GrowthClientView.Snapshot view, GrowthTreeView.TrackView track) {
         return switch (track.meter()) {
             case COMBAT_LEVEL -> view.combat().atMaxLevel()
-                    ? Component.translatable("dropzone.screen.growth.meter_level_max", view.combat().level(), view.combat().totalXp())
-                    : Component.translatable("dropzone.screen.growth.meter_level", view.combat().level(), view.combat().xpIntoLevel(), view.combat().xpForNextLevel());
+                    ? List.of(
+                            Component.translatable("dropzone.screen.growth.meter_level_max", view.combat().level(), view.combat().totalXp()),
+                            Component.translatable("dropzone.screen.growth.meter_level_max_short", view.combat().level()))
+                    : List.of(
+                            Component.translatable("dropzone.screen.growth.meter_level", view.combat().level(), view.combat().xpIntoLevel(), view.combat().xpForNextLevel()),
+                            Component.translatable("dropzone.screen.growth.meter_progress", view.combat().xpIntoLevel(), view.combat().xpForNextLevel()));
             case BOND -> view.bond().atTopTier()
-                    ? Component.translatable("dropzone.screen.growth.bond_top")
-                    : Component.translatable("dropzone.screen.growth.meter_bond", view.bond().pointsIntoTier(), view.bond().pointsForNextTier());
+                    ? List.of(Component.translatable("dropzone.screen.growth.bond_top"))
+                    : List.of(
+                            Component.translatable("dropzone.screen.growth.meter_bond", view.bond().pointsIntoTier(), view.bond().pointsForNextTier()),
+                            Component.translatable("dropzone.screen.growth.meter_progress", view.bond().pointsIntoTier(), view.bond().pointsForNextTier()));
         };
     }
 

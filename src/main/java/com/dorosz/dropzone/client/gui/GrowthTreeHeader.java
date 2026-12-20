@@ -10,9 +10,15 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.FormattedCharSequence;
 
 final class GrowthTreeHeader extends AbstractWidget {
-    record Entry(GrowthTreeLayout.Rect rect, Component title, Component subtitle, int subtitleColor, Component meter, double fraction) {}
+    record Entry(GrowthTreeLayout.Rect rect, Component title, List<Component> subtitles, int subtitleColor, List<Component> meters, double fraction) {
+        Entry {
+            subtitles = List.copyOf(subtitles);
+            meters = List.copyOf(meters);
+        }
+    }
 
     private static final int LINE_GAP = 1;
     private static final int BAR_GAP = 2;
@@ -45,13 +51,22 @@ final class GrowthTreeHeader extends AbstractWidget {
             int y = this.getY();
             ScaledText.draw(g, font, ScaledText.fit(font, entry.title(), rect.width(), this.textScale), left, y, GuiTheme.ACCENT_COLOR(), this.textScale);
             y += lineHeight + LINE_GAP;
-            ScaledText.draw(g, font, ScaledText.fit(font, entry.subtitle(), rect.width(), this.textScale), left, y, entry.subtitleColor(), this.textScale);
+            ScaledText.draw(g, font, this.longestThatFits(font, entry.subtitles(), rect.width()), left, y, entry.subtitleColor(), this.textScale);
             y += lineHeight + LINE_GAP;
-            ScaledText.draw(g, font, ScaledText.fit(font, entry.meter(), rect.width(), this.textScale), left, y, METER_COLOR, this.textScale);
+            ScaledText.draw(g, font, this.longestThatFits(font, entry.meters(), rect.width()), left, y, METER_COLOR, this.textScale);
             y += lineHeight + BAR_GAP;
             g.fill(left, y, left + rect.width(), y + BAR_HEIGHT, BAR_TRACK_COLOR);
             g.fill(left, y, left + (int) Math.round(rect.width() * Math.max(0.0D, Math.min(1.0D, entry.fraction()))), y + BAR_HEIGHT, GuiTheme.ACCENT_COLOR());
         }
+    }
+
+    private FormattedCharSequence longestThatFits(Font font, List<Component> candidates, int maxWidth) {
+        for (Component candidate : candidates) {
+            if (ScaledText.fits(font, candidate, maxWidth, this.textScale)) {
+                return candidate.getVisualOrderText();
+            }
+        }
+        return ScaledText.fit(font, candidates.get(candidates.size() - 1), maxWidth, this.textScale);
     }
 
     @Override
