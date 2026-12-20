@@ -993,6 +993,8 @@ Built 2026-12-19, pinned by unit tests and GameTests, not seen in a live game. T
 
 ### Growth M4: the Growth tab
 
+The tab body was redrawn as a node tree on 2026-12-19 after the maintainer first saw the accordion; the rows described in this list ("tier row", "clicking a row opens it", the dashed "???" row) are now nodes, see "Growth tab as a node tree" below for what to look at.
+
 Built 2026-12-19. The logic is pinned by unit tests and GameTests; the window itself has not been opened in a live game, so this section is the live check. Use `gradlew runClient` (or the install-profile launch) in a creative world with one owned companion, and repeat the relevant steps on a dedicated server with a second player for the ownership and join checks. Needs operator rights for the `/dropzone growth` and `/dropzone debugrelationship` shortcuts, with the companion within 16 blocks.
 
 - Open the companion window (sneak plus empty hand). A seventh nav entry, Growth, should be there. Resize the window and change the GUI scale from 1 to 4: the rail must still fit and show the entry, in labelled, compact and icons-only modes.
@@ -1006,6 +1008,18 @@ Built 2026-12-19. The logic is pinned by unit tests and GameTests; the window it
 - Datapack check: set `enabled` to false in a rules datapack and `/reload` with the tab open: the screen drops back to Behavior and the seventh entry disappears; set it back and it returns.
 - Dedicated server: join, open the window, pick and reset, then rejoin and confirm the picks are still there; a second player who does not own the companion cannot open its window at all.
 - Console and `latest.log` stay free of new errors while all of the above runs (the four known "classes are gone" NoClassDefFoundError lines in the GameTest log are unrelated).
+
+### Growth tab as a node tree
+
+Built 2026-12-19, never opened in a live game. Same setup as Growth M4. The drawing needs the check at several canvases, so repeat the first items at GUI scale 1 to 4 and with the window resized.
+
+- Open the Growth tab. Under the two meters and the picks-waiting row there should be two column headers, "Combat" with the profile name under it and "Heart" with the bond tier, then a tree of square item icons with roman numerals I to V down the left and grey connector lines, and a colour key under it, then Reset at the bottom. At a roomy canvas Combat is the wide column on the left and Heart the narrow one on the right, rows aligned; at a narrow card (the smallest canvas is the test) Combat sits above Heart, and at the very narrowest the two options of each pair sit one above the other. Nothing may leave the card at any of these, and the wheel scrolls the whole tab.
+- Tiers I and III show two nodes. Tiers II and IV show three groups of two under the captions Melee, Ranged and Magic, tier V Hunt, Party and Legacy, joined by horizontal bars. Lanes the companion's profile does not use are dashed and dim (change the profile on the Behavior tab and come back to see them swap); the Heart tier V is dashed with a "?" until the Vow is picked.
+- Hover a node: a tooltip with the perk's name and a grey status line (Chosen, Not chosen, Choose a perk, Pick the tier above first, Unlocks at Level 10, not used by this combat profile, needs a mod). The hidden tier says only "???".
+- Click a node: its slot gets a white ring and its detail opens right under that row of the tree with a heading like "Combat · II · Melee", the decision hint while it is waiting, and the two cards with Choose (or the offer button for the Life bond). Click the node again to close it. The lines stop above the detail and resume below it. The first waiting tier is open the first time the tab is shown.
+- Raise the level with `/dropzone growth xp`: the newly reachable tier's nodes turn amber and the header's subtitle turns gold with "n waiting". Choose a perk: its node turns green with a check, the other node dims with a diagonal strike, the line through the tier turns green, and the badge drops.
+- The perk icons are vanilla items (a few are generic, for example a shield or a clock): a node that draws nothing or an empty square means an unknown item id in a perk file.
+- Console and `latest.log` stay free of new errors.
 
 ### Growth M5: the Life bond
 
