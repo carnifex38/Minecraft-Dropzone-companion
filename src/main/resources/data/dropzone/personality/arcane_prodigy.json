@@ -370,7 +370,9 @@
         "%s is embattled. I'm near, should this go sideways."
       ],
       "bonded": [
-        "%s needs help - I'm already moving, no hesitation there."
+        "%s needs help - I'm already moving, no hesitation there.",
+        "%s is in a fight. I've worked out three ways to help. I'll use the quietest.",
+        "That's %s, engaged. Keep your distance. The current is already leaning toward them."
       ]
     },
     "event.ally_recovered_field": {
@@ -387,7 +389,9 @@
         "I saw %s fall. That affected me more than my usual detachment allows."
       ],
       "bonded": [
-        "I watched %s fall right before me. I'd rather not observe that again, honestly."
+        "I watched %s fall right before me. I'd rather not observe that again, honestly.",
+        "%s is up again. Don't mistake my calm for indifference. I checked twice.",
+        "I saw %s fall, and I didn't theorize about it once. That tells me everything."
       ]
     },
     "event.ally_recovered_home": {
@@ -404,7 +408,9 @@
         "%s was hurt enough for home. That rattled me more than I expected."
       ],
       "bonded": [
-        "%s was hurt that badly. I'm simply glad they made it home at all."
+        "%s was hurt that badly. I'm simply glad they made it home at all.",
+        "%s is home and mending. I'll study what went wrong later. Right now I'm just relieved.",
+        "%s was sent home hurt. I forgot every theory I had for a moment. That's new, and I dislike it."
       ]
     },
     "banter.friendly.open": {

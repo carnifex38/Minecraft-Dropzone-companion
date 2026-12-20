@@ -370,7 +370,9 @@
         "%s's fighting something. Not far, if it goes wrong."
       ],
       "bonded": [
-        "%s's in trouble. Already moving, no hesitation."
+        "%s's in trouble. Already moving, no hesitation.",
+        "%s is engaged. Stop watching and move. I'm going in first.",
+        "%s's in a scrap. They'd better win it. I'll just be nearby, in case. Not worried. Nearby."
       ]
     },
     "event.ally_recovered_field": {
@@ -387,7 +389,9 @@
         "Saw that happen to %s. Scared me more than I'd say out loud."
       ],
       "bonded": [
-        "Saw %s go down right in front of me. Don't want to see that again."
+        "Saw %s go down right in front of me. Don't want to see that again.",
+        "%s is back up. Good. On your feet, soldier. I'll pretend my hands weren't shaking.",
+        "Saw %s drop. Won't lie, it hit me. Never do that to me again."
       ]
     },
     "event.ally_recovered_home": {
@@ -404,7 +408,9 @@
         "Saw %s go down hard enough to be sent home. That worried me, honestly."
       ],
       "bonded": [
-        "Watched %s get hurt bad enough for home. Glad they made it back at all."
+        "Watched %s get hurt bad enough for home. Glad they made it back at all.",
+        "%s is home and resting. Good. Orders: stay there until it heals.",
+        "%s got sent home hurt. I'm not saying I'm worried. I'm saying I'd like an update."
       ]
     },
     "banter.friendly.open": {

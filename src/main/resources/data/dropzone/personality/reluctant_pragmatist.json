@@ -370,7 +370,9 @@
         "%s's fighting something. I'm not far if it goes wrong."
       ],
       "bonded": [
-        "%s's in trouble, partner. I'm right here if they need me."
+        "%s's in trouble, partner. I'm right here if they need me.",
+        "%s's in a fight. I'm going in, partner. Cover my left.",
+        "Not letting %s handle that alone, partner. Come on. We finish this together."
       ]
     },
     "event.ally_recovered_field": {
@@ -387,7 +389,9 @@
         "Saw that happen to %s. Scared me more than I'd like to admit."
       ],
       "bonded": [
-        "Saw %s go down right in front of me, partner. Never want to see that again."
+        "Saw %s go down right in front of me, partner. Never want to see that again.",
+        "%s is on their feet. Good. I'll admit I wasn't as calm as I looked, partner.",
+        "Saw %s go down. Didn't like it. Don't plan to see it again, partner."
       ]
     },
     "event.ally_recovered_home": {
@@ -404,7 +408,9 @@
         "Saw %s go down hard enough to be sent home. That was a scary one."
       ],
       "bonded": [
-        "Watched %s get hurt bad enough to be sent home, partner. Glad they made it back at all."
+        "Watched %s get hurt bad enough to be sent home, partner. Glad they made it back at all.",
+        "%s is home and resting. That's a good outcome. I'll take good outcomes, partner.",
+        "%s got sent home hurt. I'd go check on them if I could. Later, partner. Later."
       ]
     },
     "banter.friendly.open": {

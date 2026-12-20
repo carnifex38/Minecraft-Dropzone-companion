@@ -370,7 +370,9 @@
         "%s is embattled! I am near, should honor demand my blade."
       ],
       "bonded": [
-        "%s needs me. I am already in motion, have no doubt."
+        "%s needs me. I am already in motion, have no doubt.",
+        "%s takes up the fight! I go to their side, friend, as I would to yours!",
+        "A comrade in battle! Hold fast, %s, I come!"
       ]
     },
     "event.ally_recovered_field": {
@@ -387,7 +389,9 @@
         "I witnessed %s fall. That struck me harder than I care to admit."
       ],
       "bonded": [
-        "I saw %s fall before me. I do not wish to witness that again, truly."
+        "I saw %s fall before me. I do not wish to witness that again, truly.",
+        "%s rises again! The vigil holds, friend. I confess I trembled.",
+        "I saw %s fall, and I prayed. I am glad the prayer was answered, friend."
       ]
     },
     "event.ally_recovered_home": {
@@ -404,7 +408,9 @@
         "%s was hurt enough to be sent home. That shook me, truly."
       ],
       "bonded": [
-        "%s was hurt gravely enough for home. I am simply glad they made it there."
+        "%s was hurt gravely enough for home. I am simply glad they made it there.",
+        "%s is home, and safe. Let them mend in peace, friend. That is the best victory.",
+        "%s was sent home wounded. I did not flinch, friend, but I did not forget it either."
       ]
     },
     "banter.friendly.open": {

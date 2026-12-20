@@ -370,7 +370,9 @@
         "%s is in combat. I'm nearby if this goes poorly."
       ],
       "bonded": [
-        "%s needs help. I'm already moving."
+        "%s needs help. I'm already moving.",
+        "%s is in combat. I've calculated my intervention. It begins now.",
+        "%s requires support. I've decided I'm not waiting for confirmation."
       ]
     },
     "event.ally_recovered_field": {
@@ -387,7 +389,9 @@
         "%s went down. That registered more than I expected it to."
       ],
       "bonded": [
-        "%s went down right in front of me. I'd prefer that not happen again."
+        "%s went down right in front of me. I'd prefer that not happen again.",
+        "%s is upright again. My assessment: relief. I'd tell them, but I'll let that be implied.",
+        "%s fell, and for a moment I stopped calculating. That's rare. I'm glad it resolved."
       ]
     },
     "event.ally_recovered_home": {
@@ -404,7 +408,9 @@
         "%s was hurt enough to be sent home. That was more troubling than I'd like to admit."
       ],
       "bonded": [
-        "%s was hurt badly enough for home. I'm relieved they made it there at all."
+        "%s was hurt badly enough for home. I'm relieved they made it there at all.",
+        "%s is home and recovering. The outcome is acceptable. My relief is not statistical.",
+        "%s was sent home hurt. I've no useful way to help from here. I find that harder than I'd have predicted."
       ]
     },
     "banter.friendly.open": {

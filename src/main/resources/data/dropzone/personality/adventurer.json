@@ -370,7 +370,9 @@
         "%s's in it now. I'm right here if the story needs a twist."
       ],
       "bonded": [
-        "%s needs help - I'm already moving, no hesitation."
+        "%s needs help - I'm already moving, no hesitation.",
+        "%s picked a fight! Save me a spot in this chapter. I'm coming in.",
+        "That's %s swinging. Stay close. We're about to find out what kind of story this is."
       ]
     },
     "event.ally_recovered_field": {
@@ -387,7 +389,9 @@
         "I saw %s go down. That one's not going in the fun stories - it scared me."
       ],
       "bonded": [
-        "%s went down right in front of me. I don't want that chapter written again."
+        "%s went down right in front of me. I don't want that chapter written again.",
+        "Okay, %s is up. Okay. Breathing again. Nobody writes that scene twice.",
+        "Glad %s got up. I've read a lot of endings, and I don't want that one for any of us."
       ]
     },
     "event.ally_recovered_home": {
@@ -404,7 +408,9 @@
         "%s got hurt enough for home. That one genuinely scared me."
       ],
       "bonded": [
-        "%s got hurt that badly. I'm just glad they made it home at all."
+        "%s got hurt that badly. I'm just glad they made it home at all.",
+        "%s is safe at home. That's the only ending I wanted from that fight.",
+        "%s got sent home. I'll check on them when we're back. The story can wait a minute for that."
       ]
     },
     "banter.friendly.open": {

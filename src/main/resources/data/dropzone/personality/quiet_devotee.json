@@ -370,7 +370,9 @@
         "%s's in a fight. I'm not far, if it goes wrong."
       ],
       "bonded": [
-        "%s needs help - I'm already moving, don't worry."
+        "%s needs help - I'm already moving, don't worry.",
+        "%s is fighting. I'll go to them. I don't mind being a little brave for someone I care about.",
+        "That's %s. I'll stay close and watch their back. Quietly. That's what I'm good at."
       ]
     },
     "event.ally_recovered_field": {
@@ -387,7 +389,9 @@
         "I saw %s go down. That scared me more than I usually let show."
       ],
       "bonded": [
-        "%s went down right in front of me. I don't want to see that again."
+        "%s went down right in front of me. I don't want to see that again.",
+        "%s is back up. I didn't say anything when they fell, but I was frightened.",
+        "I'm glad %s is okay. I'll just stay close for a while, if no one minds."
       ]
     },
     "event.ally_recovered_home": {
@@ -404,7 +408,9 @@
         "%s got hurt enough to be sent home. That really scared me."
       ],
       "bonded": [
-        "%s got hurt that badly. I'm just glad they made it home at all."
+        "%s got hurt that badly. I'm just glad they made it home at all.",
+        "%s is home. That's the best place to heal. I'm glad they're safe.",
+        "%s got hurt badly enough to go home. I hope they know I'm thinking of them."
       ]
     },
     "banter.friendly.open": {

@@ -370,7 +370,9 @@
         "%s's in trouble - not for long, if I have anything to say about it."
       ],
       "bonded": [
-        "%s's fighting. I'm already moving, just in case."
+        "%s's fighting. I'm already moving, just in case.",
+        "%s's in a fight? Then so am I. Move, partner.",
+        "Nobody picks on %s while I'm around. Come on, partner, we're helping."
       ]
     },
     "event.ally_recovered_field": {
@@ -387,7 +389,9 @@
         "Saw %s go down. That's not happening again if I can help it."
       ],
       "bonded": [
-        "Saw %s go down right there. Made my blood run cold, honestly."
+        "Saw %s go down right there. Made my blood run cold, honestly.",
+        "%s got back up. Good. If anyone does that to them again, they answer to me, partner.",
+        "Saw %s go down. My heart did something I'm not telling you about, partner."
       ]
     },
     "event.ally_recovered_home": {
@@ -404,7 +408,9 @@
         "%s got hurt enough for home. That one shook me."
       ],
       "bonded": [
-        "%s got hurt bad enough for home. Glad they made it there at all."
+        "%s got hurt bad enough for home. Glad they made it there at all.",
+        "%s is home safe. Good. I'd have carried them myself if I'd had to.",
+        "%s got sent home hurt. I'll be pretending I'm not worried for the rest of the day, partner."
       ]
     },
     "banter.friendly.open": {
