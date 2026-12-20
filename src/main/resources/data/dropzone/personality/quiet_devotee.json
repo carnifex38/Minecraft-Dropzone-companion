@@ -350,7 +350,7 @@
         "I couldn't find %s nearby. Sorry."
       ],
       "acquaintance": [
-        "No %s that I could find close by."
+        "No sign of %s that I could find close by."
       ],
       "friend": [
         "Nothing on %s close by yet. I'll keep looking."

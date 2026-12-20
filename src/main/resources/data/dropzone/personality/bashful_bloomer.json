@@ -353,7 +353,7 @@
         "I couldn't find %s nearby. Sorry."
       ],
       "friend": [
-        "I looked, but no %s close by yet. I'll keep trying."
+        "I looked, but there's no sign of %s close by yet. I'll keep trying."
       ],
       "close": [
         "Nothing yet on %s. I won't stop looking, promise."

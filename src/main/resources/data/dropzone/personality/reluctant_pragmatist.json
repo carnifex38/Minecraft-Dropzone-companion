@@ -350,13 +350,13 @@
         "Can't say I've come across %s anywhere close by."
       ],
       "acquaintance": [
-        "No %s that I know of nearby."
+        "No sign of %s that I know of nearby."
       ],
       "friend": [
         "Haven't spotted %s anywhere close, partner. Sorry."
       ],
       "close": [
-        "Nothing. No %s I can point you to nearby."
+        "Nothing. No sign of %s I can point you to nearby."
       ],
       "bonded": [
         "Come up empty, partner. No sign of %s I can find close by.",

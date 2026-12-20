@@ -350,7 +350,7 @@
         "The current shows nothing nearby. Curious, that."
       ],
       "acquaintance": [
-        "No %s detected close by. My readings came up empty."
+        "No sign of %s detected close by. My readings came up empty."
       ],
       "friend": [
         "Nothing on %s close by, but I'll keep reading the current."

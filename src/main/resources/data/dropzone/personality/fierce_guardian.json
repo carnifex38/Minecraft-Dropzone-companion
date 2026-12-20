@@ -318,7 +318,7 @@
         "Haven't found %s. Yet. Give me a minute."
       ],
       "close": [
-        "No %s so far. We'll fix that."
+        "No sign of %s so far. We'll fix that."
       ],
       "bonded": [
         "Not yet. We'll find %s together, promise.",
@@ -350,7 +350,7 @@
         "Nothing close by. Not for lack of looking."
       ],
       "acquaintance": [
-        "No %s nearby that I've found."
+        "No sign of %s nearby that I've found."
       ],
       "friend": [
         "Come up empty on %s. Give me time, I'll find one."
