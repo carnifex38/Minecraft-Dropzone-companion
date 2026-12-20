@@ -173,7 +173,9 @@
         "No pick that can break %s. Remedy that and I'll do the rest."
       ],
       "bonded": [
-        "The %s needs a better pick than mine. Get me one and it's done."
+        "The %s needs a better pick than mine. Get me one and it's done.",
+        "My pick won't break %s. It's a matter of material, not will. Find me a better one.",
+        "%s needs a sturdier pick than I'm carrying. Equip me properly and I'll oblige."
       ]
     },
     "chat.cmd_home": {
@@ -209,7 +211,9 @@
         "Still no home for us. That's genuinely overdue."
       ],
       "bonded": [
-        "Still no home set. Let's actually take care of that, together, at last."
+        "Still no home set. Let's actually take care of that, together, at last.",
+        "There's no home to return to yet. Set one, and I'll treat it as my laboratory.",
+        "I'd go home, but we haven't set one. Let's fix that. I'd like a desk."
       ]
     },
     "chat.cmd_stance_passive": {
@@ -545,7 +549,9 @@
         "I don't follow. What did you mean?"
       ],
       "bonded": [
-        "Missed that, sorry. Say it again for me?"
+        "Missed that, sorry. Say it again for me?",
+        "I didn't follow that, and I rarely say so. Rephrase it for me?",
+        "That one slipped past me. Say it again, simpler, and I'll catch it."
       ]
     },
     "gift.loved": {

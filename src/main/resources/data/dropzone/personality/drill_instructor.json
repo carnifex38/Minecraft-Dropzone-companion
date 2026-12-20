@@ -173,7 +173,9 @@
         "No pick fit for %s. That's on us - sort it out."
       ],
       "bonded": [
-        "I need a better pick for %s. Get me one and I'll finish the job."
+        "I need a better pick for %s. Get me one and I'll finish the job.",
+        "This pick won't break %s. Get me proper gear and I'll finish the job. No excuses.",
+        "Can't do %s with this pick. That's a supply problem, not a me problem."
       ]
     },
     "chat.cmd_home": {
@@ -209,7 +211,9 @@
         "Still no home. That's on both of us, honestly."
       ],
       "bonded": [
-        "Still no home set. Let's fix that. Properly, this time."
+        "Still no home set. Let's fix that. Properly, this time.",
+        "No home set. That's a gap in the plan. Fix it and I'll report in.",
+        "I'd head home, but there's no home to go to. Set one. Today."
       ]
     },
     "chat.cmd_stance_passive": {
@@ -545,7 +549,9 @@
         "Didn't get that one. What'd you mean?"
       ],
       "bonded": [
-        "Missed that, sorry. Say it again for me?"
+        "Missed that, sorry. Say it again for me?",
+        "Didn't catch that. Say it again, clearly. I'm listening.",
+        "That wasn't clear. Repeat it. I'll get it right this time."
       ]
     },
     "gift.loved": {

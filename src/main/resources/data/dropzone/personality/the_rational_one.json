@@ -173,7 +173,9 @@
         "No viable pick for %s. Fix that and I proceed."
       ],
       "bonded": [
-        "I cannot mine the %s without a better pick. Please correct that."
+        "I cannot mine the %s without a better pick. Please correct that.",
+        "My pick is insufficient for %s. Provide a better one and the task is trivial.",
+        "Breaking %s requires a better tool than I have. That's a constraint, not a refusal."
       ]
     },
     "chat.cmd_home": {
@@ -209,7 +211,9 @@
         "No home yet. That's overdue."
       ],
       "bonded": [
-        "Still no home set. Let's actually correct that."
+        "Still no home set. Let's actually correct that.",
+        "No home is set. That's an oversight, and an easy one to correct.",
+        "I'd return home, but there is none to return to. Set one and I'll comply at once."
       ]
     },
     "chat.cmd_stance_passive": {
@@ -545,7 +549,9 @@
         "I don't follow. Clarify?"
       ],
       "bonded": [
-        "Missed that. Say it again for me?"
+        "Missed that. Say it again for me?",
+        "That didn't parse. Please repeat it. I'd rather ask than guess wrong.",
+        "I didn't understand that. Rephrase, and I'll respond properly."
       ]
     },
     "gift.loved": {

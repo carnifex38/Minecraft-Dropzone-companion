@@ -173,7 +173,9 @@
         "No pickaxe for %s yet. I'm sorry - I'd do it if I could."
       ],
       "bonded": [
-        "I really want to mine the %s, but I need a better pick. Sorry."
+        "I really want to mine the %s, but I need a better pick. Sorry.",
+        "I can't break %s with this pick. I'm sorry! Get me a better one and I'll do it right away.",
+        "%s is too tough for my pick. I wanted to say yes, I really did."
       ]
     },
     "chat.cmd_home": {
@@ -209,7 +211,9 @@
         "Still no home for me. Let's take care of that soon?"
       ],
       "bonded": [
-        "Still haven't got a home set - let's actually do that together."
+        "Still haven't got a home set - let's actually do that together.",
+        "We don't have a home yet! Could we make one? I'd like that. I'd like that a lot.",
+        "I'd love to go home, but there isn't one set. Maybe we could pick a spot together?"
       ]
     },
     "chat.cmd_stance_passive": {
@@ -545,7 +549,9 @@
         "I don't follow, sorry. What did you mean?"
       ],
       "bonded": [
-        "Didn't catch that one. Say it again for me?"
+        "Didn't catch that one. Say it again for me?",
+        "Sorry! I didn't catch that. Could you say it again? I'm listening, I promise.",
+        "I missed that, and I feel silly. Tell me again? I'll get it this time."
       ]
     },
     "gift.loved": {

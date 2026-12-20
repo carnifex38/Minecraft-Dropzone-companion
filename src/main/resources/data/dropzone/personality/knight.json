@@ -173,7 +173,9 @@
         "No pick of mine can break %s. Provide one and I shall oblige."
       ],
       "bonded": [
-        "I long to clear the %s, but my pick is too weak. Forgive me."
+        "I long to clear the %s, but my pick is too weak. Forgive me.",
+        "This pick cannot break %s, friend. Provide a better tool, and I will gladly do the work.",
+        "%s resists the pick I carry, friend. Arm me better, and it shall yield."
       ]
     },
     "chat.cmd_home": {
@@ -209,7 +211,9 @@
         "Still no home for us. That is overdue, honestly."
       ],
       "bonded": [
-        "Still no home set. Let's actually fix that, together."
+        "Still no home set. Let's actually fix that, together.",
+        "We have no home yet, friend. Name a place, and I shall make it a fortress.",
+        "I would return home, friend, but none is set. Let us choose one together."
       ]
     },
     "chat.cmd_stance_passive": {
@@ -545,7 +549,9 @@
         "I don't follow. What did you mean?"
       ],
       "bonded": [
-        "Missed that. Say it again for me?"
+        "Missed that. Say it again for me?",
+        "Pardon me, friend. I did not catch that. Say it once more.",
+        "Your words slipped past me, friend. Repeat them, and I will heed them."
       ]
     },
     "gift.loved": {

@@ -173,7 +173,9 @@
         "Alas, no pick of mine can break %s. Provide one and it is done!"
       ],
       "bonded": [
-        "I would clear the %s in a heartbeat, but my pick fails me! Forgive me."
+        "I would clear the %s in a heartbeat, but my pick fails me! Forgive me.",
+        "This pick is not worthy of %s, friend! Bring me a stronger one, and I shall break it gladly!",
+        "%s stands against my tool, friend! Arm me better, and it shall fall!"
       ]
     },
     "chat.cmd_home": {
@@ -209,7 +211,9 @@
         "Still no home to call ours. That troubles me more than I'd admit."
       ],
       "bonded": [
-        "Still no home claimed. Let us set that right, together, at last."
+        "Still no home claimed. Let us set that right, together, at last.",
+        "We have no home yet, friend! Name a place, and I shall make it a sanctuary!",
+        "I would return home, friend, but none is set! Let us claim one together!"
       ]
     },
     "chat.cmd_stance_passive": {
@@ -545,7 +549,9 @@
         "I don't follow. What do you mean, truly?"
       ],
       "bonded": [
-        "Missed that entirely. Say it again, for me?"
+        "Missed that entirely. Say it again, for me?",
+        "Your words escaped me, friend! Speak them again, and I shall heed them!",
+        "Forgive me, friend! I did not catch that. Say it once more!"
       ]
     },
     "gift.loved": {

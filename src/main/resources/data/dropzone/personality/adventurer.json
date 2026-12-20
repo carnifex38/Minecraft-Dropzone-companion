@@ -173,7 +173,9 @@
         "No pickaxe fit for %s. Fix that and I'm all yours."
       ],
       "bonded": [
-        "I can't break %s yet - get me a proper pick and watch me go."
+        "I can't break %s yet - get me a proper pick and watch me go.",
+        "I'd love to break %s for you, but my pick's not up to it. Find me a better one and I'll make it a story.",
+        "%s is beyond this pick. Get me a proper one, and I'll make short work of it."
       ]
     },
     "chat.cmd_home": {
@@ -209,7 +211,9 @@
         "Still no home. That's overdue - let's make it happen."
       ],
       "bonded": [
-        "Still no home set. Let's actually do that, together, at last!"
+        "Still no home set. Let's actually do that, together, at last!",
+        "No home set yet. Pick a spot, any spot, and I'll make it the best base in the book.",
+        "I'd head home if we had one! Let's set it. I'll even help pick the view."
       ]
     },
     "chat.cmd_stance_passive": {
@@ -545,7 +549,9 @@
         "I don't follow. What'd you mean?"
       ],
       "bonded": [
-        "Missed that, sorry! Say it again for me?"
+        "Missed that, sorry! Say it again for me?",
+        "Sorry, lost the thread on that one. Say it again? I don't want to miss a word of it.",
+        "You've lost me, and I hate that. Try me once more, I'll catch it this time."
       ]
     },
     "gift.loved": {

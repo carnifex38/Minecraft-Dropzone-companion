@@ -173,7 +173,9 @@
         "No pick that handles %s. Fix that and it's done."
       ],
       "bonded": [
-        "Want to mine that %s, partner, but this pick can't. Get me a better one."
+        "Want to mine that %s, partner, but this pick can't. Get me a better one.",
+        "Can't break %s with this pick, partner. Get me a better one, I'll handle the rest.",
+        "%s needs a better pick than mine, partner. Simple as that."
       ]
     },
     "chat.cmd_home": {
@@ -209,7 +211,9 @@
         "No home to go to yet. We should fix that."
       ],
       "bonded": [
-        "Still don't have a home set, partner. Let's take care of that."
+        "Still don't have a home set, partner. Let's take care of that.",
+        "No home set, partner. Pick a spot, I'll make it livable.",
+        "Home would be nice. We've got none set. Let's fix that, partner."
       ]
     },
     "chat.cmd_stance_passive": {
@@ -545,7 +549,9 @@
         "I don't follow. What do you mean?"
       ],
       "bonded": [
-        "Didn't quite catch that, partner. Say it again?"
+        "Didn't quite catch that, partner. Say it again?",
+        "Didn't catch that, partner. Run it by me again?",
+        "Lost me there, partner. Say it again, I'll keep up."
       ]
     },
     "gift.loved": {
