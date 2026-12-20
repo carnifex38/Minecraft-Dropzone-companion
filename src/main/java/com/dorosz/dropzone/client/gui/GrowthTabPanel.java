@@ -70,13 +70,10 @@ final class GrowthTabPanel {
         GrowthProgress progress = GrowthProgress.of(view.tree());
         Component title = Component.translatable("dropzone.screen.growth.overview_title", name);
         Component text = overviewText(name, view.tree().picksWaiting(), progress);
-        List<Component> chips = compact ? List.of() : progressChips(progress, false);
+        List<Component> chips = List.of(chip(Component.translatable("dropzone.screen.growth.perk_points"), Component.literal(Integer.toString(view.tree().picksWaiting()))));
         Font font = Minecraft.getInstance().font;
-        if (!BehaviorHintPanel.chipsFit(font, chips, textWidth, textScale)) {
-            chips = progressChips(progress, true);
-            if (!BehaviorHintPanel.chipsFit(font, chips, textWidth, textScale)) {
-                chips = List.of();
-            }
+        if (compact || !BehaviorHintPanel.chipsFit(font, chips, textWidth, textScale)) {
+            chips = List.of();
         }
         return new BehaviorHintPanel.Content(title, text, chips);
     }
@@ -96,21 +93,6 @@ final class GrowthTabPanel {
             return Component.translatable("dropzone.screen.growth.overview.next_bond", name, nextPickValue(progress.nextBond().get()));
         }
         return Component.translatable("dropzone.screen.growth.overview.complete", name);
-    }
-
-    private static List<Component> progressChips(GrowthProgress progress, boolean shortLabels) {
-        List<Component> chips = new ArrayList<>();
-        Component chosenLabel = Component.translatable(shortLabels ? "dropzone.screen.growth.perks_chosen_short" : "dropzone.screen.growth.perks_chosen");
-        chips.add(chip(chosenLabel, Component.literal(progress.chosen() + " / " + progress.total())));
-        progress.nextCombat().ifPresent(next -> chips.add(chip(nextPickLabel(next, shortLabels), nextPickValue(next))));
-        progress.nextBond().ifPresent(next -> chips.add(chip(nextPickLabel(next, shortLabels), nextPickValue(next))));
-        return chips;
-    }
-
-    private static Component nextPickLabel(GrowthProgress.NextPick next, boolean shortLabels) {
-        return shortLabels
-                ? Component.translatable("dropzone.screen.growth.next_pick_short")
-                : Component.translatable("dropzone.screen.growth.next_pick", trackName(next.trackId()));
     }
 
     private static Component nextPickValue(GrowthProgress.NextPick next) {

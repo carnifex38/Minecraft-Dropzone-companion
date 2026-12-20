@@ -5,12 +5,10 @@ import java.util.Optional;
 import com.dorosz.dropzone.growth.GrowthMeter;
 import com.dorosz.dropzone.growth.data.TreeDefinition;
 
-public record GrowthProgress(int chosen, int total, Optional<NextPick> nextCombat, Optional<NextPick> nextBond) {
+public record GrowthProgress(Optional<NextPick> nextCombat, Optional<NextPick> nextBond) {
     public record NextPick(String trackId, TreeDefinition.Unlock unlock) {}
 
     public static GrowthProgress of(GrowthTreeView view) {
-        int chosen = 0;
-        int total = 0;
         Optional<NextPick> nextCombat = Optional.empty();
         Optional<NextPick> nextBond = Optional.empty();
         for (GrowthTreeView.TrackView track : view.tracks()) {
@@ -18,10 +16,6 @@ public record GrowthProgress(int chosen, int total, Optional<NextPick> nextComba
             for (GrowthTreeView.TierView tier : track.tiers()) {
                 if (tier.secret()) {
                     continue;
-                }
-                total++;
-                if (tier.state() == GrowthTreeView.TierState.PICKED) {
-                    chosen++;
                 }
                 if (next.isEmpty() && tier.state() == GrowthTreeView.TierState.LOCKED) {
                     next = Optional.of(new NextPick(track.id(), tier.unlock()));
@@ -33,6 +27,6 @@ public record GrowthProgress(int chosen, int total, Optional<NextPick> nextComba
                 nextBond = next;
             }
         }
-        return new GrowthProgress(chosen, total, nextCombat, nextBond);
+        return new GrowthProgress(nextCombat, nextBond);
     }
 }

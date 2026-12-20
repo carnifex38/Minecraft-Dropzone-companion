@@ -46,8 +46,6 @@ class GrowthProgressTest {
     @Test
     void aFreshCompanionNamesTheFirstLockedTierOfEachTrack() {
         GrowthProgress progress = progress(new CompanionGrowth(), 1, RelationshipTier.STRANGER);
-        assertEquals(0, progress.chosen());
-        assertEquals(3, progress.total());
         assertEquals(5, progress.nextCombat().orElseThrow().unlock().level());
         assertEquals("combat", progress.nextCombat().orElseThrow().trackId());
         assertEquals(RelationshipTier.FRIEND, progress.nextBond().orElseThrow().unlock().tier().orElseThrow());
@@ -60,23 +58,20 @@ class GrowthProgressTest {
     }
 
     @Test
-    void chosenPicksAreCountedAndAFullyReachedTrackHasNoNextPick() {
+    void aTrackWithNoLockedTierLeftHasNoNextPick() {
         CompanionGrowth growth = new CompanionGrowth();
         growth.recordPick("combat", 0, "test:tough");
         growth.recordPick("combat", 1, "test:opening");
         GrowthProgress progress = progress(growth, 10, RelationshipTier.STRANGER);
-        assertEquals(2, progress.chosen());
         assertTrue(progress.nextCombat().isEmpty());
         assertTrue(progress.nextBond().isPresent());
     }
 
     @Test
-    void theSecretTierIsNeverCountedOrNamedAsTheNextPick() {
+    void theSecretTierIsNeverNamedAsTheNextPick() {
         CompanionGrowth growth = new CompanionGrowth();
         growth.recordPick("heart", 0, "test:eager");
         GrowthProgress progress = progress(growth, 1, RelationshipTier.FRIEND);
-        assertEquals(1, progress.chosen());
-        assertEquals(3, progress.total());
         assertTrue(progress.nextBond().isEmpty());
     }
 }
