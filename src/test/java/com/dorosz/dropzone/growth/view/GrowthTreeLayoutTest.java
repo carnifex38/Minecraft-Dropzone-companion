@@ -252,6 +252,23 @@ class GrowthTreeLayoutTest {
     }
 
     @Test
+    void everyTierRowSitsAtLeastThirtyTwoUnitsFromTheNext() {
+        for (int width : new int[] {LARGEST_CONTENT_WIDTH, 300, SMALLEST_CONTENT_WIDTH}) {
+            for (GrowthTreeLayout.Section section : layout(width).sections()) {
+                List<GrowthTreeLayout.Band> bands = section.bands();
+                for (int index = 0; index + 1 < bands.size(); index++) {
+                    GrowthTreeLayout.Band above = bands.get(index);
+                    GrowthTreeLayout.Band below = bands.get(index + 1);
+                    int lowestAbove = above.nodes().stream().mapToInt(node -> node.rect().bottom()).max().orElseThrow();
+                    int highestBelow = below.nodes().stream().mapToInt(node -> node.rect().y()).min().orElseThrow();
+                    int gap = above.height() - lowestAbove + highestBelow;
+                    assertTrue(gap >= 32, "tiers " + index + " and " + (index + 1) + " are only " + gap + " units apart at width " + width);
+                }
+            }
+        }
+    }
+
+    @Test
     void theTotalHeightAddsTheHeadersAndEveryBand() {
         GrowthTreeLayout layout = layout(300);
         int expected = HEADER_HEIGHT + layout.sections().get(0).bands().stream().mapToInt(GrowthTreeLayout.Band::height).sum();

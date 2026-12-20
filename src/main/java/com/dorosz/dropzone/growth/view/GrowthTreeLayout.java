@@ -11,7 +11,7 @@ public record GrowthTreeLayout(Config config, int width, int headerHeight, List<
     static final int COLUMN_GAP = 6;
     static final int BOX_GAP = 6;
     static final int TRACK_GAP = BOX_GAP + 2 * BOX_PAD;
-    static final int STUB = 8;
+    static final int STUB = 16;
     static final int CAPTION_PAD = 3;
 
     public enum Arrangement {
