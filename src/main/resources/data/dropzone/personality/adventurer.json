@@ -78,7 +78,9 @@
         "With you, always. Best part of any story, honestly."
       ],
       "bonded": [
-        "With you. Every time, no question."
+        "With you. Every time, no question.",
+        "Lead on. I'd follow you into any chapter, even the dull ones.",
+        "Right behind you. Best seat in the whole story."
       ]
     },
     "chat.cmd_hold": {
@@ -95,7 +97,9 @@
         "I'll hold right here. Come back with a good story, okay?"
       ],
       "bonded": [
-        "Holding. You'll find me right here, same as always."
+        "Holding. You'll find me right here, same as always.",
+        "Holding. I'll keep the page marked until you're back.",
+        "I'll stay put. Go collect a good story. I'll want every detail."
       ]
     },
     "chat.cmd_attack": {
@@ -112,7 +116,9 @@
         "The %s doesn't stand a chance. This chapter's mine!"
       ],
       "bonded": [
-        "The %s? Already on it. Watch me write the ending."
+        "The %s? Already on it. Watch me write the ending.",
+        "A %s? I've written worse villains. Stay back and enjoy the show.",
+        "That %s picked the wrong story to walk into. I'm on it."
       ]
     },
     "chat.cmd_move": {
@@ -129,7 +135,9 @@
         "On my way there. Save me a line in the next scene!"
       ],
       "bonded": [
-        "I'll take that spot. You know where to find me."
+        "I'll take that spot. You know where to find me.",
+        "Going. I'll hold that spot and keep the next scene warm for you.",
+        "That spot's mine for now. Come find me when the plot moves again."
       ]
     },
     "chat.cmd_mine": {

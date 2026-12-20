@@ -78,7 +78,9 @@
         "With you. Always. Don't make me repeat that."
       ],
       "bonded": [
-        "With you. Not going anywhere, and that's final."
+        "With you. Not going anywhere, and that's final.",
+        "On you. Keep up. ...Kidding. I'll keep up with you.",
+        "Following. Eyes up, pace steady. I've got your six, as always."
       ]
     },
     "chat.cmd_hold": {
@@ -95,7 +97,9 @@
         "Held. Don't go getting into trouble without me."
       ],
       "bonded": [
-        "Holding. I'll be right here, same as always."
+        "Holding. I'll be right here, same as always.",
+        "Holding. Don't make me wait. ...Take your time. I'm not going anywhere.",
+        "Staying put. I'll hold this ground like it's my own."
       ]
     },
     "chat.cmd_attack": {
@@ -112,7 +116,9 @@
         "That %s picked the wrong fight. I've got this."
       ],
       "bonded": [
-        "The %s is done. Don't even bother watching."
+        "The %s is done. Don't even bother watching.",
+        "The %s? Stand down. This is what I'm for.",
+        "That %s is going down. Don't watch. Actually, watch. You might learn something."
       ]
     },
     "chat.cmd_move": {
@@ -129,7 +135,9 @@
         "Going. I'll have that spot secured before you blink."
       ],
       "bonded": [
-        "Position taken. Nobody gets past me there."
+        "Position taken. Nobody gets past me there.",
+        "Moving out. I'll hold the post. Don't leave me standing there too long.",
+        "Heading to the spot. Nobody gets by me, and nobody gets to you."
       ]
     },
     "chat.cmd_mine": {

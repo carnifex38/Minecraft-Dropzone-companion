@@ -78,7 +78,9 @@
         "Course. Lead the way."
       ],
       "bonded": [
-        "Always, partner. Not going anywhere."
+        "Always, partner. Not going anywhere.",
+        "Right behind you, partner. Where else would I be?",
+        "Following, partner. Lead on. I'll complain later. Maybe."
       ]
     },
     "chat.cmd_hold": {
@@ -95,7 +97,9 @@
         "Holding. I'll keep the spot warm."
       ],
       "bonded": [
-        "Holding, partner. I'll be right here."
+        "Holding, partner. I'll be right here.",
+        "Holding, partner. I'll keep the place from falling apart.",
+        "I'll be here, partner. Don't be long. It's boring without you."
       ]
     },
     "chat.cmd_attack": {
@@ -112,7 +116,9 @@
         "The %s? Say no more. Handled."
       ],
       "bonded": [
-        "The %s doesn't get a say in this, partner."
+        "The %s doesn't get a say in this, partner.",
+        "The %s? I've got it, partner. Don't make a big deal of it.",
+        "That %s isn't a problem, partner. It's just a job."
       ]
     },
     "chat.cmd_move": {
@@ -129,7 +135,9 @@
         "Going. I'll be at that spot when you want me."
       ],
       "bonded": [
-        "Moving out, partner. You know where to find me."
+        "Moving out, partner. You know where to find me.",
+        "On my way, partner. I'll hold the spot. Don't take forever.",
+        "Moving, partner. Consider that spot claimed."
       ]
     },
     "chat.cmd_mine": {

@@ -78,7 +78,9 @@
         "At your side, always. The current agrees with this arrangement."
       ],
       "bonded": [
-        "With you, permanently. That's not theory - that's fact now."
+        "With you, permanently. That's not theory - that's fact now.",
+        "With you. I've stopped calling it a decision. It's just how I move now.",
+        "Following. Lead on. I'll keep the theories to myself. Mostly."
       ]
     },
     "chat.cmd_hold": {
@@ -95,7 +97,9 @@
         "Holding. I'll keep the current steady until you're back."
       ],
       "bonded": [
-        "Holding, as always. You'll find the current right where you left it."
+        "Holding, as always. You'll find the current right where you left it.",
+        "Holding. I'll map the spot while I wait. Take your time.",
+        "I'll stay. Go on. The current will carry you back to me."
       ]
     },
     "chat.cmd_attack": {
@@ -112,7 +116,9 @@
         "The %s has no idea what's coming. I've run the numbers."
       ],
       "bonded": [
-        "The %s is already as good as studied. Consider it handled."
+        "The %s is already as good as studied. Consider it handled.",
+        "The %s? Predictable. Step back and watch. I'll keep it short.",
+        "That %s is about to learn something. Stay behind me."
       ]
     },
     "chat.cmd_move": {
@@ -129,7 +135,9 @@
         "On my way. That spot has promising currents, I think."
       ],
       "bonded": [
-        "Relocating - and I'll keep that spot warm for you."
+        "Relocating - and I'll keep that spot warm for you.",
+        "Moving. I'll hold that ground and wait for you. Don't be long.",
+        "Going. I'll keep that position steady until you call."
       ]
     },
     "chat.cmd_mine": {

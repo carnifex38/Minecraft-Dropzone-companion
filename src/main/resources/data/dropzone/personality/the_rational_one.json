@@ -78,7 +78,9 @@
         "With you. Always the most efficient arrangement."
       ],
       "bonded": [
-        "With you. That's not changing."
+        "With you. That's not changing.",
+        "Following. I've optimized my route to be exactly behind you.",
+        "With you. I ran the alternatives. None were better."
       ]
     },
     "chat.cmd_hold": {
@@ -95,7 +97,9 @@
         "Holding position. I'll be here when you return."
       ],
       "bonded": [
-        "Holding. Waiting is efficient when it's for you."
+        "Holding. Waiting is efficient when it's for you.",
+        "Holding. I'll use the time to think. About the task, mostly.",
+        "Staying. Return at your convenience. I'll be exactly where you left me."
       ]
     },
     "chat.cmd_attack": {
@@ -112,7 +116,9 @@
         "The %s will be dealt with. Stay clear."
       ],
       "bonded": [
-        "The %s is already handled. Proceeding."
+        "The %s is already handled. Proceeding.",
+        "The %s? Probability of success: high. Probability of you needing to help: low.",
+        "I've assessed the %s. It will not be a problem. Please stay back."
       ]
     },
     "chat.cmd_move": {
@@ -129,7 +135,9 @@
         "Relocating. I'll hold that position."
       ],
       "bonded": [
-        "Moving. I'll be at that spot when needed."
+        "Moving. I'll be at that spot when needed.",
+        "Moving. I'll hold that position until you call, however long it takes.",
+        "Going. The spot's secured on arrival. Don't worry about it."
       ]
     },
     "chat.cmd_mine": {

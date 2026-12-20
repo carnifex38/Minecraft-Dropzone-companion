@@ -78,7 +78,9 @@
         "With you, always. Go on ahead."
       ],
       "bonded": [
-        "Try losing me. I dare you."
+        "Try losing me. I dare you.",
+        "I'm right behind you. I always will be. Even when it's embarrassing.",
+        "Following! You don't have to look back. I'm here."
       ]
     },
     "chat.cmd_hold": {
@@ -95,7 +97,9 @@
         "Holding here. I'll be right here when you're back."
       ],
       "bonded": [
-        "I'll wait. I always will, you know that."
+        "I'll wait. I always will, you know that.",
+        "I'll stay put. I'm not nervous when I know you're coming back.",
+        "Holding! I'll be brave while you're gone. I promise."
       ]
     },
     "chat.cmd_attack": {
@@ -112,7 +116,9 @@
         "I'll take the %s. I'm braver than I look, promise."
       ],
       "bonded": [
-        "The %s doesn't scare me. Not with you here."
+        "The %s doesn't scare me. Not with you here.",
+        "The %s? I'll do it. I'm still scared, but I'm not scared enough to stay back.",
+        "That %s won't get past me. I'm... kind of fierce, apparently. For you."
       ]
     },
     "chat.cmd_move": {
@@ -129,7 +135,9 @@
         "Going there now. Come find me - I'll be waiting."
       ],
       "bonded": [
-        "I'll wait right there. I'd wait anywhere for you."
+        "I'll wait right there. I'd wait anywhere for you.",
+        "I'll go. And I'll wait there, even if it takes forever. I'm good at waiting.",
+        "Okay, off I go! I'll hold that spot. Come find me when you're ready."
       ]
     },
     "chat.cmd_mine": {

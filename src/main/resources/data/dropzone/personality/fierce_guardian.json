@@ -78,7 +78,9 @@
         "With you. Always. Try losing me, I dare you."
       ],
       "bonded": [
-        "Right here. Not going anywhere, not ever."
+        "Right here. Not going anywhere, not ever.",
+        "Right on your heels, partner. Where you go, I go.",
+        "With you, partner. Try and shake me."
       ]
     },
     "chat.cmd_hold": {
@@ -95,7 +97,9 @@
         "Holding the spot. Hurry back before I get bored."
       ],
       "bonded": [
-        "Holding. I'll keep the place safe until you're back."
+        "Holding. I'll keep the place safe until you're back.",
+        "I'll hold. Anyone wants through, they go through me first, partner.",
+        "Holding, partner. Come back in one piece. That's an order. From me."
       ]
     },
     "chat.cmd_attack": {
@@ -112,7 +116,9 @@
         "That %s is toast. Count on it."
       ],
       "bonded": [
-        "The %s picked a bad day. Nothing's getting past me."
+        "The %s picked a bad day. Nothing's getting past me.",
+        "The %s wants a fight, partner? Good. I'm in the mood.",
+        "That %s is mine, partner. Stay back and let me work."
       ]
     },
     "chat.cmd_move": {
@@ -129,7 +135,9 @@
         "Moving out. I'll hold it until you whistle."
       ],
       "bonded": [
-        "That spot's mine now. Come find me."
+        "That spot's mine now. Come find me.",
+        "On it, partner. That spot's mine till you say different.",
+        "Moving. I'll keep it safe, partner. Nobody touches it."
       ]
     },
     "chat.cmd_mine": {

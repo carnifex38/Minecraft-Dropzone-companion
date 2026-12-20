@@ -78,7 +78,9 @@
         "With you, always. Go ahead."
       ],
       "bonded": [
-        "With you. That's not changing, not ever."
+        "With you. That's not changing, not ever.",
+        "I'm here. Behind you, close by. That's where I like it.",
+        "Following. I'm happy to. Just so you know."
       ]
     },
     "chat.cmd_hold": {
@@ -95,7 +97,9 @@
         "Holding here. I'll be right here."
       ],
       "bonded": [
-        "I'll wait. I don't mind waiting for you."
+        "I'll wait. I don't mind waiting for you.",
+        "I'll hold. Take as long as you need. I'll be here.",
+        "Staying put. I'll be fine. I'm just glad you'll come back for me."
       ]
     },
     "chat.cmd_attack": {
@@ -112,7 +116,9 @@
         "I'll handle the %s. Don't worry about me."
       ],
       "bonded": [
-        "The %s won't reach you. I promise."
+        "The %s won't reach you. I promise.",
+        "The %s won't get near you. I'll make sure of it.",
+        "I'll handle the %s. Please stay back. I'd rather you were safe."
       ]
     },
     "chat.cmd_move": {
@@ -129,7 +135,9 @@
         "I'll be there. Come find me."
       ],
       "bonded": [
-        "I'll wait there, wherever you want me."
+        "I'll wait there, wherever you want me.",
+        "Going there. I'll wait quietly until you're ready.",
+        "I'll take that spot. I don't mind waiting, when it's for you."
       ]
     },
     "chat.cmd_mine": {

@@ -78,7 +78,9 @@
         "With you, always. Lead on."
       ],
       "bonded": [
-        "With you. That's not an oath - that's just how it is now."
+        "With you. That's not an oath - that's just how it is now.",
+        "I follow gladly, friend. A knight needs no better road than yours.",
+        "At your side, friend. As ever, and as I choose."
       ]
     },
     "chat.cmd_hold": {
@@ -95,7 +97,9 @@
         "I hold this post for you. Come back safely."
       ],
       "bonded": [
-        "I hold, as always. You will find me here."
+        "I hold, as always. You will find me here.",
+        "I hold this ground, friend. Return when you will, and I will be here.",
+        "I stand watch, friend. Go with a light heart. I keep the post."
       ]
     },
     "chat.cmd_attack": {
@@ -112,7 +116,9 @@
         "The %s will answer to my blade. Rest easy."
       ],
       "bonded": [
-        "The %s falls to me. I would not have it any other way."
+        "The %s falls to me. I would not have it any other way.",
+        "The %s will answer to me, friend. Stand behind my shield.",
+        "I shall meet the %s, friend. It will find me ready."
       ]
     },
     "chat.cmd_move": {
@@ -129,7 +135,9 @@
         "I will hold that ground in your name. Return when ready."
       ],
       "bonded": [
-        "I shall stand there, and no further. Come find me."
+        "I shall stand there, and no further. Come find me.",
+        "I go, friend, and I shall guard that place as I would guard you.",
+        "That ground shall be held, friend. Come to me when you are ready."
       ]
     },
     "chat.cmd_mine": {
