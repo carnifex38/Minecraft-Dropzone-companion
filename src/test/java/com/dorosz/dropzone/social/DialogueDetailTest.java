@@ -83,4 +83,50 @@ class DialogueDetailTest {
     void aCompanionNameAfterAnArticleKeepsItsCase() {
         assertEquals("an Ernie", DialogueDetail.format("a %s", "banter.friendly.open", "Ernie"));
     }
+
+    @Test
+    void aDetailAtTheStartOfALineIsCapitalized() {
+        assertEquals("Obsidian is beyond this pick.", DialogueDetail.format("%s is beyond this pick.", "chat.cmd_mine_no_pickaxe", "Obsidian"));
+        assertEquals("Zombie ahead! I've got this.", DialogueDetail.format("%s ahead! I've got this.", "event.mob_encounter", "Zombie"));
+        assertEquals("Iron ore, and a good vein of it.", DialogueDetail.format("%s, and a good vein of it.", "event.ore_found", "Iron Ore"));
+        assertEquals("A village is about 12 blocks to the north, I'd say.", DialogueDetail.format("%s, I'd say.", "chat.query.locate_found", "a Village is about 12 blocks to the north"));
+    }
+
+    @Test
+    void aDetailAfterTheEndOfASentenceIsCapitalized() {
+        assertEquals("Nothing yet. Zombie ahead.", DialogueDetail.format("Nothing yet. %s ahead.", "event.mob_encounter", "Zombie"));
+        assertEquals("Watch out! Zombie ahead.", DialogueDetail.format("Watch out! %s ahead.", "event.mob_encounter", "Zombie"));
+        assertEquals("Ready? Zombie ahead.", DialogueDetail.format("Ready? %s ahead.", "event.mob_encounter", "Zombie"));
+        assertEquals("He said \"go.\" Zombie ahead.", DialogueDetail.format("He said \"go.\" %s ahead.", "event.mob_encounter", "Zombie"));
+    }
+
+    @Test
+    void aDetailInTheMiddleOfASentenceStaysLowercase() {
+        assertEquals("Spotted a zombie ahead.", DialogueDetail.format("Spotted a %s ahead.", "event.mob_encounter", "Zombie"));
+        assertEquals("Okay, so, zombie.", DialogueDetail.format("Okay, so, %s.", "event.mob_encounter", "Zombie"));
+        assertEquals("Listen up: zombie.", DialogueDetail.format("Listen up: %s.", "event.mob_encounter", "Zombie"));
+        assertEquals("No sign of a village nearby.", DialogueDetail.format("No sign of %s nearby.", "chat.query.locate_not_found", "a Village"));
+    }
+
+    @Test
+    void anEllipsisDoesNotStartASentence() {
+        assertEquals("I think... a village is about 12 blocks to the north. I'm sure.", DialogueDetail.format("I think... %s. I'm sure.", "chat.query.locate_found", "a Village is about 12 blocks to the north"));
+    }
+
+    @Test
+    void anArticleBeforeTheSlotIsNotASentenceStartSoOnlyTheArticleKeepsItsCapital() {
+        assertEquals("An enderman! Perfect.", DialogueDetail.format("A %s! Perfect.", "event.mob_encounter", "Enderman"));
+    }
+
+    @Test
+    void aCompanionNameAtTheStartOfALineIsCapitalizedAndOtherwiseKeepsItsCase() {
+        assertEquals("Luna fights.", DialogueDetail.format("%s fights.", "event.ally_in_combat", "luna"));
+        assertEquals("Help Luna.", DialogueDetail.format("Help %s.", "event.ally_in_combat", "Luna"));
+    }
+
+    @Test
+    void aLineWithoutAnyDetailIsUntouchedByTheCapitalization() {
+        assertEquals("Hello there.", DialogueDetail.format("Hello there.", "greeting", ""));
+        assertEquals("", DialogueDetail.capitalizeAtSentenceStart("%s down.", ""));
+    }
 }

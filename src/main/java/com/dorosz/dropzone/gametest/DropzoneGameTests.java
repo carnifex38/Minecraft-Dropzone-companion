@@ -12146,6 +12146,26 @@ public final class DropzoneGameTests {
     }
 
     @GameTest(template = "empty")
+    public static void aDetailThatStartsASpokenSentenceIsCapitalizedAndOneInsideItIsNot(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        companion.setPersonalityId("dropzone:reluctant_pragmatist");
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        java.util.Set<String> spoken = new java.util.HashSet<>();
+        for (int draw = 0; draw < 40; draw++) {
+            companion.speakLineAtTier(DialogueCategory.EVENT_BARK, "event.ore_found", "Iron Ore", RelationshipTier.BONDED).ifPresent(spoken::add);
+        }
+        helper.assertTrue(spoken.contains("Iron ore, right there. Good work. Let's get it before something else does."), "a detail that starts the line must be capitalized, got " + spoken);
+        helper.assertTrue(spoken.contains("There's the iron ore. Knew we'd find you eventually, partner."), "a detail inside a sentence must stay lowercase, got " + spoken);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void ambientLinesAndCallbacksAreSuppressedWhileSleeping(GameTestHelper helper) {
         ServerPlayer player = helper.makeMockServerPlayerInLevel();
         CompanionEntity companion = createCompanion(helper);
