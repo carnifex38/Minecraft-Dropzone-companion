@@ -96,6 +96,7 @@ class ShippedPerkTextTest {
         assertEquals(List.of("0.6"), perks.get("dropzone:quick_draw").displayValues());
         assertEquals(List.of("25", "40"), perks.get("dropzone:giant_slayer").displayValues());
         assertEquals(List.of("4", "10"), perks.get("dropzone:sturdy_bond").displayValues());
+        assertEquals(List.of("10", "10"), perks.get("dropzone:eager").displayValues());
         assertEquals(List.of("15", "3", "6", "5"), perks.get("dropzone:momentum").displayValues());
         assertEquals(List.of("50", "8", "60", "30", "15"), perks.get("dropzone:rally").displayValues());
         assertEquals(List.of("1", "25", "50", "1", "25", "50"), perks.get("dropzone:ascendant").displayValues());
@@ -125,7 +126,7 @@ class ShippedPerkTextTest {
                         growth.recordPick("combat", 0, "dropzone:fierce");
                     }
                     if (picked >= 2) {
-                        growth.recordPick("heart", 0, "dropzone:cheerful");
+                        growth.recordPick("heart", 0, "dropzone:eager");
                     }
                     GrowthTreeView view = GrowthTreeView.build(
                             true, tree, growth,

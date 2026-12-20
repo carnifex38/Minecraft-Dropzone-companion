@@ -119,12 +119,12 @@ import net.neoforged.neoforge.network.PacketDistributor;
 public class CompanionScreen extends Screen {
     enum Tab {
         BEHAVIOR("dropzone.screen.tab.behavior", Items.COMPASS),
+        GROWTH("dropzone.screen.tab.growth", Items.EXPERIENCE_BOTTLE),
         INVENTORY("dropzone.screen.tab.inventory", Items.CHEST),
         HOME_BASE("dropzone.screen.tab.home_base", Items.RED_BED),
         WORK("dropzone.screen.tab.work", Items.CRAFTING_TABLE),
         CUSTOMIZE("dropzone.screen.tab.customize", Items.NAME_TAG),
-        INFO("dropzone.screen.tab.info", Items.WRITTEN_BOOK),
-        GROWTH("dropzone.screen.tab.growth", Items.EXPERIENCE_BOTTLE);
+        INFO("dropzone.screen.tab.info", Items.WRITTEN_BOOK);
 
         final Component label;
         final Item icon;

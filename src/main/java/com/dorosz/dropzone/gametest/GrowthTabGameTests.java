@@ -206,7 +206,7 @@ public final class GrowthTabGameTests {
         ServerPlayer owner = GrowthEffectGameTests.owner(helper, 5);
         CompanionEntity companion = companionAt(helper, owner, 50, 700, CombatProfile.MELEE);
         for (int tier = 0; tier < 4; tier++) {
-            companion.growth().recordPick("heart", tier, "dropzone:cheerful");
+            companion.growth().recordPick("heart", tier, "dropzone:eager");
         }
         try {
             GrowthPicks.Request request = new GrowthPicks.Request("heart", 4, 0, 0);
@@ -246,7 +246,7 @@ public final class GrowthTabGameTests {
         ServerPlayer owner = GrowthEffectGameTests.owner(helper, 5);
         CompanionEntity companion = companionAt(helper, owner, 10, 700, CombatProfile.MELEE);
         companion.growth().recordPick("combat", 0, "dropzone:tough");
-        companion.growth().recordPick("heart", 0, "dropzone:cheerful");
+        companion.growth().recordPick("heart", 0, "dropzone:eager");
         int xp = companion.growth().combatXp();
         try {
             GrowthRequests.Outcome reset = GrowthRequests.reset(owner, new ResetGrowthPayload(companion.getId()));
@@ -267,7 +267,7 @@ public final class GrowthTabGameTests {
         ServerPlayer owner = GrowthEffectGameTests.owner(helper, 5);
         CompanionEntity companion = companionAt(helper, owner, 12, 400, CombatProfile.MELEE);
         companion.growth().recordPick("combat", 0, "dropzone:fierce");
-        companion.growth().recordPick("heart", 0, "dropzone:cheerful");
+        companion.growth().recordPick("heart", 0, "dropzone:eager");
         try {
             GrowthStatePayload state = GrowthRequests.stateOf(companion, owner.getUUID());
             helper.assertValueEqual(state.entityId(), companion.getId(), "the entity id");
@@ -276,7 +276,7 @@ public final class GrowthTabGameTests {
             helper.assertValueEqual(state.treeId(), "dropzone:default", "the tree id");
             helper.assertValueEqual(
                     state.picks(),
-                    List.of(new GrowthStatePayload.Pick("combat", 0, "dropzone:fierce"), new GrowthStatePayload.Pick("heart", 0, "dropzone:cheerful")),
+                    List.of(new GrowthStatePayload.Pick("combat", 0, "dropzone:fierce"), new GrowthStatePayload.Pick("heart", 0, "dropzone:eager")),
                     "the picks"
             );
             GrowthStatePayload decoded = roundTrip(GrowthStatePayload.STREAM_CODEC, state);

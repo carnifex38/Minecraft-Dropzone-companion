@@ -46,7 +46,7 @@ final class TestTrees {
                                 slot(GrowthLane.RANGED, "test:draw", "test:arrows"))
                 ),
                 heartTrack(
-                        bondTier(RelationshipTier.FRIEND, false, slot(GrowthLane.ALL, "test:cheerful", "test:sturdy")),
+                        bondTier(RelationshipTier.FRIEND, false, slot(GrowthLane.ALL, "test:eager", "test:sturdy")),
                         bondTier(RelationshipTier.BONDED, true, slot(GrowthLane.ALL, "test:spouse", "test:sworn"))
                 )
         );

@@ -38,7 +38,7 @@ class CompanionGrowthTest {
         CompanionGrowth growth = new CompanionGrowth();
         growth.recordPick("combat", 0, "dropzone:tough");
         growth.recordPick("combat", 2, "dropzone:momentum");
-        growth.recordPick("heart", 0, "dropzone:cheerful");
+        growth.recordPick("heart", 0, "dropzone:eager");
         assertEquals(Optional.of("dropzone:tough"), growth.pickAt("combat", 0));
         assertEquals(Optional.empty(), growth.pickAt("combat", 1));
         assertEquals(Optional.empty(), growth.pickAt("other", 0));
@@ -98,7 +98,7 @@ class CompanionGrowthTest {
     @Test
     void clearingTheLastPickOfATrackRemovesTheTrack() {
         CompanionGrowth growth = new CompanionGrowth();
-        growth.recordPick("heart", 0, "dropzone:cheerful");
+        growth.recordPick("heart", 0, "dropzone:eager");
         assertTrue(growth.clearPick("heart", 0));
         assertTrue(growth.picksView().isEmpty());
         assertTrue(growth.isEmpty());

@@ -4,13 +4,20 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 
+import com.dorosz.dropzone.growth.GrowthLane;
+import com.dorosz.dropzone.growth.GrowthMeter;
 import com.dorosz.dropzone.growth.data.GrowthDefinitions;
 import com.dorosz.dropzone.growth.data.GrowthRules;
+import com.dorosz.dropzone.growth.data.PerkDefinition;
+import com.dorosz.dropzone.growth.data.TreeDefinition;
 import com.dorosz.dropzone.growth.state.CompanionGrowth;
 import com.dorosz.dropzone.social.RelationshipTier;
 
@@ -129,8 +136,34 @@ class ActiveGrowthCompilerTest {
     }
 
     @Test
+    void eagerRaisesAttackSpeedByATenthOfTheTotalOnlyNearTheOwner() {
+        ActiveGrowth active = ShippedGrowthData.compile(ShippedGrowthData.picks("heart/0/eager"), 1, RelationshipTier.FRIEND);
+        assertEquals(1, active.attributeTerms().length);
+        ActiveGrowth.AttributeTerm term = active.attributeTerms()[0];
+        assertEquals("minecraft:generic.attack_speed", term.attributeId());
+        assertEquals(AttributeOperation.ADD_MULTIPLIED_TOTAL, term.operation());
+        assertEquals(0.1D, term.amount(), 1.0e-9D);
+        assertEquals(10.0D, term.nearOwnerRadius(), 1.0e-9D);
+        assertSame(ActiveGrowth.NONE, ShippedGrowthData.compile(ShippedGrowthData.picks("heart/0/eager"), 1, RelationshipTier.ACQUAINTANCE));
+    }
+
+    @Test
     void dialogueWeightsDefaultToOneAndRaiseTheNamedTopics() {
-        ActiveGrowth active = ShippedGrowthData.compile(ShippedGrowthData.picks("heart/0/cheerful"), 1, RelationshipTier.FRIEND);
+        GrowthDefinitions shipped = ShippedGrowthData.definitions();
+        PerkDefinition chatty = new PerkDefinition("test:chatty", "minecraft:honey_bottle", Optional.empty(),
+                List.of(new GrowthEffect.DialogueWeight(Map.of(DialogueWeights.BANTER, 1.5D, DialogueWeights.RETELLING, 1.5D))));
+        TreeDefinition tree = new TreeDefinition(GrowthDefinitions.DEFAULT_TREE_ID, List.of(
+                new TreeDefinition.Track("heart", GrowthMeter.BOND, List.of(
+                        new TreeDefinition.Tier(TreeDefinition.Unlock.atTier(RelationshipTier.FRIEND), false, List.of(
+                                new TreeDefinition.Slot(GrowthLane.ALL, Optional.empty(), List.of(
+                                        new TreeDefinition.Option("test:chatty", Optional.empty()),
+                                        new TreeDefinition.Option("dropzone:sturdy_bond", Optional.empty())))))))));
+        Map<String, PerkDefinition> perks = new HashMap<>(shipped.perks());
+        perks.put(chatty.id(), chatty);
+        GrowthDefinitions definitions = new GrowthDefinitions(shipped.rules(), perks, Map.of(GrowthDefinitions.DEFAULT_TREE_ID, tree), shipped.unavailablePerks(), 1L);
+        CompanionGrowth growth = new CompanionGrowth();
+        growth.recordPick("heart", 0, "test:chatty");
+        ActiveGrowth active = ShippedGrowthData.compile(definitions, growth, 1, RelationshipTier.FRIEND);
         assertEquals(1.5D, active.dialogueWeight(DialogueWeights.BANTER), 1.0e-9D);
         assertEquals(1.5D, active.dialogueWeight(DialogueWeights.RETELLING), 1.0e-9D);
         assertEquals(1.0D, active.dialogueWeight("anything_else"), 1.0e-9D);

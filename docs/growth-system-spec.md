@@ -50,7 +50,7 @@ Non-goals:
 
 ## 2. What the player sees
 
-A seventh tab on the companion window, Growth, with a badge showing the number of picks waiting. Left: the companion's head, profile, a Combat level bar (experience from orbs), a Bond bar (the existing tiers), a "picks waiting" count on each, Reset (free, behind a confirm), and the Life bond keepsake the companion holds, if any. Right: a tall tree that scrolls with the wheel or by dragging, Combat on the left and Heart on the right, with the tier numbers I to V down the side. Clicking a node opens its detail below the tree: "The decision" (what the two options trade), then the cards with name, effect, a "Suits ..." line, and a Choose button. Lanes not used by the companion's profile are greyed out. The Life bond tier is two dashed "?" nodes captioned "???" until a Vow is sworn, then two nodes, each with a riddle.
+A seventh tab on the companion window, Growth (listed second, right under Behavior), with a badge showing the number of picks waiting. Left: the companion's head, profile, a Combat level bar (experience from orbs), a Bond bar (the existing tiers), a "picks waiting" count on each, Reset (free, behind a confirm), and the Life bond keepsake the companion holds, if any. Right: a tall tree that scrolls with the wheel or by dragging, Combat on the left and Heart on the right, with the tier numbers I to V down the side. Clicking a node opens its detail below the tree: "The decision" (what the two options trade), then the cards with name, effect, a "Suits ..." line, and a Choose button. Lanes not used by the companion's profile are greyed out. The Life bond tier is two dashed "?" nodes captioned "???" until a Vow is sworn, then two nodes, each with a riddle.
 
 The interactive mockup is not stored in the repository; section 5 is its content.
 
@@ -168,7 +168,7 @@ The vocabulary is closed in format 1. A "strength" is the one number Mastery sca
 | `bow_interval` | `min_attack_interval` | Shortens the bow goal's cooldown. | the goal's `start` |
 | `target_mark` | `bonus`, `duration_ticks` | A target the carrier hit takes more damage from every companion of the same owner, the carrier included. | mark on `LivingDamageEvent.Post`, apply on `LivingIncomingDamageEvent` |
 | `aura_damage_taken` | `reduction`, `radius` | The carrier and every same-owner companion within the radius take less damage. | `LivingDamageEvent.Pre` |
-| `dialogue_weight` | topic weights | Talks more. | the existing dialogue pipeline |
+| `dialogue_weight` | topic weights | Talks more. No shipped perk uses it since Cheerful became Eager (2026-12-19); the effect stays supported for datapacks and addons. | the existing dialogue pipeline |
 | `mastery` | `factor` | Multiplies the strength of every effect on perks picked in tiers I to IV. | compile |
 
 Conditions in `when` (all must hold): `self_health_below` (a fraction), `target_max_health_at_least`, `first_hit_on_target` (the target is recorded on `Post`, so a hit that was rejected does not count), `near_owner` (a radius), `out_of_combat`. Unknown condition keys fail validation for that perk, not silently.
@@ -231,7 +231,7 @@ Every number is a placeholder to tune by playing; none has been measured. "Cost"
 
 | Tier (bond) | Perk | Effects | Cost |
 | --- | --- | --- | --- |
-| Friend (150) | Cheerful | `dialogue_weight` more banter and retellings | C |
+| Friend (150) | Eager | `attribute` attack speed +10% (`add_multiplied_total`) when `near_owner` 10 | C |
 | | Sturdy Bond | `attribute` armor +4 when `near_owner` 10 | C |
 | Close (350) | Comfort | `regen` 1 heart per 20 s, out of combat, near owner | C |
 | | Brave Heart | `damage_dealt` +10% when `near_owner` 10 | B |

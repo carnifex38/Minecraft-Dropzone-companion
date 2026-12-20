@@ -48,7 +48,7 @@ class GrowthTreeViewTest {
                                 slot(GrowthLane.RANGED, "test:draw", "test:arrows")))
                 )),
                 new TreeDefinition.Track("heart", GrowthMeter.BOND, List.of(
-                        new TreeDefinition.Tier(TreeDefinition.Unlock.atTier(RelationshipTier.FRIEND), false, List.of(slot(GrowthLane.ALL, "test:cheerful", "test:sturdy"))),
+                        new TreeDefinition.Tier(TreeDefinition.Unlock.atTier(RelationshipTier.FRIEND), false, List.of(slot(GrowthLane.ALL, "test:eager", "test:sturdy"))),
                         new TreeDefinition.Tier(TreeDefinition.Unlock.atTier(RelationshipTier.BONDED), true, List.of(offerSlot("test:spouse", "test:sworn")))
                 ))
         ));
@@ -130,7 +130,7 @@ class GrowthTreeViewTest {
     @Test
     void theSecretTierWaitsOnceTheTierBeforeIsPickedButNeverCountsAsAWaitingPick() {
         CompanionGrowth growth = new CompanionGrowth();
-        growth.recordPick("heart", 0, "test:cheerful");
+        growth.recordPick("heart", 0, "test:eager");
         GrowthTreeView view = view(growth, 25, RelationshipTier.BONDED, MELEE_LANES);
         GrowthTreeView.TierView secret = tier(view, "heart", 1);
         assertEquals(TierState.WAITING, secret.state());
@@ -144,7 +144,7 @@ class GrowthTreeViewTest {
     @Test
     void theSecretTierStaysLockedBelowItsBondEvenWithTheTierBeforePicked() {
         CompanionGrowth growth = new CompanionGrowth();
-        growth.recordPick("heart", 0, "test:cheerful");
+        growth.recordPick("heart", 0, "test:eager");
         GrowthTreeView.TierView secret = tier(view(growth, 25, RelationshipTier.CLOSE, MELEE_LANES), "heart", 1);
         assertEquals(TierState.LOCKED, secret.state());
         assertTrue(secret.slots().get(0).options().stream().allMatch(option -> option.state() == OptionState.LOCKED));
@@ -153,7 +153,7 @@ class GrowthTreeViewTest {
     @Test
     void aPickedLifeBondOptionIsMarkedAndTheOtherIsNotChosen() {
         CompanionGrowth growth = new CompanionGrowth();
-        growth.recordPick("heart", 0, "test:cheerful");
+        growth.recordPick("heart", 0, "test:eager");
         growth.recordPick("heart", 1, "test:sworn");
         GrowthTreeView.TierView secret = tier(view(growth, 25, RelationshipTier.BONDED, MELEE_LANES), "heart", 1);
         assertEquals(TierState.PICKED, secret.state());

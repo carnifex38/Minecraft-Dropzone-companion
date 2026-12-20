@@ -1,0 +1,15 @@
+{
+  "format": 1,
+  "icon": "minecraft:sugar",
+  "effects": [
+    {
+      "type": "dropzone:attribute",
+      "amount": 0.1,
+      "attribute": "minecraft:generic.attack_speed",
+      "operation": "add_multiplied_total",
+      "when": {
+        "near_owner": 10
+      }
+    }
+  ]
+}

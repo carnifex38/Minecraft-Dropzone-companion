@@ -53,7 +53,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder(Dropzone.MODID)
 @PrefixGameTestTemplate(false)
 public final class GrowthLifeBondGameTests {
-    private static final String[] VOW_SWORN = {"heart/0/cheerful", "heart/1/comfort", "heart/2/rally", "heart/3/endurance"};
+    private static final String[] VOW_SWORN = {"heart/0/eager", "heart/1/comfort", "heart/2/rally", "heart/3/endurance"};
     private static final String HEART = "heart";
     private static final int LIFE_BOND_TIER = 4;
     private static final int SPOUSE = 0;
@@ -124,7 +124,7 @@ public final class GrowthLifeBondGameTests {
 
             companion.setRelationship(owner.getUUID(), RelationshipData.EMPTY.withPoints(150));
             helper.assertTrue(GrowthRequests.choose(owner, friendTier).accepted(), "the Friend tier at 150 points");
-            helper.assertValueEqual(companion.growth().pickAt(HEART, 0), Optional.of("dropzone:cheerful"), "the stored Heart pick");
+            helper.assertValueEqual(companion.growth().pickAt(HEART, 0), Optional.of("dropzone:eager"), "the stored Heart pick");
         } finally {
             sweep(companion);
         }
@@ -135,7 +135,7 @@ public final class GrowthLifeBondGameTests {
     public static void theLifeBondTierStaysHiddenAndRefusedUntilAVowIsSworn(GameTestHelper helper) {
         GrowthEffectGameTests.floor(helper, 8);
         ServerPlayer owner = GrowthEffectGameTests.owner(helper, 5);
-        CompanionEntity companion = GrowthEffectGameTests.fighter(helper, owner, 2, "heart/0/cheerful", "heart/1/comfort", "heart/2/rally");
+        CompanionEntity companion = GrowthEffectGameTests.fighter(helper, owner, 2, "heart/0/eager", "heart/1/comfort", "heart/2/rally");
         companion.setNoAi(true);
         helper.getLevel().addFreshEntity(companion);
         owner.getInventory().add(ring());

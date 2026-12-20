@@ -997,7 +997,7 @@ The tab body was redrawn as a node tree on 2026-12-19 after the maintainer first
 
 Built 2026-12-19. The logic is pinned by unit tests and GameTests; the window itself has not been opened in a live game, so this section is the live check. Use `gradlew runClient` (or the install-profile launch) in a creative world with one owned companion, and repeat the relevant steps on a dedicated server with a second player for the ownership and join checks. Needs operator rights for the `/dropzone growth` and `/dropzone debugrelationship` shortcuts, with the companion within 16 blocks.
 
-- Open the companion window (sneak plus empty hand). A seventh nav entry, Growth, should be there. Resize the window and change the GUI scale from 1 to 4: the rail must still fit and show the entry, in labelled, compact and icons-only modes.
+- Open the companion window (sneak plus empty hand). A seventh nav entry, Growth, should be there, second in the rail right under Behavior. Resize the window and change the GUI scale from 1 to 4: the rail must still fit and show the entry, in labelled, compact and icons-only modes.
 - On a fresh companion the tab shows "Combat level 0" with an empty bar, the bond bar, "Picks waiting 0", the Reset button, the Combat and Heart sections with every tier locked and the Life bond tier as dashed "???". Nothing may overlap at any scale; scroll with the wheel to the end of both sections.
 - `/dropzone growth xp 54` (or collect orbs) to reach level 5: the badge on the Growth entry turns to 1 within about two seconds, even while another tab is open, and the first tier opens with "The decision" and two cards. Each card needs a readable name, a numeric description with no raw `%s` and no key text, a "Suits ..." line and a Choose button.
 - Choose one: the tier row shows the perk's name, the other card says "Not chosen", the badge goes away, and `/dropzone growth dump` agrees. A second pick in that tier must not be possible from the screen.
@@ -1005,7 +1005,7 @@ Built 2026-12-19. The logic is pinned by unit tests and GameTests; the window it
 - Raise the bond (`/dropzone debugrelationship 150`, then 200 more, then 350 more, or gifts) to Friend, Close and Bonded: the Heart tiers open one by one; the secret tier stays "???" and does not open or count in the badge.
 - Reset: the first click turns red and asks to click again; selecting another tab disarms it; the second click clears every pick, keeps the level and bar, and the badge returns. Pick again afterwards.
 - Perks of a missing mod (Iron's Spells Deep Well and the like, without the mod installed) show "Needs the irons_spellbooks mod" and no Choose button.
-- Datapack check: set `enabled` to false in a rules datapack and `/reload` with the tab open: the screen drops back to Behavior and the seventh entry disappears; set it back and it returns.
+- Datapack check: set `enabled` to false in a rules datapack and `/reload` with the tab open: the screen drops back to Behavior and the Growth entry disappears from under Behavior (the rail shows six tabs); set it back and it returns.
 - Dedicated server: join, open the window, pick and reset, then rejoin and confirm the picks are still there; a second player who does not own the companion cannot open its window at all.
 - Console and `latest.log` stay free of new errors while all of the above runs (the four known "classes are gone" NoClassDefFoundError lines in the GameTest log are unrelated).
 

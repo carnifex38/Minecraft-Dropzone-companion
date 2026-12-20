@@ -117,7 +117,7 @@ class GrowthPicksTest {
         CompanionGrowth growth = new CompanionGrowth();
         Standing bonded = standing(0, RelationshipTier.BONDED, MELEE_ONLY);
         assertEquals(Result.PREVIOUS_TIER_UNPICKED, check(bonded, growth, new Request("heart", 1, 0, 0)));
-        growth.recordPick("heart", 0, "test:cheerful");
+        growth.recordPick("heart", 0, "test:eager");
         assertEquals(Result.OK, check(bonded, growth, new Request("heart", 1, 0, 1)));
     }
 

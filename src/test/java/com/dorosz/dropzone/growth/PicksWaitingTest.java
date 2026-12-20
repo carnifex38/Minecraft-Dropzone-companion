@@ -31,7 +31,7 @@ class PicksWaitingTest {
         CompanionGrowth growth = new CompanionGrowth();
         assertEquals(0, PicksWaiting.count(TREE, growth, 0, RelationshipTier.ACQUAINTANCE));
         assertEquals(1, PicksWaiting.count(TREE, growth, 0, RelationshipTier.FRIEND));
-        growth.recordPick("heart", 0, "test:cheerful");
+        growth.recordPick("heart", 0, "test:eager");
         assertEquals(0, PicksWaiting.count(TREE, growth, 0, RelationshipTier.FRIEND));
     }
 

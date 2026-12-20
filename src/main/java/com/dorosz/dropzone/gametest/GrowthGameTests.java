@@ -69,7 +69,7 @@ public final class GrowthGameTests {
         companion.growth().setTreeOverride("addon:elves");
         companion.growth().recordPick("combat", 0, "dropzone:tough");
         companion.growth().recordPick("combat", 1, "dropzone:opening_strike");
-        companion.growth().recordPick("heart", 0, "dropzone:cheerful");
+        companion.growth().recordPick("heart", 0, "dropzone:eager");
         companion.growth().recordPick("combat", 2, GHOST_PERK);
     }
 
@@ -79,7 +79,7 @@ public final class GrowthGameTests {
         helper.assertValueEqual(growth.pickCount(), 4, "pick count " + when);
         helper.assertValueEqual(growth.pickAt("combat", 0), Optional.of("dropzone:tough"), "combat tier 0 " + when);
         helper.assertValueEqual(growth.pickAt("combat", 1), Optional.of("dropzone:opening_strike"), "combat tier 1 " + when);
-        helper.assertValueEqual(growth.pickAt("heart", 0), Optional.of("dropzone:cheerful"), "heart tier 0 " + when);
+        helper.assertValueEqual(growth.pickAt("heart", 0), Optional.of("dropzone:eager"), "heart tier 0 " + when);
         helper.assertValueEqual(growth.pickAt("combat", 2), Optional.of(GHOST_PERK), "the unknown perk id " + when);
     }
 
@@ -285,7 +285,7 @@ public final class GrowthGameTests {
         helper.assertValueEqual(companion.growth().pickAt("heart", 0), Optional.empty(), "a Heart tier needs the Friend bond tier");
         companion.adjustRelationshipPoints(owner.getUUID(), 150);
         commands.performPrefixedCommand(source, "dropzone growth pick heart 0 0 0");
-        helper.assertValueEqual(companion.growth().pickAt("heart", 0), Optional.of("dropzone:cheerful"), "the Heart pick once Friend");
+        helper.assertValueEqual(companion.growth().pickAt("heart", 0), Optional.of("dropzone:eager"), "the Heart pick once Friend");
 
         commands.performPrefixedCommand(source, "dropzone growth dump");
 
