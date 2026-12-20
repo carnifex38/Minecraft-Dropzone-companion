@@ -23,6 +23,7 @@ import com.dorosz.dropzone.social.RelationshipTier;
 class GrowthTreeLayoutTest {
     private static final int NUMERAL_WIDTH = 12;
     private static final int CAPTION_HEIGHT = 9;
+    private static final int HEADER_HEIGHT = 40;
     private static final int SMALLEST_CONTENT_WIDTH = 122;
     private static final int LARGEST_CONTENT_WIDTH = 400;
 
@@ -75,7 +76,7 @@ class GrowthTreeLayoutTest {
     }
 
     private static GrowthTreeLayout layout(int width) {
-        return GrowthTreeLayout.compute(view(), width, NUMERAL_WIDTH, CAPTION_HEIGHT);
+        return GrowthTreeLayout.compute(view(), width, NUMERAL_WIDTH, CAPTION_HEIGHT, HEADER_HEIGHT);
     }
 
     @Test
@@ -156,6 +157,36 @@ class GrowthTreeLayoutTest {
     }
 
     @Test
+    void everyTrackGetsABoxInsideTheWidthThatHoldsItsNodesAndNeverTouchesItsNeighbour() {
+        for (int width = SMALLEST_CONTENT_WIDTH; width <= LARGEST_CONTENT_WIDTH; width++) {
+            for (GrowthTreeLayout.Section section : layout(width).sections()) {
+                List<GrowthTreeLayout.Header> boxes = section.headers();
+                for (int index = 0; index < boxes.size(); index++) {
+                    GrowthTreeLayout.Rect box = boxes.get(index).rect();
+                    assertTrue(box.x() >= 0 && box.right() <= width, "box " + index + " inside the width " + width);
+                    assertEquals(HEADER_HEIGHT, box.height());
+                    if (index > 0) {
+                        assertTrue(boxes.get(index - 1).rect().right() < box.x(), "boxes apart at width " + width);
+                    }
+                    for (GrowthTreeLayout.Band band : section.bands()) {
+                        for (GrowthTreeLayout.Node node : band.nodes()) {
+                            if (node.trackId().equals(boxes.get(index).trackId())) {
+                                assertTrue(node.rect().x() >= box.x() + GrowthTreeLayout.BOX_PAD - 1, "node clear of the left edge at width " + width);
+                                assertTrue(node.rect().right() <= box.right() - GrowthTreeLayout.BOX_PAD + 1, "node clear of the right edge at width " + width);
+                            }
+                        }
+                        for (GrowthTreeLayout.Mark mark : band.marks()) {
+                            if (mark.trackId().equals(boxes.get(index).trackId())) {
+                                assertTrue(mark.rect().x() >= box.x() && mark.rect().right() <= box.right(), "numeral inside its box at width " + width);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
     void aRoomyCanvasDrawsTheTwoTracksSideBySideWithTheLargestNodes() {
         GrowthTreeLayout layout = layout(300);
         assertEquals(Arrangement.SIDE_BY_SIDE, layout.config().arrangement());
@@ -223,12 +254,12 @@ class GrowthTreeLayoutTest {
     @Test
     void theTotalHeightAddsTheHeadersAndEveryBand() {
         GrowthTreeLayout layout = layout(300);
-        int expected = GrowthTreeLayout.HEADER_HEIGHT + layout.sections().get(0).bands().stream().mapToInt(GrowthTreeLayout.Band::height).sum();
+        int expected = HEADER_HEIGHT + layout.sections().get(0).bands().stream().mapToInt(GrowthTreeLayout.Band::height).sum();
         assertEquals(expected, layout.height());
         GrowthTreeLayout stacked = layout(160);
         int stackedExpected = 0;
         for (GrowthTreeLayout.Section section : stacked.sections()) {
-            stackedExpected += GrowthTreeLayout.HEADER_HEIGHT + section.bands().stream().mapToInt(GrowthTreeLayout.Band::height).sum();
+            stackedExpected += HEADER_HEIGHT + section.bands().stream().mapToInt(GrowthTreeLayout.Band::height).sum();
         }
         assertEquals(stackedExpected, stacked.height());
     }

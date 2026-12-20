@@ -12,7 +12,7 @@ import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.network.chat.Component;
 
 final class GrowthTreeLegend extends AbstractWidget {
-    private static final int SWATCH = 9;
+    private static final int MIN_SWATCH = 6;
     private static final int SWATCH_GAP = 4;
     private static final int ITEM_GAP = 10;
     private static final int LINE_GAP = 3;
@@ -23,14 +23,19 @@ final class GrowthTreeLegend extends AbstractWidget {
     private record Placed(Item item, int x, int y) {}
 
     private final List<Placed> placed;
+    private final float textScale;
+    private final int swatch;
 
-    GrowthTreeLegend(int x, int y, int w) {
+    GrowthTreeLegend(int x, int y, int w, float textScale) {
         super(x, y, w, 0, Component.empty());
         Font font = Minecraft.getInstance().font;
+        int lineHeight = ScaledText.lineHeight(textScale);
+        this.textScale = textScale;
+        this.swatch = Math.max(MIN_SWATCH, lineHeight);
         List<Item> items = new ArrayList<>();
-        for (GrowthNodeButton.Look look : List.of(GrowthNodeButton.Look.PICKED, GrowthNodeButton.Look.OPEN, GrowthNodeButton.Look.IDLE, GrowthNodeButton.Look.INACTIVE)) {
+        for (GrowthNodeButton.Look look : List.of(GrowthNodeButton.Look.PICKED, GrowthNodeButton.Look.OPEN)) {
             Component text = Component.translatable("dropzone.screen.growth.legend." + look.name().toLowerCase(Locale.ROOT));
-            items.add(new Item(look, text, SWATCH + SWATCH_GAP + font.width(text)));
+            items.add(new Item(look, text, this.swatch + SWATCH_GAP + ScaledText.width(font, text, textScale)));
         }
         List<Placed> laidOut = new ArrayList<>();
         int cursorX = 0;
@@ -38,26 +43,27 @@ final class GrowthTreeLegend extends AbstractWidget {
         for (Item item : items) {
             if (cursorX > 0 && cursorX + item.width() > w) {
                 cursorX = 0;
-                cursorY += font.lineHeight + LINE_GAP;
+                cursorY += lineHeight + LINE_GAP;
             }
             laidOut.add(new Placed(item, cursorX, cursorY));
             cursorX += item.width() + ITEM_GAP;
         }
         this.placed = List.copyOf(laidOut);
-        this.height = cursorY + font.lineHeight;
+        this.height = cursorY + lineHeight;
         this.active = false;
     }
 
     @Override
     protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         Font font = Minecraft.getInstance().font;
+        int lineHeight = ScaledText.lineHeight(this.textScale);
         for (Placed entry : this.placed) {
             int x = this.getX() + entry.x();
             int y = this.getY() + entry.y();
-            int swatchY = y + (font.lineHeight - SWATCH) / 2;
-            g.fill(x, swatchY, x + SWATCH, swatchY + SWATCH, GrowthNodeButton.fillFor(entry.item().look()));
-            GrowthNodeButton.drawBorder(g, x, swatchY, SWATCH, SWATCH, GrowthNodeButton.borderFor(entry.item().look()), GrowthNodeButton.dashed(entry.item().look()));
-            g.drawString(font, entry.item().text(), x + SWATCH + SWATCH_GAP, y, TEXT_COLOR, true);
+            int swatchY = y + (lineHeight - this.swatch) / 2;
+            g.fill(x, swatchY, x + this.swatch, swatchY + this.swatch, GrowthNodeButton.fillFor(entry.item().look()));
+            GrowthNodeButton.drawBorder(g, x, swatchY, this.swatch, this.swatch, GrowthNodeButton.borderFor(entry.item().look()), GrowthNodeButton.dashed(entry.item().look()));
+            ScaledText.draw(g, font, entry.item().text().getVisualOrderText(), x + this.swatch + SWATCH_GAP, y, TEXT_COLOR, this.textScale);
         }
     }
 

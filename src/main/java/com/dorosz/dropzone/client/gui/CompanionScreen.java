@@ -601,15 +601,34 @@ public class CompanionScreen extends Screen {
         } else if (this.activeTab == Tab.INFO) {
             finalY = this.buildInfoCard();
         } else if (this.activeTab == Tab.GROWTH) {
-            finalY = this.growthPanel.build(
-                    this.cardX() + CARD_PADDING,
-                    this.cardTop() + CARD_PADDING - (int) Math.round(this.cardScrollOffset),
-                    this.cardWidth() - CARD_PADDING * 2,
-                    this.growthSnapshot,
-                    this::addCardWidget
-            );
+            finalY = this.buildGrowthCard();
         }
         this.finalizeCardScrolling(this.cardContentTop, finalY);
+    }
+
+    private int buildGrowthCard() {
+        int x = this.cardX() + CARD_PADDING;
+        int w = this.cardWidth() - CARD_PADDING * 2;
+        float textScale = ScaledText.currentScale();
+        if (this.growthSnapshot.isPresent()) {
+            int panelY = this.cardTop() + CARD_PADDING;
+            boolean compact = CanvasLayout.compactHintPanel(this.cardBottom() - this.cardTop());
+            int previewSize = CanvasLayout.hintPreviewSize(w, compact, BehaviorHintPanel.heightFor(compact, textScale));
+            BehaviorHintPanel.Content overview = this.growthPanel.overview(
+                    this.companion.getDisplayName(), this.growthSnapshot.get(), compact, BehaviorHintPanel.textWidthFor(w, previewSize), textScale
+            );
+            BehaviorHintPanel panel = new BehaviorHintPanel(x, panelY, w, compact, previewSize, textScale, overview);
+            this.addPinnedCardWidget(panel);
+            if (previewSize > 0) {
+                this.addPinnedCardWidget(new EntityPreviewPanel(
+                        x + BehaviorHintPanel.PADDING, panelY + (panel.getHeight() - previewSize) / 2, previewSize, this.companion
+                ));
+            }
+            this.cardViewportTop = panelY + panel.getHeight() + CanvasLayout.HINT_PANEL_GAP;
+            this.cardContentTop = this.cardViewportTop;
+        }
+        int y = this.cardContentTop - (int) Math.round(this.cardScrollOffset);
+        return this.growthPanel.build(x, y, w, textScale, this.growthSnapshot, this::addCardWidget);
     }
 
     private void recomputeLayout() {

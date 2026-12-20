@@ -40,7 +40,6 @@ final class GrowthTabPanel {
     private static final int ROW_HEIGHT = 20;
     private static final int ROW_GAP = 6;
     private static final int INNER_GAP = 4;
-    private static final int TITLE_ROW_HEIGHT = 16;
     private static final int WAITING_COLOR = 0xFFF2C94C;
     private static final int MUTED_TEXT = 0xFF8F8F8F;
     private static final int LINE_IDLE = 0xFF3C3C3C;
@@ -66,23 +65,49 @@ final class GrowthTabPanel {
         this.offerArmedKey = "";
     }
 
-    int build(int x, int y, int w, Optional<GrowthClientView.Snapshot> snapshot, Consumer<AbstractWidget> add) {
-        add.accept(new SectionLabel(x, y, w, Component.translatable("dropzone.screen.growth.title")));
-        y += TITLE_ROW_HEIGHT;
+    BehaviorHintPanel.Content overview(Component name, GrowthClientView.Snapshot view, boolean compact, int textWidth, float textScale) {
+        int waiting = view.tree().picksWaiting();
+        Component title = Component.translatable("dropzone.screen.growth.overview_title", name);
+        Component text = waiting > 0
+                ? Component.translatable("dropzone.screen.growth.overview.waiting", name, waiting)
+                : Component.translatable("dropzone.screen.growth.overview.idle", name);
+        Component combatValue = Component.translatable("dropzone.screen.growth.level", view.combat().level());
+        Component bondValue = tierName(view.bond().tier());
+        Component waitingValue = Component.literal(Integer.toString(waiting));
+        List<Component> chips = List.of(
+                chip("dropzone.screen.growth.track.combat", combatValue),
+                chip("dropzone.screen.growth.track.heart", bondValue),
+                chip("dropzone.screen.growth.picks_waiting", waitingValue)
+        );
+        Font font = Minecraft.getInstance().font;
+        if (!BehaviorHintPanel.chipsFit(font, chips, textWidth, textScale)) {
+            chips = List.of(combatValue, bondValue, waitingValue);
+        }
+        return new BehaviorHintPanel.Content(title, text, compact ? List.of() : chips);
+    }
+
+    private static Component chip(String groupKey, Component value) {
+        return Component.translatable("dropzone.screen.growth.chip", Component.translatable(groupKey), value);
+    }
+
+    int build(int x, int y, int w, float textScale, Optional<GrowthClientView.Snapshot> snapshot, Consumer<AbstractWidget> add) {
         if (snapshot.isEmpty()) {
-            WrappedTextRow loading = new WrappedTextRow(x, y, w, Component.translatable("dropzone.screen.growth.loading"));
+            GrowthTextBlock loading = new GrowthTextBlock(x, y, w, textScale, Component.empty(), Component.translatable("dropzone.screen.growth.loading"));
             add.accept(loading);
             return y + loading.getHeight() + ROW_GAP;
         }
         GrowthClientView.Snapshot view = snapshot.get();
         this.seedSelection(view);
 
-        y = this.addMeters(x, y, w, view, add);
-        y = this.addTree(x, y, w, view, add);
-        GrowthTreeLegend legend = new GrowthTreeLegend(x, y, w);
+        y = this.addTree(x, y, w, textScale, view, add);
+        if (view.keepsake().isPresent()) {
+            add.accept(new GrowthKeepsakeRow(x, y, w, textScale, Component.translatable("dropzone.screen.growth.keepsake"), view.keepsake().get()));
+            y += GrowthKeepsakeRow.MIN_HEIGHT + ROW_GAP;
+        }
+        GrowthTreeLegend legend = new GrowthTreeLegend(x, y, w, textScale);
         add.accept(legend);
         y += legend.getHeight() + ROW_GAP + INNER_GAP;
-        return this.addReset(x, y, w, add);
+        return this.addReset(x, y, w, textScale, add);
     }
 
     private void seedSelection(GrowthClientView.Snapshot view) {
@@ -107,46 +132,11 @@ final class GrowthTabPanel {
         }
     }
 
-    private int addMeters(int x, int y, int w, GrowthClientView.Snapshot view, Consumer<AbstractWidget> add) {
-        var combat = view.combat();
-        Component combatLabel = combat.atMaxLevel()
-                ? Component.translatable("dropzone.screen.growth.combat_level_max", combat.level())
-                : Component.translatable("dropzone.screen.growth.combat_level", combat.level());
-        Component combatValue = combat.atMaxLevel()
-                ? Component.translatable("dropzone.screen.growth.xp_total", combat.totalXp())
-                : Component.translatable("dropzone.screen.growth.xp_progress", combat.xpIntoLevel(), combat.xpForNextLevel());
-        add.accept(new GrowthMeterBar(x, y, w, combatLabel, combatValue, combat.fractionToNextLevel()));
-        y += GrowthMeterBar.HEIGHT + INNER_GAP;
-
-        BondProgress bond = view.bond();
-        Component bondLabel = Component.translatable("dropzone.screen.growth.bond", tierName(bond.tier()));
-        Component bondValue = bond.atTopTier()
-                ? Component.translatable("dropzone.screen.growth.bond_top")
-                : Component.translatable("dropzone.screen.growth.bond_progress", bond.pointsIntoTier(), bond.pointsForNextTier());
-        add.accept(new GrowthMeterBar(x, y, w, bondLabel, bondValue, bond.fractionToNextTier()));
-        y += GrowthMeterBar.HEIGHT + INNER_GAP;
-
-        int waiting = view.tree().picksWaiting();
-        add.accept(new InfoRow(
-                x, y, w, ROW_HEIGHT,
-                Component.translatable("dropzone.screen.growth.picks_waiting"),
-                Component.literal(Integer.toString(waiting)),
-                waiting > 0 ? WAITING_COLOR : 0xFFFFFFFF
-        ));
-        y += ROW_HEIGHT;
-        if (view.keepsake().isPresent()) {
-            y += INNER_GAP;
-            add.accept(new GrowthKeepsakeRow(x, y, w, Component.translatable("dropzone.screen.growth.keepsake"), view.keepsake().get()));
-            y += GrowthKeepsakeRow.HEIGHT;
-        }
-        return y + ROW_GAP + INNER_GAP;
-    }
-
-    private int addReset(int x, int y, int w, Consumer<AbstractWidget> add) {
+    private int addReset(int x, int y, int w, float textScale, Consumer<AbstractWidget> add) {
         Component label = Component.translatable(this.resetArmed ? "dropzone.screen.growth.reset_confirm" : "dropzone.screen.growth.reset");
         add.accept(new ConfirmButton(x, y, w, ROW_HEIGHT, label, this.resetArmed, this::onResetClicked));
         y += ROW_HEIGHT + INNER_GAP;
-        WrappedTextRow hint = new WrappedTextRow(x, y, w, Component.translatable("dropzone.screen.growth.reset_hint"));
+        GrowthTextBlock hint = new GrowthTextBlock(x, y, w, textScale, Component.empty(), Component.translatable("dropzone.screen.growth.reset_hint"));
         add.accept(hint);
         return y + hint.getHeight() + ROW_GAP;
     }
@@ -162,35 +152,75 @@ final class GrowthTabPanel {
         this.rebuild.run();
     }
 
-    private int addTree(int x, int y, int w, GrowthClientView.Snapshot view, Consumer<AbstractWidget> add) {
+    private int addTree(int x, int y, int w, float textScale, GrowthClientView.Snapshot view, Consumer<AbstractWidget> add) {
         Font font = Minecraft.getInstance().font;
         int numeralWidth = 0;
         for (int tier = 1; tier <= MAX_NUMERAL_TIERS; tier++) {
-            numeralWidth = Math.max(numeralWidth, font.width(RomanNumerals.of(tier)));
+            numeralWidth = Math.max(numeralWidth, ScaledText.width(font, Component.literal(RomanNumerals.of(tier)), textScale));
         }
-        GrowthTreeLayout layout = GrowthTreeLayout.compute(view.tree(), w, numeralWidth, font.lineHeight);
+        GrowthTreeLayout layout = GrowthTreeLayout.compute(
+                view.tree(), w, numeralWidth, ScaledText.lineHeight(textScale), GrowthTreeHeader.heightFor(textScale));
         for (GrowthTreeLayout.Section section : layout.sections()) {
-            y = this.addHeader(x, y, w, view, section, add);
-            for (GrowthTreeLayout.Band band : section.bands()) {
-                y = this.addBand(x, y, w, view, layout, band, add);
+            y = this.addHeader(x, y, w, textScale, view, section, add);
+            List<GrowthTreeLayout.Band> bands = section.bands();
+            boolean detailAbove = false;
+            for (int index = 0; index < bands.size(); index++) {
+                GrowthTreeLayout.Band band = bands.get(index);
+                boolean detailBelow = this.selectedNodeIn(view, band).isPresent();
+                y = this.addBand(x, y, w, textScale, view, layout, section, band, index == 0 || detailAbove, index == bands.size() - 1 || detailBelow, add);
+                detailAbove = detailBelow;
             }
+            y += ROW_GAP;
         }
-        return y + ROW_GAP;
+        return y;
     }
 
-    private int addHeader(int x, int y, int w, GrowthClientView.Snapshot view, GrowthTreeLayout.Section section, Consumer<AbstractWidget> add) {
+    private Optional<GrowthTreeLayout.Node> selectedNodeIn(GrowthClientView.Snapshot view, GrowthTreeLayout.Band band) {
+        for (GrowthTreeLayout.Node node : band.nodes()) {
+            if (selectionKey(node.trackId(), node.tierIndex(), node.slotIndex()).equals(this.selectedKey)
+                    && tierOf(view, node.trackId(), node.tierIndex()).state() != GrowthTreeView.TierState.HIDDEN) {
+                return Optional.of(node);
+            }
+        }
+        return Optional.empty();
+    }
+
+    private int addHeader(int x, int y, int w, float textScale, GrowthClientView.Snapshot view, GrowthTreeLayout.Section section, Consumer<AbstractWidget> add) {
         List<GrowthTreeHeader.Entry> entries = new ArrayList<>();
         for (GrowthTreeLayout.Header header : section.headers()) {
             GrowthTreeView.TrackView track = trackOf(view, header.trackId());
+            int number = view.tree().tracks().indexOf(track) + 1;
+            Component title = Component.translatable(
+                    "dropzone.screen.growth.section", String.format(Locale.ROOT, "%02d", number), trackName(track.id()).getString().toUpperCase(Locale.ROOT));
             Component subtitle = this.trackSubtitle(view, track);
             boolean waiting = track.picksWaiting() > 0;
             if (waiting) {
                 subtitle = Component.translatable("dropzone.screen.growth.subtitle_waiting", subtitle, track.picksWaiting());
             }
-            entries.add(new GrowthTreeHeader.Entry(header.rect(), trackName(track.id()), subtitle, waiting ? WAITING_COLOR : MUTED_TEXT));
+            entries.add(new GrowthTreeHeader.Entry(
+                    header.rect(), title, subtitle, waiting ? WAITING_COLOR : MUTED_TEXT, trackMeter(view, track), trackFraction(view, track)));
         }
-        add.accept(new GrowthTreeHeader(x, y, w, entries));
-        return y + GrowthTreeLayout.HEADER_HEIGHT;
+        GrowthTreeHeader header = new GrowthTreeHeader(x, y, w, textScale, entries);
+        add.accept(header);
+        return y + header.getHeight();
+    }
+
+    private static Component trackMeter(GrowthClientView.Snapshot view, GrowthTreeView.TrackView track) {
+        return switch (track.meter()) {
+            case COMBAT_LEVEL -> view.combat().atMaxLevel()
+                    ? Component.translatable("dropzone.screen.growth.meter_level_max", view.combat().level(), view.combat().totalXp())
+                    : Component.translatable("dropzone.screen.growth.meter_level", view.combat().level(), view.combat().xpIntoLevel(), view.combat().xpForNextLevel());
+            case BOND -> view.bond().atTopTier()
+                    ? Component.translatable("dropzone.screen.growth.bond_top")
+                    : Component.translatable("dropzone.screen.growth.meter_bond", view.bond().pointsIntoTier(), view.bond().pointsForNextTier());
+        };
+    }
+
+    private static double trackFraction(GrowthClientView.Snapshot view, GrowthTreeView.TrackView track) {
+        return switch (track.meter()) {
+            case COMBAT_LEVEL -> view.combat().fractionToNextLevel();
+            case BOND -> view.bond().fractionToNextTier();
+        };
     }
 
     private Component trackSubtitle(GrowthClientView.Snapshot view, GrowthTreeView.TrackView track) {
@@ -200,7 +230,15 @@ final class GrowthTabPanel {
         };
     }
 
-    private int addBand(int x, int y, int w, GrowthClientView.Snapshot view, GrowthTreeLayout layout, GrowthTreeLayout.Band band, Consumer<AbstractWidget> add) {
+    private int addBand(
+            int x, int y, int w, float textScale,
+            GrowthClientView.Snapshot view, GrowthTreeLayout layout, GrowthTreeLayout.Section section, GrowthTreeLayout.Band band,
+            boolean closeTop, boolean closeBottom, Consumer<AbstractWidget> add
+    ) {
+        List<GrowthTreeBackdrop.Column> columns = new ArrayList<>();
+        for (GrowthTreeLayout.Header header : section.headers()) {
+            columns.add(new GrowthTreeBackdrop.Column(header.rect().x(), header.rect().width(), closeTop, closeBottom));
+        }
         List<GrowthTreeBackdrop.Fill> fills = new ArrayList<>();
         List<GrowthTreeBackdrop.Label> labels = new ArrayList<>();
         for (GrowthTreeLayout.Line line : band.lines()) {
@@ -213,22 +251,18 @@ final class GrowthTabPanel {
         for (GrowthTreeLayout.Mark mark : band.marks()) {
             labels.add(new GrowthTreeBackdrop.Label(mark.rect(), Component.literal(RomanNumerals.of(mark.tierIndex() + 1)), MUTED_TEXT));
         }
-        add.accept(new GrowthTreeBackdrop(x, y, w, band.height(), fills, labels));
+        add.accept(new GrowthTreeBackdrop(x, y, w, band.height(), textScale, columns, fills, labels));
 
         for (GrowthTreeLayout.Node node : band.nodes()) {
             add.accept(this.nodeButton(x, y, layout.config().nodeSize(), view, node));
         }
         y += band.height();
 
-        for (GrowthTreeLayout.Node node : band.nodes()) {
-            if (selectionKey(node.trackId(), node.tierIndex(), node.slotIndex()).equals(this.selectedKey)) {
-                GrowthTreeView.TrackView track = trackOf(view, node.trackId());
-                GrowthTreeView.TierView tier = track.tiers().get(node.tierIndex());
-                if (tier.state() != GrowthTreeView.TierState.HIDDEN) {
-                    return this.addDetail(x, y, w, view, track, tier, tier.slots().get(node.slotIndex()), add);
-                }
-                break;
-            }
+        Optional<GrowthTreeLayout.Node> selected = this.selectedNodeIn(view, band);
+        if (selected.isPresent()) {
+            GrowthTreeView.TrackView track = trackOf(view, selected.get().trackId());
+            GrowthTreeView.TierView tier = track.tiers().get(selected.get().tierIndex());
+            return this.addDetail(x, y, w, textScale, view, track, tier, tier.slots().get(selected.get().slotIndex()), add);
         }
         return y;
     }
@@ -309,7 +343,7 @@ final class GrowthTabPanel {
     }
 
     private int addDetail(
-            int x, int y, int w,
+            int x, int y, int w, float textScale,
             GrowthClientView.Snapshot view,
             GrowthTreeView.TrackView track,
             GrowthTreeView.TierView tier,
@@ -321,22 +355,12 @@ final class GrowthTabPanel {
         if (slot.lane() != GrowthLane.ALL || slot.group().isPresent()) {
             heading.append(" \u00B7 ").append(slotCaption(slot));
         }
-        add.accept(new SectionLabel(x, y, w, heading));
-        y += TITLE_ROW_HEIGHT;
-        Component note = tierNote(track, tier);
-        if (tier.isPickable()) {
-            add.accept(new SectionLabel(x, y, w, Component.translatable("dropzone.screen.growth.decision")));
-            y += TITLE_ROW_HEIGHT;
-            WrappedTextRow hint = new WrappedTextRow(x, y, w, Component.translatable("dropzone.screen.growth.decision_hint"));
-            add.accept(hint);
-            y += hint.getHeight() + INNER_GAP;
-        } else if (!note.getString().isEmpty()) {
-            WrappedTextRow noteRow = new WrappedTextRow(x, y, w, note);
-            add.accept(noteRow);
-            y += noteRow.getHeight() + INNER_GAP;
-        }
+        Component body = tier.isPickable() ? Component.translatable("dropzone.screen.growth.decision_hint") : tierNote(track, tier);
+        GrowthTextBlock block = new GrowthTextBlock(x, y, w, textScale, heading, body);
+        add.accept(block);
+        y += block.getHeight() + INNER_GAP;
         for (GrowthTreeView.OptionView option : slot.options()) {
-            y = this.addCard(x, y, w, view, track, tier, slot, option, add);
+            y = this.addCard(x, y, w, textScale, view, track, tier, slot, option, add);
         }
         return y + INNER_GAP;
     }
@@ -357,7 +381,7 @@ final class GrowthTabPanel {
     }
 
     private int addCard(
-            int x, int y, int w,
+            int x, int y, int w, float textScale,
             GrowthClientView.Snapshot view,
             GrowthTreeView.TrackView track,
             GrowthTreeView.TierView tier,
@@ -374,7 +398,7 @@ final class GrowthTabPanel {
             note = Component.translatable("dropzone.screen.growth.offer_missing");
         }
         GrowthPerkCard card = new GrowthPerkCard(
-                x, y, w,
+                x, y, w, textScale,
                 iconFor(perk),
                 perkName(option.perkId()),
                 cardTag(option.state()),

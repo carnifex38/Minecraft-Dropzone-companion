@@ -51,6 +51,14 @@ final class ScaledText {
         return font.getSplitter().splitLines(text, unitsFor(maxWidth, scale), Style.EMPTY).size();
     }
 
+    static List<FormattedCharSequence> split(Font font, Component text, int maxWidth, float scale) {
+        List<FormattedCharSequence> lines = new ArrayList<>();
+        for (FormattedText line : font.getSplitter().splitLines(text, unitsFor(maxWidth, scale), Style.EMPTY)) {
+            lines.add(Language.getInstance().getVisualOrder(line));
+        }
+        return lines;
+    }
+
     static List<FormattedCharSequence> wrap(Font font, Component text, int maxWidth, float scale, int maxLines) {
         int fontWidth = unitsFor(maxWidth, scale);
         List<FormattedText> lines = new ArrayList<>(font.getSplitter().splitLines(text, fontWidth, Style.EMPTY));

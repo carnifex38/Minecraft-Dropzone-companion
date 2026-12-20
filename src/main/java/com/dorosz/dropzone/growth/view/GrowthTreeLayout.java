@@ -4,12 +4,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
-public record GrowthTreeLayout(Config config, int width, List<Section> sections) {
-    public static final int HEADER_HEIGHT = 24;
+public record GrowthTreeLayout(Config config, int width, int headerHeight, List<Section> sections) {
+    public static final int BOX_PAD = 4;
     public static final int LINE_THICKNESS = 2;
     static final int PAIR_GAP = 4;
     static final int COLUMN_GAP = 6;
-    static final int TRACK_GAP = 8;
+    static final int BOX_GAP = 6;
+    static final int TRACK_GAP = BOX_GAP + 2 * BOX_PAD;
     static final int STUB = 8;
     static final int CAPTION_PAD = 3;
 
@@ -102,18 +103,18 @@ public record GrowthTreeLayout(Config config, int width, List<Section> sections)
         sections = List.copyOf(sections);
     }
 
-    public static GrowthTreeLayout compute(GrowthTreeView view, int width, int numeralWidth, int captionHeight) {
+    public static GrowthTreeLayout compute(GrowthTreeView view, int width, int numeralWidth, int captionHeight, int headerHeight) {
         int gutter = numeralWidth + 6;
         for (Config config : CONFIGS) {
-            Optional<GrowthTreeLayout> fitted = fit(view, width, gutter, captionHeight, config);
+            Optional<GrowthTreeLayout> fitted = fit(view, width, gutter, captionHeight, headerHeight, config);
             if (fitted.isPresent()) {
                 return fitted.get();
             }
         }
-        return place(view, width, gutter, captionHeight, CONFIGS.get(CONFIGS.size() - 1));
+        return place(view, width, gutter, captionHeight, headerHeight, CONFIGS.get(CONFIGS.size() - 1));
     }
 
-    private static Optional<GrowthTreeLayout> fit(GrowthTreeView view, int width, int gutter, int captionHeight, Config config) {
+    private static Optional<GrowthTreeLayout> fit(GrowthTreeView view, int width, int gutter, int captionHeight, int headerHeight, Config config) {
         int widest = 0;
         int sum = 0;
         for (GrowthTreeView.TrackView track : view.tracks()) {
@@ -122,16 +123,16 @@ public record GrowthTreeLayout(Config config, int width, List<Section> sections)
             sum += need;
         }
         int required = config.arrangement() == Arrangement.SIDE_BY_SIDE
-                ? gutter + sum + Math.max(0, view.tracks().size() - 1) * TRACK_GAP
-                : gutter + widest;
-        return required <= width ? Optional.of(place(view, width, gutter, captionHeight, config)) : Optional.empty();
+                ? gutter + sum + Math.max(0, view.tracks().size() - 1) * TRACK_GAP + BOX_PAD
+                : gutter + widest + BOX_PAD;
+        return required <= width ? Optional.of(place(view, width, gutter, captionHeight, headerHeight, config)) : Optional.empty();
     }
 
     private static int columnsNeeded(GrowthTreeView.TrackView track) {
         return track.tiers().stream().mapToInt(tier -> tier.slots().size()).max().orElse(1);
     }
 
-    private static GrowthTreeLayout place(GrowthTreeView view, int width, int gutter, int captionHeight, Config config) {
+    private static GrowthTreeLayout place(GrowthTreeView view, int width, int gutter, int captionHeight, int headerHeight, Config config) {
         List<GrowthTreeView.TrackView> tracks = view.tracks();
         List<Section> sections = new ArrayList<>();
         if (config.arrangement() == Arrangement.SIDE_BY_SIDE) {
@@ -144,7 +145,7 @@ public record GrowthTreeLayout(Config config, int width, List<Section> sections)
                 need[index] = columns * config.columnWidth() + (columns - 1) * COLUMN_GAP;
                 sum += need[index];
             }
-            int slack = Math.max(0, width - gutter - sum - Math.max(0, tracks.size() - 1) * TRACK_GAP);
+            int slack = Math.max(0, width - gutter - sum - Math.max(0, tracks.size() - 1) * TRACK_GAP - BOX_PAD);
             int cursor = gutter;
             int slackLeft = slack;
             for (int index = 0; index < tracks.size(); index++) {
@@ -156,7 +157,8 @@ public record GrowthTreeLayout(Config config, int width, List<Section> sections)
             }
             List<Header> headers = new ArrayList<>();
             for (int index = 0; index < tracks.size(); index++) {
-                headers.add(new Header(tracks.get(index).id(), new Rect(regionX[index], 0, regionW[index], HEADER_HEIGHT)));
+                int boxLeft = index == 0 ? 0 : regionX[index] - BOX_PAD;
+                headers.add(new Header(tracks.get(index).id(), new Rect(boxLeft, 0, regionX[index] + regionW[index] + BOX_PAD - boxLeft, headerHeight)));
             }
             int rows = tracks.stream().mapToInt(track -> track.tiers().size()).max().orElse(0);
             List<Band> bands = new ArrayList<>();
@@ -172,15 +174,15 @@ public record GrowthTreeLayout(Config config, int width, List<Section> sections)
             sections.add(new Section(headers, bands));
         } else {
             for (GrowthTreeView.TrackView track : tracks) {
-                List<Header> headers = List.of(new Header(track.id(), new Rect(gutter, 0, width - gutter, HEADER_HEIGHT)));
+                List<Header> headers = List.of(new Header(track.id(), new Rect(0, 0, width, headerHeight)));
                 List<Band> bands = new ArrayList<>();
                 for (int row = 0; row < track.tiers().size(); row++) {
-                    bands.add(band(List.of(new TierCell(track, row, gutter, width - gutter)), gutter, config, captionHeight));
+                    bands.add(band(List.of(new TierCell(track, row, gutter, width - gutter - BOX_PAD)), gutter, config, captionHeight));
                 }
                 sections.add(new Section(headers, bands));
             }
         }
-        return new GrowthTreeLayout(config, width, sections);
+        return new GrowthTreeLayout(config, width, headerHeight, sections);
     }
 
     private record TierCell(GrowthTreeView.TrackView track, int tierIndex, int regionX, int regionWidth) {
@@ -296,7 +298,7 @@ public record GrowthTreeLayout(Config config, int width, List<Section> sections)
     public int height() {
         int total = 0;
         for (Section section : this.sections) {
-            total += HEADER_HEIGHT;
+            total += this.headerHeight;
             for (Band band : section.bands()) {
                 total += band.height();
             }
