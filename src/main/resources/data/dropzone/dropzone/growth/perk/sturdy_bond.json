@@ -1,0 +1,15 @@
+{
+  "format": 1,
+  "icon": "minecraft:turtle_helmet",
+  "effects": [
+    {
+      "type": "dropzone:attribute",
+      "amount": 4,
+      "attribute": "minecraft:generic.armor",
+      "operation": "add_value",
+      "when": {
+        "near_owner": 10
+      }
+    }
+  ]
+}

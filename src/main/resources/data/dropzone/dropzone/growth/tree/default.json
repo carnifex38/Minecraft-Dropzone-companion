@@ -1,0 +1,255 @@
+{
+  "format": 1,
+  "tracks": [
+    {
+      "id": "combat",
+      "meter": "combat_level",
+      "tiers": [
+        {
+          "unlock": 5,
+          "slots": [
+            {
+              "lane": "all",
+              "options": [
+                {
+                  "perk": "dropzone:tough"
+                },
+                {
+                  "perk": "dropzone:fierce"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "unlock": 10,
+          "slots": [
+            {
+              "lane": "melee",
+              "options": [
+                {
+                  "perk": "dropzone:opening_strike"
+                },
+                {
+                  "perk": "dropzone:steady_footing"
+                }
+              ]
+            },
+            {
+              "lane": "ranged",
+              "options": [
+                {
+                  "perk": "dropzone:quick_draw"
+                },
+                {
+                  "perk": "dropzone:swift_arrows"
+                }
+              ]
+            },
+            {
+              "lane": "magic",
+              "options": [
+                {
+                  "perk": "dropzone:deep_well"
+                },
+                {
+                  "perk": "dropzone:quick_study"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "unlock": 15,
+          "slots": [
+            {
+              "lane": "all",
+              "options": [
+                {
+                  "perk": "dropzone:momentum"
+                },
+                {
+                  "perk": "dropzone:ironhide"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "unlock": 20,
+          "slots": [
+            {
+              "lane": "melee",
+              "options": [
+                {
+                  "perk": "dropzone:bloodied"
+                },
+                {
+                  "perk": "dropzone:siphon"
+                }
+              ]
+            },
+            {
+              "lane": "ranged",
+              "options": [
+                {
+                  "perk": "dropzone:fleet_footed"
+                },
+                {
+                  "perk": "dropzone:piercing_arrows"
+                }
+              ]
+            },
+            {
+              "lane": "magic",
+              "options": [
+                {
+                  "perk": "dropzone:arcane_efficiency"
+                },
+                {
+                  "perk": "dropzone:mana_surge"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "unlock": 25,
+          "slots": [
+            {
+              "lane": "all",
+              "group": "hunt",
+              "options": [
+                {
+                  "perk": "dropzone:giant_slayer"
+                },
+                {
+                  "perk": "dropzone:horde_breaker"
+                }
+              ]
+            },
+            {
+              "lane": "all",
+              "group": "party",
+              "options": [
+                {
+                  "perk": "dropzone:sunder"
+                },
+                {
+                  "perk": "dropzone:warding_presence"
+                }
+              ]
+            },
+            {
+              "lane": "all",
+              "group": "legacy",
+              "options": [
+                {
+                  "perk": "dropzone:mastery"
+                },
+                {
+                  "perk": "dropzone:ascendant"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "heart",
+      "meter": "bond",
+      "tiers": [
+        {
+          "unlock": "friend",
+          "slots": [
+            {
+              "lane": "all",
+              "options": [
+                {
+                  "perk": "dropzone:cheerful"
+                },
+                {
+                  "perk": "dropzone:sturdy_bond"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "unlock": "close",
+          "slots": [
+            {
+              "lane": "all",
+              "options": [
+                {
+                  "perk": "dropzone:comfort"
+                },
+                {
+                  "perk": "dropzone:brave_heart"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "unlock": "bonded",
+          "slots": [
+            {
+              "lane": "all",
+              "options": [
+                {
+                  "perk": "dropzone:rally"
+                },
+                {
+                  "perk": "dropzone:guardians_resolve"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "unlock": "bonded",
+          "slots": [
+            {
+              "lane": "all",
+              "options": [
+                {
+                  "perk": "dropzone:endurance"
+                },
+                {
+                  "perk": "dropzone:valor"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "unlock": "bonded",
+          "secret": true,
+          "slots": [
+            {
+              "lane": "all",
+              "options": [
+                {
+                  "perk": "dropzone:spouse",
+                  "offer": {
+                    "item_tag": "dropzone:growth/promise_ring",
+                    "riddle": "dropzone.growth.riddle.spouse"
+                  }
+                },
+                {
+                  "perk": "dropzone:sworn_friend",
+                  "offer": {
+                    "item_tag": "dropzone:growth/oath_charm",
+                    "riddle": "dropzone.growth.riddle.sworn_friend"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

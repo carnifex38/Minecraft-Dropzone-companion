@@ -1,0 +1,8 @@
+{
+  "format": 1,
+  "enabled": true,
+  "max_level": 50,
+  "orb_share": 0.5,
+  "orb_share_radius": 32,
+  "max_damage_reduction": 0.6
+}

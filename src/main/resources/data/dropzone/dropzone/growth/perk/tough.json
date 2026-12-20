@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "icon": "minecraft:iron_chestplate",
+  "effects": [
+    {
+      "type": "dropzone:attribute",
+      "amount": 4,
+      "attribute": "minecraft:generic.max_health",
+      "operation": "add_value"
+    }
+  ]
+}

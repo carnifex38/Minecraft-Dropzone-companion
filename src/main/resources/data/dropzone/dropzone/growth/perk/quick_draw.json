@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "icon": "minecraft:bow",
+  "effects": [
+    {
+      "type": "dropzone:bow_interval",
+      "min_attack_interval": 12
+    }
+  ]
+}

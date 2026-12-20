@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "icon": "minecraft:stone_sword",
+  "effects": [
+    {
+      "type": "dropzone:damage_dealt",
+      "bonus": 0.5,
+      "when": {
+        "first_hit_on_target": true
+      }
+    }
+  ]
+}

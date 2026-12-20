@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "icon": "minecraft:netherite_chestplate",
+  "effects": [
+    {
+      "type": "dropzone:damage_taken",
+      "reduction": 0.5,
+      "damage_tag": "dropzone:growth/hazard"
+    }
+  ]
+}

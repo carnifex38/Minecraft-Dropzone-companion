@@ -1,0 +1,24 @@
+{
+  "format": 1,
+  "icon": "minecraft:nether_star",
+  "effects": [
+    {
+      "type": "dropzone:damage_dealt",
+      "bonus": 0.01,
+      "level_scale": {
+        "after": 25,
+        "cap": 50
+      }
+    },
+    {
+      "type": "dropzone:attribute",
+      "amount": 0.01,
+      "attribute": "minecraft:generic.max_health",
+      "operation": "add_multiplied_base",
+      "level_scale": {
+        "after": 25,
+        "cap": 50
+      }
+    }
+  ]
+}

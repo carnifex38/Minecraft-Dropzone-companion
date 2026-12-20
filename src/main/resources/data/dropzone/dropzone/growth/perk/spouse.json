@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "icon": "minecraft:heart_of_the_sea",
+  "effects": [
+    {
+      "type": "dropzone:damage_taken",
+      "reduction": 0.15,
+      "when": {
+        "near_owner": 10
+      }
+    }
+  ]
+}

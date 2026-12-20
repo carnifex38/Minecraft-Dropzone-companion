@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "icon": "minecraft:iron_axe",
+  "effects": [
+    {
+      "type": "dropzone:damage_dealt",
+      "bonus": 0.25,
+      "when": {
+        "target_max_health_at_least": 40
+      }
+    }
+  ]
+}

@@ -87,6 +87,7 @@ import com.dorosz.dropzone.network.PartyBlockOrderPayload;
 import com.dorosz.dropzone.network.PartyOrderFeedbackPayload;
 import com.dorosz.dropzone.network.PartyOrderFeedbackSink;
 import com.dorosz.dropzone.network.PartyOrderPayload;
+import com.dorosz.dropzone.growth.network.GrowthNetwork;
 import com.dorosz.dropzone.network.PersonalityRosterPayload;
 import com.dorosz.dropzone.network.PersonalityRosterSink;
 import com.dorosz.dropzone.network.PlayerRelationsPayload;
@@ -244,6 +245,7 @@ public class Dropzone {
     }
 
     private void registerPayloads(RegisterPayloadHandlersEvent event) {
+        GrowthNetwork.register(event);
         event.registrar("1").playToClient(
                 CompanionPathDebugPayload.TYPE,
                 CompanionPathDebugPayload.STREAM_CODEC,

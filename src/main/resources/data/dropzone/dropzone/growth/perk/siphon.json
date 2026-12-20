@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "icon": "minecraft:glistering_melon_slice",
+  "effects": [
+    {
+      "type": "dropzone:heal_on_hit",
+      "fraction": 0.05
+    }
+  ]
+}

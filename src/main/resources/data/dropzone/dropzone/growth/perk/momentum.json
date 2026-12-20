@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "icon": "minecraft:sugar",
+  "effects": [
+    {
+      "type": "dropzone:streak",
+      "bonus": 0.15,
+      "hits": 3,
+      "window_ticks": 120,
+      "duration_ticks": 100
+    }
+  ]
+}

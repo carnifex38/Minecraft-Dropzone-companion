@@ -88,6 +88,8 @@ import com.dorosz.dropzone.ai.rescue.CompanionPitRescueGoal;
 import com.dorosz.dropzone.ai.social.CompanionBarkGoal;
 import com.dorosz.dropzone.ai.social.CompanionPendingSpeechGoal;
 import com.dorosz.dropzone.ai.social.CompanionPeriodicSocialGoal;
+import com.dorosz.dropzone.growth.state.CompanionGrowth;
+import com.dorosz.dropzone.growth.state.CompanionGrowthTag;
 import com.dorosz.dropzone.homebase.AssignedStorage;
 import com.dorosz.dropzone.homebase.CompanionParty;
 import com.dorosz.dropzone.homebase.CompanionRegistry;
@@ -210,6 +212,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     private UUID animalCopyId;
     private long animalCopyReturnsAt;
     private final Map<UUID, RelationshipData> relationships = new HashMap<>();
+    private CompanionGrowth growth = new CompanionGrowth();
     @Nullable
     private FormationSlot manualFormationSlot;
 
@@ -3333,6 +3336,10 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         return this.inventory.removeItem(bestIndex, 1);
     }
 
+    public CompanionGrowth growth() {
+        return this.growth;
+    }
+
     public RelationshipData getRelationship(UUID playerId) {
         return this.relationships.getOrDefault(playerId, RelationshipData.EMPTY);
     }
@@ -3419,6 +3426,9 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         tag.putString("FoodAtHand", this.getFoodAtHand().name());
         tag.putString("Attentiveness", this.getAttentiveness().name());
         tag.putLongArray("Noticing", this.noticing.ledger().toArray());
+        if (!this.growth.isEmpty()) {
+            tag.put(CompanionGrowthTag.KEY, CompanionGrowthTag.save(this.growth));
+        }
         if (this.manualFormationSlot != null) {
             tag.putInt("FormationSlotCol", this.manualFormationSlot.col());
             tag.putInt("FormationSlotRow", this.manualFormationSlot.row());
@@ -3548,6 +3558,9 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             }
         }
         this.noticing.ledger().restore(tag.getLongArray("Noticing"));
+        this.growth = tag.contains(CompanionGrowthTag.KEY, 10)
+                ? CompanionGrowthTag.load(tag.getCompound(CompanionGrowthTag.KEY))
+                : new CompanionGrowth();
         if (tag.contains("TetherDistance")) {
             try {
                 this.setTetherDistance(TetherDistance.valueOf(tag.getString("TetherDistance")));

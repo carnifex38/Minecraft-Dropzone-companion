@@ -535,5 +535,7 @@
   "dropzone.screen.relations.add_enemy": "Add Enemy",
   "dropzone.message.relations.unknown_player": "No player named \"%s\" is known to this server.",
   "dropzone.message.relations.cannot_add_self": "You cannot add yourself.",
-  "dropzone.message.relations.list_full": "That list is full (%s players)."
+  "dropzone.message.relations.list_full": "That list is full (%s players).",
+  "dropzone.growth.riddle.spouse": "Where the map's cross marks sand by the sea,\na heart is buried that beats for no one.\nSet it in gold, and it will beat for two.",
+  "dropzone.growth.riddle.sworn_friend": "Deep in the dark, a silent city sleeps.\nWhatever is said there, an echo keeps.\nBring home a shard, and your oath will keep."
 }

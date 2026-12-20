@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "icon": "minecraft:lapis_lazuli",
+  "requires_mod": "irons_spellbooks",
+  "effects": [
+    {
+      "type": "dropzone:attribute",
+      "amount": 0.3,
+      "attribute": "irons_spellbooks:max_mana",
+      "operation": "add_multiplied_base"
+    }
+  ]
+}

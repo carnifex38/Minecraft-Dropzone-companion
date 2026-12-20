@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "icon": "minecraft:totem_of_undying",
+  "effects": [
+    {
+      "type": "dropzone:survive_lethal",
+      "leave_health": 4,
+      "cooldown_ticks": 6000
+    }
+  ]
+}

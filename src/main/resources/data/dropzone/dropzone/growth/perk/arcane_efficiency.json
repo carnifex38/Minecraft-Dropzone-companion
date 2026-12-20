@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "icon": "minecraft:clock",
+  "requires_mod": "irons_spellbooks",
+  "effects": [
+    {
+      "type": "dropzone:attribute",
+      "amount": 0.15,
+      "attribute": "irons_spellbooks:cooldown_reduction",
+      "operation": "add_value"
+    }
+  ]
+}

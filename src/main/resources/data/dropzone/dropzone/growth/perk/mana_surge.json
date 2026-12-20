@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "icon": "minecraft:amethyst_shard",
+  "requires_mod": "irons_spellbooks",
+  "effects": [
+    {
+      "type": "dropzone:attribute",
+      "amount": 0.15,
+      "attribute": "irons_spellbooks:spell_power",
+      "operation": "add_value"
+    }
+  ]
+}

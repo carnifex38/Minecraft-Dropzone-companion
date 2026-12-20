@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "icon": "minecraft:iron_sword",
+  "effects": [
+    {
+      "type": "dropzone:damage_dealt",
+      "bonus": 0.1
+    }
+  ]
+}

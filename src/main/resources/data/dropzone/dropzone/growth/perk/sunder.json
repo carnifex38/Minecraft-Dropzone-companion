@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "icon": "minecraft:crossbow",
+  "effects": [
+    {
+      "type": "dropzone:target_mark",
+      "bonus": 0.1,
+      "duration_ticks": 100
+    }
+  ]
+}

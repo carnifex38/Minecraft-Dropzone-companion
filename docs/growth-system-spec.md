@@ -1,6 +1,6 @@
 # Dropzone Companion - Companion Growth (Perk Tree) (draft v1)
 
-Status: DRAFT written 2026-12-19; Growth M0 spike run the same day (Appendix C). Nothing in this document is implemented. Target: Minecraft 1.21.1 and NeoForge 21.1.248 only. The decisions in section 0 were reviewed with the maintainer on 2026-12-19; each row says whether it was decided, taken as the default without asking, or proposed and awaiting a yes. Milestones are named "Growth M1" and so on, never bare M-numbers.
+Status: DRAFT written 2026-12-19; Growth M0 spike run the same day (Appendix C). Growth M1 (the foundation: data, state, registry, debug command; no effects and no UI) is built as of 2026-12-19, and nothing after it is. Where the built code settled something this document left open, the section says so. Target: Minecraft 1.21.1 and NeoForge 21.1.248 only. The decisions in section 0 were reviewed with the maintainer on 2026-12-19; each row says whether it was decided, taken as the default without asking, or proposed and awaiting a yes. Milestones are named "Growth M1" and so on, never bare M-numbers.
 
 Design brief for the maintainer and the repository agents. The companion already has a bond (`RelationshipTier`) but no growth: nothing it does makes it stronger. This document adds two growth meters and a perk tree: a **Combat** track that levels from experience orbs, and a **Heart** track that opens as the bond with the owner deepens, ending in a secret **Life bond** tier (Spouse or Sworn Friend). The player picks one of two perks at each tier, in the manner of Conan Exiles followers and Battlefield V vehicle branches. The tree was designed through interactive mockups on 2026-12-17 to 2026-12-19; section 5 is its final perk list.
 
@@ -143,7 +143,9 @@ Everything else, including every damage hook, is a listener inside `growth/` and
 }
 ```
 
-A tree file lists tracks, each with a `meter` (`combat_level` or `bond`) and an ordered list of tiers. A tier has an `unlock` (a level for Combat, a `RelationshipTier` name for Heart, so rebalancing the relationship thresholds carries over) and a list of slots. A slot has a `lane` (`all`, `melee`, `ranged`, `magic`) and exactly two perk ids. A tier with one `all` slot is a shared tier; a tier with three lane slots is a split tier. A slot's option may carry an `offer`: `{ "item_tag": "...", "riddle": "<lang key>" }`, the Life bond gate. A tier may be `secret`, hidden until the tier before it is picked.
+A tree file lists tracks, each with a `meter` (`combat_level` or `bond`) and an ordered list of tiers. A tier has an `unlock` (a level for Combat, a `RelationshipTier` name for Heart, so rebalancing the relationship thresholds carries over) and a list of slots. A slot has a `lane` (`all`, `melee`, `ranged`, `magic`), an optional `group` label (a theme such as `hunt`), and exactly two options. An option is an object, `{ "perk": "ns:id" }`, and may carry an `offer`: `{ "item_tag": "...", "riddle": "<lang key>" }`, the Life bond gate. A tier with one `all` slot is a shared tier; a tier with three lane slots is a split tier; a tier with several `all` slots (tier V) is a themed tier, and a tier may not mix `all` and lane slots. A tier may be `secret`, hidden until the tier before it is picked, but not the first tier of a track.
+
+The shape Growth M1 reads: `{ "format": 1, "tracks": [ { "id": "combat", "meter": "combat_level", "tiers": [ { "unlock": 5, "secret": false, "slots": [ { "lane": "all", "group": "hunt", "options": [ { "perk": "dropzone:tough" }, { "perk": "dropzone:fierce" } ] } ] } ] } ] }`. A tier is numbered by its 0-based index in its track; that index is what a companion stores. An `unlock` is an integer of at least 1 on a `combat_level` track and a tier name (`friend`, `close`, `bonded`) on a `bond` track.
 
 Lanes are named predicates in code that read the existing `CombatProfile`: `melee` (the profile fights in melee), `ranged` (`fightsFromRange`), `magic` (`castsSpells`). Hybrids (Paladin, Mystic Knight, Adaptive) therefore get two active lanes, and choosing in one lane locks the others at that tier.
 
@@ -175,8 +177,10 @@ Conditions in `when` (all must hold): `self_health_below` (a fraction), `target_
 
 An invalid file never crashes loading, and nothing is ever deleted from a saved companion:
 
-- Unknown keys are ignored. An unknown effect type, an unknown attribute id, a non-finite number, an `attack_damage` attribute, or a perk missing from every tree is logged with the id and the entry index; the perk or tree is skipped and the rest load.
-- A tree is rejected, with its id logged, if a tier's unlock does not rise, a slot does not hold exactly two perks, a perk appears twice, or a lane name is unknown.
+- Unknown keys are ignored. An unknown effect type, an unknown condition key, a non-finite number, an `attack_damage` attribute, or an attribute effect without a resource id, an `operation` and an `amount` is logged with the id and the entry index; the perk is skipped and the rest load. A perk that sits in no loaded tree is only a warning: it still loads, since an addon may add its tree later.
+- Whether an attribute id exists is not checked while loading, because a mod's attribute (Iron's) may legitimately be absent; Growth M2 checks it when it compiles a pick, and an unknown one makes that effect inert.
+- A tree is rejected, with its id logged, if a tier unlocks before the tier above it (equal unlocks are allowed, which is how the Vow tier shares Bonded's 700), a slot does not hold exactly two options, a perk appears twice, a lane name is unknown, shared and lane slots are mixed in one tier, or a lane repeats in one tier. A tree that names a perk no file defines is kept and warned about, and the option is inert (G1).
+- Rules are validated as a unit: an unsupported `format`, a missing `dropzone:default` rules file, or a number out of range disables growth and logs an error, so a broken file never leaves a half-working system.
 - A perk whose `requires_mod` is absent loads but is marked unavailable: the tree shows it greyed with the reason, and its picks stay saved and inert.
 - A tree id longer than 64 characters is skipped, since it could be neither stored nor sent.
 
@@ -352,6 +356,8 @@ Format 1 reads and ignores `growth_innate` on races until Growth M6, matching ho
 
 **Growth M1 - Foundation.** Rules, perk, and tree codecs, `GrowthRegistry` with `revision()` and validation, `CompanionGrowth` with save, load, and G1, `GrowthLevels`, the entity field, a `/dropzone growth` debug command (grant XP, pick, clear, dump), the roster-style definitions payload. No effects, no UI.
 Exit: JUnit for the codecs, validation, the level curve, and pick validation. GameTests: state round-trips a save and load; an unknown perk id is preserved and resolves once the perk appears; state survives release, dimension travel, and death recovery.
+
+BUILT 2026-12-19, not committed. 61 JUnit tests and 14 GameTests (`GrowthGameTests`) pin it, and the full GameTest suite passed (916 of 916); see the Growth M1 section of `docs/IMPLEMENTATION.md`. What Growth M1 deliberately leaves out: the keepsake field (an additive NBT key arriving in Growth M5 with the Life bond), the call in `CompanionEntity.release()` that clears the Life bond pick (also Growth M5, since no Life bond pick can exist before the Heart UI), every effect, and every screen. In Growth M1 a released companion keeps every pick and all Combat XP.
 
 **Growth M2 - Effects.** `ActiveGrowth`, the effect types in the catalog, the transient-modifier helper, every listener, the arrow and bow edits, the removal-seam list verified.
 Exit: JUnit for damage composition (additive bonuses, the cap, the retreat multiplier), Mastery scaling, and the pick-to-active compile. GameTests per effect type with a recorded `LivingIncomingDamageEvent` (the pattern the existing tests use): a dealt bonus, a taken reduction, Siphon healing, Endurance firing once and then cooling down, Momentum counting inside and outside its window, Sunder across two companions, an attribute applied and swept on clear, and a reload that removes a perk.

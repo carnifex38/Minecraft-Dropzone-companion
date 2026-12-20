@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "icon": "minecraft:shield",
+  "effects": [
+    {
+      "type": "dropzone:aura_damage_taken",
+      "reduction": 0.1,
+      "radius": 8
+    }
+  ]
+}

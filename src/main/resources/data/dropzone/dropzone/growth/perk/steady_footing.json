@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "icon": "minecraft:anvil",
+  "effects": [
+    {
+      "type": "dropzone:attribute",
+      "amount": 0.6,
+      "attribute": "minecraft:generic.knockback_resistance",
+      "operation": "add_value"
+    }
+  ]
+}

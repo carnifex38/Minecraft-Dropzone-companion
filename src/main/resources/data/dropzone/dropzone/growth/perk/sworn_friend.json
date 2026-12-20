@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "icon": "minecraft:echo_shard",
+  "effects": [
+    {
+      "type": "dropzone:damage_taken",
+      "reduction": 0.15,
+      "when": {
+        "near_owner": 10
+      }
+    }
+  ]
+}

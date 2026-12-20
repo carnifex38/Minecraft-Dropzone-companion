@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "icon": "minecraft:enchanted_book",
+  "effects": [
+    {
+      "type": "dropzone:mastery",
+      "factor": 1.25
+    }
+  ]
+}

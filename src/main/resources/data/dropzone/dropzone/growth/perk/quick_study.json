@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "icon": "minecraft:book",
+  "requires_mod": "irons_spellbooks",
+  "effects": [
+    {
+      "type": "dropzone:attribute",
+      "amount": 0.2,
+      "attribute": "irons_spellbooks:cast_time_reduction",
+      "operation": "add_value"
+    }
+  ]
+}

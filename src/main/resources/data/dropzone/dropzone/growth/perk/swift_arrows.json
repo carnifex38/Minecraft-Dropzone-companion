@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "icon": "minecraft:arrow",
+  "effects": [
+    {
+      "type": "dropzone:arrow",
+      "speed_multiplier": 1.3
+    }
+  ]
+}

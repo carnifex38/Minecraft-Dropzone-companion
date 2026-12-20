@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "icon": "minecraft:spectral_arrow",
+  "effects": [
+    {
+      "type": "dropzone:arrow",
+      "pierce_level": 1
+    }
+  ]
+}

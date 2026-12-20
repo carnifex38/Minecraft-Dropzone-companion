@@ -1,0 +1,24 @@
+{
+  "format": 1,
+  "icon": "minecraft:goat_horn",
+  "effects": [
+    {
+      "type": "dropzone:owner_hurt_window",
+      "owner_below": 0.5,
+      "duration_ticks": 160,
+      "cooldown_ticks": 1200,
+      "effects": [
+        {
+          "type": "dropzone:attribute",
+          "amount": 0.3,
+          "attribute": "minecraft:generic.movement_speed",
+          "operation": "add_multiplied_base"
+        },
+        {
+          "type": "dropzone:damage_dealt",
+          "bonus": 0.15
+        }
+      ]
+    }
+  ]
+}
