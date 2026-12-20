@@ -661,6 +661,13 @@
         "Not today, %s. Not while I'm accounting for you."
       ]
     },
+    "event.growth_pick_waiting": {
+      "any": [
+        "My capability has increased. Noted.",
+        "A measurable improvement. I will use it where it matters.",
+        "I have reached a new threshold. The data is favorable."
+      ]
+    },
     "event.mob_defeated": {
       "stranger": [
         "That %s is neutralized."

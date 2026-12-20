@@ -647,6 +647,13 @@
         "Not today, %s. Not while I yet stand between you and them, friend."
       ]
     },
+    "event.growth_pick_waiting": {
+      "any": [
+        "I feel my resolve deepen. I shall carry it well.",
+        "Something in me has grown firm, as if an oath were renewed.",
+        "I am stronger than I was. I will put it to honest use."
+      ]
+    },
     "event.mob_defeated": {
       "stranger": [
         "That %s has been dealt with. Duty upheld."

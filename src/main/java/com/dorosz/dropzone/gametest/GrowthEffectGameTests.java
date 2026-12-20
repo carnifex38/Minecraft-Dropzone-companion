@@ -58,7 +58,7 @@ public final class GrowthEffectGameTests {
 
     private GrowthEffectGameTests() {}
 
-    private static void floor(GameTestHelper helper, int size) {
+    static void floor(GameTestHelper helper, int size) {
         BlockPos origin = helper.absolutePos(new BlockPos(0, 1, 0));
         for (BlockPos pos : BlockPos.betweenClosed(origin, origin.offset(size, 0, size))) {
             helper.getLevel().setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState());
@@ -66,18 +66,18 @@ public final class GrowthEffectGameTests {
     }
 
     @SuppressWarnings("removal")
-    private static ServerPlayer owner(GameTestHelper helper, int x) {
+    static ServerPlayer owner(GameTestHelper helper, int x) {
         ServerPlayer owner = helper.makeMockServerPlayerInLevel();
         moveTo(helper, owner, x);
         return owner;
     }
 
-    private static void moveTo(GameTestHelper helper, LivingEntity entity, int x) {
+    static void moveTo(GameTestHelper helper, LivingEntity entity, int x) {
         BlockPos spot = helper.absolutePos(new BlockPos(x, 2, 2));
         entity.setPos(spot.getX() + 0.5, spot.getY(), spot.getZ() + 0.5);
     }
 
-    private static CompanionEntity fighter(GameTestHelper helper, UUID ownerId, int x, String... picks) {
+    static CompanionEntity fighter(GameTestHelper helper, UUID ownerId, int x, String... picks) {
         CompanionEntity companion = ModEntityTypes.COMPANION.get().create(helper.getLevel());
         helper.assertTrue(companion != null, "companion creation failed");
         companion.setUUID(UUID.randomUUID());
@@ -95,7 +95,7 @@ public final class GrowthEffectGameTests {
         return companion;
     }
 
-    private static CompanionEntity fighter(GameTestHelper helper, ServerPlayer owner, int x, String... picks) {
+    static CompanionEntity fighter(GameTestHelper helper, ServerPlayer owner, int x, String... picks) {
         return fighter(helper, owner.getUUID(), x, picks);
     }
 
@@ -131,11 +131,11 @@ public final class GrowthEffectGameTests {
         helper.assertTrue(Math.abs(actual - expected) < TOLERANCE, what + ": expected " + expected + " but got " + actual);
     }
 
-    private static void assertNear(GameTestHelper helper, double actual, double expected, double tolerance, String what) {
+    static void assertNear(GameTestHelper helper, double actual, double expected, double tolerance, String what) {
         helper.assertTrue(Math.abs(actual - expected) < tolerance, what + ": expected " + expected + " but got " + actual);
     }
 
-    private static void withDefinitions(GrowthDefinitions replacement, Runnable body) {
+    static void withDefinitions(GrowthDefinitions replacement, Runnable body) {
         GrowthDefinitions original = GrowthRegistry.definitions();
         GrowthRegistry.publish(replacement.withRevision(original.revision() + 1L));
         try {

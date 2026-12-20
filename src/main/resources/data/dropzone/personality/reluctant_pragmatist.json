@@ -665,6 +665,13 @@
         "Not today, %s. Not while I'm standing here, partner."
       ]
     },
+    "event.growth_pick_waiting": {
+      "any": [
+        "Huh. I'm better at this than I was. Useful.",
+        "Something changed. I'm tougher now. Don't make a thing of it.",
+        "Got sharper. Fine. Let's put it to work."
+      ]
+    },
     "event.mob_defeated": {
       "stranger": [
         "That %s is handled."

@@ -979,6 +979,18 @@ Built 2026-12-19, pinned by unit tests and GameTests, not seen in a live game. T
 - `/reload` with a perk file removed or broken in a datapack: the log names it, the effect stops, the saved pick stays, and it works again when the file comes back. Setting `enabled` to false in a rules file turns every effect off without losing a pick.
 - Optional: `latest.log` must show no growth error at startup; the tick cost should not be visible in the debug profile with a full party.
 
+### Growth M3: Combat XP from the owner's orbs
+
+Built 2026-12-19, pinned by unit tests and GameTests, not seen in a live game. There is still no screen; `/dropzone growth dump` shows the numbers. Needs operator rights and one owned companion within 16 blocks.
+
+- `dump` on a fresh companion: level 0 "(0 of 7 to the next)" and "0 picks waiting". Kill a few zombies near the companion (each drops one 5-point orb) and `dump` again: its experience should rise by 2 per orb you collect, not 5, and the orb must still fill your own experience bar and mend your gear.
+- Leave the companion 40 blocks away (`/tp` yourself) and collect an orb: nothing. Come back within 32 blocks: it shares again. Two companions near you each gain the full amount, not half each.
+- Orbs of 1 point (a cow, a smelted item) give nothing; that is the rounding, not a bug.
+- `xp 54` then collect orbs until it reaches level 5: the companion should say one line in its own personality's voice, once, and `dump` should say "1 picks waiting". Reaching level 6 to 9 stays silent; level 10 speaks again. A sleeping companion says nothing.
+- `xp 5345` (or enough orbs) reaches level 50: "(maximum)", and further orbs add nothing.
+- Set `enabled` to false in a rules datapack and `/reload`: orbs give nothing and `dump` says growth is disabled; set it back and it works again, with the experience kept.
+- Optional: a different personality on the companion (Behavior tab) speaks a different line.
+
 ### Player relations: owner protection, allies and enemies
 
 - Not seen live yet, and the typed-name path and the Allies and Enemies screen need two players (a second account or a second client on the same world). Open a companion's Behavior tab and click Allies and Enemies. The screen should list "Protect my companions from me" (on), empty Allies and Enemies lists, a name box with Add Ally and Add Enemy, and Done, with a second switch, "Retaliate Against Players", under the first (added 2026-12-14, not seen live; it is the setting of the companion whose Behavior tab you opened the screen from: flip it, press Done, reopen the screen and confirm it stayed, and open the screen from a second companion and confirm it shows that companion's own value); check it at GUI scales 1 to 4 (the title and the footer stay put, the rows between them scroll, nothing runs off the window).

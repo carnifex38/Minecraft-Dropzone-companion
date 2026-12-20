@@ -7,9 +7,12 @@ import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.growth.data.GrowthDefinitions;
 import com.dorosz.dropzone.growth.data.GrowthRegistry;
 import com.dorosz.dropzone.growth.data.TreeDefinition;
+import com.dorosz.dropzone.growth.state.CombatProgress;
+import com.dorosz.dropzone.growth.state.CombatXpAward;
 import com.dorosz.dropzone.growth.state.CompanionGrowth;
 import com.dorosz.dropzone.growth.state.GrowthLevels;
 import com.dorosz.dropzone.growth.state.GrowthPicks;
+import com.dorosz.dropzone.growth.state.PicksWaiting;
 
 public final class GrowthService {
     private GrowthService() {}
@@ -56,11 +59,36 @@ public final class GrowthService {
         return result;
     }
 
-    public static int addCombatXp(CompanionEntity companion, int amount) {
+    public static CombatXpAward addCombatXp(CompanionEntity companion, int amount) {
         GrowthDefinitions definitions = GrowthRegistry.definitions();
-        int total = companion.growth().addCombatXp(amount, GrowthLevels.maxXp(definitions.rules().maxLevel()));
+        int maxLevel = definitions.rules().maxLevel();
+        int xpBefore = companion.growth().combatXp();
+        int xpAfter = companion.growth().addCombatXp(amount, GrowthLevels.maxXp(maxLevel));
+        int levelBefore = GrowthLevels.levelForXp(xpBefore, maxLevel);
+        int levelAfter = GrowthLevels.levelForXp(xpAfter, maxLevel);
+        int tiersUnlocked = treeFor(companion.growth(), definitions)
+                .map(tree -> PicksWaiting.combatTiersCrossed(tree, levelBefore, levelAfter))
+                .orElse(0);
         companion.growthRuntime().refreshIfStale(companion);
-        return total;
+        return new CombatXpAward(xpBefore, xpAfter, levelBefore, levelAfter, tiersUnlocked);
+    }
+
+    public static CombatProgress progress(CompanionEntity companion) {
+        return CombatProgress.of(companion.growth().combatXp(), GrowthRegistry.definitions().rules().maxLevel());
+    }
+
+    public static int picksWaiting(CompanionEntity companion, UUID ownerId) {
+        GrowthDefinitions definitions = GrowthRegistry.definitions();
+        if (!definitions.rules().enabled()) {
+            return 0;
+        }
+        return treeFor(companion.growth(), definitions)
+                .map(tree -> PicksWaiting.count(
+                        tree,
+                        companion.growth(),
+                        combatLevel(companion.growth(), definitions),
+                        companion.getRelationship(ownerId).tier()))
+                .orElse(0);
     }
 
     public static void resetPicks(CompanionEntity companion) {

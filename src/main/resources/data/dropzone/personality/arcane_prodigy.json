@@ -647,6 +647,13 @@
         "Not today, %s. Not while I'm accounting for the current around you, friend."
       ]
     },
+    "event.growth_pick_waiting": {
+      "any": [
+        "Fascinating. Something in me has settled into a new pattern. I feel stronger.",
+        "The current inside me just shifted. Noted, and rather pleasing.",
+        "A new threshold, crossed. Theory predicted it; the feeling is better than theory."
+      ]
+    },
     "event.mob_defeated": {
       "stranger": [
         "That %s is resolved. Theory confirmed."

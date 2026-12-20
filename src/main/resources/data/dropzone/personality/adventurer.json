@@ -647,6 +647,13 @@
         "Not today, %s! Not while I'm here, friend."
       ]
     },
+    "event.growth_pick_waiting": {
+      "any": [
+        "Something just clicked in me. Chapter two just got a lot more interesting!",
+        "Whoa, I feel sharper. This story keeps getting better!",
+        "Hey, I think I just levelled up my own plot. Feeling stronger already!"
+      ]
+    },
     "event.mob_defeated": {
       "stranger": [
         "That %s is handled! Great ending to that scene."

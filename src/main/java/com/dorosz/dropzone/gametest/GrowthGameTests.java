@@ -314,7 +314,7 @@ public final class GrowthGameTests {
     @GameTest(template = "empty")
     public static void experienceIsCappedAtTheConfiguredMaximumLevel(GameTestHelper helper) {
         CompanionEntity companion = companion(helper);
-        int total = GrowthService.addCombatXp(companion, 2_000_000);
+        int total = GrowthService.addCombatXp(companion, 2_000_000).xpAfter();
         helper.assertValueEqual(total, 5345, "XP stops at the cost of level 50");
         helper.assertValueEqual(GrowthService.combatLevel(companion.growth(), GrowthRegistry.definitions()), 50, "level at the cap");
         helper.succeed();

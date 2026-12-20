@@ -647,6 +647,13 @@
         "Not today, %s! Not while I yet stand between you and them, friend."
       ]
     },
+    "event.growth_pick_waiting": {
+      "any": [
+        "I feel the quest settle into my bones! I am stronger for it!",
+        "A new strength rises in me! Let every foe beware!",
+        "I am forged anew! Glory to the road we walk!"
+      ]
+    },
     "event.mob_defeated": {
       "stranger": [
         "That %s has been vanquished! Honor is upheld."

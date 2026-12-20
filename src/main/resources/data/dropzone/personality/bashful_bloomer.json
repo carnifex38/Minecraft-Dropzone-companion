@@ -662,6 +662,13 @@
         "Not today, %s. Not while I'm here for them."
       ]
     },
+    "event.growth_pick_waiting": {
+      "any": [
+        "Oh - um, I think I got a little stronger? Maybe? I hope that's okay.",
+        "I, um... something feels different. Better, I think. Please don't stare.",
+        "Sorry - I think I just got better at this. I'm not sure how to say it."
+      ]
+    },
     "event.mob_defeated": {
       "stranger": [
         "Oh - that %s is handled. I think, anyway."

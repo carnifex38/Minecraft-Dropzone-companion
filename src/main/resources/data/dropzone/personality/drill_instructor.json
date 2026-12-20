@@ -662,6 +662,13 @@
         "Not today, %s. Not while I'm here."
       ]
     },
+    "event.growth_pick_waiting": {
+      "any": [
+        "Finally. I feel sharper. Don't think that means we're done.",
+        "Hm. I just got tougher. About time, too.",
+        "That's a new edge on me. Keep up, or don't - I'm not slowing down."
+      ]
+    },
     "event.mob_defeated": {
       "stranger": [
         "That %s didn't stand a chance. Obviously."

@@ -6,13 +6,15 @@ import java.util.Optional;
 import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.chat.NearbyCompanionResolver;
 import com.dorosz.dropzone.entity.CompanionEntity;
+import com.dorosz.dropzone.growth.CombatXpSharing;
 import com.dorosz.dropzone.growth.GrowthLane;
 import com.dorosz.dropzone.growth.GrowthService;
 import com.dorosz.dropzone.growth.data.GrowthDefinitions;
 import com.dorosz.dropzone.growth.data.GrowthRegistry;
 import com.dorosz.dropzone.growth.data.TreeDefinition;
+import com.dorosz.dropzone.growth.state.CombatProgress;
+import com.dorosz.dropzone.growth.state.CombatXpAward;
 import com.dorosz.dropzone.growth.state.CompanionGrowth;
-import com.dorosz.dropzone.growth.state.GrowthLevels;
 import com.dorosz.dropzone.growth.state.GrowthPicks;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
@@ -68,10 +70,11 @@ public final class GrowthCommand {
         if (companion.isEmpty()) {
             return 0;
         }
-        int total = GrowthService.addCombatXp(companion.get(), IntegerArgumentType.getInteger(context, "amount"));
-        GrowthDefinitions definitions = GrowthRegistry.definitions();
-        int level = GrowthLevels.levelForXp(total, definitions.rules().maxLevel());
-        context.getSource().sendSuccess(() -> Component.literal("Combat XP " + total + ", level " + level), false);
+        ServerPlayer player = context.getSource().getPlayerOrException();
+        CombatXpAward award = GrowthService.addCombatXp(companion.get(), IntegerArgumentType.getInteger(context, "amount"));
+        CombatXpSharing.announceWaitingPicks(companion.get(), player, award);
+        context.getSource().sendSuccess(
+                () -> Component.literal("Combat XP " + award.xpAfter() + ", level " + award.levelAfter()), false);
         return 1;
     }
 
@@ -122,8 +125,11 @@ public final class GrowthCommand {
                 .append(", data revision ").append(definitions.revision())
                 .append(": ").append(definitions.perks().size()).append(" perks, ")
                 .append(definitions.trees().size()).append(" trees\n");
+        CombatProgress progress = GrowthService.progress(companion.get());
         text.append("Combat XP ").append(growth.combatXp()).append(", level ").append(standing.combatLevel())
                 .append(" of ").append(definitions.rules().maxLevel())
+                .append(progress.atMaxLevel() ? " (maximum)" : " (" + progress.xpIntoLevel() + " of " + progress.xpForNextLevel() + " to the next)")
+                .append(", ").append(GrowthService.picksWaiting(companion.get(), player.getUUID())).append(" picks waiting")
                 .append(", bond ").append(standing.bondTier().name())
                 .append(", active lanes ").append(standing.activeLanes().stream().map(GrowthLane::jsonName).sorted().toList())
                 .append("\n");
