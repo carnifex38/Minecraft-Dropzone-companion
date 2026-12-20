@@ -967,6 +967,18 @@ Built 2026-12-19, pinned by unit tests and GameTests, not seen in a live game. T
 - `clear` removes every pick and keeps the experience. A non-operator must not be able to run any `/dropzone growth` command.
 - Optional: put `addon` data in a datapack with a broken perk (an unknown effect `type`) and `/reload`: the log names the file and the effect index, and everything else still loads.
 
+### Growth M2: perk effects
+
+Built 2026-12-19, pinned by unit tests and GameTests, not seen in a live game. There is still no screen, so every pick goes through `/dropzone growth` (operator, one owned companion within 16 blocks). Use a Melee companion for the damage checks and an owner you can hurt in survival.
+
+- Give the companion level 50 (`xp 5345`) and bond points (`/dropzone debugrelationship 700`), (that command adds the points) then pick one perk at a time and compare against a companion with no picks fighting the same mob: `pick combat 0 0 1` (Fierce) should add about a tenth to its damage; Tough (`pick combat 0 0 0`) should raise its health bar by two hearts without healing it; `clear` takes it away again. Reload the world: the maximum health and the current health must both come back.
+- Hit-count perks: Momentum (`pick combat 2 0 0`) after three quick hits, Opening Strike (`pick combat 1 0 0`) on the first hit on each mob, Siphon (`pick combat 3 0 1`) healing a little per hit, Horde Breaker (`pick combat 4 0 1`) with several hostile mobs close.
+- Defence: Ironhide (`pick combat 2 0 1`) against fire and a fall but not a sword; Warding Presence (`pick combat 4 1 1`) with two companions standing together; Sunder (`pick combat 4 1 0`) with two companions on one mob.
+- Heart perks need the matching bond tier (`debugrelationship`): Comfort (`pick heart 1 0 0`) and Brave Heart (`pick heart 1 0 1`) at Close, Rally (`pick heart 2 0 0`) and Guardian's Resolve (`pick heart 2 0 1`) at Bonded with you under half health, Endurance (`pick heart 3 0 0`) at Bonded once. Lower the bond below a pick's tier: the effect must stop, and return when the bond does. Endurance must not stop a `/kill` or the void.
+- Ranged companion: Swift Arrows and Piercing Arrows (an arrow passing through a mob) and Quick Draw (a visibly faster draw).
+- `/reload` with a perk file removed or broken in a datapack: the log names it, the effect stops, the saved pick stays, and it works again when the file comes back. Setting `enabled` to false in a rules file turns every effect off without losing a pick.
+- Optional: `latest.log` must show no growth error at startup; the tick cost should not be visible in the debug profile with a full party.
+
 ### Player relations: owner protection, allies and enemies
 
 - Not seen live yet, and the typed-name path and the Allies and Enemies screen need two players (a second account or a second client on the same world). Open a companion's Behavior tab and click Allies and Enemies. The screen should list "Protect my companions from me" (on), empty Allies and Enemies lists, a name box with Add Ally and Add Enemy, and Done, with a second switch, "Retaliate Against Players", under the first (added 2026-12-14, not seen live; it is the setting of the companion whose Behavior tab you opened the screen from: flip it, press Done, reopen the screen and confirm it stayed, and open the screen from a second companion and confirm it shows that companion's own value); check it at GUI scales 1 to 4 (the title and the footer stay put, the rows between them scroll, nothing runs off the window).

@@ -42,7 +42,7 @@ public final class GrowthService {
         if (tree.isEmpty()) {
             return GrowthPicks.Result.UNKNOWN_TRACK;
         }
-        return GrowthPicks.pick(
+        GrowthPicks.Result result = GrowthPicks.pick(
                 definitions.rules().enabled(),
                 tree.get(),
                 standing(companion, ownerId, definitions),
@@ -50,14 +50,21 @@ public final class GrowthService {
                 definitions::isPerkUsable,
                 request
         );
+        if (result == GrowthPicks.Result.OK) {
+            companion.growthRuntime().refreshIfStale(companion);
+        }
+        return result;
     }
 
     public static int addCombatXp(CompanionEntity companion, int amount) {
         GrowthDefinitions definitions = GrowthRegistry.definitions();
-        return companion.growth().addCombatXp(amount, GrowthLevels.maxXp(definitions.rules().maxLevel()));
+        int total = companion.growth().addCombatXp(amount, GrowthLevels.maxXp(definitions.rules().maxLevel()));
+        companion.growthRuntime().refreshIfStale(companion);
+        return total;
     }
 
     public static void resetPicks(CompanionEntity companion) {
         companion.growth().clearPicks();
+        companion.growthRuntime().refreshIfStale(companion);
     }
 }

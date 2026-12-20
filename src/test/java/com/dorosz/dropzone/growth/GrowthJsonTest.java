@@ -139,13 +139,15 @@ class GrowthJsonTest {
     @Test
     void ownerWindowsHoldNestedEffectsButNotAnotherWindow() {
         List<String> problems = new ArrayList<>();
-        String valid = "{\"format\": 1, \"effects\": [{\"type\": \"dropzone:owner_hurt_window\", \"effects\":"
+        String valid = "{\"format\": 1, \"effects\": [{\"type\": \"dropzone:owner_hurt_window\", \"owner_below\": 0.5,"
+                + " \"duration_ticks\": 160, \"cooldown_ticks\": 1200, \"effects\":"
                 + " [{\"type\": \"dropzone:damage_dealt\", \"bonus\": 0.1}]}]}";
         Optional<PerkDefinition> perk = GrowthJson.parsePerk("dropzone:rally", json(valid), problems);
         assertEquals(List.of(), problems);
         assertEquals(List.of("owner_hurt_window"), perk.orElseThrow().effectTypes());
 
-        String nested = "{\"format\": 1, \"effects\": [{\"type\": \"dropzone:owner_hurt_window\", \"effects\":"
+        String nested = "{\"format\": 1, \"effects\": [{\"type\": \"dropzone:owner_hurt_window\", \"owner_below\": 0.5,"
+                + " \"duration_ticks\": 160, \"cooldown_ticks\": 1200, \"effects\":"
                 + " [{\"type\": \"dropzone:owner_hurt_window\", \"effects\": []}]}]}";
         assertTrue(GrowthJson.parsePerk("dropzone:deep", json(nested), problems).isEmpty());
         assertTrue(mentions(problems, "window inside a window"));

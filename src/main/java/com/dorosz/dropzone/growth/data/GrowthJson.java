@@ -9,6 +9,7 @@ import java.util.regex.Pattern;
 
 import com.dorosz.dropzone.growth.GrowthLane;
 import com.dorosz.dropzone.growth.GrowthMeter;
+import com.dorosz.dropzone.growth.effect.GrowthEffect;
 import com.dorosz.dropzone.social.RelationshipTier;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -25,10 +26,9 @@ public final class GrowthJson {
     public static final Set<String> CONDITION_KEYS = Set.of(
             "self_health_below", "target_max_health_at_least", "first_hit_on_target", "near_owner", "out_of_combat"
     );
-    public static final Set<String> ATTRIBUTE_OPERATIONS = Set.of("add_value", "add_multiplied_base", "add_multiplied_total");
     public static final String DEFAULT_ICON = "minecraft:paper";
 
-    private static final Pattern RESOURCE_ID = Pattern.compile("[a-z0-9_.-]+:[a-z0-9_./-]+");
+    static final Pattern RESOURCE_ID = Pattern.compile("[a-z0-9_.-]+:[a-z0-9_./-]+");
     private static final int MAX_STRING_LENGTH = 256;
 
     private GrowthJson() {}
@@ -83,83 +83,12 @@ public final class GrowthJson {
             problems.add(where + ": \"effects\" must be an array");
             return Optional.empty();
         }
-        List<String> effectTypes = new ArrayList<>();
         int before = problems.size();
-        for (int index = 0; index < effects.size(); index++) {
-            validateEffect(effects.get(index), where + ": effect " + index, effectTypes, problems);
-        }
+        List<GrowthEffect> parsedEffects = EffectJson.parseAll(effects, where, false, problems);
         if (problems.size() > before) {
             return Optional.empty();
         }
-        return Optional.of(new PerkDefinition(id, icon, string(object, "requires_mod"), effectTypes));
-    }
-
-    private static void validateEffect(JsonElement element, String where, List<String> effectTypes, List<String> problems) {
-        if (!(element instanceof JsonObject effect)) {
-            problems.add(where + " is not an object");
-            return;
-        }
-        Optional<String> type = string(effect, "type");
-        if (type.isEmpty() || !type.get().startsWith(EFFECT_NAMESPACE)
-                || !EFFECT_TYPES.contains(type.get().substring(EFFECT_NAMESPACE.length()))) {
-            problems.add(where + " has an unknown type " + clip(type.orElse("(missing)")));
-            return;
-        }
-        String name = type.get().substring(EFFECT_NAMESPACE.length());
-        effectTypes.add(name);
-        if (!allNumbersFinite(effect)) {
-            problems.add(where + " holds a number that is not finite");
-        }
-        JsonElement when = effect.get("when");
-        if (when != null) {
-            if (!(when instanceof JsonObject conditions)) {
-                problems.add(where + " has a \"when\" that is not an object");
-            } else {
-                for (String key : conditions.keySet()) {
-                    if (!CONDITION_KEYS.contains(key)) {
-                        problems.add(where + " has an unknown condition " + clip(key));
-                    }
-                }
-            }
-        }
-        if (name.equals("attribute")) {
-            validateAttributeEffect(effect, where, problems);
-        }
-        if (name.equals("owner_hurt_window")) {
-            validateNestedEffects(effect, where, problems);
-        }
-    }
-
-    private static void validateAttributeEffect(JsonObject effect, String where, List<String> problems) {
-        Optional<String> attribute = string(effect, "attribute");
-        if (attribute.isEmpty() || !RESOURCE_ID.matcher(attribute.get()).matches()) {
-            problems.add(where + " needs an attribute resource id");
-        } else if (attribute.get().endsWith("attack_damage")) {
-            problems.add(where + " targets the attack damage attribute, which growth never modifies");
-        }
-        Optional<String> operation = string(effect, "operation");
-        if (operation.isEmpty() || !ATTRIBUTE_OPERATIONS.contains(operation.get())) {
-            problems.add(where + " has an unknown attribute operation " + clip(operation.orElse("(missing)")));
-        }
-        if (number(effect, "amount").isEmpty()) {
-            problems.add(where + " needs a numeric amount");
-        }
-    }
-
-    private static void validateNestedEffects(JsonObject effect, String where, List<String> problems) {
-        if (!(effect.get("effects") instanceof JsonArray nestedEffects)) {
-            problems.add(where + " needs a nested \"effects\" array");
-            return;
-        }
-        for (int index = 0; index < nestedEffects.size(); index++) {
-            JsonElement child = nestedEffects.get(index);
-            if (child instanceof JsonObject childObject && childObject.get("type") instanceof JsonPrimitive childType
-                    && childType.isString() && childType.getAsString().equals(EFFECT_NAMESPACE + "owner_hurt_window")) {
-                problems.add(where + " nests a window inside a window");
-            } else {
-                validateEffect(child, where + " nested effect " + index, new ArrayList<>(), problems);
-            }
-        }
+        return Optional.of(new PerkDefinition(id, icon, string(object, "requires_mod"), parsedEffects));
     }
 
     public static Optional<TreeDefinition> parseTree(String id, JsonElement json, List<String> problems) {
@@ -311,7 +240,7 @@ public final class GrowthJson {
         return Optional.of(new TreeDefinition.Option(perk.get(), offer));
     }
 
-    private static boolean allNumbersFinite(JsonElement element) {
+    static boolean allNumbersFinite(JsonElement element) {
         if (element instanceof JsonPrimitive primitive) {
             return !primitive.isNumber() || Double.isFinite(primitive.getAsDouble());
         }
@@ -331,19 +260,19 @@ public final class GrowthJson {
         return true;
     }
 
-    private static Optional<String> string(JsonObject object, String key) {
+    static Optional<String> string(JsonObject object, String key) {
         return object.get(key) instanceof JsonPrimitive primitive && primitive.isString()
                 ? Optional.of(primitive.getAsString()).filter(value -> value.length() <= MAX_STRING_LENGTH)
                 : Optional.empty();
     }
 
-    private static Optional<Boolean> bool(JsonObject object, String key) {
+    static Optional<Boolean> bool(JsonObject object, String key) {
         return object.get(key) instanceof JsonPrimitive primitive && primitive.isBoolean()
                 ? Optional.of(primitive.getAsBoolean())
                 : Optional.empty();
     }
 
-    private static Optional<Double> number(JsonObject object, String key) {
+    static Optional<Double> number(JsonObject object, String key) {
         if (object.get(key) instanceof JsonPrimitive primitive && primitive.isNumber()) {
             double value = primitive.getAsDouble();
             return Double.isFinite(value) ? Optional.of(value) : Optional.empty();
@@ -351,13 +280,13 @@ public final class GrowthJson {
         return Optional.empty();
     }
 
-    private static Optional<Integer> integer(JsonObject object, String key) {
+    static Optional<Integer> integer(JsonObject object, String key) {
         return number(object, key)
                 .filter(value -> value == Math.rint(value) && Math.abs(value) <= Integer.MAX_VALUE)
                 .map(Double::intValue);
     }
 
-    private static String clip(String text) {
+    static String clip(String text) {
         return text.length() <= 48 ? text : text.substring(0, 48) + "...";
     }
 }

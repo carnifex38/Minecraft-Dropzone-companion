@@ -12,6 +12,7 @@ public final class CompanionGrowth {
     private int version = CURRENT_VERSION;
     private int combatXp;
     private String treeOverride = "";
+    private int structureRevision;
     private final Map<String, TreeMap<Integer, String>> picks = new LinkedHashMap<>();
 
     public int version() {
@@ -38,6 +39,11 @@ public final class CompanionGrowth {
 
     public void setTreeOverride(String treeId) {
         this.treeOverride = treeId == null ? "" : treeId;
+        this.structureRevision++;
+    }
+
+    public int structureRevision() {
+        return this.structureRevision;
     }
 
     public Optional<String> pickAt(String trackId, int tierIndex) {
@@ -47,6 +53,7 @@ public final class CompanionGrowth {
 
     public void recordPick(String trackId, int tierIndex, String perkId) {
         this.picks.computeIfAbsent(trackId, id -> new TreeMap<>()).put(tierIndex, perkId);
+        this.structureRevision++;
     }
 
     public int pickCount() {
@@ -67,12 +74,14 @@ public final class CompanionGrowth {
 
     public void clearPicks() {
         this.picks.clear();
+        this.structureRevision++;
     }
 
     public void clearAll() {
         this.picks.clear();
         this.combatXp = 0;
         this.treeOverride = "";
+        this.structureRevision++;
     }
 
     public boolean isEmpty() {

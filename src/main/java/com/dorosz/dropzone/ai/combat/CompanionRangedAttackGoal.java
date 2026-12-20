@@ -18,6 +18,8 @@ public class CompanionRangedAttackGoal extends RangedBowAttackGoal<CompanionEnti
 
     public static final double STANDOFF_DISTANCE = 8.0D;
 
+    public static final int DEFAULT_ATTACK_INTERVAL_TICKS = 20;
+
     private static final long HEADING_REFRESH_TICKS = 3L;
 
     private final CompanionEntity companion;
@@ -27,7 +29,7 @@ public class CompanionRangedAttackGoal extends RangedBowAttackGoal<CompanionEnti
     private long nextHeadingTick;
 
     public CompanionRangedAttackGoal(CompanionEntity companion) {
-        super(companion, 1.0D, 20, ATTACK_RADIUS);
+        super(companion, 1.0D, DEFAULT_ATTACK_INTERVAL_TICKS, ATTACK_RADIUS);
         this.companion = companion;
         this.setFlags(EnumSet.of(Goal.Flag.MOVE));
     }
@@ -40,6 +42,12 @@ public class CompanionRangedAttackGoal extends RangedBowAttackGoal<CompanionEnti
     @Override
     public boolean canContinueToUse() {
         return this.companion.getProfile().allowsBow() && !this.companion.fightsAsCaster() && super.canContinueToUse();
+    }
+
+    @Override
+    public void start() {
+        super.start();
+        this.setMinAttackInterval(this.companion.growthRuntime().active().bowIntervalOr(DEFAULT_ATTACK_INTERVAL_TICKS));
     }
 
     @Override

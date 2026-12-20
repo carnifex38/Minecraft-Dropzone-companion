@@ -88,6 +88,8 @@ import com.dorosz.dropzone.ai.rescue.CompanionPitRescueGoal;
 import com.dorosz.dropzone.ai.social.CompanionBarkGoal;
 import com.dorosz.dropzone.ai.social.CompanionPendingSpeechGoal;
 import com.dorosz.dropzone.ai.social.CompanionPeriodicSocialGoal;
+import com.dorosz.dropzone.growth.effect.DialogueWeights;
+import com.dorosz.dropzone.growth.effect.GrowthRuntime;
 import com.dorosz.dropzone.growth.state.CompanionGrowth;
 import com.dorosz.dropzone.growth.state.CompanionGrowthTag;
 import com.dorosz.dropzone.homebase.AssignedStorage;
@@ -214,6 +216,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     private long animalCopyReturnsAt;
     private final Map<UUID, RelationshipData> relationships = new HashMap<>();
     private CompanionGrowth growth = new CompanionGrowth();
+    private final GrowthRuntime growthRuntime = new GrowthRuntime();
     @Nullable
     private FormationSlot manualFormationSlot;
 
@@ -998,9 +1001,9 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         return this.resolvePersonality().map(personality -> !personality.linesFor(triggerKey, tier).isEmpty()).orElse(true);
     }
 
-    boolean passesChattinessRoll() {
+    boolean passesChattinessRoll(String dialogueWeightKey) {
         double chattiness = this.resolvePersonality().map(PersonalityDefinition::chattiness).orElse(1.0);
-        return this.getRandom().nextDouble() < chattiness;
+        return this.getRandom().nextDouble() < chattiness * this.growthRuntime.active().dialogueWeight(dialogueWeightKey);
     }
 
     boolean tryConsumeBanterThrottle() {
@@ -1154,7 +1157,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         if (!(this.getOwner() instanceof Player owner)) {
             return Optional.empty();
         }
-        if (!this.passesChattinessRoll()) {
+        if (!this.passesChattinessRoll(DialogueWeights.BANTER)) {
             return Optional.empty();
         }
         if (!throttle.ready(this.level().getGameTime(), cooldownTicks)) {
@@ -3276,7 +3279,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         double dy = target.getY(0.3333333333333333) - arrow.getY();
         double dz = target.getZ() - this.getZ();
         double horizontalDistance = Math.sqrt(dx * dx + dz * dz);
-        float launchSpeed = velocity * 3.0F;
+        float launchSpeed = velocity * 3.0F * (float) this.growthRuntime.active().arrowSpeedMultiplier();
         double verticalLaunchComponent = solveVerticalLaunchComponent(horizontalDistance, dy, launchSpeed);
         arrow.shoot(dx, verticalLaunchComponent, dz, launchSpeed, 1.0F);
         this.playSound(SoundEvents.ARROW_SHOOT, 1.0F, 1.0F / (this.getRandom().nextFloat() * 0.4F + 0.8F));
@@ -3345,6 +3348,10 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
     public CompanionGrowth growth() {
         return this.growth;
+    }
+
+    public GrowthRuntime growthRuntime() {
+        return this.growthRuntime;
     }
 
     public RelationshipData getRelationship(UUID playerId) {
@@ -3699,6 +3706,12 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             }
         }
         this.refreshOwnerRelationshipTierSync();
+        if (!this.level().isClientSide()) {
+            this.growthRuntime.refresh(this);
+            if (tag.contains("Health", 99)) {
+                this.setHealth(tag.getFloat("Health"));
+            }
+        }
 
         NbtUtils.readBlockPos(tag, "HomePos").ifPresent(pos -> {
             this.entityData.set(DATA_HOME_POS, Optional.of(pos));

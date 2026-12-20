@@ -5,6 +5,7 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 
+import com.dorosz.dropzone.growth.effect.DialogueWeights;
 import com.dorosz.dropzone.social.NotableBiome;
 import com.dorosz.dropzone.social.NotableStructure;
 import com.dorosz.dropzone.social.PersonalityCompatibility;
@@ -85,7 +86,8 @@ public final class CompanionConversation {
         if (!this.companion.hasLinesFor(topic.openKey(), tier)) {
             return Result.NOT_HANDLED;
         }
-        if (!this.companion.passesChattinessRoll() || !this.companion.tryConsumeBanterThrottle()) {
+        String weightKey = topic.isRecap() ? DialogueWeights.RETELLING : DialogueWeights.BANTER;
+        if (!this.companion.passesChattinessRoll(weightKey) || !this.companion.tryConsumeBanterThrottle()) {
             return Result.HELD_BACK;
         }
         Optional<String> opener = this.companion.speakTopicLine(topic.openKey(), tier, -1L, (Object[]) topic.openerArgs(situation));
