@@ -717,7 +717,9 @@
         "Another day. Good, I like these odds."
       ],
       "bonded": [
-        "Morning. Every day's better with you around."
+        "Morning. Every day's better with you around.",
+        "Sunrise. Up and moving. Good. We've got ground to cover, and I like covering it with you.",
+        "First light. Best part of the day. Don't repeat that."
       ]
     },
     "event.night": {
@@ -734,7 +736,9 @@
         "Dark again. Nothing's touching you tonight."
       ],
       "bonded": [
-        "Night doesn't scare me, not with you here."
+        "Night doesn't scare me, not with you here.",
+        "Dark. Standard watch rotation: I take all of it. Don't argue.",
+        "Night falls. Keep your head down and your back to me. That's where it's safest."
       ]
     },
     "event.respawn": {
@@ -1690,7 +1694,8 @@
       "bonded": [
         "Morning. Good to see you up. Don't make a thing of it.",
         "Morning. Sleep well. I mean that.",
-        "Up and about. Good. I like mornings with you in them. Don't repeat that."
+        "Up and about. Good. I like mornings with you in them. Don't repeat that.",
+        "Up. Good. I held the line all night and you slept through it. That's the job done right."
       ]
     },
     "notice.bedtime": {
@@ -1704,7 +1709,8 @@
       ],
       "bonded": [
         "Sleep well. I mean it.",
-        "Good night. I'll hold the line."
+        "Good night. I'll hold the line.",
+        "Lights out. Go on, you've earned it. Nothing gets past me tonight. Nothing."
       ]
     },
     "banter.topic.owner_hurt.open": {

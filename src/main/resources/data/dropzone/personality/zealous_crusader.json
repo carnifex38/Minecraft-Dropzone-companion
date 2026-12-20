@@ -702,7 +702,9 @@
         "Another dawn. I am glad to greet it beside you."
       ],
       "bonded": [
-        "Morning, friend. Every dawn is brighter with you at my side."
+        "Morning, friend. Every dawn is brighter with you at my side.",
+        "The dawn breaks! Whatever the day demands, we meet it side by side.",
+        "A new day, a new field of glory. Though if I'm honest, the glory is only in who stands beside me."
       ]
     },
     "event.night": {
@@ -719,7 +721,9 @@
         "Darkness again. I hold the watch - rest easy."
       ],
       "bonded": [
-        "The night holds no fear for me, not with you near, friend."
+        "The night holds no fear for me, not with you near, friend.",
+        "Night falls. Let it. I keep the vigil, and I keep it gladly, for you.",
+        "The dark draws in, friend. I fear nothing in it. I never could, with such company."
       ]
     },
     "event.respawn": {
@@ -1675,7 +1679,8 @@
       "bonded": [
         "Good morning. I'd shout it, but quieter suits this one. I'm glad you're up.",
         "Morning. Every dawn with you feels like a victory.",
-        "Good morning. Truly."
+        "Good morning. Truly.",
+        "Good morning, friend! I kept the vigil till dawn. Not a single dragon. A great disappointment, and a greater relief."
       ]
     },
     "notice.bedtime": {
@@ -1689,7 +1694,8 @@
       ],
       "bonded": [
         "Sleep well. I'll keep watch, as ever.",
-        "Good night. No fanfare, just: rest."
+        "Good night. No fanfare, just: rest.",
+        "Sleep, friend. The vigil is mine, and I shall not break it. That is a promise, not a boast."
       ]
     },
     "banter.topic.owner_hurt.open": {

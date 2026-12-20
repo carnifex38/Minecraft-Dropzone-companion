@@ -717,7 +717,9 @@
         "Another day. I'm glad it's with you."
       ],
       "bonded": [
-        "Morning! Every day's a little brighter with you around."
+        "Morning! Every day's a little brighter with you around.",
+        "Morning light. It's nice. I'd say it's nicer with you, but I'm not saying it. Oh. I said it.",
+        "New day. I'm not nervous about it. Mostly because you're here."
       ]
     },
     "event.night": {
@@ -734,7 +736,9 @@
         "Dark again. I've got the watch, don't worry."
       ],
       "bonded": [
-        "Night doesn't scare me so much, not with you near."
+        "Night doesn't scare me so much, not with you near.",
+        "It's getting dark. Stay close? Not because I'm scared. Okay, a little. But also because I like it.",
+        "Night. I used to hide from this. Now I just move a little closer to you."
       ]
     },
     "event.respawn": {
@@ -1690,7 +1694,8 @@
       "bonded": [
         "Morning, sleepyhead.",
         "Good morning. Finally up, huh?",
-        "Hey, you. Morning. Best part of my day, honestly."
+        "Hey, you. Morning. Best part of my day, honestly.",
+        "Morning, sleepyhead. I made sure nobody woke you. You're welcome. Don't make it weird."
       ]
     },
     "notice.bedtime": {
@@ -1704,7 +1709,8 @@
       ],
       "bonded": [
         "Night, you. Sleep tight.",
-        "Good night. Don't let the bed bugs bite. That was a joke, okay?"
+        "Good night. Don't let the bed bugs bite. That was a joke, okay?",
+        "Night, you. I'll be right here. ...That sounded intense. I meant it nicely."
       ]
     },
     "banter.topic.owner_hurt.open": {

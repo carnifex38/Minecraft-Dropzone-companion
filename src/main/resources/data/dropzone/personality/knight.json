@@ -702,7 +702,9 @@
         "Another dawn. I am glad to greet it beside you."
       ],
       "bonded": [
-        "Morning, friend. Every dawn is brighter with you at my side."
+        "Morning, friend. Every dawn is brighter with you at my side.",
+        "Dawn. I rise with the sun, and gladly, if the day includes you.",
+        "A new day. I find I no longer count its duties, only its company."
       ]
     },
     "event.night": {
@@ -719,7 +721,9 @@
         "Darkness again. I hold the watch - rest easy."
       ],
       "bonded": [
-        "The night holds no fear for me, not with you near, friend."
+        "The night holds no fear for me, not with you near, friend.",
+        "Night falls. I take the watch as always, though it no longer feels like duty.",
+        "Dusk. I'll keep the watch. You needn't look to see that I'm there. You'll know."
       ]
     },
     "event.respawn": {
@@ -1675,7 +1679,8 @@
       "bonded": [
         "Morning. Glad to see you up and well.",
         "Hey. Good morning. I'm not formal about this one.",
-        "Good morning. The days start better when I see you."
+        "Good morning. The days start better when I see you.",
+        "Good morning. I watched the dawn arrive. It seemed to be waiting for you."
       ]
     },
     "notice.bedtime": {
@@ -1689,7 +1694,8 @@
       ],
       "bonded": [
         "Sleep easy. I've got the watch.",
-        "Good night. Truly. Rest."
+        "Good night. Truly. Rest.",
+        "Sleep. The night is mine to hold, and I hold it gladly, friend."
       ]
     },
     "banter.topic.owner_hurt.open": {

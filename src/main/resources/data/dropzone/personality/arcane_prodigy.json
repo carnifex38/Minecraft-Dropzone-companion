@@ -702,7 +702,9 @@
         "Another day. Glad it's one I get to spend with you."
       ],
       "bonded": [
-        "Morning. Every day's a fascinating variable when you're in it, friend."
+        "Morning. Every day's a fascinating variable when you're in it, friend.",
+        "Dawn. The current runs warm at this hour. Stay near and I'll show you where.",
+        "A new day. The current is rising, and I suspect it's rising for you."
       ]
     },
     "event.night": {
@@ -719,7 +721,9 @@
         "Dark again. I have the watch - don't worry."
       ],
       "bonded": [
-        "Night doesn't unsettle me with you nearby, friend. The current agrees."
+        "Night doesn't unsettle me with you nearby, friend. The current agrees.",
+        "Dark. Good. Better for hearing the current, and it hums louder with you near.",
+        "Night falls, and I'm not uneasy. Make of that what you will. I certainly have."
       ]
     },
     "event.respawn": {
@@ -1675,7 +1679,8 @@
       "bonded": [
         "Good morning. I'd dim the theatrics, but you deserve the best of them.",
         "Morning. The current always starts right when you do.",
-        "Good morning. Plain and sincere, for once."
+        "Good morning. Plain and sincere, for once.",
+        "You're up. The current rose a moment ago, and I've decided not to find that suspicious."
       ]
     },
     "notice.bedtime": {
@@ -1689,7 +1694,8 @@
       ],
       "bonded": [
         "Sleep well. The current knows your name by now.",
-        "Good night. Truly, no theatrics. Rest."
+        "Good night. Truly, no theatrics. Rest.",
+        "Rest. I'll stay up with the current. It keeps better watch than any ward I know."
       ]
     },
     "banter.topic.owner_hurt.open": {

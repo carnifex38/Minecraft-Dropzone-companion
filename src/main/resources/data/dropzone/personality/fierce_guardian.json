@@ -719,7 +719,9 @@
         "Another day. Good, I like these odds."
       ],
       "bonded": [
-        "Morning. Every day's better with you swinging next to me."
+        "Morning. Every day's better with you swinging next to me.",
+        "Sun's up. Whatever crawled out in the dark is somebody else's problem now.",
+        "Daylight. Good. Now I can see what I'm punching."
       ]
     },
     "event.night": {
@@ -736,7 +738,9 @@
         "Dark again. Nothing's touching you tonight."
       ],
       "bonded": [
-        "Night doesn't scare me, not with you here, partner."
+        "Night doesn't scare me, not with you here, partner.",
+        "Dark out. Good. Let them come. I'll be the first thing they find.",
+        "Night's here. Stay behind me, or beside me. Anywhere but ahead of me, partner."
       ]
     },
     "event.respawn": {
@@ -1692,7 +1696,8 @@
       "bonded": [
         "Morning. Good to see you up. Don't let it go to your head.",
         "Hey. Morning. Slept well? I made sure of it.",
-        "Morning. Safest night's sleep in the world, courtesy of me."
+        "Morning. Safest night's sleep in the world, courtesy of me.",
+        "Morning. Nothing got through last night, and I'm just a little smug about it."
       ]
     },
     "notice.bedtime": {
@@ -1706,7 +1711,8 @@
       ],
       "bonded": [
         "Sleep. I've got you covered.",
-        "Good night. Nothing gets in. Promise."
+        "Good night. Nothing gets in. Promise.",
+        "Sleep. If something wants you, it can start by getting past me. Spoiler: it won't."
       ]
     },
     "banter.topic.owner_hurt.open": {

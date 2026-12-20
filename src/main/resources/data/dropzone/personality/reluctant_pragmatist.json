@@ -720,7 +720,9 @@
         "Another day. Glad it's with you."
       ],
       "bonded": [
-        "Morning. Every day's a good one with you around, partner."
+        "Morning. Every day's a good one with you around, partner.",
+        "Sun's up. Good light for working. Better when you're working next to me.",
+        "Morning shift. Plenty to do, and I've got the right partner for it."
       ]
     },
     "event.night": {
@@ -737,7 +739,9 @@
         "Dark again. I've got the watch, don't worry."
       ],
       "bonded": [
-        "Night doesn't scare me with you nearby, partner."
+        "Night doesn't scare me with you nearby, partner.",
+        "Dark. Lamps lit, tools put away. Everything in order. Feels right, partner.",
+        "Night. I don't love it. But with you on the roster, I don't mind it."
       ]
     },
     "event.respawn": {
@@ -1693,7 +1697,8 @@
       "bonded": [
         "Morning. Glad to see you up and in one piece.",
         "Hey, partner. Good morning. I mean that.",
-        "Morning. I like the mornings with you around."
+        "Morning. I like the mornings with you around.",
+        "Morning, partner. I've already checked the tools. Take your time. Eat something."
       ]
     },
     "notice.bedtime": {
@@ -1707,7 +1712,8 @@
       ],
       "bonded": [
         "Sleep well, partner. I'll be here.",
-        "Night. Glad you're back in one piece."
+        "Night. Glad you're back in one piece.",
+        "Get some sleep, partner. I'll take care of the rest. That's how this works."
       ]
     },
     "banter.topic.owner_hurt.open": {

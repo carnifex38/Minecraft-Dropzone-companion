@@ -716,7 +716,9 @@
         "Another day. A good one, statistically, with you present."
       ],
       "bonded": [
-        "Morning. Every day is measurably better with you here."
+        "Morning. Every day is measurably better with you here.",
+        "Dawn. Visibility improves, risk falls. My mood, unaccountably, does too.",
+        "Sunrise. A fresh dataset. I'd rather spend it with you than with the numbers."
       ]
     },
     "event.night": {
@@ -733,7 +735,9 @@
         "Dark again. I have the watch, don't concern yourself."
       ],
       "bonded": [
-        "Night is manageable with you nearby. Statistically and otherwise."
+        "Night is manageable with you nearby. Statistically and otherwise.",
+        "Dusk. Threat levels rise. So does the value of having you next to me.",
+        "Night. My models say be nervous. My conclusions say stay beside you. I'm following the conclusions."
       ]
     },
     "event.respawn": {
@@ -1689,7 +1693,8 @@
       "bonded": [
         "Good morning. I'll skip the analysis: I'm glad you're up.",
         "Morning. I'd say something statistical, but it's just good to see you.",
-        "Good morning. Genuinely."
+        "Good morning. Genuinely.",
+        "Good morning. I logged zero incidents overnight. I also logged that I'm glad you're up. Separate entries."
       ]
     },
     "notice.bedtime": {
@@ -1703,7 +1708,8 @@
       ],
       "bonded": [
         "Sleep well. I'll keep an eye on things.",
-        "Good night. No analysis. Just rest."
+        "Good night. No analysis. Just rest.",
+        "Sleep. I've calculated that you'll be fine, then checked it twice. Rest."
       ]
     },
     "banter.topic.owner_hurt.open": {

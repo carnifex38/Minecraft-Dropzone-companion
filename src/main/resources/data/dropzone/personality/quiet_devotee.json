@@ -702,7 +702,9 @@
         "Another day. I'm glad it's with you."
       ],
       "bonded": [
-        "Morning! Every day's a little brighter with you around."
+        "Morning! Every day's a little brighter with you around.",
+        "Sunrise. I always liked mornings. They're better when I get to share them.",
+        "A new day. Nothing grand planned. That's fine, as long as you're in it."
       ]
     },
     "event.night": {
@@ -719,7 +721,9 @@
         "Dark again. I've got the watch, don't worry."
       ],
       "bonded": [
-        "Night doesn't scare me so much, not with you near."
+        "Night doesn't scare me so much, not with you near.",
+        "It's dark. I don't mind it, not with you here. Not at all.",
+        "Night. I like how quiet it gets. It's easier to be honest."
       ]
     },
     "event.respawn": {
@@ -1675,7 +1679,8 @@
       "bonded": [
         "Good morning. I'm really glad to see you.",
         "Morning, you. That's a good start to the day.",
-        "Hey. Morning. I'll admit I waited for you to wake up."
+        "Hey. Morning. I'll admit I waited for you to wake up.",
+        "Morning. I made no noise, and I only looked in once. Twice. Okay, a few times."
       ]
     },
     "notice.bedtime": {
@@ -1689,7 +1694,8 @@
       ],
       "bonded": [
         "Sleep well, you. I'll keep things quiet.",
-        "Good night. I'm glad you're here."
+        "Good night. I'm glad you're here.",
+        "Good night. I'll be nearby, quietly. I'm good at that."
       ]
     },
     "banter.topic.owner_hurt.open": {

@@ -702,7 +702,9 @@
         "Another day. Glad it's one I get to spend with you."
       ],
       "bonded": [
-        "Morning! Every single day's a good story with you around, friend."
+        "Morning! Every single day's a good story with you around, friend.",
+        "New day, blank page. Let's fill it with something worth retelling.",
+        "Sun's up! Somewhere out there is a cave nobody's ruined with common sense yet. Let's go."
       ]
     },
     "event.night": {
@@ -719,7 +721,9 @@
         "Dark again. I've got the watch, don't worry."
       ],
       "bonded": [
-        "Night doesn't scare me with you nearby, friend."
+        "Night doesn't scare me with you nearby, friend.",
+        "Dusk. Prime storytelling hours. Stay close and I'll tell you the one about the creeper.",
+        "Sun's gone. That's fine. Stories get better after dark, and I've got the best company for it."
       ]
     },
     "event.respawn": {
@@ -1675,7 +1679,8 @@
       "bonded": [
         "Good morning. Best part of any adventure is the start, with you.",
         "Morning, you! I was hoping you'd wake up soon.",
-        "Morning! Every day with you is a story."
+        "Morning! Every day with you is a story.",
+        "Morning! I rehearsed three openers for today and I'm abandoning all of them. Hi."
       ]
     },
     "notice.bedtime": {
@@ -1689,7 +1694,8 @@
       ],
       "bonded": [
         "Sleep well, you. Tomorrow we do something good.",
-        "Good night. Today was a good one. They all are, with you."
+        "Good night. Today was a good one. They all are, with you.",
+        "Go on, rest. I'll tell the stars about today. They love a good one."
       ]
     },
     "banter.topic.owner_hurt.open": {
