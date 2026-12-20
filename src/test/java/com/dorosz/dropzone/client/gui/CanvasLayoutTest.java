@@ -502,4 +502,14 @@ class CanvasLayoutTest {
         assertEquals(328, CanvasLayout.dialog(640, 360, 280, 354).height());
         assertEquals(224, CanvasLayout.dialog(427, 240, 260, 404).height());
     }
+
+    @Test
+    void theRailFitsEveryTabAtTheSmallestSupportedCanvas() {
+        int tabs = 7;
+        int railHeight = tabs * CanvasLayout.NAV_ROW_HEIGHT + (tabs - 1) * CanvasLayout.NAV_ROW_GAP;
+        for (ContentKind kind : ContentKind.values()) {
+            CanvasLayout.Cluster cluster = CanvasLayout.cluster(SMALLEST_WIDTH, SMALLEST_HEIGHT, kind);
+            assertTrue(railHeight <= cluster.panelBottom() - cluster.panelTop(), kind + " panel is shorter than the " + tabs + "-tab rail");
+        }
+    }
 }

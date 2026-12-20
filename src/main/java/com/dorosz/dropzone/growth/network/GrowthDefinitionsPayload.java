@@ -24,10 +24,16 @@ public record GrowthDefinitionsPayload(
         List<TreeDefinition> trees,
         List<PerkEntry> perks
 ) implements CustomPacketPayload {
-    public record PerkEntry(String id, String icon, boolean available) {}
+    public record PerkEntry(String id, String icon, String requiresMod, boolean available, List<String> values) {
+        public PerkEntry {
+            values = List.copyOf(values);
+        }
+    }
 
     public static final int MAX_ID_LENGTH = 256;
     public static final int MAX_ENTRIES = 4096;
+    public static final int MAX_VALUE_LENGTH = 32;
+    public static final int MAX_VALUES_PER_PERK = 32;
 
     public static final StreamCodec<FriendlyByteBuf, GrowthDefinitionsPayload> STREAM_CODEC =
             CustomPacketPayload.codec(GrowthDefinitionsPayload::write, GrowthDefinitionsPayload::read);
@@ -42,7 +48,13 @@ public record GrowthDefinitionsPayload(
     public static GrowthDefinitionsPayload of(GrowthDefinitions definitions) {
         List<PerkEntry> perks = new ArrayList<>();
         for (PerkDefinition perk : definitions.perks().values()) {
-            perks.add(new PerkEntry(perk.id(), perk.icon(), !definitions.unavailablePerks().contains(perk.id())));
+            perks.add(new PerkEntry(
+                    perk.id(),
+                    perk.icon(),
+                    perk.requiresMod().orElse(""),
+                    !definitions.unavailablePerks().contains(perk.id()),
+                    perk.displayValues()
+            ));
         }
         perks.sort((left, right) -> left.id().compareTo(right.id()));
         List<TreeDefinition> trees = new ArrayList<>(definitions.trees().values());
@@ -64,7 +76,19 @@ public record GrowthDefinitionsPayload(
         int perkCount = readCount(buffer);
         List<PerkEntry> perks = new ArrayList<>(perkCount);
         for (int index = 0; index < perkCount; index++) {
-            perks.add(new PerkEntry(buffer.readUtf(MAX_ID_LENGTH), buffer.readUtf(MAX_ID_LENGTH), buffer.readBoolean()));
+            String id = buffer.readUtf(MAX_ID_LENGTH);
+            String icon = buffer.readUtf(MAX_ID_LENGTH);
+            String requiresMod = buffer.readUtf(MAX_ID_LENGTH);
+            boolean available = buffer.readBoolean();
+            int valueCount = buffer.readVarInt();
+            if (valueCount < 0 || valueCount > MAX_VALUES_PER_PERK) {
+                throw new io.netty.handler.codec.DecoderException("Perk " + id + " lists " + valueCount + " values");
+            }
+            List<String> values = new ArrayList<>(valueCount);
+            for (int valueIndex = 0; valueIndex < valueCount; valueIndex++) {
+                values.add(buffer.readUtf(MAX_VALUE_LENGTH));
+            }
+            perks.add(new PerkEntry(id, icon, requiresMod, available, values));
         }
         return new GrowthDefinitionsPayload(revision, enabled, maxLevel, trees, perks);
     }
@@ -138,7 +162,12 @@ public record GrowthDefinitionsPayload(
         for (PerkEntry perk : this.perks) {
             buffer.writeUtf(perk.id(), MAX_ID_LENGTH);
             buffer.writeUtf(perk.icon(), MAX_ID_LENGTH);
+            buffer.writeUtf(perk.requiresMod(), MAX_ID_LENGTH);
             buffer.writeBoolean(perk.available());
+            buffer.writeVarInt(perk.values().size());
+            for (String value : perk.values()) {
+                buffer.writeUtf(value, MAX_VALUE_LENGTH);
+            }
         }
     }
 

@@ -3,6 +3,8 @@ package com.dorosz.dropzone.client.gui;
 final class CanvasLayout {
     private CanvasLayout() {}
 
+    static final int NAV_ROW_HEIGHT = 24;
+    static final int NAV_ROW_GAP = 4;
     static final int COMFORTABLE_WIDTH = 480;
     static final int COMFORTABLE_HEIGHT = 300;
 

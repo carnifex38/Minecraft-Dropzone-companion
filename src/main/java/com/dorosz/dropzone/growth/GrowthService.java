@@ -39,6 +39,33 @@ public final class GrowthService {
         );
     }
 
+    public static GrowthPicks.Result check(CompanionEntity companion, UUID ownerId, GrowthPicks.Request request) {
+        GrowthDefinitions definitions = GrowthRegistry.definitions();
+        Optional<TreeDefinition> tree = treeFor(companion.growth(), definitions);
+        if (tree.isEmpty()) {
+            return GrowthPicks.Result.UNKNOWN_TRACK;
+        }
+        return GrowthPicks.check(
+                definitions.rules().enabled(),
+                tree.get(),
+                standing(companion, ownerId, definitions),
+                companion.growth(),
+                definitions::isPerkUsable,
+                request
+        );
+    }
+
+    public static Optional<TreeDefinition.Option> optionAt(CompanionEntity companion, GrowthPicks.Request request) {
+        return treeFor(companion.growth(), GrowthRegistry.definitions())
+                .flatMap(tree -> tree.track(request.trackId()))
+                .filter(track -> request.tierIndex() >= 0 && request.tierIndex() < track.tiers().size())
+                .map(track -> track.tiers().get(request.tierIndex()))
+                .filter(tier -> request.slotIndex() >= 0 && request.slotIndex() < tier.slots().size())
+                .map(tier -> tier.slots().get(request.slotIndex()))
+                .filter(slot -> request.optionIndex() >= 0 && request.optionIndex() < slot.options().size())
+                .map(slot -> slot.options().get(request.optionIndex()));
+    }
+
     public static GrowthPicks.Result pick(CompanionEntity companion, UUID ownerId, GrowthPicks.Request request) {
         GrowthDefinitions definitions = GrowthRegistry.definitions();
         Optional<TreeDefinition> tree = treeFor(companion.growth(), definitions);

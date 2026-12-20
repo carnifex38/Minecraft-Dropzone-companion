@@ -23,6 +23,7 @@ import com.dorosz.dropzone.ai.fishing.CompanionOpportunisticFishingGoal;
 import com.dorosz.dropzone.ai.mining.CompanionMiningController;
 import com.dorosz.dropzone.ai.mining.CompanionOpportunisticMiningGoal;
 import com.dorosz.dropzone.ai.woodcutting.CompanionWoodCuttingController;
+import com.dorosz.dropzone.client.growth.GrowthClientView;
 import com.dorosz.dropzone.client.debug.HomeRadiusDebugState;
 import com.dorosz.dropzone.client.debug.WorkRadiusDebugState;
 import com.dorosz.dropzone.client.skin.SkinLibrary;
@@ -38,6 +39,11 @@ import com.dorosz.dropzone.entity.FoodAtHand;
 import com.dorosz.dropzone.entity.TetherDistance;
 import com.dorosz.dropzone.entity.WorkJob;
 import com.dorosz.dropzone.entity.WorkJobSettings;
+import com.dorosz.dropzone.growth.network.GrowthDefinitionsPayload;
+import com.dorosz.dropzone.growth.network.GrowthDefinitionsSink;
+import com.dorosz.dropzone.growth.network.GrowthStatePayload;
+import com.dorosz.dropzone.growth.network.GrowthStateSink;
+import com.dorosz.dropzone.growth.network.RequestGrowthStatePayload;
 import com.dorosz.dropzone.social.GiftAffinity;
 import com.dorosz.dropzone.social.GiftCategory;
 import com.dorosz.dropzone.social.RelationshipTier;
@@ -117,7 +123,8 @@ public class CompanionScreen extends Screen {
         HOME_BASE("dropzone.screen.tab.home_base", Items.RED_BED),
         WORK("dropzone.screen.tab.work", Items.CRAFTING_TABLE),
         CUSTOMIZE("dropzone.screen.tab.customize", Items.NAME_TAG),
-        INFO("dropzone.screen.tab.info", Items.WRITTEN_BOOK);
+        INFO("dropzone.screen.tab.info", Items.WRITTEN_BOOK),
+        GROWTH("dropzone.screen.tab.growth", Items.EXPERIENCE_BOTTLE);
 
         final Component label;
         final Item icon;
@@ -397,9 +404,10 @@ public class CompanionScreen extends Screen {
         }
     }
 
-    private static final int NAV_ROW_HEIGHT = 24;
-    private static final int NAV_ROW_GAP = 4;
+    private static final int NAV_ROW_HEIGHT = CanvasLayout.NAV_ROW_HEIGHT;
+    private static final int NAV_ROW_GAP = CanvasLayout.NAV_ROW_GAP;
     private static final int NAV_ICON_SIZE = 16;
+    private static final int GROWTH_REFRESH_TICKS = 40;
 
     private static final int WORK_ROW_HEIGHT = 22;
     private static final int WORK_ROW_GAP = 4;
@@ -474,6 +482,12 @@ public class CompanionScreen extends Screen {
     private ChoiceScrollRegion choiceScroll;
     private boolean draggingChoiceScroll;
 
+    private final GrowthTabPanel growthPanel;
+    private Optional<GrowthClientView.Snapshot> growthSnapshot = Optional.empty();
+    private GrowthDefinitionsPayload shownGrowthDefinitions;
+    private GrowthStatePayload shownGrowthState;
+    private int growthRefreshCountdown = GROWTH_REFRESH_TICKS;
+
     private final List<AbstractWidget> workListWidgets = new ArrayList<>();
     private double workListScrollOffset;
     private int workListContentHeight;
@@ -483,6 +497,7 @@ public class CompanionScreen extends Screen {
         super(Component.translatable("dropzone.screen.companion.title"));
         this.companion = companion;
         this.activeTab = startingTab;
+        this.growthPanel = new GrowthTabPanel(companion, this::rebuild);
         this.showingWorkSiteGuide = !hasAnyWorkJobEnabled(companion);
     }
 
@@ -503,9 +518,42 @@ public class CompanionScreen extends Screen {
     @Override
     public void tick() {
         super.tick();
-        if (this.companion.getMode() != this.shownMode) {
+        if (this.companion.getMode() != this.shownMode || this.growthNeedsRebuild()) {
             this.rebuild();
         }
+        if (GrowthClientView.tabAvailable() && --this.growthRefreshCountdown <= 0) {
+            this.growthRefreshCountdown = GROWTH_REFRESH_TICKS;
+            requestGrowthState(this.companion);
+        }
+    }
+
+    private boolean growthNeedsRebuild() {
+        if (GrowthDefinitionsSink.get().orElse(null) != this.shownGrowthDefinitions) {
+            return true;
+        }
+        GrowthStatePayload state = GrowthStateSink.get(this.companion.getId()).orElse(null);
+        if (state == this.shownGrowthState) {
+            return false;
+        }
+        if (this.activeTab == Tab.GROWTH) {
+            return true;
+        }
+        Optional<GrowthClientView.Snapshot> latest = GrowthClientView.snapshot(this.companion);
+        boolean badgeChanged = GrowthClientView.picksWaiting(latest) != GrowthClientView.picksWaiting(this.growthSnapshot);
+        this.shownGrowthState = state;
+        this.growthSnapshot = latest;
+        return badgeChanged;
+    }
+
+    private List<Tab> visibleTabs() {
+        List<Tab> tabs = new ArrayList<>();
+        boolean growthAvailable = GrowthClientView.tabAvailable();
+        for (Tab tab : Tab.values()) {
+            if (tab != Tab.GROWTH || growthAvailable) {
+                tabs.add(tab);
+            }
+        }
+        return tabs;
     }
 
     private void rebuild() {
@@ -524,6 +572,12 @@ public class CompanionScreen extends Screen {
         this.skinUrlBox = null;
         this.bioEditBox = null;
         this.bioDisplay = null;
+        this.shownGrowthDefinitions = GrowthDefinitionsSink.get().orElse(null);
+        this.shownGrowthState = GrowthStateSink.get(this.companion.getId()).orElse(null);
+        this.growthSnapshot = GrowthClientView.tabAvailable() ? GrowthClientView.snapshot(this.companion) : Optional.empty();
+        if (!this.visibleTabs().contains(this.activeTab)) {
+            this.activeTab = Tab.BEHAVIOR;
+        }
         this.recomputeLayout();
         this.buildNavRail();
 
@@ -546,6 +600,14 @@ public class CompanionScreen extends Screen {
             this.buildCustomizeCard();
         } else if (this.activeTab == Tab.INFO) {
             finalY = this.buildInfoCard();
+        } else if (this.activeTab == Tab.GROWTH) {
+            finalY = this.growthPanel.build(
+                    this.cardX() + CARD_PADDING,
+                    this.cardTop() + CARD_PADDING - (int) Math.round(this.cardScrollOffset),
+                    this.cardWidth() - CARD_PADDING * 2,
+                    this.growthSnapshot,
+                    this::addCardWidget
+            );
         }
         this.finalizeCardScrolling(this.cardContentTop, finalY);
     }
@@ -624,10 +686,12 @@ public class CompanionScreen extends Screen {
     private void buildNavRail() {
         int x = this.railX();
         int y = this.cardTop();
-        for (Tab tab : Tab.values()) {
+        int growthBadge = GrowthClientView.picksWaiting(this.growthSnapshot);
+        for (Tab tab : this.visibleTabs()) {
             boolean active = tab == this.activeTab;
+            int badge = tab == Tab.GROWTH ? growthBadge : 0;
             this.addRenderableWidget(new NavRailButton(
-                    x, y, this.railWidth(), NAV_ROW_HEIGHT, tab.label, tab.icon, active, this.layout.rail().showsLabels(), () -> this.selectTab(tab)
+                    x, y, this.railWidth(), NAV_ROW_HEIGHT, tab.label, tab.icon, active, this.layout.rail().showsLabels(), badge, () -> this.selectTab(tab)
             ));
             y += NAV_ROW_HEIGHT + NAV_ROW_GAP;
         }
@@ -640,6 +704,7 @@ public class CompanionScreen extends Screen {
         }
         this.activeTab = tab;
         this.releaseArmed = false;
+        this.growthPanel.disarm();
         this.cardScrollOffset = 0;
         this.profileFirstVisible = -1;
         this.itemPicker = null;
@@ -2260,6 +2325,13 @@ public class CompanionScreen extends Screen {
     static void open(CompanionEntity companion, Tab startingTab) {
         Minecraft.getInstance().setScreen(new CompanionScreen(companion, startingTab));
         sendPresence(companion, true);
+        requestGrowthState(companion);
+    }
+
+    private static void requestGrowthState(CompanionEntity companion) {
+        if (GrowthClientView.tabAvailable() && Minecraft.getInstance().getConnection() != null) {
+            PacketDistributor.sendToServer(new RequestGrowthStatePayload(companion.getId()));
+        }
     }
 
     private static void sendPresence(CompanionEntity companion, boolean open) {
@@ -2277,16 +2349,21 @@ public class CompanionScreen extends Screen {
     private static final class NavRailButton extends AbstractWidget {
         private static final int ICON_INSET = 6;
         private static final int ICON_TEXT_GAP = 8;
+        private static final int BADGE_PADDING = 3;
+        private static final int BADGE_MAX = 99;
+        private static final int BADGE_COLOR = 0xFFF2C94C;
 
         private final Item icon;
         private final boolean active;
         private final boolean showsLabel;
         private final FormattedCharSequence label;
+        private final int badge;
         private final Runnable onClick;
 
-        NavRailButton(int x, int y, int width, int height, Component label, Item icon, boolean active, boolean showsLabel, Runnable onClick) {
+        NavRailButton(int x, int y, int width, int height, Component label, Item icon, boolean active, boolean showsLabel, int badge, Runnable onClick) {
             super(x, y, width, height, label);
             this.icon = icon;
+            this.badge = badge;
             this.active = active;
             this.showsLabel = showsLabel;
             this.onClick = onClick;
@@ -2310,6 +2387,7 @@ public class CompanionScreen extends Screen {
             int iconX = this.showsLabel ? this.getX() + ICON_INSET : this.getX() + (this.width - NAV_ICON_SIZE) / 2;
             int iconY = this.getY() + (this.height - NAV_ICON_SIZE) / 2;
             g.renderItem(new ItemStack(this.icon), iconX, iconY);
+            this.renderBadge(g, iconX);
 
             if (!this.showsLabel) {
                 return;
@@ -2318,6 +2396,20 @@ public class CompanionScreen extends Screen {
             int textX = iconX + NAV_ICON_SIZE + ICON_TEXT_GAP;
             int textY = centeredTextY(this.getY(), this.height, font.lineHeight);
             g.drawString(font, this.label, textX, textY, this.active ? 0xFFFFFFFF : 0xFFCCCCCC, false);
+        }
+
+        private void renderBadge(GuiGraphics g, int iconX) {
+            if (this.badge <= 0) {
+                return;
+            }
+            Font font = Minecraft.getInstance().font;
+            String text = this.badge > BADGE_MAX ? BADGE_MAX + "+" : Integer.toString(this.badge);
+            int boxWidth = font.width(text) + 2 * BADGE_PADDING;
+            int boxHeight = font.lineHeight + 2;
+            int boxX = this.showsLabel ? this.getX() + this.width - boxWidth - BADGE_PADDING : iconX + NAV_ICON_SIZE - boxWidth + BADGE_PADDING;
+            int boxY = this.showsLabel ? GuiTheme.centeredTextY(this.getY(), this.height, boxHeight) : this.getY();
+            g.fill(boxX, boxY, boxX + boxWidth, boxY + boxHeight, BADGE_COLOR);
+            g.drawString(font, text, boxX + BADGE_PADDING, boxY + 1, 0xFF000000, false);
         }
 
         @Override

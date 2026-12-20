@@ -2,6 +2,7 @@ package com.dorosz.dropzone.client.growth;
 
 import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.growth.network.GrowthDefinitionsSink;
+import com.dorosz.dropzone.growth.network.GrowthStateSink;
 
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -15,5 +16,6 @@ public final class GrowthClientEvents {
     @SubscribeEvent
     static void onClientLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
         GrowthDefinitionsSink.clear();
+        GrowthStateSink.clear();
     }
 }

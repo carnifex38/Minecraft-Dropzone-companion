@@ -991,6 +991,22 @@ Built 2026-12-19, pinned by unit tests and GameTests, not seen in a live game. T
 - Set `enabled` to false in a rules datapack and `/reload`: orbs give nothing and `dump` says growth is disabled; set it back and it works again, with the experience kept.
 - Optional: a different personality on the companion (Behavior tab) speaks a different line.
 
+### Growth M4: the Growth tab
+
+Built 2026-12-19. The logic is pinned by unit tests and GameTests; the window itself has not been opened in a live game, so this section is the live check. Use `gradlew runClient` (or the install-profile launch) in a creative world with one owned companion, and repeat the relevant steps on a dedicated server with a second player for the ownership and join checks. Needs operator rights for the `/dropzone growth` and `/dropzone debugrelationship` shortcuts, with the companion within 16 blocks.
+
+- Open the companion window (sneak plus empty hand). A seventh nav entry, Growth, should be there. Resize the window and change the GUI scale from 1 to 4: the rail must still fit and show the entry, in labelled, compact and icons-only modes.
+- On a fresh companion the tab shows "Combat level 0" with an empty bar, the bond bar, "Picks waiting 0", the Reset button, the Combat and Heart sections with every tier locked and the Life bond tier as dashed "???". Nothing may overlap at any scale; scroll with the wheel to the end of both sections.
+- `/dropzone growth xp 54` (or collect orbs) to reach level 5: the badge on the Growth entry turns to 1 within about two seconds, even while another tab is open, and the first tier opens with "The decision" and two cards. Each card needs a readable name, a numeric description with no raw `%s` and no key text, a "Suits ..." line and a Choose button.
+- Choose one: the tier row shows the perk's name, the other card says "Not chosen", the badge goes away, and `/dropzone growth dump` agrees. A second pick in that tier must not be possible from the screen.
+- Raise the level to 10 with a melee companion: the melee slot of tier II is choosable and the ranged and magic slots are dimmed with a "Not used by this companion's combat profile" note. Change the profile to Ranged on the Behavior tab and come back: the lanes swap.
+- Raise the bond (`/dropzone debugrelationship 150`, then 200 more, then 350 more, or gifts) to Friend, Close and Bonded: the Heart tiers open one by one; the secret tier stays "???" and does not open or count in the badge.
+- Reset: the first click turns red and asks to click again; selecting another tab disarms it; the second click clears every pick, keeps the level and bar, and the badge returns. Pick again afterwards.
+- Perks of a missing mod (Iron's Spells Deep Well and the like, without the mod installed) show "Needs the irons_spellbooks mod" and no Choose button.
+- Datapack check: set `enabled` to false in a rules datapack and `/reload` with the tab open: the screen drops back to Behavior and the seventh entry disappears; set it back and it returns.
+- Dedicated server: join, open the window, pick and reset, then rejoin and confirm the picks are still there; a second player who does not own the companion cannot open its window at all.
+- Console and `latest.log` stay free of new errors while all of the above runs (the four known "classes are gone" NoClassDefFoundError lines in the GameTest log are unrelated).
+
 ### Player relations: owner protection, allies and enemies
 
 - Not seen live yet, and the typed-name path and the Allies and Enemies screen need two players (a second account or a second client on the same world). Open a companion's Behavior tab and click Allies and Enemies. The screen should list "Protect my companions from me" (on), empty Allies and Enemies lists, a name box with Add Ally and Add Enemy, and Done, with a second switch, "Retaliate Against Players", under the first (added 2026-12-14, not seen live; it is the setting of the companion whose Behavior tab you opened the screen from: flip it, press Done, reopen the screen and confirm it stayed, and open the screen from a second companion and confirm it shows that companion's own value); check it at GUI scales 1 to 4 (the title and the footer stay put, the rows between them scroll, nothing runs off the window).
