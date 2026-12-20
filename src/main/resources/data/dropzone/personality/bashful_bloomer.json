@@ -647,7 +647,9 @@
         "Found the %s right where I hoped. We make a good team."
       ],
       "bonded": [
-        "There's the %s! Knew we'd find it, together."
+        "There's the %s! Knew we'd find it, together.",
+        "Oh, look! %s. I found it. You can say \"nice job\" if you want. No pressure.",
+        "%s, right here. I'm actually kind of good at this, aren't I?"
       ]
     },
     "event.mob_encounter": {
@@ -664,7 +666,9 @@
         "I see the %s. Stay behind me, I've got you."
       ],
       "bonded": [
-        "Not today, %s. Not while I'm here for them."
+        "Not today, %s. Not while I'm here for them.",
+        "A %s. Okay. Okay. Stay behind me. I've got this. I think I've got this. I've got this.",
+        "%s! I'm not scared. I'm... a little scared. But I'm in front of you anyway."
       ]
     },
     "event.growth_vow_spouse": {
@@ -700,7 +704,9 @@
         "That %s is down for good. You're safe now."
       ],
       "bonded": [
-        "Told you I had that %s. I always will."
+        "Told you I had that %s. I always will.",
+        "That %s is done. I did that. Did you see me do that?",
+        "Phew, the %s is gone. Okay, that was kind of brave of me, actually."
       ]
     },
     "event.day": {
@@ -755,7 +761,8 @@
         "I'm alright. Please don't worry too much about me."
       ],
       "bonded": [
-        "Told you - it takes more than that to keep me from you."
+        "Told you - it takes more than that to keep me from you.",
+        "I'm back up. I didn't want to leave you alone out here. Not for a second."
       ]
     },
     "event.biome_desert_first": {

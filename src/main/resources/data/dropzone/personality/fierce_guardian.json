@@ -649,7 +649,9 @@
         "There's the %s. Knew it was here."
       ],
       "bonded": [
-        "Found the %s, partner. Knew we'd get it."
+        "Found the %s, partner. Knew we'd get it.",
+        "%s! Look at that. Dig it up before I punch the wall out of excitement.",
+        "Got the %s. Take it, it's yours. I'll hold the line while you dig."
       ]
     },
     "event.mob_encounter": {
@@ -666,7 +668,9 @@
         "I see the %s. Stand back, this one's mine."
       ],
       "bonded": [
-        "Not today, %s. Not while I'm here, partner."
+        "Not today, %s. Not while I'm here, partner.",
+        "%s coming in hot. Perfect. I was getting bored, partner.",
+        "Oh, a %s wants a fight? Behind me. Let me show it how this goes."
       ]
     },
     "event.growth_vow_spouse": {
@@ -702,7 +706,9 @@
         "That %s is done. You're safe, always."
       ],
       "bonded": [
-        "Told you I had that %s, partner. Every single time."
+        "Told you I had that %s, partner. Every single time.",
+        "Another %s on the pile. You're welcome, partner.",
+        "That %s picked the wrong day. Keep your eyes up, I'm just getting warmed up."
       ]
     },
     "event.day": {
@@ -757,7 +763,8 @@
         "I'm fine. Don't waste worry on me."
       ],
       "bonded": [
-        "Told you - nothing keeps me from you for long, partner."
+        "Told you - nothing keeps me from you for long, partner.",
+        "Knocked down. Not out. Nobody takes my spot beside you, partner."
       ]
     },
     "event.biome_desert_first": {

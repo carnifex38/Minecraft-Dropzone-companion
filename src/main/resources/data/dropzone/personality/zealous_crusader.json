@@ -632,7 +632,9 @@
         "The %s lay exactly where I sensed it would. We grow ever more skilled."
       ],
       "bonded": [
-        "There is the %s! I knew fate would deliver us to it, friend."
+        "There is the %s! I knew fate would deliver us to it, friend.",
+        "Behold, friend! %s! A relic of the deep earth, freely given.",
+        "%s, found at last! The mountain itself rewards our faith."
       ]
     },
     "event.mob_encounter": {
@@ -649,7 +651,9 @@
         "I see the %s. Continue your work - this honor is mine alone."
       ],
       "bonded": [
-        "Not today, %s! Not while I yet stand between you and them, friend."
+        "Not today, %s! Not while I yet stand between you and them, friend.",
+        "A %s! A worthy foe! Stand behind me, friend, and watch the old vows do their work.",
+        "%s upon us! Let it come. I welcome every blow meant for you."
       ]
     },
     "event.growth_vow_spouse": {
@@ -685,7 +689,9 @@
         "That %s is vanquished, permanently. You are safe, as I promised."
       ],
       "bonded": [
-        "I told you that %s was mine to handle, friend. Always shall be."
+        "I told you that %s was mine to handle, friend. Always shall be.",
+        "The %s has fallen! Victory, and no cost to you. The only kind I accept.",
+        "Another %s lies vanquished. The banner stands, and so do we."
       ]
     },
     "event.day": {
@@ -740,7 +746,8 @@
         "I am well. Spare me your worry, though I thank you for it."
       ],
       "bonded": [
-        "As I've said - it takes far more than that to keep me from your side, friend."
+        "As I've said - it takes far more than that to keep me from your side, friend.",
+        "I fell, and I rose again, as I swore I would. The vigil never ends, friend."
       ]
     },
     "event.biome_desert_first": {

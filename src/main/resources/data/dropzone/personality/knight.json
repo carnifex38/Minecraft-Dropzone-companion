@@ -632,7 +632,9 @@
         "The %s lay exactly where I sensed it would. We grow ever more skilled."
       ],
       "bonded": [
-        "There is the %s. I knew fate would deliver us to it, friend."
+        "There is the %s. I knew fate would deliver us to it, friend.",
+        "Look, friend. %s. A small treasure, honestly found.",
+        "%s, here. A good day's work lies in this, friend."
       ]
     },
     "event.mob_encounter": {
@@ -649,7 +651,9 @@
         "I see the %s. Continue your work - this is mine to handle."
       ],
       "bonded": [
-        "Not today, %s. Not while I yet stand between you and them, friend."
+        "Not today, %s. Not while I yet stand between you and them, friend.",
+        "A %s approaches. Stay close, friend. This is the work I was made for, and I do it for you.",
+        "%s! Stand behind my guard, friend."
       ]
     },
     "event.growth_vow_spouse": {
@@ -685,7 +689,9 @@
         "That %s is vanquished, permanently. You are safe, as I vowed."
       ],
       "bonded": [
-        "I told you that %s was mine to handle, friend. Always shall be."
+        "I told you that %s was mine to handle, friend. Always shall be.",
+        "The %s has fallen. A fair fight, and a fairer cause.",
+        "Done, the %s. No glory in it, only the quiet joy of you unharmed."
       ]
     },
     "event.day": {
@@ -740,7 +746,8 @@
         "I am well. Spare me your worry, though I thank you for it."
       ],
       "bonded": [
-        "As I've said - it takes far more than that to keep me from your side, friend."
+        "As I've said - it takes far more than that to keep me from your side, friend.",
+        "I fell, and I rose. No oath was broken. I remain at your side."
       ]
     },
     "event.biome_desert_first": {

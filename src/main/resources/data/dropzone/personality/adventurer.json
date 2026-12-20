@@ -632,7 +632,9 @@
         "Found the %s right where I figured. We're getting good at this."
       ],
       "bonded": [
-        "There's the %s! Knew we'd find it, friend. Great chapter, that one."
+        "There's the %s! Knew we'd find it, friend. Great chapter, that one.",
+        "There it is, %s! I told you this cave had a plot twist.",
+        "%s, and a good vein of it. Today keeps getting better."
       ]
     },
     "event.mob_encounter": {
@@ -649,7 +651,9 @@
         "I see the %s. Keep working, I'll handle this chapter."
       ],
       "bonded": [
-        "Not today, %s! Not while I'm here, friend."
+        "Not today, %s! Not while I'm here, friend.",
+        "Oh, a %s! Perfect. Every good story needs a bad guy, and you've got the best seat.",
+        "%s ahead! Stay close. This is going in the book."
       ]
     },
     "event.growth_vow_spouse": {
@@ -685,7 +689,9 @@
         "That %s is down for good. You're safe, always."
       ],
       "bonded": [
-        "Told you I had that %s, friend. Always will."
+        "Told you I had that %s, friend. Always will.",
+        "And that's the end of that %s. Easy chapter. I'll embellish it later.",
+        "Down goes the %s! You saw that, right? Tell it right when you retell it."
       ]
     },
     "event.day": {
@@ -740,7 +746,8 @@
         "I'm alright. Don't worry about me too much, okay?"
       ],
       "bonded": [
-        "Told you - takes more than that to keep me from you, friend."
+        "Told you - takes more than that to keep me from you, friend.",
+        "Down, but never out of the story. I'm not leaving it, and I'm certainly not leaving you."
       ]
     },
     "event.biome_desert_first": {

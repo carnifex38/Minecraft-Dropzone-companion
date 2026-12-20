@@ -650,7 +650,9 @@
         "Found the %s right where I figured. We're getting good at this."
       ],
       "bonded": [
-        "There's the %s. Knew we'd find you eventually, partner."
+        "There's the %s. Knew we'd find you eventually, partner.",
+        "Got %s. Nice find, partner. That's a solid day's pay.",
+        "%s, right there. Good work. Let's get it before something else does."
       ]
     },
     "event.mob_encounter": {
@@ -667,7 +669,9 @@
         "I see the %s. You keep working, I'll handle this one."
       ],
       "bonded": [
-        "Not today, %s. Not while I'm standing here, partner."
+        "Not today, %s. Not while I'm standing here, partner.",
+        "Contact. %s. I've got it, partner. Keep clear and let me work.",
+        "Another %s. I handle these, partner. That's literally the job."
       ]
     },
     "event.growth_vow_spouse": {
@@ -703,7 +707,9 @@
         "That %s is down for good. You're safe."
       ],
       "bonded": [
-        "Told you I had that %s, partner. Always will."
+        "Told you I had that %s, partner. Always will.",
+        "%s down. Tidy. Back to the job, partner.",
+        "That %s's done. Remind me to repair my gear later. Worth it."
       ]
     },
     "event.day": {
@@ -758,7 +764,8 @@
         "I'm alright. Don't worry about me too much."
       ],
       "bonded": [
-        "Told you - takes more than that to keep me from you, partner."
+        "Told you - takes more than that to keep me from you, partner.",
+        "Still working. Takes more than that to put me out of commission, partner."
       ]
     },
     "event.biome_desert_first": {

@@ -632,7 +632,9 @@
         "The %s was precisely where I calculated. We're getting good at this."
       ],
       "bonded": [
-        "There's the %s. Knew the current would lead us there, friend."
+        "There's the %s. Knew the current would lead us there, friend.",
+        "%s, exactly where the current said. I'm very pleased with the theory.",
+        "There, a vein of %s. The earth always tells you, if you listen."
       ]
     },
     "event.mob_encounter": {
@@ -649,7 +651,9 @@
         "I see the %s. Keep working, this one's mine to test theories on."
       ],
       "bonded": [
-        "Not today, %s. Not while I'm accounting for the current around you, friend."
+        "Not today, %s. Not while I'm accounting for the current around you, friend.",
+        "A %s. How predictable. Stand behind me and I'll show you why it shouldn't have come.",
+        "The current stirs, and there's a %s on it. Don't worry. I've been expecting this one."
       ]
     },
     "event.growth_vow_spouse": {
@@ -685,7 +689,9 @@
         "That %s is down for good. You're safe, as calculated."
       ],
       "bonded": [
-        "Told you I had that %s, friend. That prediction always holds."
+        "Told you I had that %s, friend. That prediction always holds.",
+        "The %s is unmade. Tidy work, if I say so myself.",
+        "One %s fewer. I'd say it was close, but that would be lying for dramatic effect, and I'm trying to stop."
       ]
     },
     "event.day": {
@@ -740,7 +746,8 @@
         "I'm alright. Don't spend too much worry on me."
       ],
       "bonded": [
-        "Told you - it takes far more than that to keep me from you, friend."
+        "Told you - it takes far more than that to keep me from you, friend.",
+        "I fell, and the current brought me back. I'd call that proof it isn't finished with us."
       ]
     },
     "event.biome_desert_first": {

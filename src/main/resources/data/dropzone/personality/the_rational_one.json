@@ -646,7 +646,9 @@
         "Located the %s precisely where predicted. We're improving at this."
       ],
       "bonded": [
-        "There's the %s. My calculations were correct, as expected."
+        "There's the %s. My calculations were correct, as expected.",
+        "%s identified. My estimate was off by two blocks. Humbling, and also fine.",
+        "That's %s. A good find. I'd say it was luck, but I don't believe in luck, so it was you."
       ]
     },
     "event.mob_encounter": {
@@ -663,7 +665,9 @@
         "I see the %s. Continue working, I've calculated the outcome."
       ],
       "bonded": [
-        "Not today, %s. Not while I'm accounting for you."
+        "Not today, %s. Not while I'm accounting for you.",
+        "%s detected. I've modelled three outcomes. In all of them, you're behind me.",
+        "A %s. Predictable, and still worth respecting. Hold position."
       ]
     },
     "event.growth_vow_spouse": {
@@ -699,7 +703,9 @@
         "That %s is permanently neutralized. You're secure."
       ],
       "bonded": [
-        "I told you I had that %s accounted for. Always will."
+        "I told you I had that %s accounted for. Always will.",
+        "%s neutralized. Loss: zero. Satisfaction: unexpectedly high.",
+        "The %s is down. Outcome as predicted. I'll allow myself one small, private smile."
       ]
     },
     "event.day": {
@@ -754,7 +760,8 @@
         "I'm stable. Don't allocate excess concern to me."
       ],
       "bonded": [
-        "As stated - it takes far more than that to keep me from you."
+        "As stated - it takes far more than that to keep me from you.",
+        "I'm operational again. Interruption brief, resolve unchanged. You can stop looking worried."
       ]
     },
     "event.biome_desert_first": {
