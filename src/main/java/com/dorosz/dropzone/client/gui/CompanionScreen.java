@@ -477,6 +477,7 @@ public class CompanionScreen extends Screen {
     private final List<AbstractWidget> pinnedCardWidgets = new ArrayList<>();
     private final List<HintTarget> behaviorHintTargets = new ArrayList<>();
     private BehaviorHintPanel behaviorHintPanel;
+    private CompanionPreviewFigure portraitFigure;
     private float behaviorTextScale = 1.0F;
     private BehaviorHintPanel.Content behaviorOverview;
     private int profileFirstVisible = -1;
@@ -557,6 +558,13 @@ public class CompanionScreen extends Screen {
         return tabs;
     }
 
+    private CompanionPreviewFigure portraitFigure() {
+        if (this.portraitFigure == null) {
+            this.portraitFigure = new CompanionPreviewFigure();
+        }
+        return this.portraitFigure;
+    }
+
     private void rebuild() {
         this.shownMode = this.companion.getMode();
         this.clearWidgets();
@@ -621,8 +629,8 @@ public class CompanionScreen extends Screen {
             BehaviorHintPanel panel = new BehaviorHintPanel(x, panelY, w, compact, previewSize, textScale, overview);
             this.addPinnedCardWidget(panel);
             if (previewSize > 0) {
-                this.addPinnedCardWidget(new EntityPreviewPanel(
-                        x + BehaviorHintPanel.PADDING, panelY + (panel.getHeight() - previewSize) / 2, previewSize, this.companion
+                this.addPinnedCardWidget(new StillPortraitPanel(
+                        x + BehaviorHintPanel.PADDING, panelY + (panel.getHeight() - previewSize) / 2, previewSize, this.companion, this.portraitFigure()
                 ));
             }
             this.cardViewportTop = panelY + panel.getHeight() + CanvasLayout.HINT_PANEL_GAP;
@@ -864,8 +872,8 @@ public class CompanionScreen extends Screen {
         BehaviorHintPanel panel = new BehaviorHintPanel(x, panelY, w, compact, previewSize, textScale, overview);
         this.addPinnedCardWidget(panel);
         if (previewSize > 0) {
-            this.addPinnedCardWidget(new EntityPreviewPanel(
-                    x + BehaviorHintPanel.PADDING, panelY + (panel.getHeight() - previewSize) / 2, previewSize, this.companion
+            this.addPinnedCardWidget(new StillPortraitPanel(
+                    x + BehaviorHintPanel.PADDING, panelY + (panel.getHeight() - previewSize) / 2, previewSize, this.companion, this.portraitFigure()
             ));
         }
         this.behaviorHintPanel = panel;
@@ -1774,7 +1782,7 @@ public class CompanionScreen extends Screen {
 
         int previewSize = this.customizePreviewSize();
         int previewX = rightX + (rightWidth - previewSize) / 2;
-        this.addRenderableWidget(new EntityPreviewPanel(previewX, top, previewSize, this.companion));
+        this.addRenderableWidget(new SpinningPortraitPanel(previewX, top, previewSize, this.companion));
 
         int renameTop = top + previewSize + ROW_GAP + TITLE_ROW_HEIGHT;
         this.addRenderableWidget(new SectionLabel(rightX, renameTop - TITLE_ROW_HEIGHT, rightWidth, Component.translatable("dropzone.screen.customize.name_title")));
@@ -2661,23 +2669,20 @@ public class CompanionScreen extends Screen {
         }
     }
 
-    private static final class EntityPreviewPanel extends AbstractWidget {
-        private final CompanionEntity companion;
-        private float rotation;
-
-        EntityPreviewPanel(int x, int y, int size, CompanionEntity companion) {
+    private abstract static class PortraitPanel extends AbstractWidget {
+        PortraitPanel(int x, int y, int size) {
             super(x, y, size, size, Component.translatable("dropzone.widget.preview"));
-            this.companion = companion;
         }
+
+        protected abstract void renderPortrait(GuiGraphics g, int right, int bottom);
 
         @Override
         protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-            g.fill(this.getX() - 1, this.getY() - 1, this.getX() + this.width + 1, this.getY() + this.height + 1, 0xFF555555);
-            g.fill(this.getX(), this.getY(), this.getX() + this.width, this.getY() + this.height, 0xFF1E1E1E);
-            this.rotation = (this.rotation + 0.5F) % 360.0F;
-            EntityPreviewRenderer.renderRotating(
-                    g, this.getX(), this.getY(), this.getX() + this.width, this.getY() + this.height, 0.0F, this.rotation, this.companion
-            );
+            int right = this.getX() + this.width;
+            int bottom = this.getY() + this.height;
+            g.fill(this.getX() - 1, this.getY() - 1, right + 1, bottom + 1, 0xFF555555);
+            g.fill(this.getX(), this.getY(), right, bottom, 0xFF1E1E1E);
+            this.renderPortrait(g, right, bottom);
         }
 
         @Override
@@ -2688,6 +2693,39 @@ public class CompanionScreen extends Screen {
         @Override
         protected void updateWidgetNarration(NarrationElementOutput narrationElementOutput) {
             narrationElementOutput.add(NarratedElementType.TITLE, this.getMessage());
+        }
+    }
+
+    private static final class SpinningPortraitPanel extends PortraitPanel {
+        private final CompanionEntity companion;
+        private float rotation;
+
+        SpinningPortraitPanel(int x, int y, int size, CompanionEntity companion) {
+            super(x, y, size);
+            this.companion = companion;
+        }
+
+        @Override
+        protected void renderPortrait(GuiGraphics g, int right, int bottom) {
+            this.rotation = (this.rotation + 0.5F) % 360.0F;
+            EntityPreviewRenderer.renderRotating(g, this.getX(), this.getY(), right, bottom, 0.0F, this.rotation, this.companion);
+        }
+    }
+
+    private static final class StillPortraitPanel extends PortraitPanel {
+        private final CompanionEntity companion;
+        private final CompanionPreviewFigure figure;
+
+        StillPortraitPanel(int x, int y, int size, CompanionEntity companion, CompanionPreviewFigure figure) {
+            super(x, y, size);
+            this.companion = companion;
+            this.figure = figure;
+        }
+
+        @Override
+        protected void renderPortrait(GuiGraphics g, int right, int bottom) {
+            this.figure.dressAs(this.companion);
+            this.figure.render(g, this.getX(), this.getY(), right, bottom);
         }
     }
 

@@ -29,8 +29,16 @@ final class CompanionPreviewFigure {
     }
 
     void dress(CompanionListPayload.Entry entry, @Nullable CompanionEntity loaded) {
-        this.figure.setSkinId(entry.skinId());
-        this.figure.setSkinUrl(entry.skinUrl());
+        this.wear(entry.skinId(), entry.skinUrl(), loaded);
+    }
+
+    void dressAs(CompanionEntity companion) {
+        this.wear(companion.getSkinId(), companion.getSkinUrl(), companion);
+    }
+
+    private void wear(String skinId, String skinUrl, @Nullable CompanionEntity loaded) {
+        this.figure.setSkinId(skinId);
+        this.figure.setSkinUrl(skinUrl);
         this.figure.setSkinUrlSlim(loaded != null && loaded.isSkinUrlSlim());
         this.figure.setAutoSkinEnabled(loaded != null && loaded.isAutoSkinEnabled());
         if (loaded != null) {

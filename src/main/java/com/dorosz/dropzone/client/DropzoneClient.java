@@ -121,13 +121,13 @@ public class DropzoneClient {
 
     @SubscribeEvent
     static void onClientLoggingIn(ClientPlayerNetworkEvent.LoggingIn event) {
-        clearDebugState();
+        clearConnectionState();
         ChatDisplayConfig.sendToServer();
     }
 
     @SubscribeEvent
     static void onClientLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
-        clearDebugState();
+        clearConnectionState();
     }
 
     @SubscribeEvent
@@ -142,6 +142,11 @@ public class DropzoneClient {
         }
     }
 
+    private static void clearConnectionState() {
+        clearDebugState();
+        PersonalityRosterSink.clear();
+    }
+
     private static void clearDebugState() {
         ClientPathDebugCache.clearAll();
         ClientKitingDebugCache.clearAll();
@@ -153,7 +158,6 @@ public class DropzoneClient {
         WorkSiteCompanionCandidatesSink.clear();
         CompanionListSink.clear();
         PlayerRelationsSink.clear();
-        PersonalityRosterSink.clear();
         ClientOrderMarkers.clear();
     }
 }
