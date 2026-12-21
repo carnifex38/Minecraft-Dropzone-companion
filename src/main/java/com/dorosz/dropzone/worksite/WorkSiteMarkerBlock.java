@@ -84,6 +84,7 @@ public class WorkSiteMarkerBlock extends BaseEntityBlock {
         if (!level.isClientSide && placer instanceof Player player
                 && level.getBlockEntity(pos) instanceof WorkSiteMarkerBlockEntity site) {
             site.setPlacedBy(player.getUUID());
+            site.setStarted(false);
         }
     }
 

@@ -49,9 +49,9 @@ import org.lwjgl.glfw.GLFW;
 @EventBusSubscriber(modid = Dropzone.MODID, value = Dist.CLIENT)
 public class DropzoneClientSetup {
     public static final KeyMapping OPEN_COMPANION_LIST = new KeyMapping(
-            "key.dropzone.companion_list", GLFW.GLFW_KEY_K, "key.categories.dropzone");
+            ModKeyNames.COMPANION_LIST, GLFW.GLFW_KEY_K, "key.categories.dropzone");
     public static final KeyMapping PARTY_WHEEL = new KeyMapping(
-            "key.dropzone.party_wheel", KeyConflictContext.IN_GAME, InputConstants.Type.KEYSYM,
+            ModKeyNames.PARTY_WHEEL, KeyConflictContext.IN_GAME, InputConstants.Type.KEYSYM,
             GLFW.GLFW_KEY_GRAVE_ACCENT, "key.categories.dropzone");
 
     @SubscribeEvent

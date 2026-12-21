@@ -1,0 +1,13 @@
+{
+  "values": [
+    "#minecraft:fishes",
+    {"id": "#c:foods/raw_fish", "required": false},
+    {"id": "#c:tools/fishing_rod", "required": false},
+    "minecraft:fishing_rod",
+    "minecraft:name_tag",
+    "minecraft:saddle",
+    "minecraft:nautilus_shell",
+    "minecraft:bow",
+    "minecraft:enchanted_book"
+  ]
+}

@@ -87,6 +87,21 @@ public final class AssignedStorage {
         return false;
     }
 
+    public static List<ItemStack> leftoverAfterInserting(Container destination, List<ItemStack> stacks) {
+        SimpleContainer shadow = new SimpleContainer(destination.getContainerSize());
+        for (int slot = 0; slot < destination.getContainerSize(); slot++) {
+            shadow.setItem(slot, destination.getItem(slot).copy());
+        }
+        List<ItemStack> leftover = new ArrayList<>();
+        for (ItemStack stack : stacks) {
+            ItemStack remainder = insert(shadow, stack);
+            if (!remainder.isEmpty()) {
+                leftover.add(remainder);
+            }
+        }
+        return leftover;
+    }
+
     public static ItemStack insert(Container destination, ItemStack stack) {
         return insert(destination, stack, 0, destination.getContainerSize());
     }

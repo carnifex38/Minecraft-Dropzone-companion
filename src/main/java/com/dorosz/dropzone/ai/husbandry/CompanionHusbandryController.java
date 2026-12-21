@@ -289,8 +289,7 @@ public final class CompanionHusbandryController {
             return false;
         }
         state.markCargoDepositChecked(level.getGameTime());
-        return StorageNetwork.hasDepositTarget(companion, level)
-                && AssignedStorage.hasCargoToDeposit(companion, stack -> CompanionBreakController.isReservedCargo(companion, stack));
+        return CompanionBreakController.hasDepositWork(companion);
     }
 
     public static boolean isBreedAnimalsEnabled(CompanionEntity companion) {

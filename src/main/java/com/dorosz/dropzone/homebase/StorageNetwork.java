@@ -14,6 +14,7 @@ import java.util.function.Predicate;
 import javax.annotation.Nullable;
 
 import com.dorosz.dropzone.entity.CompanionEntity;
+import com.dorosz.dropzone.worksite.SiteAcceptance;
 import com.dorosz.dropzone.worksite.WorkSiteFinder;
 import com.dorosz.dropzone.worksite.WorkSiteMarkerBlockEntity;
 
@@ -25,6 +26,8 @@ import net.minecraft.world.item.ItemStack;
 
 public final class StorageNetwork {
     private StorageNetwork() {}
+
+    private static final int MAX_DEPOSIT_STOPS = 4;
 
     public record Source(BlockPos pos, Container container) {}
 
@@ -184,26 +187,112 @@ public final class StorageNetwork {
         return level.getBlockEntity(lastWorked.get()) instanceof WorkSiteMarkerBlockEntity site && !site.isStorehouse() ? site : null;
     }
 
-    public static Optional<BlockPos> depositTarget(CompanionEntity companion, ServerLevel level, Predicate<ItemStack> keepInCargo) {
+    public static List<BlockPos> depositRoute(CompanionEntity companion, ServerLevel level, Predicate<ItemStack> keepInCargo) {
         List<ItemStack> outgoing = AssignedStorage.depositableCargo(companion, keepInCargo);
         if (outgoing.isEmpty()) {
-            return Optional.empty();
+            return List.of();
         }
         long now = level.getGameTime();
+        List<WorkSiteMarkerBlockEntity> receiving = receivingStorehousesFor(companion, level);
+        List<BlockPos> route = new ArrayList<>();
+        List<ItemStack> remaining = outgoing;
         WorkSiteMarkerBlockEntity site = depositSite(companion, level);
         if (site != null) {
-            Optional<BlockPos> siteChest = firstAccepting(level, site.siteContainerPositions(level, now), outgoing);
+            Predicate<ItemStack> siteTakes = siteTakes(site, hasStorehouseChest(level, receiving, now));
+            List<ItemStack> siteOutgoing = outgoing.stream().filter(siteTakes).toList();
+            Optional<BlockPos> siteChest = firstAccepting(level, siteOnlyChests(level, site, receiving, now), siteOutgoing);
             if (siteChest.isPresent()) {
-                return siteChest;
+                route.add(siteChest.get());
+                remaining = new ArrayList<>(outgoing.stream().filter(siteTakes.negate()).toList());
+                remaining.addAll(leftoverAt(level, siteChest.get(), siteOutgoing));
             }
         }
-        for (WorkSiteMarkerBlockEntity storehouse : receivingStorehousesFor(companion, level)) {
-            Optional<BlockPos> chest = firstAccepting(level, storehouse.storehouseContainerPositions(level, now), outgoing);
-            if (chest.isPresent()) {
-                return chest;
+        appendStorehouseStops(level, receiving, remaining, route);
+        return route;
+    }
+
+    public static List<BlockPos> storehouseDepositRoute(CompanionEntity companion, ServerLevel level, Predicate<ItemStack> keepInCargo) {
+        List<ItemStack> outgoing = AssignedStorage.depositableCargo(companion, keepInCargo);
+        List<BlockPos> route = new ArrayList<>();
+        if (!outgoing.isEmpty()) {
+            appendStorehouseStops(level, receivingStorehousesFor(companion, level), outgoing, route);
+        }
+        return route;
+    }
+
+    private static void appendStorehouseStops(
+            ServerLevel level, List<WorkSiteMarkerBlockEntity> receiving, List<ItemStack> outgoing, List<BlockPos> route
+    ) {
+        long now = level.getGameTime();
+        List<ItemStack> remaining = outgoing;
+        for (WorkSiteMarkerBlockEntity storehouse : receiving) {
+            for (BlockPos pos : storehouse.storehouseContainerPositions(level, now)) {
+                if (remaining.isEmpty() || route.size() >= MAX_DEPOSIT_STOPS) {
+                    return;
+                }
+                Optional<Container> container = AssignedStorage.resolveContainerAt(level, pos);
+                if (container.isEmpty()) {
+                    continue;
+                }
+                List<ItemStack> leftover = AssignedStorage.leftoverAfterInserting(container.get(), remaining);
+                if (totalCount(leftover) < totalCount(remaining)) {
+                    route.add(pos);
+                    remaining = leftover;
+                }
             }
         }
-        return Optional.empty();
+    }
+
+    private static boolean hasStorehouseChest(ServerLevel level, List<WorkSiteMarkerBlockEntity> receiving, long now) {
+        return receiving.stream().anyMatch(storehouse -> !storehouse.storehouseContainerPositions(level, now).isEmpty());
+    }
+
+    private static Predicate<ItemStack> siteTakes(WorkSiteMarkerBlockEntity site, boolean storehouseHasAChest) {
+        return storehouseHasAChest ? stack -> SiteAcceptance.accepts(site, stack) : stack -> !stack.isEmpty();
+    }
+
+    private static List<ItemStack> leftoverAt(ServerLevel level, BlockPos pos, List<ItemStack> stacks) {
+        return AssignedStorage.resolveContainerAt(level, pos)
+                .map(container -> AssignedStorage.leftoverAfterInserting(container, stacks))
+                .orElse(stacks);
+    }
+
+    private static int totalCount(List<ItemStack> stacks) {
+        return stacks.stream().mapToInt(ItemStack::getCount).sum();
+    }
+
+    public static Predicate<ItemStack> keepAtChest(
+            CompanionEntity companion, ServerLevel level, BlockPos chestPos, Predicate<ItemStack> keepInCargo
+    ) {
+        WorkSiteMarkerBlockEntity site = depositSite(companion, level);
+        if (site == null) {
+            return keepInCargo;
+        }
+        long now = level.getGameTime();
+        List<WorkSiteMarkerBlockEntity> receiving = receivingStorehousesFor(companion, level);
+        boolean isSiteOnlyChest = siteOnlyChests(level, site, receiving, now).stream()
+                .anyMatch(pos -> AssignedStorage.isSameContainer(level, pos, chestPos));
+        if (!isSiteOnlyChest) {
+            return keepInCargo;
+        }
+        Predicate<ItemStack> siteTakes = siteTakes(site, hasStorehouseChest(level, receiving, now));
+        return stack -> keepInCargo.test(stack) || !siteTakes.test(stack);
+    }
+
+    private static List<BlockPos> siteOnlyChests(
+            ServerLevel level, WorkSiteMarkerBlockEntity site, List<WorkSiteMarkerBlockEntity> receiving, long now
+    ) {
+        List<BlockPos> siteChests = site.siteContainerPositions(level, now);
+        if (siteChests.isEmpty() || receiving.isEmpty()) {
+            return siteChests;
+        }
+        List<BlockPos> storehouseChests = new ArrayList<>();
+        for (WorkSiteMarkerBlockEntity storehouse : receiving) {
+            storehouseChests.addAll(storehouse.storehouseContainerPositions(level, now));
+        }
+        return siteChests.stream()
+                .filter(pos -> storehouseChests.stream().noneMatch(other -> AssignedStorage.isSameContainer(level, pos, other)))
+                .toList();
     }
 
     private static Optional<BlockPos> firstAccepting(ServerLevel level, List<BlockPos> positions, List<ItemStack> outgoing) {
@@ -216,17 +305,13 @@ public final class StorageNetwork {
         return Optional.empty();
     }
 
-    public static boolean hasDepositTarget(CompanionEntity companion, ServerLevel level) {
+    public static boolean hasDepositTarget(CompanionEntity companion, ServerLevel level, Predicate<ItemStack> keepInCargo) {
         long now = level.getGameTime();
-        WorkSiteMarkerBlockEntity site = depositSite(companion, level);
-        if (site != null && !site.siteContainerPositions(level, now).isEmpty()) {
+        if (hasStorehouseChest(level, receivingStorehousesFor(companion, level), now)) {
             return true;
         }
-        for (WorkSiteMarkerBlockEntity storehouse : receivingStorehousesFor(companion, level)) {
-            if (!storehouse.storehouseContainerPositions(level, now).isEmpty()) {
-                return true;
-            }
-        }
-        return false;
+        WorkSiteMarkerBlockEntity site = depositSite(companion, level);
+        return site != null && !site.siteContainerPositions(level, now).isEmpty()
+                && AssignedStorage.depositableCargo(companion, keepInCargo).stream().anyMatch(siteTakes(site, false));
     }
 }

@@ -581,9 +581,7 @@ public final class FurnaceWorkController {
     }
 
     private void deliverOrFinish(CompanionEntity companion, ServerLevel level, FurnaceWorkState state) {
-        boolean canDeliver = StorageNetwork.hasDepositTarget(companion, level)
-                && AssignedStorage.hasCargoToDeposit(companion, stack -> CompanionBreakController.isReservedCargo(companion, stack));
-        if (canDeliver) {
+        if (CompanionBreakController.hasDepositWork(companion)) {
             state.setPhase(FurnaceWorkState.Phase.DELIVER);
         } else {
             finishBatch(companion, state);

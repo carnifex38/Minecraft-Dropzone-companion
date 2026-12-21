@@ -30,6 +30,7 @@ import com.dorosz.dropzone.network.SetWorkSiteNeverCollectPayload;
 import com.dorosz.dropzone.network.SetWorkSiteStockRulesPayload;
 import com.dorosz.dropzone.network.SetWorkSiteIntFieldPayload;
 import com.dorosz.dropzone.network.SetWorkSiteMiningTaskPayload;
+import com.dorosz.dropzone.network.SortStorehousePayload;
 import com.dorosz.dropzone.network.WorkSiteCompanionCandidatesPayload;
 import com.dorosz.dropzone.network.WorkSiteCompanionCandidatesSink;
 import com.dorosz.dropzone.worksite.CraftingBill;
@@ -160,6 +161,7 @@ public class WorkSiteScreen extends Screen {
     private String pickerFilter = "";
     private ItemCandidateGrid<Item> pickerGrid;
     private CraftingBillList billList;
+    private WorkStateButton startButton;
     private double billListScroll;
     private CraftingBillList stockList;
     private double stockListScroll;
@@ -302,7 +304,7 @@ public class WorkSiteScreen extends Screen {
         int h = TITLE_ROW_HEIGHT;
         h += ROW_HEIGHT + ROW_GAP;
         if (this.site.isStorehouse()) {
-            h += (ROW_HEIGHT + ROW_GAP) * 6;
+            h += (ROW_HEIGHT + ROW_GAP) * 7;
             h += TITLE_ROW_HEIGHT;
             h += this.chipGridHeight(this.cardWidth() - CARD_PADDING * 2, this.site.neverCollect().size()) + ROW_GAP;
             h += ROW_HEIGHT;
@@ -320,6 +322,7 @@ public class WorkSiteScreen extends Screen {
                 h += (ROW_HEIGHT + ROW_GAP) * 6;
                 h += ROW_HEIGHT + ROW_GAP;
             }
+            h += ROW_HEIGHT + ROW_GAP;
         } else if (this.site.category() == WorkJob.WOOD_CUTTING) {
             h += (ROW_HEIGHT + ROW_GAP) * 5;
             h += ROW_HEIGHT + ROW_GAP;
@@ -352,6 +355,9 @@ public class WorkSiteScreen extends Screen {
                 h += TITLE_ROW_HEIGHT;
                 h += this.chipGridHeight(this.cardWidth() - CARD_PADDING * 2, this.site.keptFood().size() + 1) + ROW_GAP;
             }
+        }
+        if (this.hasChestReachToggle()) {
+            h += ROW_HEIGHT + ROW_GAP;
         }
         h += ROW_HEIGHT + ROW_GAP;
         h += TITLE_ROW_HEIGHT;
@@ -419,14 +425,16 @@ public class WorkSiteScreen extends Screen {
 
             if (task == WorkSiteJobType.TUNNEL) {
                 y = this.addGeometryFields(x, y, w, false);
-                y = this.addPreviewToggle(x, y, w);
+                y = this.addPreviewAndReachToggles(x, y, w);
+                y = this.addStartRow(x, y, w);
             } else if (task == WorkSiteJobType.BRANCH) {
                 y = this.addIntStepper(x, y, w, "dropzone.field.floor_count", WorkSiteMarkerBlockEntity.MIN_FLOOR_COUNT, WorkSiteMarkerBlockEntity.MAX_FLOOR_COUNT,
                         this.site.floorCount(), WorkSiteIntField.FLOOR_COUNT);
                 y = this.addIntStepper(x, y, w, "dropzone.field.branches_per_floor", WorkSiteMarkerBlockEntity.MIN_BRANCHES_PER_FLOOR, WorkSiteMarkerBlockEntity.MAX_BRANCHES_PER_FLOOR,
                         this.site.branchesPerFloor(), WorkSiteIntField.BRANCHES_PER_FLOOR);
                 y = this.addGeometryFields(x, y, w, true);
-                y = this.addPreviewToggle(x, y, w);
+                y = this.addPreviewAndReachToggles(x, y, w);
+                y = this.addStartRow(x, y, w);
             } else if (task == WorkSiteJobType.QUARRY) {
                 y = this.addIntStepper(x, y, w, "dropzone.field.quarry_width", WorkSiteMarkerBlockEntity.MIN_QUARRY_WIDTH, WorkSiteMarkerBlockEntity.MAX_QUARRY_WIDTH,
                         this.site.quarryWidth(), WorkSiteIntField.QUARRY_WIDTH);
@@ -440,7 +448,8 @@ public class WorkSiteScreen extends Screen {
                         this.site.offsetSide(), WorkSiteIntField.OFFSET_SIDE);
                 y = this.addIntStepper(x, y, w, "dropzone.field.vertical_offset", WorkSiteMarkerBlockEntity.MIN_OFFSET_VERTICAL, WorkSiteMarkerBlockEntity.MAX_OFFSET_VERTICAL,
                         this.site.offsetVertical(), WorkSiteIntField.OFFSET_VERTICAL);
-                y = this.addPreviewToggle(x, y, w);
+                y = this.addPreviewAndReachToggles(x, y, w);
+                y = this.addStartRow(x, y, w);
             }
         } else if (category == WorkJob.WOOD_CUTTING) {
             y = this.addIntStepper(x, y, w, "dropzone.field.grove_width", WorkSiteMarkerBlockEntity.MIN_GROVE_WIDTH, WorkSiteMarkerBlockEntity.MAX_GROVE_WIDTH,
@@ -453,7 +462,7 @@ public class WorkSiteScreen extends Screen {
                     this.site.offsetSide(), WorkSiteIntField.OFFSET_SIDE);
             y = this.addIntStepper(x, y, w, "dropzone.field.vertical_offset", WorkSiteMarkerBlockEntity.MIN_OFFSET_VERTICAL, WorkSiteMarkerBlockEntity.MAX_OFFSET_VERTICAL,
                     this.site.offsetVertical(), WorkSiteIntField.OFFSET_VERTICAL);
-            y = this.addPreviewToggle(x, y, w);
+            y = this.addPreviewAndReachToggles(x, y, w);
         } else if (category == WorkJob.FARMING) {
             this.addRenderableWidget(this.cropRow(x, y, w));
             y += ROW_HEIGHT + ROW_GAP;
@@ -461,7 +470,7 @@ public class WorkSiteScreen extends Screen {
                     this.site.fieldWidth(), WorkSiteIntField.FIELD_WIDTH);
             y = this.addIntStepper(x, y, w, "dropzone.field.field_length", WorkSiteMarkerBlockEntity.MIN_FIELD_LENGTH, WorkSiteMarkerBlockEntity.MAX_FIELD_LENGTH,
                     this.site.fieldLength(), WorkSiteIntField.FIELD_LENGTH);
-            y = this.addPreviewToggle(x, y, w);
+            y = this.addPreviewAndReachToggles(x, y, w);
         } else if (category == WorkJob.HUSBANDRY) {
             y = this.addIntStepper(x, y, w, "dropzone.field.pen_width", WorkSiteMarkerBlockEntity.MIN_HUSBANDRY_WIDTH, WorkSiteMarkerBlockEntity.MAX_HUSBANDRY_WIDTH,
                     this.site.husbandryWidth(), WorkSiteIntField.HUSBANDRY_WIDTH);
@@ -473,7 +482,7 @@ public class WorkSiteScreen extends Screen {
                     this.site.offsetSide(), WorkSiteIntField.OFFSET_SIDE);
             y = this.addIntStepper(x, y, w, "dropzone.field.vertical_offset", WorkSiteMarkerBlockEntity.MIN_OFFSET_VERTICAL, WorkSiteMarkerBlockEntity.MAX_OFFSET_VERTICAL,
                     this.site.offsetVertical(), WorkSiteIntField.OFFSET_VERTICAL);
-            y = this.addPreviewToggle(x, y, w);
+            y = this.addPreviewAndReachToggles(x, y, w);
         } else if (category == WorkJob.FISHING) {
             this.addRenderableWidget(new StatusRow(
                     x, y, w, ROW_HEIGHT, Component.translatable("dropzone.field.water_needed"),
@@ -486,7 +495,7 @@ public class WorkSiteScreen extends Screen {
                     Component.translatable("dropzone.worksite.workbench_value", WorkshopGeometry.RADIUS), 0x80FFFFFF
             ));
             y += ROW_HEIGHT + ROW_GAP;
-            y = this.addPreviewToggle(x, y, w);
+            y = this.addPreviewAndReachToggles(x, y, w);
             y = this.addSectionLabel(x, y, w, "dropzone.worksite.bills_title");
             List<CraftingBill> bills = this.site.craftingBills();
             int listHeight = this.itemListHeight(bills);
@@ -505,7 +514,7 @@ public class WorkSiteScreen extends Screen {
                     ? FurnaceSiteGeometry.Stations.none(profile.stations())
                     : FurnaceSiteGeometry.findStations(level, this.site, profile.stations(), profile.usesCraftingTable());
             y = this.addStationIcons(x, y, profile, stations);
-            y = this.addPreviewToggle(x, y, w);
+            y = this.addPreviewAndReachToggles(x, y, w);
             y = this.addSectionLabel(x, y, w, "dropzone.worksite.bills_title");
             List<CraftingBill> bills = this.site.craftingBills();
             int listHeight = this.itemListHeight(bills);
@@ -594,11 +603,14 @@ public class WorkSiteScreen extends Screen {
     }
 
     private int addGeometryFields(int x, int y, int w, boolean isBranch) {
-        y = this.addIntStepper(x, y, w, isBranch ? "dropzone.field.branch_width" : "dropzone.field.width", WorkSiteMarkerBlockEntity.MIN_WIDTH, WorkSiteMarkerBlockEntity.MAX_WIDTH,
+        y = this.addIntStepper(x, y, w, isBranch ? "dropzone.field.branch_width" : "dropzone.field.width", WorkSiteMarkerBlockEntity.MIN_WIDTH,
+                isBranch ? WorkSiteMarkerBlockEntity.MAX_WIDTH : WorkSiteMarkerBlockEntity.MAX_ROOM_WIDTH,
                 this.site.width(), WorkSiteIntField.WIDTH);
-        y = this.addIntStepper(x, y, w, isBranch ? "dropzone.field.branch_height" : "dropzone.field.height", WorkSiteMarkerBlockEntity.MIN_HEIGHT, WorkSiteMarkerBlockEntity.MAX_HEIGHT,
+        y = this.addIntStepper(x, y, w, isBranch ? "dropzone.field.branch_height" : "dropzone.field.height", WorkSiteMarkerBlockEntity.MIN_HEIGHT,
+                isBranch ? WorkSiteMarkerBlockEntity.MAX_HEIGHT : WorkSiteMarkerBlockEntity.MAX_ROOM_HEIGHT,
                 this.site.height(), WorkSiteIntField.HEIGHT);
-        y = this.addIntStepper(x, y, w, isBranch ? "dropzone.field.branch_length" : "dropzone.field.length", WorkSiteMarkerBlockEntity.MIN_LENGTH, WorkSiteMarkerBlockEntity.MAX_LENGTH,
+        y = this.addIntStepper(x, y, w, isBranch ? "dropzone.field.branch_length" : "dropzone.field.length", WorkSiteMarkerBlockEntity.MIN_LENGTH,
+                isBranch ? WorkSiteMarkerBlockEntity.MAX_LENGTH : WorkSiteMarkerBlockEntity.MAX_ROOM_LENGTH,
                 this.site.length(), WorkSiteIntField.LENGTH);
         y = this.addIntStepper(x, y, w, isBranch ? "dropzone.field.tunnel_forward_offset" : "dropzone.field.forward_offset", WorkSiteMarkerBlockEntity.MIN_OFFSET_FORWARD, WorkSiteMarkerBlockEntity.MAX_OFFSET_FORWARD,
                 this.site.offsetForward(), WorkSiteIntField.OFFSET_FORWARD);
@@ -607,6 +619,46 @@ public class WorkSiteScreen extends Screen {
         y = this.addIntStepper(x, y, w, isBranch ? "dropzone.field.tunnel_vertical_offset" : "dropzone.field.vertical_offset", WorkSiteMarkerBlockEntity.MIN_OFFSET_VERTICAL, WorkSiteMarkerBlockEntity.MAX_OFFSET_VERTICAL,
                 this.site.offsetVertical(), WorkSiteIntField.OFFSET_VERTICAL);
         return y;
+    }
+
+    private int addStartRow(int x, int y, int w) {
+        this.startButton = new WorkStateButton(x, y, w, ROW_HEIGHT, () -> {
+            this.setIntField(WorkSiteIntField.MINING_STARTED, this.site.isStarted() ? 0 : 1);
+            this.rebuild();
+        });
+        this.refreshStartButton();
+        this.addRenderableWidget(this.startButton);
+        return y + ROW_HEIGHT + ROW_GAP;
+    }
+
+    private void refreshStartButton() {
+        if (this.startButton == null) {
+            return;
+        }
+        boolean started = this.site.isStarted();
+        this.startButton.show(started, Component.translatable(started ? "dropzone.worksite.pause_work" : "dropzone.worksite.start_work"));
+        this.startButton.setTooltip(Tooltip.create(Component.translatable(
+                started ? "dropzone.worksite.pause_work_tooltip" : "dropzone.worksite.start_work_tooltip"
+        )));
+    }
+
+    private boolean hasChestReachToggle() {
+        WorkJob category = this.site.category();
+        return !this.site.isStorehouse()
+                && (category == WorkJob.MINING || category == WorkJob.WOOD_CUTTING || category == WorkJob.FARMING
+                || category == WorkJob.HUSBANDRY || category == WorkJob.CRAFTING || FurnaceWorkProfile.isFurnaceJob(category));
+    }
+
+    private int addPreviewAndReachToggles(int x, int y, int w) {
+        y = this.addPreviewToggle(x, y, w);
+        boolean reachVisible = WorkSitePreviewState.isReachVisible(this.site.getBlockPos());
+        ToggleRow reachRow = new ToggleRow(x, y, w, ROW_HEIGHT, Component.translatable("dropzone.field.show_chest_reach"), reachVisible, ignored -> {
+            WorkSitePreviewState.toggleReach(this.site.getBlockPos());
+            this.rebuild();
+        });
+        reachRow.setTooltip(Tooltip.create(Component.translatable("dropzone.field.show_chest_reach_tooltip", SiteStorageGeometry.RADIUS)));
+        this.addRenderableWidget(reachRow);
+        return y + ROW_HEIGHT + ROW_GAP;
     }
 
     private int addPreviewToggle(int x, int y, int w) {
@@ -664,7 +716,8 @@ public class WorkSiteScreen extends Screen {
     }
 
     private void setIntField(WorkSiteIntField field, int value) {
-        this.site.setIntField(field, value);
+        this.site.applyPlayerIntField(field, value);
+        this.refreshStartButton();
         PacketDistributor.sendToServer(new SetWorkSiteIntFieldPayload(this.site.getBlockPos(), field, value));
     }
 
@@ -684,7 +737,7 @@ public class WorkSiteScreen extends Screen {
         if (option.kind() == WorkSiteKind.STOREHOUSE) {
             this.site.setKind(WorkSiteKind.STOREHOUSE);
         } else {
-            this.site.setCategory(option.category());
+            this.site.applyPlayerCategory(option.category());
         }
         PacketDistributor.sendToServer(new SetWorkSiteCategoryPayload(this.site.getBlockPos(), option.category(), option.kind()));
         this.rebuild();
@@ -708,6 +761,13 @@ public class WorkSiteScreen extends Screen {
                 x, y, w, ROW_HEIGHT, Component.translatable("dropzone.worksite.containers_label"),
                 Component.translatable("dropzone.worksite.containers_value", containers), containers > 0 ? ACCENT_COLOR() : 0x80FFFFFF
         ));
+        y += ROW_HEIGHT + ROW_GAP;
+        Button sortButton = Button.builder(Component.translatable("dropzone.worksite.sort_storage"), b -> PacketDistributor.sendToServer(new SortStorehousePayload(this.site.getBlockPos())))
+                .bounds(x, y, w, ROW_HEIGHT)
+                .tooltip(Tooltip.create(Component.translatable("dropzone.worksite.sort_storage_tooltip")))
+                .build();
+        sortButton.active = containers > 0;
+        this.addRenderableWidget(sortButton);
         y += ROW_HEIGHT + ROW_GAP;
         y = this.addSectionLabel(x, y, w, "dropzone.worksite.never_collect_section");
         return this.addNeverCollectGrid(x, y, w);
@@ -788,7 +848,7 @@ public class WorkSiteScreen extends Screen {
     }
 
     private void setMiningTask(WorkSiteJobType task) {
-        this.site.setMiningTask(task);
+        this.site.applyPlayerMiningTask(task);
         PacketDistributor.sendToServer(new SetWorkSiteMiningTaskPayload(this.site.getBlockPos(), task));
         this.rebuild();
     }

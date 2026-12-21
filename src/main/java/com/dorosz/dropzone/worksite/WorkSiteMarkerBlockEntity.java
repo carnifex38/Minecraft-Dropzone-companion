@@ -46,6 +46,9 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
     public static final int MAX_HEIGHT = 5;
     public static final int MIN_LENGTH = 4;
     public static final int MAX_LENGTH = 64;
+    public static final int MAX_ROOM_WIDTH = 32;
+    public static final int MAX_ROOM_HEIGHT = 16;
+    public static final int MAX_ROOM_LENGTH = 64;
     public static final int MIN_OFFSET_FORWARD = 1;
     public static final int MAX_OFFSET_FORWARD = 32;
     public static final int MIN_OFFSET_SIDE = -16;
@@ -91,6 +94,7 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
 
     private WorkJob category = WorkJob.MINING;
     private WorkSiteJobType miningTask = WorkSiteJobType.TUNNEL;
+    private boolean started = true;
 
     private int width = MIN_WIDTH;
     private int height = MIN_HEIGHT;
@@ -291,15 +295,78 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
         return this.miningTask;
     }
 
+    public static int maxWidthFor(WorkSiteJobType task) {
+        return task == WorkSiteJobType.TUNNEL ? MAX_ROOM_WIDTH : MAX_WIDTH;
+    }
+
+    public static int maxHeightFor(WorkSiteJobType task) {
+        return task == WorkSiteJobType.TUNNEL ? MAX_ROOM_HEIGHT : MAX_HEIGHT;
+    }
+
+    public static int maxLengthFor(WorkSiteJobType task) {
+        return task == WorkSiteJobType.TUNNEL ? MAX_ROOM_LENGTH : MAX_LENGTH;
+    }
+
+    private void clampSharedGeometryToTask() {
+        this.width = Mth.clamp(this.width, MIN_WIDTH, maxWidthFor(this.miningTask));
+        this.height = Mth.clamp(this.height, MIN_HEIGHT, maxHeightFor(this.miningTask));
+        this.length = Mth.clamp(this.length, MIN_LENGTH, maxLengthFor(this.miningTask));
+    }
+
+    public boolean isStarted() {
+        return this.started;
+    }
+
+    public boolean isOpenForWork() {
+        return this.category != WorkJob.MINING || this.started;
+    }
+
+    public void setStarted(boolean started) {
+        if (this.started == started) {
+            return;
+        }
+        this.started = started;
+        if (!started) {
+            this.clearClaim();
+        }
+        this.siteScanTick = Long.MIN_VALUE;
+        this.syncToClients();
+    }
+
+    public void pauseForPlayerEdit() {
+        if (this.category == WorkJob.MINING && this.kind == WorkSiteKind.WORK) {
+            this.setStarted(false);
+        }
+    }
+
+    public void applyPlayerIntField(WorkSiteIntField field, int value) {
+        this.setIntField(field, value);
+        if (field != WorkSiteIntField.MINING_STARTED) {
+            this.pauseForPlayerEdit();
+        }
+    }
+
+    public void applyPlayerMiningTask(WorkSiteJobType task) {
+        this.setMiningTask(task);
+        this.pauseForPlayerEdit();
+    }
+
+    public void applyPlayerCategory(WorkJob category) {
+        this.setCategory(category);
+        this.pauseForPlayerEdit();
+    }
+
     public void cycleMiningTask() {
         WorkSiteJobType[] values = WorkSiteJobType.values();
         this.miningTask = values[(this.miningTask.ordinal() + 1) % values.length];
+        this.clampSharedGeometryToTask();
         this.clearCompletion();
         this.syncToClients();
     }
 
     public void setMiningTask(WorkSiteJobType miningTask) {
         this.miningTask = miningTask;
+        this.clampSharedGeometryToTask();
         this.clearCompletion();
         this.syncToClients();
     }
@@ -309,7 +376,7 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
     }
 
     public void setWidth(int width) {
-        this.width = Mth.clamp(width, MIN_WIDTH, MAX_WIDTH);
+        this.width = Mth.clamp(width, MIN_WIDTH, maxWidthFor(this.miningTask));
         this.clearCompletion();
         this.syncToClients();
     }
@@ -319,7 +386,7 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
     }
 
     public void setHeight(int height) {
-        this.height = Mth.clamp(height, MIN_HEIGHT, MAX_HEIGHT);
+        this.height = Mth.clamp(height, MIN_HEIGHT, maxHeightFor(this.miningTask));
         this.clearCompletion();
         this.syncToClients();
     }
@@ -329,7 +396,7 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
     }
 
     public void setLength(int length) {
-        this.length = Mth.clamp(length, MIN_LENGTH, MAX_LENGTH);
+        this.length = Mth.clamp(length, MIN_LENGTH, maxLengthFor(this.miningTask));
         this.clearCompletion();
         this.syncToClients();
     }
@@ -675,6 +742,7 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
             case STOREHOUSE_LENGTH -> this.storehouseLength;
             case STOREHOUSE_HEIGHT -> this.storehouseHeight;
             case STOREHOUSE_RECEIVES_DEPOSITS -> this.receivesDeposits ? 1 : 0;
+            case MINING_STARTED -> this.started ? 1 : 0;
         };
     }
 
@@ -701,6 +769,7 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
             case STOREHOUSE_LENGTH -> this.setStorehouseLength(value);
             case STOREHOUSE_HEIGHT -> this.setStorehouseHeight(value);
             case STOREHOUSE_RECEIVES_DEPOSITS -> this.setReceivesDeposits(value != 0);
+            case MINING_STARTED -> this.setStarted(value != 0);
         }
     }
 
@@ -894,6 +963,7 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
         tag.putInt("StorehouseLength", this.storehouseLength);
         tag.putInt("StorehouseHeight", this.storehouseHeight);
         tag.putBoolean("ReceivesDeposits", this.receivesDeposits);
+        tag.putBoolean("Started", this.started);
         tag.putString("Kind", this.kind.name());
         tag.putString("CropBlockId", this.cropBlockId.toString());
         tag.put("CropPlan", this.cropPlan.save());
@@ -929,9 +999,9 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
         } catch (IllegalArgumentException ignored) {
             this.miningTask = WorkSiteJobType.TUNNEL;
         }
-        this.width = Mth.clamp(tag.contains("Width") ? tag.getInt("Width") : MIN_WIDTH, MIN_WIDTH, MAX_WIDTH);
-        this.height = Mth.clamp(tag.contains("Height") ? tag.getInt("Height") : MIN_HEIGHT, MIN_HEIGHT, MAX_HEIGHT);
-        this.length = Mth.clamp(tag.contains("Length") ? tag.getInt("Length") : 16, MIN_LENGTH, MAX_LENGTH);
+        this.width = Mth.clamp(tag.contains("Width") ? tag.getInt("Width") : MIN_WIDTH, MIN_WIDTH, maxWidthFor(this.miningTask));
+        this.height = Mth.clamp(tag.contains("Height") ? tag.getInt("Height") : MIN_HEIGHT, MIN_HEIGHT, maxHeightFor(this.miningTask));
+        this.length = Mth.clamp(tag.contains("Length") ? tag.getInt("Length") : 16, MIN_LENGTH, maxLengthFor(this.miningTask));
         this.offsetForward = Mth.clamp(tag.getInt("OffsetForward"), MIN_OFFSET_FORWARD, MAX_OFFSET_FORWARD);
         this.offsetSide = Mth.clamp(tag.getInt("OffsetSide"), MIN_OFFSET_SIDE, MAX_OFFSET_SIDE);
         this.offsetVertical = Mth.clamp(tag.getInt("OffsetVertical"), MIN_OFFSET_VERTICAL, MAX_OFFSET_VERTICAL);
@@ -950,6 +1020,7 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
         this.storehouseLength = Mth.clamp(tag.contains("StorehouseLength") ? tag.getInt("StorehouseLength") : 5, MIN_STOREHOUSE_LENGTH, MAX_STOREHOUSE_LENGTH);
         this.storehouseHeight = Mth.clamp(tag.contains("StorehouseHeight") ? tag.getInt("StorehouseHeight") : 3, MIN_STOREHOUSE_HEIGHT, MAX_STOREHOUSE_HEIGHT);
         this.receivesDeposits = !tag.contains("ReceivesDeposits") || tag.getBoolean("ReceivesDeposits");
+        this.started = !tag.contains("Started") || tag.getBoolean("Started");
         try {
             this.kind = tag.contains("Kind") ? WorkSiteKind.valueOf(tag.getString("Kind")) : WorkSiteKind.WORK;
         } catch (IllegalArgumentException ignored) {

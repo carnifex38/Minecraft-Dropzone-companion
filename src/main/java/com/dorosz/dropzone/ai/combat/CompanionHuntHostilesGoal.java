@@ -14,7 +14,7 @@ public class CompanionHuntHostilesGoal extends NearestAttackableTargetGoal<Monst
     private final CompanionThreatSensor threatSensor;
 
     public CompanionHuntHostilesGoal(CompanionEntity companion) {
-        super(companion, Monster.class, true);
+        super(companion, Monster.class, 10, true, false, candidate -> NeutralMobRules.mayHunt(candidate, companion));
         this.companion = companion;
         this.threatSensor = new CompanionThreatSensor(companion);
     }

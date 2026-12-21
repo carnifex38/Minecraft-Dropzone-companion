@@ -86,6 +86,10 @@ public final class FurnaceRecipeIndex {
         return this.byResult.containsKey(item);
     }
 
+    public List<Option> recipesFor(Item item) {
+        return this.byResult.getOrDefault(item, List.of());
+    }
+
     public List<Option> recipesFor(Item item, RecipeType<?> stationType) {
         List<Option> matching = new ArrayList<>();
         for (Option option : this.byResult.getOrDefault(item, List.of())) {

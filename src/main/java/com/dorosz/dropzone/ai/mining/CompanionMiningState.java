@@ -3,6 +3,7 @@ package com.dorosz.dropzone.ai.mining;
 import javax.annotation.Nullable;
 
 import com.dorosz.dropzone.entity.WorkSiteJobType;
+import com.dorosz.dropzone.homebase.ChestVisit;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.state.BlockState;
@@ -28,6 +29,80 @@ public final class CompanionMiningState {
     private BranchBuildState branchBuildState;
     @Nullable
     private QuarryDigState quarryDigState;
+
+    private final ChestVisit toolVisit = new ChestVisit();
+    private int toolFetchTicks;
+    @Nullable
+    private BlockPos breakingPos;
+    private int breakProgressTicks;
+    private int breakRequiredTicks;
+    private boolean skipsBreakTime;
+    private long lastMissingToolNoticeTick = Long.MIN_VALUE;
+
+    public ChestVisit toolVisit() {
+        return this.toolVisit;
+    }
+
+    public int toolFetchTicks() {
+        return this.toolFetchTicks;
+    }
+
+    public int incrementToolFetchTicks() {
+        return ++this.toolFetchTicks;
+    }
+
+    public void resetToolFetch() {
+        this.toolFetchTicks = 0;
+    }
+
+    public boolean skipsBreakTime() {
+        return this.skipsBreakTime;
+    }
+
+    public void setSkipsBreakTime(boolean skipsBreakTime) {
+        this.skipsBreakTime = skipsBreakTime;
+    }
+
+    @Nullable
+    public BlockPos breakingPos() {
+        return this.breakingPos;
+    }
+
+    public boolean isBreaking(BlockPos pos) {
+        return pos.equals(this.breakingPos);
+    }
+
+    public void beginBreaking(BlockPos pos, int requiredTicks) {
+        this.breakingPos = pos.immutable();
+        this.breakProgressTicks = 0;
+        this.breakRequiredTicks = requiredTicks;
+    }
+
+    public int advanceBreaking() {
+        return ++this.breakProgressTicks;
+    }
+
+    public int breakProgressTicks() {
+        return this.breakProgressTicks;
+    }
+
+    public int breakRequiredTicks() {
+        return this.breakRequiredTicks;
+    }
+
+    public void clearBreaking() {
+        this.breakingPos = null;
+        this.breakProgressTicks = 0;
+        this.breakRequiredTicks = 0;
+    }
+
+    public long lastMissingToolNoticeTick() {
+        return this.lastMissingToolNoticeTick;
+    }
+
+    public void markMissingToolNotice(long tick) {
+        this.lastMissingToolNoticeTick = tick;
+    }
 
     @Nullable
     public BlockPos activeSitePos() {

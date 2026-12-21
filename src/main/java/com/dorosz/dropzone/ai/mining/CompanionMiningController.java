@@ -37,11 +37,15 @@ import com.dorosz.dropzone.worksite.WorkSiteMarkerBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.util.Mth;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.AxeItem;
 import net.minecraft.world.item.HoeItem;
 import net.minecraft.world.item.ItemStack;
@@ -50,6 +54,7 @@ import net.minecraft.world.item.ShovelItem;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.pathfinder.Node;
@@ -79,6 +84,9 @@ public final class CompanionMiningController {
     private static final double SUPPORT_PROBE_DEPTH = 1.0E-3D;
     private static final int TICKS_PER_APPROACH_BLOCK = 5;
     private static final int STUCK_WARNING_TICKS = 40;
+    private static final int SWING_INTERVAL_TICKS = 6;
+    private static final int HIT_SOUND_INTERVAL_TICKS = 4;
+    private static final long MISSING_TOOL_NOTICE_TICKS = 1200L;
     private static final int MAX_REACHABILITY_CHECKS = 5;
     private static final int DEBUG_PACKET_INTERVAL_TICKS = 5;
     private static final int RECURRING_LOG_SAMPLE_TICKS = 100;
@@ -152,6 +160,12 @@ public final class CompanionMiningController {
             publishMiningDebug(companion, serverLevel, null, false);
             return;
         }
+        clearStaleBreakOverlay(companion, serverLevel, state);
+        if (isSiteDigTask(state.activeSiteTask()) && !companion.hasToolType(PickaxeItem.class)) {
+            tickPickaxeFetch(companion, serverLevel, state);
+            publishMiningDebug(companion, serverLevel, null, false);
+            return;
+        }
         BlockPos target = state.targetPos();
         if (target == null) {
             publishMiningDebug(companion, serverLevel, null, false);
@@ -211,6 +225,16 @@ public final class CompanionMiningController {
         publishMiningDebug(companion, serverLevel, target, false);
         if (state.activeSitePos() == null) {
             companion.getNavigation().stop();
+        }
+        SiteBreak siteBreak = advanceSiteBreak(companion, serverLevel, state, target);
+        if (siteBreak == SiteBreak.WORKING) {
+            return;
+        }
+        if (siteBreak == SiteBreak.TOO_WEAK) {
+            state.failedTargets().recordFailure(target);
+            state.clearTarget();
+            companion.markWorkCheckpoint();
+            return;
         }
         boolean mined = tryMineBlock(companion, serverLevel, target);
         state.clearTarget();
@@ -304,6 +328,7 @@ public final class CompanionMiningController {
             );
         }
         abandonChestVisits(companion, state);
+        clearBreakOverlay(companion, state);
         state.clearTarget();
         if (reason == ControlLossReason.YIELDED) {
             releaseActiveSite(companion, state);
@@ -342,10 +367,13 @@ public final class CompanionMiningController {
     public static void debugReset(CompanionEntity companion) {
         CompanionMiningState state = companion.getMiningState();
         abandonChestVisits(companion, state);
+        clearBreakOverlay(companion, state);
         state.reset();
     }
 
     private static void abandonChestVisits(CompanionEntity companion, CompanionMiningState state) {
+        ChestTripController.abandon(companion, state.toolVisit());
+        state.resetToolFetch();
         BranchBuildState build = state.branchBuildState();
         if (build != null) {
             ChestTripController.abandon(companion, build.chestVisit());
@@ -444,6 +472,9 @@ public final class CompanionMiningController {
             return Optional.empty();
         }
         WorkSiteMarkerBlockEntity candidate = found.get();
+        if (!ToolSupply.hasOrCanFetch(companion, PickaxeItem.class)) {
+            return Optional.empty();
+        }
         if (!candidate.tryClaim(companion)) {
             if (level.getGameTime() % RECURRING_LOG_SAMPLE_TICKS == 0) {
                 Dropzone.LOGGER.info(
@@ -666,8 +697,8 @@ public final class CompanionMiningController {
         if (quarry.trip() != QuarryDigState.Trip.NONE) {
             return Optional.empty();
         }
-        if (AssignedStorage.isCargoFull(companion) && StorageNetwork.hasDepositTarget(companion, level)
-                && !ChestTripController.isOnCooldown(level, quarry.lastDepositAttemptTick())) {
+        if (AssignedStorage.isCargoFull(companion) && !ChestTripController.isOnCooldown(level, quarry.lastDepositAttemptTick())
+                && CompanionBreakController.hasDepositWork(companion)) {
             Dropzone.LOGGER.info(
                     "[dropzone-quarry] {} cargo is full at site {}, heading to storage before continuing",
                     companion.getUUID(), site.getBlockPos()
@@ -780,6 +811,18 @@ public final class CompanionMiningController {
                     "{} {} lost site at {}: category/task changed to {}/{}",
                     prefix, companion.getUUID(), sitePos, site.category(), site.miningTask()
             );
+            site.release(companion);
+            state.clearActiveSite();
+            return null;
+        }
+        if (!site.isOpenForWork()) {
+            Dropzone.LOGGER.info("{} {} lets go of site at {}: the player paused it", prefix, companion.getUUID(), sitePos);
+            site.release(companion);
+            state.clearActiveSite();
+            return null;
+        }
+        if (!ToolSupply.hasOrCanFetch(companion, PickaxeItem.class)) {
+            Dropzone.LOGGER.info("{} {} lets go of site at {}: no pickaxe and none to fetch", prefix, companion.getUUID(), sitePos);
             site.release(companion);
             state.clearActiveSite();
             return null;
@@ -1048,10 +1091,113 @@ public final class CompanionMiningController {
     }
 
     public static boolean digBlockForRescue(CompanionEntity companion, ServerLevel level, BlockPos pos) {
-        return tryMineTunnelBlock(companion, level, pos);
+        return tryMineTunnelBlock(companion, level, pos, false);
+    }
+
+    private static boolean isSiteDigTask(@Nullable WorkSiteJobType task) {
+        return task == WorkSiteJobType.TUNNEL || task == WorkSiteJobType.BRANCH || task == WorkSiteJobType.QUARRY;
+    }
+
+    private static boolean needsBetterPickaxe(ItemStack tool, BlockState state) {
+        return state.is(BlockTags.MINEABLE_WITH_PICKAXE) && !tool.isCorrectToolForDrops(state);
+    }
+
+    private enum SiteBreak {
+        READY,
+        WORKING,
+        TOO_WEAK
+    }
+
+    private static SiteBreak advanceSiteBreak(CompanionEntity companion, ServerLevel level, CompanionMiningState state, BlockPos target) {
+        if (!isSiteDigTask(state.activeSiteTask())) {
+            return SiteBreak.READY;
+        }
+        BlockState blockState = level.getBlockState(target);
+        if (blockState.isAir()) {
+            return SiteBreak.READY;
+        }
+        if (state.skipsBreakTime() || !state.isBreaking(target)) {
+            ensureToolEquippedFor(companion, blockState);
+            ItemStack tool = companion.getItemBySlot(EquipmentSlot.MAINHAND);
+            if (needsBetterPickaxe(tool, blockState)) {
+                announceNeedsBetterPickaxe(companion, level, state, blockState);
+                return SiteBreak.TOO_WEAK;
+            }
+            if (state.skipsBreakTime()) {
+                return SiteBreak.READY;
+            }
+            int required = DigTiming.ticksToBreak(
+                    blockState.getDestroySpeed(level, target), tool.getDestroySpeed(blockState), tool.isCorrectToolForDrops(blockState)
+            );
+            state.beginBreaking(target, required);
+        }
+        companion.getLookControl().setLookAt(Vec3.atCenterOf(target));
+        int progress = state.advanceBreaking();
+        if (progress % SWING_INTERVAL_TICKS == 1) {
+            companion.swing(InteractionHand.MAIN_HAND);
+        }
+        if (progress % HIT_SOUND_INTERVAL_TICKS == 0) {
+            SoundType sound = blockState.getSoundType();
+            level.playSound(null, target, sound.getHitSound(), SoundSource.BLOCKS, (sound.getVolume() + 1.0F) / 8.0F, sound.getPitch() * 0.5F);
+        }
+        if (progress >= state.breakRequiredTicks()) {
+            level.destroyBlockProgress(companion.getId(), target, -1);
+            state.clearBreaking();
+            return SiteBreak.READY;
+        }
+        level.destroyBlockProgress(companion.getId(), target, DigTiming.crackStage(progress, state.breakRequiredTicks()));
+        return SiteBreak.WORKING;
+    }
+
+    private static void announceNeedsBetterPickaxe(CompanionEntity companion, ServerLevel level, CompanionMiningState state, BlockState blockState) {
+        long now = level.getGameTime();
+        long last = state.lastMissingToolNoticeTick();
+        if (last != Long.MIN_VALUE && now - last < MISSING_TOOL_NOTICE_TICKS) {
+            return;
+        }
+        state.markMissingToolNotice(now);
+        if (companion.getOwner() instanceof Player owner) {
+            owner.displayClientMessage(
+                    Component.translatable("dropzone.message.mine_no_pickaxe", companion.getDisplayName(), blockState.getBlock().getName()), false
+            );
+        }
+    }
+
+    private static void clearBreakOverlay(CompanionEntity companion, CompanionMiningState state) {
+        BlockPos breaking = state.breakingPos();
+        if (breaking != null && companion.level() instanceof ServerLevel level) {
+            level.destroyBlockProgress(companion.getId(), breaking, -1);
+        }
+        state.clearBreaking();
+    }
+
+    private static void clearStaleBreakOverlay(CompanionEntity companion, ServerLevel level, CompanionMiningState state) {
+        BlockPos breaking = state.breakingPos();
+        if (breaking != null && !breaking.equals(state.targetPos())) {
+            level.destroyBlockProgress(companion.getId(), breaking, -1);
+            state.clearBreaking();
+        }
+    }
+
+    private static void tickPickaxeFetch(CompanionEntity companion, ServerLevel level, CompanionMiningState state) {
+        if (state.toolFetchTicks() == 0 && !ToolSupply.beginFetchRoute(companion, level, state.toolVisit(), PickaxeItem.class)) {
+            companion.markToolFetchAttempt(level.getGameTime());
+            return;
+        }
+        int ticks = state.incrementToolFetchTicks();
+        if (ToolSupply.tick(companion, ticks, PickaxeItem.class, state.toolVisit())) {
+            if (!companion.hasToolType(PickaxeItem.class)) {
+                companion.markToolFetchAttempt(level.getGameTime());
+            }
+            state.resetToolFetch();
+        }
     }
 
     private static boolean tryMineTunnelBlock(CompanionEntity companion, ServerLevel level, BlockPos pos) {
+        return tryMineTunnelBlock(companion, level, pos, true);
+    }
+
+    private static boolean tryMineTunnelBlock(CompanionEntity companion, ServerLevel level, BlockPos pos, boolean requireUsablePickaxe) {
         if (!level.getGameRules().getBoolean(GameRules.RULE_MOBGRIEFING)) {
             return false;
         }
@@ -1064,6 +1210,9 @@ public final class CompanionMiningController {
         }
         ensureToolEquippedFor(companion, state);
         ItemStack tool = companion.getItemBySlot(EquipmentSlot.MAINHAND);
+        if (requireUsablePickaxe && needsBetterPickaxe(tool, state)) {
+            return false;
+        }
         BlockEntity blockEntity = level.getBlockEntity(pos);
         List<ItemStack> drops = tool.isCorrectToolForDrops(state)
                 ? Block.getDrops(state, level, pos, blockEntity, companion, tool)

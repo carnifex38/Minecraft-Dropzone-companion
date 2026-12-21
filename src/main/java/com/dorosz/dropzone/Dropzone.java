@@ -78,6 +78,7 @@ import com.dorosz.dropzone.worldgen.ModStructureTypes;
 import com.dorosz.dropzone.worksite.CraftingBill;
 import com.dorosz.dropzone.worksite.FoodListEntry;
 import com.dorosz.dropzone.worksite.ItemIdSets;
+import com.dorosz.dropzone.worksite.StorehouseSorter;
 import com.dorosz.dropzone.worksite.WorkSiteKind;
 import com.dorosz.dropzone.worksite.WorkSiteMarkerBlockEntity;
 import com.dorosz.dropzone.network.CompanionListPayload;
@@ -114,6 +115,7 @@ import com.dorosz.dropzone.network.SetWorkSiteKeptFoodPayload;
 import com.dorosz.dropzone.network.SetWorkSiteNeverCollectPayload;
 import com.dorosz.dropzone.network.SetWorkSiteStockRulesPayload;
 import com.dorosz.dropzone.network.SetWorkSiteIntFieldPayload;
+import com.dorosz.dropzone.network.SortStorehousePayload;
 import com.dorosz.dropzone.network.SetWorkSiteMiningTaskPayload;
 import com.dorosz.dropzone.network.SetArmorVisibilityPayload;
 import com.dorosz.dropzone.network.SetCompanionAccessoryRenderPayload;
@@ -924,7 +926,7 @@ public class Dropzone {
                         if (payload.kind() == WorkSiteKind.STOREHOUSE) {
                             site.setKind(WorkSiteKind.STOREHOUSE);
                         } else {
-                            site.setCategory(payload.category());
+                            site.applyPlayerCategory(payload.category());
                         }
                     }
                 }
@@ -936,7 +938,7 @@ public class Dropzone {
                     if (context.player() instanceof ServerPlayer serverPlayer
                             && loadedBlockEntity(serverPlayer.serverLevel(), payload.pos()) instanceof WorkSiteMarkerBlockEntity site
                             && site.isPlacedBy(serverPlayer)) {
-                        site.setMiningTask(payload.miningTask());
+                        site.applyPlayerMiningTask(payload.miningTask());
                     }
                 }
         );
@@ -1053,7 +1055,19 @@ public class Dropzone {
                     if (context.player() instanceof ServerPlayer serverPlayer
                             && loadedBlockEntity(serverPlayer.serverLevel(), payload.pos()) instanceof WorkSiteMarkerBlockEntity site
                             && site.isPlacedBy(serverPlayer)) {
-                        site.setIntField(payload.field(), payload.value());
+                        site.applyPlayerIntField(payload.field(), payload.value());
+                    }
+                }
+        );
+        event.registrar("1").playToServer(
+                SortStorehousePayload.TYPE,
+                SortStorehousePayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && loadedBlockEntity(serverPlayer.serverLevel(), payload.pos()) instanceof WorkSiteMarkerBlockEntity site
+                            && site.isStorehouse()
+                            && site.isPlacedBy(serverPlayer)) {
+                        serverPlayer.displayClientMessage(StorehouseSorter.message(StorehouseSorter.sort(serverPlayer.serverLevel(), site)), true);
                     }
                 }
         );

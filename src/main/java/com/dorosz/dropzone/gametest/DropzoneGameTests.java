@@ -1245,6 +1245,7 @@ public final class DropzoneGameTests {
         companion.setMode(CompanionMode.HOME);
         companion.setJobEnabled(WorkJob.MINING, true);
         companion.setWorkJobSettings(WorkJob.MINING, new WorkJobSettings(0, new int[] {0}, new boolean[0]));
+        companion.getMiningState().setSkipsBreakTime(true);
         return companion;
     }
 
@@ -2123,6 +2124,7 @@ public final class DropzoneGameTests {
         helper.getLevel().setBlockAndUpdate(chestPos, Blocks.CHEST.defaultBlockState());
         BlockPos siteMarker = helper.absolutePos(new BlockPos(1, 2, 2));
         placeFieldMarker(helper, siteMarker);
+        markerAt(helper, siteMarker).setCategory(WorkJob.WOOD_CUTTING);
         companion.rememberLastWorkSite(siteMarker);
         companion.setPos(chestPos.getX() + 0.5, chestPos.getY(), chestPos.getZ() + 0.5);
 
@@ -2162,6 +2164,7 @@ public final class DropzoneGameTests {
         helper.getLevel().setBlockAndUpdate(chestPos, Blocks.CHEST.defaultBlockState());
         BlockPos siteMarker = helper.absolutePos(new BlockPos(1, 2, 2));
         placeFieldMarker(helper, siteMarker);
+        markerAt(helper, siteMarker).setCategory(WorkJob.WOOD_CUTTING);
         companion.rememberLastWorkSite(siteMarker);
         companion.setPos(chestPos.getX() + 0.5, chestPos.getY(), chestPos.getZ() + 0.5);
 
@@ -3028,6 +3031,7 @@ public final class DropzoneGameTests {
     @GameTest(template = "empty")
     public static void tunnelStillWorksWhenFreeRoamMiningIsDisabled(GameTestHelper helper) {
         CompanionEntity companion = setUpHomeMiner(helper);
+        companion.getInventory().setItem(0, new ItemStack(Items.IRON_PICKAXE));
         WorkJobSettings defaultSettings = companion.getWorkJobSettings(WorkJob.MINING);
         companion.setWorkJobSettings(
                 WorkJob.MINING, new WorkJobSettings(defaultSettings.fieldIndex(), defaultSettings.sliderIndices(), new boolean[] {false})
@@ -3279,11 +3283,11 @@ public final class DropzoneGameTests {
         helper.assertValueEqual(site.branchesPerFloor(), WorkSiteMarkerBlockEntity.MIN_BRANCHES_PER_FLOOR, "default branches per floor should be the minimum");
 
         site.setWidth(99);
-        helper.assertValueEqual(site.width(), WorkSiteMarkerBlockEntity.MAX_WIDTH, "width did not clamp to its maximum");
+        helper.assertValueEqual(site.width(), WorkSiteMarkerBlockEntity.MAX_ROOM_WIDTH, "width did not clamp to the Room maximum");
         site.setHeight(-5);
         helper.assertValueEqual(site.height(), WorkSiteMarkerBlockEntity.MIN_HEIGHT, "height did not clamp to its minimum");
         site.setLength(1000);
-        helper.assertValueEqual(site.length(), WorkSiteMarkerBlockEntity.MAX_LENGTH, "length did not clamp to its maximum");
+        helper.assertValueEqual(site.length(), WorkSiteMarkerBlockEntity.MAX_ROOM_LENGTH, "length did not clamp to the Room maximum");
         site.setOffsetForward(-5);
         helper.assertValueEqual(site.offsetForward(), WorkSiteMarkerBlockEntity.MIN_OFFSET_FORWARD, "forward offset did not clamp to its minimum");
         site.setOffsetSide(-99);
@@ -8599,7 +8603,7 @@ public final class DropzoneGameTests {
 
             storehouse.setReceivesDeposits(false);
             AssignedStorage.insertIntoCargo(companion, new ItemStack(Items.COBBLESTONE, 5));
-            helper.assertFalse(StorageNetwork.hasDepositTarget(companion, helper.getLevel()), "a storehouse that stopped receiving leaves nowhere to deposit");
+            helper.assertFalse(StorageNetwork.hasDepositTarget(companion, helper.getLevel(), stack -> false), "a storehouse that stopped receiving leaves nowhere to deposit");
             helper.assertTrue(runDepositTrip(companion, visit, storeChest, 100), "a trip with nowhere to go ends at once");
             helper.assertValueEqual(AssignedStorage.countItem(store, Items.COBBLESTONE), 10, "a storehouse that stopped receiving gets nothing new");
             helper.assertValueEqual(AssignedStorage.cargoCounts(companion).getOrDefault(Items.COBBLESTONE, 0), 5, "the cargo stays with the companion");
@@ -8746,41 +8750,41 @@ public final class DropzoneGameTests {
             Container siteChest = AssignedStorage.resolveContainerAt(helper.getLevel(), fieldChest).orElseThrow();
             Container store = AssignedStorage.resolveContainerAt(helper.getLevel(), storeChest).orElseThrow();
 
-            AssignedStorage.insertIntoCargo(companion, new ItemStack(Items.COBBLESTONE, 10));
-            helper.assertFalse(StorageNetwork.hasDepositTarget(companion, helper.getLevel()), "an unclaimed site's chest is nobody's deposit target");
+            AssignedStorage.insertIntoCargo(companion, new ItemStack(Items.WHEAT, 10));
+            helper.assertFalse(StorageNetwork.hasDepositTarget(companion, helper.getLevel(), stack -> false), "an unclaimed site's chest is nobody's deposit target");
 
             helper.assertTrue(field.tryClaim(companion), "the field should be claimable");
             companion.getFarmingState().setActiveSite(fieldMarker);
-            helper.assertTrue(StorageNetwork.hasDepositTarget(companion, helper.getLevel()), "the chest beside the claimed site is a deposit target on its own");
+            helper.assertTrue(StorageNetwork.hasDepositTarget(companion, helper.getLevel(), stack -> false), "the chest beside the claimed site is a deposit target on its own");
             ChestVisit visit = new ChestVisit();
             helper.assertTrue(runDepositTrip(companion, visit, fieldChest, 100), "the first deposit trip should finish");
-            helper.assertValueEqual(AssignedStorage.countItem(siteChest, Items.COBBLESTONE), 10, "the deposit lands beside the site");
+            helper.assertValueEqual(AssignedStorage.countItem(siteChest, Items.WHEAT), 10, "the deposit lands beside the site");
 
             storehouse.setReceivesDeposits(true);
-            AssignedStorage.insertIntoCargo(companion, new ItemStack(Items.COBBLESTONE, 5));
+            AssignedStorage.insertIntoCargo(companion, new ItemStack(Items.WHEAT, 5));
             helper.assertTrue(runDepositTrip(companion, visit, fieldChest, 100), "the second deposit trip should finish");
-            helper.assertValueEqual(AssignedStorage.countItem(siteChest, Items.COBBLESTONE), 15, "the site chest wins over a receiving storehouse");
-            helper.assertValueEqual(AssignedStorage.countItem(store, Items.COBBLESTONE), 0, "the storehouse gets nothing while the site chest has room");
+            helper.assertValueEqual(AssignedStorage.countItem(siteChest, Items.WHEAT), 15, "the site chest wins over a receiving storehouse");
+            helper.assertValueEqual(AssignedStorage.countItem(store, Items.WHEAT), 0, "the storehouse gets nothing while the site chest has room");
 
             field.release(companion);
             companion.getFarmingState().clearActiveSite();
             companion.rememberLastWorkSite(fieldMarker);
-            AssignedStorage.insertIntoCargo(companion, new ItemStack(Items.COBBLESTONE, 3));
+            AssignedStorage.insertIntoCargo(companion, new ItemStack(Items.WHEAT, 3));
             helper.assertTrue(runDepositTrip(companion, visit, fieldChest, 100), "the third deposit trip should finish");
-            helper.assertValueEqual(AssignedStorage.countItem(siteChest, Items.COBBLESTONE), 18, "on a break the chest beside the site just worked still takes the deposit");
+            helper.assertValueEqual(AssignedStorage.countItem(siteChest, Items.WHEAT), 18, "on a break the chest beside the site just worked still takes the deposit");
 
             companion.rememberLastWorkSite(null);
-            AssignedStorage.insertIntoCargo(companion, new ItemStack(Items.COBBLESTONE, 2));
+            AssignedStorage.insertIntoCargo(companion, new ItemStack(Items.WHEAT, 2));
             helper.assertTrue(runDepositTrip(companion, visit, storeChest, 100), "the fourth deposit trip should finish");
-            helper.assertValueEqual(AssignedStorage.countItem(store, Items.COBBLESTONE), 2, "with no site to remember the receiving storehouse is next");
+            helper.assertValueEqual(AssignedStorage.countItem(store, Items.WHEAT), 2, "with no site to remember the receiving storehouse is next");
 
             for (int slot = 0; slot < siteChest.getContainerSize(); slot++) {
                 siteChest.setItem(slot, new ItemStack(Items.DIRT, 64));
             }
             companion.rememberLastWorkSite(fieldMarker);
-            AssignedStorage.insertIntoCargo(companion, new ItemStack(Items.COBBLESTONE, 1));
+            AssignedStorage.insertIntoCargo(companion, new ItemStack(Items.WHEAT, 1));
             helper.assertTrue(runDepositTrip(companion, visit, storeChest, 100), "the fifth deposit trip should finish");
-            helper.assertValueEqual(AssignedStorage.countItem(store, Items.COBBLESTONE), 3, "a full site chest is skipped for the storehouse");
+            helper.assertValueEqual(AssignedStorage.countItem(store, Items.WHEAT), 3, "a full site chest is skipped for the storehouse");
             helper.succeed();
         });
     }
@@ -9207,17 +9211,17 @@ public final class DropzoneGameTests {
             Container store = AssignedStorage.resolveContainerAt(helper.getLevel(), storeChest).orElseThrow();
             helper.assertFalse(field.siteContainerPositions(helper.getLevel(), helper.getLevel().getGameTime()).isEmpty(), "test setup: the chest six blocks from the marker is the field's");
 
-            AssignedStorage.insertIntoCargo(companion, new ItemStack(Items.COBBLESTONE, 10));
+            AssignedStorage.insertIntoCargo(companion, new ItemStack(Items.WHEAT, 10));
             helper.assertTrue(field.tryClaim(companion), "the field should be claimable");
             companion.getFarmingState().setActiveSite(fieldPos);
-            helper.assertTrue(StorageNetwork.hasDepositTarget(companion, helper.getLevel()), "the far chest alone makes the claimed field a deposit target");
+            helper.assertTrue(StorageNetwork.hasDepositTarget(companion, helper.getLevel(), stack -> false), "the far chest alone makes the claimed field a deposit target");
             helper.assertValueEqual(
-                    StorageNetwork.depositTarget(companion, helper.getLevel(), stack -> false), Optional.of(farChest), "the deposit target is the far chest, not the storehouse"
+                    StorageNetwork.depositRoute(companion, helper.getLevel(), stack -> false), List.of(farChest), "the deposit route is the far chest, not the storehouse"
             );
             ChestVisit visit = new ChestVisit();
             helper.assertTrue(runDepositTrip(companion, visit, farChest, 100), "the deposit trip should finish");
-            helper.assertValueEqual(AssignedStorage.countItem(siteChest, Items.COBBLESTONE), 10, "the deposit lands in the chest at the field's far edge");
-            helper.assertValueEqual(AssignedStorage.countItem(store, Items.COBBLESTONE), 0, "the storehouse gets nothing while the field's chest has room");
+            helper.assertValueEqual(AssignedStorage.countItem(siteChest, Items.WHEAT), 10, "the deposit lands in the chest at the field's far edge");
+            helper.assertValueEqual(AssignedStorage.countItem(store, Items.WHEAT), 0, "the storehouse gets nothing while the field's chest has room");
             helper.succeed();
         });
     }
@@ -9310,8 +9314,9 @@ public final class DropzoneGameTests {
             placeChest(helper, fieldChest);
         });
         helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            markerAt(helper, fieldMarker).setCategory(WorkJob.FARMING);
             Container chest = AssignedStorage.resolveContainerAt(helper.getLevel(), fieldChest).orElseThrow();
-            AssignedStorage.insertIntoCargo(companion, new ItemStack(Items.COBBLESTONE, 10));
+            AssignedStorage.insertIntoCargo(companion, new ItemStack(Items.WHEAT, 10));
             helper.assertTrue(goal.canUse(), "the probe has work");
             goal.start();
             goal.tick();
@@ -9326,8 +9331,8 @@ public final class DropzoneGameTests {
                 ticks++;
             }
             helper.assertTrue(ticks < 100, "the departure deposit should finish");
-            helper.assertValueEqual(AssignedStorage.countItem(chest, Items.COBBLESTONE), 10, "the cobblestone is left beside the site");
-            helper.assertFalse(AssignedStorage.hasInCargo(companion, Items.COBBLESTONE), "nothing gathered stays in cargo");
+            helper.assertValueEqual(AssignedStorage.countItem(chest, Items.WHEAT), 10, "the wheat is left beside the site");
+            helper.assertFalse(AssignedStorage.hasInCargo(companion, Items.WHEAT), "nothing gathered stays in cargo");
             goal.stop();
             helper.assertValueEqual(events.size(), 1, "stop() does not detach the behavior a second time");
         });
@@ -9343,14 +9348,14 @@ public final class DropzoneGameTests {
         });
         helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 100, () -> {
             hasWork[0] = true;
-            AssignedStorage.insertIntoCargo(companion, new ItemStack(Items.COBBLESTONE, 4));
+            AssignedStorage.insertIntoCargo(companion, new ItemStack(Items.WHEAT, 4));
             helper.assertTrue(goal.canUse(), "the probe has work once more");
             goal.start();
             goal.tick();
             companion.setMode(CompanionMode.FOLLOW);
             helper.assertFalse(goal.canContinueToUse(), "a mode switch never waits for a deposit");
             goal.stop();
-            helper.assertTrue(AssignedStorage.hasInCargo(companion, Items.COBBLESTONE), "the cargo leaves with the companion");
+            helper.assertTrue(AssignedStorage.hasInCargo(companion, Items.WHEAT), "the cargo leaves with the companion");
             companion.setMode(CompanionMode.HOME);
             helper.succeed();
         });
@@ -20400,7 +20405,7 @@ public final class DropzoneGameTests {
         helper.succeed();
     }
 
-    @GameTest(template = "empty")
+    @GameTest(template = "empty", batch = "morningOwnerWakes")
     public static void anOwnerWakingInTheMorningIsEvaluatedOncePerDayAndNeverAtNight(GameTestHelper helper) {
         ServerPlayer owner = placeMockOwner(helper, 3, 3);
         CompanionEntity companion = attentiveBondedCompanion(helper, owner, 4, 3);
@@ -20419,7 +20424,7 @@ public final class DropzoneGameTests {
         helper.succeed();
     }
 
-    @GameTest(template = "empty")
+    @GameTest(template = "empty", batch = "morningFindsSleeper")
     public static void aMorningThatFindsTheCompanionAsleepWaitsForItToWakeUp(GameTestHelper helper) {
         ServerPlayer owner = placeMockOwner(helper, 3, 3);
         CompanionEntity companion = attentiveBondedCompanion(helper, owner, 4, 3);

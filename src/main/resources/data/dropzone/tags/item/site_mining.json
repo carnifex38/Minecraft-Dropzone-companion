@@ -1,0 +1,17 @@
+{
+  "values": [
+    {"id": "#c:ores", "required": false},
+    {"id": "#c:raw_materials", "required": false},
+    {"id": "#c:gems", "required": false},
+    {"id": "#c:dusts/redstone", "required": false},
+    {"id": "#c:nuggets", "required": false},
+    {"id": "#c:tools/mining_tool", "required": false},
+    "#minecraft:pickaxes",
+    "#minecraft:shovels",
+    "minecraft:coal",
+    "minecraft:amethyst_shard",
+    "minecraft:ancient_debris",
+    "minecraft:netherite_scrap",
+    "minecraft:glowstone_dust"
+  ]
+}

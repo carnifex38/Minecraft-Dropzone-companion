@@ -2,7 +2,6 @@ package com.dorosz.dropzone.ai.fishing;
 
 import java.util.EnumSet;
 import java.util.List;
-import java.util.Optional;
 
 import javax.annotation.Nullable;
 
@@ -15,7 +14,6 @@ import com.dorosz.dropzone.homebase.StorageNetwork;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.Container;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.item.FishingRodItem;
 import net.minecraft.world.item.ItemStack;
@@ -177,9 +175,11 @@ public class CompanionOpportunisticFishingGoal extends Goal {
         if (!(this.companion.level() instanceof ServerLevel level)) {
             return;
         }
-        Optional<Container> chest = StorageNetwork.depositTarget(this.companion, level, stack -> false)
-                .flatMap(pos -> AssignedStorage.resolveContainerAt(level, pos));
-        chest.ifPresent(target -> AssignedStorage.depositCargo(this.companion, target));
+        for (BlockPos pos : StorageNetwork.depositRoute(this.companion, level, stack -> false)) {
+            AssignedStorage.resolveContainerAt(level, pos).ifPresent(
+                    target -> AssignedStorage.depositCargo(this.companion, target, StorageNetwork.keepAtChest(this.companion, level, pos, stack -> false))
+            );
+        }
     }
 
     public static int idleRadiusBlocks(CompanionEntity companion) {

@@ -27,6 +27,7 @@ import com.dorosz.dropzone.chat.DialogueCategory;
 import com.dorosz.dropzone.chat.DialogueDelivery;
 import com.dorosz.dropzone.compat.CombatIntegration;
 import com.dorosz.dropzone.compat.SpellcastingIntegration;
+import com.dorosz.dropzone.ai.CompanionArrivalDropOffGoal;
 import com.dorosz.dropzone.ai.CompanionAttendOwnerGoal;
 import com.dorosz.dropzone.ai.CompanionBedSleepGoal;
 import com.dorosz.dropzone.ai.CompanionDismissalGoal;
@@ -1964,6 +1965,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             AnimalCopyKeeper.maintain(this);
             this.pinBaseAttackDamage();
             this.syncMovementRestriction();
+            this.rememberBeingAwayFromHome();
             if (CompanionCombat.integration().suspendsAiForSwing(this)) {
                 this.swingFootwork.continueWhileSwinging(this);
             }
@@ -2234,6 +2236,26 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.lastFoodRestockAttemptTick = tick;
     }
 
+    private boolean arrivalDropOffPending;
+
+    public boolean isArrivalDropOffPending() {
+        return this.arrivalDropOffPending;
+    }
+
+    public void markArrivalDropOffPending() {
+        this.arrivalDropOffPending = true;
+    }
+
+    public void clearArrivalDropOffPending() {
+        this.arrivalDropOffPending = false;
+    }
+
+    private void rememberBeingAwayFromHome() {
+        if (this.getMode() != CompanionMode.HOME) {
+            this.arrivalDropOffPending = true;
+        }
+    }
+
     public Optional<WorkJob> activeWorkJob() {
         if (!this.workJobRunning || this.isOnBreak()) {
             return Optional.empty();
@@ -2420,6 +2442,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.goalSelector.addGoal(6, new CompanionEquipmentUpgradeGoal(this));
         this.goalSelector.addGoal(6, new CompanionOpportunisticFishingGoal(this));
         this.goalSelector.addGoal(6, new CompanionFoodRestockGoal(this));
+        this.goalSelector.addGoal(6, new CompanionArrivalDropOffGoal(this));
         this.goalSelector.addGoal(7, new CompanionWanderGoal(this, 1.0D));
         this.goalSelector.addGoal(7, new CompanionFisherBedtimeDropOffGoal(this));
 

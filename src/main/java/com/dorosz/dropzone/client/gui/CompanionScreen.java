@@ -452,6 +452,7 @@ public class CompanionScreen extends Screen {
 
     private WorkJob selectedWorkJob = WorkJob.MINING;
     private boolean showingWorkSiteGuide;
+    private boolean showingControlsGuide;
 
     private record ItemPickerTarget(WorkCategoryDef def, int groupIndex) {}
 
@@ -729,6 +730,7 @@ public class CompanionScreen extends Screen {
         this.itemPicker = null;
         this.fieldPicker = null;
         this.bioEditing = false;
+        this.showingControlsGuide = false;
         this.rebuild();
     }
 
@@ -1825,7 +1827,17 @@ public class CompanionScreen extends Screen {
         int w = this.cardWidth() - CARD_PADDING * 2;
         int y = this.cardTop() + CARD_PADDING - (int) Math.round(this.cardScrollOffset);
 
+        if (this.showingControlsGuide) {
+            return this.buildControlsGuideCard(x, y, w);
+        }
+
         y = this.addSectionLabel(x, y, w, "dropzone.screen.info.title");
+
+        this.addCardWidget(new WorkSiteGuideListRow(
+                x, y, w, WORK_ROW_HEIGHT, Component.translatable(ControlsGuide.TITLE_KEY), Items.KNOWLEDGE_BOOK,
+                false, this::openControlsGuide
+        ));
+        y += WORK_ROW_HEIGHT + ROW_GAP;
 
         y = this.buildPersonalityRow(x, y, w);
 
@@ -1894,6 +1906,35 @@ public class CompanionScreen extends Screen {
         }
 
         return y;
+    }
+
+    private int buildControlsGuideCard(int x, int y, int w) {
+        this.addCardWidget(Button.builder(Component.translatable("gui.back"), b -> this.closeControlsGuide())
+                .bounds(x, y, w, ROW_HEIGHT)
+                .build());
+        y += ROW_HEIGHT + ROW_GAP;
+
+        y = this.addSectionLabel(x, y, w, ControlsGuide.TITLE_KEY);
+        y = this.addWrappedTextRow(x, y, w, Component.translatable(ControlsGuide.INTRO_KEY));
+        for (ControlsGuide.Section section : ControlsGuide.sections()) {
+            y = this.addSectionLabel(x, y + ROW_GAP, w, section.titleKey());
+            for (ControlsGuideText.Line line : ControlsGuideText.lines(section)) {
+                y = this.addGuideRow(x, y, w, line.icon(), line.text());
+            }
+        }
+        return y;
+    }
+
+    private void openControlsGuide() {
+        this.showingControlsGuide = true;
+        this.cardScrollOffset = 0;
+        this.rebuild();
+    }
+
+    private void closeControlsGuide() {
+        this.showingControlsGuide = false;
+        this.cardScrollOffset = 0;
+        this.rebuild();
     }
 
     private void startEditingBio() {

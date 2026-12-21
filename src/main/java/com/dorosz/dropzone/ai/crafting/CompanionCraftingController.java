@@ -227,9 +227,7 @@ public final class CompanionCraftingController {
         if (state.craftsRemaining() > 0) {
             return;
         }
-        boolean canDeliver = StorageNetwork.hasDepositTarget(companion, level)
-                && AssignedStorage.hasCargoToDeposit(companion, stack -> CompanionBreakController.isReservedCargo(companion, stack));
-        if (canDeliver) {
+        if (CompanionBreakController.hasDepositWork(companion)) {
             state.setPhase(CompanionCraftingState.Phase.DELIVER);
         } else {
             finishBatch(companion, state);

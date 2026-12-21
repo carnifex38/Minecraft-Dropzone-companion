@@ -33,6 +33,7 @@ public final class WorkSiteFinder {
         return sitesNear(level, companion.blockPosition(), radius, site -> !site.isStorehouse()
                 && site.category() == category
                 && (jobType == null || site.miningTask() == jobType)
+                && site.isOpenForWork()
                 && !site.isComplete()
                 && (!site.isClaimed() || site.isClaimedBy(companion)));
     }
