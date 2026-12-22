@@ -3,6 +3,7 @@ package com.dorosz.dropzone.client.gui;
 import java.util.Locale;
 
 import com.dorosz.dropzone.entity.CompanionMode;
+import com.dorosz.dropzone.entity.DefeatRecovery;
 import com.dorosz.dropzone.network.CompanionListPayload;
 
 import net.minecraft.network.chat.Component;
@@ -12,6 +13,25 @@ final class CompanionListText {
 
     static Component modeLabel(CompanionMode mode) {
         return Component.translatable("dropzone.screen.companion_list.mode." + mode.name().toLowerCase(Locale.ROOT));
+    }
+
+    static Component modeLabel(CompanionListPayload.Entry entry) {
+        return entry.awayRecovering() ? Component.translatable("dropzone.screen.companion_list.mode.away") : modeLabel(entry.mode());
+    }
+
+    static Component whereabouts(CompanionListPayload.Entry entry, long gameTime) {
+        long ticksLeft = entry.ticksUntilSummon(gameTime);
+        if (ticksLeft > 0L) {
+            return Component.translatable("dropzone.screen.companion_list.recovering", DefeatRecovery.clock(ticksLeft));
+        }
+        return entry.awayRecovering() ? Component.translatable("dropzone.screen.companion_list.ready_to_summon") : location(entry);
+    }
+
+    static Component summonLabel(CompanionListPayload.Entry entry, long gameTime) {
+        long ticksLeft = entry.ticksUntilSummon(gameTime);
+        return ticksLeft > 0L
+                ? Component.translatable("dropzone.screen.companion_list.summon_in", DefeatRecovery.clock(ticksLeft))
+                : Component.translatable("dropzone.screen.companion_list.summon");
     }
 
     static Component dimensionLabel(String dimensionId) {

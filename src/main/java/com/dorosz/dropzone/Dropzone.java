@@ -50,6 +50,7 @@ import com.dorosz.dropzone.homebase.PendingAssignmentState;
 import com.dorosz.dropzone.homebase.CompanionParty;
 import com.dorosz.dropzone.homebase.PartyOrders;
 import com.dorosz.dropzone.homebase.PendingCompanionCommandQueue;
+import com.dorosz.dropzone.homebase.SummonReadiness;
 import com.dorosz.dropzone.social.PersonalityRegistry;
 import com.dorosz.dropzone.inventory.ModMenuTypes;
 import com.dorosz.dropzone.network.CompanionFishingHookClearPayload;
@@ -635,6 +636,9 @@ public class Dropzone {
                 SummonCompanionPayload.STREAM_CODEC,
                 (payload, context) -> {
                     if (context.player() instanceof ServerPlayer serverPlayer && serverPlayer.getServer() != null) {
+                        if (SummonReadiness.refuseWhileRecovering(serverPlayer.getServer(), serverPlayer, payload.companionId())) {
+                            return;
+                        }
                         if (!CompanionParty.hasRoomFor(serverPlayer.getServer(), serverPlayer.getUUID(), payload.companionId())) {
                             serverPlayer.displayClientMessage(CompanionParty.partyFullMessage(serverPlayer.getServer(), serverPlayer), false);
                             return;

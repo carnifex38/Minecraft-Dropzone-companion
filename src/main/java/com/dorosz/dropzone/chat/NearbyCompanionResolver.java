@@ -18,7 +18,7 @@ public final class NearbyCompanionResolver {
     public static List<CompanionEntity> ownedNearby(ServerPlayer player) {
         AABB area = player.getBoundingBox().inflate(NEARBY_RADIUS);
         return player.level().getEntitiesOfClass(CompanionEntity.class, area).stream()
-                .filter(candidate -> candidate.isOwnedBy(player))
+                .filter(candidate -> candidate.isOwnedBy(player) && !candidate.isAwayRecovering())
                 .sorted(Comparator.comparingDouble(player::distanceToSqr))
                 .toList();
     }

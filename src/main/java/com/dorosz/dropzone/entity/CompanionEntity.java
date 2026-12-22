@@ -153,6 +153,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.Containers;
 import net.minecraft.world.ContainerHelper;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.MenuProvider;
@@ -198,6 +199,7 @@ import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.food.FoodProperties;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.material.PushReaction;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -596,6 +598,9 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     }
 
     public void setMode(CompanionMode mode) {
+        if (this.isAwayRecovering()) {
+            return;
+        }
         this.entityData.set(DATA_MODE, mode.ordinal());
         this.attackOrder.clear();
         this.mineOrder.clear();
@@ -933,6 +938,9 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     }
 
     private Optional<String> speakLineAtTier(DialogueCategory category, String triggerKey, String detail, RelationshipTier tier, long explicitDelayTicks) {
+        if (this.isAwayRecovering()) {
+            return Optional.empty();
+        }
         Optional<String> line = this.chooseLine(triggerKey, detail, tier);
         if (line.isEmpty()) {
             return Optional.empty();
@@ -987,6 +995,9 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     }
 
     Optional<String> speakTopicLine(String poolKey, RelationshipTier tier, long explicitDelayTicks, Object... args) {
+        if (this.isAwayRecovering()) {
+            return Optional.empty();
+        }
         Optional<String> raw = this.pickRawLine(poolKey, tier);
         if (raw.isEmpty()) {
             return Optional.empty();
@@ -1026,6 +1037,9 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     }
 
     private void scheduleOrSpeak(DialogueCategory category, String line, long delayTicks, boolean bubbleOnly) {
+        if (this.isAwayRecovering()) {
+            return;
+        }
         if (delayTicks <= 0) {
             this.broadcastDialogueToNearbyPlayers(category, line, bubbleOnly);
             return;
@@ -1300,7 +1314,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         return level.getEntitiesOfClass(CompanionEntity.class, area).stream()
                 .filter(other -> other != this)
                 .filter(other -> other.isOwnedBy(owner))
-                .filter(other -> !other.isSleeping() && other.getTarget() == null);
+                .filter(other -> !other.isSleeping() && !other.isAwayRecovering() && other.getTarget() == null);
     }
 
     public int getDefeatCount() {
@@ -1312,6 +1326,122 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.defeatCount++;
         DefeatMilestone after = DefeatMilestone.fromCount(this.defeatCount);
         return after != before ? Optional.of(after) : Optional.empty();
+    }
+
+    private final DefeatRecovery defeatRecovery = new DefeatRecovery();
+    @Nullable
+    private Vec3 positionAtLastServerTick;
+
+    public boolean isAwayRecovering() {
+        return this.defeatRecovery.isAway();
+    }
+
+    public long summonReadyAt() {
+        return this.defeatRecovery.summonReadyAt();
+    }
+
+    public void delaySummonUntil(long gameTime) {
+        this.defeatRecovery.waitUntil(gameTime);
+        CompanionRegistry.refresh(this);
+    }
+
+    public void recoverAtHomeAfterDefeat() {
+        this.defeatRecovery.recoverAtHome(this.level().getGameTime());
+        CompanionRegistry.refresh(this);
+    }
+
+    public void goAwayToRecover() {
+        this.wakeUp(CompanionSleep.WakeCause.TRAVEL);
+        this.stopRiding();
+        this.ejectPassengers();
+        this.dropLeash(true, false);
+        this.pendingSpeeches.clear();
+        this.dropTheCurrentTaskForANewOrder();
+        this.clearFire();
+        this.setDeltaMovement(Vec3.ZERO);
+        this.resetFallDistance();
+        this.liftOutOfTheVoid();
+        AnimalCopyKeeper.dismiss(this);
+        this.setMode(CompanionMode.STAY);
+        this.defeatRecovery.goAway(this.level().getGameTime());
+        CompanionRegistry.refresh(this);
+        ClientTrackingRenewal.renew(this);
+        this.positionAtLastServerTick = this.position();
+    }
+
+    public void returnFromAwayRecovery() {
+        this.defeatRecovery.comeBack();
+        this.setDeltaMovement(Vec3.ZERO);
+        this.resetFallDistance();
+        ClientTrackingRenewal.renew(this);
+        this.positionAtLastServerTick = this.position();
+        CompanionRegistry.refresh(this);
+        this.tryBark("event.respawn");
+    }
+
+    public void reintroduceToClientsAfterMovingFrom(Vec3 from) {
+        ClientTrackingRenewal.renewAfterFarMove(this, from);
+        this.positionAtLastServerTick = this.position();
+    }
+
+    private void liftOutOfTheVoid() {
+        int lowestBuildHeight = this.level().getMinBuildHeight();
+        if (this.getY() < lowestBuildHeight) {
+            this.setPos(this.getX(), lowestBuildHeight, this.getZ());
+        }
+    }
+
+    private void reintroduceToClientsAfterAFarMove() {
+        Vec3 now = this.position();
+        if (this.positionAtLastServerTick != null && ClientTrackingRenewal.isFarMove(this.positionAtLastServerTick, now)) {
+            ClientTrackingRenewal.renew(this);
+        }
+        this.positionAtLastServerTick = now;
+    }
+
+    @Override
+    public void tick() {
+        if (!this.level().isClientSide()) {
+            if (this.isAwayRecovering() && this.isAlive()) {
+                this.setDeltaMovement(Vec3.ZERO);
+                return;
+            }
+            this.reintroduceToClientsAfterAFarMove();
+        }
+        super.tick();
+    }
+
+    @Override
+    public boolean broadcastToPlayer(ServerPlayer player) {
+        return !this.isAwayRecovering() && super.broadcastToPlayer(player);
+    }
+
+    @Override
+    public boolean isInvulnerableTo(DamageSource source) {
+        if (this.isAwayRecovering()) {
+            return !source.is(DamageTypes.GENERIC_KILL);
+        }
+        return super.isInvulnerableTo(source);
+    }
+
+    @Override
+    public boolean canBeSeenAsEnemy() {
+        return !this.isAwayRecovering() && super.canBeSeenAsEnemy();
+    }
+
+    @Override
+    public boolean isPickable() {
+        return !this.isAwayRecovering() && super.isPickable();
+    }
+
+    @Override
+    public boolean isPushable() {
+        return !this.isAwayRecovering() && super.isPushable();
+    }
+
+    @Override
+    public PushReaction getPistonPushReaction() {
+        return this.isAwayRecovering() ? PushReaction.IGNORE : super.getPistonPushReaction();
     }
 
     public boolean hasSeenBiome(NotableBiome biome) {
@@ -3520,6 +3650,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         tag.putString("PersonalityId", this.getPersonalityId());
         tag.putString("CustomBio", this.entityData.get(DATA_CUSTOM_BIO));
         tag.putInt("DefeatCount", this.defeatCount);
+        this.defeatRecovery.save(tag);
         ListTag seenBiomesTag = new ListTag();
         for (NotableBiome biome : this.seenBiomes) {
             seenBiomesTag.add(StringTag.valueOf(biome.name()));
@@ -3676,6 +3807,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         if (tag.contains("DefeatCount")) {
             this.defeatCount = tag.getInt("DefeatCount");
         }
+        this.defeatRecovery.load(tag);
         this.seenBiomes.clear();
         ListTag seenBiomesTag = tag.getList("SeenBiomes", 8);
         for (int i = 0; i < seenBiomesTag.size(); i++) {

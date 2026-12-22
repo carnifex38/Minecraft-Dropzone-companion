@@ -8,6 +8,7 @@ import java.util.UUID;
 import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.ai.formation.FormationSlot;
 import com.dorosz.dropzone.entity.CompanionMode;
+import com.dorosz.dropzone.entity.DefeatRecovery;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
@@ -18,8 +19,12 @@ import net.minecraft.resources.ResourceLocation;
 public record CompanionListPayload(List<Entry> entries) implements CustomPacketPayload {
     public record Entry(UUID companionId, String name, String skinId, String skinUrl, String dimensionId, BlockPos position,
                         boolean following, boolean manualSlot, int slotCol, int slotRow,
-                        CompanionMode mode, float health, float maxHealth) {
+                        CompanionMode mode, float health, float maxHealth, long summonReadyAt, boolean awayRecovering) {
         public static final float HEALTH_UNKNOWN = -1.0F;
+
+        public long ticksUntilSummon(long gameTime) {
+            return DefeatRecovery.ticksUntilSummon(this.summonReadyAt, gameTime);
+        }
 
         public Optional<FormationSlot> slot() {
             return FormationSlot.of(this.slotCol, this.slotRow);
@@ -45,7 +50,7 @@ public record CompanionListPayload(List<Entry> entries) implements CustomPacketP
         for (int i = 0; i < count; i++) {
             entries.add(new Entry(buffer.readUUID(), buffer.readUtf(), buffer.readUtf(), buffer.readUtf(), buffer.readUtf(),
                     buffer.readBlockPos(), buffer.readBoolean(), buffer.readBoolean(), buffer.readVarInt(), buffer.readVarInt(),
-                    buffer.readEnum(CompanionMode.class), buffer.readFloat(), buffer.readFloat()));
+                    buffer.readEnum(CompanionMode.class), buffer.readFloat(), buffer.readFloat(), buffer.readVarLong(), buffer.readBoolean()));
         }
         return entries;
     }
@@ -66,6 +71,8 @@ public record CompanionListPayload(List<Entry> entries) implements CustomPacketP
             buffer.writeEnum(entry.mode());
             buffer.writeFloat(entry.health());
             buffer.writeFloat(entry.maxHealth());
+            buffer.writeVarLong(entry.summonReadyAt());
+            buffer.writeBoolean(entry.awayRecovering());
         }
     }
 

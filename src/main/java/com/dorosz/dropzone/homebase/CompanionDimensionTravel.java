@@ -30,7 +30,9 @@ public final class CompanionDimensionTravel {
         companion.wakeUp(CompanionSleep.WakeCause.TRAVEL);
 
         if (companion.level().dimension().equals(destinationLevel.dimension())) {
+            Vec3 from = companion.position();
             companion.teleportTo(position.x, position.y, position.z);
+            companion.reintroduceToClientsAfterMovingFrom(from);
             return companion;
         }
 

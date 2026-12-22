@@ -4,6 +4,7 @@ import java.util.EnumSet;
 import java.util.Optional;
 import java.util.UUID;
 
+import com.dorosz.dropzone.entity.ClientTrackingRenewal;
 import com.dorosz.dropzone.entity.CompanionEntity;
 
 import net.minecraft.server.level.ServerLevel;
@@ -99,8 +100,10 @@ public final class AnimalCopyFollowGoal extends Goal {
         }
         Optional<Vec3> spot = AnimalCopyKeeper.findStandingSpotNear(level, this.copy, this.companion, 1.5D, 3.0D);
         spot.ifPresent(target -> {
+            Vec3 from = this.copy.position();
             this.copy.moveTo(target.x, target.y, target.z, this.copy.getYRot(), this.copy.getXRot());
             this.copy.getNavigation().stop();
+            ClientTrackingRenewal.renewAfterFarMove(this.copy, from);
         });
     }
 }

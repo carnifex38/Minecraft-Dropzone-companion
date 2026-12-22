@@ -105,9 +105,13 @@ public final class PendingCompanionCommandQueue {
             return null;
         }
         switch (command.action()) {
-            case SUMMON -> performSummon(command, companion, requester, true);
+            case SUMMON -> {
+                if (!SummonReadiness.refuseWhileRecovering(server, requester, companion.getUUID())) {
+                    performSummon(command, companion, requester, true);
+                }
+            }
             case AUTO_RECALL -> {
-                if (companion.getMode() != CompanionMode.FOLLOW) {
+                if (companion.isAwayRecovering() || companion.getMode() != CompanionMode.FOLLOW) {
                     if (DebugSettings.isCombatDebugEnabled()) {
                         Dropzone.LOGGER.info("[dropzone-recall] skipping auto recall for companion {} - mode is {}, not Follow", command.companionId(), companion.getMode());
                     }
@@ -130,6 +134,7 @@ public final class PendingCompanionCommandQueue {
         if (!(requester.level() instanceof ServerLevel requesterLevel)) {
             return;
         }
+        boolean wasAway = companion.isAwayRecovering();
         CompanionEntity arrived = CompanionDimensionTravel.travelTo(companion, requesterLevel, requester.blockPosition());
         if (DebugSettings.isCombatDebugEnabled()) {
             Dropzone.LOGGER.info("[dropzone-recall] {} for companion {}: travel from {} to {} - result: {}",
@@ -142,6 +147,9 @@ public final class PendingCompanionCommandQueue {
             }
             return;
         }
+        if (wasAway) {
+            arrived.returnFromAwayRecovery();
+        }
         if (explicit) {
             arrived.setMode(CompanionMode.FOLLOW);
         }
@@ -149,6 +157,10 @@ public final class PendingCompanionCommandQueue {
 
     @Nullable
     private static Command performHome(MinecraftServer server, Command command, CompanionEntity companion, ServerPlayer requester, long currentTick) {
+        if (companion.isAwayRecovering()) {
+            requester.displayClientMessage(DefeatMessages.awaySummonFirst(companion.getName()), false);
+            return null;
+        }
         Optional<BlockPos> homePos = companion.getHomePos();
         ResourceKey<Level> homeDimension = companion.getHomeDimension();
         ServerLevel homeLevel = homeDimension != null ? server.getLevel(homeDimension) : null;

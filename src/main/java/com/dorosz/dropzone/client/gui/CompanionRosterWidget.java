@@ -15,6 +15,7 @@ import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.PlayerFaceRenderer;
 import net.minecraft.client.gui.narration.NarratedElementType;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FormattedCharSequence;
@@ -92,11 +93,12 @@ final class CompanionRosterWidget extends AbstractWidget {
 
         int textLeft = left + HEAD_INSET + HEAD_SIZE + TEXT_GAP;
         int textRight = right - HEAD_INSET;
-        Component modeLabel = CompanionListText.modeLabel(entry.mode());
+        long gameTime = clientGameTime();
+        Component modeLabel = CompanionListText.modeLabel(entry);
         int pillHeight = (int) Math.ceil(CAP_HEIGHT * scale) + PILL_VERTICAL_PADDING;
         int pillLeft = textRight - ScaledText.width(font, modeLabel, scale) - 2 * PILL_TEXT_PADDING;
         int pillTop = nameY + (rowHeight - pillHeight) / 2;
-        int modeColor = CompanionModeColor.of(entry.mode());
+        int modeColor = CompanionModeColor.of(entry);
         GuiTheme.drawPanelBorder(g, pillLeft, pillTop, textRight, pillTop + pillHeight, modeColor);
         ScaledText.draw(g, font, modeLabel.getVisualOrderText(), pillLeft + PILL_TEXT_PADDING, pillTop + PILL_VERTICAL_PADDING / 2, modeColor, scale);
 
@@ -107,8 +109,14 @@ final class CompanionRosterWidget extends AbstractWidget {
             ScaledText.draw(g, font, Component.literal(CompanionListText.health(entry)).getVisualOrderText(), textLeft + heartSize + HEART_TEXT_GAP,
                     healthY + (rowHeight - lineHeight) / 2, TEXT_COLOR, scale);
         }
-        FormattedCharSequence location = ScaledText.fit(font, CompanionListText.location(entry), Math.max(0, textRight - textLeft), scale);
-        ScaledText.draw(g, font, location, textLeft, locationY + (rowHeight - lineHeight) / 2, MUTED_COLOR, scale);
+        FormattedCharSequence location = ScaledText.fit(font, CompanionListText.whereabouts(entry, gameTime), Math.max(0, textRight - textLeft), scale);
+        ScaledText.draw(g, font, location, textLeft, locationY + (rowHeight - lineHeight) / 2,
+                CompanionModeColor.whereabouts(entry, gameTime, MUTED_COLOR), scale);
+    }
+
+    static long clientGameTime() {
+        ClientLevel level = Minecraft.getInstance().level;
+        return level == null ? 0L : level.getGameTime();
     }
 
     private int itemSize() {

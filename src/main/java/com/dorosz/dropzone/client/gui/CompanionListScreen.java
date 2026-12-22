@@ -32,7 +32,7 @@ import org.lwjgl.glfw.GLFW;
 public class CompanionListScreen extends DialogScreen {
     private enum View { MAIN, FORMATION }
 
-    private record ShownFrom(boolean empty, UUID selectedId, String subtitle, boolean manualSlot) {}
+    private record ShownFrom(boolean empty, UUID selectedId, String subtitle, boolean manualSlot, boolean awayRecovering) {}
 
     private static final int PANEL_FILL_COLOR = 0xF0101010;
     private static final int SUBTITLE_COLOR = 0xFFAAAAAA;
@@ -52,6 +52,8 @@ public class CompanionListScreen extends DialogScreen {
     private CompanionListLayout.Frame frame;
     private CanvasLayout.Panel emptyPanel = new CanvasLayout.Panel(0, 0, 0, 0);
     private List<FormattedCharSequence> subtitleLines = List.of();
+    @Nullable
+    private Button summonButton;
 
     protected CompanionListScreen() {
         super(Component.translatable("dropzone.screen.companion_list.title"));
@@ -88,15 +90,34 @@ public class CompanionListScreen extends DialogScreen {
         if (this.refreshClock.tick()) {
             PacketDistributor.sendToServer(new RequestCompanionListPayload());
         }
+        this.showSummonCountdown();
+    }
+
+    private void showSummonCountdown() {
+        CompanionListPayload.Entry selected = this.selectedEntry();
+        if (this.summonButton == null || selected == null) {
+            return;
+        }
+        long gameTime = CompanionRosterWidget.clientGameTime();
+        boolean ready = selected.ticksUntilSummon(gameTime) <= 0L;
+        Component label = CompanionListText.summonLabel(selected, gameTime);
+        if (!label.getString().equals(this.summonButton.getMessage().getString())) {
+            this.summonButton.setMessage(label);
+        }
+        if (this.summonButton.active != ready) {
+            this.summonButton.active = ready;
+            this.summonButton.setTooltip(ready ? null : Tooltip.create(Component.translatable("dropzone.screen.companion_list.summon_locked_hint")));
+        }
     }
 
     private ShownFrom shownFrom() {
         List<CompanionListPayload.Entry> entries = this.entries();
         if (entries.isEmpty()) {
-            return new ShownFrom(true, null, "", false);
+            return new ShownFrom(true, null, "", false, false);
         }
         CompanionListPayload.Entry selected = entries.get(this.selectedIndex(entries));
-        return new ShownFrom(false, selected.companionId(), this.subtitleText(selected, entries).getString(), selected.manualSlot());
+        return new ShownFrom(false, selected.companionId(), this.subtitleText(selected, entries).getString(), selected.manualSlot(),
+                selected.awayRecovering());
     }
 
     private List<CompanionListPayload.Entry> entries() {
@@ -185,6 +206,7 @@ public class CompanionListScreen extends DialogScreen {
     @Override
     protected void rebuild() {
         this.resetWidgets();
+        this.summonButton = null;
         this.lastSeenRevision = CompanionListSink.revision();
         this.builtFrom = this.shownFrom();
 
@@ -236,10 +258,17 @@ public class CompanionListScreen extends DialogScreen {
         int right = left + half + gap;
         int top = f.buttons().top() - shift;
         int bottomRow = top + CompanionListLayout.BUTTON_HEIGHT + gap;
-        this.addPlaced(f, Button.builder(Component.translatable("dropzone.screen.companion_list.summon"), b -> this.summon(selected))
-                .bounds(left, top, half, CompanionListLayout.BUTTON_HEIGHT).build());
-        this.addPlaced(f, Button.builder(Component.translatable("dropzone.screen.companion_list.home"), b -> this.sendHome(selected))
-                .bounds(right, top, half, CompanionListLayout.BUTTON_HEIGHT).build());
+        this.summonButton = Button.builder(Component.translatable("dropzone.screen.companion_list.summon"), b -> this.summon(selected))
+                .bounds(left, top, half, CompanionListLayout.BUTTON_HEIGHT).build();
+        this.addPlaced(f, this.summonButton);
+        this.showSummonCountdown();
+        Button homeButton = Button.builder(Component.translatable("dropzone.screen.companion_list.home"), b -> this.sendHome(selected))
+                .bounds(right, top, half, CompanionListLayout.BUTTON_HEIGHT).build();
+        if (selected.awayRecovering()) {
+            homeButton.active = false;
+            homeButton.setTooltip(Tooltip.create(Component.translatable("dropzone.screen.companion_list.away_hint")));
+        }
+        this.addPlaced(f, homeButton);
         this.addPlaced(f, this.manageButton(left, bottomRow, half, selected));
         this.addPlaced(f, Button.builder(Component.translatable("dropzone.screen.companion_list.formation"), b -> this.showView(View.FORMATION))
                 .bounds(right, bottomRow, half, CompanionListLayout.BUTTON_HEIGHT).build());
@@ -282,7 +311,7 @@ public class CompanionListScreen extends DialogScreen {
         button.active = loadedHere;
         button.setTooltip(Tooltip.create(Component.translatable(loadedHere
                 ? "dropzone.screen.companion_list.manage_hint"
-                : "dropzone.screen.companion_list.options_too_far")));
+                : entry.awayRecovering() ? "dropzone.screen.companion_list.away_hint" : "dropzone.screen.companion_list.options_too_far")));
         return button;
     }
 

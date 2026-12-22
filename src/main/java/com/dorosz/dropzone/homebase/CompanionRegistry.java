@@ -33,9 +33,15 @@ public final class CompanionRegistry extends SavedData {
     private static final TicketType<ChunkPos> WAKE_TICKET = TicketType.create(
             "dropzone_recall_wake", Comparator.comparingLong(ChunkPos::toLong), WAKE_TICKET_TIMEOUT_TICKS);
 
-    public record Entry(UUID ownerUUID, String name, String skinId, String skinUrl, ResourceKey<Level> dimension, BlockPos blockPos, CompanionMode mode) {
+    public record Entry(UUID ownerUUID, String name, String skinId, String skinUrl, ResourceKey<Level> dimension, BlockPos blockPos, CompanionMode mode,
+                        long summonReadyAt, boolean awayRecovering, boolean readyNoticeOwed) {
         public ChunkPos chunkPos() {
             return new ChunkPos(this.blockPos);
+        }
+
+        private Entry withReadyNoticeOwed(boolean owed) {
+            return new Entry(this.ownerUUID, this.name, this.skinId, this.skinUrl, this.dimension, this.blockPos, this.mode,
+                    this.summonReadyAt, this.awayRecovering, owed);
         }
     }
 
@@ -55,7 +61,31 @@ public final class CompanionRegistry extends SavedData {
             return;
         }
         get(serverLevel.getServer()).put(companion.getUUID(), ownerUUID, companion.getName().getString(),
-                companion.getSkinId(), companion.getSkinUrl(), serverLevel.dimension(), companion.blockPosition(), companion.getMode());
+                companion.getSkinId(), companion.getSkinUrl(), serverLevel.dimension(), companion.blockPosition(), companion.getMode(),
+                companion.summonReadyAt(), companion.isAwayRecovering());
+    }
+
+    public static void oweReadyNotice(MinecraftServer server, UUID companionUUID) {
+        get(server).setReadyNoticeOwed(companionUUID, true);
+    }
+
+    public static void readyNoticeGiven(MinecraftServer server, UUID companionUUID) {
+        get(server).setReadyNoticeOwed(companionUUID, false);
+    }
+
+    public static Map<UUID, Entry> owedAReadyNotice(MinecraftServer server) {
+        Map<UUID, Entry> result = new HashMap<>();
+        for (Map.Entry<UUID, Entry> entry : get(server).entries.entrySet()) {
+            if (entry.getValue().readyNoticeOwed()) {
+                result.put(entry.getKey(), entry.getValue());
+            }
+        }
+        return result;
+    }
+
+    @Nullable
+    public static Entry entryOf(MinecraftServer server, UUID companionUUID) {
+        return get(server).entries.get(companionUUID);
     }
 
     public static void forget(MinecraftServer server, UUID companionUUID) {
@@ -101,9 +131,20 @@ public final class CompanionRegistry extends SavedData {
     }
 
     private void put(UUID companionUUID, UUID ownerUUID, String name, String skinId, String skinUrl, ResourceKey<Level> dimension,
-                     BlockPos blockPos, CompanionMode mode) {
-        this.entries.put(companionUUID, new Entry(ownerUUID, name, skinId, skinUrl, dimension, blockPos.immutable(), mode));
+                     BlockPos blockPos, CompanionMode mode, long summonReadyAt, boolean awayRecovering) {
+        Entry previous = this.entries.get(companionUUID);
+        boolean readyNoticeOwed = previous != null && previous.readyNoticeOwed() && awayRecovering;
+        this.entries.put(companionUUID, new Entry(ownerUUID, name, skinId, skinUrl, dimension, blockPos.immutable(), mode,
+                summonReadyAt, awayRecovering, readyNoticeOwed));
         this.setDirty();
+    }
+
+    private void setReadyNoticeOwed(UUID companionUUID, boolean owed) {
+        Entry entry = this.entries.get(companionUUID);
+        if (entry != null && entry.readyNoticeOwed() != owed) {
+            this.entries.put(companionUUID, entry.withReadyNoticeOwed(owed));
+            this.setDirty();
+        }
     }
 
     private void remove(UUID companionUUID) {
@@ -124,7 +165,8 @@ public final class CompanionRegistry extends SavedData {
                 String skinId = entryTag.getString("SkinId");
                 String skinUrl = entryTag.getString("SkinUrl");
                 ResourceKey<Level> dimension = ResourceKey.create(Registries.DIMENSION, ResourceLocation.parse(entryTag.getString("Dimension")));
-                data.entries.put(companionUUID, new Entry(ownerUUID, name, skinId, skinUrl, dimension, blockPosFrom(entryTag), modeFrom(entryTag)));
+                data.entries.put(companionUUID, new Entry(ownerUUID, name, skinId, skinUrl, dimension, blockPosFrom(entryTag), modeFrom(entryTag),
+                        entryTag.getLong("SummonReadyAt"), entryTag.getBoolean("AwayRecovering"), entryTag.getBoolean("ReadyNoticeOwed")));
             } catch (RuntimeException ignored) {
 
             }
@@ -166,6 +208,9 @@ public final class CompanionRegistry extends SavedData {
             entryTag.putInt("Y", entry.getValue().blockPos().getY());
             entryTag.putInt("Z", entry.getValue().blockPos().getZ());
             entryTag.putString("Mode", entry.getValue().mode().name());
+            entryTag.putLong("SummonReadyAt", entry.getValue().summonReadyAt());
+            entryTag.putBoolean("AwayRecovering", entry.getValue().awayRecovering());
+            entryTag.putBoolean("ReadyNoticeOwed", entry.getValue().readyNoticeOwed());
             list.add(entryTag);
         }
         tag.put("Entries", list);

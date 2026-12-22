@@ -20,6 +20,8 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
@@ -45,7 +47,7 @@ public final class CompanionDeathRecoveryListener {
 
             return;
         }
-        if (event.getSource().is(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
+        if (diesForGood(event.getSource())) {
             PendingAssignmentLifecycle.cancelForCompanion(
                     serverLevel.getServer(),
                     companion.getUUID(),
@@ -80,38 +82,45 @@ public final class CompanionDeathRecoveryListener {
         ResourceKey<Level> homeDimension = companion.getHomeDimension();
         ServerLevel homeLevel = homeDimension != null ? serverLevel.getServer().getLevel(homeDimension) : null;
 
-        CompanionEntity recovered = companion;
-        boolean arrivedHome = false;
-        if (homePos.isPresent() && homeLevel != null) {
-            CompanionEntity arrived = CompanionDimensionTravel.travelTo(companion, homeLevel, homePos.get());
-            if (arrived != null) {
-                recovered = arrived;
-                arrivedHome = true;
-                if (recovered.level() instanceof ServerLevel arrivedLevel) {
-                    CompanionDimensionTravel.playTeleportEffects(arrivedLevel, recovered.position());
-                }
-                recovered.setMode(CompanionMode.HOME);
-            }
-        }
-
+        CompanionEntity arrivedAtHome = homePos.isPresent() && homeLevel != null
+                ? CompanionDimensionTravel.travelTo(companion, homeLevel, homePos.get())
+                : null;
+        boolean arrivedHome = arrivedAtHome != null;
+        CompanionEntity recovered = arrivedHome ? arrivedAtHome : companion;
         Optional<DefeatMilestone> milestone = recovered.incrementDefeatCount();
+        ServerPlayer ownerPlayer = recovered.getOwner() instanceof ServerPlayer player ? player : null;
 
-        if (recovered.getOwner() instanceof ServerPlayer ownerPlayer) {
-            ownerPlayer.displayClientMessage(Component.translatable(arrivedHome
-                    ? "dropzone.message.recovered_home"
-                    : "dropzone.message.recovered_field"), false);
-            if (milestone.isPresent()) {
-                recovered.speakLine(ownerPlayer, DialogueCategory.EVENT_BARK, milestone.get().triggerKey());
+        if (arrivedHome) {
+            if (recovered.level() instanceof ServerLevel arrivedLevel) {
+                CompanionDimensionTravel.playTeleportEffects(arrivedLevel, recovered.position());
             }
+            recovered.setMode(CompanionMode.HOME);
+            recovered.recoverAtHomeAfterDefeat();
+            if (ownerPlayer != null) {
+                ownerPlayer.displayClientMessage(DefeatMessages.defeatedAtHome(recovered.getName()), false);
+                milestone.ifPresent(reached -> recovered.speakLine(ownerPlayer, DialogueCategory.EVENT_BARK, reached.triggerKey()));
+            }
+            recovered.tryBark("event.respawn");
+        } else {
+            if (ownerPlayer != null) {
+                ownerPlayer.displayClientMessage(DefeatMessages.defeatedWithoutHome(recovered.getName()), false);
+                ownerPlayer.displayClientMessage(DefeatMessages.homeTip(), false);
+                milestone.ifPresent(reached -> recovered.speakLine(ownerPlayer, DialogueCategory.EVENT_BARK, reached.triggerKey()));
+            }
+            CompanionDimensionTravel.playTeleportEffects(serverLevel, recovered.position());
+            recovered.goAwayToRecover();
+            CompanionRegistry.oweReadyNotice(serverLevel.getServer(), recovered.getUUID());
         }
-        recovered.tryBark("event.respawn");
 
-        if (witnessOwner != null) {
-            String triggerKey = arrivedHome ? "event.ally_recovered_home" : "event.ally_recovered_field";
+        if (witnessOwner != null && arrivedHome) {
             for (CompanionEntity witness : findNearbyWitnesses(serverLevel, originalPos, companion, witnessOwner)) {
-                witness.tryBark(triggerKey, defeatedName);
+                witness.tryBark("event.ally_recovered_home", defeatedName);
             }
         }
+    }
+
+    public static boolean diesForGood(DamageSource source) {
+        return source.is(DamageTypeTags.BYPASSES_INVULNERABILITY) && !source.is(DamageTypes.FELL_OUT_OF_WORLD);
     }
 
     private static final double WITNESS_RANGE = 16.0;
@@ -119,7 +128,7 @@ public final class CompanionDeathRecoveryListener {
     public static List<CompanionEntity> findNearbyWitnesses(ServerLevel level, BlockPos pos, CompanionEntity defeated, Player owner) {
         AABB area = new AABB(pos).inflate(WITNESS_RANGE);
         return level.getEntitiesOfClass(CompanionEntity.class, area).stream()
-                .filter(other -> other != defeated)
+                .filter(other -> other != defeated && !other.isAwayRecovering())
                 .filter(other -> other.isOwnedBy(owner))
                 .toList();
     }

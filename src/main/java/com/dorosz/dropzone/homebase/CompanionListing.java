@@ -40,7 +40,9 @@ public final class CompanionListing {
                     slot.map(FormationSlot::col).orElse(0), slot.map(FormationSlot::row).orElse(0),
                     location.mode(),
                     companion != null ? companion.getHealth() : CompanionListPayload.Entry.HEALTH_UNKNOWN,
-                    companion != null ? companion.getMaxHealth() : CompanionListPayload.Entry.HEALTH_UNKNOWN));
+                    companion != null ? companion.getMaxHealth() : CompanionListPayload.Entry.HEALTH_UNKNOWN,
+                    companion != null ? companion.summonReadyAt() : location.summonReadyAt(),
+                    companion != null ? companion.isAwayRecovering() : location.awayRecovering()));
         }
         entries.sort(DISPLAY_ORDER);
         return new CompanionListPayload(entries);

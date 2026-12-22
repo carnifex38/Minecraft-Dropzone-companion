@@ -1,0 +1,41 @@
+package com.dorosz.dropzone.homebase;
+
+import com.dorosz.dropzone.client.ModKeyNames;
+import com.dorosz.dropzone.entity.DefeatRecovery;
+
+import net.minecraft.network.chat.Component;
+
+public final class DefeatMessages {
+    private DefeatMessages() {}
+
+    public static final String DEFEATED_AT_HOME = "dropzone.message.defeated_home";
+    public static final String DEFEATED_WITHOUT_HOME = "dropzone.message.defeated_no_home";
+    public static final String HOME_TIP = "dropzone.message.defeated_no_home_tip";
+    public static final String STILL_RECOVERING = "dropzone.message.summon_recovering";
+    public static final String READY_TO_SUMMON = "dropzone.message.recovered_ready";
+    public static final String AWAY_SUMMON_FIRST = "dropzone.message.away_summon_first";
+
+    public static Component defeatedAtHome(Component name) {
+        return Component.translatable(DEFEATED_AT_HOME, name, DefeatRecovery.clock(DefeatRecovery.SUMMON_WAIT_WITH_HOME_TICKS));
+    }
+
+    public static Component defeatedWithoutHome(Component name) {
+        return Component.translatable(DEFEATED_WITHOUT_HOME, name, DefeatRecovery.clock(DefeatRecovery.SUMMON_WAIT_WITHOUT_HOME_TICKS));
+    }
+
+    public static Component homeTip() {
+        return Component.translatable(HOME_TIP, Component.keybind("key.sneak"));
+    }
+
+    public static Component stillRecovering(Component name, long ticksLeft) {
+        return Component.translatable(STILL_RECOVERING, name, DefeatRecovery.clock(ticksLeft));
+    }
+
+    public static Component readyToSummon(Component name) {
+        return Component.translatable(READY_TO_SUMMON, name, Component.keybind(ModKeyNames.COMPANION_LIST));
+    }
+
+    public static Component awaySummonFirst(Component name) {
+        return Component.translatable(AWAY_SUMMON_FIRST, name);
+    }
+}

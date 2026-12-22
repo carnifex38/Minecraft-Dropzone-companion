@@ -412,6 +412,7 @@ public class CompanionMenu extends AbstractContainerMenu {
     @Override
     public boolean stillValid(Player player) {
         return this.companion.isAlive()
+                && !this.companion.isAwayRecovering()
                 && this.companion.isOwnedBy(player)
                 && player.canInteractWithEntity(this.companion, 4.0);
     }
