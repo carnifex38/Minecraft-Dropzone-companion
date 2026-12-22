@@ -6,10 +6,12 @@ import it.unimi.dsi.fastutil.longs.Long2BooleanMap;
 import it.unimi.dsi.fastutil.longs.Long2BooleanOpenHashMap;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.level.PathNavigationRegion;
 import net.minecraft.world.level.block.FenceGateBlock;
+import net.minecraft.world.level.block.ScaffoldingBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.pathfinder.Node;
 import net.minecraft.world.level.pathfinder.PathfindingContext;
@@ -92,12 +94,33 @@ public class CompanionNodeEvaluator extends WalkNodeEvaluator {
     }
 
     @Override
+    public Node getStart() {
+        if (!this.mob.onGround() && this.mob.onClimbable()) {
+            Node node = this.getNode(this.mob.blockPosition());
+            node.type = PathType.WALKABLE;
+            node.costMalus = this.mob.getPathfindingMalus(PathType.WALKABLE);
+            return node;
+        }
+        return super.getStart();
+    }
+
+    @Override
+    protected double getFloorLevel(BlockPos pos) {
+        if (this.currentContext.getBlockState(pos).is(BlockTags.CLIMBABLE)) {
+            return pos.getY();
+        }
+        return super.getFloorLevel(pos);
+    }
+
+    @Override
     public int getNeighbors(Node[] neighbors, Node node) {
         int count = super.getNeighbors(neighbors, node);
-        if (!isClimbable(node.x, node.y, node.z)) {
+        boolean onClimbable = isClimbable(node.x, node.y, node.z);
+        if (!onClimbable) {
             count = appendGapJumpNeighbors(neighbors, count, node);
         }
-        return appendClimbNeighbors(neighbors, count, node);
+        count = appendClimbNeighbors(neighbors, count, node);
+        return appendClimbEntryNeighbors(neighbors, count, node, onClimbable);
     }
 
     private int appendGapJumpNeighbors(Node[] neighbors, int count, Node node) {
@@ -203,13 +226,45 @@ public class CompanionNodeEvaluator extends WalkNodeEvaluator {
                 neighbors[count++] = up;
             }
         }
-        if (count < neighbors.length) {
+        if (count < neighbors.length && isDescendable(node.x, node.y - 1, node.z)) {
             Node down = tryClimbCandidate(node, node.x, node.y - 1, node.z);
             if (down != null) {
                 neighbors[count++] = down;
             }
         }
         return count;
+    }
+
+    private int appendClimbEntryNeighbors(Node[] neighbors, int count, Node node, boolean fromClimbable) {
+        for (Direction direction : Direction.Plane.HORIZONTAL) {
+            if (count >= neighbors.length) {
+                return count;
+            }
+            Node entry = tryClimbEntryCandidate(node, node.x + direction.getStepX(), node.z + direction.getStepZ(), fromClimbable);
+            if (entry != null) {
+                neighbors[count++] = entry;
+            }
+        }
+        return count;
+    }
+
+    @Nullable
+    private Node tryClimbEntryCandidate(Node from, int x, int z, boolean fromClimbable) {
+        if (this.getCachedPathType(x, from.y, z) != PathType.OPEN) {
+            return null;
+        }
+        if (isDescendable(x, from.y, z)) {
+            return tryClimbCandidate(from, x, from.y, z);
+        }
+        if (!fromClimbable && isDescendable(x, from.y - 1, z)) {
+            return tryClimbCandidate(from, x, from.y - 1, z);
+        }
+        return null;
+    }
+
+    private boolean isDescendable(int x, int y, int z) {
+        BlockState state = this.currentContext.getBlockState(new BlockPos(x, y, z));
+        return state.is(BlockTags.CLIMBABLE) && !(state.getBlock() instanceof ScaffoldingBlock);
     }
 
     @Nullable

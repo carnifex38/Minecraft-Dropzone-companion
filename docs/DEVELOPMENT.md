@@ -1208,6 +1208,12 @@ Pinned by a test that reads the client source. On 2026-12-21 the maintainer trie
 
 Not covered by any test. On 2026-12-21 the maintainer reported that the pictures stand still on both tabs in jar `BD373D4C`; the held weapon and hidden armor steps were not reported. In a client, open a companion's Behavior tab and scroll: the figure in the overview panel should stand at the same slight angle as in the Companions window (K), with no turning, arm sway or jump on scroll. Check the Growth tab the same way. Change the held weapon and hide an armor piece, and the figure should follow. The Customize tab's preview still turns.
 
+## Ladders and vines live check (2026-12-21)
+
+Pinned by the twelve tests in `ObstacleCourseGameTests`, eleven of which run on a block-for-block copy of the maintainer's obstacle course in the test world "New Worldtest" (red wool at -1867 79 -12, green wool at -1855 79 -1). The tests remove the companion's goals and drive its navigation directly, so Follow and the Home wander are not exercised by them, and none of this has been reported from a live game yet (the test instance has it as jar `44BC87D0` since 2026-12-21). In that world, with the companion following: climb the ladder on the west side of the first wall, cross the top and climb down the ladder in the one-wide shaft on the east side, and the companion should come down that ladder and out through the two-high doorway instead of standing on top or bobbing at the first rung. Climb the vines on the north side of the second wall and go down the vines on the south side, and the companion should follow both ways. Walk it through the vine curtains near the green wool, and it should not ride up a vine it brushes against. Then leave it at Home beside the course for a few minutes: it should not hang on a vine or stand at a vine's foot re-trying.
+
+`ObstacleCourseLayout` is generated data, not hand-written: the 821 smooth stone, wool, ladder and vine blocks of the course (x -1868 to -1853, y 79 to 86, z -17 to 0) read from the save's region files on 2026-12-21, each as `x,y,z,paletteIndex` with the world position shifted by (+1871, -78, +20) so the course sits at 3..18, 1..8, 3..20 from the test's origin. The named spots in `ObstacleCourseGameTests` use the same shifted coordinates. A later change to the course in the world does not reach the tests.
+
 ## Documentation and Git hygiene
 
 - `README.md` owns newcomer setup, player-visible capabilities, and current gaps.

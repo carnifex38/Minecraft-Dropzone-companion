@@ -172,6 +172,15 @@ public class CompanionPathNavigation extends GroundPathNavigation {
         }
     }
 
+    @Override
+    protected boolean canUpdatePath() {
+        return super.canUpdatePath() || this.mob.onClimbable();
+    }
+
+    public boolean isMidGapJump() {
+        return this.executionController.isMidJump();
+    }
+
     public boolean canSearchNow() {
         return this.canUpdatePath();
     }

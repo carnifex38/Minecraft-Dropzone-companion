@@ -49,6 +49,10 @@ public class PathExecutionController {
         this.failureTracker = failureTracker;
     }
 
+    public boolean isMidJump() {
+        return this.jumpTriggered;
+    }
+
     public boolean tick(@Nullable Path path, boolean wantsSprint) {
         if (this.jumpTriggered) {
             if (this.mob.onGround()) {

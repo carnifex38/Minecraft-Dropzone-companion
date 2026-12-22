@@ -7,6 +7,8 @@ import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.LadderBlock;
 import net.minecraft.world.level.block.VineBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -25,48 +27,46 @@ public class CompanionPath extends Path {
     @Override
     public Vec3 getEntityPosAtNode(Entity entity, int index) {
         Vec3 centered = super.getEntityPosAtNode(entity, index);
-        if (!isClimbContinuation(index)) {
+        if (!isClimbUpward(index)) {
             return centered;
         }
 
         Node node = this.getNode(index);
         BlockPos pos = new BlockPos(node.x, node.y, node.z);
         BlockState state = entity.level().getBlockState(pos);
-        Direction wall = climbWallDirection(state);
+        Direction wall = climbWallDirection(entity.level(), pos, state);
         if (wall == null) {
             return centered;
         }
         return centered.add(wall.getStepX() * CLIMB_WALL_BIAS, 0.0D, wall.getStepZ() * CLIMB_WALL_BIAS);
     }
 
-    private boolean isClimbContinuation(int index) {
+    private boolean isClimbUpward(int index) {
         if (index <= 0) {
             return false;
         }
         Node previous = this.getNode(index - 1);
         Node current = this.getNode(index);
-        return previous.x == current.x && previous.z == current.z && Math.abs(previous.y - current.y) == 1;
+        return previous.x == current.x && previous.z == current.z && current.y - previous.y == 1;
     }
 
     @Nullable
-    private static Direction climbWallDirection(BlockState state) {
+    private static Direction climbWallDirection(BlockGetter level, BlockPos pos, BlockState state) {
         if (state.getBlock() instanceof LadderBlock) {
             return state.getValue(LadderBlock.FACING).getOpposite();
         }
         if (state.getBlock() instanceof VineBlock) {
-            if (state.getValue(VineBlock.NORTH)) {
-                return Direction.NORTH;
-            }
-            if (state.getValue(VineBlock.SOUTH)) {
-                return Direction.SOUTH;
-            }
-            if (state.getValue(VineBlock.EAST)) {
-                return Direction.EAST;
-            }
-            if (state.getValue(VineBlock.WEST)) {
-                return Direction.WEST;
+            for (Direction side : Direction.Plane.HORIZONTAL) {
+                if (state.getValue(VineBlock.getPropertyForFace(side)) && isWallBehind(level, pos, side)) {
+                    return side;
+                }
             }
         }
         return null;
+    }
+
+    private static boolean isWallBehind(BlockGetter level, BlockPos pos, Direction side) {
+        BlockPos behind = pos.relative(side);
+        return Block.isFaceFull(level.getBlockState(behind).getCollisionShape(level, behind), side.getOpposite());
     }
 }

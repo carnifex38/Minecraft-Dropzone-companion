@@ -1,5 +1,7 @@
 package com.dorosz.dropzone.ai.pathfinding;
 
+import javax.annotation.Nullable;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Mob;
@@ -8,9 +10,13 @@ import net.minecraft.world.entity.ai.control.MoveControl;
 import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.pathfinder.Node;
 import net.minecraft.world.level.pathfinder.Path;
+import net.minecraft.world.phys.Vec3;
 
 public class CompanionMoveControl extends MoveControl {
-    private static final double CLIMB_NODE_PASSED_HEIGHT = 0.6D;
+    private static final double CLIMB_RISE_EPSILON = 0.001D;
+    private static final double CLIMB_LET_GO_HEIGHT = 0.3D;
+    private static final double CLIMB_SINK_SPEED = 0.15D;
+    private static final double FOOTING_PRESS_SPEED = 0.08D;
 
     private boolean strafeLookAheadChecked;
 
@@ -92,31 +98,73 @@ public class CompanionMoveControl extends MoveControl {
 
     private void tickClimbing() {
         this.operation = Operation.WAIT;
+        if (this.isMidGapJump()) {
+            this.steerTowardWantedPosition();
+            return;
+        }
+        Node next = this.nextPathNode();
+        double rise = (next == null ? this.wantedY : next.y) - this.mob.getY();
+        boolean airborne = !this.mob.onGround();
+        boolean climbingUp = rise > CLIMB_RISE_EPSILON;
+        if (airborne && rise < -CLIMB_LET_GO_HEIGHT) {
+            this.sinkInPlace();
+            return;
+        }
+        if (!this.steerTowardWantedPosition()) {
+            return;
+        }
+        if (!climbingUp) {
+            this.settleAtNodeHeight(rise);
+            return;
+        }
+        boolean sameColumn = next != null && next.x == this.mob.getBlockX() && next.z == this.mob.getBlockZ();
+        if (!this.mob.horizontalCollision && (airborne || sameColumn)) {
+            this.mob.getJumpControl().jump();
+        }
+    }
+
+    private boolean isMidGapJump() {
+        return this.mob.getNavigation() instanceof CompanionPathNavigation navigation && navigation.isMidGapJump();
+    }
+
+    private boolean steerTowardWantedPosition() {
         double xDif = this.wantedX - this.mob.getX();
         double zDif = this.wantedZ - this.mob.getZ();
         double yDif = this.wantedY - this.mob.getY();
         double distSqr = xDif * xDif + yDif * yDif + zDif * zDif;
         if (distSqr < (double) MoveControl.MIN_SPEED_SQR) {
             this.mob.setZza(0.0F);
-            return;
+            return false;
         }
 
         float yaw = (float) (Mth.atan2(zDif, xDif) * 180.0F / (float) Math.PI) - 90.0F;
         this.mob.setYRot(this.rotlerp(this.mob.getYRot(), yaw, 90.0F));
         this.mob.setSpeed((float) (this.speedModifier * this.mob.getAttributeValue(Attributes.MOVEMENT_SPEED)));
-        if (!this.mob.horizontalCollision && isClimbingUpTowardNextPathNode()) {
-            this.mob.getJumpControl().jump();
+        return true;
+    }
+
+    @Nullable
+    private Node nextPathNode() {
+        Path path = this.mob.getNavigation().getPath();
+        return path == null || path.isDone() ? null : path.getNextNode();
+    }
+
+    private void sinkInPlace() {
+        this.mob.setZza(0.0F);
+        this.mob.setXxa(0.0F);
+        this.mob.setDeltaMovement(0.0D, Math.min(this.mob.getDeltaMovement().y, 0.0D), 0.0D);
+    }
+
+    private void settleAtNodeHeight(double rise) {
+        Vec3 motion = this.mob.getDeltaMovement();
+        double vertical = this.hasFootingJustBelow() ? Math.min(motion.y, -FOOTING_PRESS_SPEED) : Mth.clamp(rise, -CLIMB_SINK_SPEED, 0.0D);
+        if (vertical != motion.y) {
+            this.mob.setDeltaMovement(motion.x, vertical, motion.z);
         }
     }
 
-    private boolean isClimbingUpTowardNextPathNode() {
-        Path path = this.mob.getNavigation().getPath();
-        if (path == null || path.isDone() || path.getNextNodeIndex() == 0) {
-            return false;
-        }
-        Node previous = path.getNode(path.getNextNodeIndex() - 1);
-        Node next = path.getNextNode();
-        return previous.x == next.x && previous.z == next.z && next.y > previous.y
-                && this.mob.getY() < next.y + CLIMB_NODE_PASSED_HEIGHT;
+    private boolean hasFootingJustBelow() {
+        return this.mob.onGround()
+                || !this.mob.level().noCollision(this.mob, this.mob.getBoundingBox().move(0.0D, -FOOTING_PRESS_SPEED, 0.0D));
     }
 }
