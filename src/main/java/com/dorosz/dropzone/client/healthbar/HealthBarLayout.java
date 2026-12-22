@@ -14,26 +14,26 @@ public final class HealthBarLayout {
     public static final float BAR_BOTTOM = STRIP_TOP - 2.0F * BORDER;
     public static final float BAR_TOP = BAR_BOTTOM - BAR_HEIGHT;
 
-    public static final float HAT_TOP_ABOVE_HITBOX = 0.082F;
+    public static final float HAT_TOP_ABOVE_FIGURE_HEIGHT = 0.082F;
     public static final float CLEARANCE_ABOVE_HAT = 0.1F;
-    public static final float NAME_TAG_BACKGROUND_BOTTOM_ABOVE_HITBOX = 0.275F;
+    public static final float NAME_TAG_BACKGROUND_BOTTOM_ABOVE_FIGURE_HEIGHT = 0.275F;
     public static final float NAME_TAG_GAP_ABOVE_BAR = 0.03F;
 
     private HealthBarLayout() {}
 
-    public static float lowestEdgeAboveHitbox() {
-        return HAT_TOP_ABOVE_HITBOX + CLEARANCE_ABOVE_HAT;
+    public static float lowestEdgeAboveFigureHeight() {
+        return HAT_TOP_ABOVE_FIGURE_HEIGHT + CLEARANCE_ABOVE_HAT;
     }
 
-    public static float originAboveHitbox() {
-        return lowestEdgeAboveHitbox() + (STRIP_BOTTOM + BORDER) * UNIT;
+    public static float originAboveFigureHeight() {
+        return lowestEdgeAboveFigureHeight() + (STRIP_BOTTOM + BORDER) * UNIT;
     }
 
-    public static float topEdgeAboveHitbox() {
-        return originAboveHitbox() - (BAR_TOP - BORDER) * UNIT;
+    public static float topEdgeAboveFigureHeight() {
+        return originAboveFigureHeight() - (BAR_TOP - BORDER) * UNIT;
     }
 
     public static float nameTagLift() {
-        return Math.max(0.0F, topEdgeAboveHitbox() + NAME_TAG_GAP_ABOVE_BAR - NAME_TAG_BACKGROUND_BOTTOM_ABOVE_HITBOX);
+        return Math.max(0.0F, topEdgeAboveFigureHeight() + NAME_TAG_GAP_ABOVE_BAR - NAME_TAG_BACKGROUND_BOTTOM_ABOVE_FIGURE_HEIGHT);
     }
 }

@@ -11,8 +11,8 @@ class HealthBarLayoutTest {
     @Test
     void theLowestEdgeClearsTheTopOfTheHatLayerByTheClearance() {
         assertEquals(
-                HealthBarLayout.HAT_TOP_ABOVE_HITBOX + HealthBarLayout.CLEARANCE_ABOVE_HAT,
-                HealthBarLayout.lowestEdgeAboveHitbox(),
+                HealthBarLayout.HAT_TOP_ABOVE_FIGURE_HEIGHT + HealthBarLayout.CLEARANCE_ABOVE_HAT,
+                HealthBarLayout.lowestEdgeAboveFigureHeight(),
                 TOLERANCE
         );
         assertTrue(HealthBarLayout.CLEARANCE_ABOVE_HAT >= 0.08F);
@@ -20,8 +20,8 @@ class HealthBarLayoutTest {
 
     @Test
     void theOuterBottomEdgeOfTheStripIsTheLowestPointOfTheDrawing() {
-        float lowestWorldHeight = HealthBarLayout.originAboveHitbox() - (HealthBarLayout.STRIP_BOTTOM + HealthBarLayout.BORDER) * HealthBarLayout.UNIT;
-        assertEquals(HealthBarLayout.lowestEdgeAboveHitbox(), lowestWorldHeight, TOLERANCE);
+        float lowestWorldHeight = HealthBarLayout.originAboveFigureHeight() - (HealthBarLayout.STRIP_BOTTOM + HealthBarLayout.BORDER) * HealthBarLayout.UNIT;
+        assertEquals(HealthBarLayout.lowestEdgeAboveFigureHeight(), lowestWorldHeight, TOLERANCE);
         assertTrue(HealthBarLayout.BAR_BOTTOM < HealthBarLayout.STRIP_TOP);
     }
 
@@ -36,8 +36,8 @@ class HealthBarLayoutTest {
     void theTopEdgeIsTheBarsOuterTopEdge() {
         float outerHeight = (HealthBarLayout.STRIP_BOTTOM + HealthBarLayout.BORDER) - (HealthBarLayout.BAR_TOP - HealthBarLayout.BORDER);
         assertEquals(
-                HealthBarLayout.lowestEdgeAboveHitbox() + outerHeight * HealthBarLayout.UNIT,
-                HealthBarLayout.topEdgeAboveHitbox(),
+                HealthBarLayout.lowestEdgeAboveFigureHeight() + outerHeight * HealthBarLayout.UNIT,
+                HealthBarLayout.topEdgeAboveFigureHeight(),
                 TOLERANCE
         );
     }
@@ -47,8 +47,8 @@ class HealthBarLayoutTest {
         float lift = HealthBarLayout.nameTagLift();
         assertTrue(lift > 0.0F);
         assertEquals(
-                HealthBarLayout.topEdgeAboveHitbox() + HealthBarLayout.NAME_TAG_GAP_ABOVE_BAR,
-                HealthBarLayout.NAME_TAG_BACKGROUND_BOTTOM_ABOVE_HITBOX + lift,
+                HealthBarLayout.topEdgeAboveFigureHeight() + HealthBarLayout.NAME_TAG_GAP_ABOVE_BAR,
+                HealthBarLayout.NAME_TAG_BACKGROUND_BOTTOM_ABOVE_FIGURE_HEIGHT + lift,
                 TOLERANCE
         );
     }

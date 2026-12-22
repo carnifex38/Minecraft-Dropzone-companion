@@ -33,6 +33,10 @@ public final class PlayerRelations extends SavedData {
 
     public record Snapshot(boolean protectFromOwner, List<Entry> allies, List<Entry> enemies) {
         public static final Snapshot DEFAULT = new Snapshot(true, List.of(), List.of());
+
+        public boolean friendlyFire() {
+            return !this.protectFromOwner;
+        }
     }
 
     private static final class OwnerLists {

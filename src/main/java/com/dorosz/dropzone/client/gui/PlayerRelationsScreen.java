@@ -92,8 +92,8 @@ public final class PlayerRelationsScreen extends DialogScreen {
         this.layoutBody(x, bodyTop, w, footerTop - ROW_GAP - bodyTop, contentHeight(snapshot));
         int y = bodyTop - this.bodyScrollPixels();
 
-        this.addBodyWidget(new ToggleRow(x, y, w, ROW_HEIGHT, Component.translatable("dropzone.screen.relations.protect_from_owner"),
-                snapshot.protectFromOwner(), on -> PacketDistributor.sendToServer(EditPlayerRelationsPayload.setProtectFromOwner(on))));
+        this.addBodyWidget(new ToggleRow(x, y, w, ROW_HEIGHT, Component.translatable("dropzone.screen.relations.friendly_fire"),
+                snapshot.friendlyFire(), on -> PacketDistributor.sendToServer(EditPlayerRelationsPayload.setFriendlyFire(on))));
         y += ROW_HEIGHT + ROW_GAP;
         this.addBodyWidget(new ToggleRow(x, y, w, ROW_HEIGHT, Component.translatable("dropzone.screen.relations.retaliate_against_players"),
                 this.companion.isCombatDutyEnabled(CombatDuty.RETALIATE_AGAINST_PLAYERS),

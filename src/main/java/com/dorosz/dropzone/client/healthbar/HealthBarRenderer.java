@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import com.dorosz.dropzone.compat.SpellcastingIntegration;
+import com.dorosz.dropzone.entity.CompanionBody;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -157,7 +158,7 @@ public final class HealthBarRenderer {
         poseStack.pushPose();
         poseStack.translate(
                 position.x - camPos.x,
-                position.y + companion.getBbHeight() + HealthBarLayout.originAboveHitbox() - camPos.y,
+                position.y + CompanionBody.DRAWN_FIGURE_HEIGHT + HealthBarLayout.originAboveFigureHeight() - camPos.y,
                 position.z - camPos.z
         );
         poseStack.mulPose(camera.rotation());

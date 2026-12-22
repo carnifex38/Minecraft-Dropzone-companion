@@ -548,10 +548,6 @@ public final class CompanionWoodCuttingController {
     }
 
     private static void ensureAxeEquipped(CompanionEntity companion) {
-        ItemStack mainhand = companion.getItemBySlot(EquipmentSlot.MAINHAND);
-        if (mainhand.getItem() instanceof AxeItem) {
-            return;
-        }
-        companion.trySwapToWeaponOfCategory(stack -> stack.getItem() instanceof AxeItem);
+        companion.trySwapToToolType(AxeItem.class);
     }
 }

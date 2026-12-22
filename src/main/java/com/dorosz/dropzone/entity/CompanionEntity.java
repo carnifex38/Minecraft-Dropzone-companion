@@ -147,6 +147,7 @@ import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
@@ -605,6 +606,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         if (this.isAwayRecovering()) {
             return;
         }
+        this.ownerAbsence.forget();
         this.entityData.set(DATA_MODE, mode.ordinal());
         this.attackOrder.clear();
         this.mineOrder.clear();
@@ -616,6 +618,58 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             this.wanderAnchor = this.blockPosition();
         }
         CompanionRegistry.refresh(this);
+    }
+
+    public boolean followsAgainWhenTheOwnerReturns() {
+        return this.ownerAbsence.followsAgainWhenTheOwnerReturns();
+    }
+
+    private void respondToTheOwnerBeingAway() {
+        UUID ownerId = this.getOwnerUUID();
+        MinecraftServer server = this.getServer();
+        if (ownerId == null || server == null) {
+            return;
+        }
+        boolean ownerOnTheServer = server.getPlayerList().getPlayer(ownerId) != null;
+        OwnerAbsence.Response response = OwnerAbsence.responseTo(
+                this.getMode(),
+                ownerOnTheServer,
+                this.ownerAbsence.followsAgainWhenTheOwnerReturns(),
+                this.standsWithinWorkRadiusOfHome(),
+                this.onGround() || this.isInWaterOrBubble());
+        switch (response) {
+            case GO_HOME -> this.waitForTheOwnerIn(CompanionMode.HOME);
+            case HOLD_POSITION -> this.waitForTheOwnerIn(CompanionMode.STAY);
+            case FOLLOW_AGAIN -> this.followTheReturnedOwner(server, ownerId);
+            case KEEP_MODE -> { }
+        }
+    }
+
+    private boolean standsWithinWorkRadiusOfHome() {
+        Optional<BlockPos> home = this.getHomePos();
+        int workRadius = this.getWorkRadius();
+        return home.isPresent()
+                && this.level().dimension().equals(this.homeDimension)
+                && home.get().distSqr(this.blockPosition()) <= (double) workRadius * workRadius;
+    }
+
+    private void waitForTheOwnerIn(CompanionMode mode) {
+        this.setMode(mode);
+        this.ownerAbsence.rememberToFollowAgain();
+        if (DebugSettings.hasPathDebugViewers()) {
+            Dropzone.LOGGER.info("[dropzone-follow] {} owner is not on the server, waiting in mode {}", this.getUUID(), mode);
+        }
+    }
+
+    private void followTheReturnedOwner(MinecraftServer server, UUID ownerId) {
+        this.ownerAbsence.forget();
+        boolean roomInTheParty = CompanionParty.hasRoomFor(server, ownerId, this.getUUID());
+        if (roomInTheParty) {
+            this.setMode(CompanionMode.FOLLOW);
+        }
+        if (DebugSettings.hasPathDebugViewers()) {
+            Dropzone.LOGGER.info("[dropzone-follow] {} owner is back on the server, following again: {}", this.getUUID(), roomInTheParty);
+        }
     }
 
     public Optional<BlockPos> getStayPost() {
@@ -1333,6 +1387,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     }
 
     private final DefeatRecovery defeatRecovery = new DefeatRecovery();
+    private final OwnerAbsence ownerAbsence = new OwnerAbsence();
     @Nullable
     private Vec3 positionAtLastServerTick;
 
@@ -2102,6 +2157,9 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             this.rememberBeingAwayFromHome();
             if (CompanionCombat.integration().suspendsAiForSwing(this)) {
                 this.swingFootwork.continueWhileSwinging(this);
+            }
+            if (this.tickCount % OwnerAbsence.CHECK_INTERVAL_TICKS == 0) {
+                this.respondToTheOwnerBeingAway();
             }
             if (this.tickCount % 20 == 0) {
                 CompanionRegistry.refresh(this);
@@ -3355,11 +3413,59 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     }
 
     public boolean trySwapToToolType(Class<? extends Item> toolClass) {
-        ItemStack mainhand = this.getItemBySlot(EquipmentSlot.MAINHAND);
-        if (toolClass.isInstance(mainhand.getItem())) {
+        return this.takeInHand(stack -> toolClass.isInstance(stack.getItem()));
+    }
+
+    public boolean trySwapToToolForDrops(Class<? extends Item> toolClass, BlockState state) {
+        return this.takeInHand(stack -> toolClass.isInstance(stack.getItem()) && stack.isCorrectToolForDrops(state))
+                || this.trySwapToToolType(toolClass);
+    }
+
+    private boolean takeInHand(Predicate<ItemStack> wanted) {
+        if (wanted.test(this.getItemBySlot(EquipmentSlot.MAINHAND))) {
             return true;
         }
-        return this.trySwapToWeaponOfCategory(stack -> toolClass.isInstance(stack.getItem()));
+        return this.trySwapToWeaponOfCategory(wanted) || this.tryTakeFromTheBag(wanted);
+    }
+
+    private boolean tryTakeFromTheBag(Predicate<ItemStack> wanted) {
+        int bagSlot = this.bagSlotItCanTakeFrom(wanted);
+        if (bagSlot < 0) {
+            return false;
+        }
+        ItemStack held = this.getItemBySlot(EquipmentSlot.MAINHAND);
+        ItemStack taken = this.inventory.getItem(bagSlot);
+        this.inventory.setItem(bagSlot, ItemStack.EMPTY);
+        if (!held.isEmpty()) {
+            this.inventory.setItem(this.firstEmptyHotbarSlot(), held);
+        }
+        this.setItemSlot(EquipmentSlot.MAINHAND, taken);
+        return true;
+    }
+
+    private int bagSlotItCanTakeFrom(Predicate<ItemStack> wanted) {
+        if (!this.getItemBySlot(EquipmentSlot.MAINHAND).isEmpty() && this.firstEmptyHotbarSlot() < 0) {
+            return -1;
+        }
+        int bestSlot = -1;
+        ItemStack best = ItemStack.EMPTY;
+        for (int slot = HOTBAR_SIZE; slot < this.inventory.getContainerSize(); slot++) {
+            ItemStack candidate = this.inventory.getItem(slot);
+            if (!candidate.isEmpty() && wanted.test(candidate) && this.canReplaceCurrentItem(candidate, best)) {
+                bestSlot = slot;
+                best = candidate;
+            }
+        }
+        return bestSlot;
+    }
+
+    private int firstEmptyHotbarSlot() {
+        for (int slot = 0; slot < HOTBAR_SIZE; slot++) {
+            if (this.inventory.getItem(slot).isEmpty()) {
+                return slot;
+            }
+        }
+        return -1;
     }
 
     public boolean hasToolType(Class<? extends Item> toolClass) {
@@ -3371,17 +3477,17 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     }
 
     private boolean hasToolMatching(Class<? extends Item> toolClass, Predicate<ItemStack> filter) {
-        ItemStack mainhand = this.getItemBySlot(EquipmentSlot.MAINHAND);
-        if (toolClass.isInstance(mainhand.getItem()) && filter.test(mainhand)) {
+        Predicate<ItemStack> wanted = stack -> toolClass.isInstance(stack.getItem()) && filter.test(stack);
+        if (wanted.test(this.getItemBySlot(EquipmentSlot.MAINHAND))) {
             return true;
         }
         for (int i = 0; i < HOTBAR_SIZE; i++) {
             ItemStack candidate = this.inventory.getItem(i);
-            if (!candidate.isEmpty() && toolClass.isInstance(candidate.getItem()) && filter.test(candidate)) {
+            if (!candidate.isEmpty() && wanted.test(candidate)) {
                 return true;
             }
         }
-        return false;
+        return this.bagSlotItCanTakeFrom(wanted) >= 0;
     }
 
     public static boolean isPathUsable(@Nullable Path path, BlockPos target, double rangeSqr) {
@@ -3655,6 +3761,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         tag.putString("CustomBio", this.entityData.get(DATA_CUSTOM_BIO));
         tag.putInt("DefeatCount", this.defeatCount);
         this.defeatRecovery.save(tag);
+        this.ownerAbsence.save(tag);
         ListTag seenBiomesTag = new ListTag();
         for (NotableBiome biome : this.seenBiomes) {
             seenBiomesTag.add(StringTag.valueOf(biome.name()));
@@ -3812,6 +3919,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             this.defeatCount = tag.getInt("DefeatCount");
         }
         this.defeatRecovery.load(tag);
+        this.ownerAbsence.load(tag);
         this.seenBiomes.clear();
         ListTag seenBiomesTag = tag.getList("SeenBiomes", 8);
         for (int i = 0; i < seenBiomesTag.size(); i++) {

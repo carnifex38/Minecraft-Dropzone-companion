@@ -83,7 +83,7 @@ class BehaviorHintsTest {
     @Test
     void theAlliesAndEnemiesScreenLabelsEverySwitchItHolds() throws IOException {
         Map<String, String> lines = englishLines();
-        assertLine(lines, "dropzone.screen.relations.protect_from_owner", 0);
+        assertLine(lines, "dropzone.screen.relations.friendly_fire", 0);
         assertLine(lines, "dropzone.screen.relations.retaliate_against_players", 0);
         assertLine(lines, "dropzone.screen.relations.assist_strangers", 0);
     }

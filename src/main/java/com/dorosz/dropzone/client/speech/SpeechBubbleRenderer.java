@@ -3,6 +3,7 @@ package com.dorosz.dropzone.client.speech;
 import java.util.List;
 
 import com.dorosz.dropzone.client.healthbar.HealthBarTracker;
+import com.dorosz.dropzone.entity.CompanionBody;
 
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -188,7 +189,7 @@ public final class SpeechBubbleRenderer {
 
         Vec3 entityPos = entity.getPosition(partialTick);
         double worldX = entityPos.x;
-        double worldY = entityPos.y + entity.getBbHeight() + HEIGHT_OFFSET + HealthBarTracker.nameTagLift(entity.getId());
+        double worldY = entityPos.y + CompanionBody.drawnHeightOf(entity) + HEIGHT_OFFSET + HealthBarTracker.nameTagLift(entity.getId());
         double worldZ = entityPos.z;
         Vec3 camPos = camera.getPosition();
 

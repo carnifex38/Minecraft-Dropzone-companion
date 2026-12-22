@@ -49,7 +49,7 @@ public final class MiningSiteControlGameTests {
     private static final int PLACEMENT_TICK = 2;
     private static final int LOOP_CAP = 3000;
 
-    private static final class Rig {
+    static final class Rig {
         final GameTestHelper helper;
         final CompanionEntity companion;
         final UUID owner = UUID.randomUUID();

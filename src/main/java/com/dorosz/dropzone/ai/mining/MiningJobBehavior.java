@@ -3,8 +3,11 @@ package com.dorosz.dropzone.ai.mining;
 import com.dorosz.dropzone.ai.work.ControlLossReason;
 import com.dorosz.dropzone.ai.work.WorkJobBehavior;
 import com.dorosz.dropzone.entity.CompanionEntity;
+import com.dorosz.dropzone.entity.WorkJob;
 
+import net.minecraft.world.item.DiggerItem;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.PickaxeItem;
 
 public final class MiningJobBehavior implements WorkJobBehavior {
@@ -31,6 +34,11 @@ public final class MiningJobBehavior implements WorkJobBehavior {
     @Override
     public void debugReset(CompanionEntity companion) {
         CompanionMiningController.debugReset(companion);
+    }
+
+    @Override
+    public boolean isReservedCargo(CompanionEntity companion, ItemStack stack) {
+        return companion.isJobEnabled(WorkJob.MINING) && stack.getItem() instanceof DiggerItem;
     }
 
     @Override

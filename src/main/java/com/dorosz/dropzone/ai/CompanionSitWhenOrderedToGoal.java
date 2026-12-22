@@ -31,6 +31,10 @@ public class CompanionSitWhenOrderedToGoal extends SitWhenOrderedToGoal {
 
     @Override
     public boolean canContinueToUse() {
-        return super.canContinueToUse() && this.companion.shouldKeepSittingAtPost();
+        return (super.canContinueToUse() || this.waitsForAnAbsentOwner()) && this.companion.shouldKeepSittingAtPost();
+    }
+
+    private boolean waitsForAnAbsentOwner() {
+        return this.companion.getMode() != CompanionMode.HOME && this.companion.isTame() && this.companion.getOwner() == null;
     }
 }

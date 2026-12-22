@@ -1,5 +1,7 @@
 package com.dorosz.dropzone.client.debug;
 
+import com.dorosz.dropzone.entity.CompanionBody;
+
 import com.mojang.blaze3d.vertex.PoseStack;
 
 import net.minecraft.client.Minecraft;
@@ -36,7 +38,7 @@ public final class BarkDebugRenderer {
             int color = secondsUntilReady <= 0 ? 0xFF55FF55 : 0xFFFFFF55;
             DebugRenderer.renderFloatingText(
                     poseStack, bufferSource, text,
-                    entity.getX(), entity.getY() + entity.getBbHeight() + 0.5, entity.getZ(),
+                    entity.getX(), entity.getY() + CompanionBody.drawnHeightOf(entity) + 0.5, entity.getZ(),
                     color
             );
         });

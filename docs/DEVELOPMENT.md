@@ -1044,7 +1044,7 @@ Built 2026-12-19. The logic is pinned by unit tests and GameTests; the offer car
 
 ### Player relations: owner protection, allies and enemies
 
-- Not seen live yet, and the typed-name path and the Allies and Enemies screen need two players (a second account or a second client on the same world). Open a companion's Behavior tab and click Allies and Enemies. The screen should list "Protect my companions from me" (on), empty Allies and Enemies lists, a name box with Add Ally and Add Enemy, and Done, with a second switch, "Retaliate Against Players", under the first (added 2026-12-14, not seen live; it is the setting of the companion whose Behavior tab you opened the screen from: flip it, press Done, reopen the screen and confirm it stayed, and open the screen from a second companion and confirm it shows that companion's own value); check it at GUI scales 1 to 4 (the title and the footer stay put, the rows between them scroll, nothing runs off the window).
+- Not seen live yet, and the typed-name path and the Allies and Enemies screen need two players (a second account or a second client on the same world). Open a companion's Behavior tab and click Allies and Enemies. The screen should list "Friendly Fire" (off; until 2026-12-22 the same setting read "Protect my companions from me" and showed on), empty Allies and Enemies lists, a name box with Add Ally and Add Enemy, and Done, with a second switch, "Retaliate Against Players", under the first (added 2026-12-14, not seen live; it is the setting of the companion whose Behavior tab you opened the screen from: flip it, press Done, reopen the screen and confirm it stayed, and open the screen from a second companion and confirm it shows that companion's own value); check it at GUI scales 1 to 4 (the title and the footer stay put, the rows between them scroll, nothing runs off the window).
 - With protection on (the default), hit your own companion with a sword, an axe sweep, a bow, a trident and a lit TNT block: no damage, no knockback, no red flash, and it never turns on you or defends itself. Turn the switch off and the same hits hurt it. Lava, a fall and `/kill` still hurt it with the switch on.
 - Type the second player's exact name, press Add Ally, and confirm the row appears and the second player's blows (melee and arrows) do nothing to your companion, while a third player's still do. Click the row to remove them and confirm their blows land again.
 - With the second player an Ally, hit them yourself and make a mob hit them: your companion must never attack them or retaliate even with Retaliate Against Players on, and with Assist Strangers on it should still help them against the mob.
@@ -1060,7 +1060,7 @@ Built 2026-12-19. The logic is pinned by unit tests and GameTests; the offer car
 - **Retaliate Against Players now defaults ON** (fixed after a code review caught it silently defaulting off, which broke plain self-defense against a player attacker for every companion, not just cross-player assist - a real regression from pre-existing behavior). With it left on (the default), have another player or a stranger's companion attack A or A's owner directly; confirm A fights back against the specific attacker only - not every companion that player owns, and not that player's other companions if only one of them attacked.
 - With Retaliate Against Players explicitly turned off, confirm A never fights back against a player or another player's companion, even after being hit directly, while still fighting back against ordinary hostile mobs as normal.
 - Confirm a companion never attacks another companion sharing its own owner, or that owner, regardless of either toggle's state.
-- Assist Strangers and Retaliate Against Players are both on the Behavior tab's Allies and Enemies screen, under "Protect my companions from me" (neither is in Home Base's Duties list), since they apply in every mode, not just Home. Assist Strangers moved there from the Behavior tab on 2026-12-16 (not seen live): open the screen from a companion, flip each switch, close and reopen it to confirm both stay as set, and confirm a second companion keeps its own settings.
+- Assist Strangers and Retaliate Against Players are both on the Behavior tab's Allies and Enemies screen, under "Friendly Fire" (neither is in Home Base's Duties list), since they apply in every mode, not just Home. Assist Strangers moved there from the Behavior tab on 2026-12-16 (not seen live): open the screen from a companion, flip each switch, close and reopen it to confirm both stay as set, and confirm a second companion keeps its own settings.
 - Release a companion with both toggles in a non-default state (Assist Strangers on, Retaliate Against Players off), then have a different player tame it. Confirm the newly-tamed companion starts with Assist Strangers off and Retaliate Against Players on - its own factory defaults, not whatever the previous owner left them at (a real bug found and fixed in the same review pass: `release()` reset every Home Base duty but not these two).
 
 ### Rendering and skins
@@ -1082,8 +1082,8 @@ For performance, `/dropzone debugprofile` toggles the companion AI profiler: a `
 - Right-click your own tame wolf with the tag: the action bar names the wolf, the tag's tooltip shows the name, and the wolf does not sit or stand. Try an untamed wolf, another player's wolf, a cow, and a tame parrot and read each message.
 - Open a Ranger's inventory screen: the Animal slot is under the stats box, shows a faint tag outline when empty, takes only the tag, and shift-click from your inventory fills it. Switch the companion to another profile and confirm the tag comes back to your inventory. Release the companion with the tag equipped and confirm it comes back.
 - With a registered tag in the Animal slot, a copy of the animal appears beside the Ranger within a second, keeps its name, and follows the Ranger rather than you. Walk far away and confirm the copy keeps up or is brought beside the Ranger once it is as far as the Ranger's Tether Distance (12 blocks by default; raise it to Large and confirm the copy now walks over from 20 blocks instead). Swap in a tag registered to another animal and confirm the copy changes. Take the tag out, or switch the profile, and confirm the copy vanishes.
-- Kill the copy: nothing drops, no experience appears, the action bar says it returns in 2 minutes, and a new copy arrives after 2 minutes, also after saving and reloading the world during the wait. With "Protect my companions from me" on (the default), hit the copy yourself, also with Hackers 'n Slashers weapons, and confirm no health is lost, nothing reacts and the copy does not attack you; turn the switch off and confirm your blows now hurt it and it still does not attack you; put a player on your Allies list and confirm their blows do nothing; right-click the copy and confirm nothing happens.
-- Wound the copy (a skeleton or a few blows with the switch off), then stay out of fights: it should mend about 1 health every 2 seconds and stop at full health, and not mend while it or the Ranger is fighting or within 5 seconds of a blow; the registered original should not mend.
+- Kill the copy: nothing drops, no experience appears, the action bar says it returns in 2 minutes, and a new copy arrives after 2 minutes, also after saving and reloading the world during the wait. With "Friendly Fire" off (the default), hit the copy yourself, also with Hackers 'n Slashers weapons, and confirm no health is lost, nothing reacts and the copy does not attack you; turn the switch on and confirm your blows now hurt it and it still does not attack you; put a player on your Allies list and confirm their blows do nothing; right-click the copy and confirm nothing happens.
+- Wound the copy (a skeleton or a few blows with Friendly Fire on), then stay out of fights: it should mend about 1 health every 2 seconds and stop at full health, and not mend while it or the Ranger is fighting or within 5 seconds of a blow; the registered original should not mend.
 - Leave and re-enter the world and confirm there is one copy, not two. Take the Ranger through a portal and confirm the copy appears beside it in the new dimension and none is left behind.
 - Send the Ranger at a monster (or let it find one) and confirm the copy runs to the same monster and attacks it, and stops when the monster dies or the Ranger loses interest. Wound the copy badly and confirm it keeps fighting instead of running away. Put a closed door, a fence gate, a ladder or a one-block gap between the copy and the Ranger and confirm the copy gets through the way the companion does. Hit the Ranger by accident and confirm the copy does not turn on you.
 - Summon the Ranger from the Companion List (K) from 15 and from 30 blocks away, with the copy not fighting: the copy should pop in beside the Ranger within a second. Summon it while the copy is fighting a monster more than 12 blocks from where the Ranger lands: the copy keeps fighting and is brought beside the Ranger once the monster is dead. A summon through a portal removes the copy and a new one appears beside the Ranger. The GameTests cover the first two cases (`aSummonedRangersCopy...`, `aCopyInAFightStaysWithItWhenItsRangerIsSummonedAwayAndFollowsOnceItIsOver`); the portal case and the real Summon button were not seen live.
@@ -1246,6 +1246,53 @@ Turn on `/dropzone debugpath`. The blue squares are the planned route, the red s
 - Rail track across open ground: straight to the square before the track, across it in one step, straight on.
 - Several followers: with two or more companions following in the open, watch for two of them converging on one line and for any stop-and-go. This has not been seen in a live game.
 - Arrival: a companion sent to a chest, a bed or a work spot should still end on the same block as before.
+
+## Stepped wall live check (2026-12-22)
+
+Pinned by thirteen GameTests (`docs/IMPLEMENTATION.md`, "No diagonal jump past the corner of a block"); not seen in a live game. At the wall of red nether bricks that runs diagonally on the server, stand on the far side of it from the companion, near one of its inner corners, with the companion following.
+
+- The companion should turn away from the wall and walk round through the door. It should not stand in an inner corner facing the wall, and with `/dropzone debugpath` on the route line should never pass between two wall blocks that touch only at their corners.
+- Try it beside the lit brazier and over the magma blocks in the floor, the two places in the maintainer's pictures.
+- A diagonal jump over a real gap, with open air on both sides, should still be taken. One with a block beside the takeoff or the landing is no longer planned.
+
+## Carpet under a low ceiling live check (2026-12-22)
+
+Pinned by seven GameTests (`docs/IMPLEMENTATION.md`, "The body is player height"); not seen in a live game. The client and the server must both run the new jar.
+
+- At the carpeted spot from the maintainer's pictures, with a block two above the floor, the companion should walk onto and off the carpet without stopping.
+- Look at a companion in the open: the figure, the name tag, the health bar and a speech bubble should sit where they did, and the portraits in the companion windows should be centred as before. Nothing tests these.
+- With F3+B the box should end 0.2 below the top of the head.
+- Mining and wood cutting reach should be unchanged; the eyes were kept at their old height.
+
+## Track beside a raised block live check (2026-12-22)
+
+Pinned by four new GameTests (`docs/IMPLEMENTATION.md`, "No way through the air above a rail track"); not seen in a live game. In the mine corridor from the maintainer's pictures, with `/dropzone debugpath` on, send the companion along the track past the single raised block and the pillars.
+
+- No route square should be drawn one block above the rails. Squares on the track sit at floor level.
+- The companion should not turn on the spot under a square. It should walk the floor beside the track where there is one, and the track itself where there is not.
+- From a block or platform beside a track it should step down onto the track and walk on.
+- It may climb over a single block that stands on the floor beside the track rather than step onto the rails; that is expected.
+
+## Tools carried in the bag live check (2026-12-22)
+
+Pinned by 17 new GameTests (`docs/IMPLEMENTATION.md`, "The right tool from the whole inventory"); not seen in a live game. Give a miner a pickaxe on the hotbar, leave at least one hotbar slot empty, put an axe and a shovel in the bag rows, and start a Room that runs through mineshaft wood, dirt or gravel.
+
+- At the first plank the companion should hold the axe and the plank should break in about half a second with an iron axe. At dirt or gravel it should hold the shovel.
+- After that the axe and shovel should be on the hotbar or in the hand, no longer in the bag rows.
+- After a chest trip a pickaxe, axe, shovel or hoe still in the bag rows should still be there; stone and ore should be gone.
+- With every hotbar slot filled and a tool in hand, a tool in the bag is not used. That is the rule, not a fault: free one hotbar slot.
+- Without an axe a plank should take about three seconds, not ten.
+
+## Owner away live check (2026-12-22)
+
+Pinned by 23 GameTests and 9 unit tests (`docs/IMPLEMENTATION.md`, "A follower whose owner left the server"); not seen in a live game. It needs a dedicated server (or a LAN world) and two players, because a companion only acts while somebody keeps its area loaded.
+
+- With a companion following in the wild, the owner logs out while the second player stands near. Within about a second the companion should sit where it stands, and its Behavior should read Stay. It should stand up for a monster that comes within 16 blocks and walk back to the spot afterwards.
+- The owner logs back in: within about a second the companion should stand up and follow again.
+- The same within the companion's Work Radius of its home (32 blocks unless changed): it should switch to Home, walk back and go about its jobs, and follow again when the owner returns.
+- A companion the owner put on Stay, Wander or Home should keep that mode through the log-out and the log-in.
+- With `/dropzone debugpath` on, the console should show one `owner is not on the server, waiting in mode ...` line per companion and no stream of `CompanionSitWhenOrderedToGoal.canUse() -> true` lines.
+- An owner who walks through a portal has not left: the followers should come along as before.
 
 ## Pathfinding fallback versions (2026-12-22)
 

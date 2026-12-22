@@ -33,6 +33,10 @@ public record EditPlayerRelationsPayload(Operation operation, boolean flag, Stri
         return new EditPlayerRelationsPayload(Operation.SET_PROTECT_FROM_OWNER, protect, "", NO_PLAYER);
     }
 
+    public static EditPlayerRelationsPayload setFriendlyFire(boolean friendlyFire) {
+        return setProtectFromOwner(!friendlyFire);
+    }
+
     public static EditPlayerRelationsPayload add(PlayerRelations.Kind kind, String name) {
         return new EditPlayerRelationsPayload(kind == PlayerRelations.Kind.ALLY ? Operation.ADD_ALLY : Operation.ADD_ENEMY, false, name, NO_PLAYER);
     }

@@ -1286,6 +1286,35 @@ public final class DropzoneGameTests {
     }
 
     @GameTest(template = "empty")
+    public static void miningSwapsAWeakPickaxeInHandForOneInTheBagThatCanHarvestTheOre(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeMiner(helper);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.WOODEN_PICKAXE));
+        int bagSlot = CompanionEntity.HOTBAR_SIZE + 12;
+        companion.getInventory().setItem(bagSlot, new ItemStack(Items.IRON_PICKAXE));
+
+        BlockPos orePos = helper.absolutePos(new BlockPos(1, 2, 0));
+        placeExposedOre(helper, orePos, Blocks.IRON_ORE.defaultBlockState());
+
+        helper.assertTrue(CompanionMiningController.isActive(companion), "an iron pickaxe in the bag is enough to go for iron ore");
+        helper.assertValueEqual(companion.getMiningState().targetPos(), orePos, "wrong mining target chosen");
+
+        CompanionMiningController.tick(companion);
+
+        helper.assertTrue(helper.getLevel().getBlockState(orePos).isAir(), "the ore was not mined");
+        helper.assertTrue(companion.getItemBySlot(EquipmentSlot.MAINHAND).is(Items.IRON_PICKAXE), "the iron pickaxe was not taken from the bag");
+        helper.assertTrue(companion.getInventory().getItem(0).is(Items.WOODEN_PICKAXE), "the wooden pickaxe should move to the first free hotbar slot");
+        helper.assertTrue(companion.getInventory().getItem(bagSlot).isEmpty(), "the bag slot the pickaxe came from should be empty");
+        boolean gotRawIron = false;
+        for (int slot = CompanionEntity.HOTBAR_SIZE; slot < companion.getInventory().getContainerSize(); slot++) {
+            if (companion.getInventory().getItem(slot).is(Items.RAW_IRON)) {
+                gotRawIron = true;
+            }
+        }
+        helper.assertTrue(gotRawIron, "the ore's drop should be in the bag, which only the iron pickaxe can earn");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void miningNeverTargetsOreOnlyExposedToLava(GameTestHelper helper) {
         CompanionEntity companion = setUpHomeMiner(helper);
 
@@ -1850,6 +1879,25 @@ public final class DropzoneGameTests {
     }
 
     @GameTest(template = "empty")
+    public static void woodCuttingChopsWithAnAxeCarriedInTheBag(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeWoodcutter(helper);
+        int bagSlot = CompanionEntity.HOTBAR_SIZE + 7;
+        companion.getInventory().setItem(bagSlot, new ItemStack(Items.IRON_AXE));
+
+        BlockPos logPos = helper.absolutePos(new BlockPos(1, 2, 0));
+        helper.getLevel().setBlockAndUpdate(logPos, Blocks.OAK_LOG.defaultBlockState());
+
+        helper.assertTrue(CompanionWoodCuttingController.isActive(companion), "an axe in the bag should be enough to go for the log");
+
+        CompanionWoodCuttingController.tick(companion);
+
+        helper.assertTrue(helper.getLevel().getBlockState(logPos).isAir(), "the log was not chopped");
+        helper.assertTrue(companion.getItemBySlot(EquipmentSlot.MAINHAND).is(Items.IRON_AXE), "the axe was not taken from the bag");
+        helper.assertFalse(companion.getInventory().getItem(bagSlot).is(Items.IRON_AXE), "the axe should have left its bag slot");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void woodCuttingBlacklistExcludesConfiguredLog(GameTestHelper helper) {
         CompanionEntity companion = setUpHomeWoodcutter(helper);
         companion.setWorkJobBlacklist(WorkJob.WOOD_CUTTING, Set.of(BuiltInRegistries.ITEM.getKey(Items.OAK_LOG)));
@@ -2186,6 +2234,59 @@ public final class DropzoneGameTests {
             }
         }
         helper.assertTrue(chestHasSapling, "a sapling should deposit normally once the job that reserves it is disabled");
+        helper.succeed();
+    }
+
+    private static Container emptyTheBagOfAMinerIntoAChestBesideAMiningSite(GameTestHelper helper, CompanionEntity companion) {
+        BlockPos chestPos = helper.absolutePos(new BlockPos(1, 2, 0));
+        helper.getLevel().setBlockAndUpdate(chestPos, Blocks.CHEST.defaultBlockState());
+        BlockPos siteMarker = helper.absolutePos(new BlockPos(1, 2, 2));
+        placeFieldMarker(helper, siteMarker);
+        markerAt(helper, siteMarker).setCategory(WorkJob.MINING);
+        companion.rememberLastWorkSite(siteMarker);
+        companion.setPos(chestPos.getX() + 0.5, chestPos.getY(), chestPos.getZ() + 0.5);
+
+        companion.getInventory().setItem(CompanionEntity.HOTBAR_SIZE, new ItemStack(Items.IRON_AXE));
+        companion.getInventory().setItem(CompanionEntity.HOTBAR_SIZE + 1, new ItemStack(Items.IRON_SHOVEL));
+        companion.getInventory().setItem(CompanionEntity.HOTBAR_SIZE + 2, new ItemStack(Items.COBBLESTONE, 10));
+
+        ChestVisit chestVisit = new ChestVisit();
+        boolean finished = false;
+        for (int tick = 0; tick < 20 && !finished; tick++) {
+            finished = CompanionBreakController.tickDepositTrip(companion, tick, chestVisit);
+        }
+        helper.assertTrue(finished, "the deposit trip should finish beside the chest");
+        return AssignedStorage.resolveContainerAt(helper.getLevel(), chestPos).orElseThrow();
+    }
+
+    @GameTest(template = "empty")
+    public static void breakDepositTripKeepsAMinersDiggingToolsInCargo(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeMiner(helper);
+        Container chest = emptyTheBagOfAMinerIntoAChestBesideAMiningSite(helper, companion);
+
+        helper.assertTrue(companion.getInventory().getItem(CompanionEntity.HOTBAR_SIZE).is(Items.IRON_AXE), "the axe should stay in the bag for the next wood");
+        helper.assertTrue(
+                companion.getInventory().getItem(CompanionEntity.HOTBAR_SIZE + 1).is(Items.IRON_SHOVEL), "the shovel should stay in the bag for the next dirt"
+        );
+        helper.assertTrue(companion.getInventory().getItem(CompanionEntity.HOTBAR_SIZE + 2).isEmpty(), "the cobblestone should still be dropped off");
+        helper.assertFalse(AssignedStorage.hasItem(chest, Items.IRON_AXE), "the axe should never reach the chest");
+        helper.assertFalse(AssignedStorage.hasItem(chest, Items.IRON_SHOVEL), "the shovel should never reach the chest");
+        helper.assertValueEqual(AssignedStorage.countItem(chest, Items.COBBLESTONE), 10, "the cobblestone should be in the chest");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void breakDepositTripDepositsDiggingToolsWhenMiningIsDisabled(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeMiner(helper);
+        companion.setJobEnabled(WorkJob.MINING, false);
+        Container chest = emptyTheBagOfAMinerIntoAChestBesideAMiningSite(helper, companion);
+
+        helper.assertTrue(companion.getInventory().getItem(CompanionEntity.HOTBAR_SIZE).isEmpty(), "an axe is not hoarded once Mining is switched off");
+        helper.assertTrue(
+                companion.getInventory().getItem(CompanionEntity.HOTBAR_SIZE + 1).isEmpty(), "a shovel is not hoarded once Mining is switched off"
+        );
+        helper.assertTrue(AssignedStorage.hasItem(chest, Items.IRON_AXE), "the axe should be in the chest");
+        helper.assertTrue(AssignedStorage.hasItem(chest, Items.IRON_SHOVEL), "the shovel should be in the chest");
         helper.succeed();
     }
 
@@ -22230,6 +22331,24 @@ public final class DropzoneGameTests {
         }
         helper.assertValueEqual(relations.add(owner, PlayerRelations.Kind.ALLY, UUID.randomUUID(), "Extra"), PlayerRelations.AddResult.LIST_FULL, "adding past the cap");
         helper.assertValueEqual(relations.add(owner, PlayerRelations.Kind.ENEMY, UUID.randomUUID(), "Other"), PlayerRelations.AddResult.ADDED, "the other list is capped separately");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    @SuppressWarnings("removal")
+    public static void theFriendlyFireSwitchIsOffByDefaultAndIsTheReverseOfProtectionFromTheOwner(GameTestHelper helper) {
+        ServerPlayer owner = helper.makeMockServerPlayerInLevel();
+        UUID ownerId = owner.getUUID();
+        helper.assertFalse(relationsOf(helper).snapshot(ownerId).friendlyFire(), "friendly fire should be off by default");
+        helper.assertFalse(PlayerRelations.Snapshot.DEFAULT.friendlyFire(), "friendly fire should be off for an owner who never opened the screen");
+
+        PlayerRelationsEdits.apply(owner, EditPlayerRelationsPayload.setFriendlyFire(true));
+        helper.assertTrue(relationsOf(helper).snapshot(ownerId).friendlyFire(), "the switch should read on after it was switched on");
+        helper.assertFalse(relationsOf(helper).protectsFromOwner(ownerId), "friendly fire on should end the protection from the owner");
+
+        PlayerRelationsEdits.apply(owner, EditPlayerRelationsPayload.setFriendlyFire(false));
+        helper.assertFalse(relationsOf(helper).snapshot(ownerId).friendlyFire(), "the switch should read off after it was switched off");
+        helper.assertTrue(relationsOf(helper).protectsFromOwner(ownerId), "friendly fire off should restore the protection from the owner");
         helper.succeed();
     }
 

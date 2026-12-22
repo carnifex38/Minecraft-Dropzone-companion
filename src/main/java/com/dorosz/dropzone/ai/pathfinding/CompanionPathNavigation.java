@@ -296,7 +296,11 @@ public class CompanionPathNavigation extends GroundPathNavigation {
                     return;
                 }
             }
+            Path followed = this.path;
             super.followThePath();
+            if (this.path == null) {
+                this.rememberAJumpItNeverStarted(followed);
+            }
             return;
         }
         Vec3 spot = this.mob.position();
@@ -310,6 +314,18 @@ public class CompanionPathNavigation extends GroundPathNavigation {
             this.path.advance();
         }
         this.doStuckDetection(spot);
+    }
+
+    private void rememberAJumpItNeverStarted(Path abandoned) {
+        int next = abandoned.getNextNodeIndex();
+        if (next <= 0 || next >= abandoned.getNodeCount()) {
+            return;
+        }
+        Node from = abandoned.getNode(next - 1);
+        Node to = abandoned.getNode(next);
+        if (PathExecutionController.isJumpBetween(from, to)) {
+            this.companionNodeEvaluator.failureTracker().recordFailure(from.asBlockPos(), to.asBlockPos());
+        }
     }
 
     private void planAFreshRoute() {

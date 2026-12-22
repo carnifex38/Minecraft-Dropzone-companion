@@ -24,6 +24,7 @@ public class CompanionNodeEvaluator extends WalkNodeEvaluator {
 
     private static final int[] JUMP_LANDING_DISTANCES = {2, 3};
     private static final int[] SWIM_RISES = {1, -1};
+    private static final int CELLS_ABOVE_ITS_FEET_A_JUMPING_BODY_PASSES_THROUGH = 3;
 
     private static final int[][] JUMP_DIRECTIONS = {
             {0, -1}, {1, -1}, {1, 0}, {1, 1}, {0, 1}, {-1, 1}, {-1, 0}, {-1, -1}
@@ -103,6 +104,9 @@ public class CompanionNodeEvaluator extends WalkNodeEvaluator {
             this.uncachedPathTypeLookups++;
         }
         PathType pathType = super.getPathType(context, x, y, z);
+        if (pathType != PathType.OPEN && isAirWithOnlyATrackUnderIt(context, x, y, z)) {
+            return PathType.OPEN;
+        }
         if (pathType == PathType.FENCE && isClosedFenceGate(context, x, y, z)) {
             return PathType.DOOR_WOOD_CLOSED;
         }
@@ -110,6 +114,10 @@ public class CompanionNodeEvaluator extends WalkNodeEvaluator {
             return PathType.DAMAGE_OTHER;
         }
         return pathType;
+    }
+
+    private static boolean isAirWithOnlyATrackUnderIt(PathfindingContext context, int x, int y, int z) {
+        return context.getPathTypeFromState(x, y - 1, z) == PathType.RAIL && context.getPathTypeFromState(x, y, z) == PathType.OPEN;
     }
 
     private boolean isClosedFenceGate(PathfindingContext context, int x, int y, int z) {
@@ -243,10 +251,30 @@ public class CompanionNodeEvaluator extends WalkNodeEvaluator {
             return null;
         }
         Node landing = findLanding(from, x, z);
-        if (landing == null || !isArcRoughlyClear(from.x, from.y, from.z, x, z)) {
+        if (landing == null || !isArcRoughlyClear(from.x, from.y, from.z, x, z) || !hasBodyRoomBesideEveryDiagonalStep(from, landing)) {
             return null;
         }
         return landing;
+    }
+
+    private boolean hasBodyRoomBesideEveryDiagonalStep(Node from, Node landing) {
+        int stepX = Integer.signum(landing.x - from.x);
+        int stepZ = Integer.signum(landing.z - from.z);
+        if (stepX == 0 || stepZ == 0) {
+            return true;
+        }
+        int steps = Math.abs(landing.x - from.x);
+        for (int step = 0; step < steps; step++) {
+            int x = from.x + stepX * step;
+            int z = from.z + stepZ * step;
+            int lowestFeet = step == steps - 1 ? landing.y : from.y;
+            for (int y = lowestFeet; y < from.y + CELLS_ABOVE_ITS_FEET_A_JUMPING_BODY_PASSES_THROUGH; y++) {
+                if (!hasNoCollision(x + stepX, y, z) || !hasNoCollision(x, y, z + stepZ)) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     @Nullable

@@ -48,6 +48,7 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.AxeItem;
 import net.minecraft.world.item.HoeItem;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.PickaxeItem;
 import net.minecraft.world.item.ShovelItem;
@@ -1086,7 +1087,7 @@ public final class CompanionMiningController {
         ensureToolEquippedFor(companion, state);
         ItemStack tool = companion.getItemBySlot(EquipmentSlot.MAINHAND);
         float toolSpeed = Math.max(1.0F, tool.getDestroySpeed(state));
-        float factor = tool.isCorrectToolForDrops(state) ? RESCUE_DIG_CORRECT_TOOL_FACTOR : RESCUE_DIG_WRONG_TOOL_FACTOR;
+        float factor = digsAtTheRightToolPace(tool, state) ? RESCUE_DIG_CORRECT_TOOL_FACTOR : RESCUE_DIG_WRONG_TOOL_FACTOR;
         return Mth.clamp(Mth.ceil(state.getDestroySpeed(level, pos) * factor / toolSpeed), RESCUE_DIG_MIN_TICKS, RESCUE_DIG_MAX_TICKS);
     }
 
@@ -1100,6 +1101,10 @@ public final class CompanionMiningController {
 
     private static boolean needsBetterPickaxe(ItemStack tool, BlockState state) {
         return state.is(BlockTags.MINEABLE_WITH_PICKAXE) && !tool.isCorrectToolForDrops(state);
+    }
+
+    private static boolean digsAtTheRightToolPace(ItemStack tool, BlockState state) {
+        return !state.requiresCorrectToolForDrops() || tool.isCorrectToolForDrops(state);
     }
 
     private enum SiteBreak {
@@ -1127,7 +1132,7 @@ public final class CompanionMiningController {
                 return SiteBreak.READY;
             }
             int required = DigTiming.ticksToBreak(
-                    blockState.getDestroySpeed(level, target), tool.getDestroySpeed(blockState), tool.isCorrectToolForDrops(blockState)
+                    blockState.getDestroySpeed(level, target), tool.getDestroySpeed(blockState), digsAtTheRightToolPace(tool, blockState)
             );
             state.beginBreaking(target, required);
         }
@@ -1364,7 +1369,7 @@ public final class CompanionMiningController {
         if (leavesCompanionOverAHole(companion, level, pos)) {
             return false;
         }
-        ensurePickaxeEquipped(companion);
+        companion.trySwapToToolForDrops(PickaxeItem.class, state);
         ItemStack tool = companion.getItemBySlot(EquipmentSlot.MAINHAND);
         if (!tool.isCorrectToolForDrops(state)) {
             return false;
@@ -1388,19 +1393,20 @@ public final class CompanionMiningController {
         return true;
     }
 
-    private static void ensurePickaxeEquipped(CompanionEntity companion) {
-        companion.trySwapToToolType(PickaxeItem.class);
+    private static void ensureToolEquippedFor(CompanionEntity companion, BlockState state) {
+        companion.trySwapToToolForDrops(diggingToolFor(state), state);
     }
 
-    private static void ensureToolEquippedFor(CompanionEntity companion, BlockState state) {
+    private static Class<? extends Item> diggingToolFor(BlockState state) {
         if (state.is(BlockTags.MINEABLE_WITH_SHOVEL)) {
-            companion.trySwapToToolType(ShovelItem.class);
-        } else if (state.is(BlockTags.MINEABLE_WITH_AXE)) {
-            companion.trySwapToToolType(AxeItem.class);
-        } else if (state.is(BlockTags.MINEABLE_WITH_HOE)) {
-            companion.trySwapToToolType(HoeItem.class);
-        } else {
-            ensurePickaxeEquipped(companion);
+            return ShovelItem.class;
         }
+        if (state.is(BlockTags.MINEABLE_WITH_AXE)) {
+            return AxeItem.class;
+        }
+        if (state.is(BlockTags.MINEABLE_WITH_HOE)) {
+            return HoeItem.class;
+        }
+        return PickaxeItem.class;
     }
 }

@@ -271,7 +271,7 @@
   "dropzone.hint.setting.food_at_hand": "Food a companion keeps in its hotbar at home, refilled from a Kitchen chest once half is gone. At home it eats below 75% health.",
   "dropzone.hint.setting.tether_distance": "How far from you a follower gets before teleporting to catch up, as does a Ranger's animal once its fight ends. Also limits mining range.",
   "dropzone.hint.setting.use_lantern": "Holds a lantern for light in the dark, when one is carried.",
-  "dropzone.hint.setting.allies_and_enemies": "Players never attacked, players fought on sight, and switches: protect from your own blows, fight back at players, help strangers against mobs.",
+  "dropzone.hint.setting.allies_and_enemies": "Players never attacked, players fought on sight, and switches: friendly fire from you, fight back at players, help strangers against mobs.",
   "dropzone.hint.setting.chat_settings": "Opens the display settings: when health bars show above companions, how much they talk, and whether speech bubbles show.",
   "dropzone.hint.setting.release": "Frees the companion from your service. Click twice to confirm.",
 
@@ -563,7 +563,7 @@
   "dropzone.worksite.until_have": "Until have",
   "dropzone.worksite.do_times": "Do times",
   "dropzone.screen.relations.title": "Allies and Enemies",
-  "dropzone.screen.relations.protect_from_owner": "Protect my companions from me",
+  "dropzone.screen.relations.friendly_fire": "Friendly Fire",
   "dropzone.screen.relations.retaliate_against_players": "Retaliate Against Players",
   "dropzone.screen.relations.assist_strangers": "Assist Strangers",
   "dropzone.screen.relations.allies": "Allies (never attacked)",

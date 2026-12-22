@@ -1,5 +1,7 @@
 package com.dorosz.dropzone.client.gui;
 
+import com.dorosz.dropzone.entity.CompanionBody;
+
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.world.entity.LivingEntity;
@@ -39,7 +41,7 @@ public final class EntityPreviewRenderer {
         entity.yHeadRotO = entity.getYRot();
 
         float entityScale = entity.getScale();
-        Vector3f translate = new Vector3f(0.0F, entity.getBbHeight() / 2.0F + yOffset * entityScale, 0.0F);
+        Vector3f translate = new Vector3f(0.0F, CompanionBody.drawnHeightOf(entity) / 2.0F + yOffset * entityScale, 0.0F);
         float finalScale = scale / entityScale;
         InventoryScreen.renderEntityInInventory(guiGraphics, centerX, centerY, finalScale, translate, pose, tilt, entity);
 

@@ -219,8 +219,10 @@ public class PathExecutionController {
         if (index <= 0 || index >= path.getNodeCount()) {
             return false;
         }
-        Node from = path.getNode(index - 1);
-        Node to = path.getNode(index);
+        return isJumpBetween(path.getNode(index - 1), path.getNode(index));
+    }
+
+    static boolean isJumpBetween(Node from, Node to) {
         return Math.max(Math.abs(to.x - from.x), Math.abs(to.z - from.z)) >= 2;
     }
 
