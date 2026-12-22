@@ -36,6 +36,8 @@ public final class SwimmingGameTests {
     private static final int HAZARD_X = 7;
     private static final int HEADROOM = 3;
     private static final int FAILED_SEARCH_MEMORY_MARGIN_TICKS = 10;
+    private static final int DEPTH_OF_THE_DEEP_WATER = 8;
+    private static final int AIR_TICKS_TOO_FEW_FOR_THE_BOTTOM = 80;
 
     private static void buildFloodedCorridor(GameTestHelper helper, int depth) {
         ServerLevel level = helper.getLevel();
@@ -61,20 +63,7 @@ public final class SwimmingGameTests {
     }
 
     private static CompanionEntity companionAt(GameTestHelper helper, BlockPos spot) {
-        CompanionEntity companion = ModEntityTypes.COMPANION.get().create(helper.getLevel());
-        companion.setUUID(UUID.randomUUID());
-        companion.setTame(true, false);
-        companion.setOwnerUUID(UUID.randomUUID());
-        BlockPos start = helper.absolutePos(spot);
-        companion.setHomePos(start, helper.getLevel().dimension());
-        companion.setHomeRadius(64);
-        companion.setMode(CompanionMode.HOME);
-        companion.setPos(start.getX() + 0.5D, start.getY(), start.getZ() + 0.5D);
-        helper.getLevel().addFreshEntity(companion);
-        companion.setOnGround(true);
-        companion.goalSelector.removeAllGoals(goal -> !(goal instanceof FloatGoal));
-        companion.targetSelector.removeAllGoals(goal -> true);
-        return companion;
+        return PathfindingTestCompanions.withNoGoalsButFloating(helper, spot);
     }
 
     private static boolean reaches(Path path) {
@@ -113,6 +102,26 @@ public final class SwimmingGameTests {
             helper.assertTrue(planned[0] && companion.onGround() && companion.blockPosition().equals(target), "the companion never reached the far bank");
             helper.assertTrue(leastAir[0] >= CompanionSwimming.AIR_TICKS_THAT_END_THE_BREATHER,
                     "the companion was down to " + leastAir[0] + " ticks of air on a crossing it could make on the surface");
+        });
+    }
+
+    @GameTest(template = "empty", batch = "swimmingDeep", timeoutTicks = 100)
+    public static void aDiveThatTheAirLeftDoesNotCoverIsPlannedOnlyToWhereTheCompanionCanBreathe(GameTestHelper helper) {
+        buildFloodedCorridor(helper, DEPTH_OF_THE_DEEP_WATER);
+        CompanionEntity companion = companionAt(helper, new BlockPos(CORRIDOR_FIRST_X + 1, DEPTH_OF_THE_DEEP_WATER + 2, CORRIDOR_Z));
+        BlockPos bottom = helper.absolutePos(new BlockPos(HAZARD_X, 2, CORRIDOR_Z));
+        ServerLevel level = helper.getLevel();
+        helper.runAtTickTime(5, () -> {
+            Path onAFullBreath = companion.getNavigation().createPath(bottom, 0);
+            helper.assertTrue(reaches(onAFullBreath), "a companion with full lungs planned no dive to the bottom, so the test shows nothing");
+            helper.assertValueEqual(onAFullBreath.getEndNode().asBlockPos(), bottom, "where a dive on a full breath ends");
+
+            companion.setAirSupply(AIR_TICKS_TOO_FEW_FOR_THE_BOTTOM);
+            Path shortOfAir = companion.getNavigation().createPath(bottom, 0);
+            helper.assertTrue(!reaches(shortOfAir), "a companion with " + AIR_TICKS_TOO_FEW_FOR_THE_BOTTOM + " ticks of air planned the whole dive to the bottom");
+            helper.assertTrue(shortOfAir == null || !CompanionSwimming.isSubmergedCell(level, shortOfAir.getEndNode().asBlockPos()),
+                    "a companion short of air was sent to stop under water at " + (shortOfAir == null ? null : shortOfAir.getEndNode().asBlockPos().subtract(helper.absolutePos(BlockPos.ZERO))));
+            helper.succeed();
         });
     }
 

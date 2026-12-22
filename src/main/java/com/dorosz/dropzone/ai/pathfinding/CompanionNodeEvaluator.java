@@ -165,6 +165,16 @@ public class CompanionNodeEvaluator extends WalkNodeEvaluator {
         return count;
     }
 
+    @Override
+    protected boolean isDiagonalValid(Node root, @Nullable Node xNode, @Nullable Node zNode) {
+        return !this.isHeldOnlyByAClimbable(root) && super.isDiagonalValid(root, xNode, zNode);
+    }
+
+    private boolean isHeldOnlyByAClimbable(Node node) {
+        return isClimbable(node.x, node.y, node.z)
+                && (isClimbable(node.x, node.y - 1, node.z) || hasNoCollision(node.x, node.y - 1, node.z));
+    }
+
     private int appendSwimNeighbors(Node[] neighbors, int count, Node node) {
         for (int rise : SWIM_RISES) {
             if (count >= neighbors.length) {
@@ -346,7 +356,28 @@ public class CompanionNodeEvaluator extends WalkNodeEvaluator {
         if (!fromClimbable && isDescendable(x, from.y - 1, z)) {
             return tryClimbCandidate(from, x, from.y - 1, z);
         }
+        if (!fromClimbable && isDescendable(x, from.y + 1, z) && hasRoomToLeapUp(from, x, z)) {
+            return tryClimbCandidate(from, x, from.y + 1, z);
+        }
         return null;
+    }
+
+    private boolean hasRoomToLeapUp(Node from, int x, int z) {
+        BlockPos ground = new BlockPos(from.x, from.y - 1, from.z);
+        if (!this.currentContext.getBlockState(ground).isFaceSturdy(this.currentContext.level(), ground, Direction.UP)) {
+            return false;
+        }
+        for (int rise = this.entityHeight; rise <= this.entityHeight + 1; rise++) {
+            if (!hasNoCollision(from.x, from.y + rise, from.z)) {
+                return false;
+            }
+        }
+        return hasNoCollision(x, from.y + 1 + this.entityHeight, z);
+    }
+
+    private boolean hasNoCollision(int x, int y, int z) {
+        BlockPos pos = new BlockPos(x, y, z);
+        return this.currentContext.getBlockState(pos).getCollisionShape(this.currentContext.level(), pos).isEmpty();
     }
 
     private boolean isDescendable(int x, int y, int z) {

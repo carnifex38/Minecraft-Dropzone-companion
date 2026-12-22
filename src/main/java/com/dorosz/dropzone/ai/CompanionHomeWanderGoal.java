@@ -4,6 +4,7 @@ import java.util.Optional;
 
 import javax.annotation.Nullable;
 
+import com.dorosz.dropzone.ai.pathfinding.RailTracks;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.CompanionMode;
 
@@ -103,6 +104,7 @@ public class CompanionHomeWanderGoal extends WaterAvoidingRandomStrollGoal {
     private boolean canStandAt(BlockPos spot) {
         Level level = this.companion.level();
         return this.companion.isWithinRestriction(spot)
+                && !RailTracks.isTrack(level, spot)
                 && !level.getBlockState(spot).blocksMotion()
                 && level.getFluidState(spot).isEmpty()
                 && !level.getBlockState(spot.above()).blocksMotion()

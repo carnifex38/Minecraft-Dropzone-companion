@@ -3,6 +3,8 @@ package com.dorosz.dropzone.homebase;
 import java.util.Optional;
 import java.util.Set;
 
+import com.dorosz.dropzone.ai.pathfinding.RailTracks;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.tags.BlockTags;
@@ -23,6 +25,7 @@ public final class StandingSpots {
     private static final int[] LEVEL_OFFSETS = {0, -1, 1};
     private static final int OFF_LEVEL_RANK = 1;
     private static final int DIAGONAL_RANK = 2;
+    private static final int ON_A_TRACK_RANK = 4;
     private static final double SUPPORT_PROBE_DEPTH = 0.05D;
 
     public static boolean isStationOrContainer(BlockState state) {
@@ -50,7 +53,8 @@ public final class StandingSpots {
                     if (!canStandAt(level, candidate)) {
                         continue;
                     }
-                    int rank = (diagonal ? DIAGONAL_RANK : 0) + (dy != 0 ? OFF_LEVEL_RANK : 0);
+                    int rank = (diagonal ? DIAGONAL_RANK : 0) + (dy != 0 ? OFF_LEVEL_RANK : 0)
+                            + (RailTracks.isTrack(level, candidate) ? ON_A_TRACK_RANK : 0);
                     double distSqr = entity.distanceToSqr(Vec3.atBottomCenterOf(candidate));
                     if (rank < bestRank || (rank == bestRank && distSqr < bestDistSqr)) {
                         best = candidate;

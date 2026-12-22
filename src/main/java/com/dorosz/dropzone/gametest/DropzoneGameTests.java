@@ -13616,6 +13616,26 @@ public final class DropzoneGameTests {
 
     @GameTest(template = "empty")
     @SuppressWarnings("removal")
+    public static void formationNeverPutsAFollowerOnARailTrack(GameTestHelper helper) {
+        layFormationFloor(helper, 1);
+        for (int x = 0; x <= 15; x++) {
+            helper.getLevel().setBlock(helper.absolutePos(new BlockPos(x, 2, 7)), Blocks.RAIL.defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+        }
+        ServerPlayer owner = helper.makeMockServerPlayerInLevel();
+        walkOwnerSouth(helper, owner, 8, 2, 4, 8);
+        CompanionEntity companion = spawnFollowerCandidate(helper, new BlockPos(8, 2, 2));
+
+        helper.runAfterDelay(10, () -> {
+            enlistFollower(companion, owner);
+            Optional<BlockPos> target = FormationResolver.targetFor(companion, owner);
+            helper.assertTrue(target.isPresent(), "expected a formation target behind an owner who has just crossed a track");
+            helper.assertValueEqual(target.get(), helper.absolutePos(new BlockPos(8, 2, 6)), "the follower's spot when the block behind the owner is a track");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    @SuppressWarnings("removal")
     public static void formationTwoFollowersFlankBehindTheOwnerOnDistinctBlocks(GameTestHelper helper) {
         layFormationFloor(helper, 1);
         ServerPlayer owner = helper.makeMockServerPlayerInLevel();

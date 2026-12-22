@@ -4,6 +4,7 @@ import java.util.Random;
 import java.util.UUID;
 
 import com.dorosz.dropzone.Dropzone;
+import com.dorosz.dropzone.ai.pathfinding.CompanionPathNavigation;
 import com.dorosz.dropzone.ai.pathfinding.CompanionSwimming;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.CompanionMode;
@@ -15,6 +16,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -51,6 +53,17 @@ public final class ObstacleCourseGameTests {
     private static final int LOWEST_X_OF_THE_FIRST_POOL_CHAMBER = 15;
     private static final BlockPos BOTTOM_OF_THE_FIRST_POOL_CHAMBER = new BlockPos(17, 2, 21);
     private static final int AIR_TICKS_OF_A_COMPANION_ABOUT_TO_DROWN = 60;
+    private static final BlockPos TUNNEL_UNDER_THE_POOL_WALL = new BlockPos(16, 2, 23);
+    private static final int MOST_TICKS_AFLOAT_DURING_THE_DIVE = 6;
+    private static final int SOUTH_END_OF_THE_LAVA_PIT_Z = 19;
+    private static final int NORTH_END_OF_THE_LAVA_PIT_Z = 13;
+    private static final int LOWEST_VINE_ROW_OVER_THE_LAVA_Y = 8;
+    private static final int GAP_IN_THE_LOWEST_VINE_ROW_Z = 17;
+    private static final BlockPos VINE_OVER_THE_MIDDLE_OF_THE_LAVA = new BlockPos(13, 8, 16);
+    private static final int TICKS_LEFT_HANGING_WITHOUT_ORDERS = 100;
+    private static final int TICKS_BETWEEN_SHOVES_OFF_THE_VINE = 20;
+    private static final double SHOVE_AWAY_FROM_THE_VINE_WALL = -0.4D;
+    private static final int LAPS_OF_THE_WHOLE_COURSE = 2;
 
     private static final BlockPos[] WANDER_SPOTS = {
             new BlockPos(16, 6, 7), new BlockPos(16, 6, 19), new BlockPos(16, 10, 13), new BlockPos(13, 10, 6),
@@ -87,20 +100,7 @@ public final class ObstacleCourseGameTests {
     }
 
     private static CompanionEntity companionAt(GameTestHelper helper, BlockPos spot) {
-        CompanionEntity companion = ModEntityTypes.COMPANION.get().create(helper.getLevel());
-        companion.setUUID(UUID.randomUUID());
-        companion.setTame(true, false);
-        companion.setOwnerUUID(UUID.randomUUID());
-        BlockPos start = helper.absolutePos(spot);
-        companion.setHomePos(start, helper.getLevel().dimension());
-        companion.setHomeRadius(64);
-        companion.setMode(CompanionMode.HOME);
-        companion.setPos(start.getX() + 0.5D, start.getY(), start.getZ() + 0.5D);
-        helper.getLevel().addFreshEntity(companion);
-        companion.setOnGround(true);
-        companion.goalSelector.removeAllGoals(goal -> !(goal instanceof FloatGoal));
-        companion.targetSelector.removeAllGoals(goal -> true);
-        return companion;
+        return PathfindingTestCompanions.withNoGoalsButFloating(helper, spot);
     }
 
     private static void keepWalkingTo(CompanionEntity companion, BlockPos target) {
@@ -153,9 +153,13 @@ public final class ObstacleCourseGameTests {
         boolean[] swamUnderTheWall = {false};
         String[] touchedBubbleColumn = {null};
         int[] leastAir = {companion.getAirSupply()};
+        int[] ticksAfloatDuringTheDive = {0};
         helper.onEachTick(() -> {
             BlockPos feet = companion.blockPosition().subtract(origin);
             swamUnderTheWall[0] |= feet.getZ() == TUNNEL_UNDER_THE_POOL_WALL_Z && feet.getX() >= LOWEST_X_OF_THE_FIRST_POOL_CHAMBER && companion.isUnderWater();
+            if (isDiving(companion) && isKeptAfloat(companion)) {
+                ticksAfloatDuringTheDive[0]++;
+            }
             if (touchedBubbleColumn[0] == null && touchesABubbleColumn(companion)) {
                 touchedBubbleColumn[0] = whereIs(helper, companion) + " at tick " + helper.getTick();
             }
@@ -168,16 +172,31 @@ public final class ObstacleCourseGameTests {
             helper.assertTrue(touchedBubbleColumn[0] == null, "the companion touched a bubble column at " + touchedBubbleColumn[0]);
             helper.assertTrue(leastAir[0] >= CompanionSwimming.AIR_TICKS_THAT_SEND_A_COMPANION_UP,
                     "the companion was down to " + leastAir[0] + " ticks of air, which is where it gives up a dive");
+            helper.assertTrue(ticksAfloatDuringTheDive[0] <= MOST_TICKS_AFLOAT_DURING_THE_DIVE,
+                    "the float goal pushed the companion up for " + ticksAfloatDuringTheDive[0] + " ticks while its route led under water");
             helper.assertTrue(companion.getHealth() >= companion.getMaxHealth(), "the companion was hurt in the pool and has " + companion.getHealth() + " health");
         });
+    }
+
+    private static boolean isDiving(CompanionEntity companion) {
+        return companion.getNavigation() instanceof CompanionPathNavigation navigation && navigation.isDivingAlongItsPath();
+    }
+
+    private static boolean isKeptAfloat(CompanionEntity companion) {
+        return companion.goalSelector.getAvailableGoals().stream().anyMatch(goal -> goal.isRunning() && goal.getGoal() instanceof FloatGoal);
     }
 
     @GameTest(template = "empty", batch = "obstacleCoursePoolRoute", timeoutTicks = 100)
     public static void theRouteThroughThePoolAvoidsEveryHazardAndFitsOneBreath(GameTestHelper helper) {
         CompanionEntity companion = companionOnTheCourse(helper, FLOOR_BEFORE_THE_POOL);
+        CompanionEntity diver = companionAt(helper, BOTTOM_OF_THE_FIRST_POOL_CHAMBER);
         BlockPos target = helper.absolutePos(FLOOR_AFTER_THE_POOL);
         ServerLevel level = helper.getLevel();
         helper.runAtTickTime(5, () -> {
+            diver.setPos(Vec3.atBottomCenterOf(helper.absolutePos(BOTTOM_OF_THE_FIRST_POOL_CHAMBER)));
+            Path fromTheBottom = diver.getNavigation().createPath(target, 0);
+            helper.assertTrue(fromTheBottom != null && fromTheBottom.canReach(), "a companion on the bottom of the pool found no way out: " + describe(helper, fromTheBottom));
+            helper.assertValueEqual(fromTheBottom.getNodePos(0), helper.absolutePos(BOTTOM_OF_THE_FIRST_POOL_CHAMBER), "the cell a route planned from the bottom of the pool starts in");
             Path route = companion.getNavigation().createPath(target, 0);
             helper.assertTrue(route != null && route.canReach(), "a companion with a full breath found no way through the pool: " + describe(helper, route));
             double swumUnderWater = 0.0D;
@@ -225,6 +244,222 @@ public final class ObstacleCourseGameTests {
             helper.assertTrue(!wentOnBeforeBreathing[0], "the companion swam under the wall while it was short of air");
             helper.assertTrue(leastAir[0] > 0, "the companion ran out of air");
             helper.assertTrue(companion.getHealth() >= companion.getMaxHealth(), "the companion was hurt in the pool and has " + companion.getHealth() + " health");
+        });
+    }
+
+    @GameTest(template = "empty", batch = "obstacleCoursePoolReflex", timeoutTicks = 400)
+    public static void aCompanionWithNoOrdersUnderThePoolWallComesUpForAirByItself(GameTestHelper helper) {
+        CompanionEntity companion = companionOnTheCourse(helper, TUNNEL_UNDER_THE_POOL_WALL);
+        companion.setAirSupply(AIR_TICKS_OF_A_COMPANION_ABOUT_TO_DROWN);
+        BlockPos farSide = helper.absolutePos(FLOOR_AFTER_THE_POOL);
+        int[] leastAir = {companion.getAirSupply()};
+        String[] touchedBubbleColumn = {null};
+        int[] ordersRefusedOnTheWayUp = {0};
+        int[] ordersTakenOnTheWayUp = {0};
+        helper.onEachTick(() -> {
+            leastAir[0] = Math.min(leastAir[0], companion.getAirSupply());
+            if (touchedBubbleColumn[0] == null && touchesABubbleColumn(companion)) {
+                touchedBubbleColumn[0] = whereIs(helper, companion) + " at tick " + helper.getTick();
+            }
+            if (companion.getNavigation() instanceof CompanionPathNavigation navigation && navigation.isSwimmingForAir()) {
+                if (navigation.createPath(farSide, 0) == null) {
+                    ordersRefusedOnTheWayUp[0]++;
+                } else {
+                    ordersTakenOnTheWayUp[0]++;
+                }
+            }
+        });
+        helper.succeedWhen(() -> {
+            helper.assertTrue(companion.getAirSupply() >= CompanionSwimming.AIR_TICKS_THAT_END_THE_BREATHER,
+                    "a companion left under the wall with no orders has " + companion.getAirSupply() + " ticks of air and is at " + whereIs(helper, companion));
+            helper.assertTrue(ordersRefusedOnTheWayUp[0] > 0, "the companion was never seen swimming for air, so nothing shows that it refuses other routes meanwhile");
+            helper.assertTrue(ordersTakenOnTheWayUp[0] == 0, "the companion planned another route " + ordersTakenOnTheWayUp[0] + " times while it was swimming for air");
+            helper.assertTrue(leastAir[0] > 0, "the companion ran out of air under the wall");
+            helper.assertTrue(touchedBubbleColumn[0] == null, "the companion touched a bubble column at " + touchedBubbleColumn[0]);
+            helper.assertTrue(companion.getHealth() >= companion.getMaxHealth(), "the companion was hurt under the wall and has " + companion.getHealth() + " health");
+        });
+    }
+
+    private static boolean isOverTheLavaPit(BlockPos relativeCell) {
+        return relativeCell.getZ() >= NORTH_END_OF_THE_LAVA_PIT_Z && relativeCell.getZ() <= SOUTH_END_OF_THE_LAVA_PIT_Z
+                && relativeCell.getX() >= 11 && relativeCell.getX() <= 13;
+    }
+
+    private static final class LavaPitWatch {
+        private boolean hungOverThePit;
+        private double lowestHeightOverThePit = Double.MAX_VALUE;
+        private String burned;
+        private int ticksOverThePit;
+
+        private void look(GameTestHelper helper, CompanionEntity companion) {
+            BlockPos feet = companion.blockPosition().subtract(helper.absolutePos(BlockPos.ZERO));
+            if (isOverTheLavaPit(feet)) {
+                this.ticksOverThePit++;
+                this.hungOverThePit |= companion.onClimbable() && !companion.onGround();
+                this.lowestHeightOverThePit = Math.min(this.lowestHeightOverThePit, companion.getY() - helper.absolutePos(BlockPos.ZERO).getY());
+            }
+            if (this.burned == null && (companion.isInLava() || companion.isOnFire())) {
+                this.burned = whereIs(helper, companion) + " at tick " + helper.getTick();
+            }
+        }
+
+        private void assertACleanCrossing(GameTestHelper helper, CompanionEntity companion) {
+            helper.assertTrue(this.burned == null, "the companion was in the lava or on fire at " + this.burned);
+            helper.assertTrue(this.hungOverThePit, "the companion got across the lava pit without hanging on the vines");
+            helper.assertTrue(this.lowestHeightOverThePit >= LOWEST_VINE_ROW_OVER_THE_LAVA_Y - 1,
+                    "the companion was as low as " + this.lowestHeightOverThePit + " over the lava, below the ladder at the pit's north end");
+            helper.assertTrue(companion.getHealth() >= companion.getMaxHealth(), "the companion was hurt over the lava and has " + companion.getHealth() + " health");
+        }
+    }
+
+    @GameTest(template = "empty", batch = "obstacleCourseLava", timeoutTicks = 900)
+    public static void theCompanionCrossesTheLavaPitAlongTheVines(GameTestHelper helper) {
+        CompanionEntity companion = companionOnTheCourse(helper, FLOOR_AFTER_THE_POOL);
+        BlockPos target = helper.absolutePos(GREEN_WOOL_FINISH);
+        LavaPitWatch watch = new LavaPitWatch();
+        helper.onEachTick(() -> {
+            watch.look(helper, companion);
+            keepWalkingTo(companion, target);
+        });
+        helper.succeedWhen(() -> {
+            helper.assertTrue(standsOn(companion, target), "the companion never reached the green wool beyond the lava pit, the companion is at " + whereIs(helper, companion)
+                    + (watch.burned == null ? "" : " and was in the lava or on fire at " + watch.burned));
+            watch.assertACleanCrossing(helper, companion);
+            Dropzone.LOGGER.info("[dropzone-gametest] lava pit northward: {} ticks over the pit", watch.ticksOverThePit);
+        });
+    }
+
+    @GameTest(template = "empty", batch = "obstacleCourseLavaBack", timeoutTicks = 900)
+    public static void theCompanionCrossesTheLavaPitBackAlongTheVines(GameTestHelper helper) {
+        CompanionEntity companion = companionOnTheCourse(helper, GREEN_WOOL_FINISH);
+        BlockPos target = helper.absolutePos(FLOOR_AFTER_THE_POOL);
+        LavaPitWatch watch = new LavaPitWatch();
+        helper.onEachTick(() -> {
+            watch.look(helper, companion);
+            keepWalkingTo(companion, target);
+        });
+        helper.succeedWhen(() -> {
+            helper.assertTrue(standsOn(companion, target), "the companion never came back over the lava pit from the green wool, the companion is at " + whereIs(helper, companion)
+                    + (watch.burned == null ? "" : " and was in the lava or on fire at " + watch.burned));
+            watch.assertACleanCrossing(helper, companion);
+            Dropzone.LOGGER.info("[dropzone-gametest] lava pit southward: {} ticks over the pit", watch.ticksOverThePit);
+        });
+    }
+
+    @GameTest(template = "empty", batch = "obstacleCourseLavaRoute", timeoutTicks = 100)
+    public static void theRouteOverTheLavaPitStaysOnTheVinesAndTheLadder(GameTestHelper helper) {
+        CompanionEntity companion = companionOnTheCourse(helper, FLOOR_AFTER_THE_POOL);
+        CompanionEntity returning = companionAt(helper, GREEN_WOOL_FINISH);
+        ServerLevel level = helper.getLevel();
+        BlockPos origin = helper.absolutePos(BlockPos.ZERO);
+        helper.runAtTickTime(5, () -> {
+            Path there = companion.getNavigation().createPath(helper.absolutePos(GREEN_WOOL_FINISH), 0);
+            Path back = returning.getNavigation().createPath(helper.absolutePos(FLOOR_AFTER_THE_POOL), 0);
+            for (Path route : new Path[] {there, back}) {
+                helper.assertTrue(route != null && route.canReach(), "no way over the lava pit was planned: " + describe(helper, route));
+                int cellsOverThePit = 0;
+                for (int index = 0; index < route.getNodeCount(); index++) {
+                    BlockPos cell = route.getNodePos(index);
+                    BlockPos relative = cell.subtract(origin);
+                    if (!isOverTheLavaPit(relative)) {
+                        continue;
+                    }
+                    cellsOverThePit++;
+                    helper.assertTrue(level.getBlockState(cell).is(BlockTags.CLIMBABLE), "the route crosses the lava pit through a cell with nothing to hold on to: " + describe(helper, route));
+                    helper.assertTrue(relative.getZ() != GAP_IN_THE_LOWEST_VINE_ROW_Z || relative.getY() > LOWEST_VINE_ROW_OVER_THE_LAVA_Y,
+                            "the route passes through the gap in the lowest row of vines: " + describe(helper, route));
+                    if (index + 1 < route.getNodeCount()) {
+                        BlockPos following = route.getNodePos(index + 1);
+                        helper.assertTrue(following.getX() == cell.getX() || following.getZ() == cell.getZ(),
+                                "the route leaves a cell over the lava pit across a corner: " + describe(helper, route));
+                    }
+                }
+                helper.assertTrue(cellsOverThePit >= SOUTH_END_OF_THE_LAVA_PIT_Z - NORTH_END_OF_THE_LAVA_PIT_Z + 1,
+                        "the route has only " + cellsOverThePit + " cells over the lava pit, which is seven blocks long: " + describe(helper, route));
+            }
+            for (int z = NORTH_END_OF_THE_LAVA_PIT_Z; z <= SOUTH_END_OF_THE_LAVA_PIT_Z; z++) {
+                for (int y = LOWEST_VINE_ROW_OVER_THE_LAVA_Y - 1; y <= LOWEST_VINE_ROW_OVER_THE_LAVA_Y + 3; y++) {
+                    level.setBlock(helper.absolutePos(new BlockPos(13, y, z)), Blocks.AIR.defaultBlockState(), PLACE_FLAGS);
+                }
+            }
+            Path withoutTheVines = companion.getNavigation().createPath(helper.absolutePos(GREEN_WOOL_FINISH), 0);
+            helper.assertTrue(withoutTheVines == null || !withoutTheVines.canReach(), "a way over the lava pit was planned with the vines and the ladder gone: " + describe(helper, withoutTheVines));
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", batch = "obstacleCourseLavaHold", timeoutTicks = 900)
+    public static void aCompanionLeftWithoutOrdersOnAVineOverTheLavaHoldsOnAndThenGoesOn(GameTestHelper helper) {
+        CompanionEntity companion = companionOnTheCourse(helper, FLOOR_AFTER_THE_POOL);
+        BlockPos vine = helper.absolutePos(VINE_OVER_THE_MIDDLE_OF_THE_LAVA);
+        BlockPos target = helper.absolutePos(GREEN_WOOL_FINISH);
+        companion.setPos(vine.getX() + 0.5D, vine.getY() + 0.5D, vine.getZ() + 0.5D);
+        companion.setOnGround(false);
+        LavaPitWatch watch = new LavaPitWatch();
+        double[] lowestWhileLeftAlone = {Double.MAX_VALUE};
+        helper.onEachTick(() -> {
+            watch.look(helper, companion);
+            if (helper.getTick() <= TICKS_LEFT_HANGING_WITHOUT_ORDERS) {
+                lowestWhileLeftAlone[0] = Math.min(lowestWhileLeftAlone[0], companion.getY() - vine.getY());
+                if (helper.getTick() % TICKS_BETWEEN_SHOVES_OFF_THE_VINE == 0) {
+                    Vec3 motion = companion.getDeltaMovement();
+                    companion.setDeltaMovement(SHOVE_AWAY_FROM_THE_VINE_WALL, motion.y, motion.z);
+                }
+            } else {
+                keepWalkingTo(companion, target);
+            }
+        });
+        helper.runAtTickTime(TICKS_LEFT_HANGING_WITHOUT_ORDERS, () -> {
+            helper.assertTrue(hangsIn(companion, vine), "a companion with no orders did not stay on its vine over the lava, the companion is at " + whereIs(helper, companion));
+            helper.assertTrue(lowestWhileLeftAlone[0] >= 0.0D, "a companion with no orders slid " + -lowestWhileLeftAlone[0] + " below the last vine cell over the lava");
+        });
+        helper.succeedWhen(() -> {
+            helper.assertTrue(helper.getTick() > TICKS_LEFT_HANGING_WITHOUT_ORDERS && standsOn(companion, target),
+                    "the companion left hanging over the lava never went on to the green wool, the companion is at " + whereIs(helper, companion));
+            watch.assertACleanCrossing(helper, companion);
+        });
+    }
+
+    @GameTest(template = "empty", batch = "obstacleCourseWhole", timeoutTicks = 4000)
+    public static void theCompanionRunsTheWholeObstacleCourseTwiceFromTheRedWoolToTheGreenWool(GameTestHelper helper) {
+        CompanionEntity companion = companionOnTheCourse(helper, RED_WOOL_START);
+        BlockPos start = helper.absolutePos(RED_WOOL_START);
+        BlockPos target = helper.absolutePos(GREEN_WOOL_FINISH);
+        LavaPitWatch watch = new LavaPitWatch();
+        String[] touchedBubbleColumn = {null};
+        int[] leastAir = {companion.getAirSupply()};
+        long[] lapStartedAt = {0L};
+        long[] lapTicks = new long[LAPS_OF_THE_WHOLE_COURSE];
+        int[] lapsRun = {0};
+        helper.onEachTick(() -> {
+            watch.look(helper, companion);
+            if (touchedBubbleColumn[0] == null && touchesABubbleColumn(companion)) {
+                touchedBubbleColumn[0] = whereIs(helper, companion) + " at tick " + helper.getTick();
+            }
+            leastAir[0] = Math.min(leastAir[0], companion.getAirSupply());
+            if (lapsRun[0] < LAPS_OF_THE_WHOLE_COURSE && standsOn(companion, target)) {
+                lapTicks[lapsRun[0]] = helper.getTick() - lapStartedAt[0];
+                lapsRun[0]++;
+                if (lapsRun[0] < LAPS_OF_THE_WHOLE_COURSE) {
+                    companion.getNavigation().stop();
+                    companion.setPos(start.getX() + 0.5D, start.getY(), start.getZ() + 0.5D);
+                    companion.setDeltaMovement(Vec3.ZERO);
+                    lapStartedAt[0] = helper.getTick();
+                }
+                return;
+            }
+            if (lapsRun[0] < LAPS_OF_THE_WHOLE_COURSE) {
+                keepWalkingTo(companion, target);
+            }
+        });
+        helper.succeedWhen(() -> {
+            helper.assertTrue(lapsRun[0] == LAPS_OF_THE_WHOLE_COURSE, "the companion finished " + lapsRun[0] + " of " + LAPS_OF_THE_WHOLE_COURSE
+                    + " runs of the whole course (first run " + lapTicks[0] + " ticks), the companion is at " + whereIs(helper, companion)
+                    + (watch.burned == null ? "" : " and was in the lava or on fire at " + watch.burned));
+            watch.assertACleanCrossing(helper, companion);
+            helper.assertTrue(touchedBubbleColumn[0] == null, "the companion touched a bubble column at " + touchedBubbleColumn[0]);
+            helper.assertTrue(leastAir[0] >= CompanionSwimming.AIR_TICKS_THAT_SEND_A_COMPANION_UP, "the companion was down to " + leastAir[0] + " ticks of air");
+            Dropzone.LOGGER.info("[dropzone-gametest] whole obstacle course: first run {} ticks, second run {} ticks, least air {}", lapTicks[0], lapTicks[1], leastAir[0]);
         });
     }
 

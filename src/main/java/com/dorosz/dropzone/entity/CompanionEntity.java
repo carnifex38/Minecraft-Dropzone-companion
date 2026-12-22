@@ -86,6 +86,7 @@ import com.dorosz.dropzone.ai.pathfinding.CompanionFenceGateGoal;
 import com.dorosz.dropzone.ai.pathfinding.CompanionFloatGoal;
 import com.dorosz.dropzone.ai.pathfinding.CompanionMoveControl;
 import com.dorosz.dropzone.ai.pathfinding.CompanionPathNavigation;
+import com.dorosz.dropzone.ai.pathfinding.RailTracks;
 import com.dorosz.dropzone.ai.rescue.CompanionPitRescueGoal;
 import com.dorosz.dropzone.ai.social.CompanionBarkGoal;
 import com.dorosz.dropzone.ai.social.CompanionPendingSpeechGoal;
@@ -201,6 +202,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.PushReaction;
 import net.minecraft.world.level.pathfinder.Path;
+import net.minecraft.world.level.pathfinder.PathType;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.ItemAbilities;
@@ -450,6 +452,8 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     public CompanionEntity(EntityType<? extends TamableAnimal> type, Level level) {
         super(type, level);
         this.moveControl = new CompanionMoveControl(this);
+        this.setPathfindingMalus(PathType.RAIL, RailTracks.COST_OF_A_STEP_ON_A_TRACK);
+        this.setPathfindingMalus(PathType.UNPASSABLE_RAIL, RailTracks.COST_OF_A_STEP_ON_A_TRACK);
         this.barkThrottle = new TickThrottle(this.getId() % BARK_COOLDOWN_TICKS);
         this.callbackThrottle = new TickThrottle(this.getId() % CALLBACK_COOLDOWN_TICKS);
         this.chatThrottle = new TickThrottle(this.getId() % CHAT_COOLDOWN_TICKS);

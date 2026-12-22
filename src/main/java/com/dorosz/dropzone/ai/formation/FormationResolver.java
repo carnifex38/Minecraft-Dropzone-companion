@@ -13,6 +13,7 @@ import java.util.UUID;
 
 import com.dorosz.dropzone.DebugSettings;
 import com.dorosz.dropzone.Dropzone;
+import com.dorosz.dropzone.ai.pathfinding.RailTracks;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.CompanionMode;
 import com.dorosz.dropzone.homebase.CompanionRegistry;
@@ -217,7 +218,7 @@ public final class FormationResolver {
         if (!walkIsClear(level, companion, anchor, cellX, cellZ)) {
             return Optional.empty();
         }
-        return findStandable(level, companion, new BlockPos(cellX, anchor.getY(), cellZ));
+        return findSpotOffTheTrack(level, companion, new BlockPos(cellX, anchor.getY(), cellZ));
     }
 
     private static boolean walkIsClear(ServerLevel level, CompanionEntity companion, BlockPos anchor, int cellX, int cellZ) {
@@ -254,7 +255,7 @@ public final class FormationResolver {
             CompanionEntity companion = followers.get(companionId);
             BlockPos target = null;
             while (target == null && crumbIndex < crumbs.size()) {
-                target = findStandable(level, companion, crumbs.get(crumbIndex++)).orElse(null);
+                target = findSpotOffTheTrack(level, companion, crumbs.get(crumbIndex++)).orElse(null);
             }
             if (target == null) {
                 target = lastAssigned;
@@ -273,6 +274,10 @@ public final class FormationResolver {
         }
         BlockPos above = feetCell.above();
         return isStandingCell(level, probe, above) ? above : feetCell;
+    }
+
+    private static Optional<BlockPos> findSpotOffTheTrack(ServerLevel level, CompanionEntity companion, BlockPos base) {
+        return findStandable(level, companion, base).filter(cell -> !RailTracks.isTrack(level, cell));
     }
 
     private static Optional<BlockPos> findStandable(ServerLevel level, CompanionEntity companion, BlockPos base) {
