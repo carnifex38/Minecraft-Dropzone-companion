@@ -12,6 +12,9 @@ import java.util.stream.Collectors;
 
 import javax.annotation.Nullable;
 
+import it.unimi.dsi.fastutil.longs.Long2FloatMap;
+import it.unimi.dsi.fastutil.longs.Long2FloatOpenHashMap;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.profiling.ProfilerFiller;
 import net.minecraft.util.profiling.metrics.MetricCategory;
@@ -30,6 +33,7 @@ public class CompanionPathFinder extends PathFinder {
 
     private final Node[] neighbors = new Node[32];
     private final BinaryHeap openSet = new BinaryHeap();
+    private final Long2FloatMap blocksSwumOnOneBreath = new Long2FloatOpenHashMap();
     private final CompanionNodeEvaluator nodeEvaluator;
     private final int maxVisitedNodes;
     private float heuristicWeight = NAVIGATION_HEURISTIC_WEIGHT;
@@ -102,6 +106,8 @@ public class CompanionPathFinder extends PathFinder {
             start.f = start.h;
             this.openSet.clear();
             this.openSet.insert(start);
+            this.blocksSwumOnOneBreath.clear();
+            float blocksOnOneBreath = this.nodeEvaluator.blocksOnOneBreath();
 
             Set<Target> reachedTargets = new HashSet<>();
             int visitedNodes = 0;
@@ -132,6 +138,13 @@ public class CompanionPathFinder extends PathFinder {
                     if (walkedDistance >= maxRange || neighbor.inOpenSet() && tentativeCost >= neighbor.g) {
                         continue;
                     }
+                    if (this.nodeEvaluator.isSubmerged(neighbor)) {
+                        float swumOnOneBreath = this.blocksSwumOnOneBreath.get(cellKey(current)) + geometricDistance;
+                        if (swumOnOneBreath > blocksOnOneBreath) {
+                            continue;
+                        }
+                        this.blocksSwumOnOneBreath.put(cellKey(neighbor), swumOnOneBreath);
+                    }
 
                     neighbor.cameFrom = current;
                     neighbor.walkedDistance = walkedDistance;
@@ -149,10 +162,10 @@ public class CompanionPathFinder extends PathFinder {
             this.lastVisitedNodes = visitedNodes;
             Optional<Path> result = !reachedTargets.isEmpty()
                     ? reachedTargets.stream()
-                            .map(target -> reconstructPath(target.getBestNode(), targetPositions.get(target), true))
+                            .map(target -> this.pathEndingWhereTheCompanionCanBreathe(target.getBestNode(), targetPositions.get(target), true, blocksOnOneBreath))
                             .min(Comparator.comparingInt(Path::getNodeCount))
                     : targets.stream()
-                            .map(target -> reconstructPath(target.getBestNode(), targetPositions.get(target), false))
+                            .map(target -> this.pathEndingWhereTheCompanionCanBreathe(target.getBestNode(), targetPositions.get(target), false, blocksOnOneBreath))
                             .min(Comparator.comparingDouble(Path::getDistToTarget).thenComparingInt(Path::getNodeCount));
             return result.orElse(null);
         } finally {
@@ -174,6 +187,20 @@ public class CompanionPathFinder extends PathFinder {
         return best;
     }
 
+    private Path pathEndingWhereTheCompanionCanBreathe(Node destination, BlockPos targetPosition, boolean reachesTarget, float blocksOnOneBreath) {
+        float swumToTheEnd = this.blocksSwumOnOneBreath.get(cellKey(destination));
+        boolean endsSubmerged = swumToTheEnd > 0.0F && blocksOnOneBreath != CompanionSwimming.UNLIMITED_BREATH;
+        boolean canSwimBack = reachesTarget && swumToTheEnd <= blocksOnOneBreath * CompanionSwimming.BREATH_SHARE_KEPT_FOR_THE_WAY_BACK;
+        if (!endsSubmerged || canSwimBack) {
+            return reconstructPath(destination, targetPosition, reachesTarget);
+        }
+        Node lastBreath = destination;
+        while (lastBreath.cameFrom != null && this.blocksSwumOnOneBreath.get(cellKey(lastBreath)) > 0.0F) {
+            lastBreath = lastBreath.cameFrom;
+        }
+        return reconstructPath(lastBreath, targetPosition, false);
+    }
+
     private static Path reconstructPath(Node destination, BlockPos targetPosition, boolean reachesTarget) {
         List<Node> nodes = new ArrayList<>();
         Node current = destination;
@@ -183,6 +210,10 @@ public class CompanionPathFinder extends PathFinder {
             nodes.add(0, current);
         }
         return new CompanionPath(nodes, targetPosition, reachesTarget);
+    }
+
+    private static long cellKey(Node node) {
+        return BlockPos.asLong(node.x, node.y, node.z);
     }
 
     private static boolean isGapJump(Node first, Node second) {

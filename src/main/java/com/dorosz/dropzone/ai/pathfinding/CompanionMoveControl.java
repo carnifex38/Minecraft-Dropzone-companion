@@ -17,6 +17,9 @@ public class CompanionMoveControl extends MoveControl {
     private static final double CLIMB_LET_GO_HEIGHT = 0.3D;
     private static final double CLIMB_SINK_SPEED = 0.15D;
     private static final double FOOTING_PRESS_SPEED = 0.08D;
+    private static final double SWIM_TURN_EPSILON_SQR = 1.0E-4D;
+    private static final double SLOWEST_SWIM_PACE = 0.5D;
+    private static final double FASTEST_SWIM_PACE = 1.5D;
 
     private boolean strafeLookAheadChecked;
 
@@ -53,6 +56,10 @@ public class CompanionMoveControl extends MoveControl {
         if (this.operation == Operation.MOVE_TO) {
             if (this.mob.onClimbable()) {
                 tickClimbing();
+                return;
+            }
+            if (this.mob.isInWater()) {
+                tickSwimming();
                 return;
             }
             if (isAtFenceGate()) {
@@ -119,6 +126,36 @@ public class CompanionMoveControl extends MoveControl {
         }
         boolean sameColumn = next != null && next.x == this.mob.getBlockX() && next.z == this.mob.getBlockZ();
         if (!this.mob.horizontalCollision && (airborne || sameColumn)) {
+            this.mob.getJumpControl().jump();
+        }
+    }
+
+    private void tickSwimming() {
+        this.operation = Operation.WAIT;
+        Node next = this.nextPathNode();
+        double xDif = this.wantedX - this.mob.getX();
+        double zDif = this.wantedZ - this.mob.getZ();
+        double yDif = (next == null ? this.wantedY : next.y) - this.mob.getY();
+        double horizontalSqr = xDif * xDif + zDif * zDif;
+        if (horizontalSqr + yDif * yDif < (double) MoveControl.MIN_SPEED_SQR) {
+            this.mob.setZza(0.0F);
+            return;
+        }
+        if (horizontalSqr > SWIM_TURN_EPSILON_SQR) {
+            float yaw = (float) (Mth.atan2(zDif, xDif) * 180.0F / (float) Math.PI) - 90.0F;
+            this.mob.setYRot(this.rotlerp(this.mob.getYRot(), yaw, 90.0F));
+        }
+        this.mob.setSpeed((float) (this.speedModifier * this.mob.getAttributeValue(Attributes.MOVEMENT_SPEED)));
+        this.mob.setZza(0.0F);
+        if (next != null && CompanionSwimming.isSubmergedCell(this.mob.level(), next.asBlockPos())) {
+            this.mob.setDeltaMovement(CompanionSwimming.strokeToward(xDif, yDif, zDif, CompanionSwimming.SUBMERGED_BLOCKS_PER_TICK));
+            return;
+        }
+        double pace = CompanionSwimming.SURFACE_BLOCKS_PER_TICK * Mth.clamp(this.speedModifier, SLOWEST_SWIM_PACE, FASTEST_SWIM_PACE);
+        Vec3 stroke = CompanionSwimming.strokeToward(xDif, 0.0D, zDif, pace);
+        this.mob.setDeltaMovement(stroke.x, this.mob.getDeltaMovement().y, stroke.z);
+        boolean ontoLand = next != null && !CompanionSwimming.isWater(this.mob.level(), next.asBlockPos());
+        if (ontoLand && yDif > (double) this.mob.maxUpStep() && horizontalSqr < (double) Math.max(1.0F, this.mob.getBbWidth())) {
             this.mob.getJumpControl().jump();
         }
     }

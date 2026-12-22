@@ -1,5 +1,7 @@
 package com.dorosz.dropzone.ai.pathfinding;
 
+import java.util.ArrayDeque;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
@@ -16,7 +18,9 @@ import com.dorosz.dropzone.profiling.AiProfiler;
 import com.google.common.collect.ImmutableSet;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.effect.MobEffectUtil;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
@@ -24,8 +28,10 @@ import net.minecraft.world.entity.ai.navigation.GroundPathNavigation;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.PathNavigationRegion;
+import net.minecraft.world.level.pathfinder.Node;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.level.pathfinder.PathFinder;
+import net.minecraft.world.phys.Vec3;
 
 public class CompanionPathNavigation extends GroundPathNavigation {
     public static final int FAILED_SEARCH_MEMORY_TICKS = 30;
@@ -33,6 +39,10 @@ public class CompanionPathNavigation extends GroundPathNavigation {
     private static final int DEBUG_PACKET_INTERVAL_TICKS = 5;
     private static final int PROBE_REGION_MARGIN = 8;
     private static final int GROUND_SCAN_DEPTH = 64;
+    private static final double SWIM_ARRIVAL_RADIUS_SQR = 0.2D * 0.2D;
+    private static final double SUBMERGED_ARRIVAL_HEIGHT = 0.25D;
+    private static final double SWIM_FOR_AIR_SPEED = 1.0D;
+    private static final int BREATHING_SPOT_RETRY_TICKS = 10;
 
     private final PathExecutionController executionController;
     private CompanionPathFinder companionPathFinder;
@@ -48,6 +58,9 @@ public class CompanionPathNavigation extends GroundPathNavigation {
     @Nullable
     private BlockPos lastFailedOrigin;
     private long lastFailedTick = Long.MIN_VALUE;
+    private boolean swimmingForAir;
+    private boolean planningTheWayToAir;
+    private long nextBreathingSpotSearchTick = Long.MIN_VALUE;
 
     public CompanionPathNavigation(Mob mob, Level level) {
         super(mob, level);
@@ -63,6 +76,9 @@ public class CompanionPathNavigation extends GroundPathNavigation {
 
     @Override
     protected Path createPath(Set<BlockPos> targets, int regionOffset, boolean offsetUpward, int accuracy, float followRange) {
+        if (this.swimmingForAir && !this.planningTheWayToAir) {
+            return null;
+        }
         if (targets.isEmpty() || !this.canUpdatePath() || this.hasInProgressPathTo(targets)) {
             return super.createPath(targets, regionOffset, offsetUpward, accuracy, followRange);
         }
@@ -181,6 +197,111 @@ public class CompanionPathNavigation extends GroundPathNavigation {
         return this.executionController.isMidJump();
     }
 
+    public boolean isSwimmingForAir() {
+        return this.swimmingForAir;
+    }
+
+    @Override
+    public boolean moveTo(@Nullable Path path, double speed) {
+        if (this.swimmingForAir && !this.planningTheWayToAir) {
+            return false;
+        }
+        return super.moveTo(path, speed);
+    }
+
+    private void tickBreath() {
+        if (this.swimmingForAir) {
+            if (!this.mob.isInWater() || this.mob.getAirSupply() >= CompanionSwimming.AIR_TICKS_THAT_END_THE_BREATHER) {
+                this.swimmingForAir = false;
+                return;
+            }
+            if (this.isDone() && this.mob.isUnderWater()) {
+                this.swimTowardAir();
+            }
+            return;
+        }
+        if (this.mob.isUnderWater()
+                && this.mob.getAirSupply() < CompanionSwimming.AIR_TICKS_THAT_SEND_A_COMPANION_UP
+                && !this.mob.canBreatheUnderwater()
+                && !MobEffectUtil.hasWaterBreathing(this.mob)) {
+            this.swimTowardAir();
+        }
+    }
+
+    private void swimTowardAir() {
+        long tick = this.level.getGameTime();
+        if (tick < this.nextBreathingSpotSearchTick) {
+            return;
+        }
+        this.nextBreathingSpotSearchTick = tick + BREATHING_SPOT_RETRY_TICKS;
+        BlockPos breathingSpot = this.nearestBreathingSpot();
+        if (breathingSpot == null) {
+            this.swimmingForAir = false;
+            return;
+        }
+        this.planningTheWayToAir = true;
+        this.companionNodeEvaluator.setSwimsForAir(true);
+        try {
+            Path path = this.createPath(breathingSpot, 0);
+            this.swimmingForAir = path != null && path.canReach() && this.moveTo(path, SWIM_FOR_AIR_SPEED);
+        } finally {
+            this.companionNodeEvaluator.setSwimsForAir(false);
+            this.planningTheWayToAir = false;
+        }
+    }
+
+    @Nullable
+    private BlockPos nearestBreathingSpot() {
+        BlockPos start = this.mob.blockPosition();
+        if (!CompanionSwimming.isWater(this.level, start)) {
+            return null;
+        }
+        ArrayDeque<BlockPos> frontier = new ArrayDeque<>();
+        Set<BlockPos> seen = new HashSet<>();
+        frontier.add(start);
+        seen.add(start);
+        while (!frontier.isEmpty() && seen.size() <= CompanionSwimming.BREATHING_SPOT_SEARCH_CELLS) {
+            BlockPos cell = frontier.poll();
+            if (CompanionSwimming.isBreathingSpot(this.level, cell)) {
+                return cell;
+            }
+            for (Direction direction : Direction.values()) {
+                BlockPos neighbor = cell.relative(direction);
+                if (seen.add(neighbor) && CompanionSwimming.isSwimmable(this.level, neighbor)) {
+                    frontier.add(neighbor);
+                }
+            }
+        }
+        return null;
+    }
+
+    public boolean isDivingAlongItsPath() {
+        if (this.path == null || this.path.isDone() || !this.mob.isInWater()) {
+            return false;
+        }
+        return CompanionSwimming.isSubmergedCell(this.level, this.path.getNextNodePos());
+    }
+
+    @Override
+    protected void followThePath() {
+        Node next = this.path.getNextNode();
+        if (!this.mob.isInWater() || !CompanionSwimming.isWater(this.level, next.asBlockPos())) {
+            super.followThePath();
+            return;
+        }
+        Vec3 spot = this.mob.position();
+        double xDif = next.x + 0.5D - spot.x;
+        double zDif = next.z + 0.5D - spot.z;
+        double yDif = Math.abs(next.y - spot.y);
+        boolean atTheRightDepth = CompanionSwimming.isSubmergedCell(this.level, next.asBlockPos())
+                ? yDif <= SUBMERGED_ARRIVAL_HEIGHT
+                : yDif < 1.0D;
+        if (atTheRightDepth && xDif * xDif + zDif * zDif <= SWIM_ARRIVAL_RADIUS_SQR) {
+            this.path.advance();
+        }
+        this.doStuckDetection(spot);
+    }
+
     public boolean canSearchNow() {
         return this.canUpdatePath();
     }
@@ -282,6 +403,7 @@ public class CompanionPathNavigation extends GroundPathNavigation {
 
     @Override
     public void tick() {
+        this.tickBreath();
         super.tick();
 
         boolean wantsSprint = this.mob instanceof CompanionEntity companion && companion.wantsSprintToMatchOwner();

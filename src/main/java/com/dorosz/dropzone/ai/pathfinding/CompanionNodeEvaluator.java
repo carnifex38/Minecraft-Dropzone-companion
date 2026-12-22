@@ -8,6 +8,7 @@ import it.unimi.dsi.fastutil.longs.Long2BooleanOpenHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.world.effect.MobEffectUtil;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.level.PathNavigationRegion;
 import net.minecraft.world.level.block.FenceGateBlock;
@@ -22,6 +23,7 @@ import net.minecraft.world.phys.AABB;
 public class CompanionNodeEvaluator extends WalkNodeEvaluator {
 
     private static final int[] JUMP_LANDING_DISTANCES = {2, 3};
+    private static final int[] SWIM_RISES = {1, -1};
 
     private static final int[][] JUMP_DIRECTIONS = {
             {0, -1}, {1, -1}, {1, 0}, {1, 1}, {0, 1}, {-1, 1}, {-1, 0}, {-1, -1}
@@ -29,6 +31,9 @@ public class CompanionNodeEvaluator extends WalkNodeEvaluator {
 
     private final JumpFailureTracker failureTracker = new JumpFailureTracker();
     private final Long2BooleanMap arcClearanceByColumn = new Long2BooleanOpenHashMap();
+    private final Long2BooleanMap submergedByCell = new Long2BooleanOpenHashMap();
+    private float blocksOnOneBreath;
+    private boolean swimsForAir;
     private boolean fillingPathTypeCache;
     private int uncachedPathTypeLookups;
     private int arcCollisionChecks;
@@ -45,16 +50,40 @@ public class CompanionNodeEvaluator extends WalkNodeEvaluator {
         return this.arcCollisionChecks;
     }
 
+    public float blocksOnOneBreath() {
+        return this.blocksOnOneBreath;
+    }
+
+    public boolean isSubmerged(Node node) {
+        if (node.type != PathType.WATER) {
+            return false;
+        }
+        long key = BlockPos.asLong(node.x, node.y, node.z);
+        if (this.submergedByCell.containsKey(key)) {
+            return this.submergedByCell.get(key);
+        }
+        boolean submerged = CompanionSwimming.isSubmergedCell(this.currentContext.level(), new BlockPos(node.x, node.y, node.z));
+        this.submergedByCell.put(key, submerged);
+        return submerged;
+    }
+
     @Override
     public void prepare(PathNavigationRegion level, Mob mob) {
         super.prepare(level, mob);
         this.uncachedPathTypeLookups = 0;
         this.arcCollisionChecks = 0;
+        this.blocksOnOneBreath = CompanionSwimming.blocksOnOneBreath(
+                mob.getAirSupply(), this.swimsForAir || mob.canBreatheUnderwater() || MobEffectUtil.hasWaterBreathing(mob));
+    }
+
+    public void setSwimsForAir(boolean swimsForAir) {
+        this.swimsForAir = swimsForAir;
     }
 
     @Override
     public void done() {
         this.arcClearanceByColumn.clear();
+        this.submergedByCell.clear();
         super.done();
     }
 
@@ -76,6 +105,9 @@ public class CompanionNodeEvaluator extends WalkNodeEvaluator {
         PathType pathType = super.getPathType(context, x, y, z);
         if (pathType == PathType.FENCE && isClosedFenceGate(context, x, y, z)) {
             return PathType.DOOR_WOOD_CLOSED;
+        }
+        if (pathType == PathType.WATER && CompanionSwimming.isHazardousWater(context.level(), new BlockPos(x, y, z))) {
+            return PathType.DAMAGE_OTHER;
         }
         return pathType;
     }
@@ -101,6 +133,10 @@ public class CompanionNodeEvaluator extends WalkNodeEvaluator {
             node.costMalus = this.mob.getPathfindingMalus(PathType.WALKABLE);
             return node;
         }
+        BlockPos feet = this.mob.blockPosition();
+        if (this.canFloat() && CompanionSwimming.isSubmergedCell(this.currentContext.level(), feet)) {
+            return this.getStartNode(feet);
+        }
         return super.getStart();
     }
 
@@ -116,11 +152,62 @@ public class CompanionNodeEvaluator extends WalkNodeEvaluator {
     public int getNeighbors(Node[] neighbors, Node node) {
         int count = super.getNeighbors(neighbors, node);
         boolean onClimbable = isClimbable(node.x, node.y, node.z);
-        if (!onClimbable) {
+        boolean inWater = this.isWater(node.x, node.y, node.z);
+        if (!onClimbable && !inWater) {
             count = appendGapJumpNeighbors(neighbors, count, node);
         }
         count = appendClimbNeighbors(neighbors, count, node);
-        return appendClimbEntryNeighbors(neighbors, count, node, onClimbable);
+        count = appendClimbEntryNeighbors(neighbors, count, node, onClimbable);
+        if (inWater) {
+            count = appendSwimNeighbors(neighbors, count, node);
+        }
+        chargeForSubmergedNeighbors(neighbors, count);
+        return count;
+    }
+
+    private int appendSwimNeighbors(Node[] neighbors, int count, Node node) {
+        for (int rise : SWIM_RISES) {
+            if (count >= neighbors.length) {
+                return count;
+            }
+            Node candidate = trySwimCandidate(node.x, node.y + rise, node.z);
+            if (candidate != null) {
+                neighbors[count++] = candidate;
+            }
+        }
+        return count;
+    }
+
+    @Nullable
+    private Node trySwimCandidate(int x, int y, int z) {
+        if (!this.isWater(x, y, z) || this.getCachedPathType(x, y, z) != PathType.WATER) {
+            return null;
+        }
+        float malus = this.mob.getPathfindingMalus(PathType.WATER);
+        if (malus < 0.0F) {
+            return null;
+        }
+        Node candidate = this.getNode(x, y, z);
+        if (candidate.closed) {
+            return null;
+        }
+        candidate.type = PathType.WATER;
+        candidate.costMalus = Math.max(candidate.costMalus, malus);
+        return candidate;
+    }
+
+    private void chargeForSubmergedNeighbors(Node[] neighbors, int count) {
+        float submergedMalus = this.mob.getPathfindingMalus(PathType.WATER) + CompanionSwimming.SUBMERGED_EXTRA_COST;
+        for (int index = 0; index < count; index++) {
+            Node neighbor = neighbors[index];
+            if (neighbor.costMalus < submergedMalus && this.isSubmerged(neighbor)) {
+                neighbor.costMalus = submergedMalus;
+            }
+        }
+    }
+
+    private boolean isWater(int x, int y, int z) {
+        return CompanionSwimming.isWater(this.currentContext.level(), new BlockPos(x, y, z));
     }
 
     private int appendGapJumpNeighbors(Node[] neighbors, int count, Node node) {
