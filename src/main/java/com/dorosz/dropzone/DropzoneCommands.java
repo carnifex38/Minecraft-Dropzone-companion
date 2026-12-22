@@ -45,6 +45,11 @@ public class DropzoneCommands {
                                         .executes(DropzoneCommands::toggleDebugCombat)
                         )
                         .then(
+                                Commands.literal("debugstraight")
+                                        .requires(source -> source.hasPermission(2))
+                                        .executes(DropzoneCommands::toggleDebugStraight)
+                        )
+                        .then(
                                 Commands.literal("debugprofile")
                                         .requires(source -> source.hasPermission(2))
                                         .executes(DropzoneCommands::toggleDebugProfile)
@@ -128,6 +133,15 @@ public class DropzoneCommands {
         boolean enabled = DebugSettings.toggleCombatDebug();
         context.getSource().sendSuccess(
                 () -> Component.literal("Dropzone combat debug logging: " + (enabled ? "ON" : "OFF")),
+                true
+        );
+        return 1;
+    }
+
+    private static int toggleDebugStraight(com.mojang.brigadier.context.CommandContext<CommandSourceStack> context) {
+        boolean enabled = DebugSettings.toggleStraightWalk();
+        context.getSource().sendSuccess(
+                () -> Component.literal("Dropzone straight-line walking: " + (enabled ? "ON" : "OFF")),
                 true
         );
         return 1;

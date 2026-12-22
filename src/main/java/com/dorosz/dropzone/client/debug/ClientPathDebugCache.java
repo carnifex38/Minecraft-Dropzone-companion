@@ -16,6 +16,11 @@ public final class ClientPathDebugCache {
 
     private record Entry(Path path, float maxNodeDistance, long receivedAtMs) {}
 
+    @FunctionalInterface
+    public interface Visitor {
+        void visit(int entityId, Path path, float maxNodeDistance);
+    }
+
     private static final Map<Integer, Entry> PATHS = new ConcurrentHashMap<>();
 
     public static void handle(CompanionPathDebugPayload payload) {
@@ -34,11 +39,11 @@ public final class ClientPathDebugCache {
         PATHS.clear();
     }
 
-    public static void forEachActive(java.util.function.BiConsumer<Path, Float> consumer) {
+    public static void forEachActive(Visitor visitor) {
         long now = Util.getMillis();
         PATHS.entrySet().removeIf(e -> now - e.getValue().receivedAtMs() > TIMEOUT_MS);
-        for (Entry entry : PATHS.values()) {
-            consumer.accept(entry.path(), entry.maxNodeDistance());
+        for (Map.Entry<Integer, Entry> entry : PATHS.entrySet()) {
+            visitor.visit(entry.getKey(), entry.getValue().path(), entry.getValue().maxNodeDistance());
         }
     }
 }

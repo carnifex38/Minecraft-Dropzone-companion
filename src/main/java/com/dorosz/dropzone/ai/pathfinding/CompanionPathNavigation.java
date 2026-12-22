@@ -43,8 +43,10 @@ public class CompanionPathNavigation extends GroundPathNavigation {
     private static final double SUBMERGED_ARRIVAL_HEIGHT = 0.25D;
     private static final double SWIM_FOR_AIR_SPEED = 1.0D;
     private static final int BREATHING_SPOT_RETRY_TICKS = 10;
+    private static final long TICKS_THE_GAME_WAITS_BETWEEN_RECOMPUTES = 20L;
 
     private final PathExecutionController executionController;
+    private final StraightWalk straightWalk;
     private CompanionPathFinder companionPathFinder;
     private CompanionNodeEvaluator companionNodeEvaluator;
 
@@ -67,6 +69,7 @@ public class CompanionPathNavigation extends GroundPathNavigation {
 
         JumpFailureTracker failureTracker = ((CompanionNodeEvaluator) this.nodeEvaluator).failureTracker();
         this.executionController = new PathExecutionController(mob, failureTracker);
+        this.straightWalk = new StraightWalk(mob);
     }
 
     @Override
@@ -286,6 +289,13 @@ public class CompanionPathNavigation extends GroundPathNavigation {
     protected void followThePath() {
         Node next = this.path.getNextNode();
         if (!this.mob.isInWater() || !CompanionSwimming.isWater(this.level, next.asBlockPos())) {
+            if (!this.executionController.isMidJump()
+                    && this.straightWalk.aimAlong(this.path) == StraightWalk.Outcome.ROUTE_IS_LOST) {
+                this.planAFreshRoute();
+                if (this.isDone()) {
+                    return;
+                }
+            }
             super.followThePath();
             return;
         }
@@ -300,6 +310,33 @@ public class CompanionPathNavigation extends GroundPathNavigation {
             this.path.advance();
         }
         this.doStuckDetection(spot);
+    }
+
+    private void planAFreshRoute() {
+        this.timeLastRecompute = this.level.getGameTime() - TICKS_THE_GAME_WAITS_BETWEEN_RECOMPUTES - 1L;
+        this.recomputePath();
+    }
+
+    @Override
+    public boolean shouldRecomputePath(BlockPos changed) {
+        if (changed.closerToCenterThan(this.mob.position(), StraightWalk.FARTHEST_GROUND_IT_JUDGES)) {
+            this.straightWalk.groundChanged();
+        }
+        Path route = this.path;
+        if (route == null || !this.straightWalk.isWalkingALane(route)) {
+            return super.shouldRecomputePath(changed);
+        }
+        int aimedAt = route.getNextNodeIndex();
+        route.setNextNodeIndex(this.straightWalk.indexTheLaneBeganAt());
+        try {
+            return super.shouldRecomputePath(changed);
+        } finally {
+            route.setNextNodeIndex(aimedAt);
+        }
+    }
+
+    public boolean isWalkingALane() {
+        return this.path != null && !this.path.isDone() && this.straightWalk.isWalkingALane(this.path);
     }
 
     public boolean canSearchNow() {

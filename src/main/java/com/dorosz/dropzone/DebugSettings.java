@@ -12,6 +12,7 @@ public final class DebugSettings {
     private static final Set<UUID> barkDebugViewers = ConcurrentHashMap.newKeySet();
     private static final Set<UUID> kitingDebugViewers = ConcurrentHashMap.newKeySet();
     private static volatile boolean combatDebug = false;
+    private static volatile boolean straightWalk = true;
 
     public static boolean isPathDebugEnabled(UUID playerId) {
         return pathDebugViewers.contains(playerId);
@@ -48,6 +49,19 @@ public final class DebugSettings {
     public static boolean toggleCombatDebug() {
         combatDebug = !combatDebug;
         return combatDebug;
+    }
+
+    public static boolean isStraightWalkEnabled() {
+        return straightWalk;
+    }
+
+    public static boolean toggleStraightWalk() {
+        straightWalk = !straightWalk;
+        return straightWalk;
+    }
+
+    public static void setStraightWalkEnabled(boolean enabled) {
+        straightWalk = enabled;
     }
 
     public static boolean isMiningDebugEnabled(UUID playerId) {

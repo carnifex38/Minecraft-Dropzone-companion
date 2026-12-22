@@ -27,6 +27,19 @@ class DebugSettingsTest {
     }
 
     @Test
+    void straightWalkingIsOnUntilItIsToggledOff() {
+        try {
+            assertTrue(DebugSettings.isStraightWalkEnabled());
+            assertFalse(DebugSettings.toggleStraightWalk());
+            assertFalse(DebugSettings.isStraightWalkEnabled());
+            assertTrue(DebugSettings.toggleStraightWalk());
+            assertTrue(DebugSettings.isStraightWalkEnabled());
+        } finally {
+            DebugSettings.setStraightWalkEnabled(true);
+        }
+    }
+
+    @Test
     void scopesBarkDebugToIndividualPlayers() {
         UUID first = UUID.randomUUID();
         UUID second = UUID.randomUUID();
