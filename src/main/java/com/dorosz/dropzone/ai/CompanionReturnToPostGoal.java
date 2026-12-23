@@ -3,6 +3,7 @@ package com.dorosz.dropzone.ai;
 import java.util.EnumSet;
 import java.util.Optional;
 
+import com.dorosz.dropzone.ai.hazard.DangerZones;
 import com.dorosz.dropzone.entity.CompanionEntity;
 
 import net.minecraft.core.BlockPos;
@@ -65,7 +66,7 @@ public class CompanionReturnToPostGoal extends Goal {
         this.lastDistanceToPost = distance;
         if (this.stalledTicks >= TELEPORT_AFTER_STALLED_TICKS) {
             this.stalledTicks = 0;
-            if (this.canStandAtPost()) {
+            if (this.canStandAtPost() && !DangerZones.reachesStandingSpot(this.companion.level(), this.companion.stayPostCenter())) {
                 Vec3 center = this.companion.stayPostCenter();
                 this.companion.debugCombatLog("returnToPost: no progress for {} ticks, teleporting back to the post", TELEPORT_AFTER_STALLED_TICKS);
                 this.companion.getNavigation().stop();

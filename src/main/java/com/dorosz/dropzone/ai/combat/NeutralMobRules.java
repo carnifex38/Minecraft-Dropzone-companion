@@ -11,12 +11,17 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.NeutralMob;
+import net.minecraft.world.entity.monster.Enemy;
 
 public final class NeutralMobRules {
     private static final TagKey<EntityType<?>> CALM_UNTIL_PROVOKED =
             TagKey.create(Registries.ENTITY_TYPE, ResourceLocation.fromNamespaceAndPath(Dropzone.MODID, "calm_until_provoked"));
 
     private NeutralMobRules() {}
+
+    public static boolean isHostileKind(Entity entity) {
+        return entity instanceof Enemy;
+    }
 
     public static boolean isNeutralKind(Entity entity) {
         return entity instanceof NeutralMob || entity.getType().is(CALM_UNTIL_PROVOKED);

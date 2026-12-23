@@ -2,6 +2,8 @@ package com.dorosz.dropzone.ai.pathfinding;
 
 import javax.annotation.Nullable;
 
+import com.dorosz.dropzone.ai.hazard.ZonesToRouteAround;
+
 import it.unimi.dsi.fastutil.longs.Long2BooleanMap;
 import it.unimi.dsi.fastutil.longs.Long2BooleanOpenHashMap;
 import net.minecraft.core.BlockPos;
@@ -30,6 +32,7 @@ public final class ClearGround {
     private long rememberedSince = Long.MIN_VALUE;
     @Nullable
     private PathfindingContext context;
+    private ZonesToRouteAround dangerZones = ZonesToRouteAround.NONE;
 
     public ClearGround(Mob mob) {
         this.mob = mob;
@@ -41,10 +44,12 @@ public final class ClearGround {
             this.rememberedSince = tick;
         }
         this.context = new PathfindingContext(this.mob.level(), this.mob);
+        this.dangerZones = ZonesToRouteAround.seenBy(this.mob);
     }
 
     public void stopLooking() {
         this.context = null;
+        this.dangerZones = ZonesToRouteAround.NONE;
     }
 
     public void forget() {
@@ -53,6 +58,10 @@ public final class ClearGround {
     }
 
     public boolean isClear(int x, int y, int z) {
+        return this.isClearOfBlocks(x, y, z) && !this.dangerZones.closes(x, y, z);
+    }
+
+    private boolean isClearOfBlocks(int x, int y, int z) {
         long key = BlockPos.asLong(x, y, z);
         if (this.clearByCell.containsKey(key)) {
             return this.clearByCell.get(key);

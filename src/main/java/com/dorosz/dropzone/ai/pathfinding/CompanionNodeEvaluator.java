@@ -2,6 +2,8 @@ package com.dorosz.dropzone.ai.pathfinding;
 
 import javax.annotation.Nullable;
 
+import com.dorosz.dropzone.ai.hazard.ZonesToRouteAround;
+
 import it.unimi.dsi.fastutil.longs.Long2BooleanMap;
 import it.unimi.dsi.fastutil.longs.Long2BooleanOpenHashMap;
 
@@ -34,6 +36,7 @@ public class CompanionNodeEvaluator extends WalkNodeEvaluator {
     private final Long2BooleanMap arcClearanceByColumn = new Long2BooleanOpenHashMap();
     private final Long2BooleanMap submergedByCell = new Long2BooleanOpenHashMap();
     private float blocksOnOneBreath;
+    private ZonesToRouteAround dangerZones = ZonesToRouteAround.NONE;
     private boolean swimsForAir;
     private boolean fillingPathTypeCache;
     private int uncachedPathTypeLookups;
@@ -75,6 +78,7 @@ public class CompanionNodeEvaluator extends WalkNodeEvaluator {
         this.arcCollisionChecks = 0;
         this.blocksOnOneBreath = CompanionSwimming.blocksOnOneBreath(
                 mob.getAirSupply(), this.swimsForAir || mob.canBreatheUnderwater() || MobEffectUtil.hasWaterBreathing(mob));
+        this.dangerZones = ZonesToRouteAround.seenBy(mob);
     }
 
     public void setSwimsForAir(boolean swimsForAir) {
@@ -85,6 +89,7 @@ public class CompanionNodeEvaluator extends WalkNodeEvaluator {
     public void done() {
         this.arcClearanceByColumn.clear();
         this.submergedByCell.clear();
+        this.dangerZones = ZonesToRouteAround.NONE;
         super.done();
     }
 
@@ -111,6 +116,9 @@ public class CompanionNodeEvaluator extends WalkNodeEvaluator {
             return PathType.DOOR_WOOD_CLOSED;
         }
         if (pathType == PathType.WATER && CompanionSwimming.isHazardousWater(context.level(), new BlockPos(x, y, z))) {
+            return PathType.DAMAGE_OTHER;
+        }
+        if (pathType != PathType.BLOCKED && !this.dangerZones.isEmpty() && this.dangerZones.closes(x, y, z)) {
             return PathType.DAMAGE_OTHER;
         }
         return pathType;

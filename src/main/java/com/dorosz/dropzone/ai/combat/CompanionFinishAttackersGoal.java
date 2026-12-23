@@ -3,11 +3,11 @@ package com.dorosz.dropzone.ai.combat;
 import com.dorosz.dropzone.entity.CombatStance;
 import com.dorosz.dropzone.entity.CompanionEntity;
 
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
-import net.minecraft.world.entity.monster.Monster;
 
-public class CompanionFinishAttackersGoal extends NearestAttackableTargetGoal<Monster> {
+public class CompanionFinishAttackersGoal extends NearestAttackableTargetGoal<LivingEntity> {
 
     public static final double FINISH_RANGE = 24.0D;
 
@@ -15,7 +15,8 @@ public class CompanionFinishAttackersGoal extends NearestAttackableTargetGoal<Mo
     private final CompanionThreatSensor threatSensor;
 
     public CompanionFinishAttackersGoal(CompanionEntity companion) {
-        super(companion, Monster.class, 10, true, false, hostile -> hostile instanceof Mob mob && mob.getTarget() == companion);
+        super(companion, LivingEntity.class, 10, true, false,
+                hostile -> NeutralMobRules.isHostileKind(hostile) && hostile instanceof Mob mob && mob.getTarget() == companion);
         this.companion = companion;
         this.threatSensor = new CompanionThreatSensor(companion);
     }

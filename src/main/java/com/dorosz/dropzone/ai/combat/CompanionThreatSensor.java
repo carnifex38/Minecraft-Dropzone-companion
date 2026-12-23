@@ -18,6 +18,7 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.util.DefaultRandomPos;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.monster.RangedAttackMob;
+import net.minecraft.world.level.pathfinder.Node;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
 
@@ -123,6 +124,9 @@ public class CompanionThreatSensor {
         if (this.companion.distanceToSqr(target) <= meleeReachSqr) {
             return true;
         }
+        if (BodyParts.isMadeOfParts(target) && this.companion.isWithinMeleeAttackRange(target)) {
+            return true;
+        }
 
         if (!this.companion.getSensing().hasLineOfSight(target)) {
             return false;
@@ -143,9 +147,14 @@ public class CompanionThreatSensor {
 
         this.realPathfindsPerformed++;
         Path path = this.companion.probePath(target, 0, REACHABILITY_PROBE_RANGE, REACHABILITY_PROBE_NODES);
-        boolean reachable = path != null && path.canReach();
+        boolean reachable = path != null && (path.canReach() || this.endsWhereABodyPartCanBeStruck(path, target));
         this.companion.rememberMeleeReachability(target, time, reachable);
         return reachable;
+    }
+
+    private boolean endsWhereABodyPartCanBeStruck(Path path, LivingEntity target) {
+        Node end = path.getEndNode();
+        return end != null && BodyParts.isMadeOfParts(target) && this.companion.couldStrikeABodyPartStandingAt(end.asBlockPos(), target);
     }
 
     private boolean targetPathReachesCompanion(LivingEntity target) {

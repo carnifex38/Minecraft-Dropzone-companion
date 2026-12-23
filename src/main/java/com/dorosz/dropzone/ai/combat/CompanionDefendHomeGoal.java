@@ -7,14 +7,14 @@ import com.dorosz.dropzone.entity.HomeDuty;
 
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
-import net.minecraft.world.entity.monster.Monster;
 
-public class CompanionDefendHomeGoal extends NearestAttackableTargetGoal<Monster> {
+public class CompanionDefendHomeGoal extends NearestAttackableTargetGoal<LivingEntity> {
     private final CompanionEntity companion;
     private final CompanionThreatSensor threatSensor;
 
     public CompanionDefendHomeGoal(CompanionEntity companion) {
-        super(companion, Monster.class, 10, true, false, candidate -> NeutralMobRules.mayHunt(candidate, companion));
+        super(companion, LivingEntity.class, 10, true, false,
+                candidate -> NeutralMobRules.isHostileKind(candidate) && NeutralMobRules.mayHunt(candidate, companion));
         this.companion = companion;
         this.threatSensor = new CompanionThreatSensor(companion);
     }

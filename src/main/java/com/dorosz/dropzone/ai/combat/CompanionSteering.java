@@ -2,9 +2,11 @@ package com.dorosz.dropzone.ai.combat;
 
 import javax.annotation.Nullable;
 
+import com.dorosz.dropzone.ai.hazard.DangerZones;
 import com.dorosz.dropzone.ai.pathfinding.CompanionMoveControl;
 import com.dorosz.dropzone.entity.CompanionEntity;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.level.pathfinder.NodeEvaluator;
@@ -12,7 +14,7 @@ import net.minecraft.world.level.pathfinder.PathType;
 import net.minecraft.world.level.pathfinder.PathfindingContext;
 import net.minecraft.world.phys.Vec3;
 
-final class CompanionSteering {
+public final class CompanionSteering {
 
     private static final float BACK_OFF_INPUT = 0.5F;
     private static final double BACK_OFF_SPEED_MODIFIER = 0.6D;
@@ -26,7 +28,7 @@ final class CompanionSteering {
     }
 
     @Nullable
-    static Vec3 firstOpenHeading(CompanionEntity companion, double bisectorDegrees) {
+    public static Vec3 firstOpenHeading(CompanionEntity companion, double bisectorDegrees) {
         NodeEvaluator evaluator = companion.getNavigation().getNodeEvaluator();
         PathfindingContext context = evaluator == null ? null : new PathfindingContext(companion.level(), companion);
         Vec3 best = null;
@@ -75,7 +77,7 @@ final class CompanionSteering {
             int x = Mth.floor(companion.getX() + direction.x * step);
             int z = Mth.floor(companion.getZ() + direction.z * step);
             int standingY = standingLevel(evaluator, context, x, y, z);
-            if (standingY == Integer.MIN_VALUE) {
+            if (standingY == Integer.MIN_VALUE || DangerZones.reachesCell(companion.level(), new BlockPos(x, standingY, z))) {
                 break;
             }
             y = standingY;

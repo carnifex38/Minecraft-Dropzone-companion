@@ -13,6 +13,7 @@ import java.util.UUID;
 
 import com.dorosz.dropzone.DebugSettings;
 import com.dorosz.dropzone.Dropzone;
+import com.dorosz.dropzone.ai.hazard.DangerZones;
 import com.dorosz.dropzone.ai.pathfinding.RailTracks;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.CompanionMode;
@@ -296,7 +297,8 @@ public final class FormationResolver {
 
     private static Optional<Vec3> standingPosition(ServerLevel level, CompanionEntity companion, BlockPos cell) {
         if (!level.isInWorldBounds(cell) || !level.isAreaLoaded(cell, 0)
-                || !STANDABLE_PATH_TYPES.contains(WalkNodeEvaluator.getPathTypeStatic(companion, cell))) {
+                || !STANDABLE_PATH_TYPES.contains(WalkNodeEvaluator.getPathTypeStatic(companion, cell))
+                || DangerZones.reachesCell(level, cell)) {
             return Optional.empty();
         }
         OptionalDouble standingY = standingHeight(level, cell);

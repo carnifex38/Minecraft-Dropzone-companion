@@ -60,7 +60,10 @@ import com.dorosz.dropzone.ai.combat.CompanionActiveDefenseGoal;
 import com.dorosz.dropzone.ai.combat.CompanionAssistAllyGoal;
 import com.dorosz.dropzone.ai.combat.CompanionAssistStrangerGoal;
 import com.dorosz.dropzone.ai.combat.CompanionAssistOwnerGoal;
+import com.dorosz.dropzone.ai.combat.BodyParts;
 import com.dorosz.dropzone.ai.combat.CompanionAttackOrder;
+import com.dorosz.dropzone.ai.combat.OwnerCredit;
+import com.dorosz.dropzone.ai.combat.OwnerStrikeMemory;
 import com.dorosz.dropzone.ai.combat.CompanionOrderedAttackGoal;
 import com.dorosz.dropzone.ai.combat.CompanionDefendOwnerGoal;
 import com.dorosz.dropzone.ai.combat.CompanionEmergencyRetreatGoal;
@@ -97,6 +100,7 @@ import com.dorosz.dropzone.growth.effect.GrowthRuntime;
 import com.dorosz.dropzone.growth.state.CompanionGrowth;
 import com.dorosz.dropzone.growth.state.CompanionGrowthTag;
 import com.dorosz.dropzone.growth.state.GrowthKeepsake;
+import com.dorosz.dropzone.homebase.HomePositioning;
 import com.dorosz.dropzone.homebase.AssignedStorage;
 import com.dorosz.dropzone.homebase.CompanionParty;
 import com.dorosz.dropzone.homebase.CompanionRegistry;
@@ -106,6 +110,8 @@ import com.dorosz.dropzone.network.CompanionSpeechPayload;
 import com.dorosz.dropzone.profiling.ProfiledWrappedGoal;
 import com.dorosz.dropzone.ai.work.TickThrottle;
 import com.dorosz.dropzone.ai.formation.FormationResolver;
+import com.dorosz.dropzone.ai.hazard.CompanionLeaveDangerZoneGoal;
+import com.dorosz.dropzone.ai.hazard.DangerZones;
 import com.dorosz.dropzone.ai.formation.FormationSlot;
 import com.dorosz.dropzone.ranger.AnimalCopyKeeper;
 import com.dorosz.dropzone.social.DefeatMilestone;
@@ -199,12 +205,14 @@ import net.minecraft.world.item.UseAnim;
 import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.food.FoodProperties;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.PushReaction;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.level.pathfinder.PathType;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.ItemAbilities;
 import net.neoforged.neoforge.common.NeoForge;
@@ -807,6 +815,12 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         return this.attackOrder;
     }
 
+    private final OwnerStrikeMemory ownerStrikes = new OwnerStrikeMemory();
+
+    public OwnerStrikeMemory ownerStrikes() {
+        return this.ownerStrikes;
+    }
+
     private boolean emergencyRetreating;
 
     public boolean isEmergencyRetreating() {
@@ -875,6 +889,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.manualFormationSlot = slot;
     }
 
+    public static final double FARTHEST_A_TELEPORT_LANDS_FROM_THE_OWNER = 4.5D;
     private boolean lastTeleportToOwnerFailed = true;
 
     @Override
@@ -884,12 +899,27 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             this.lastTeleportToOwnerFailed = false;
             return;
         }
+        if (owner != null && DangerZones.isWithin(owner, FARTHEST_A_TELEPORT_LANDS_FROM_THE_OWNER)) {
+            this.lastTeleportToOwnerFailed = !this.landBesideClearOfDangerZones(owner);
+            return;
+        }
         super.tryToTeleportToOwner();
         this.lastTeleportToOwnerFailed = this.shouldTryTeleportToOwner();
     }
 
     public boolean lastTeleportToOwnerFailed() {
         return this.lastTeleportToOwnerFailed;
+    }
+
+    private boolean landBesideClearOfDangerZones(LivingEntity owner) {
+        Optional<HomePositioning.StandingSpot> spot = HomePositioning.standingSpotBeside(this.level(), this, owner.blockPosition());
+        if (spot.isEmpty()) {
+            return false;
+        }
+        Vec3 landing = spot.get().position();
+        this.moveTo(landing.x, landing.y, landing.z, this.getYRot(), this.getXRot());
+        this.navigation.stop();
+        return true;
     }
 
     @Override
@@ -2569,6 +2599,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     @Override
     protected void registerGoals() {
         this.goalSelector.addGoal(0, new CompanionFloatGoal(this));
+        this.goalSelector.addGoal(0, new CompanionLeaveDangerZoneGoal(this));
         this.goalSelector.addGoal(1, new CompanionSitWhenOrderedToGoal(this));
         this.goalSelector.addGoal(1, new CompanionAttendOwnerGoal(this));
 
@@ -2657,6 +2688,11 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
         ProfiledWrappedGoal.wrapAll(this.goalSelector);
         ProfiledWrappedGoal.wrapAll(this.targetSelector);
+    }
+
+    @Override
+    public boolean canAttackType(EntityType<?> type) {
+        return true;
     }
 
     @Override
@@ -2917,7 +2953,8 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
                 && walkDistDelta < (double) this.getSpeed()
                 && this.getWeaponItem().canPerformAction(ItemAbilities.SWORD_SWEEP);
 
-        boolean landed = target.hurt(damageSource, damage);
+        Entity struck = target instanceof LivingEntity creature ? this.bodyPartInReach(creature).orElse(target) : target;
+        boolean landed = struck.hurt(OwnerCredit.meleeSource(this, target), damage);
         if (landed) {
             float knockback = this.getKnockback(target, damageSource);
             if (knockback > 0.0F && target instanceof LivingEntity livingTarget) {
@@ -3140,8 +3177,36 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         return this.getProfile().castsFromDistance();
     }
 
+    public Optional<Entity> bodyPartInReach(LivingEntity creature) {
+        return BodyParts.nearestWithin(creature, this.getEyePosition(), this.reachAgainstBodyParts());
+    }
+
+    public boolean couldStrikeABodyPartStandingAt(BlockPos feetCell, LivingEntity creature) {
+        Vec3 eyes = Vec3.atBottomCenterOf(feetCell).add(0.0D, this.getEyeHeight(), 0.0D);
+        return BodyParts.nearestWithin(creature, eyes, this.reachAgainstBodyParts()).isPresent();
+    }
+
+    private double reachAgainstBodyParts() {
+        double bridgedReach = this.wieldsMeleeWeapon() ? CompanionCombat.integration().meleeReach(this) : 0.0D;
+        return Math.max(bridgedReach, this.getAttributeValue(Attributes.ENTITY_INTERACTION_RANGE));
+    }
+
+    public boolean canSeeToStrike(LivingEntity target) {
+        Optional<Entity> part = this.bodyPartInReach(target);
+        if (part.isEmpty()) {
+            return this.getSensing().hasLineOfSight(target);
+        }
+        Vec3 eyes = this.getEyePosition();
+        ClipContext toThePart = new ClipContext(
+                eyes, BodyParts.nearestPointOf(part.get(), eyes), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this);
+        return this.level().clip(toThePart).getType() == HitResult.Type.MISS;
+    }
+
     @Override
     public boolean isWithinMeleeAttackRange(LivingEntity target) {
+        if (BodyParts.isMadeOfParts(target)) {
+            return this.bodyPartInReach(target).isPresent();
+        }
         if (this.wieldsMeleeWeapon()) {
             double reach = CompanionCombat.integration().meleeReach(this);
             if (reach > 0.0D) {

@@ -4,6 +4,7 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
 
 import javax.annotation.Nullable;
 
@@ -38,6 +39,7 @@ public class CompanionPitRescueGoal extends Goal {
     private static final double WALK_OUT_ARRIVED_VERTICAL = 1.6D;
     private static final int SWING_INTERVAL_TICKS = 5;
     private static final double DIG_REACH_SQR = 4.0D * 4.0D;
+    private static final int OWNER_CELL_VERTICAL_SLACK = 1;
     private static final long NONE = -1L;
 
     private enum Action { NONE, DIG, WALK_OUT, TELEPORT }
@@ -147,8 +149,8 @@ public class CompanionPitRescueGoal extends Goal {
             this.nextCheckTick = now + NOT_ON_GROUND_RETRY_TICKS;
             return;
         }
-        boolean confined = !PocketExplorer.explore(level, this.companion.blockPosition(), Set.of(), cell -> false).escaped();
-        if (confined) {
+        PocketExplorer.Result reachable = PocketExplorer.explore(level, this.companion.blockPosition(), Set.of(), this.cellsBesideTheFollowedOwner());
+        if (!reachable.escaped()) {
             if (this.confinedSinceTick == NONE) {
                 this.confinedSinceTick = now;
                 Dropzone.LOGGER.info("[dropzone-rescue] {} is confined at {} with no way out", this.companion.getUUID(), this.companion.blockPosition());
@@ -156,7 +158,9 @@ public class CompanionPitRescueGoal extends Goal {
             this.freeSinceTick = NONE;
             return;
         }
-        if (this.confinedSinceTick != NONE) {
+        if (reachable.reached() != null) {
+            this.exitCell = null;
+        } else if (this.confinedSinceTick != NONE) {
             this.beginWalkingOut();
         }
         this.confinedSinceTick = NONE;
@@ -167,6 +171,18 @@ public class CompanionPitRescueGoal extends Goal {
         } else if (now - this.freeSinceTick >= FREE_BEFORE_FORGETTING_THE_BUDGET_TICKS) {
             this.blocksDug = 0;
         }
+    }
+
+    private Predicate<BlockPos> cellsBesideTheFollowedOwner() {
+        if (this.companion.getMode() != CompanionMode.FOLLOW
+                || !(this.companion.getOwner() instanceof ServerPlayer owner)
+                || owner.isSpectator()) {
+            return cell -> false;
+        }
+        BlockPos ownerBlock = owner.blockPosition();
+        return cell -> cell.getX() == ownerBlock.getX()
+                && cell.getZ() == ownerBlock.getZ()
+                && Math.abs(cell.getY() - ownerBlock.getY()) <= OWNER_CELL_VERTICAL_SLACK;
     }
 
     private boolean isIneligible() {

@@ -6,6 +6,9 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
+import javax.annotation.Nullable;
+
+import com.dorosz.dropzone.ai.combat.BodyParts;
 import com.dorosz.dropzone.ai.mining.OreBlocks;
 import com.dorosz.dropzone.ai.mining.OreVein;
 import com.dorosz.dropzone.chat.ChatCommand;
@@ -18,6 +21,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.TamableAnimal;
 import net.minecraft.world.entity.player.Player;
@@ -64,9 +68,19 @@ public final class PartyOrders {
         }
     }
 
+    public static Optional<LivingEntity> orderableCreature(@Nullable Entity aimedAt, Player commander) {
+        if (aimedAt == null || !aimedAt.isPickable()) {
+            return Optional.empty();
+        }
+        return BodyParts.creatureBehind(aimedAt)
+                .filter(creature -> creature.isAlive() && !creature.isSpectator())
+                .filter(creature -> !(creature instanceof CompanionEntity companion && companion.isOwnedBy(commander)));
+    }
+
     public static void attack(ServerPlayer player, List<Integer> entityIds, int victimEntityId) {
         List<CompanionEntity> targets = ownedTargets(player, entityIds);
-        if (targets.isEmpty() || !(player.level().getEntity(victimEntityId) instanceof LivingEntity victim) || !victim.isAlive()) {
+        LivingEntity victim = BodyParts.creatureBehind(player.serverLevel().getEntityOrPart(victimEntityId)).orElse(null);
+        if (targets.isEmpty() || victim == null || !victim.isAlive()) {
             return;
         }
         List<CompanionEntity> attackers = new ArrayList<>();

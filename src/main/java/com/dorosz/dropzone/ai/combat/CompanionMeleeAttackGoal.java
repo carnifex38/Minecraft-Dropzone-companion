@@ -38,7 +38,7 @@ public class CompanionMeleeAttackGoal extends MeleeAttackGoal {
         return swingReady
                 && (!bridged || target.isAlive())
                 && this.companion.isWithinMeleeAttackRange(target)
-                && this.companion.getSensing().hasLineOfSight(target);
+                && this.companion.canSeeToStrike(target);
     }
 
     @Override

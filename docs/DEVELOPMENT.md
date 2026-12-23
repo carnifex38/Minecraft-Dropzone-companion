@@ -1294,6 +1294,32 @@ Pinned by 23 GameTests and 9 unit tests (`docs/IMPLEMENTATION.md`, "A follower w
 - With `/dropzone debugpath` on, the console should show one `owner is not on the server, waiting in mode ...` line per companion and no stream of `CompanionSitWhenOrderedToGoal.canUse() -> true` lines.
 - An owner who walks through a portal has not left: the followers should come along as before.
 
+## Follower beside its owner in a pit live check (2026-12-22)
+
+Pinned by 10 GameTests and re-run in generated Better Strongholds (`docs/IMPLEMENTATION.md`, "A follower that can walk to its owner is not confined"); not seen in a live game. The report came from a dedicated server, so the server needs the new jar.
+
+- In a YUNG's Better Strongholds portal room, drop from the walkway to the sunken floor beside it with a companion following and stay there for two minutes. The companion should stay with you, and no `was trapped with no way out` line should appear. Before the fix the line came every 30 seconds.
+- The same in any pit three blocks deep, with a pickaxe on the companion's hotbar: it should not dig while you stand in the pit with it.
+- Leave the pit by a way the companion cannot use (a pillar, an ender pearl, creative flight) and stand within 12 blocks: after about 30 seconds one `has been brought to you` line and the companion is beside you. With natural stone around and a pickaxe it digs out instead, as before.
+- A companion in Home or Wander mode that is stuck in a pit is still sent home (or digs out) while you stand in the pit with it.
+- Still expected: if you stand on the portal room's walkway, a follower may step off its edge by itself; it is then brought back about 30 seconds later, once per fall.
+- The server log names each step: `[dropzone-rescue] ... is confined at ...`, `... has no way to dig out of a pocket of N cells`, `... was sent to her owner after N ticks confined`. None of these should appear while you stand in the same closed area as the companion.
+
+## Ender Dragon and danger zones live check (2026-12-22)
+
+Pinned by 24 GameTests and 4 unit tests, and run once against a live dragon in a scratch probe (`docs/IMPLEMENTATION.md`, "Creatures made of body parts, the Ender Dragon and danger zones"). The maintainer tried jar `14C5DC8F` the same evening and reported three of the points below working: the order on the dragon, the boss bar going down under the companion's hits, and the companion staying out of the breath. The other points are unseen. The report came from a dedicated server, so the server needs the new jar. Nothing here was run with Hackers 'n Slashers or Iron's Spells loaded, which the real pack has.
+
+- In the End, open the order wheel, aim at any part of the dragon (head, body, a wing, the tail) while it is perched or flying low, and order the attack. The companion should walk under the dragon and strike it. Before the fix nothing could be picked.
+- Hit the dragon yourself with a Defensive companion near: the companion should join in without an order.
+- An Aggressive companion should go for the dragon by itself once it is perched or flies within about 4 blocks of the companion's height.
+- Watch the boss bar while only the companion fights: it should go down. A sword under the body takes a quarter of a blow plus one each time; the head takes the full blow. Arrows count while the dragon flies and do nothing while it is perched, which is the game's rule for the player's arrows too.
+- Let the companion land the last blow: the kill, the experience and the advancement should be yours.
+- When the dragon breathes on the perch or a fireball leaves a purple cloud: a companion standing in it should walk out at once, a follower should go around it to reach you, and a follower should stop at its edge while you stand inside. A sword companion ordered onto a mob that stands in the cloud should stop at its edge; an archer should keep shooting from outside.
+- Summon a companion while you stand in a cloud: it should appear outside it.
+- Throw a lingering Poison or Harming potion at your feet in the overworld: the same should hold. A lingering Healing or Regeneration potion should not be avoided.
+- With an Iron's Spells caster: check whether its attack spells take health off the dragon. This is the part most likely to need more work.
+- Still expected: the companion is hit by the dragon's wings and its charge, takes no care about explosions, and drops the order when the dragon is more than 48 blocks away. Ghasts, slimes, magma cubes, phantoms, shulkers and hoglins are now hunted by an Aggressive companion as zombies are.
+
 ## Pathfinding fallback versions (2026-12-22)
 
 On 2026-12-22 the maintainer tried two pathfinding builds in the real pack, found both good, and asked that each stay findable so either can be put back if a later change breaks walking.

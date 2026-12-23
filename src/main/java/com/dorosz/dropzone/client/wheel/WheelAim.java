@@ -1,12 +1,12 @@
 package com.dorosz.dropzone.client.wheel;
 
+import java.util.Optional;
+
 import com.dorosz.dropzone.ai.mining.OreBlocks;
-import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.homebase.PartyOrders;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.ProjectileUtil;
@@ -40,9 +40,12 @@ final class WheelAim {
         double blockDistanceSqr = aimsAtBlock ? eye.distanceToSqr(blockHit.getLocation()) : AIM_RANGE_BLOCKS * AIM_RANGE_BLOCKS;
 
         AABB sweep = player.getBoundingBox().expandTowards(reachEnd.subtract(eye)).inflate(SWEEP_MARGIN);
-        EntityHitResult entityHit = ProjectileUtil.getEntityHitResult(player, eye, reachEnd, sweep, entity -> isOrderable(entity, player), blockDistanceSqr);
-        if (entityHit != null && entityHit.getEntity() instanceof LivingEntity living) {
-            return WheelCrosshair.creature(living.getDisplayName(), living.getId(), living.blockPosition());
+        EntityHitResult entityHit = ProjectileUtil.getEntityHitResult(
+                player, eye, reachEnd, sweep, entity -> PartyOrders.orderableCreature(entity, player).isPresent(), blockDistanceSqr);
+        Optional<LivingEntity> aimedAt = entityHit == null ? Optional.empty() : PartyOrders.orderableCreature(entityHit.getEntity(), player);
+        if (aimedAt.isPresent()) {
+            LivingEntity creature = aimedAt.get();
+            return WheelCrosshair.creature(creature.getDisplayName(), creature.getId(), creature.blockPosition());
         }
         if (aimsAtBlock) {
             BlockPos pos = blockHit.getBlockPos();
@@ -54,13 +57,5 @@ final class WheelAim {
             }
         }
         return WheelCrosshair.NOTHING;
-    }
-
-    private static boolean isOrderable(Entity entity, Player player) {
-        return entity instanceof LivingEntity living
-                && living.isAlive()
-                && !living.isSpectator()
-                && living.isPickable()
-                && !(living instanceof CompanionEntity companion && companion.isOwnedBy(player));
     }
 }

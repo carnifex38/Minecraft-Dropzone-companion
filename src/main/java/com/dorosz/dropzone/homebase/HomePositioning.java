@@ -10,6 +10,7 @@ import java.util.Set;
 
 import javax.annotation.Nullable;
 
+import com.dorosz.dropzone.ai.hazard.DangerZones;
 import com.dorosz.dropzone.entity.CompanionEntity;
 
 import net.minecraft.core.BlockPos;
@@ -25,13 +26,49 @@ public final class HomePositioning {
 
     private static final int HORIZONTAL_SEARCH_RADIUS = 4;
     private static final int VERTICAL_SEARCH_RADIUS = 4;
+    private static final int NEAREST_BESIDE = 2;
+    private static final int FARTHEST_BESIDE = 3;
+    private static final int[] RISES_BESIDE = {0, 1, -1};
 
     public record StandingSpot(BlockPos cell, Vec3 position) {}
 
     private HomePositioning() {}
 
     public static Optional<StandingSpot> resolveSafeStandingSpot(Level level, CompanionEntity companion, BlockPos near) {
-        BlockPos origin = near.immutable();
+        for (BlockPos origin : DangerZones.landingOriginsNear(level, near.immutable())) {
+            Optional<StandingSpot> spot = standingSpotAround(level, companion, origin);
+            if (spot.isPresent()) {
+                return spot;
+            }
+        }
+        return Optional.empty();
+    }
+
+    public static Optional<StandingSpot> standingSpotBeside(Level level, CompanionEntity companion, BlockPos beside) {
+        List<BlockPos> cells = new ArrayList<>();
+        for (int dx = -FARTHEST_BESIDE; dx <= FARTHEST_BESIDE; dx++) {
+            for (int dz = -FARTHEST_BESIDE; dz <= FARTHEST_BESIDE; dz++) {
+                if (Math.max(Math.abs(dx), Math.abs(dz)) >= NEAREST_BESIDE) {
+                    cells.add(beside.offset(dx, 0, dz));
+                }
+            }
+        }
+        Vec3 from = companion.position();
+        cells.sort(Comparator
+                .comparingDouble((BlockPos cell) -> Vec3.atBottomCenterOf(cell).distanceToSqr(from))
+                .thenComparingLong(BlockPos::asLong));
+        for (BlockPos cell : cells) {
+            for (int rise : RISES_BESIDE) {
+                StandingSpot spot = standingSpotIn(level, companion, cell.above(rise));
+                if (spot != null) {
+                    return Optional.of(spot);
+                }
+            }
+        }
+        return resolveSafeStandingSpot(level, companion, beside);
+    }
+
+    private static Optional<StandingSpot> standingSpotAround(Level level, CompanionEntity companion, BlockPos origin) {
         StandingSpot atOrigin = standingSpotIn(level, companion, origin);
         if (atOrigin != null) {
             return Optional.of(atOrigin);
@@ -97,7 +134,8 @@ public final class HomePositioning {
         if (!level.isInWorldBounds(upperCorner)
                 || !level.hasChunkAt(upperCorner)
                 || !level.noCollision(companion, bounds)
-                || level.containsAnyLiquid(bounds)) {
+                || level.containsAnyLiquid(bounds)
+                || DangerZones.reachesStandingSpot(level, position)) {
             return null;
         }
         return new StandingSpot(BlockPos.containing(position), position);
