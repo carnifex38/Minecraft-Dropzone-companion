@@ -68,6 +68,13 @@ storage, parkour-aware navigation, home-base behavior, survival instincts, and c
     side="BOTH"
 
 [[dependencies.${mod_id}]]
+    modId="bettercombat"
+    type="optional"
+    versionRange="[${better_combat_version},)"
+    ordering="AFTER"
+    side="BOTH"
+
+[[dependencies.${mod_id}]]
     modId="playeranimator"
     type="optional"
     versionRange="[1,)"

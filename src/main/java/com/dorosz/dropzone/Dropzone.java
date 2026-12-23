@@ -28,6 +28,7 @@ import com.dorosz.dropzone.chat.ChatConfigRegistry;
 import com.dorosz.dropzone.client.ChatDisplayConfig;
 import com.dorosz.dropzone.client.healthbar.HealthBarConfig;
 import com.dorosz.dropzone.compat.KnownModIds;
+import com.dorosz.dropzone.compat.bettercombat.BetterCombatIntegration;
 import com.dorosz.dropzone.compat.curios.CuriosIntegration;
 import com.dorosz.dropzone.compat.ModIntegrations;
 import com.dorosz.dropzone.compat.hackersnslashers.HackersNSlashersIntegration;
@@ -70,6 +71,8 @@ import com.dorosz.dropzone.network.CompanionScreenPresencePayload;
 import com.dorosz.dropzone.network.CompanionSpeechPayload;
 import com.dorosz.dropzone.network.CompanionSpellAnimationPayload;
 import com.dorosz.dropzone.network.CompanionSpellAnimationSink;
+import com.dorosz.dropzone.network.CompanionWeaponSwingPayload;
+import com.dorosz.dropzone.network.CompanionWeaponSwingSink;
 import com.dorosz.dropzone.network.CompanionSpeechSink;
 import com.dorosz.dropzone.worksite.ModWorkSiteBlockEntities;
 import com.dorosz.dropzone.worksite.ModWorkSiteBlocks;
@@ -200,7 +203,8 @@ public class Dropzone {
                 new ModIntegrations.Candidate(KnownModIds.HACKERS_N_SLASHERS, () -> new HackersNSlashersIntegration()),
                 new ModIntegrations.Candidate(KnownModIds.SOPHISTICATED_BACKPACKS, () -> new SophisticatedBackpacksIntegration()),
                 new ModIntegrations.Candidate(KnownModIds.CURIOS, () -> new CuriosIntegration()),
-                new ModIntegrations.Candidate(KnownModIds.IRONS_SPELLBOOKS, () -> new IronsSpellsIntegration())
+                new ModIntegrations.Candidate(KnownModIds.IRONS_SPELLBOOKS, () -> new IronsSpellsIntegration()),
+                new ModIntegrations.Candidate(KnownModIds.BETTER_COMBAT, () -> new BetterCombatIntegration())
         ));
         integrations.activeModIds().forEach(modId -> LOGGER.info(
                 "[dropzone] optional mod integration active for {}: {}", modId, integrations.get(modId).orElseThrow().summary()));
@@ -450,6 +454,11 @@ public class Dropzone {
                 CompanionSpellAnimationPayload.TYPE,
                 CompanionSpellAnimationPayload.STREAM_CODEC,
                 (payload, context) -> CompanionSpellAnimationSink.handle(payload)
+        );
+        event.registrar("1").playToClient(
+                CompanionWeaponSwingPayload.TYPE,
+                CompanionWeaponSwingPayload.STREAM_CODEC,
+                (payload, context) -> CompanionWeaponSwingSink.handle(payload)
         );
         event.registrar("1").playToServer(
                 OpenCompanionBackpackPayload.TYPE,

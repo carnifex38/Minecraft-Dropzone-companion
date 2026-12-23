@@ -14798,10 +14798,15 @@ public final class DropzoneGameTests {
         boolean ironsSpellbooksLoaded = ModList.get().isLoaded(KnownModIds.IRONS_SPELLBOOKS);
         helper.assertValueEqual(Dropzone.integrations().isActive(KnownModIds.IRONS_SPELLBOOKS), ironsSpellbooksLoaded,
                 "Iron's Spells 'n Spellbooks integration active exactly when the mod is loaded");
+        boolean betterCombatLoaded = ModList.get().isLoaded(KnownModIds.BETTER_COMBAT);
+        helper.assertValueEqual(Dropzone.integrations().isActive(KnownModIds.BETTER_COMBAT), betterCombatLoaded,
+                "Better Combat integration active exactly when the mod is loaded");
         helper.assertTrue(Dropzone.integrations().failures().isEmpty(),
                 "no optional integration may fail to activate, but these did: " + Dropzone.integrations().failures());
-        helper.assertValueEqual(CompanionWeapons.classifiers().size(), hackersNSlashersLoaded ? 1 : 0,
+        helper.assertValueEqual(CompanionWeapons.classifiers().size(), (hackersNSlashersLoaded ? 1 : 0) + (betterCombatLoaded ? 1 : 0),
                 "weapon classifiers registered by active integrations");
+        helper.assertValueEqual(CompanionCombat.integration().isPresent(), hackersNSlashersLoaded || betterCombatLoaded,
+                "a combat integration is installed exactly when a combat mod is loaded");
         for (String modId : Dropzone.integrations().activeModIds()) {
             Dropzone.integrations().get(modId).orElseThrow().selfChecks().forEach((check, passed) ->
                     helper.assertTrue(passed, modId + " integration self-check failed: " + check));
@@ -15506,11 +15511,12 @@ public final class DropzoneGameTests {
     @GameTest(template = "empty")
     public static void hackersNSlashersStylesCountAsMeleeWeaponsAndTwoHandedStylesStowTheShield(GameTestHelper helper) {
         boolean hackersNSlashers = Dropzone.integrations().isActive(KnownModIds.HACKERS_N_SLASHERS);
+        boolean aCombatModClassifiesWeapons = hackersNSlashers || Dropzone.integrations().isActive(KnownModIds.BETTER_COMBAT);
         ItemStack mace = new ItemStack(Items.MACE);
-        helper.assertValueEqual(CompanionEntity.isMeleeWeapon(mace), hackersNSlashers,
-                "the mace counts as a melee weapon only through Hackers 'n Slashers");
-        helper.assertValueEqual(CompanionEntity.isMeleeWeapon(new ItemStack(Items.TRIDENT)), hackersNSlashers,
-                "the trident counts as a melee weapon only through Hackers 'n Slashers");
+        helper.assertValueEqual(CompanionEntity.isMeleeWeapon(mace), aCombatModClassifiesWeapons,
+                "the mace counts as a melee weapon only through Hackers 'n Slashers or Better Combat");
+        helper.assertValueEqual(CompanionEntity.isMeleeWeapon(new ItemStack(Items.TRIDENT)), aCombatModClassifiesWeapons,
+                "the trident counts as a melee weapon only through Hackers 'n Slashers or Better Combat");
         helper.assertValueEqual(CompanionWeapons.occupiesBothHands(mace), hackersNSlashers,
                 "the mace is two-handed only through Hackers 'n Slashers' mace preset");
         helper.assertFalse(CompanionWeapons.occupiesBothHands(new ItemStack(Items.IRON_SWORD)), "a sword stays one-handed");
@@ -15612,25 +15618,26 @@ public final class DropzoneGameTests {
 
     @GameTest(template = "empty")
     public static void weaponUpgradesCompareHackersNSlashersWeaponsByAttackDamage(GameTestHelper helper) {
-        boolean hackersNSlashers = Dropzone.integrations().isActive(KnownModIds.HACKERS_N_SLASHERS);
+        boolean hackersNSlashers = Dropzone.integrations().isActive(KnownModIds.HACKERS_N_SLASHERS)
+                || Dropzone.integrations().isActive(KnownModIds.BETTER_COMBAT);
 
         CompanionEntity swordsman = createCompanion(helper);
         swordsman.setProfile(CombatProfile.MELEE);
         swordsman.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.WOODEN_SWORD));
         swordsman.getInventory().setItem(0, new ItemStack(Items.MACE));
         helper.assertValueEqual(swordsman.trySwapToBetterMainhand(), hackersNSlashers,
-                "a mace replaces a wooden sword only once Hackers 'n Slashers makes it a comparable weapon");
+                "a mace replaces a wooden sword only once Hackers 'n Slashers or Better Combat makes it a comparable weapon");
         helper.assertValueEqual(swordsman.getItemBySlot(EquipmentSlot.MAINHAND).is(Items.MACE), hackersNSlashers,
-                "main hand holds the mace only under Hackers 'n Slashers");
+                "main hand holds the mace only under Hackers 'n Slashers or Better Combat");
 
         CompanionEntity maceBearer = createCompanion(helper);
         maceBearer.setProfile(CombatProfile.MELEE);
         maceBearer.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.MACE));
         maceBearer.getInventory().setItem(0, new ItemStack(Items.WOODEN_SWORD));
         helper.assertValueEqual(maceBearer.trySwapToBetterMainhand(), !hackersNSlashers,
-                "vanilla rules trade any non-sword for a sword, Hackers 'n Slashers keeps the harder-hitting mace");
+                "vanilla rules trade any non-sword for a sword, a combat mod's weapon rules keep the harder-hitting mace");
         helper.assertValueEqual(maceBearer.getItemBySlot(EquipmentSlot.MAINHAND).is(Items.MACE), hackersNSlashers,
-                "main hand keeps the mace only under Hackers 'n Slashers");
+                "main hand keeps the mace only under Hackers 'n Slashers or Better Combat");
 
         CompanionEntity upgrader = createCompanion(helper);
         upgrader.setProfile(CombatProfile.MELEE);
@@ -15891,6 +15898,14 @@ public final class DropzoneGameTests {
             helper.assertValueEqual(deferred, CompanionCombat.integration().animatedAttacksAvailable(),
                     "the swing is deferred exactly when Hackers 'n Slashers animated mob combat is available");
         }
+        if (deferred && !Dropzone.integrations().isActive(KnownModIds.HACKERS_N_SLASHERS)) {
+            helper.assertValueEqual(zombie.getHealth(), healthBefore, "a swing deferred by another combat mod holds its damage until the wind-up ends");
+            helper.runAfterDelay(16, () -> {
+                helper.assertTrue(zombie.getHealth() < healthBefore, "the deferred hit of another combat mod lands within sixteen ticks");
+                helper.succeed();
+            });
+            return;
+        }
         if (deferred) {
             helper.assertValueEqual(zombie.getHealth(), healthBefore, "an animated swing holds its damage until the wind-up ends");
             helper.assertValueEqual(CompanionCombat.integration().describeLastAnimatedAttack(companion), "dropzone:companion/jump_slam",
@@ -16126,7 +16141,7 @@ public final class DropzoneGameTests {
         companion.setTarget(husk);
 
         helper.assertTrue(companion.doHurtTarget(husk), "the opening swing is accepted");
-        if (!CompanionCombat.integration().isWindingUp(companion)) {
+        if (!Dropzone.integrations().isActive(KnownModIds.HACKERS_N_SLASHERS) || !CompanionCombat.integration().isWindingUp(companion)) {
             helper.succeed();
             return;
         }

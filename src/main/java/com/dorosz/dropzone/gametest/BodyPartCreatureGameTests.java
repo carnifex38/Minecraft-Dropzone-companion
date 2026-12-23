@@ -9,7 +9,9 @@ import com.dorosz.dropzone.ai.combat.CompanionHuntHostilesGoal;
 import com.dorosz.dropzone.ai.combat.CompanionOrderedAttackGoal;
 import com.dorosz.dropzone.ai.combat.CompanionThreatSensor;
 import com.dorosz.dropzone.ai.combat.OwnerCredit;
+import com.dorosz.dropzone.compat.CombatIntegration;
 import com.dorosz.dropzone.entity.CombatStance;
+import com.dorosz.dropzone.entity.CompanionCombat;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.CompanionMode;
 import com.dorosz.dropzone.entity.HomeDuty;
@@ -67,6 +69,16 @@ public final class BodyPartCreatureGameTests {
             }
         }
         return null;
+    }
+
+    private static boolean landsAPlainBlow(CompanionEntity companion, LivingEntity target) {
+        CombatIntegration installed = CompanionCombat.integration();
+        CompanionCombat.install(CombatIntegration.NONE);
+        try {
+            return companion.doHurtTarget(target);
+        } finally {
+            CompanionCombat.install(installed);
+        }
     }
 
     private static void turnOn(Mob hostile, LivingEntity victim) {
@@ -140,12 +152,12 @@ public final class BodyPartCreatureGameTests {
 
         helper.runAfterDelay(TICKS_TO_SETTLE, () -> scene.finish(() -> {
             float before = dragon.getHealth();
-            helper.assertTrue(companion.doHurtTarget(dragon), "the blow lands");
+            helper.assertTrue(landsAPlainBlow(companion, dragon), "the blow lands");
             helper.assertTrue(dragon.getHealth() < before,
                     "the companion's blow takes health off the dragon, but it went from " + before + " to " + dragon.getHealth());
             helper.assertTrue(dragon.getKillCredit() == owner, "the blow is credited to the companion's owner, but the credit is " + dragon.getKillCredit());
 
-            helper.assertTrue(companion.doHurtTarget(zombie), "the blow on the zombie lands");
+            helper.assertTrue(landsAPlainBlow(companion, zombie), "the blow on the zombie lands");
             helper.assertTrue(zombie.getLastHurtByMob() == companion,
                     "a blow on an ordinary creature stays in the companion's own name, but is in the name of " + zombie.getLastHurtByMob());
         }));
@@ -202,7 +214,7 @@ public final class BodyPartCreatureGameTests {
             helper.assertTrue(companion.canSeeToStrike(dragon), "nothing stands between the companion and the head");
 
             float before = dragon.getHealth();
-            helper.assertTrue(companion.doHurtTarget(dragon), "the blow on the head lands");
+            helper.assertTrue(landsAPlainBlow(companion, dragon), "the blow on the head lands");
             healthLostThroughTheHead[0] = before - dragon.getHealth();
             helper.assertTrue(healthLostThroughTheHead[0] > 0.0F, "the blow on the head takes health off the dragon");
         });
@@ -211,7 +223,7 @@ public final class BodyPartCreatureGameTests {
             scene.hold(body, 8, HEAD_HEIGHT_ABOVE_THE_FLOOR, 10);
             helper.assertTrue(companion.bodyPartInReach(dragon).filter(part -> part == body).isPresent(), "the part in reach is now the body");
             float before = dragon.getHealth();
-            helper.assertTrue(companion.doHurtTarget(dragon), "the blow on the body lands");
+            helper.assertTrue(landsAPlainBlow(companion, dragon), "the blow on the body lands");
             float healthLostThroughTheBody = before - dragon.getHealth();
             helper.assertTrue(healthLostThroughTheBody > 0.0F, "the blow on the body takes health off the dragon");
             helper.assertTrue(healthLostThroughTheHead[0] > 2.0F * healthLostThroughTheBody,

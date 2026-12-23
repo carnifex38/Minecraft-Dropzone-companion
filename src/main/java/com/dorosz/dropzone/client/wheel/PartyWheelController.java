@@ -1,6 +1,7 @@
 package com.dorosz.dropzone.client.wheel;
 
 import com.dorosz.dropzone.client.DropzoneClientSetup;
+import com.dorosz.dropzone.compat.KnownModIds;
 import com.dorosz.dropzone.client.skin.SkinLibrary;
 import com.dorosz.dropzone.entity.CombatStance;
 import com.dorosz.dropzone.entity.CompanionEntity;
@@ -31,6 +32,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
+import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.client.event.CalculatePlayerTurnEvent;
 import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -42,6 +44,7 @@ public final class PartyWheelController {
     public static final int MAX_PARTY_SIZE = CompanionParty.MAX_FOLLOWERS;
     public static final int TARGET_KEY_COUNT = 4;
 
+    private static final boolean A_QUEUED_ATTACK_CLICK_STARTS_A_BETTER_COMBAT_SWING = ModList.get().isLoaded(KnownModIds.BETTER_COMBAT);
     private static final PartyWheelController INSTANCE = new PartyWheelController();
 
     private final PartyWheelState state = new PartyWheelState(HOLD_THRESHOLD_MILLIS, POST_CLOSE_GRACE_MILLIS);
@@ -387,6 +390,10 @@ public final class PartyWheelController {
     private void releaseHeldInteractions(Minecraft minecraft) {
         minecraft.options.keyAttack.setDown(false);
         minecraft.options.keyUse.setDown(false);
+        if (A_QUEUED_ATTACK_CLICK_STARTS_A_BETTER_COMBAT_SWING) {
+            while (minecraft.options.keyAttack.consumeClick()) {
+            }
+        }
     }
 
     private void say(Minecraft minecraft, Component message) {

@@ -18,7 +18,7 @@ public final class CompanionShieldListener {
 
     @SubscribeEvent
     static void onShieldBlock(LivingShieldBlockEvent event) {
-        if (!(event.getEntity() instanceof CompanionEntity companion) || !event.getBlocked() || !CompanionCombat.integration().isPresent()) {
+        if (!(event.getEntity() instanceof CompanionEntity companion) || !event.getBlocked() || !CompanionCombat.integration().guardsWithShield()) {
             return;
         }
         LivingEntity attacker = event.getDamageSource().getEntity() instanceof LivingEntity living ? living : null;

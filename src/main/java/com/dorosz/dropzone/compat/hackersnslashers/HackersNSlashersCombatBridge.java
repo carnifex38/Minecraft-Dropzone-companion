@@ -90,6 +90,16 @@ public final class HackersNSlashersCombatBridge implements CombatIntegration {
     }
 
     @Override
+    public boolean guardsWithShield() {
+        return !this.disabled;
+    }
+
+    @Override
+    public boolean writesHitDamageIntoBaseAttackDamage() {
+        return true;
+    }
+
+    @Override
     public boolean animatedAttacksAvailable() {
         return !this.disabled && ServerConfig.ENABLE_EXPERIMENTAL_MOB_COMBAT.get();
     }

@@ -12,6 +12,7 @@ import com.dorosz.dropzone.client.render.ClientFishingHookCache;
 import com.dorosz.dropzone.client.render.CompanionRenderer;
 import com.dorosz.dropzone.compat.curios.client.CuriosCompanionLayer;
 import com.dorosz.dropzone.compat.hackersnslashers.client.HackersNSlashersPoseAnimator;
+import com.dorosz.dropzone.compat.bettercombat.client.BetterCombatPoseAnimator;
 import com.dorosz.dropzone.compat.ironsspells.client.IronsSpellsPoseAnimator;
 import com.dorosz.dropzone.compat.sophisticatedbackpacks.client.CompanionBackpackScreenButtons;
 import com.dorosz.dropzone.compat.KnownModIds;
@@ -26,6 +27,7 @@ import com.dorosz.dropzone.network.CompanionKitingDebugSink;
 import com.dorosz.dropzone.network.CompanionMiningDebugSink;
 import com.dorosz.dropzone.network.CompanionPathDebugSink;
 import com.dorosz.dropzone.network.CompanionSpeechSink;
+import com.dorosz.dropzone.network.CompanionWeaponSwingSink;
 import com.dorosz.dropzone.network.PartyOrderFeedbackSink;
 import com.dorosz.dropzone.ranger.ModRangerComponents;
 import com.dorosz.dropzone.ranger.ModRangerItems;
@@ -67,6 +69,7 @@ public class DropzoneClientSetup {
         event.registerEntityRenderer(ModEntityTypes.COMPANION.get(), CompanionRenderer::new);
         installCompanionPoseAnimator();
         installSpellCastAnimator();
+        installWeaponSwingAnimator();
         installBackpackScreenButtons();
 
         ModList.get().getModContainerById(Dropzone.MODID).ifPresent(container ->
@@ -112,6 +115,21 @@ public class DropzoneClientSetup {
         } catch (RuntimeException | LinkageError failure) {
             Dropzone.LOGGER.warn("[dropzone] Hackers 'n Slashers player-animation playback for companions is unavailable; "
                     + "companions keep the mod's mob animations", failure);
+        }
+    }
+
+    private static void installWeaponSwingAnimator() {
+        CompanionWeaponSwingSink.install(ClientWeaponSwingFallback::handle);
+        ModList mods = ModList.get();
+        if (!mods.isLoaded(KnownModIds.BETTER_COMBAT) || !mods.isLoaded(KnownModIds.PLAYER_ANIMATOR)) {
+            return;
+        }
+        try {
+            CompanionPoseAnimators.install(BetterCombatPoseAnimator.create());
+            Dropzone.LOGGER.info("[dropzone] companions play Better Combat's own attack animations and weapon stances through Player Animator");
+        } catch (RuntimeException | LinkageError failure) {
+            Dropzone.LOGGER.warn("[dropzone] Better Combat attack animations and weapon stances for companions are unavailable; "
+                    + "companions keep swinging the vanilla way", failure);
         }
     }
 

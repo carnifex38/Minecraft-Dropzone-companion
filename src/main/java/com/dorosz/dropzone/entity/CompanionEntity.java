@@ -2938,20 +2938,23 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             damage *= 1.5F;
         }
         if (target instanceof LivingEntity livingTarget) {
-            float riposteMultiplier = CompanionCombat.integration().damageMultiplierAgainst(livingTarget);
-            if (riposteMultiplier != 1.0F) {
-                damage *= riposteMultiplier;
-                this.debugCombatLog("combat riposte: x{} against staggered {}", riposteMultiplier, target);
+            float integrationMultiplier = CompanionCombat.integration().damageMultiplierAgainst(livingTarget);
+            if (integrationMultiplier != 1.0F) {
+                damage *= integrationMultiplier;
+                this.debugCombatLog("combat damage multiplier: x{} against {}", integrationMultiplier, target);
             }
         }
 
         float attackStrengthScale = Mth.clamp((float) this.attackStrengthTicker / this.getCompanionAttackStrengthDelay(), 0.0F, 1.0F);
         double walkDistDelta = this.walkDist - this.walkDistO;
+        CombatIntegration combat = CompanionCombat.integration();
+        boolean deliveredHit = combat.isDeliveringAnimatedHit();
         boolean canSweep = attackStrengthScale > 0.9F
                 && !isCrit
                 && this.onGround()
                 && walkDistDelta < (double) this.getSpeed()
-                && this.getWeaponItem().canPerformAction(ItemAbilities.SWORD_SWEEP);
+                && this.getWeaponItem().canPerformAction(ItemAbilities.SWORD_SWEEP)
+                && !(deliveredHit && combat.hitsEveryTargetOfItsSwings());
 
         Entity struck = target instanceof LivingEntity creature ? this.bodyPartInReach(creature).orElse(target) : target;
         boolean landed = struck.hurt(OwnerCredit.meleeSource(this, target), damage);
@@ -2985,7 +2988,9 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             }
         }
 
-        this.attackStrengthTicker = 0;
+        if (!deliveredHit || combat.restartsAttackPaceOnDeliveredHits()) {
+            this.attackStrengthTicker = 0;
+        }
         this.debugCombatLog(
                 "combat attack: target={} landed={} damage={} crit={} sweep={}",
                 target, landed, damage, isCrit, canSweep
@@ -3003,7 +3008,8 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
     private double attackDamageThisHit() {
         AttributeInstance attackDamage = this.getAttribute(Attributes.ATTACK_DAMAGE);
-        if (attackDamage != null && CompanionCombat.integration().isDeliveringAnimatedHit()) {
+        CombatIntegration combat = CompanionCombat.integration();
+        if (attackDamage != null && combat.isDeliveringAnimatedHit() && combat.writesHitDamageIntoBaseAttackDamage()) {
             return attackDamage.getBaseValue();
         }
         return this.getAttributeValue(Attributes.ATTACK_DAMAGE);

@@ -18,6 +18,22 @@ public interface CombatIntegration {
         return false;
     }
 
+    default boolean guardsWithShield() {
+        return false;
+    }
+
+    default boolean writesHitDamageIntoBaseAttackDamage() {
+        return false;
+    }
+
+    default boolean restartsAttackPaceOnDeliveredHits() {
+        return true;
+    }
+
+    default boolean hitsEveryTargetOfItsSwings() {
+        return false;
+    }
+
     default boolean animatedAttacksAvailable() {
         return false;
     }
