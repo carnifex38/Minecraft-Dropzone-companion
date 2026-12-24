@@ -1,0 +1,110 @@
+package com.dorosz.dropzone.worldgen;
+
+import com.dorosz.dropzone.Dropzone;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.RandomizableContainer;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.ServerLevelAccessor;
+import net.minecraft.world.level.StructureManager;
+import net.minecraft.world.level.WorldGenLevel;
+import net.minecraft.world.level.storage.loot.LootTable;
+import net.minecraft.world.level.block.Mirror;
+import net.minecraft.world.level.block.Rotation;
+import net.minecraft.world.level.chunk.ChunkGenerator;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import net.minecraft.world.level.levelgen.structure.TemplateStructurePiece;
+import net.minecraft.world.level.levelgen.structure.pieces.StructurePieceSerializationContext;
+import net.minecraft.world.level.levelgen.structure.templatesystem.BlockIgnoreProcessor;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager;
+
+public class DesertHutPiece extends TemplateStructurePiece {
+    private static final ResourceLocation TEMPLATE = ResourceLocation.fromNamespaceAndPath(Dropzone.MODID, "desert_hut");
+    private static final BlockPos COMPANION_SPAWN_OFFSET = new BlockPos(7, 1, 5);
+
+    private static final ResourceKey<LootTable> PANTRY_LOOT = lootTable("chests/companion_house/pantry");
+    private static final ResourceKey<LootTable> PERSONAL_EFFECTS_LOOT = lootTable("chests/companion_house/personal_effects");
+    private static final ResourceKey<LootTable> STORAGE_LOOT = lootTable("chests/companion_house/storage");
+
+    private static final BlockPos PANTRY_OFFSET = new BlockPos(9, 3, 2);
+    private static final BlockPos PERSONAL_EFFECTS_OFFSET = new BlockPos(2, 1, 3);
+    private static final BlockPos STORAGE_OFFSET = new BlockPos(3, 1, 3);
+
+    private static ResourceKey<LootTable> lootTable(String path) {
+        return ResourceKey.create(Registries.LOOT_TABLE, ResourceLocation.fromNamespaceAndPath(Dropzone.MODID, path));
+    }
+
+    public DesertHutPiece(StructureTemplateManager structureTemplateManager, BlockPos pos, Rotation rotation) {
+        super(
+                ModStructurePieceTypes.DESERT_HUT.get(),
+                0,
+                structureTemplateManager,
+                TEMPLATE,
+                TEMPLATE.toString(),
+                makeSettings(rotation),
+                pos
+        );
+    }
+
+    public DesertHutPiece(StructureTemplateManager structureTemplateManager, CompoundTag tag) {
+        super(
+                ModStructurePieceTypes.DESERT_HUT.get(),
+                tag,
+                structureTemplateManager,
+                location -> makeSettings(Rotation.valueOf(tag.getString("Rot")))
+        );
+    }
+
+    private static StructurePlaceSettings makeSettings(Rotation rotation) {
+        return new StructurePlaceSettings()
+                .setRotation(rotation)
+                .setMirror(Mirror.NONE)
+                .addProcessor(BlockIgnoreProcessor.STRUCTURE_BLOCK);
+    }
+
+    @Override
+    protected void addAdditionalSaveData(StructurePieceSerializationContext context, CompoundTag tag) {
+        super.addAdditionalSaveData(context, tag);
+        tag.putString("Rot", this.placeSettings.getRotation().name());
+    }
+
+    @Override
+    protected void handleDataMarker(String name, BlockPos pos, ServerLevelAccessor level, RandomSource random, BoundingBox box) {
+    }
+
+    @Override
+    public void postProcess(
+            WorldGenLevel level,
+            StructureManager structureManager,
+            ChunkGenerator generator,
+            RandomSource random,
+            BoundingBox box,
+            ChunkPos chunkPos,
+            BlockPos pos
+    ) {
+        super.postProcess(level, structureManager, generator, random, box, chunkPos, pos);
+        assignLoot(level, random);
+        BlockPos spawnPos = this.templatePosition.offset(StructureTemplate.calculateRelativePosition(this.placeSettings, COMPANION_SPAWN_OFFSET));
+        if (box.isInside(spawnPos)) {
+            StructureCompanionSpawner.spawnAt(level, random, spawnPos);
+        }
+    }
+
+    private void assignLoot(WorldGenLevel level, RandomSource random) {
+        assignLootAt(level, random, PANTRY_OFFSET, PANTRY_LOOT);
+        assignLootAt(level, random, PERSONAL_EFFECTS_OFFSET, PERSONAL_EFFECTS_LOOT);
+        assignLootAt(level, random, STORAGE_OFFSET, STORAGE_LOOT);
+    }
+
+    private void assignLootAt(WorldGenLevel level, RandomSource random, BlockPos localOffset, ResourceKey<LootTable> lootTable) {
+        BlockPos worldPos = this.templatePosition.offset(StructureTemplate.calculateRelativePosition(this.placeSettings, localOffset));
+        RandomizableContainer.setBlockEntityLootTable(level, random, worldPos, lootTable);
+    }
+}

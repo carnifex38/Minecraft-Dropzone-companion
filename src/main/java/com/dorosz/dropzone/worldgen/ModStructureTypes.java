@@ -20,6 +20,9 @@ public class ModStructureTypes {
     public static final DeferredHolder<StructureType<?>, StructureType<CompanionCampStructure>> COMPANION_CAMP =
             STRUCTURE_TYPES.register("companion_camp", () -> asType(CompanionCampStructure.CODEC));
 
+    public static final DeferredHolder<StructureType<?>, StructureType<DesertHutStructure>> DESERT_HUT =
+            STRUCTURE_TYPES.register("desert_hut", () -> asType(DesertHutStructure.CODEC));
+
     public static final DeferredRegister<StructurePlacementType<?>> PLACEMENT_TYPES =
             DeferredRegister.create(Registries.STRUCTURE_PLACEMENT, Dropzone.MODID);
 

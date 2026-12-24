@@ -1437,6 +1437,7 @@ No test sees the screen, the models, the sound, or a match with Better Combat or
 Not yet done in a running game. To check:
 
 - Mods list, Dropzone Companion, Config, then Server Settings: the screen lists World, Party, Skins and Work jobs with readable names, and the values save.
+- Run `/place structure dropzone:desert_hut ~ ~ ~` in a desert: the hut sits flush on the sand, one unowned companion stands inside, both chests hold loot, and the door, the stairs to the roof and the bed are usable. `/locate structure dropzone:desert_hut` in new land finds one in a desert.
 - Set Companion houses and camps to Common in a new world and fly over new land: houses and camps appear clearly more often. Set it to Off and `/locate structure dropzone:companion_house` finds none in new land.
 - Set Followers per player to 2: a third companion is refused with the party-full line showing 2.
 - Set Companions per player to the number already owned: right-clicking an unclaimed companion shows the limit line and does not claim it.

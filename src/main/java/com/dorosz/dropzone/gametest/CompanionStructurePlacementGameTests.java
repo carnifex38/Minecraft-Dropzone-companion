@@ -6,6 +6,7 @@ import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.worldgen.CompanionCampPiece;
 import com.dorosz.dropzone.worldgen.CompanionHousePiece;
+import com.dorosz.dropzone.worldgen.DesertHutPiece;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
@@ -41,6 +42,7 @@ public final class CompanionStructurePlacementGameTests {
 
     private static final PieceFactory HOUSE = (templates, origin, rotation) -> new CompanionHousePiece(templates, origin, rotation);
     private static final PieceFactory CAMP = (templates, origin, rotation) -> new CompanionCampPiece(templates, origin, rotation);
+    private static final PieceFactory DESERT_HUT = (templates, origin, rotation) -> new DesertHutPiece(templates, origin, rotation);
 
     private static boolean passable(ServerLevel level, BlockPos pos) {
         return level.getBlockState(pos).getCollisionShape(level, pos).isEmpty();
@@ -135,5 +137,15 @@ public final class CompanionStructurePlacementGameTests {
     @GameTest(template = "empty")
     public static void aCampChunkWithoutTheSpawnPointSpawnsNobody(GameTestHelper helper) {
         assertNobodySpawnsWhenTheChunkLacksTheSpawnPoint(helper, "the companion camp", CAMP);
+    }
+
+    @GameTest(template = "empty")
+    public static void theDesertHutSpawnsExactlyOneCompanionInsideItAtEveryRotation(GameTestHelper helper) {
+        assertOneCompanionAtEveryRotation(helper, "the desert hut", DESERT_HUT);
+    }
+
+    @GameTest(template = "empty")
+    public static void aDesertHutChunkWithoutTheSpawnPointSpawnsNobody(GameTestHelper helper) {
+        assertNobodySpawnsWhenTheChunkLacksTheSpawnPoint(helper, "the desert hut", DESERT_HUT);
     }
 }

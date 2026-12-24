@@ -20,4 +20,9 @@ public class ModStructurePieceTypes {
             "companion_camp",
             () -> (StructurePieceType.StructureTemplateType) CompanionCampPiece::new
     );
+
+    public static final DeferredHolder<StructurePieceType, StructurePieceType> DESERT_HUT = STRUCTURE_PIECE_TYPES.register(
+            "desert_hut",
+            () -> (StructurePieceType.StructureTemplateType) DesertHutPiece::new
+    );
 }
