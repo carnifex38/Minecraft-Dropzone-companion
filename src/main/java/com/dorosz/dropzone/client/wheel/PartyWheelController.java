@@ -182,6 +182,10 @@ public final class PartyWheelController {
         }
     }
 
+    public boolean guardsInteractions() {
+        return this.state.guardsInteractions(Util.getMillis());
+    }
+
     public void onInteraction(InputEvent.InteractionKeyMappingTriggered event) {
         if (this.state.guardsInteractions(Util.getMillis())) {
             event.setCanceled(true);

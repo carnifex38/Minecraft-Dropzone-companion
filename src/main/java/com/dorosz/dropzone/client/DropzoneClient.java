@@ -28,6 +28,7 @@ import com.dorosz.dropzone.client.gui.WorkSiteScreen;
 import com.dorosz.dropzone.client.healthbar.HealthBarRenderer;
 import com.dorosz.dropzone.client.healthbar.HealthBarTracker;
 import com.dorosz.dropzone.client.speech.SpeechBubbleRenderer;
+import com.dorosz.dropzone.client.wheel.PartyWheelController;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.network.CompanionListSink;
 import com.dorosz.dropzone.network.PersonalityRosterSink;
@@ -41,16 +42,22 @@ import com.dorosz.dropzone.worksite.WorkSiteMarkerBlockEntity;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.client.event.RecipesUpdatedEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
@@ -102,6 +109,38 @@ public class DropzoneClient {
             return;
         }
         CompanionScreen.open(companion);
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST, receiveCanceled = true)
+    static void onUseClickSwallowedByAnotherMod(InputEvent.InteractionKeyMappingTriggered event) {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (!event.isCanceled() || !event.isUseItem() || minecraft.player == null || minecraft.level == null) {
+            return;
+        }
+        if (SwallowedUseClick.isGivenBack(
+                PartyWheelController.get().guardsInteractions(),
+                event.getHand() == InteractionHand.MAIN_HAND,
+                minecraft.player.getMainHandItem().isEmpty(),
+                aimOf(minecraft.hitResult, minecraft.level))) {
+            event.setCanceled(false);
+            event.setSwingHand(true);
+        }
+    }
+
+    private static SwallowedUseClick.Aim aimOf(HitResult hit, Level level) {
+        if (hit instanceof EntityHitResult onAnEntity && onAnEntity.getEntity() instanceof CompanionEntity) {
+            return SwallowedUseClick.Aim.COMPANION;
+        }
+        if (hit instanceof BlockHitResult onABlock && hit.getType() == HitResult.Type.BLOCK) {
+            if (SparringArenaDisplayState.bellWhoseArenaIsBeingMoved().isPresent()) {
+                return SwallowedUseClick.Aim.BLOCK_WHILE_MOVING_THE_ARENA;
+            }
+            String namespace = BuiltInRegistries.BLOCK.getKey(level.getBlockState(onABlock.getBlockPos()).getBlock()).getNamespace();
+            if (Dropzone.MODID.equals(namespace)) {
+                return SwallowedUseClick.Aim.OWN_BLOCK;
+            }
+        }
+        return SwallowedUseClick.Aim.SOMETHING_ELSE;
     }
 
     @SubscribeEvent
