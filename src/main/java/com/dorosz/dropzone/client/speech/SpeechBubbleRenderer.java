@@ -3,6 +3,7 @@ package com.dorosz.dropzone.client.speech;
 import java.util.List;
 
 import com.dorosz.dropzone.client.healthbar.HealthBarTracker;
+import com.dorosz.dropzone.client.overlay.DrawnOverShaders;
 import com.dorosz.dropzone.entity.CompanionBody;
 
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
@@ -38,6 +39,7 @@ public final class SpeechBubbleRenderer {
     private static final float HEIGHT_OFFSET = 1.0F;
     private static final int FULL_BRIGHT = 15728880;
     private static final float GHOST_ALPHA_FACTOR = 0.35F;
+    private static final float NOT_OVER_SHADERS = -1.0F;
 
     // Color only, no depth write - for the genuinely translucent panel, so sky/clouds keep tinting
     // through its interior.
@@ -145,7 +147,7 @@ public final class SpeechBubbleRenderer {
         // AFTER_ENTITIES fires right after entities (and their name tags) flush to the real main target,
         // before that target swap ever happens this frame - the same place the name tag's own
         // see-through render pass actually works from.
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_ENTITIES) {
+        if (event.getStage() != DrawnOverShaders.stage()) {
             return;
         }
         Minecraft minecraft = Minecraft.getInstance();
@@ -154,7 +156,8 @@ public final class SpeechBubbleRenderer {
         if (level == null || !camera.isInitialized()) {
             return;
         }
-        PoseStack poseStack = event.getPoseStack();
+        PoseStack poseStack = DrawnOverShaders.begin(event);
+        boolean overShaders = DrawnOverShaders.isTheStageAfterTheShaderPack(event);
         MultiBufferSource.BufferSource bufferSource = minecraft.renderBuffers().bufferSource();
         Font font = minecraft.font;
         // Entities (and everything vanilla renders alongside them, name tags included) are drawn at an
@@ -169,14 +172,16 @@ public final class SpeechBubbleRenderer {
             if (entity == null || alpha <= 0.0F) {
                 return;
             }
-            renderBubble(poseStack, bufferSource, font, camera, entity, line, alpha, partialTick);
+            float sightFactor = overShaders ? DrawnOverShaders.alphaFactorAt(level, camera, bubbleAnchor(entity, partialTick)) : NOT_OVER_SHADERS;
+            renderBubble(poseStack, bufferSource, font, camera, entity, line, alpha, partialTick, sightFactor);
         });
         bufferSource.endBatch();
+        DrawnOverShaders.end(event);
     }
 
     private static void renderBubble(
             PoseStack poseStack, MultiBufferSource.BufferSource bufferSource, Font font,
-            Camera camera, Entity entity, String line, float alpha, float partialTick
+            Camera camera, Entity entity, String line, float alpha, float partialTick, float sightFactor
     ) {
         List<FormattedCharSequence> lines = font.split(FormattedText.of(line), MAX_LINE_WIDTH);
         int lineWidth = 0;
@@ -187,10 +192,10 @@ public final class SpeechBubbleRenderer {
         int boxWidth = lineWidth + PAD_X * 2;
         int boxHeight = textHeight + PAD_Y * 2;
 
-        Vec3 entityPos = entity.getPosition(partialTick);
-        double worldX = entityPos.x;
-        double worldY = entityPos.y + CompanionBody.drawnHeightOf(entity) + HEIGHT_OFFSET + HealthBarTracker.nameTagLift(entity.getId());
-        double worldZ = entityPos.z;
+        Vec3 anchor = bubbleAnchor(entity, partialTick);
+        double worldX = anchor.x;
+        double worldY = anchor.y;
+        double worldZ = anchor.z;
         Vec3 camPos = camera.getPosition();
 
         // Proven-correct positioning/orientation, live-tested across the original 5 rounds plus this
@@ -222,6 +227,15 @@ public final class SpeechBubbleRenderer {
         // consumers at once and interleaving writes between them ends the first one's building session
         // under the second - a real crash, not just wrong output (confirmed live: IllegalStateException:
         // Not building!, thrown from BufferBuilder).
+        if (sightFactor != NOT_OVER_SHADERS) {
+            drawBubbleShapes(
+                    bufferSource,
+                    SPEECH_BUBBLE_QUADS_SEE_THROUGH, SPEECH_BUBBLE_QUADS_SEE_THROUGH, SPEECH_BUBBLE_QUADS_SEE_THROUGH, SPEECH_BUBBLE_QUADS_SEE_THROUGH,
+                    pose, font, lines, style, alpha * sightFactor, left, top, right, bottom, Font.DisplayMode.SEE_THROUGH
+            );
+            poseStack.popPose();
+            return;
+        }
         drawBubbleShapes(
                 bufferSource,
                 SPEECH_BUBBLE_QUADS_SEE_THROUGH, SPEECH_BUBBLE_QUADS_SEE_THROUGH, SPEECH_BUBBLE_QUADS_SEE_THROUGH, SPEECH_BUBBLE_QUADS_SEE_THROUGH,
@@ -234,6 +248,11 @@ public final class SpeechBubbleRenderer {
         );
 
         poseStack.popPose();
+    }
+
+    private static Vec3 bubbleAnchor(Entity entity, float partialTick) {
+        return entity.getPosition(partialTick).add(
+                0.0D, CompanionBody.drawnHeightOf(entity) + HEIGHT_OFFSET + HealthBarTracker.nameTagLift(entity.getId()), 0.0D);
     }
 
     private static void drawBubbleShapes(

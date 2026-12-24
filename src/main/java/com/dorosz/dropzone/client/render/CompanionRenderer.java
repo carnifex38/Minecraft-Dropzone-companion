@@ -3,6 +3,8 @@ package com.dorosz.dropzone.client.render;
 import java.util.function.Predicate;
 
 import com.dorosz.dropzone.client.healthbar.HealthBarTracker;
+import com.dorosz.dropzone.client.overlay.CompanionNameTagsOverShaders;
+import com.dorosz.dropzone.client.overlay.DrawnOverShaders;
 import com.dorosz.dropzone.client.skin.SkinLibrary;
 import com.dorosz.dropzone.entity.CompanionEntity;
 
@@ -27,6 +29,7 @@ import net.minecraft.client.renderer.entity.layers.ItemInHandLayer;
 import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Pose;
+import net.neoforged.neoforge.client.ClientHooks;
 
 public class CompanionRenderer extends MobRenderer<CompanionEntity, PlayerModel<CompanionEntity>> {
     private final PlayerModel<CompanionEntity> classicModel;
@@ -85,6 +88,12 @@ public class CompanionRenderer extends MobRenderer<CompanionEntity, PlayerModel<
             CompanionEntity entity, Component displayName, PoseStack poseStack,
             MultiBufferSource buffer, int packedLight, float partialTick
     ) {
+        if (DrawnOverShaders.isOn()) {
+            if (ClientHooks.isNameplateInRenderDistance(entity, this.entityRenderDispatcher.distanceToSqr(entity))) {
+                CompanionNameTagsOverShaders.drawLater(entity, displayName, packedLight);
+            }
+            return;
+        }
         poseStack.pushPose();
         poseStack.translate(0.0F, HealthBarTracker.nameTagLift(entity.getId()), 0.0F);
         super.renderNameTag(entity, displayName, poseStack, buffer, packedLight, partialTick);

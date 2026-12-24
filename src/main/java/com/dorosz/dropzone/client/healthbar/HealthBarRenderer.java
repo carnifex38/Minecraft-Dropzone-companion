@@ -1,5 +1,6 @@
 package com.dorosz.dropzone.client.healthbar;
 
+import com.dorosz.dropzone.client.overlay.DrawnOverShaders;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -93,12 +94,13 @@ public final class HealthBarRenderer {
     private static final RenderType[] PASS_TYPES = {SEE_THROUGH_QUADS, BACK_QUADS, FRONT_QUADS};
     private static final int SEE_THROUGH_PASS = 0;
     private static final int BACK_PASS = 1;
+    private static final int OVER_SHADERS_PASS = 3;
     private static final List<CompanionEntity> VISIBLE = new ArrayList<>();
 
     private HealthBarRenderer() {}
 
     public static void onRenderLevelStage(RenderLevelStageEvent event) {
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_ENTITIES) {
+        if (event.getStage() != DrawnOverShaders.stage()) {
             return;
         }
         HealthBarDisplay mode = HealthBarConfig.DISPLAY.get();
@@ -137,8 +139,17 @@ public final class HealthBarRenderer {
             return;
         }
 
-        PoseStack poseStack = event.getPoseStack();
         MultiBufferSource.BufferSource bufferSource = minecraft.renderBuffers().bufferSource();
+        PoseStack poseStack = DrawnOverShaders.begin(event);
+        if (DrawnOverShaders.isTheStageAfterTheShaderPack(event)) {
+            VertexConsumer quads = bufferSource.getBuffer(SEE_THROUGH_QUADS);
+            for (int i = 0; i < VISIBLE.size(); i++) {
+                drawBar(poseStack, camera, quads, VISIBLE.get(i), OVER_SHADERS_PASS, partialTick);
+            }
+            bufferSource.endBatch();
+            DrawnOverShaders.end(event);
+            return;
+        }
         for (int pass = 0; pass < PASS_TYPES.length; pass++) {
             VertexConsumer quads = bufferSource.getBuffer(PASS_TYPES[pass]);
             for (int i = 0; i < VISIBLE.size(); i++) {
@@ -158,12 +169,9 @@ public final class HealthBarRenderer {
         int manaPercent = companion.getManaPercent();
         float manaFraction = manaPercent == SpellcastingIntegration.NO_MANA_PERCENT ? -1.0F : manaPercent / 100.0F;
 
+        Vec3 origin = position.add(0.0D, CompanionBody.DRAWN_FIGURE_HEIGHT + HealthBarLayout.originAboveFigureHeight(), 0.0D);
         poseStack.pushPose();
-        poseStack.translate(
-                position.x - camPos.x,
-                position.y + CompanionBody.DRAWN_FIGURE_HEIGHT + HealthBarLayout.originAboveFigureHeight() - camPos.y,
-                position.z - camPos.z
-        );
+        poseStack.translate(origin.x - camPos.x, origin.y - camPos.y, origin.z - camPos.z);
         poseStack.mulPose(camera.rotation());
         poseStack.scale(RENDER_SCALE, -RENDER_SCALE, RENDER_SCALE);
         Matrix4f pose = poseStack.last().pose();
@@ -176,6 +184,13 @@ public final class HealthBarRenderer {
                 drawStaminaBackShapes(quads, pose, hasMana, staminaAlpha * GHOST_ALPHA_FACTOR);
                 drawFrontShapes(quads, pose, state, manaFraction, alpha * GHOST_ALPHA_FACTOR);
                 drawStaminaFill(quads, pose, hasMana, state.staminaFraction(), staminaAlpha * GHOST_ALPHA_FACTOR);
+            }
+            case OVER_SHADERS_PASS -> {
+                float sightFactor = DrawnOverShaders.alphaFactorAt(Minecraft.getInstance().level, camera, origin);
+                drawBackShapes(quads, pose, hasMana, alpha * sightFactor);
+                drawStaminaBackShapes(quads, pose, hasMana, staminaAlpha * sightFactor);
+                drawFrontShapes(quads, pose, state, manaFraction, alpha * sightFactor);
+                drawStaminaFill(quads, pose, hasMana, state.staminaFraction(), staminaAlpha * sightFactor);
             }
             case BACK_PASS -> {
                 drawBackShapes(quads, pose, hasMana, alpha);

@@ -58,6 +58,7 @@ public final class ChatConfigScreen extends DialogScreen {
     private int rowCount() {
         int rows = 3;
         rows += this.showsTheEpicFightSwitches() ? 2 : 0;
+        rows += 1;
         rows += ChatDisplayConfig.EVENT_BARKS_ENABLED.get() ? 2 : 1;
         rows += ChatDisplayConfig.MEMORY_CALLBACKS_ENABLED.get() ? 2 : 1;
         rows += ChatDisplayConfig.BANTER_ENABLED.get() ? 2 : 1;
@@ -109,6 +110,7 @@ public final class ChatConfigScreen extends DialogScreen {
             y = this.addDisplaySwitchRow(x, y, w, "dropzone.screen.chat_config.epic_fight_stamina_strip",
                     HealthBarConfig.EPIC_FIGHT_STAMINA_STRIP);
         }
+        y = this.addDisplaySwitchRow(x, y, w, "dropzone.screen.chat_config.draw_over_shaders", HealthBarConfig.DRAW_OVER_SHADERS);
         y = this.addToggle(x, y, w, "dropzone.screen.chat_config.master", ChatDisplayConfig.MASTER_ENABLED);
         y = this.addToggle(x, y, w, "dropzone.screen.chat_config.bubble", ChatDisplayConfig.BUBBLE_ENABLED);
 

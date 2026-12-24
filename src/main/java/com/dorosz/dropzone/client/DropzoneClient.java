@@ -27,6 +27,7 @@ import com.dorosz.dropzone.client.gui.SparringBellScreen;
 import com.dorosz.dropzone.client.gui.WorkSiteScreen;
 import com.dorosz.dropzone.client.healthbar.HealthBarRenderer;
 import com.dorosz.dropzone.client.healthbar.HealthBarTracker;
+import com.dorosz.dropzone.client.overlay.CompanionNameTagsOverShaders;
 import com.dorosz.dropzone.client.speech.SpeechBubbleRenderer;
 import com.dorosz.dropzone.client.wheel.PartyWheelController;
 import com.dorosz.dropzone.entity.CompanionEntity;
@@ -89,6 +90,7 @@ public class DropzoneClient {
         FishingLineRenderer.onRenderLevelStage(event);
         SpeechBubbleRenderer.onRenderLevelStage(event);
         HealthBarRenderer.onRenderLevelStage(event);
+        CompanionNameTagsOverShaders.onRenderLevelStage(event);
         OrderMarkerRenderer.onRenderLevelStage(event);
         AttackTargetOutline.onRenderLevelStage(event);
     }
