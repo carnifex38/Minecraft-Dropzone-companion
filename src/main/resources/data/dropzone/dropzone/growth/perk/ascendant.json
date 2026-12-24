@@ -4,7 +4,7 @@
   "effects": [
     {
       "type": "dropzone:damage_dealt",
-      "bonus": 0.01,
+      "bonus": 0.006,
       "level_scale": {
         "after": 25,
         "cap": 50
@@ -12,7 +12,7 @@
     },
     {
       "type": "dropzone:attribute",
-      "amount": 0.01,
+      "amount": 0.006,
       "attribute": "minecraft:generic.max_health",
       "operation": "add_multiplied_base",
       "level_scale": {

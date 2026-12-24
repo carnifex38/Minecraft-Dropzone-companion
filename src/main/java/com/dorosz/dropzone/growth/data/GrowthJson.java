@@ -53,7 +53,8 @@ public final class GrowthJson {
                 integer(object, "max_level").orElse(defaults.maxLevel()),
                 number(object, "orb_share").orElse(defaults.orbShare()),
                 integer(object, "orb_share_radius").orElse(defaults.orbShareRadius()),
-                number(object, "max_damage_reduction").orElse(defaults.maxDamageReduction())
+                number(object, "max_damage_reduction").orElse(defaults.maxDamageReduction()),
+                number(object, "max_damage_bonus").orElse(defaults.maxDamageBonus())
         );
         if (!rules.isWithinLimits()) {
             problems.add("rules: a value is out of range, growth is disabled");

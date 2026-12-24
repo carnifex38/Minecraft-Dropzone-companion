@@ -4,7 +4,7 @@
   "effects": [
     {
       "type": "dropzone:kill_stacks",
-      "bonus": 0.2,
+      "bonus": 0.15,
       "max_stacks": 3,
       "duration_ticks": 100
     }

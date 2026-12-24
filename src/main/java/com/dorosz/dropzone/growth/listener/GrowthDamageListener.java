@@ -2,6 +2,7 @@ package com.dorosz.dropzone.growth.listener;
 
 import java.util.UUID;
 
+import com.dorosz.dropzone.sparring.SparringEngagement;
 import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.growth.data.GrowthRegistry;
@@ -42,7 +43,8 @@ public final class GrowthDamageListener {
         ConditionFacts facts = GrowthFacts.forHit(attacker, target, runtime.timers());
         double enemyRadius = active.enemyScanRadius();
         int enemies = enemyRadius > 0.0D ? GrowthFacts.enemiesNear(attacker, enemyRadius) : 0;
-        double bonus = active.dealtBonus(facts, enemies, runtime.timers(), now) + markBonus;
+        double bonus = DamageComposition.cappedBonus(
+                active.dealtBonus(facts, enemies, runtime.timers(), now) + markBonus, GrowthRegistry.definitions().rules().maxDamageBonus());
         if (bonus > 0.0D) {
             event.setAmount((float) (event.getAmount() * DamageComposition.dealtMultiplier(bonus)));
         }
@@ -118,6 +120,7 @@ public final class GrowthDamageListener {
 
     private static double distanceSquaredToCarrier(CompanionEntity victim, int carrierId) {
         return victim.level().getEntity(carrierId) instanceof CompanionEntity carrier && carrier.isAlive()
+                && SparringEngagement.mayShelter(carrier, victim)
                 ? victim.distanceToSqr(carrier)
                 : Double.POSITIVE_INFINITY;
     }

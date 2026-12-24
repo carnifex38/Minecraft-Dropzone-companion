@@ -30,7 +30,7 @@ class DamageCompositionTest {
     void aBonusOnlyAppliesWhileItsConditionHolds() {
         ActiveGrowth bloodied = compile(RelationshipTier.STRANGER, 20, "combat/3/bloodied");
         GrowthTimers timers = new GrowthTimers();
-        assertEquals(0.25D, bloodied.dealtBonus(ShippedGrowthData.facts(0.4D, 20.0D, false, 0.0D, false), 0, timers, 0L), 1.0e-9D);
+        assertEquals(0.2D, bloodied.dealtBonus(ShippedGrowthData.facts(0.4D, 20.0D, false, 0.0D, false), 0, timers, 0L), 1.0e-9D);
         assertEquals(0.0D, bloodied.dealtBonus(ShippedGrowthData.facts(0.5D, 20.0D, false, 0.0D, false), 0, timers, 0L), 1.0e-9D);
 
         ActiveGrowth brave = compile(RelationshipTier.CLOSE, 1, "heart/1/brave_heart");
@@ -43,7 +43,7 @@ class DamageCompositionTest {
     void openingStrikeNeedsAFirstHitAndGiantSlayerNeedsABigTarget() {
         GrowthTimers timers = new GrowthTimers();
         ActiveGrowth opening = compile(RelationshipTier.STRANGER, 10, "combat/1/opening_strike");
-        assertEquals(0.5D, opening.dealtBonus(ShippedGrowthData.facts(1.0D, 20.0D, true, 0.0D, false), 0, timers, 0L), 1.0e-9D);
+        assertEquals(0.25D, opening.dealtBonus(ShippedGrowthData.facts(1.0D, 20.0D, true, 0.0D, false), 0, timers, 0L), 1.0e-9D);
         assertEquals(0.0D, opening.dealtBonus(ShippedGrowthData.facts(1.0D, 20.0D, false, 0.0D, false), 0, timers, 0L), 1.0e-9D);
         ActiveGrowth giant = compile(RelationshipTier.STRANGER, 25, "combat/4/giant_slayer");
         assertEquals(0.25D, giant.dealtBonus(ShippedGrowthData.facts(1.0D, 40.0D, false, 0.0D, false), 0, timers, 0L), 1.0e-9D);
@@ -82,11 +82,19 @@ class DamageCompositionTest {
     }
 
     @Test
+    void theSummedDamageBonusStopsAtTheRulesCap() {
+        assertEquals(0.4D, DamageComposition.cappedBonus(0.4D, 1.0D), 1.0e-9D);
+        assertEquals(1.0D, DamageComposition.cappedBonus(1.55D, 1.0D), 1.0e-9D);
+        assertEquals(0.0D, DamageComposition.cappedBonus(-0.2D, 1.0D), 1.0e-9D);
+        assertEquals(1.0D, ShippedGrowthData.definitions().rules().maxDamageBonus(), 1.0e-9D);
+    }
+
+    @Test
     void takenReductionsFromSeveralPerksSumBeforeTheCap() {
         ActiveGrowth active = compile(RelationshipTier.BONDED, 25, "combat/3/bloodied", "heart/4/spouse");
         GrowthTimers timers = new GrowthTimers();
         ConditionFacts hurtAndNear = ShippedGrowthData.facts(0.3D, 0.0D, false, ShippedGrowthData.NEAR, false);
-        assertEquals(0.3D, active.takenReduction(hurtAndNear, NO_TAGS, timers, 0L), 1.0e-9D);
+        assertEquals(0.25D, active.takenReduction(hurtAndNear, NO_TAGS, timers, 0L), 1.0e-9D);
         ConditionFacts healthyAndFar = ShippedGrowthData.facts(1.0D, 0.0D, false, ShippedGrowthData.FAR, false);
         assertEquals(0.0D, active.takenReduction(healthyAndFar, NO_TAGS, timers, 0L), 1.0e-9D);
     }

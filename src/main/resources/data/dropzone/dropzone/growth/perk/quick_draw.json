@@ -4,7 +4,7 @@
   "effects": [
     {
       "type": "dropzone:bow_interval",
-      "min_attack_interval": 12
+      "min_attack_interval": 15
     }
   ]
 }

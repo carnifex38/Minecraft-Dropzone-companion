@@ -23,6 +23,13 @@ public record SparringRole(Object board, int side, boolean fighting) {
         return isFighting(first) && isFighting(second) && first.board.equals(second.board) && first.side != second.side;
     }
 
+    public static boolean mayShelter(@Nullable SparringRole helper, @Nullable SparringRole sheltered) {
+        if (!isFighting(sheltered)) {
+            return true;
+        }
+        return isFighting(helper) && helper.board.equals(sheltered.board) && helper.side == sheltered.side;
+    }
+
     public static boolean mayTarget(@Nullable SparringRole attacker, @Nullable SparringRole target) {
         if (isFighting(attacker) || isFighting(target)) {
             return areOpponents(attacker, target);

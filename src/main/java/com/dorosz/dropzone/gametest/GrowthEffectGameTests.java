@@ -301,9 +301,9 @@ public final class GrowthEffectGameTests {
         CompanionEntity striker = fighter(helper, owner, 2, "combat/1/opening_strike");
         Cow first = dummy(helper, 4);
         Cow second = dummy(helper, 5);
-        assertRatio(helper, strike(striker, first, STRIKE) / STRIKE, 1.5D, "first hit on the first target");
+        assertRatio(helper, strike(striker, first, STRIKE) / STRIKE, 1.25D, "first hit on the first target");
         assertRatio(helper, strike(striker, first, STRIKE) / STRIKE, 1.0D, "second hit on the first target");
-        assertRatio(helper, strike(striker, second, STRIKE) / STRIKE, 1.5D, "first hit on a new target");
+        assertRatio(helper, strike(striker, second, STRIKE) / STRIKE, 1.25D, "first hit on a new target");
         helper.succeed();
     }
 
@@ -349,8 +349,8 @@ public final class GrowthEffectGameTests {
         CompanionEntity striker = fighter(helper, owner, 2, "combat/3/bloodied");
         assertRatio(helper, strike(striker, dummy(helper, 4), STRIKE) / STRIKE, 1.0D, "hit at full health");
         striker.setHealth(striker.getMaxHealth() * 0.4F);
-        assertRatio(helper, strike(striker, dummy(helper, 4), STRIKE) / STRIKE, 1.25D, "hit below half health");
-        assertRatio(helper, wound(striker, bystander(helper), 4.0F) / 4.0D, 0.85D, "damage taken below half health");
+        assertRatio(helper, strike(striker, dummy(helper, 4), STRIKE) / STRIKE, 1.2D, "hit below half health");
+        assertRatio(helper, wound(striker, bystander(helper), 4.0F) / 4.0D, 0.9D, "damage taken below half health");
         helper.succeed();
     }
 
@@ -364,7 +364,7 @@ public final class GrowthEffectGameTests {
         strike(striker, prey, STRIKE);
         helper.assertTrue(prey.isDeadOrDying(), "the prey should be dead");
         helper.assertValueEqual(striker.growthRuntime().timers().activeStacks(helper.getLevel().getGameTime()), 1, "stacks after one kill");
-        assertRatio(helper, strike(striker, dummy(helper, 5), STRIKE) / STRIKE, 1.2D, "hit with one stack");
+        assertRatio(helper, strike(striker, dummy(helper, 5), STRIKE) / STRIKE, 1.15D, "hit with one stack");
         helper.succeed();
     }
 
@@ -635,7 +635,7 @@ public final class GrowthEffectGameTests {
         Field interval = RangedBowAttackGoal.class.getDeclaredField("attackIntervalMin");
         interval.setAccessible(true);
         helper.assertValueEqual(interval.getInt(plainGoal), CompanionRangedAttackGoal.DEFAULT_ATTACK_INTERVAL_TICKS, "bow interval without Quick Draw");
-        helper.assertValueEqual(interval.getInt(quickGoal), 12, "bow interval with Quick Draw");
+        helper.assertValueEqual(interval.getInt(quickGoal), 15, "bow interval with Quick Draw");
         helper.succeed();
     }
 }

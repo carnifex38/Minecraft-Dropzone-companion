@@ -23,6 +23,10 @@ public final class SparringEngagement {
         return SparringRole.areOpponents(roleOf(first), roleOf(second));
     }
 
+    public static boolean mayShelter(@Nullable Entity helper, @Nullable Entity sheltered) {
+        return SparringRole.mayShelter(roleOf(helper), roleOf(sheltered));
+    }
+
     public static boolean mayTarget(CompanionEntity attacker, @Nullable Entity target) {
         return SparringRole.mayTarget(attacker.sparring().role(), roleOf(target));
     }

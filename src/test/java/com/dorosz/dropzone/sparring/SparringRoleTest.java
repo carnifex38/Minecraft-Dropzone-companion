@@ -60,6 +60,17 @@ class SparringRoleTest {
     }
 
     @Test
+    void onlyATeammateInTheSameMatchSheltersAFighter() {
+        assertTrue(SparringRole.mayShelter(SECOND_RED_FIGHTER, RED_FIGHTER));
+        assertTrue(SparringRole.mayShelter(RED_FIGHTER, RED_FIGHTER));
+        assertFalse(SparringRole.mayShelter(BLUE_FIGHTER, RED_FIGHTER));
+        assertFalse(SparringRole.mayShelter(null, RED_FIGHTER));
+        assertFalse(SparringRole.mayShelter(BLUE_WAITING, RED_FIGHTER));
+        assertTrue(SparringRole.mayShelter(RED_FIGHTER, null));
+        assertTrue(SparringRole.mayShelter(null, null));
+    }
+
+    @Test
     void everythingOutsideAMatchIsOrdinary() {
         assertEquals(Blow.ORDINARY, SparringRole.judge(OUTSIDER, OUTSIDER, AttackerKind.ANYONE_ELSE));
         assertEquals(Blow.ORDINARY, SparringRole.judge(OUTSIDER, BLUE_WAITING, AttackerKind.HOSTILE_CREATURE));

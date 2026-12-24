@@ -103,10 +103,10 @@ class ActiveGrowthCompilerTest {
         CompanionGrowth growth = ShippedGrowthData.picks("combat/4/ascendant");
         assertSame(ActiveGrowth.NONE, ShippedGrowthData.compile(growth, 25, RelationshipTier.STRANGER));
         ActiveGrowth level30 = ShippedGrowthData.compile(growth, 30, RelationshipTier.STRANGER);
-        assertEquals(0.05D, level30.dealtTerms()[0].bonus(), 1.0e-9D);
-        assertEquals(0.05D, level30.attributeTerms()[0].amount(), 1.0e-9D);
-        assertEquals(0.25D, ShippedGrowthData.compile(growth, 50, RelationshipTier.STRANGER).dealtTerms()[0].bonus(), 1.0e-9D);
-        assertEquals(0.25D, ShippedGrowthData.compile(growth, 80, RelationshipTier.STRANGER).dealtTerms()[0].bonus(), 1.0e-9D);
+        assertEquals(0.03D, level30.dealtTerms()[0].bonus(), 1.0e-9D);
+        assertEquals(0.03D, level30.attributeTerms()[0].amount(), 1.0e-9D);
+        assertEquals(0.15D, ShippedGrowthData.compile(growth, 50, RelationshipTier.STRANGER).dealtTerms()[0].bonus(), 1.0e-9D);
+        assertEquals(0.15D, ShippedGrowthData.compile(growth, 80, RelationshipTier.STRANGER).dealtTerms()[0].bonus(), 1.0e-9D);
     }
 
     @Test
@@ -144,7 +144,7 @@ class ActiveGrowthCompilerTest {
         ActiveGrowth active = ShippedGrowthData.compile(growth, 20, RelationshipTier.STRANGER);
         assertEquals(1.3D, active.arrowSpeedMultiplier(), 1.0e-9D);
         assertEquals(1, active.arrowPierceLevel());
-        assertEquals(12, ShippedGrowthData.compile(ShippedGrowthData.picks("combat/1/quick_draw"), 10, RelationshipTier.STRANGER).bowIntervalOr(20));
+        assertEquals(15, ShippedGrowthData.compile(ShippedGrowthData.picks("combat/1/quick_draw"), 10, RelationshipTier.STRANGER).bowIntervalOr(20));
         assertEquals(20, ActiveGrowth.NONE.bowIntervalOr(20));
     }
 
@@ -188,7 +188,7 @@ class ActiveGrowthCompilerTest {
         ActiveGrowth endurance = ShippedGrowthData.compile(ShippedGrowthData.picks("heart/3/endurance"), 1, RelationshipTier.BONDED);
         assertEquals(new ActiveGrowth.SurviveSpec(4.0D, 6000), endurance.surviveLethal());
         ActiveGrowth valor = ShippedGrowthData.compile(ShippedGrowthData.picks("heart/3/valor"), 1, RelationshipTier.BONDED);
-        assertEquals(new ActiveGrowth.StackSpec(0.2D, 3, 100), valor.stacks());
+        assertEquals(new ActiveGrowth.StackSpec(0.15D, 3, 100), valor.stacks());
         ActiveGrowth sunder = ShippedGrowthData.compile(ShippedGrowthData.picks("combat/4/sunder"), 25, RelationshipTier.STRANGER);
         assertEquals(new ActiveGrowth.MarkSpec(0.1D, 100), sunder.mark());
         ActiveGrowth warding = ShippedGrowthData.compile(ShippedGrowthData.picks("combat/4/warding_presence"), 25, RelationshipTier.STRANGER);

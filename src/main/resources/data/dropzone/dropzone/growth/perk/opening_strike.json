@@ -4,7 +4,7 @@
   "effects": [
     {
       "type": "dropzone:damage_dealt",
-      "bonus": 0.5,
+      "bonus": 0.25,
       "when": {
         "first_hit_on_target": true
       }

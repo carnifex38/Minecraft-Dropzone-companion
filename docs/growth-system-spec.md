@@ -128,6 +128,7 @@ Everything else, including every damage hook, is a listener inside `growth/` and
 | `max_level` | Combat level cap. The experience curve is the vanilla one, fixed in code (`GrowthLevels`): total XP for level L is L squared plus 6L up to 16, 2.5 L squared minus 40.5 L plus 360 up to 31, and 4.5 L squared minus 162.5 L plus 2220 beyond. Level 25 is 910 XP; level 50 is 5345. |
 | `orb_share`, `orb_share_radius` | Used by D1. |
 | `max_damage_reduction` | The cap on the summed `damage_taken` reductions (section 6.3). |
+| `max_damage_bonus` | The cap on the summed `damage_dealt` bonuses, marks included; 1.0 means talents can at most double a hit. Optional, default 1.0 (added 2026-12-24). |
 
 ### 4.2 Perk and tree
 

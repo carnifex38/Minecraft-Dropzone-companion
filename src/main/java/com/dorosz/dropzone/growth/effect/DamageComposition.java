@@ -7,6 +7,10 @@ public final class DamageComposition {
         return 1.0D + Math.max(0.0D, summedBonus);
     }
 
+    public static double cappedBonus(double summedBonus, double maxBonus) {
+        return Math.min(Math.max(0.0D, summedBonus), Math.max(0.0D, maxBonus));
+    }
+
     public static double takenMultiplier(double summedReduction, double maxReduction) {
         double capped = Math.min(Math.max(0.0D, summedReduction), Math.max(0.0D, maxReduction));
         return 1.0D - capped;

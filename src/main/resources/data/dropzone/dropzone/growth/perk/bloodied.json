@@ -4,14 +4,14 @@
   "effects": [
     {
       "type": "dropzone:damage_dealt",
-      "bonus": 0.25,
+      "bonus": 0.2,
       "when": {
         "self_health_below": 0.5
       }
     },
     {
       "type": "dropzone:damage_taken",
-      "reduction": 0.15,
+      "reduction": 0.1,
       "when": {
         "self_health_below": 0.5
       }

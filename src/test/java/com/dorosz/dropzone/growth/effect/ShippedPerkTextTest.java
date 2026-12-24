@@ -93,13 +93,13 @@ class ShippedPerkTextTest {
         assertEquals(List.of("2"), perks.get("dropzone:tough").displayValues());
         assertEquals(List.of("60"), perks.get("dropzone:steady_footing").displayValues());
         assertEquals(List.of("30"), perks.get("dropzone:swift_arrows").displayValues());
-        assertEquals(List.of("0.6"), perks.get("dropzone:quick_draw").displayValues());
+        assertEquals(List.of("0.75"), perks.get("dropzone:quick_draw").displayValues());
         assertEquals(List.of("25", "40"), perks.get("dropzone:giant_slayer").displayValues());
         assertEquals(List.of("4", "10"), perks.get("dropzone:sturdy_bond").displayValues());
         assertEquals(List.of("10", "10"), perks.get("dropzone:eager").displayValues());
         assertEquals(List.of("15", "3", "6", "5"), perks.get("dropzone:momentum").displayValues());
         assertEquals(List.of("50", "8", "60", "30", "15"), perks.get("dropzone:rally").displayValues());
-        assertEquals(List.of("1", "25", "50", "1", "25", "50"), perks.get("dropzone:ascendant").displayValues());
+        assertEquals(List.of("0.6", "25", "50", "0.6", "25", "50"), perks.get("dropzone:ascendant").displayValues());
         assertEquals(List.of("15"), perks.get("dropzone:arcane_efficiency").displayValues());
     }
 

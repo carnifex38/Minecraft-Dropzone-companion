@@ -4,5 +4,6 @@
   "max_level": 50,
   "orb_share": 0.5,
   "orb_share_radius": 32,
-  "max_damage_reduction": 0.6
+  "max_damage_reduction": 0.6,
+  "max_damage_bonus": 1.0
 }
