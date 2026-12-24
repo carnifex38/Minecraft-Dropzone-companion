@@ -6,10 +6,12 @@ import java.util.UUID;
 import javax.annotation.Nullable;
 
 import com.dorosz.dropzone.homebase.CompanionParty;
+import com.dorosz.dropzone.sparring.SparringArena;
 import com.dorosz.dropzone.sparring.SparringBellBlockEntity;
 import com.dorosz.dropzone.sparring.SparringRole;
 import com.dorosz.dropzone.sparring.SparringRules;
 
+import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtUtils;
@@ -21,7 +23,6 @@ import net.minecraft.world.phys.Vec3;
 public final class CompanionSparring {
     private static final String TAG = "Sparring";
     private static final int CHECKS_ITS_BELL_EVERY_TICKS = 20;
-    private static final double RING_REACH = SparringRules.BELL_RADIUS + SparringRules.RING_LEASH_MARGIN;
 
     private final CompanionEntity companion;
     @Nullable
@@ -29,7 +30,9 @@ public final class CompanionSparring {
     @Nullable
     private BlockPos padPos;
     private int side;
+    private SparringArena arena = SparringArena.DEFAULT;
     private boolean fighting;
+    private boolean committedToAMatch;
     @Nullable
     private SparringRole role;
     private CompanionMode previousMode = CompanionMode.WANDER;
@@ -73,10 +76,19 @@ public final class CompanionSparring {
     }
 
     public boolean isInsideTheRing(Entity entity) {
-        return this.bellPos != null && entity.position().distanceToSqr(Vec3.atCenterOf(this.bellPos)) <= RING_REACH * RING_REACH;
+        if (this.bellPos == null) {
+            return false;
+        }
+        Vec3 fromTheBell = entity.position().subtract(Vec3.atBottomCenterOf(this.bellPos));
+        return Math.abs(fromTheBell.y) <= SparringRules.BELL_RADIUS
+                && this.arena.contains(fromTheBell.x, fromTheBell.z, SparringRules.RING_LEASH_MARGIN);
     }
 
-    public void enlist(BlockPos bell, BlockPos pad, int padSide) {
+    public int movementReach() {
+        return (int) Math.ceil(this.arena.furthestPointFromTheCentre());
+    }
+
+    public void enlist(BlockPos bell, BlockPos pad, int padSide, SparringArena arenaOfTheBell) {
         if (this.bellPos == null) {
             this.previousMode = this.companion.getMode();
             this.previousStayPost = this.companion.getStayPost().orElse(null);
@@ -85,7 +97,9 @@ public final class CompanionSparring {
         this.bellPos = bell.immutable();
         this.padPos = pad.immutable();
         this.side = padSide;
+        this.arena = arenaOfTheBell;
         this.fighting = false;
+        this.committedToAMatch = false;
         this.refreshRole();
         this.changeModeItself(() -> {
             this.companion.holdAt(this.padPos);
@@ -93,10 +107,26 @@ public final class CompanionSparring {
         });
     }
 
+    public boolean isCommittedToAMatch() {
+        return this.committedToAMatch;
+    }
+
+    public void commitToTheMatch() {
+        if (this.bellPos != null) {
+            this.committedToAMatch = true;
+        }
+    }
+
+    public void salute(Vec3 towards) {
+        this.companion.lookAt(EntityAnchorArgument.Anchor.EYES, towards);
+        this.companion.getLookControl().setLookAt(towards.x, towards.y, towards.z);
+    }
+
     public void beginFighting() {
         if (this.bellPos == null) {
             return;
         }
+        this.committedToAMatch = true;
         this.fighting = true;
         this.refreshRole();
         this.companion.setOrderedToSit(false);
@@ -131,7 +161,7 @@ public final class CompanionSparring {
         if (this.changingModeItself || this.bellPos == null) {
             return true;
         }
-        if (this.fighting) {
+        if (this.fighting || this.committedToAMatch) {
             return false;
         }
         this.forget();
@@ -159,7 +189,10 @@ public final class CompanionSparring {
         tag.put("Bell", NbtUtils.writeBlockPos(this.bellPos));
         tag.put("Pad", NbtUtils.writeBlockPos(this.padPos));
         tag.putInt("Side", this.side);
+        tag.putString("ArenaShape", this.arena.shape().name());
+        tag.putInt("ArenaSize", this.arena.size());
         tag.putBoolean("Fighting", this.fighting);
+        tag.putBoolean("Committed", this.committedToAMatch);
         tag.putString("PreviousMode", this.previousMode.name());
         if (this.previousStayPost != null) {
             tag.put("PreviousStayPost", NbtUtils.writeBlockPos(this.previousStayPost));
@@ -184,7 +217,11 @@ public final class CompanionSparring {
         this.bellPos = bell.get();
         this.padPos = pad.get();
         this.side = tag.getInt("Side");
+        this.arena = tag.contains("ArenaSize")
+                ? new SparringArena(SparringArena.Shape.byName(tag.getString("ArenaShape")), tag.getInt("ArenaSize"))
+                : new SparringArena(SparringArena.Shape.CIRCLE, SparringArena.MAX_SIZE);
         this.fighting = tag.getBoolean("Fighting");
+        this.committedToAMatch = this.fighting || tag.getBoolean("Committed");
         try {
             this.previousMode = CompanionMode.valueOf(tag.getString("PreviousMode"));
         } catch (IllegalArgumentException ignored) {
@@ -230,7 +267,9 @@ public final class CompanionSparring {
         this.bellPos = null;
         this.padPos = null;
         this.side = 0;
+        this.arena = SparringArena.DEFAULT;
         this.fighting = false;
+        this.committedToAMatch = false;
         this.role = null;
         this.previousStayPost = null;
         this.previousWanderAnchor = null;

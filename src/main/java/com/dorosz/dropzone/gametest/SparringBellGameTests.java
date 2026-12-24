@@ -10,6 +10,7 @@ import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.CompanionMode;
 import com.dorosz.dropzone.entity.ModEntityTypes;
 import com.dorosz.dropzone.sparring.ModSparring;
+import com.dorosz.dropzone.sparring.SparringArena;
 import com.dorosz.dropzone.sparring.SparringBellBlockEntity;
 import com.dorosz.dropzone.sparring.SparringBellBlockEntity.PadView;
 import com.dorosz.dropzone.sparring.SparringPhase;
@@ -33,6 +34,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -158,6 +160,8 @@ public final class SparringBellGameTests {
         helper.assertValueEqual(red.getMode(), CompanionMode.STAY, "the mode of a companion waiting on its pad");
         boolean[] rung = new boolean[1];
         boolean[] done = new boolean[1];
+        boolean[] fightSeen = new boolean[1];
+        int[] entranceTicksSeen = new int[1];
         List<SparringYieldEvent> yields = new ArrayList<>();
         BlockPos bellOfThisDuel = ring.bell.getBlockPos();
         NeoForge.EVENT_BUS.addListener(SparringYieldEvent.class, event -> {
@@ -170,14 +174,30 @@ public final class SparringBellGameTests {
             helper.assertTrue(red.isAtStayPost(), "the red fighter walked to its pad, it stands at " + red.position());
             helper.assertTrue(blue.isAtStayPost(), "the blue fighter walked to its pad, it stands at " + blue.position());
             helper.assertTrue(!red.isInSittingPose() && !blue.isInSittingPose(), "fighters stand on their pads");
-            blue.setHealth(HEALTH_OF_THE_FIGHTER_MEANT_TO_LOSE);
             helper.assertValueEqual(ring.bell.ring(owner), RingResult.STARTS, "the only owner on the board rings the bell at once");
-            helper.assertValueEqual(ring.bell.phase(), SparringPhase.RUNNING, "the phase after the bell");
+            helper.assertValueEqual(ring.bell.phase(), SparringPhase.ENTRANCE, "the phase after the bell");
+            helper.assertTrue(!red.sparring().isFighting() && !blue.sparring().isFighting(), "nobody fights before the countdown is over");
+            red.setMode(CompanionMode.HOME);
+            helper.assertValueEqual(red.getMode(), CompanionMode.STAY, "the mode of a fighter ordered away during the entrance");
+            helper.assertTrue(red.sparring().isEnlisted(), "an order during the entrance changes nothing");
             rung[0] = true;
         });
         helper.onEachTick(() -> {
             if (!rung[0] || done[0]) {
                 return;
+            }
+            if (ring.bell.phase() == SparringPhase.ENTRANCE) {
+                entranceTicksSeen[0]++;
+                helper.assertTrue(red.getTarget() == null && blue.getTarget() == null, "nobody takes a target during the entrance");
+                helper.assertTrue(red.isAtStayPost() && blue.isAtStayPost(), "the fighters stay on their pads during the entrance");
+                return;
+            }
+            if (!fightSeen[0]) {
+                fightSeen[0] = true;
+                helper.assertTrue(entranceTicksSeen[0] >= SparringRules.FIGHT_BEGINS_AT_TICK - 2,
+                        "the salute and the three tolls come before the fight, but the entrance took " + entranceTicksSeen[0] + " ticks");
+                helper.assertTrue(facesTowards(red, blue) && facesTowards(blue, red), "the fighters face each other when the fight begins");
+                blue.setHealth(HEALTH_OF_THE_FIGHTER_MEANT_TO_LOSE);
             }
             for (CompanionEntity fighter : List.of(red, blue)) {
                 helper.assertTrue(fighter.isAlive() && fighter.getHealth() >= SparringRules.YIELD_HEALTH,
@@ -222,6 +242,7 @@ public final class SparringBellGameTests {
         ring.put(owner, red, SparringRules.RED, 0);
         ring.put(owner, blue, SparringRules.BLUE, 0);
         helper.assertValueEqual(ring.bell.ring(owner), RingResult.STARTS, "the bell starts the match");
+        ring.bell.skipTheEntrance();
 
         ring.knockDown(red, blue);
         helper.assertValueEqual(red.getHealth(), SparringRules.YIELD_HEALTH, "health after an opponent's blow nothing would survive");
@@ -256,6 +277,7 @@ public final class SparringBellGameTests {
 
         helper.assertTrue(red.isAlliedTo(blue), "before the bell every companion of one owner is an ally");
         helper.assertValueEqual(ring.bell.ring(owner), RingResult.STARTS, "the bell starts the match");
+        ring.bell.skipTheEntrance();
         var sources = ring.level.damageSources();
         ring.finish(() -> {
             helper.assertTrue(!villager.hurt(sources.mobAttack(red), 5.0F), "a fighter's blow does not hurt a villager");
@@ -307,6 +329,7 @@ public final class SparringBellGameTests {
         ring.put(owner, blue, SparringRules.BLUE, 0);
         ring.put(owner, secondBlue, SparringRules.BLUE, 1);
         helper.assertValueEqual(ring.bell.ring(owner), RingResult.STARTS, "the bell starts the match");
+        ring.bell.skipTheEntrance();
         blue.hurt(ring.level.damageSources().mobAttack(red), 4.0F);
 
         ring.knockDown(red, blue);
@@ -366,6 +389,7 @@ public final class SparringBellGameTests {
             helper.assertTrue(!waitingRed.isOrderedToSit(), "a loaded waiting fighter stands");
 
             helper.assertValueEqual(ring.bell.ring(owner), RingResult.STARTS, "the bell starts the match");
+            ring.bell.skipTheEntrance();
             SparringBellBlockEntity running = reloaded(ring);
             helper.assertValueEqual(running.phase(), SparringPhase.RUNNING, "the loaded phase of a running match");
             helper.assertValueEqual(running.pads(), ring.bell.pads(), "the loaded pads of a running match");
@@ -373,6 +397,48 @@ public final class SparringBellGameTests {
             helper.assertTrue(fightingBlue.sparring().isFighting(), "a loaded fighter of a running match is fighting");
             helper.assertValueEqual(fightingBlue.sparring().modeToReturnTo(), CompanionMode.FOLLOW, "the mode a loaded fighter returns to");
         });
+    }
+
+    @GameTest(template = "empty")
+    public static void theArenaDecidesWhichPadsBelongToTheBellAndHowFarAFighterMayGo(GameTestHelper helper) {
+        Ring ring = new Ring(helper, new int[][] {{12, 15}, {18, 15}, {20, 20}});
+        ServerPlayer owner = ring.scene.owner(15, 22);
+        BlockPos cornerPad = ring.scene.at(20, 20);
+        CompanionEntity inTheCorner = ring.fighter(owner, 20, 20, CompanionMode.WANDER, false);
+        helper.assertValueEqual(ring.bell.arena(), SparringArena.DEFAULT, "the arena of a new bell");
+        helper.assertTrue(ring.bell.setTeamSize(2), "test setup: teams of two open the third pad");
+        helper.assertTrue(ring.bell.assign(owner, cornerPad, inTheCorner.getUUID()), "test setup: the corner pad takes a companion");
+
+        helper.assertTrue(!ring.bell.setArena(SparringArena.Shape.CIRCLE, SparringArena.MAX_SIZE + 1), "an arena larger than allowed is refused");
+        helper.assertTrue(ring.bell.setArena(SparringArena.Shape.CIRCLE, 6), "the arena becomes a circle of six blocks");
+        helper.assertValueEqual(ring.bell.pads().size(), 2, "pads inside a circle of six blocks");
+        helper.assertTrue(!inTheCorner.sparring().isEnlisted(), "a companion whose pad fell outside the arena is sent back");
+        assertBackTo(helper, inTheCorner, CompanionMode.WANDER, "the companion of the corner pad");
+
+        helper.assertTrue(ring.bell.setArena(SparringArena.Shape.SQUARE, 6), "the arena becomes a square of six blocks");
+        helper.assertValueEqual(ring.bell.pads().size(), 3, "pads inside a square of six blocks");
+        helper.assertTrue(ring.bell.assign(owner, cornerPad, inTheCorner.getUUID()), "the corner pad of a square arena takes a companion");
+        helper.assertTrue(inTheCorner.sparring().isInsideTheRing(inTheCorner), "a companion on a corner pad stands inside the square arena");
+        helper.assertValueEqual(reloaded(ring).arena(), new SparringArena(SparringArena.Shape.SQUARE, 6), "the arena a saved bell loads with");
+        helper.assertValueEqual(reloaded(helper, inTheCorner).sparring().movementReach(), inTheCorner.sparring().movementReach(),
+                "the reach a saved fighter loads with");
+
+        helper.assertTrue(ring.bell.setArena(SparringArena.Shape.SQUARE, 4), "the arena shrinks to four blocks");
+        helper.assertValueEqual(ring.bell.pads().size(), 2, "pads inside a square of four blocks");
+        CompanionEntity red = ring.fighter(owner, 12, 15, CompanionMode.WANDER, false);
+        CompanionEntity blue = ring.fighter(owner, 18, 15, CompanionMode.WANDER, false);
+        ring.put(owner, red, SparringRules.RED, 0);
+        ring.put(owner, blue, SparringRules.BLUE, 0);
+        helper.assertValueEqual(ring.bell.ring(owner), RingResult.STARTS, "the bell starts the match");
+        ring.bell.skipTheEntrance();
+        helper.assertTrue(!ring.bell.setArena(SparringArena.Shape.CIRCLE, 8), "the arena cannot change during a match");
+        BlockPos farOutside = ring.scene.at(26, 15);
+        blue.teleportTo(farOutside.getX() + 0.5D, farOutside.getY(), farOutside.getZ() + 0.5D);
+
+        helper.runAfterDelay(TICKS_FOR_THE_BELL_TO_NOTICE, () -> ring.finish(() -> {
+            helper.assertValueEqual(ring.bell.lastOutcome(), SparringRules.Outcome.wonBy(SparringRules.RED), "a fighter far outside the arena forfeits");
+            helper.assertValueEqual(ring.bell.arena(), new SparringArena(SparringArena.Shape.SQUARE, 4), "the arena after the match");
+        }));
     }
 
     private static SparringBellBlockEntity reloaded(Ring ring) {
@@ -412,10 +478,40 @@ public final class SparringBellGameTests {
             helper.assertValueEqual(ring.bell.phase(), SparringPhase.LOBBY, "the match waits for the second owner");
             helper.assertTrue(ring.bell.readyOwners().contains(anna.getUUID()), "the board shows the first owner as ready");
             helper.assertValueEqual(ring.bell.ring(boris), RingResult.STARTS, "the second owner's Ready starts the match");
+            ring.bell.skipTheEntrance();
             helper.assertValueEqual(ring.bell.phase(), SparringPhase.RUNNING, "the phase once both are ready");
             helper.assertTrue(annas.sparring().isFighting() && boriss.sparring().isFighting(), "both fighters are fighting");
             helper.assertTrue(!ring.bell.remove(anna, annas.getUUID()), "a fighter is not taken off the board during a match");
         });
+    }
+
+    private static boolean facesTowards(CompanionEntity companion, CompanionEntity other) {
+        Vec3 towards = other.position().subtract(companion.position()).multiply(1.0D, 0.0D, 1.0D).normalize();
+        Vec3 facing = Vec3.directionFromRotation(0.0F, companion.yBodyRot);
+        return facing.dot(towards) > 0.7D;
+    }
+
+    @GameTest(template = "empty")
+    public static void anEntranceIsAbandonedWhenASideLosesItsLastFighter(GameTestHelper helper) {
+        Ring ring = Ring.forADuel(helper);
+        ServerPlayer owner = ring.scene.owner(15, 22);
+        CompanionEntity red = ring.fighter(owner, 12, 15, CompanionMode.WANDER, false);
+        CompanionEntity blue = ring.fighter(owner, 18, 15, CompanionMode.FOLLOW, false);
+        ring.put(owner, red, SparringRules.RED, 0);
+        ring.put(owner, blue, SparringRules.BLUE, 0);
+        helper.assertValueEqual(ring.bell.ring(owner), RingResult.STARTS, "the bell starts the entrance");
+        helper.assertValueEqual(ring.bell.ring(owner), RingResult.MATCH_RUNNING, "ringing the bell again during the entrance");
+        helper.assertTrue(!ring.bell.remove(owner, red.getUUID()), "a fighter cannot be taken off the board during the entrance");
+        helper.assertTrue(red.sparring().isCommittedToAMatch(), "a fighter is committed from the bell on");
+        blue.sparring().forfeit();
+
+        helper.runAfterDelay(TICKS_FOR_THE_BELL_TO_NOTICE, () -> ring.finish(() -> {
+            helper.assertValueEqual(ring.bell.phase(), SparringPhase.LOBBY, "the phase once the blue side had nobody left");
+            helper.assertValueEqual(ring.bell.lastOutcome().kind(), OutcomeKind.ABANDONED, "how the entrance ended");
+            helper.assertTrue(ring.boardIsEmpty(), "the board is cleared");
+            assertBackTo(helper, red, CompanionMode.WANDER, "the red fighter");
+            helper.assertTrue(!red.sparring().isCommittedToAMatch(), "the red fighter takes orders again");
+        }));
     }
 
     @GameTest(template = "empty")
@@ -428,6 +524,7 @@ public final class SparringBellGameTests {
         ring.put(owner, red, SparringRules.RED, 0);
         ring.put(owner, blue, SparringRules.BLUE, 0);
         helper.assertValueEqual(ring.bell.ring(owner), RingResult.STARTS, "the bell starts the match");
+        ring.bell.skipTheEntrance();
         blue.hurt(ring.level.damageSources().mobAttack(red), 6.0F);
         zombie.setTarget(red);
 
@@ -457,6 +554,7 @@ public final class SparringBellGameTests {
             ring.put(owner, red, SparringRules.RED, 0);
             ring.put(owner, blue, SparringRules.BLUE, 0);
             helper.assertValueEqual(ring.bell.ring(owner), RingResult.STARTS, "the bell starts the match");
+            ring.bell.skipTheEntrance();
             red.setMode(CompanionMode.HOME);
             helper.assertValueEqual(red.getMode(), CompanionMode.STAY, "a fighter's mode during a match");
             helper.assertTrue(red.sparring().isFighting(), "an order during a match changes nothing");

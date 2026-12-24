@@ -7,6 +7,8 @@ import com.dorosz.dropzone.client.debug.ClientMiningDebugCache;
 import com.dorosz.dropzone.client.debug.ClientPathDebugCache;
 import com.dorosz.dropzone.client.debug.HomeRadiusDebugRenderer;
 import com.dorosz.dropzone.client.debug.HomeRadiusDebugState;
+import com.dorosz.dropzone.client.debug.SparringArenaDisplayState;
+import com.dorosz.dropzone.client.debug.SparringArenaRenderer;
 import com.dorosz.dropzone.client.debug.BarkDebugRenderer;
 import com.dorosz.dropzone.client.debug.KitingDebugRenderer;
 import com.dorosz.dropzone.client.debug.MiningDebugRenderer;
@@ -68,6 +70,7 @@ public class DropzoneClient {
         MiningDebugRenderer.onRenderLevelStage(event);
         BarkDebugRenderer.onRenderLevelStage(event);
         HomeRadiusDebugRenderer.onRenderLevelStage(event);
+        SparringArenaRenderer.onRenderLevelStage(event);
         WorkRadiusDebugRenderer.onRenderLevelStage(event);
         WorkSitePreviewRenderer.onRenderLevelStage(event);
         FishingLineRenderer.onRenderLevelStage(event);
@@ -160,6 +163,7 @@ public class DropzoneClient {
         ClientKitingDebugCache.clearAll();
         ClientMiningDebugCache.clearAll();
         HomeRadiusDebugState.clear();
+        SparringArenaDisplayState.clear();
         WorkRadiusDebugState.clear();
         WorkSitePreviewState.clear();
         HealthBarTracker.clear();

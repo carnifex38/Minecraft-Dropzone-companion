@@ -35,7 +35,8 @@ public final class SparringRules {
         UNDECIDED,
         WON,
         DRAW,
-        CALLED_OFF
+        CALLED_OFF,
+        ABANDONED
     }
 
     public record Outcome(OutcomeKind kind, int winningSide) {
@@ -43,6 +44,7 @@ public final class SparringRules {
         public static final Outcome UNDECIDED = new Outcome(OutcomeKind.UNDECIDED, NO_SIDE);
         public static final Outcome DRAW = new Outcome(OutcomeKind.DRAW, NO_SIDE);
         public static final Outcome CALLED_OFF = new Outcome(OutcomeKind.CALLED_OFF, NO_SIDE);
+        public static final Outcome ABANDONED = new Outcome(OutcomeKind.ABANDONED, NO_SIDE);
 
         public static Outcome wonBy(int side) {
             return new Outcome(OutcomeKind.WON, side);
@@ -133,7 +135,34 @@ public final class SparringRules {
         Outcome outcomeAfter(int matchTicks, Collection<Integer> sidesOfFightersStillStanding);
     }
 
-    public static final int ENTRANCE_TICKS = 0;
+    public enum EntranceCue {
+        NONE,
+        SALUTE,
+        TOLL,
+        BEGIN
+    }
+
+    public static final int ENTRANCE_GATHER_LIMIT_TICKS = 200;
+    public static final int SALUTE_AT_TICK = 10;
+    public static final int FIRST_TOLL_AT_TICK = 30;
+    public static final int TICKS_BETWEEN_TOLLS = 20;
+    public static final int COUNTDOWN_TOLLS = 3;
+    public static final int FIGHT_BEGINS_AT_TICK = FIRST_TOLL_AT_TICK + COUNTDOWN_TOLLS * TICKS_BETWEEN_TOLLS;
+
+    public static boolean gatheringIsOver(boolean everyFighterStandsOnItsPad, int ticksSinceTheBellWasRung) {
+        return everyFighterStandsOnItsPad || ticksSinceTheBellWasRung >= ENTRANCE_GATHER_LIMIT_TICKS;
+    }
+
+    public static EntranceCue entranceCue(int ticksSinceTheFightersGathered) {
+        if (ticksSinceTheFightersGathered >= FIGHT_BEGINS_AT_TICK) {
+            return EntranceCue.BEGIN;
+        }
+        if (ticksSinceTheFightersGathered == SALUTE_AT_TICK) {
+            return EntranceCue.SALUTE;
+        }
+        int sinceTheFirstToll = ticksSinceTheFightersGathered - FIRST_TOLL_AT_TICK;
+        return sinceTheFirstToll >= 0 && sinceTheFirstToll % TICKS_BETWEEN_TOLLS == 0 ? EntranceCue.TOLL : EntranceCue.NONE;
+    }
     public static final WinRule LAST_SIDE_STANDING = SparringRules::outcomeAfter;
 
     public static Outcome outcome(Collection<Integer> sidesOfFightersStillStanding) {

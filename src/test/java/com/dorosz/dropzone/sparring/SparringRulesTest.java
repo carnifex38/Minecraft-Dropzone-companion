@@ -107,4 +107,40 @@ class SparringRulesTest {
         assertEquals(Outcome.DRAW, SparringRules.outcomeAfter(SparringRules.MATCH_LIMIT_TICKS, List.of(RED, BLUE)));
         assertEquals(Outcome.wonBy(RED), SparringRules.outcomeAfter(SparringRules.MATCH_LIMIT_TICKS, List.of(RED)));
     }
+
+    @Test
+    void theEntranceSalutesOnceTollsThreeTimesAndThenBegins() {
+        int salutes = 0;
+        int tolls = 0;
+        int lastTollTick = -1;
+        for (int tick = 0; tick < SparringRules.FIGHT_BEGINS_AT_TICK; tick++) {
+            switch (SparringRules.entranceCue(tick)) {
+                case SALUTE -> {
+                    salutes++;
+                    assertEquals(0, tolls, "the salute comes before the first toll");
+                }
+                case TOLL -> {
+                    if (lastTollTick >= 0) {
+                        assertEquals(SparringRules.TICKS_BETWEEN_TOLLS, tick - lastTollTick);
+                    }
+                    lastTollTick = tick;
+                    tolls++;
+                }
+                case BEGIN -> throw new AssertionError("the fight begins too early, at tick " + tick);
+                default -> { }
+            }
+        }
+        assertEquals(1, salutes);
+        assertEquals(3, tolls);
+        assertEquals(SparringRules.TICKS_BETWEEN_TOLLS, SparringRules.FIGHT_BEGINS_AT_TICK - lastTollTick);
+        assertEquals(SparringRules.EntranceCue.BEGIN, SparringRules.entranceCue(SparringRules.FIGHT_BEGINS_AT_TICK));
+        assertEquals(SparringRules.EntranceCue.BEGIN, SparringRules.entranceCue(SparringRules.FIGHT_BEGINS_AT_TICK + 50));
+    }
+
+    @Test
+    void theCountdownWaitsForEveryFighterButNotForever() {
+        assertTrue(SparringRules.gatheringIsOver(true, 1));
+        assertFalse(SparringRules.gatheringIsOver(false, SparringRules.ENTRANCE_GATHER_LIMIT_TICKS - 1));
+        assertTrue(SparringRules.gatheringIsOver(false, SparringRules.ENTRANCE_GATHER_LIMIT_TICKS));
+    }
 }

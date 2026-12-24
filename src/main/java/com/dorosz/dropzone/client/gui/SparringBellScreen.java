@@ -11,6 +11,8 @@ import javax.annotation.Nullable;
 import com.dorosz.dropzone.client.skin.SkinLibrary;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.network.SparringBellActionPayload;
+import com.dorosz.dropzone.client.debug.SparringArenaDisplayState;
+import com.dorosz.dropzone.sparring.SparringArena;
 import com.dorosz.dropzone.sparring.SparringBellBlockEntity;
 import com.dorosz.dropzone.sparring.SparringBellBlockEntity.FighterView;
 import com.dorosz.dropzone.sparring.SparringBellBlockEntity.PadView;
@@ -45,6 +47,8 @@ public final class SparringBellScreen extends Screen {
     private static final int ON_THE_BOARD_SHADE = 0x99000000;
     private static final int RING_FILL = 0x22FFFFFF;
     private static final int PAD_MARKER = 9;
+    private static final int ARENA_OUTLINE_DOTS = 96;
+    private static final int ARENA_OUTLINE_COLOR = 0xFFFF7340;
     private static final int READY_DOT = 4;
     private static final int TEXT_INSET = 3;
     private static final double REACH = SparringRules.BOARD_REACH;
@@ -58,6 +62,9 @@ public final class SparringBellScreen extends Screen {
     private Button sizeButton;
     private Button restoreButton;
     private Button ringButton;
+    private Button arenaShapeButton;
+    private Button arenaSizeButton;
+    private Button showArenaButton;
 
     private SparringBellScreen(BlockPos bellPos) {
         super(Component.translatable("dropzone.screen.sparring.title"));
@@ -82,6 +89,12 @@ public final class SparringBellScreen extends Screen {
                 .bounds(this.frame.sizeButton().left(), this.frame.sizeButton().top(), this.frame.sizeButton().width(), this.frame.sizeButton().height()).build());
         this.restoreButton = this.addRenderableWidget(Button.builder(Component.empty(), button -> this.toggleRestoreHealth())
                 .bounds(this.frame.restoreButton().left(), this.frame.restoreButton().top(), this.frame.restoreButton().width(), this.frame.restoreButton().height()).build());
+        this.arenaShapeButton = this.addRenderableWidget(Button.builder(Component.empty(), button -> this.changeArena(true))
+                .bounds(this.frame.arenaShapeButton().left(), this.frame.arenaShapeButton().top(), this.frame.arenaShapeButton().width(), this.frame.arenaShapeButton().height()).build());
+        this.arenaSizeButton = this.addRenderableWidget(Button.builder(Component.empty(), button -> this.changeArena(false))
+                .bounds(this.frame.arenaSizeButton().left(), this.frame.arenaSizeButton().top(), this.frame.arenaSizeButton().width(), this.frame.arenaSizeButton().height()).build());
+        this.showArenaButton = this.addRenderableWidget(Button.builder(Component.empty(), button -> SparringArenaDisplayState.toggle(this.bellPos))
+                .bounds(this.frame.showArenaButton().left(), this.frame.showArenaButton().top(), this.frame.showArenaButton().width(), this.frame.showArenaButton().height()).build());
         this.ringButton = this.addRenderableWidget(Button.builder(Component.empty(), button -> this.send(SparringBellActionPayload.ring(this.bellPos)))
                 .bounds(this.frame.ringButton().left(), this.frame.ringButton().top(), this.frame.ringButton().width(), this.frame.ringButton().height()).build());
         this.addRenderableWidget(Button.builder(Component.translatable("gui.done"), button -> this.onClose())
@@ -128,6 +141,14 @@ public final class SparringBellScreen extends Screen {
         boolean lobby = bell.phase() == SparringPhase.LOBBY;
         UUID me = this.minecraft.player.getUUID();
         Set<UUID> owners = bell.ownersOnTheBoard();
+        SparringArena arena = bell.arena();
+        this.arenaShapeButton.setMessage(Component.translatable(arena.shape() == SparringArena.Shape.SQUARE
+                ? "dropzone.screen.sparring.arena.square" : "dropzone.screen.sparring.arena.circle"));
+        this.arenaShapeButton.active = lobby;
+        this.arenaSizeButton.setMessage(Component.translatable("dropzone.screen.sparring.arena_size", arena.size()));
+        this.arenaSizeButton.active = lobby;
+        this.showArenaButton.setMessage(Component.translatable(SparringArenaDisplayState.isShown(this.bellPos)
+                ? "dropzone.screen.sparring.show_arena.on" : "dropzone.screen.sparring.show_arena.off"));
         this.sizeButton.setMessage(Component.translatable("dropzone.screen.sparring.size", bell.teamSize(), bell.teamSize()));
         this.sizeButton.active = lobby;
         this.restoreButton.setMessage(Component.translatable(bell.restoresHealth()
@@ -136,7 +157,8 @@ public final class SparringBellScreen extends Screen {
         boolean mayRing = lobby && owners.contains(me) && bell.everySideHasAFighter();
         this.ringButton.active = mayRing;
         if (!lobby) {
-            this.ringButton.setMessage(Component.translatable("dropzone.screen.sparring.ring.running"));
+            this.ringButton.setMessage(Component.translatable(bell.phase() == SparringPhase.ENTRANCE
+                    ? "dropzone.screen.sparring.ring.entrance" : "dropzone.screen.sparring.ring.running"));
         } else if (owners.size() > 1) {
             this.ringButton.setMessage(Component.translatable(bell.readyOwners().contains(me)
                     ? "dropzone.screen.sparring.ready.cancel" : "dropzone.screen.sparring.ready"));
@@ -150,6 +172,16 @@ public final class SparringBellScreen extends Screen {
         if (bell != null) {
             int next = bell.teamSize() >= SparringRules.MAX_TEAM_SIZE ? SparringRules.MIN_TEAM_SIZE : bell.teamSize() + 1;
             this.send(SparringBellActionPayload.teamSize(this.bellPos, next));
+        }
+    }
+
+    private void changeArena(boolean shape) {
+        SparringBellBlockEntity bell = this.bell();
+        if (bell != null) {
+            SparringArena arena = bell.arena();
+            this.send(SparringBellActionPayload.arena(this.bellPos, shape
+                    ? new SparringArena(arena.shape().next(), arena.size())
+                    : new SparringArena(arena.shape(), arena.nextSize())));
         }
     }
 
@@ -191,12 +223,12 @@ public final class SparringBellScreen extends Screen {
                 east[1] / count[1] - east[0] / count[0], south[1] / count[1] - south[0] / count[0]);
     }
 
-    private SparringBellLayout.Rect markerOf(PadView pad, int quarterTurns) {
+    private SparringBellLayout.Rect markerOf(PadView pad, int quarterTurns, int arenaSize) {
         SparringBellLayout.Rect ring = this.frame.ring();
         SparringBellLayout.RingOffset fromTheBell = SparringBellLayout.turned(
                 pad.pos().getX() - this.bellPos.getX(), pad.pos().getZ() - this.bellPos.getZ(), quarterTurns);
-        int centreX = ring.left() + ring.width() / 2 + SparringBellLayout.padCentreOffset(fromTheBell.right(), ring.width(), PAD_MARKER);
-        int centreY = ring.top() + ring.height() / 2 + SparringBellLayout.padCentreOffset(fromTheBell.down(), ring.height(), PAD_MARKER);
+        int centreX = ring.left() + ring.width() / 2 + SparringBellLayout.padCentreOffset(fromTheBell.right(), arenaSize, ring.width(), PAD_MARKER);
+        int centreY = ring.top() + ring.height() / 2 + SparringBellLayout.padCentreOffset(fromTheBell.down(), arenaSize, ring.height(), PAD_MARKER);
         return new SparringBellLayout.Rect(centreX - PAD_MARKER / 2, centreY - PAD_MARKER / 2, PAD_MARKER, PAD_MARKER);
     }
 
@@ -234,7 +266,7 @@ public final class SparringBellScreen extends Screen {
             }
         }
         for (PadView pad : pads) {
-            if (pad.fighter() == null && this.markerOf(pad, quarterTurnsOf(pads)).contains(mouseX, mouseY)) {
+            if (pad.fighter() == null && this.markerOf(pad, quarterTurnsOf(pads), bell.arena().size()).contains(mouseX, mouseY)) {
                 int otherSide = pad.side() == SparringRules.RED ? SparringRules.BLUE : SparringRules.RED;
                 this.send(SparringBellActionPayload.padSide(this.bellPos, pad.pos(), otherSide));
                 return true;
@@ -292,11 +324,14 @@ public final class SparringBellScreen extends Screen {
     }
 
     private Component statusOf(SparringBellBlockEntity bell, List<PadView> pads) {
-        if (bell.phase() != SparringPhase.LOBBY) {
+        if (bell.phase() == SparringPhase.ENTRANCE) {
+            return Component.translatable("dropzone.screen.sparring.status.entrance");
+        }
+        if (bell.phase() == SparringPhase.RUNNING) {
             return Component.translatable("dropzone.screen.sparring.status.running");
         }
         if (pads.isEmpty()) {
-            return Component.translatable("dropzone.screen.sparring.status.no_pads", SparringRules.BELL_RADIUS);
+            return Component.translatable("dropzone.screen.sparring.status.no_pads");
         }
         Set<UUID> owners = bell.ownersOnTheBoard();
         if (owners.size() > 1 && bell.everySideHasAFighter()) {
@@ -363,12 +398,21 @@ public final class SparringBellScreen extends Screen {
         GuiTheme.drawPanelBorder(guiGraphics, ring.left(), ring.top(), ring.right(), ring.bottom());
         int centreX = ring.left() + ring.width() / 2;
         int centreY = ring.top() + ring.height() / 2;
+        if (bell.arena().shape() == SparringArena.Shape.CIRCLE) {
+            double radius = ring.width() / 2.0D - 1.0D;
+            for (int step = 0; step < ARENA_OUTLINE_DOTS; step++) {
+                double angle = 2.0D * Math.PI * step / ARENA_OUTLINE_DOTS;
+                int dotX = (int) Math.round(centreX + radius * Math.cos(angle));
+                int dotY = (int) Math.round(centreY + radius * Math.sin(angle));
+                guiGraphics.fill(dotX, dotY, dotX + 1, dotY + 1, ARENA_OUTLINE_COLOR);
+            }
+        }
         guiGraphics.fill(centreX - 2, centreY - 2, centreX + 3, centreY + 3, BELL_COLOR);
         Component tooltip = null;
         boolean lobby = bell.phase() == SparringPhase.LOBBY;
         int quarterTurns = quarterTurnsOf(pads);
         for (PadView pad : pads) {
-            SparringBellLayout.Rect marker = this.markerOf(pad, quarterTurns);
+            SparringBellLayout.Rect marker = this.markerOf(pad, quarterTurns, bell.arena().size());
             int sideColor = pad.side() == SparringRules.RED ? RED_COLOR : BLUE_COLOR;
             guiGraphics.fill(marker.left(), marker.top(), marker.right(), marker.bottom(), pad.open() ? sideColor : CLOSED_PAD_COLOR);
             if (!pad.open()) {

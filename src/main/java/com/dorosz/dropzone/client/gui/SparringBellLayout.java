@@ -9,7 +9,7 @@ final class SparringBellLayout {
     private SparringBellLayout() {}
 
     static final int DESIRED_WIDTH = 420;
-    static final int DESIRED_HEIGHT = 262;
+    static final int DESIRED_HEIGHT = 286;
     static final int PADDING = 8;
     static final int GAP = 4;
     static final int TEXT_LINE = 10;
@@ -44,6 +44,9 @@ final class SparringBellLayout {
             Rect ring,
             Rect rosterLabel,
             List<Rect> rosterCells,
+            Rect arenaShapeButton,
+            Rect arenaSizeButton,
+            Rect showArenaButton,
             Rect sizeButton,
             Rect restoreButton,
             Rect ringButton,
@@ -63,7 +66,8 @@ final class SparringBellLayout {
         Rect title = new Rect(left, panel.top() + PADDING, width, TEXT_LINE);
         Rect status = new Rect(left, title.bottom(), width, TEXT_LINE);
         int buttonsTop = panel.bottom() - PADDING - BUTTON_HEIGHT;
-        int rosterTop = buttonsTop - GAP - ROSTER_CELL;
+        int arenaRowTop = buttonsTop - GAP - BUTTON_HEIGHT;
+        int rosterTop = arenaRowTop - GAP - ROSTER_CELL;
         Rect rosterLabel = new Rect(left, rosterTop - TEXT_LINE, width, TEXT_LINE);
         int middleTop = status.bottom() + GAP;
         int middleHeight = Math.max(0, rosterLabel.top() - GAP - middleTop);
@@ -91,6 +95,11 @@ final class SparringBellLayout {
             rosterCells.add(new Rect(left + cell * (ROSTER_CELL + GAP), rosterTop, ROSTER_CELL, ROSTER_CELL));
         }
 
+        int arenaButtonWidth = (width - 2 * GAP) / 3;
+        Rect arenaShapeButton = new Rect(left, arenaRowTop, arenaButtonWidth, BUTTON_HEIGHT);
+        Rect arenaSizeButton = new Rect(arenaShapeButton.right() + GAP, arenaRowTop, arenaButtonWidth, BUTTON_HEIGHT);
+        Rect showArenaButton = new Rect(arenaSizeButton.right() + GAP, arenaRowTop, left + width - arenaSizeButton.right() - GAP, BUTTON_HEIGHT);
+
         int usable = width - 3 * GAP;
         int sizeWidth = usable * 24 / 100;
         int restoreWidth = usable * 34 / 100;
@@ -102,7 +111,7 @@ final class SparringBellLayout {
         Rect doneButton = new Rect(ringButton.right() + GAP, buttonsTop, doneWidth, BUTTON_HEIGHT);
 
         return new Frame(panel, title, status, redHeader, blueHeader, List.copyOf(redSlots), List.copyOf(blueSlots), ring,
-                rosterLabel, List.copyOf(rosterCells), sizeButton, restoreButton, ringButton, doneButton);
+                rosterLabel, List.copyOf(rosterCells), arenaShapeButton, arenaSizeButton, showArenaButton, sizeButton, restoreButton, ringButton, doneButton);
     }
 
     static int firstRosterIndexShowing(int requestedFirst, int rosterSize, int cellCount) {
@@ -131,9 +140,9 @@ final class SparringBellLayout {
         };
     }
 
-    static int padCentreOffset(int blocksFromTheBell, int ringSize, int padMarkerSize) {
+    static int padCentreOffset(int blocksFromTheBell, int arenaSize, int ringSize, int padMarkerSize) {
         double reach = (ringSize - padMarkerSize) / 2.0D - 1.0D;
-        int offset = (int) Math.round(Math.abs(blocksFromTheBell) * reach / SparringRules.BELL_RADIUS);
+        int offset = (int) Math.round(Math.abs(blocksFromTheBell) * reach / Math.max(1, arenaSize));
         return blocksFromTheBell < 0 ? -offset : offset;
     }
 }

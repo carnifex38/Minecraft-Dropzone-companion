@@ -18,7 +18,7 @@ public final class RadiusCircleRenderer {
     private static final int SEGMENTS = 48;
 
     public static void drawCircle(
-            PoseStack poseStack, VertexConsumer consumer, BlockPos center, int radius, Vec3 camPos,
+            PoseStack poseStack, VertexConsumer consumer, BlockPos center, double radius, Vec3 camPos,
             float red, float green, float blue, float alpha
     ) {
         PoseStack.Pose pose = poseStack.last();
@@ -35,7 +35,7 @@ public final class RadiusCircleRenderer {
     }
 
     public static void drawWall(
-            PoseStack poseStack, VertexConsumer consumer, BlockPos center, int radius, Vec3 camPos,
+            PoseStack poseStack, VertexConsumer consumer, BlockPos center, double radius, Vec3 camPos,
             float bottomOffset, float height, float red, float green, float blue, float alpha
     ) {
         PoseStack.Pose pose = poseStack.last();
@@ -59,6 +59,44 @@ public final class RadiusCircleRenderer {
 
             prevX = x;
             prevZ = z;
+        }
+    }
+
+    private static final int[][] SQUARE_CORNERS = {{1, 1}, {-1, 1}, {-1, -1}, {1, -1}, {1, 1}};
+
+    public static void drawSquare(
+            PoseStack poseStack, VertexConsumer consumer, BlockPos center, double halfSide, Vec3 camPos,
+            float red, float green, float blue, float alpha
+    ) {
+        PoseStack.Pose pose = poseStack.last();
+        double centerX = center.getX() + 0.5D - camPos.x;
+        double centerY = center.getY() + 0.5D - camPos.y;
+        double centerZ = center.getZ() + 0.5D - camPos.z;
+        for (int[] corner : SQUARE_CORNERS) {
+            consumer.addVertex(pose, (float) (centerX + corner[0] * halfSide), (float) centerY, (float) (centerZ + corner[1] * halfSide))
+                    .setColor(red, green, blue, alpha);
+        }
+    }
+
+    public static void drawSquareWall(
+            PoseStack poseStack, VertexConsumer consumer, BlockPos center, double halfSide, Vec3 camPos,
+            float bottomOffset, float height, float red, float green, float blue, float alpha
+    ) {
+        PoseStack.Pose pose = poseStack.last();
+        double centerX = center.getX() + 0.5D - camPos.x;
+        double centerY = center.getY() + 0.5D - camPos.y;
+        double centerZ = center.getZ() + 0.5D - camPos.z;
+        float bottom = (float) centerY + bottomOffset;
+        float top = bottom + height;
+        for (int side = 0; side + 1 < SQUARE_CORNERS.length; side++) {
+            float fromX = (float) (centerX + SQUARE_CORNERS[side][0] * halfSide);
+            float fromZ = (float) (centerZ + SQUARE_CORNERS[side][1] * halfSide);
+            float toX = (float) (centerX + SQUARE_CORNERS[side + 1][0] * halfSide);
+            float toZ = (float) (centerZ + SQUARE_CORNERS[side + 1][1] * halfSide);
+            consumer.addVertex(pose, fromX, top, fromZ).setColor(red, green, blue, alpha);
+            consumer.addVertex(pose, fromX, bottom, fromZ).setColor(red, green, blue, alpha);
+            consumer.addVertex(pose, toX, bottom, toZ).setColor(red, green, blue, alpha);
+            consumer.addVertex(pose, toX, top, toZ).setColor(red, green, blue, alpha);
         }
     }
 }

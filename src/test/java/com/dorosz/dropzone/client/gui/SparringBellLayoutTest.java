@@ -41,6 +41,9 @@ class SparringBellLayoutTest {
         parts.add(frame.ring());
         parts.add(frame.rosterLabel());
         parts.addAll(frame.rosterCells());
+        parts.add(frame.arenaShapeButton());
+        parts.add(frame.arenaSizeButton());
+        parts.add(frame.showArenaButton());
         parts.add(frame.sizeButton());
         parts.add(frame.restoreButton());
         parts.add(frame.ringButton());
@@ -122,10 +125,13 @@ class SparringBellLayoutTest {
     void aPadAtTheEdgeOfTheRadiusIsDrawnInsideTheRing() {
         int ringSize = 120;
         int marker = 9;
-        int offset = SparringBellLayout.padCentreOffset(SparringRules.BELL_RADIUS, ringSize, marker);
-        assertTrue(offset + marker / 2 + 1 <= ringSize / 2, "offset " + offset);
-        assertEquals(-offset, SparringBellLayout.padCentreOffset(-SparringRules.BELL_RADIUS, ringSize, marker));
-        assertEquals(0, SparringBellLayout.padCentreOffset(0, ringSize, marker));
+        for (int arenaSize : new int[] {4, 8, SparringRules.BELL_RADIUS}) {
+            int offset = SparringBellLayout.padCentreOffset(arenaSize, arenaSize, ringSize, marker);
+            assertTrue(offset + marker / 2 + 1 <= ringSize / 2, "offset " + offset);
+            assertTrue(offset >= ringSize / 2 - marker, "a pad on the edge of the arena is drawn at the edge of the view, offset " + offset);
+            assertEquals(-offset, SparringBellLayout.padCentreOffset(-arenaSize, arenaSize, ringSize, marker));
+            assertEquals(0, SparringBellLayout.padCentreOffset(0, arenaSize, ringSize, marker));
+        }
     }
 
     @Test

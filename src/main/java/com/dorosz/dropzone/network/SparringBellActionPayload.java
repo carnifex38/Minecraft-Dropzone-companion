@@ -3,6 +3,7 @@ package com.dorosz.dropzone.network;
 import java.util.UUID;
 
 import com.dorosz.dropzone.Dropzone;
+import com.dorosz.dropzone.sparring.SparringArena;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
@@ -17,10 +18,12 @@ public record SparringBellActionPayload(BlockPos bell, Action action, BlockPos p
         SET_TEAM_SIZE,
         SET_PAD_SIDE,
         SET_RESTORE_HEALTH,
-        RING
+        RING,
+        SET_ARENA
     }
 
     private static final UUID NO_COMPANION = new UUID(0L, 0L);
+    private static final int ARENA_SHAPES = SparringArena.Shape.values().length;
 
     public static final StreamCodec<FriendlyByteBuf, SparringBellActionPayload> STREAM_CODEC =
             CustomPacketPayload.codec(SparringBellActionPayload::write, SparringBellActionPayload::new);
@@ -45,6 +48,18 @@ public record SparringBellActionPayload(BlockPos bell, Action action, BlockPos p
 
     public static SparringBellActionPayload restoreHealth(BlockPos bell, boolean restoreHealth) {
         return new SparringBellActionPayload(bell, Action.SET_RESTORE_HEALTH, bell, NO_COMPANION, restoreHealth ? 1 : 0);
+    }
+
+    public static SparringBellActionPayload arena(BlockPos bell, SparringArena arena) {
+        return new SparringBellActionPayload(bell, Action.SET_ARENA, bell, NO_COMPANION, arena.size() * ARENA_SHAPES + arena.shape().ordinal());
+    }
+
+    public SparringArena.Shape arenaShape() {
+        return SparringArena.Shape.byIndex(Math.floorMod(this.value, ARENA_SHAPES));
+    }
+
+    public int arenaSize() {
+        return Math.floorDiv(this.value, ARENA_SHAPES);
     }
 
     public static SparringBellActionPayload ring(BlockPos bell) {
