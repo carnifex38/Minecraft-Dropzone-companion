@@ -2,7 +2,8 @@
   "structures": [
     { "structure": "dropzone:companion_house", "weight": 1 },
     { "structure": "dropzone:companion_camp", "weight": 1 },
-    { "structure": "dropzone:desert_hut", "weight": 1 }
+    { "structure": "dropzone:desert_hut", "weight": 1 },
+    { "structure": "dropzone:snowy_cabin", "weight": 1 }
   ],
   "placement": {
     "type": "dropzone:configured_spread",

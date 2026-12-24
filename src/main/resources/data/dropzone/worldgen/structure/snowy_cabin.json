@@ -1,0 +1,7 @@
+{
+  "type": "dropzone:snowy_cabin",
+  "biomes": "#dropzone:spawns_snowy_cabin",
+  "spawn_overrides": {},
+  "step": "surface_structures",
+  "terrain_adaptation": "beard_box"
+}

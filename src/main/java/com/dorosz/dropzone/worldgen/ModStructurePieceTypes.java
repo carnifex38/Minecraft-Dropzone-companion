@@ -25,4 +25,9 @@ public class ModStructurePieceTypes {
             "desert_hut",
             () -> (StructurePieceType.StructureTemplateType) DesertHutPiece::new
     );
+
+    public static final DeferredHolder<StructurePieceType, StructurePieceType> SNOWY_CABIN = STRUCTURE_PIECE_TYPES.register(
+            "snowy_cabin",
+            () -> (StructurePieceType.StructureTemplateType) SnowyCabinPiece::new
+    );
 }
