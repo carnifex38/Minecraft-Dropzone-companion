@@ -485,6 +485,7 @@ public class CompanionScreen extends Screen {
     private WorkJob selectedWorkJob = WorkJob.MINING;
     private boolean showingWorkSiteGuide;
     private boolean showingControlsGuide;
+    private boolean showingSparringGuide;
 
     private record ItemPickerTarget(WorkCategoryDef def, int groupIndex) {}
 
@@ -773,6 +774,7 @@ public class CompanionScreen extends Screen {
         this.fieldPicker = null;
         this.bioEditing = false;
         this.showingControlsGuide = false;
+        this.showingSparringGuide = false;
         this.rebuild();
     }
 
@@ -1908,12 +1910,21 @@ public class CompanionScreen extends Screen {
         if (this.showingControlsGuide) {
             return this.buildControlsGuideCard(x, y, w);
         }
+        if (this.showingSparringGuide) {
+            return this.buildSparringGuideCard(x, y, w);
+        }
 
         y = this.addSectionLabel(x, y, w, "dropzone.screen.info.title");
 
         this.addCardWidget(new WorkSiteGuideListRow(
                 x, y, w, WORK_ROW_HEIGHT, Component.translatable(ControlsGuide.TITLE_KEY), Items.KNOWLEDGE_BOOK,
                 false, this::openControlsGuide
+        ));
+        y += WORK_ROW_HEIGHT + ROW_GAP;
+
+        this.addCardWidget(new WorkSiteGuideListRow(
+                x, y, w, WORK_ROW_HEIGHT, Component.translatable(SparringGuide.TITLE_KEY), guideIcon(SparringGuide.ICON_ITEM_ID),
+                false, () -> this.showSparringGuide(true)
         ));
         y += WORK_ROW_HEIGHT + ROW_GAP;
 
@@ -2009,6 +2020,33 @@ public class CompanionScreen extends Screen {
             }
         }
         return y;
+    }
+
+    private int buildSparringGuideCard(int x, int y, int w) {
+        this.addCardWidget(Button.builder(Component.translatable("gui.back"), b -> this.showSparringGuide(false))
+                .bounds(x, y, w, ROW_HEIGHT)
+                .build());
+        y += ROW_HEIGHT + ROW_GAP;
+
+        y = this.addSectionLabel(x, y, w, SparringGuide.TITLE_KEY);
+        y = this.addWrappedTextRow(x, y, w, Component.translatable(SparringGuide.INTRO_KEY));
+        for (SparringGuide.Section section : SparringGuide.sections()) {
+            y = this.addSectionLabel(x, y + ROW_GAP, w, section.titleKey());
+            for (SparringGuide.Step step : section.steps()) {
+                y = this.addGuideRow(x, y, w, guideIcon(step.iconItemId()), Component.translatable(step.textKey()));
+            }
+        }
+        return y;
+    }
+
+    private static Item guideIcon(String itemId) {
+        return BuiltInRegistries.ITEM.get(ResourceLocation.parse(itemId));
+    }
+
+    private void showSparringGuide(boolean shown) {
+        this.showingSparringGuide = shown;
+        this.cardScrollOffset = 0;
+        this.rebuild();
     }
 
     private void openControlsGuide() {
