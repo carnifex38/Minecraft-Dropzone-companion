@@ -159,4 +159,12 @@ class SparringRulesTest {
         assertEquals(1, SparringRules.oneChanceInThisManyChecksOfABoutOfTheirOwn(100000));
         assertEquals(48000, SparringRules.oneChanceInThisManyChecksOfABoutOfTheirOwn(0));
     }
+
+    @Test
+    void aFighterGivesUpOnAPadItCannotReachAfterHalfAMinuteInTheLobby() {
+        assertFalse(SparringRules.gaveUpReachingItsPad(0));
+        assertFalse(SparringRules.gaveUpReachingItsPad(SparringRules.PAD_REACH_LIMIT_TICKS - 1));
+        assertTrue(SparringRules.gaveUpReachingItsPad(SparringRules.PAD_REACH_LIMIT_TICKS));
+        assertEquals(600, SparringRules.PAD_REACH_LIMIT_TICKS);
+    }
 }

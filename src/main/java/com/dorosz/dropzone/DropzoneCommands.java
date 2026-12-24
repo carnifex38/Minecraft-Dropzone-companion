@@ -15,6 +15,9 @@ import com.dorosz.dropzone.social.RelationshipTier;
 import com.dorosz.dropzone.social.notice.NoticeFloor;
 import com.dorosz.dropzone.social.notice.NoticeLevel;
 import com.dorosz.dropzone.social.notice.NoticePlanner;
+import com.dorosz.dropzone.sparring.SparringBellBlockEntity;
+import com.dorosz.dropzone.sparring.SparringBellRegistry;
+import com.dorosz.dropzone.sparring.SparringRules;
 
 import java.util.Locale;
 
@@ -91,6 +94,11 @@ public class DropzoneCommands {
                                         )
                         )
                         .then(
+                                Commands.literal("debugsparbout")
+                                        .requires(source -> source.isPlayer() && source.hasPermission(2))
+                                        .executes(DropzoneCommands::debugSparringBoutOfTheirOwn)
+                        )
+                        .then(
                                 Commands.literal("debugrelationship")
                                         .requires(source -> source.isPlayer() && source.hasPermission(2))
                                         .then(
@@ -99,6 +107,34 @@ public class DropzoneCommands {
                                         )
                         )
         );
+    }
+
+    private static final int DEBUG_BOUT_BELL_REACH = 32;
+
+    private static int debugSparringBoutOfTheirOwn(com.mojang.brigadier.context.CommandContext<CommandSourceStack> context)
+            throws CommandSyntaxException {
+        ServerPlayer player = context.getSource().getPlayerOrException();
+        SparringBellBlockEntity bell = SparringBellRegistry.nearestBell(player.serverLevel(), player.blockPosition(), DEBUG_BOUT_BELL_REACH).orElse(null);
+        if (bell == null) {
+            context.getSource().sendFailure(Component.literal("No Sparring Bell within " + DEBUG_BOUT_BELL_REACH + " blocks."));
+            return 0;
+        }
+        SparringRules.OwnBoutResult result = bell.tryABoutOfTheirOwn();
+        String where = " (bell at " + bell.getBlockPos().toShortString() + ")";
+        if (result == SparringRules.OwnBoutResult.STARTED) {
+            context.getSource().sendSuccess(() -> Component.literal("A bout of their own has started" + where + "."), false);
+            return 1;
+        }
+        context.getSource().sendFailure(Component.literal("No bout started" + where + ": " + switch (result) {
+            case MATCH_RUNNING -> "a match is already running at this bell.";
+            case BOARD_IN_USE -> "a companion is already on one of its pads.";
+            case TOO_FEW_FREE_PADS -> "it needs two open pads inside the arena, one on each side unless it is set to Free-for-all.";
+            case DANGER_NEAR -> "a hostile creature is near the arena.";
+            case TOO_FEW_WILLING_COMPANIONS -> "fewer than two companions near it are free: each must be in Home mode, at full health, "
+                    + "have Sparring switched on in the Work tab, and not be working, sleeping, watching or on an errand.";
+            default -> "the bell could not start the match.";
+        }));
+        return 0;
     }
 
     private static int toggleDebugPath(com.mojang.brigadier.context.CommandContext<CommandSourceStack> context)

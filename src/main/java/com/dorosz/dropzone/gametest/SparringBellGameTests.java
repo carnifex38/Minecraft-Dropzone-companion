@@ -13,6 +13,7 @@ import com.dorosz.dropzone.sparring.ModSparring;
 import com.dorosz.dropzone.sparring.SparringArena;
 import com.dorosz.dropzone.sparring.SparringBellBlockEntity;
 import com.dorosz.dropzone.sparring.SparringBellBlockEntity.PadView;
+import com.dorosz.dropzone.sparring.SparringBellRegistry;
 import com.dorosz.dropzone.sparring.SparringDialogue;
 import com.dorosz.dropzone.sparring.SparringEngagement;
 import com.dorosz.dropzone.sparring.SparringMatchRule;
@@ -832,6 +833,47 @@ public final class SparringBellGameTests {
             assertBackTo(helper, blue, CompanionMode.WANDER, "the blue fighter of a broken bell");
             LivingEntity target = red.getTarget();
             helper.assertTrue(target == null, "nobody keeps a target once the bell is gone");
+        }));
+    }
+
+    @GameTest(template = "empty")
+    public static void aFighterThatNeverReachesItsPadIsTakenOffTheBoardWhileOneStandingOnItsPadStays(GameTestHelper helper) {
+        Ring ring = Ring.forADuel(helper);
+        ServerPlayer owner = ring.scene.owner(15, 22);
+        CompanionEntity stuck = ring.fighter(owner, 12, 19, CompanionMode.WANDER, false);
+        CompanionEntity arrived = ring.fighter(owner, 18, 15, CompanionMode.HOME, false);
+        ring.put(owner, stuck, SparringRules.RED, 0);
+        ring.put(owner, arrived, SparringRules.BLUE, 0);
+        helper.assertTrue(!stuck.isAtStayPost() && arrived.isAtStayPost(), "test setup: one fighter away from its pad, one on it");
+
+        helper.runAfterDelay(TICKS_FOR_THE_LOBBY_TO_NOTICE, () -> {
+            helper.assertTrue(stuck.sparring().isEnlisted(), "a fighter still on its way keeps its pad");
+            ring.bell.skipToTheLastMomentToReachThePads();
+        });
+        helper.runAfterDelay(2 * TICKS_FOR_THE_LOBBY_TO_NOTICE, () -> ring.finish(() -> {
+            helper.assertTrue(ring.padOf(stuck) == null, "the pad of the fighter that never arrived is free again");
+            assertBackTo(helper, stuck, CompanionMode.WANDER, "the fighter that never arrived");
+            helper.assertTrue(ring.padOf(arrived) != null && arrived.sparring().isEnlisted(), "the fighter standing on its pad stays on the board");
+            helper.assertValueEqual(ring.bell.phase(), SparringPhase.LOBBY, "the bell stays in the lobby");
+        }));
+    }
+
+    @GameTest(template = "empty")
+    public static void theBellSaysWhyNoBoutOfTheirOwnStarts(GameTestHelper helper) {
+        Ring ring = Ring.forADuel(helper);
+        ServerPlayer owner = ring.scene.owner(9, 22);
+        CompanionEntity first = ring.fighter(owner, 13, 17, CompanionMode.HOME, false);
+        helper.assertValueEqual(ring.bell.tryABoutOfTheirOwn(), SparringRules.OwnBoutResult.TOO_FEW_WILLING_COMPANIONS, "with one willing companion");
+        ring.put(owner, first, SparringRules.RED, 0);
+        helper.assertValueEqual(ring.bell.tryABoutOfTheirOwn(), SparringRules.OwnBoutResult.BOARD_IN_USE, "with a companion on a pad");
+        helper.assertTrue(ring.bell.remove(owner, first.getUUID()), "test setup: the companion leaves the board");
+        ring.level.setBlockAndUpdate(ring.padsOf(SparringRules.BLUE).get(0), Blocks.AIR.defaultBlockState());
+        ring.bell.relinkPads();
+        helper.assertValueEqual(ring.bell.tryABoutOfTheirOwn(), SparringRules.OwnBoutResult.TOO_FEW_FREE_PADS, "with one pad");
+        helper.runAfterDelay(TICKS_FOR_THE_BELL_TO_NOTICE, () -> ring.finish(() -> {
+            helper.assertTrue(SparringBellRegistry.nearestBell(ring.level, ring.bellPos.offset(3, 0, 0), 8).filter(found -> found == ring.bell).isPresent(),
+                    "the bell is found from three blocks away once it has loaded");
+            helper.assertTrue(SparringBellRegistry.nearestBell(ring.level, ring.bellPos.offset(3, 0, 0), 2).isEmpty(), "no bell is found beyond the reach asked for");
         }));
     }
 }

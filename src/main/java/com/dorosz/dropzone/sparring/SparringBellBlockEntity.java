@@ -83,6 +83,7 @@ public class SparringBellBlockEntity extends BlockEntity {
         private boolean yielded;
         private int missingTicks;
         private int downTicks;
+        private int ticksAwayFromItsPad;
 
         private Fighter(UUID companionId, UUID ownerId, String companionName, String ownerName, int entityId, boolean yielded) {
             this.companionId = companionId;
@@ -254,15 +255,19 @@ public class SparringBellBlockEntity extends BlockEntity {
     }
 
     public boolean startABoutOfTheirOwn() {
+        return this.tryABoutOfTheirOwn() == SparringRules.OwnBoutResult.STARTED;
+    }
+
+    public SparringRules.OwnBoutResult tryABoutOfTheirOwn() {
         if (this.phase != SparringPhase.LOBBY || !(this.level instanceof ServerLevel serverLevel)) {
-            return false;
+            return SparringRules.OwnBoutResult.MATCH_RUNNING;
         }
         List<Boolean> open = this.openPads();
         List<Pad> chosenPads = new ArrayList<>();
         for (int index = 0; index < this.pads.size(); index++) {
             Pad pad = this.pads.get(index);
             if (pad.fighter != null) {
-                return false;
+                return SparringRules.OwnBoutResult.BOARD_IN_USE;
             }
             boolean wanted = chosenPads.isEmpty() || (chosenPads.size() == 1 && (this.freeForAll || pad.side != chosenPads.get(0).side));
             if (open.get(index) && wanted) {
@@ -270,15 +275,15 @@ public class SparringBellBlockEntity extends BlockEntity {
             }
         }
         if (chosenPads.size() < 2) {
-            return false;
+            return SparringRules.OwnBoutResult.TOO_FEW_FREE_PADS;
         }
         AABB around = new AABB(this.arenaCentre()).inflate(SparringSpectators.CALL_RADIUS, SparringRules.BELL_RADIUS, SparringSpectators.CALL_RADIUS);
         if (!serverLevel.getEntitiesOfClass(Mob.class, around, creature -> creature.isAlive() && NeutralMobRules.isHostileKind(creature)).isEmpty()) {
-            return false;
+            return SparringRules.OwnBoutResult.DANGER_NEAR;
         }
         List<CompanionEntity> willing = serverLevel.getEntitiesOfClass(CompanionEntity.class, around, this::maySparOnItsOwn);
         if (willing.size() < 2) {
-            return false;
+            return SparringRules.OwnBoutResult.TOO_FEW_WILLING_COMPANIONS;
         }
         Collections.shuffle(willing, new java.util.Random(serverLevel.random.nextLong()));
         List<Component> names = new ArrayList<>();
@@ -294,7 +299,7 @@ public class SparringBellBlockEntity extends BlockEntity {
         this.boutOfTheirOwn = true;
         if (!this.start()) {
             this.sendEveryoneBack();
-            return false;
+            return SparringRules.OwnBoutResult.COULD_NOT_START;
         }
         Component message = Component.translatable("dropzone.message.sparring.bout_of_their_own", names.get(0), names.get(1));
         for (UUID ownerId : this.ownersOnTheBoard()) {
@@ -303,7 +308,7 @@ public class SparringBellBlockEntity extends BlockEntity {
                 owner.displayClientMessage(message, false);
             }
         }
-        return true;
+        return SparringRules.OwnBoutResult.STARTED;
     }
 
     private boolean maySparOnItsOwn(CompanionEntity companion) {
@@ -341,6 +346,14 @@ public class SparringBellBlockEntity extends BlockEntity {
 
     public long matchEndsAtGameTime() {
         return this.matchEndsAtGameTime;
+    }
+
+    public void skipToTheLastMomentToReachThePads() {
+        for (Pad pad : this.pads) {
+            if (pad.fighter != null) {
+                pad.fighter.ticksAwayFromItsPad = SparringRules.PAD_REACH_LIMIT_TICKS;
+            }
+        }
     }
 
     public void skipToTheFinalTick() {
@@ -653,6 +666,14 @@ public class SparringBellBlockEntity extends BlockEntity {
                 this.sendBack(fighter, false);
                 pad.fighter = null;
                 changed = true;
+            } else if (companion != null && this.gaveUpReachingItsPad(fighter, companion)) {
+                ServerPlayer owner = serverLevel.getServer().getPlayerList().getPlayer(fighter.ownerId);
+                if (owner != null) {
+                    owner.displayClientMessage(Component.translatable("dropzone.message.sparring.could_not_reach_pad", companion.getName()), false);
+                }
+                this.sendBack(fighter, false);
+                pad.fighter = null;
+                changed = true;
             } else if (companion != null) {
                 refreshed |= this.refreshDisplay(fighter, companion);
             }
@@ -702,6 +723,16 @@ public class SparringBellBlockEntity extends BlockEntity {
         } else if (changed) {
             this.sync();
         }
+    }
+
+    private boolean gaveUpReachingItsPad(Fighter fighter, CompanionEntity companion) {
+        if (companion.isAtStayPost()) {
+            fighter.ticksAwayFromItsPad = 0;
+            return false;
+        }
+        boolean gaveUp = SparringRules.gaveUpReachingItsPad(fighter.ticksAwayFromItsPad);
+        fighter.ticksAwayFromItsPad += LOBBY_CHECK_INTERVAL_TICKS;
+        return gaveUp;
     }
 
     private boolean start() {

@@ -2,6 +2,7 @@ package com.dorosz.dropzone.sparring;
 
 import java.util.Collections;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -35,6 +36,19 @@ public final class SparringBellRegistry {
     public static Set<BlockPos> bellsIn(ResourceKey<Level> dimension) {
         Set<BlockPos> bells = BELLS_BY_DIMENSION.get(dimension);
         return bells == null ? Set.of() : Collections.unmodifiableSet(bells);
+    }
+
+    public static Optional<SparringBellBlockEntity> nearestBell(ServerLevel level, BlockPos from, int reach) {
+        SparringBellBlockEntity nearest = null;
+        double nearestDistance = (double) reach * reach;
+        for (BlockPos bell : bellsIn(level.dimension())) {
+            double distance = bell.distSqr(from);
+            if (distance <= nearestDistance && level.isLoaded(bell) && level.getBlockEntity(bell) instanceof SparringBellBlockEntity board) {
+                nearest = board;
+                nearestDistance = distance;
+            }
+        }
+        return Optional.ofNullable(nearest);
     }
 
     public static boolean isNearestBell(ResourceKey<Level> dimension, BlockPos bell, BlockPos pad) {

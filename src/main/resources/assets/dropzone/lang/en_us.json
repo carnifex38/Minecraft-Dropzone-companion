@@ -7,6 +7,7 @@
   "dropzone.sparring.side.blue": "Blue",
   "dropzone.message.sparring.won": "%s side wins the sparring match.",
   "dropzone.message.sparring.draw": "The sparring match ends in a draw.",
+  "dropzone.message.sparring.could_not_reach_pad": "%s could not reach the sparring pad and went back to what they were doing.",
   "dropzone.message.sparring.bout_of_their_own": "%1$s and %2$s are having a sparring bout at the bell.",
   "dropzone.message.sparring.free_for_all.won": "%s wins the free-for-all.",
   "dropzone.message.sparring.free_for_all.won_on_points": "%1$s wins the free-for-all on points, with %2$s.",

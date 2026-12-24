@@ -29,6 +29,22 @@ public final class SparringRules {
     public static boolean maySparOnItsOwn(boolean switchedOn, boolean atHome, boolean busy, boolean hurt) {
         return switchedOn && atHome && !busy && !hurt;
     }
+
+    public enum OwnBoutResult {
+        STARTED,
+        MATCH_RUNNING,
+        BOARD_IN_USE,
+        TOO_FEW_FREE_PADS,
+        DANGER_NEAR,
+        TOO_FEW_WILLING_COMPANIONS,
+        COULD_NOT_START
+    }
+
+    public static final int PAD_REACH_LIMIT_TICKS = 20 * 30;
+
+    public static boolean gaveUpReachingItsPad(int ticksAwayFromItsPadInTheLobby) {
+        return ticksAwayFromItsPadInTheLobby >= PAD_REACH_LIMIT_TICKS;
+    }
     public static final float YIELD_HEALTH = 1.0F;
     public static final int MATCH_LIMIT_TICKS = 20 * 180;
     public static final int MISSING_FIGHTER_GRACE_TICKS = 100;
