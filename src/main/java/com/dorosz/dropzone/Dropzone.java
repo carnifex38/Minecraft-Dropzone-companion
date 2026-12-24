@@ -708,6 +708,9 @@ public class Dropzone {
                         if (SummonReadiness.refuseWhileRecovering(serverPlayer.getServer(), serverPlayer, payload.companionId())) {
                             return;
                         }
+                        if (SummonReadiness.refuseWhereTheServerForbidsIt(serverPlayer.getServer(), serverPlayer, payload.companionId())) {
+                            return;
+                        }
                         if (!CompanionParty.hasRoomFor(serverPlayer.getServer(), serverPlayer.getUUID(), payload.companionId())) {
                             serverPlayer.displayClientMessage(CompanionParty.partyFullMessage(serverPlayer.getServer(), serverPlayer), false);
                             return;

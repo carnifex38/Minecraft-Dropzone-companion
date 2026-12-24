@@ -1,5 +1,7 @@
 package com.dorosz.dropzone.entity;
 
+import com.dorosz.dropzone.config.CompanionRadiusLimits;
+import com.dorosz.dropzone.config.ServerRules;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumMap;
@@ -363,14 +365,14 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> DATA_RETALIATE_AGAINST_PLAYERS =
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
-    public static final int MIN_HOME_RADIUS = 8;
-    public static final int MAX_HOME_RADIUS = 64;
+    public static final int MIN_HOME_RADIUS = CompanionRadiusLimits.MIN_HOME_RADIUS;
+    public static final int MAX_HOME_RADIUS = CompanionRadiusLimits.MAX_HOME_RADIUS;
     private static final int DEFAULT_HOME_RADIUS = 16;
 
     private static final EntityDataAccessor<Integer> DATA_WORK_RADIUS =
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.INT);
-    public static final int MIN_WORK_RADIUS = 16;
-    public static final int MAX_WORK_RADIUS = 128;
+    public static final int MIN_WORK_RADIUS = CompanionRadiusLimits.MIN_WORK_RADIUS;
+    public static final int MAX_WORK_RADIUS = CompanionRadiusLimits.MAX_WORK_RADIUS;
     private static final int DEFAULT_WORK_RADIUS = 32;
 
     private static final EntityDataAccessor<Boolean> DATA_WORK_JOB_RUNNING =
@@ -1527,7 +1529,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     }
 
     public void recoverAtHomeAfterDefeat() {
-        this.defeatRecovery.recoverAtHome(this.level().getGameTime());
+        this.defeatRecovery.recoverAtHome(this.level().getGameTime(), DropzoneServerConfig.summonWaitWithHomeTicks());
         CompanionRegistry.refresh(this);
     }
 
@@ -1544,7 +1546,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         this.liftOutOfTheVoid();
         AnimalCopyKeeper.dismiss(this);
         this.setMode(CompanionMode.STAY);
-        this.defeatRecovery.goAway(this.level().getGameTime());
+        this.defeatRecovery.goAway(this.level().getGameTime(), DropzoneServerConfig.summonWaitWithoutHomeTicks());
         CompanionRegistry.refresh(this);
         ClientTrackingRenewal.renew(this);
         this.positionAtLastServerTick = this.position();
@@ -1849,19 +1851,19 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     }
 
     public int getHomeRadius() {
-        return this.entityData.get(DATA_HOME_RADIUS);
+        return ServerRules.radiusWithin(this.entityData.get(DATA_HOME_RADIUS), MIN_HOME_RADIUS, DropzoneServerConfig.largestHomeRadius());
     }
 
     public void setHomeRadius(int radius) {
-        this.entityData.set(DATA_HOME_RADIUS, Mth.clamp(radius, MIN_HOME_RADIUS, MAX_HOME_RADIUS));
+        this.entityData.set(DATA_HOME_RADIUS, ServerRules.radiusWithin(radius, MIN_HOME_RADIUS, DropzoneServerConfig.largestHomeRadius()));
     }
 
     public int getWorkRadius() {
-        return this.entityData.get(DATA_WORK_RADIUS);
+        return ServerRules.radiusWithin(this.entityData.get(DATA_WORK_RADIUS), MIN_WORK_RADIUS, DropzoneServerConfig.largestWorkRadius());
     }
 
     public void setWorkRadius(int radius) {
-        this.entityData.set(DATA_WORK_RADIUS, Mth.clamp(radius, MIN_WORK_RADIUS, MAX_WORK_RADIUS));
+        this.entityData.set(DATA_WORK_RADIUS, ServerRules.radiusWithin(radius, MIN_WORK_RADIUS, DropzoneServerConfig.largestWorkRadius()));
     }
 
     public boolean sparsOnItsOwn() {
@@ -1920,11 +1922,11 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     }
 
     public int getWanderRadius() {
-        return this.entityData.get(DATA_WANDER_RADIUS);
+        return ServerRules.radiusWithin(this.entityData.get(DATA_WANDER_RADIUS), MIN_HOME_RADIUS, DropzoneServerConfig.largestHomeRadius());
     }
 
     public void setWanderRadius(int radius) {
-        this.entityData.set(DATA_WANDER_RADIUS, Mth.clamp(radius, MIN_HOME_RADIUS, MAX_HOME_RADIUS));
+        this.entityData.set(DATA_WANDER_RADIUS, ServerRules.radiusWithin(radius, MIN_HOME_RADIUS, DropzoneServerConfig.largestHomeRadius()));
     }
 
     public boolean isDutyEnabled(HomeDuty duty) {

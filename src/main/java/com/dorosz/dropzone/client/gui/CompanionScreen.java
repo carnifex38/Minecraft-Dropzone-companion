@@ -1,5 +1,6 @@
 package com.dorosz.dropzone.client.gui;
 
+import com.dorosz.dropzone.config.DropzoneServerConfig;
 import static com.dorosz.dropzone.client.gui.GuiTheme.ACCENT_COLOR;
 import static com.dorosz.dropzone.client.gui.GuiTheme.centeredTextY;
 import static com.dorosz.dropzone.client.gui.GuiTheme.drawPanel;
@@ -1015,7 +1016,7 @@ public class CompanionScreen extends Screen {
 
         this.addCardWidget(new RadiusSlider(
                 x, y, w, SLIDER_HEIGHT, "dropzone.screen.behavior.wander_radius",
-                CompanionEntity.MIN_HOME_RADIUS, CompanionEntity.MAX_HOME_RADIUS,
+                CompanionEntity.MIN_HOME_RADIUS, DropzoneServerConfig.largestHomeRadius(),
                 this.companion.getWanderRadius(), this::setWanderRadius
         ));
         this.hintLastCardWidget(BehaviorHints.Setting.WANDER_RADIUS, Component.translatable("dropzone.screen.behavior.wander_radius"));
@@ -1250,14 +1251,14 @@ public class CompanionScreen extends Screen {
 
         this.addCardWidget(new RadiusSlider(
                 x, y, w, SLIDER_HEIGHT, "dropzone.screen.home_base.home_radius",
-                CompanionEntity.MIN_HOME_RADIUS, CompanionEntity.MAX_HOME_RADIUS,
+                CompanionEntity.MIN_HOME_RADIUS, DropzoneServerConfig.largestHomeRadius(),
                 this.companion.getHomeRadius(), this::setRadius
         ));
         y += SLIDER_HEIGHT + ROW_GAP;
 
         this.addCardWidget(new RadiusSlider(
                 x, y, w, SLIDER_HEIGHT, "dropzone.screen.home_base.work_radius",
-                CompanionEntity.MIN_WORK_RADIUS, CompanionEntity.MAX_WORK_RADIUS,
+                CompanionEntity.MIN_WORK_RADIUS, DropzoneServerConfig.largestWorkRadius(),
                 this.companion.getWorkRadius(), this::setWorkRadius
         ));
         y += SLIDER_HEIGHT + ROW_GAP;

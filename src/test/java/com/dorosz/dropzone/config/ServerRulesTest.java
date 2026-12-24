@@ -43,6 +43,49 @@ class ServerRulesTest {
     }
 
     @Test
+    void theDefaultSummonWaitsAreTheOneAndTwoMinutesTheGameShippedWith() {
+        assertEquals(1200, ServerRules.ticksOf(ServerRules.SUMMON_WAIT_WITH_HOME_SECONDS));
+        assertEquals(2400, ServerRules.ticksOf(ServerRules.SUMMON_WAIT_WITHOUT_HOME_SECONDS));
+        assertEquals(0, ServerRules.ticksOf(0));
+        assertEquals(0, ServerRules.ticksOf(-5));
+    }
+
+    @Test
+    void damageIsMultipliedAndNeverGoesBelowNothing() {
+        assertEquals(6.0F, ServerRules.scaledDamage(6.0F, 1.0));
+        assertEquals(3.0F, ServerRules.scaledDamage(6.0F, 0.5));
+        assertEquals(12.0F, ServerRules.scaledDamage(6.0F, 2.0));
+        assertEquals(0.0F, ServerRules.scaledDamage(6.0F, 0.0));
+        assertEquals(0.0F, ServerRules.scaledDamage(6.0F, -1.0));
+    }
+
+    @Test
+    void experienceIsScaledAndASmallGainStillCountsUnlessTheRateIsNothing() {
+        assertEquals(7, ServerRules.scaledExperience(7, 1.0));
+        assertEquals(14, ServerRules.scaledExperience(7, 2.0));
+        assertEquals(1, ServerRules.scaledExperience(1, 0.1));
+        assertEquals(0, ServerRules.scaledExperience(7, 0.0));
+        assertEquals(0, ServerRules.scaledExperience(0, 2.0));
+    }
+
+    @Test
+    void aRadiusIsHeldBetweenTheSmallestAndWhatTheServerAllows() {
+        assertEquals(128, ServerRules.radiusWithin(128, 16, 128));
+        assertEquals(48, ServerRules.radiusWithin(128, 16, 48));
+        assertEquals(32, ServerRules.radiusWithin(32, 16, 48));
+        assertEquals(16, ServerRules.radiusWithin(4, 16, 48));
+        assertEquals(16, ServerRules.radiusWithin(40, 16, 8));
+    }
+
+    @Test
+    void boutsOfTheirOwnComeAboutOncePerTheDaysSetAndNeverAtZero() {
+        assertEquals(4800, ServerRules.oneChanceInThisManyChecksOfABoutOfTheirOwn(ServerRules.DAYS_BETWEEN_BOUTS_OF_THEIR_OWN, 10));
+        assertEquals(2400, ServerRules.oneChanceInThisManyChecksOfABoutOfTheirOwn(1, 10));
+        assertTrue(ServerRules.sparOnTheirOwn(1));
+        assertFalse(ServerRules.sparOnTheirOwn(ServerRules.NO_BOUTS_OF_THEIR_OWN));
+    }
+
+    @Test
     void everyJobHasItsOwnSwitchName() {
         java.util.Set<String> keys = new java.util.HashSet<>();
         for (WorkJob job : WorkJob.values()) {

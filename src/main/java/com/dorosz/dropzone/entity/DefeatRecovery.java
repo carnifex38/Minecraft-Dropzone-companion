@@ -21,14 +21,14 @@ public final class DefeatRecovery {
         return this.summonReadyAt;
     }
 
-    public void recoverAtHome(long gameTime) {
+    public void recoverAtHome(long gameTime, int summonWaitTicks) {
         this.away = false;
-        this.summonReadyAt = gameTime + SUMMON_WAIT_WITH_HOME_TICKS;
+        this.summonReadyAt = gameTime + summonWaitTicks;
     }
 
-    public void goAway(long gameTime) {
+    public void goAway(long gameTime, int summonWaitTicks) {
         this.away = true;
-        this.summonReadyAt = gameTime + SUMMON_WAIT_WITHOUT_HOME_TICKS;
+        this.summonReadyAt = gameTime + summonWaitTicks;
     }
 
     public void comeBack() {

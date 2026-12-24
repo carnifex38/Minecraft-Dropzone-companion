@@ -47,7 +47,7 @@ class DefeatRecoveryTest {
     @Test
     void recoveringAtHomeLocksSummonWithoutSendingTheCompanionAway() {
         DefeatRecovery recovery = new DefeatRecovery();
-        recovery.recoverAtHome(1000L);
+        recovery.recoverAtHome(1000L, DefeatRecovery.SUMMON_WAIT_WITH_HOME_TICKS);
         assertFalse(recovery.isAway());
         assertEquals(1000L + DefeatRecovery.SUMMON_WAIT_WITH_HOME_TICKS, recovery.summonReadyAt());
     }
@@ -55,7 +55,7 @@ class DefeatRecoveryTest {
     @Test
     void goingAwayLastsUntilTheCompanionComesBackEvenAfterTheWaitIsOver() {
         DefeatRecovery recovery = new DefeatRecovery();
-        recovery.goAway(1000L);
+        recovery.goAway(1000L, DefeatRecovery.SUMMON_WAIT_WITHOUT_HOME_TICKS);
         assertTrue(recovery.isAway());
         assertEquals(1000L + DefeatRecovery.SUMMON_WAIT_WITHOUT_HOME_TICKS, recovery.summonReadyAt());
         assertEquals(0L, DefeatRecovery.ticksUntilSummon(recovery.summonReadyAt(), 99_999L));
@@ -67,9 +67,9 @@ class DefeatRecoveryTest {
     @Test
     void aSecondDefeatAtHomeAfterGoingAwayIsNoLongerAway() {
         DefeatRecovery recovery = new DefeatRecovery();
-        recovery.goAway(1000L);
+        recovery.goAway(1000L, DefeatRecovery.SUMMON_WAIT_WITHOUT_HOME_TICKS);
         recovery.comeBack();
-        recovery.recoverAtHome(9000L);
+        recovery.recoverAtHome(9000L, DefeatRecovery.SUMMON_WAIT_WITH_HOME_TICKS);
         assertFalse(recovery.isAway());
         assertEquals(9000L + DefeatRecovery.SUMMON_WAIT_WITH_HOME_TICKS, recovery.summonReadyAt());
     }

@@ -1,5 +1,6 @@
 package com.dorosz.dropzone.homebase;
 
+import com.dorosz.dropzone.config.DropzoneServerConfig;
 import java.util.UUID;
 
 import com.dorosz.dropzone.entity.CompanionEntity;
@@ -20,6 +21,18 @@ public final class SummonReadiness {
         }
         CompanionRegistry.Entry entry = CompanionRegistry.entryOf(server, companionId);
         return entry == null ? 0L : DefeatRecovery.ticksUntilSummon(entry.summonReadyAt(), gameTime);
+    }
+
+    public static boolean refuseWhereTheServerForbidsIt(MinecraftServer server, ServerPlayer requester, UUID companionId) {
+        if (DropzoneServerConfig.allowsSummon()) {
+            return false;
+        }
+        CompanionRegistry.Entry entry = CompanionRegistry.entryOf(server, companionId);
+        if (entry == null || !entry.ownerUUID().equals(requester.getUUID()) || entry.awayRecovering()) {
+            return false;
+        }
+        requester.displayClientMessage(Component.translatable("dropzone.message.server.summon_off"), false);
+        return true;
     }
 
     public static boolean refuseWhileRecovering(MinecraftServer server, ServerPlayer requester, UUID companionId) {

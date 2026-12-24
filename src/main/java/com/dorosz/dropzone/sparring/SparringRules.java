@@ -20,12 +20,6 @@ public final class SparringRules {
     public static final int FREE_FOR_ALL = MAX_TEAM_SIZE + 1;
     public static final int MOST_FIGHTERS = TEAM_SIDES * MAX_TEAM_SIZE;
     public static final int FEWEST_FIGHTERS_IN_A_FREE_FOR_ALL = 2;
-    public static final int TICKS_BETWEEN_BOUTS_OF_THEIR_OWN = 2 * 24000;
-
-    public static int oneChanceInThisManyChecksOfABoutOfTheirOwn(int ticksBetweenChecks) {
-        return Math.max(1, TICKS_BETWEEN_BOUTS_OF_THEIR_OWN / Math.max(1, ticksBetweenChecks));
-    }
-
     public static boolean maySparOnItsOwn(boolean switchedOn, boolean atHome, boolean busy, boolean hurt) {
         return switchedOn && atHome && !busy && !hurt;
     }

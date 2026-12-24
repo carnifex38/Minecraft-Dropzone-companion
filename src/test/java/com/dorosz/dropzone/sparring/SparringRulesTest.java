@@ -155,9 +155,9 @@ class SparringRulesTest {
 
     @Test
     void aBellChecksOftenEnoughForABoutAboutEveryTwoDays() {
-        assertEquals(4800, SparringRules.oneChanceInThisManyChecksOfABoutOfTheirOwn(10));
-        assertEquals(1, SparringRules.oneChanceInThisManyChecksOfABoutOfTheirOwn(100000));
-        assertEquals(48000, SparringRules.oneChanceInThisManyChecksOfABoutOfTheirOwn(0));
+        assertEquals(4800, com.dorosz.dropzone.config.ServerRules.oneChanceInThisManyChecksOfABoutOfTheirOwn(2, 10));
+        assertEquals(1, com.dorosz.dropzone.config.ServerRules.oneChanceInThisManyChecksOfABoutOfTheirOwn(2, 100000));
+        assertEquals(48000, com.dorosz.dropzone.config.ServerRules.oneChanceInThisManyChecksOfABoutOfTheirOwn(2, 0));
     }
 
     @Test

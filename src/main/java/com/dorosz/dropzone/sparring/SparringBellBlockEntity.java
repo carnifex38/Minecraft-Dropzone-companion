@@ -1,5 +1,7 @@
 package com.dorosz.dropzone.sparring;
 
+import com.dorosz.dropzone.config.ServerRules;
+import com.dorosz.dropzone.config.DropzoneServerConfig;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -759,8 +761,10 @@ public class SparringBellBlockEntity extends BlockEntity {
         } else if (refreshed) {
             this.sync();
         }
+        int daysBetweenBouts = DropzoneServerConfig.daysBetweenBoutsOfTheirOwn();
         if (serverLevel.isDay()
-                && serverLevel.random.nextInt(SparringRules.oneChanceInThisManyChecksOfABoutOfTheirOwn(LOBBY_CHECK_INTERVAL_TICKS)) == 0) {
+                && ServerRules.sparOnTheirOwn(daysBetweenBouts)
+                && serverLevel.random.nextInt(ServerRules.oneChanceInThisManyChecksOfABoutOfTheirOwn(daysBetweenBouts, LOBBY_CHECK_INTERVAL_TICKS)) == 0) {
             this.startABoutOfTheirOwn();
         }
     }

@@ -1,5 +1,6 @@
 package com.dorosz.dropzone.homebase;
 
+import com.dorosz.dropzone.config.DropzoneServerConfig;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -47,7 +48,7 @@ public final class CompanionCrossDimensionRecallListener {
             return;
         }
         MinecraftServer server = player.getServer();
-        if (server == null) {
+        if (server == null || !DropzoneServerConfig.followsAcrossDimensions()) {
             return;
         }
         ResourceKey<Level> currentDimension = event.getTo();

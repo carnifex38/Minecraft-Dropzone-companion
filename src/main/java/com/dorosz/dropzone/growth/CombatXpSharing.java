@@ -1,5 +1,7 @@
 package com.dorosz.dropzone.growth;
 
+import com.dorosz.dropzone.config.ServerRules;
+import com.dorosz.dropzone.config.DropzoneServerConfig;
 import java.util.Optional;
 
 import com.dorosz.dropzone.chat.DialogueCategory;
@@ -22,7 +24,7 @@ public final class CombatXpSharing {
         if (!rules.enabled()) {
             return 0;
         }
-        int gain = CombatXpShare.shareOf(orbValue, rules.orbShare());
+        int gain = ServerRules.scaledExperience(CombatXpShare.shareOf(orbValue, rules.orbShare()), DropzoneServerConfig.experienceRate());
         if (gain <= 0) {
             return 0;
         }

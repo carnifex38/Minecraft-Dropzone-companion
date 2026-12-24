@@ -1442,6 +1442,12 @@ Not yet done in a running game. To check:
 - Set Companions per player to the number already owned: right-clicking an unclaimed companion shows the limit line and does not claim it.
 - Turn Skins from a web link off: a companion with a link skin shows its other skin, and setting a new link is refused in chat.
 - Turn the Mining job off: a companion with a Mining site stops working it and its Work tab switch stays as it was.
+- Defeat is permanent on: a companion killed by a monster dies and drops its items. Off with the waits changed: the defeat message and the Summon countdown show the new time.
+- Damage companions take at 0.5: a companion loses half as much health to the same monster. Damage companions deal at 2: monsters fall in about half the hits. A sparring bout plays the same either way.
+- Largest Work radius at 48: the Work radius slider ends at 48 and a companion set to 128 before now works within 48.
+- Follow across dimensions off: a follower left in the Overworld stays there when its owner enters the Nether by a portal it did not use. Summon off: the Summon button answers with the server's line, except for a companion that is away recovering.
+- Days between bouts of their own at 0: idle Home companions never start a bout over several game days.
+- Experience rate at 2: a companion near its owner gains Growth experience about twice as fast.
 
 ## Documentation and Git hygiene
 

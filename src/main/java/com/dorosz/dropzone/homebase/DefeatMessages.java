@@ -1,5 +1,6 @@
 package com.dorosz.dropzone.homebase;
 
+import com.dorosz.dropzone.config.DropzoneServerConfig;
 import com.dorosz.dropzone.client.ModKeyNames;
 import com.dorosz.dropzone.entity.DefeatRecovery;
 
@@ -16,11 +17,11 @@ public final class DefeatMessages {
     public static final String AWAY_SUMMON_FIRST = "dropzone.message.away_summon_first";
 
     public static Component defeatedAtHome(Component name) {
-        return Component.translatable(DEFEATED_AT_HOME, name, DefeatRecovery.clock(DefeatRecovery.SUMMON_WAIT_WITH_HOME_TICKS));
+        return Component.translatable(DEFEATED_AT_HOME, name, DefeatRecovery.clock(DropzoneServerConfig.summonWaitWithHomeTicks()));
     }
 
     public static Component defeatedWithoutHome(Component name) {
-        return Component.translatable(DEFEATED_WITHOUT_HOME, name, DefeatRecovery.clock(DefeatRecovery.SUMMON_WAIT_WITHOUT_HOME_TICKS));
+        return Component.translatable(DEFEATED_WITHOUT_HOME, name, DefeatRecovery.clock(DropzoneServerConfig.summonWaitWithoutHomeTicks()));
     }
 
     public static Component homeTip() {

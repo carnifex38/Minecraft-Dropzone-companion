@@ -1,5 +1,6 @@
 package com.dorosz.dropzone.homebase;
 
+import com.dorosz.dropzone.config.DropzoneServerConfig;
 import java.util.List;
 import java.util.Optional;
 
@@ -47,7 +48,7 @@ public final class CompanionDeathRecoveryListener {
 
             return;
         }
-        if (diesForGood(event.getSource())) {
+        if (diesForGood(event.getSource()) || DropzoneServerConfig.defeatIsPermanent()) {
             PendingAssignmentLifecycle.cancelForCompanion(
                     serverLevel.getServer(),
                     companion.getUUID(),
