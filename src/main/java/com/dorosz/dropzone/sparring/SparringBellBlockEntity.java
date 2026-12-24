@@ -2,6 +2,7 @@ package com.dorosz.dropzone.sparring;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
@@ -17,6 +18,7 @@ import javax.annotation.Nullable;
 
 import com.dorosz.dropzone.ai.combat.NeutralMobRules;
 import com.dorosz.dropzone.entity.CompanionEntity;
+import com.dorosz.dropzone.entity.CompanionMode;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
@@ -124,6 +126,7 @@ public class SparringBellBlockEntity extends BlockEntity {
     private SparringMatchRule matchRule = SparringMatchRule.KNOCKOUT;
     private final int[] points = new int[SparringRules.MOST_FIGHTERS];
     private boolean freeForAll;
+    private boolean boutOfTheirOwn;
     private long matchEndsAtGameTime;
     private SparringRules.Outcome lastOutcome = SparringRules.Outcome.UNDECIDED;
     private boolean linkedSinceLoading;
@@ -228,6 +231,83 @@ public class SparringBellBlockEntity extends BlockEntity {
         return this.matchTicks;
     }
 
+    public boolean isABoutOfTheirOwn() {
+        return this.boutOfTheirOwn;
+    }
+
+    private SparringMatchRule ruleInForce() {
+        return this.boutOfTheirOwn ? SparringMatchRule.KNOCKOUT : this.matchRule;
+    }
+
+    public boolean startABoutOfTheirOwn() {
+        if (this.phase != SparringPhase.LOBBY || !(this.level instanceof ServerLevel serverLevel)) {
+            return false;
+        }
+        List<Boolean> open = this.openPads();
+        List<Pad> chosenPads = new ArrayList<>();
+        for (int index = 0; index < this.pads.size(); index++) {
+            Pad pad = this.pads.get(index);
+            if (pad.fighter != null) {
+                return false;
+            }
+            boolean wanted = chosenPads.isEmpty() || (chosenPads.size() == 1 && (this.freeForAll || pad.side != chosenPads.get(0).side));
+            if (open.get(index) && wanted) {
+                chosenPads.add(pad);
+            }
+        }
+        if (chosenPads.size() < 2) {
+            return false;
+        }
+        AABB around = new AABB(this.arenaCentre()).inflate(SparringSpectators.CALL_RADIUS, SparringRules.BELL_RADIUS, SparringSpectators.CALL_RADIUS);
+        if (!serverLevel.getEntitiesOfClass(Mob.class, around, creature -> creature.isAlive() && NeutralMobRules.isHostileKind(creature)).isEmpty()) {
+            return false;
+        }
+        List<CompanionEntity> willing = serverLevel.getEntitiesOfClass(CompanionEntity.class, around, this::maySparOnItsOwn);
+        if (willing.size() < 2) {
+            return false;
+        }
+        Collections.shuffle(willing, new java.util.Random(serverLevel.random.nextLong()));
+        List<Component> names = new ArrayList<>();
+        for (int index = 0; index < 2; index++) {
+            CompanionEntity companion = willing.get(index);
+            Pad pad = chosenPads.get(index);
+            ServerPlayer owner = serverLevel.getServer().getPlayerList().getPlayer(companion.getOwnerUUID());
+            pad.fighter = new Fighter(companion.getUUID(), companion.getOwnerUUID(), companion.getName().getString(),
+                    owner == null ? "" : owner.getGameProfile().getName(), companion.getId(), false);
+            companion.sparring().enlist(this.worldPosition, pad.pos, this.combatSide(pad), this.arena, this.arenaCentre());
+            names.add(companion.getName());
+        }
+        this.boutOfTheirOwn = true;
+        if (!this.start()) {
+            this.sendEveryoneBack();
+            return false;
+        }
+        Component message = Component.translatable("dropzone.message.sparring.bout_of_their_own", names.get(0), names.get(1));
+        for (UUID ownerId : this.ownersOnTheBoard()) {
+            ServerPlayer owner = serverLevel.getServer().getPlayerList().getPlayer(ownerId);
+            if (owner != null) {
+                owner.displayClientMessage(message, false);
+            }
+        }
+        return true;
+    }
+
+    private boolean maySparOnItsOwn(CompanionEntity companion) {
+        boolean busy = companion.sparring().isEnlisted()
+                || companion.sparring().isWatching()
+                || companion.isSleeping()
+                || companion.isAwayRecovering()
+                || companion.isWorkJobRunning()
+                || companion.isOnOrderedErrand()
+                || companion.getTarget() != null;
+        return companion.isAlive()
+                && companion.isTame()
+                && companion.getOwnerUUID() != null
+                && this.isNearEnoughToEnlist(companion.position())
+                && SparringRules.maySparOnItsOwn(companion.sparsOnItsOwn(), companion.getMode() == CompanionMode.HOME, busy,
+                        companion.getHealth() < companion.getMaxHealth());
+    }
+
     public SparringMatchRule matchRule() {
         return this.matchRule;
     }
@@ -251,7 +331,7 @@ public class SparringBellBlockEntity extends BlockEntity {
 
     public void skipToTheFinalTick() {
         if (this.phase == SparringPhase.RUNNING) {
-            this.matchTicks = Math.max(this.matchTicks, this.matchRule.lengthInTicks() - 1);
+            this.matchTicks = Math.max(this.matchTicks, this.ruleInForce().lengthInTicks() - 1);
         }
     }
 
@@ -519,6 +599,7 @@ public class SparringBellBlockEntity extends BlockEntity {
             }
             pad.fighter = null;
         }
+        this.boutOfTheirOwn = false;
         this.phase = SparringPhase.LOBBY;
         this.entranceTicks = 0;
         this.ticksSinceTheFightersGathered = NOT_GATHERED_YET;
@@ -567,6 +648,10 @@ public class SparringBellBlockEntity extends BlockEntity {
         } else if (refreshed) {
             this.sync();
         }
+        if (serverLevel.isDay()
+                && serverLevel.random.nextInt(SparringRules.oneChanceInThisManyChecksOfABoutOfTheirOwn(LOBBY_CHECK_INTERVAL_TICKS)) == 0) {
+            this.startABoutOfTheirOwn();
+        }
     }
 
     private void tickMatch(ServerLevel serverLevel) {
@@ -579,7 +664,7 @@ public class SparringBellBlockEntity extends BlockEntity {
             }
             CompanionEntity companion = this.present(serverLevel, fighter);
             boolean knockedDown = fighter.downTicks == 0 && companion != null && companion.getHealth() <= SparringRules.YIELD_HEALTH;
-            if (knockedDown && this.matchRule.countsPoints()) {
+            if (knockedDown && this.ruleInForce().countsPoints()) {
                 this.scoreAKnockdown(serverLevel, pad, companion);
                 changed = true;
             } else if (knockedDown || this.hasLeft(fighter, companion, 1)) {
@@ -593,7 +678,7 @@ public class SparringBellBlockEntity extends BlockEntity {
                 changed |= this.refreshDisplay(fighter, companion);
             }
         }
-        SparringRules.Outcome outcome = this.matchRule.outcomeAfter(
+        SparringRules.Outcome outcome = this.ruleInForce().outcomeAfter(
                 this.matchTicks, this.sidesStillStanding(), this.points);
         if (!outcome.isDecided() && this.matchTicks % DANGER_CHECK_INTERVAL_TICKS == 0 && this.isInDanger(serverLevel)) {
             outcome = SparringRules.Outcome.CALLED_OFF;
@@ -731,7 +816,7 @@ public class SparringBellBlockEntity extends BlockEntity {
     private void beginTheFight(ServerLevel serverLevel) {
         this.phase = SparringPhase.RUNNING;
         this.matchTicks = 0;
-        this.matchEndsAtGameTime = serverLevel.getGameTime() + this.matchRule.lengthInTicks();
+        this.matchEndsAtGameTime = serverLevel.getGameTime() + this.ruleInForce().lengthInTicks();
         for (Pad pad : this.pads) {
             if (pad.fighter != null && serverLevel.getEntity(pad.fighter.companionId) instanceof CompanionEntity companion) {
                 companion.sparring().beginFighting();
@@ -840,6 +925,7 @@ public class SparringBellBlockEntity extends BlockEntity {
             }
             pad.fighter = null;
         }
+        this.boutOfTheirOwn = false;
         this.phase = SparringPhase.LOBBY;
         this.entranceTicks = 0;
         this.ticksSinceTheFightersGathered = NOT_GATHERED_YET;
@@ -878,7 +964,7 @@ public class SparringBellBlockEntity extends BlockEntity {
     }
 
     private void announce(ServerLevel serverLevel, SparringRules.Outcome outcome) {
-        boolean onPoints = this.matchRule.countsPoints() && this.matchTicks >= this.matchRule.lengthInTicks();
+        boolean onPoints = this.ruleInForce().countsPoints() && this.matchTicks >= this.ruleInForce().lengthInTicks();
         int redPoints = this.points[SparringRules.RED];
         int bluePoints = this.points[SparringRules.BLUE];
         Component message = this.freeForAll ? this.freeForAllResult(outcome, onPoints) : switch (outcome.kind()) {
@@ -1098,6 +1184,7 @@ public class SparringBellBlockEntity extends BlockEntity {
         super.saveAdditional(tag, registries);
         tag.putInt("TeamSize", this.teamSize);
         tag.putBoolean("FreeForAll", this.freeForAll);
+        tag.putBoolean("BoutOfTheirOwn", this.boutOfTheirOwn);
         tag.putBoolean("RestoreHealth", this.restoreHealth);
         tag.putString("ArenaShape", this.arena.shape().name());
         tag.putInt("ArenaSize", this.arena.size());
@@ -1152,6 +1239,7 @@ public class SparringBellBlockEntity extends BlockEntity {
         super.loadAdditional(tag, registries);
         this.teamSize = SparringRules.clampTeamSize(tag.getInt("TeamSize"));
         this.freeForAll = tag.getBoolean("FreeForAll");
+        this.boutOfTheirOwn = tag.getBoolean("BoutOfTheirOwn");
         this.restoreHealth = !tag.contains("RestoreHealth") || tag.getBoolean("RestoreHealth");
         this.arena = tag.contains("ArenaSize")
                 ? new SparringArena(SparringArena.Shape.byName(tag.getString("ArenaShape")), tag.getInt("ArenaSize"))

@@ -598,6 +598,41 @@ public final class SparringBellGameTests {
         }));
     }
 
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void idleHomeCompanionsStartAKnockoutBoutOfTheirOwnUnlessSwitchedOff(GameTestHelper helper) {
+        Ring ring = Ring.forADuel(helper);
+        ServerPlayer owner = ring.scene.owner(9, 22);
+        CompanionEntity first = ring.fighter(owner, 13, 17, CompanionMode.HOME, false);
+        CompanionEntity second = ring.fighter(owner, 17, 17, CompanionMode.HOME, false);
+        CompanionEntity unwilling = ring.fighter(owner, 15, 18, CompanionMode.HOME, false);
+        CompanionEntity follower = ring.fighter(owner, 15, 12, CompanionMode.FOLLOW, false);
+        helper.assertTrue(first.sparsOnItsOwn(), "a companion spars on its own unless told otherwise");
+        unwilling.setSparsOnItsOwn(false);
+        second.setSparsOnItsOwn(false);
+        helper.assertTrue(!ring.bell.startABoutOfTheirOwn(), "one willing companion at home is not enough for a bout");
+        helper.assertTrue(!first.sparring().isEnlisted(), "nobody is enlisted when no bout starts");
+        second.setSparsOnItsOwn(true);
+        helper.assertTrue(ring.bell.setMatchRule(1), "test setup: the bell is set to a points match");
+        helper.assertTrue(ring.bell.startABoutOfTheirOwn(), "two willing idle companions at home start a bout");
+        helper.assertValueEqual(ring.bell.phase(), SparringPhase.ENTRANCE, "a bout of their own starts with the entrance");
+        helper.assertTrue(ring.bell.isABoutOfTheirOwn(), "the bell knows the bout is the companions' own");
+        helper.assertTrue(first.sparring().isEnlisted() && second.sparring().isEnlisted(), "both willing companions are on the board");
+        helper.assertTrue(!unwilling.sparring().isEnlisted() && !follower.sparring().isEnlisted(),
+                "a companion switched off and a companion not at home are left alone");
+        helper.assertTrue(!ring.bell.startABoutOfTheirOwn(), "no second bout starts on a busy bell");
+        ring.bell.skipTheEntrance();
+        ring.knockDown(second, first);
+
+        helper.runAfterDelay(TICKS_FOR_THE_BELL_TO_NOTICE, () -> ring.finish(() -> {
+            helper.assertValueEqual(ring.bell.phase(), SparringPhase.LOBBY, "a bout of their own is a knockout whatever the bell is set to");
+            helper.assertTrue(!ring.bell.isABoutOfTheirOwn(), "the bell forgets the bout when it ends");
+            helper.assertValueEqual(ring.bell.matchRule(), new SparringMatchRule(1), "the bell keeps the player's match setting");
+            helper.assertValueEqual(first.getSparringRecord(), new SparringRecord(1, 0, 0, 1, 1), "a bout of their own goes on the record");
+            assertBackTo(helper, first, CompanionMode.HOME, "the winner of the bout");
+            assertBackTo(helper, second, CompanionMode.HOME, "the loser of the bout");
+        }));
+    }
+
     @GameTest(template = "empty")
     public static void theArenaCanBeCentredAwayFromTheBell(GameTestHelper helper) {
         Ring ring = new Ring(helper, new int[][] {{12, 15}, {18, 15}, {22, 15}});

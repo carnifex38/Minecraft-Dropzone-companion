@@ -372,6 +372,8 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     public static final int MAX_WORK_RADIUS = 128;
     private static final int DEFAULT_WORK_RADIUS = 32;
 
+    private static final EntityDataAccessor<Boolean> DATA_SPARS_ON_ITS_OWN =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> DATA_BREAKS_ENABLED =
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Integer> DATA_BREAK_DURATION_TICKS =
@@ -581,6 +583,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         builder.define(DATA_HOME_RADIUS, DEFAULT_HOME_RADIUS);
         builder.define(DATA_WORK_RADIUS, DEFAULT_WORK_RADIUS);
         builder.define(DATA_BREAKS_ENABLED, true);
+        builder.define(DATA_SPARS_ON_ITS_OWN, true);
         builder.define(DATA_BREAK_DURATION_TICKS, DEFAULT_BREAK_DURATION_TICKS);
         builder.define(DATA_BREAK_ENDS_AT_TICK, 0L);
         builder.define(DATA_JOB_TIMER_TICKS, DEFAULT_JOB_TIMER_TICKS);
@@ -1853,6 +1856,14 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
     public void setWorkRadius(int radius) {
         this.entityData.set(DATA_WORK_RADIUS, Mth.clamp(radius, MIN_WORK_RADIUS, MAX_WORK_RADIUS));
+    }
+
+    public boolean sparsOnItsOwn() {
+        return this.entityData.get(DATA_SPARS_ON_ITS_OWN);
+    }
+
+    public void setSparsOnItsOwn(boolean allowed) {
+        this.entityData.set(DATA_SPARS_ON_ITS_OWN, allowed);
     }
 
     public boolean isBreaksEnabled() {
@@ -4007,6 +4018,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         tag.putInt("HomeRadius", this.getHomeRadius());
         tag.putInt("WorkRadius", this.getWorkRadius());
         tag.putBoolean("BreaksEnabled", this.isBreaksEnabled());
+        tag.putBoolean("SparsOnItsOwn", this.sparsOnItsOwn());
         tag.putInt("BreakDurationTicks", this.getBreakDurationTicks());
         tag.putInt("JobTimerTicks", this.getJobTimerTicks());
         tag.putInt("WanderRadius", this.getWanderRadius());
@@ -4248,6 +4260,9 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         }
         if (tag.contains("BreaksEnabled")) {
             this.setBreaksEnabled(tag.getBoolean("BreaksEnabled"));
+        }
+        if (tag.contains("SparsOnItsOwn")) {
+            this.setSparsOnItsOwn(tag.getBoolean("SparsOnItsOwn"));
         }
         if (tag.contains("BreakDurationTicks")) {
             this.setBreakDurationTicks(tag.getInt("BreakDurationTicks"));

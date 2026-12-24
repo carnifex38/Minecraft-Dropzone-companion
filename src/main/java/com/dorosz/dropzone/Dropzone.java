@@ -152,6 +152,7 @@ import com.dorosz.dropzone.network.SetWanderRadiusPayload;
 import com.dorosz.dropzone.network.SetHomeRadiusPayload;
 import com.dorosz.dropzone.network.SetWorkRadiusPayload;
 import com.dorosz.dropzone.network.SetBreaksEnabledPayload;
+import com.dorosz.dropzone.network.SetSparsOnItsOwnPayload;
 import com.dorosz.dropzone.network.SetBreakDurationPayload;
 import com.dorosz.dropzone.network.SetJobTimerPayload;
 import com.dorosz.dropzone.network.SetAllWorkJobsEnabledPayload;
@@ -567,6 +568,17 @@ public class Dropzone {
                             && companion.isOwnedBy(serverPlayer)) {
 
                         companion.setWorkRadius(payload.radius());
+                    }
+                }
+        );
+        event.registrar("1").playToServer(
+                SetSparsOnItsOwnPayload.TYPE,
+                SetSparsOnItsOwnPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
+                            && companion.isOwnedBy(serverPlayer)) {
+                        companion.setSparsOnItsOwn(payload.allowed());
                     }
                 }
         );

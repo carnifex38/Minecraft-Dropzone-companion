@@ -143,4 +143,20 @@ class SparringRulesTest {
         assertFalse(SparringRules.gatheringIsOver(false, SparringRules.ENTRANCE_GATHER_LIMIT_TICKS - 1));
         assertTrue(SparringRules.gatheringIsOver(false, SparringRules.ENTRANCE_GATHER_LIMIT_TICKS));
     }
+
+    @Test
+    void aCompanionSparsOnItsOwnOnlyWhenSwitchedOnAtHomeIdleAndUnhurt() {
+        assertTrue(SparringRules.maySparOnItsOwn(true, true, false, false));
+        assertFalse(SparringRules.maySparOnItsOwn(false, true, false, false));
+        assertFalse(SparringRules.maySparOnItsOwn(true, false, false, false));
+        assertFalse(SparringRules.maySparOnItsOwn(true, true, true, false));
+        assertFalse(SparringRules.maySparOnItsOwn(true, true, false, true));
+    }
+
+    @Test
+    void aBellChecksOftenEnoughForABoutAboutEveryTwoDays() {
+        assertEquals(4800, SparringRules.oneChanceInThisManyChecksOfABoutOfTheirOwn(10));
+        assertEquals(1, SparringRules.oneChanceInThisManyChecksOfABoutOfTheirOwn(100000));
+        assertEquals(48000, SparringRules.oneChanceInThisManyChecksOfABoutOfTheirOwn(0));
+    }
 }

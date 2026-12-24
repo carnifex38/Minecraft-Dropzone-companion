@@ -75,6 +75,7 @@ import com.dorosz.dropzone.network.SetHomeDutyPayload;
 import com.dorosz.dropzone.network.SetHomeRadiusPayload;
 import com.dorosz.dropzone.network.SetWorkRadiusPayload;
 import com.dorosz.dropzone.network.SetBreaksEnabledPayload;
+import com.dorosz.dropzone.network.SetSparsOnItsOwnPayload;
 import com.dorosz.dropzone.network.SetBreakDurationPayload;
 import com.dorosz.dropzone.network.SetJobTimerPayload;
 import com.dorosz.dropzone.network.SetLanternEnabledPayload;
@@ -1330,6 +1331,12 @@ public class CompanionScreen extends Screen {
         ));
         y += ROW_HEIGHT + ROW_GAP;
 
+        this.addWorkListWidget(new ToggleRow(
+                x, y, w, ROW_HEIGHT, Component.translatable("dropzone.screen.work.spars_on_its_own"),
+                this.companion.sparsOnItsOwn(), this::setSparsOnItsOwn
+        ));
+        y += ROW_HEIGHT + ROW_GAP;
+
         List<Integer> breakSteps = new ArrayList<>();
         for (int ticks = CompanionEntity.MIN_BREAK_DURATION_TICKS; ticks <= CompanionEntity.MAX_BREAK_DURATION_TICKS; ticks += CompanionEntity.BREAK_DURATION_STEP_TICKS) {
             breakSteps.add(ticks);
@@ -1390,6 +1397,11 @@ public class CompanionScreen extends Screen {
             return Component.translatable("dropzone.unit.minutes_short", minutes);
         }
         return Component.translatable("dropzone.unit.minutes_seconds_short", minutes, seconds);
+    }
+
+    private void setSparsOnItsOwn(boolean allowed) {
+        this.companion.setSparsOnItsOwn(allowed);
+        PacketDistributor.sendToServer(new SetSparsOnItsOwnPayload(this.companion.getId(), allowed));
     }
 
     private void setBreaksEnabled(boolean enabled) {
