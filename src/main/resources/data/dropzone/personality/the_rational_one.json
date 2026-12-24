@@ -1983,6 +1983,27 @@
         "Agreed. Continue.",
         "Understood. Efficient."
       ]
+    },
+    "event.sparring_salute": {
+      "any": [
+        "Beginning, %s. Controlled force only.",
+        "A useful exercise, %s. Let us collect the data.",
+        "Ready, %s. I estimate this will be close."
+      ]
+    },
+    "event.sparring_yield": {
+      "any": [
+        "I yield. Your approach was more efficient, %s.",
+        "Conceded, %s. Continuing would serve no purpose.",
+        "Result noted: %s, by a clear margin."
+      ]
+    },
+    "event.sparring_win": {
+      "any": [
+        "Match concluded. Outcome within expected range.",
+        "Won. No injuries. An efficient session.",
+        "Concluded in my favor. I will review what nearly went wrong."
+      ]
     }
   }
 }

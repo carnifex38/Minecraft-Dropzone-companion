@@ -1986,6 +1986,27 @@
         "Right on, %1$s.",
         "Can't argue with that."
       ]
+    },
+    "event.sparring_salute": {
+      "any": [
+        "Don't hold back, %s. I won't.",
+        "Come on, then, %s. Hit me like you mean it.",
+        "Ready, %s? Good. Me too."
+      ]
+    },
+    "event.sparring_yield": {
+      "any": [
+        "Tch. I yield. Good hit, %s.",
+        "Fine. You got me, %s. Next time you won't.",
+        "Enough. That one's yours, %s. Fight like that out there and we're fine."
+      ]
+    },
+    "event.sparring_win": {
+      "any": [
+        "Done. Nobody's hurt. Good.",
+        "That's the match. Still standing.",
+        "Won. Now I know I can hold the line."
+      ]
     }
   }
 }

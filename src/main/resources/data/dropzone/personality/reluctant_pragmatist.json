@@ -1987,6 +1987,27 @@
         "Can't argue. Back to work.",
         "Fine. Pass the tool."
       ]
+    },
+    "event.sparring_salute": {
+      "any": [
+        "Let's get this done, %s. No showing off.",
+        "Keep it clean, %s. We both have work tomorrow.",
+        "Alright, %s. Practice is practice."
+      ]
+    },
+    "event.sparring_yield": {
+      "any": [
+        "That's me out. Good work, %s.",
+        "I yield. Solid hit, %s - can't argue with it.",
+        "Enough. You had the better day, %s."
+      ]
+    },
+    "event.sparring_win": {
+      "any": [
+        "That's that. Good practice. Back to work.",
+        "Won it. Worth the bruises, I suppose.",
+        "Match is over. Sharper than yesterday, and that'll do."
+      ]
     }
   }
 }

@@ -1984,6 +1984,27 @@
         "Thanks for talking with me, %1$s.",
         "Sorry, I don't know what to say. But I agree."
       ]
+    },
+    "event.sparring_salute": {
+      "any": [
+        "Um - good luck, %s. Please don't go easy on me. Or, maybe a little.",
+        "I'll try my best, %s. Sorry in advance if I hit you.",
+        "Okay. Okay, %s. I can do this. I think."
+      ]
+    },
+    "event.sparring_yield": {
+      "any": [
+        "I yield, I yield! That was really good, %s.",
+        "Ow. You win, %s. I did better than last time, though... right?",
+        "That's me done. You're really strong, %s."
+      ]
+    },
+    "event.sparring_win": {
+      "any": [
+        "I - I won? I actually won!",
+        "Oh! That's the match. Sorry. And also... yay.",
+        "Did everyone see that? No, wait, don't look at me."
+      ]
     }
   }
 }

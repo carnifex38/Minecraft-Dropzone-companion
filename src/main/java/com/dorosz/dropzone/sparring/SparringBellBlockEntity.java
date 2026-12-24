@@ -559,6 +559,7 @@ public class SparringBellBlockEntity extends BlockEntity {
     }
 
     private void turnTheFightersToTheirOpponents(ServerLevel serverLevel, boolean salute) {
+        Set<Integer> sidesThatSpoke = new LinkedHashSet<>();
         for (Pad pad : this.pads) {
             if (pad.fighter == null || !(serverLevel.getEntity(pad.fighter.companionId) instanceof CompanionEntity companion)) {
                 continue;
@@ -573,12 +574,16 @@ public class SparringBellBlockEntity extends BlockEntity {
             if (facing == null) {
                 continue;
             }
-            Vec3 towards = serverLevel.getEntity(facing.fighter.companionId) instanceof CompanionEntity opponent
+            CompanionEntity opponent = serverLevel.getEntity(facing.fighter.companionId) instanceof CompanionEntity found ? found : null;
+            Vec3 towards = opponent != null
                     ? opponent.getEyePosition()
                     : Vec3.atBottomCenterOf(facing.pos).add(0.0D, companion.getEyeHeight(), 0.0D);
             companion.sparring().salute(towards);
             if (salute) {
                 companion.swing(InteractionHand.MAIN_HAND, true);
+                if (opponent != null && sidesThatSpoke.add(pad.side)) {
+                    SparringDialogue.salute(companion, opponent);
+                }
             }
         }
     }
@@ -641,6 +646,13 @@ public class SparringBellBlockEntity extends BlockEntity {
         this.announce(serverLevel, outcome);
         if (outcome.kind() == SparringRules.OutcomeKind.WON) {
             this.celebrate(outcome.winningSide());
+            for (Pad pad : this.pads) {
+                if (pad.side == outcome.winningSide() && pad.fighter != null && !pad.fighter.yielded
+                        && serverLevel.getEntity(pad.fighter.companionId) instanceof CompanionEntity winner) {
+                    SparringDialogue.win(winner);
+                    break;
+                }
+            }
         }
         for (Pad pad : this.pads) {
             if (pad.fighter != null && !pad.fighter.yielded) {

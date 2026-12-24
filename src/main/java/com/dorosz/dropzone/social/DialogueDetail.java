@@ -6,7 +6,7 @@ import java.util.regex.Pattern;
 
 public final class DialogueDetail {
     private static final String CALLBACK_PREFIX = "callback.";
-    private static final List<String> COMPANION_NAME_TRIGGER_PREFIXES = List.of("banter.", "event.ally_");
+    private static final List<String> COMPANION_NAME_TRIGGER_PREFIXES = List.of("banter.", "event.ally_", "event.sparring_");
     private static final Pattern ARTICLE_BEFORE_SLOT = Pattern.compile("\\b([Aa])n?(\\s+%s)");
     private static final Pattern SENTENCE_END = Pattern.compile("(?<!\\.)[.!?][\"']?\\s+$");
     private static final String VOWELS = "aeiou";

@@ -1969,6 +1969,27 @@
         "Well spoken, %1$s! To work!",
         "A fine sentiment, %1$s! Let us proceed!"
       ]
+    },
+    "event.sparring_salute": {
+      "any": [
+        "Have at you, %s! Let this bout be worthy of song!",
+        "Stand fast, %s! Today we temper each other like steel!",
+        "Hail, %s! A glorious contest awaits!"
+      ]
+    },
+    "event.sparring_yield": {
+      "any": [
+        "I yield! Gloriously fought, %s!",
+        "Struck down, yet honored! The day is yours, %s!",
+        "I am bested! Carry that strength into the true battles, %s!"
+      ]
+    },
+    "event.sparring_win": {
+      "any": [
+        "Victory! The bell itself rings with it!",
+        "The contest is won! What a worthy trial!",
+        "Triumph! And every blow of it made us stronger!"
+      ]
     }
   }
 }

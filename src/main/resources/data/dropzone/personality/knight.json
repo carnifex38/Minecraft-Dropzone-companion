@@ -1969,6 +1969,27 @@
         "I concur, %1$s. Good work, both of us.",
         "Quite so, %1$s. To our duties."
       ]
+    },
+    "event.sparring_salute": {
+      "any": [
+        "I salute you, %s. May we both fight with honor.",
+        "Well met upon the field, %s. Give me your best, as I shall give mine.",
+        "On my oath, %s, a fair bout and no ill will."
+      ]
+    },
+    "event.sparring_yield": {
+      "any": [
+        "I yield, %s. The field is yours, and fairly won.",
+        "Well struck, %s. I concede with honor.",
+        "I am bested. You have my respect, %s."
+      ]
+    },
+    "event.sparring_win": {
+      "any": [
+        "The bout is ended. It was fought fairly, and that is what matters.",
+        "Victory, by the grace of good training. My thanks to a worthy opponent.",
+        "The field is held. I am honored by the contest."
+      ]
     }
   }
 }

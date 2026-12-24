@@ -13,6 +13,7 @@ import com.dorosz.dropzone.sparring.ModSparring;
 import com.dorosz.dropzone.sparring.SparringArena;
 import com.dorosz.dropzone.sparring.SparringBellBlockEntity;
 import com.dorosz.dropzone.sparring.SparringBellBlockEntity.PadView;
+import com.dorosz.dropzone.sparring.SparringDialogue;
 import com.dorosz.dropzone.sparring.SparringPhase;
 import com.dorosz.dropzone.sparring.SparringRules;
 import com.dorosz.dropzone.sparring.SparringRules.OutcomeKind;
@@ -503,6 +504,10 @@ public final class SparringBellGameTests {
         helper.assertValueEqual(ring.bell.ring(owner), RingResult.MATCH_RUNNING, "ringing the bell again during the entrance");
         helper.assertTrue(!ring.bell.remove(owner, red.getUUID()), "a fighter cannot be taken off the board during the entrance");
         helper.assertTrue(red.sparring().isCommittedToAMatch(), "a fighter is committed from the bell on");
+        String blueName = blue.getName().getString();
+        helper.assertTrue(SparringDialogue.salute(red, blue).orElse("").contains(blueName), "a salute names the opponent as written, " + blueName);
+        helper.assertTrue(SparringDialogue.yieldTo(red, blue).orElse("").contains(blueName), "a yield names the opponent as written, " + blueName);
+        helper.assertTrue(SparringDialogue.win(red).filter(line -> !line.contains("%")).isPresent(), "a winner has something to say");
         blue.sparring().forfeit();
 
         helper.runAfterDelay(TICKS_FOR_THE_BELL_TO_NOTICE, () -> ring.finish(() -> {

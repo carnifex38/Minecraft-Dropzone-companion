@@ -1969,6 +1969,27 @@
         "Quite. Back to the data.",
         "Interesting, %1$s. I had not considered that."
       ]
+    },
+    "event.sparring_salute": {
+      "any": [
+        "Fascinating. Let us test a hypothesis, %s.",
+        "I have modelled this bout already, %s. Shall we see if you agree with the result?",
+        "Mind your footing, %s. The pattern favours whoever reads it first."
+      ]
+    },
+    "event.sparring_yield": {
+      "any": [
+        "I yield. %s, your timing disproved three of my assumptions.",
+        "Enough. The data is clear, %s - this round is yours.",
+        "Conceded, %s. I shall revise the theory before we meet again."
+      ]
+    },
+    "event.sparring_win": {
+      "any": [
+        "As predicted. Though the margin was narrower than the theory allowed.",
+        "The pattern held. A most instructive bout.",
+        "Victory, and a page of notes besides. Time well spent."
+      ]
     }
   }
 }

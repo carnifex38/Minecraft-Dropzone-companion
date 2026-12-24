@@ -1969,6 +1969,27 @@
         "I like working near you, %1$s.",
         "It's nice to hear you say that."
       ]
+    },
+    "event.sparring_salute": {
+      "any": [
+        "Ready when you are, %s.",
+        "Good luck, %s.",
+        "I'll do my best, %s. You too."
+      ]
+    },
+    "event.sparring_yield": {
+      "any": [
+        "I yield. Well fought, %s.",
+        "That's enough for me. You were better today, %s.",
+        "Yours, %s. I learned something."
+      ]
+    },
+    "event.sparring_win": {
+      "any": [
+        "Oh. I won. Thank you for the match.",
+        "That's the match. It was a good one.",
+        "Done. I hope nobody's sore."
+      ]
     }
   }
 }

@@ -1984,6 +1984,27 @@
         "Noted. Back to it.",
         "Less talk, more work, %1$s. But yes."
       ]
+    },
+    "event.sparring_salute": {
+      "any": [
+        "Guard up, %s. I won't be asking twice.",
+        "Show me what you've learned, %s. All of it.",
+        "Eyes on me, %s. Sloppy footwork gets punished here."
+      ]
+    },
+    "event.sparring_yield": {
+      "any": [
+        "I yield. Good. That is how it's done, %s.",
+        "Hm. You earned that one, %s. Don't let it go to your head.",
+        "Beaten clean. Remember what you did there, %s, and do it again."
+      ]
+    },
+    "event.sparring_win": {
+      "any": [
+        "Match over. Adequate. We drill the weak spots tomorrow.",
+        "That is the standard. Meet it.",
+        "Won, but I counted four mistakes of my own. Again, later."
+      ]
     }
   }
 }
