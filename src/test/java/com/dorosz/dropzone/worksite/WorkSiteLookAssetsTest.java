@@ -55,4 +55,11 @@ class WorkSiteLookAssetsTest {
             }
         }
     }
+
+    @Test
+    void theItemShowsTheBlockAFreshlyPlacedMarkerShows() throws IOException {
+        String parent = read(ASSETS.resolve("models/item/work_site_marker.json")).get("parent").getAsString();
+        assertEquals("dropzone:block/work_site_" + LOOKS.get(0), parent, "the marker item does not show the look a new marker is placed with");
+        assertTrue(Files.exists(assetPath("models", parent, ".json")), parent + " has no model file");
+    }
 }
