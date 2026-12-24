@@ -25,6 +25,11 @@ public final class ClientFishingHookCache {
         HOOKS.remove(entityId);
     }
 
+    public static boolean hasALineOut(int entityId) {
+        Entry entry = HOOKS.get(entityId);
+        return entry != null && Util.getMillis() - entry.receivedAtMs() <= TIMEOUT_MS;
+    }
+
     public static void forEachActive(java.util.function.BiConsumer<Integer, Vec3> consumer) {
         long now = Util.getMillis();
         HOOKS.entrySet().removeIf(e -> now - e.getValue().receivedAtMs() > TIMEOUT_MS);

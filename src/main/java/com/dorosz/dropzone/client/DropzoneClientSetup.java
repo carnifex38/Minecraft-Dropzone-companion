@@ -12,7 +12,9 @@ import com.dorosz.dropzone.client.render.ClientFishingHookCache;
 import com.dorosz.dropzone.client.render.CompanionRenderer;
 import com.dorosz.dropzone.compat.curios.client.CuriosCompanionLayer;
 import com.dorosz.dropzone.compat.hackersnslashers.client.HackersNSlashersPoseAnimator;
+import com.dorosz.dropzone.compat.CompanionBodyAnimation;
 import com.dorosz.dropzone.compat.bettercombat.client.BetterCombatPoseAnimator;
+import com.dorosz.dropzone.compat.epicfight.client.EpicFightCompanionDrawing;
 import com.dorosz.dropzone.compat.ironsspells.client.IronsSpellsPoseAnimator;
 import com.dorosz.dropzone.compat.sophisticatedbackpacks.client.CompanionBackpackScreenButtons;
 import com.dorosz.dropzone.compat.KnownModIds;
@@ -70,6 +72,7 @@ public class DropzoneClientSetup {
         installCompanionPoseAnimator();
         installSpellCastAnimator();
         installWeaponSwingAnimator();
+        installWholeBodyAnimation();
         installBackpackScreenButtons();
 
         ModList.get().getModContainerById(Dropzone.MODID).ifPresent(container ->
@@ -118,10 +121,22 @@ public class DropzoneClientSetup {
         }
     }
 
+    private static void installWholeBodyAnimation() {
+        if (!Dropzone.integrations().isActive(KnownModIds.EPIC_FIGHT)) {
+            return;
+        }
+        try {
+            EpicFightCompanionDrawing.install();
+            Dropzone.LOGGER.info("[dropzone] companions are drawn with Epic Fight's animated body, wearing their own skin, armor and held items");
+        } catch (RuntimeException | LinkageError failure) {
+            Dropzone.LOGGER.warn("[dropzone] Epic Fight's animated body for companions is unavailable; companions are drawn the usual way", failure);
+        }
+    }
+
     private static void installWeaponSwingAnimator() {
         CompanionWeaponSwingSink.install(ClientWeaponSwingFallback::handle);
         ModList mods = ModList.get();
-        if (!mods.isLoaded(KnownModIds.BETTER_COMBAT) || !mods.isLoaded(KnownModIds.PLAYER_ANIMATOR)) {
+        if (!mods.isLoaded(KnownModIds.BETTER_COMBAT) || !mods.isLoaded(KnownModIds.PLAYER_ANIMATOR) || CompanionBodyAnimation.isTakenOver()) {
             return;
         }
         try {

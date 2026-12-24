@@ -22,6 +22,14 @@ public interface CombatIntegration {
         return false;
     }
 
+    default boolean raisesTheShieldItself() {
+        return false;
+    }
+
+    default boolean offersDodgeAndGuardStyles() {
+        return false;
+    }
+
     default boolean writesHitDamageIntoBaseAttackDamage() {
         return false;
     }
@@ -68,6 +76,14 @@ public interface CombatIntegration {
 
     default double meleeReach(Mob attacker) {
         return 0.0D;
+    }
+
+    default double distanceAnimatedAttacksMayStartFrom(Mob attacker) {
+        return 0.0D;
+    }
+
+    default boolean isHeldByItsAnimatedAttack(Mob attacker) {
+        return false;
     }
 
     default void onParry(Mob defender, LivingEntity attacker) {

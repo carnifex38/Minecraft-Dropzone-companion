@@ -27,9 +27,11 @@ import com.dorosz.dropzone.ai.work.WorkJobBehaviorRegistry;
 import com.dorosz.dropzone.chat.ChatConfigRegistry;
 import com.dorosz.dropzone.client.ChatDisplayConfig;
 import com.dorosz.dropzone.client.healthbar.HealthBarConfig;
+import com.dorosz.dropzone.compat.CompanionBodyAnimation;
 import com.dorosz.dropzone.compat.KnownModIds;
 import com.dorosz.dropzone.compat.bettercombat.BetterCombatIntegration;
 import com.dorosz.dropzone.compat.curios.CuriosIntegration;
+import com.dorosz.dropzone.compat.epicfight.EpicFightIntegration;
 import com.dorosz.dropzone.compat.ModIntegrations;
 import com.dorosz.dropzone.compat.hackersnslashers.HackersNSlashersIntegration;
 import com.dorosz.dropzone.compat.ironsspells.IronsSpellsIntegration;
@@ -129,6 +131,9 @@ import com.dorosz.dropzone.network.SetCombatProfilePayload;
 import com.dorosz.dropzone.network.SetCombatStancePayload;
 import com.dorosz.dropzone.network.SetFoodAtHandPayload;
 import com.dorosz.dropzone.network.SetLowHealthResponsePayload;
+import com.dorosz.dropzone.network.SetDodgeStylePayload;
+import com.dorosz.dropzone.network.SetGuardStylePayload;
+import com.dorosz.dropzone.network.SetPassivePayload;
 import com.dorosz.dropzone.network.SetCompanionModePayload;
 import com.dorosz.dropzone.network.SetCompanionBioPayload;
 import com.dorosz.dropzone.network.SetCompanionPersonalityPayload;
@@ -204,7 +209,8 @@ public class Dropzone {
                 new ModIntegrations.Candidate(KnownModIds.SOPHISTICATED_BACKPACKS, () -> new SophisticatedBackpacksIntegration()),
                 new ModIntegrations.Candidate(KnownModIds.CURIOS, () -> new CuriosIntegration()),
                 new ModIntegrations.Candidate(KnownModIds.IRONS_SPELLBOOKS, () -> new IronsSpellsIntegration()),
-                new ModIntegrations.Candidate(KnownModIds.BETTER_COMBAT, () -> new BetterCombatIntegration())
+                new ModIntegrations.Candidate(KnownModIds.EPIC_FIGHT, () -> new EpicFightIntegration()),
+                new ModIntegrations.Candidate(KnownModIds.BETTER_COMBAT, () -> new BetterCombatIntegration(CompanionBodyAnimation.isTakenOver()))
         ));
         integrations.activeModIds().forEach(modId -> LOGGER.info(
                 "[dropzone] optional mod integration active for {}: {}", modId, integrations.get(modId).orElseThrow().summary()));
@@ -399,6 +405,39 @@ public class Dropzone {
                             && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
                             && companion.isOwnedBy(serverPlayer)) {
                         companion.setLowHealthResponse(payload.response());
+                    }
+                }
+        );
+        event.registrar("1").playToServer(
+                SetDodgeStylePayload.TYPE,
+                SetDodgeStylePayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
+                            && companion.isOwnedBy(serverPlayer)) {
+                        companion.setDodgeStyle(payload.style());
+                    }
+                }
+        );
+        event.registrar("1").playToServer(
+                SetGuardStylePayload.TYPE,
+                SetGuardStylePayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
+                            && companion.isOwnedBy(serverPlayer)) {
+                        companion.setGuardStyle(payload.style());
+                    }
+                }
+        );
+        event.registrar("1").playToServer(
+                SetPassivePayload.TYPE,
+                SetPassivePayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer
+                            && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
+                            && companion.isOwnedBy(serverPlayer)) {
+                        companion.setPassive(payload.passive());
                     }
                 }
         );

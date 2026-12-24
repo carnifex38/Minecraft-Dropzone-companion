@@ -63,13 +63,15 @@ public class CompanionRenderer extends MobRenderer<CompanionEntity, PlayerModel<
             CompanionEntity entity, float entityYaw, float partialTicks, PoseStack poseStack,
             MultiBufferSource buffer, int packedLight
     ) {
-
-        this.model = SkinLibrary.isSlim(entity) ? this.slimModel : this.classicModel;
         CompanionPoseAnimators.current().beginFrame(entity, partialTicks);
+        this.dressedFor(entity, () -> super.render(entity, entityYaw, partialTicks, poseStack, buffer, packedLight));
+    }
 
+    public void dressedFor(CompanionEntity entity, Runnable drawing) {
+        this.model = SkinLibrary.isSlim(entity) ? this.slimModel : this.classicModel;
         entity.setArmorRenderSpoofActive(true);
         try {
-            super.render(entity, entityYaw, partialTicks, poseStack, buffer, packedLight);
+            drawing.run();
         } finally {
             entity.setArmorRenderSpoofActive(false);
             if (this.model instanceof CompanionPlayerModel posedModel) {
@@ -103,7 +105,7 @@ public class CompanionRenderer extends MobRenderer<CompanionEntity, PlayerModel<
         }
     }
 
-    private static final class SleepAwareItemInHandLayer extends ItemInHandLayer<CompanionEntity, PlayerModel<CompanionEntity>> {
+    public static final class SleepAwareItemInHandLayer extends ItemInHandLayer<CompanionEntity, PlayerModel<CompanionEntity>> {
         private final ItemInHandRenderer heldItemRenderer;
 
         SleepAwareItemInHandLayer(RenderLayerParent<CompanionEntity, PlayerModel<CompanionEntity>> renderer, ItemInHandRenderer itemInHandRenderer) {
@@ -145,7 +147,7 @@ public class CompanionRenderer extends MobRenderer<CompanionEntity, PlayerModel<
         }
     }
 
-    private static final class VariantGatedLayer extends RenderLayer<CompanionEntity, PlayerModel<CompanionEntity>> {
+    public static final class VariantGatedLayer extends RenderLayer<CompanionEntity, PlayerModel<CompanionEntity>> {
         private final RenderLayer<CompanionEntity, PlayerModel<CompanionEntity>> delegate;
         private final Predicate<CompanionEntity> shouldRender;
 
@@ -157,6 +159,14 @@ public class CompanionRenderer extends MobRenderer<CompanionEntity, PlayerModel<
             super(renderer);
             this.delegate = delegate;
             this.shouldRender = shouldRender;
+        }
+
+        public boolean appliesTo(CompanionEntity entity) {
+            return this.shouldRender.test(entity);
+        }
+
+        public RenderLayer<CompanionEntity, PlayerModel<CompanionEntity>> gatedLayer() {
+            return this.delegate;
         }
 
         @Override

@@ -21,7 +21,9 @@ public class CompanionShieldGuardGoal extends Goal {
     @Override
     public boolean canUse() {
         if (!CompanionCombat.integration().guardsWithShield()) {
-            this.companion.lowerShield();
+            if (!CompanionCombat.integration().raisesTheShieldItself()) {
+                this.companion.lowerShield();
+            }
             return false;
         }
         if (!this.companion.hasShieldInOffhand()) {

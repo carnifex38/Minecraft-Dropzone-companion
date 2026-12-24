@@ -1,0 +1,19 @@
+package com.dorosz.dropzone.entity;
+
+public enum CompanionPassive {
+    NONE,
+    BERSERKER,
+    SWORDMASTER,
+    BONEBREAKER,
+    VENGEANCE,
+    ADAPTIVE_SKIN,
+    ENDURANCE,
+    TECHNICIAN,
+    STAMINA_PILLAGER,
+    ADRENALINE_FIEND,
+    FORBIDDEN_STRENGTH,
+    CATHARSIS,
+    DEATH_HARVEST,
+    HYPER_VITALITY,
+    EMERGENCY_ESCAPE
+}

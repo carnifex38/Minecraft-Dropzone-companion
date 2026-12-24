@@ -1,16 +1,14 @@
 package com.dorosz.dropzone.gametest;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
-import java.util.function.Consumer;
 
 import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.ai.combat.CompanionShieldGuardGoal;
 import com.dorosz.dropzone.ai.combat.WideSwingTargets;
 import com.dorosz.dropzone.compat.CombatIntegration;
+import com.dorosz.dropzone.compat.CompanionBodyAnimation;
 import com.dorosz.dropzone.compat.KnownModIds;
 import com.dorosz.dropzone.entity.CombatStance;
 import com.dorosz.dropzone.entity.CompanionCombat;
@@ -37,8 +35,6 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
-import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -58,8 +54,10 @@ public final class BetterCombatGameTests {
     private static final int TICKS_FOR_A_DRAGON_SCENE_TO_SETTLE = 3;
     private static final double DRAGON_HEAD_HEIGHT_ABOVE_THE_FLOOR = 0.5D;
 
-    private static boolean betterCombatIsActive() {
-        return Dropzone.integrations().isActive(KnownModIds.BETTER_COMBAT) && CompanionCombat.integration().animatedAttacksAvailable();
+    private static boolean betterCombatDrivesTheFighting() {
+        return Dropzone.integrations().isActive(KnownModIds.BETTER_COMBAT)
+                && !CompanionBodyAnimation.isTakenOver()
+                && CompanionCombat.integration().animatedAttacksAvailable();
     }
 
     private static void layFloor(GameTestHelper helper) {
@@ -108,34 +106,6 @@ public final class BetterCombatGameTests {
         mob.getAttribute(Attributes.MAX_HEALTH).setBaseValue(400.0D);
         mob.setHealth(400.0F);
         return mob;
-    }
-
-    private static final class HitRecord {
-        private final Map<Entity, List<Float>> amounts = new HashMap<>();
-        private final Map<Entity, List<Long>> gameTimes = new HashMap<>();
-        private final Consumer<LivingIncomingDamageEvent> listener;
-
-        HitRecord(CompanionEntity attacker) {
-            this.listener = event -> {
-                if (event.getSource().getEntity() == attacker) {
-                    this.amounts.computeIfAbsent(event.getEntity(), entity -> new ArrayList<>()).add(event.getAmount());
-                    this.gameTimes.computeIfAbsent(event.getEntity(), entity -> new ArrayList<>()).add(attacker.level().getGameTime());
-                }
-            };
-            NeoForge.EVENT_BUS.addListener(LivingIncomingDamageEvent.class, this.listener);
-        }
-
-        List<Float> on(Entity victim) {
-            return this.amounts.getOrDefault(victim, List.of());
-        }
-
-        List<Long> timesOn(Entity victim) {
-            return this.gameTimes.getOrDefault(victim, List.of());
-        }
-
-        void stop() {
-            NeoForge.EVENT_BUS.unregister(this.listener);
-        }
     }
 
     private static final class StandInDelivery implements CombatIntegration {
@@ -259,7 +229,7 @@ public final class BetterCombatGameTests {
             companion.setSpeed(WALKING_SPEED_THAT_ALLOWS_A_SWEEP);
             StandInDelivery standIn = new StandInDelivery();
             CombatIntegration previous = CompanionCombat.integration();
-            HitRecord hits = new HitRecord(companion);
+            CompanionHitRecord hits = new CompanionHitRecord(companion);
             try {
                 CompanionCombat.install(standIn);
                 standIn.hitsEveryTarget = true;
@@ -291,7 +261,7 @@ public final class BetterCombatGameTests {
             helper.assertTrue(weaponDamage > bareDamage, "test setup: the iron sword must add to the companion's attack damage, but it is " + weaponDamage);
             StandInDelivery standIn = new StandInDelivery();
             CombatIntegration previous = CompanionCombat.integration();
-            HitRecord hits = new HitRecord(companion);
+            CompanionHitRecord hits = new CompanionHitRecord(companion);
             try {
                 CompanionCombat.install(standIn);
                 companion.doHurtTarget(husk);
@@ -349,7 +319,7 @@ public final class BetterCombatGameTests {
 
     @GameTest(template = "empty")
     public static void betterCombatWeaponsCountAsMeleeWeaponsAndItsTwoHandedOnesStowTheShield(GameTestHelper helper) {
-        if (!betterCombatIsActive()) {
+        if (!betterCombatDrivesTheFighting()) {
             helper.succeed();
             return;
         }
@@ -381,7 +351,7 @@ public final class BetterCombatGameTests {
 
     @GameTest(template = "empty")
     public static void aBetterCombatWeaponReachesAsFarAsItsRangeSays(GameTestHelper helper) {
-        if (!betterCombatIsActive()) {
+        if (!betterCombatDrivesTheFighting()) {
             helper.succeed();
             return;
         }
@@ -408,7 +378,7 @@ public final class BetterCombatGameTests {
 
     @GameTest(template = "empty")
     public static void aBetterCombatSwingLandsAfterItsWindUpAndAnnouncesItsAnimation(GameTestHelper helper) {
-        if (!betterCombatIsActive()) {
+        if (!betterCombatDrivesTheFighting()) {
             helper.succeed();
             return;
         }
@@ -422,7 +392,7 @@ public final class BetterCombatGameTests {
                 announced.add(payload);
             }
         });
-        HitRecord hits = new HitRecord(companion);
+        CompanionHitRecord hits = new CompanionHitRecord(companion);
         long[] swingStartedAt = {0L};
         boolean[] started = {false, false, false, false};
         helper.runAfterDelay(TICKS_UNTIL_EQUIPMENT_COUNTS, () -> {
@@ -457,7 +427,7 @@ public final class BetterCombatGameTests {
 
     @GameTest(template = "empty", timeoutTicks = 160)
     public static void betterCombatSwingsWalkThroughTheWeaponsComboAndStartOverAfterAPause(GameTestHelper helper) {
-        if (!betterCombatIsActive()) {
+        if (!betterCombatDrivesTheFighting()) {
             helper.succeed();
             return;
         }
@@ -489,7 +459,7 @@ public final class BetterCombatGameTests {
 
     @GameTest(template = "empty")
     public static void aWideBetterCombatSwingStrikesEveryEnemyInItsArcAndNothingElse(GameTestHelper helper) {
-        if (!betterCombatIsActive()) {
+        if (!betterCombatDrivesTheFighting()) {
             helper.succeed();
             return;
         }
@@ -502,7 +472,7 @@ public final class BetterCombatGameTests {
         Mob huskOutOfReach = standing(helper, EntityType.HUSK, CENTRE + 3.6D, CENTRE + 1.5D);
         Mob calmWolf = standing(helper, EntityType.WOLF, CENTRE + 1.0D, CENTRE - 1.6D);
         CompanionEntity partyMember = companionAt(helper, owner.getUUID(), CENTRE + 1.8D, CENTRE - 1.3D, ItemStack.EMPTY);
-        HitRecord hits = new HitRecord(companion);
+        CompanionHitRecord hits = new CompanionHitRecord(companion);
         int swings = 3;
         for (int swing = 0; swing < swings; swing++) {
             helper.runAfterDelay(TICKS_UNTIL_EQUIPMENT_COUNTS + (long) swing * TICKS_BETWEEN_SWINGS, () -> companion.doHurtTarget(aimedHusk));
@@ -530,7 +500,7 @@ public final class BetterCombatGameTests {
 
     @GameTest(template = "empty")
     public static void aPlayersWideBetterCombatSwingSparesACompanionWhoseOwnerIsAway(GameTestHelper helper) {
-        if (!betterCombatIsActive()) {
+        if (!betterCombatDrivesTheFighting()) {
             helper.succeed();
             return;
         }
@@ -551,7 +521,7 @@ public final class BetterCombatGameTests {
 
     @GameTest(template = "empty", batch = "betterCombatBodyParts", timeoutTicks = 200)
     public static void aBetterCombatSwingTreatsACreatureMadeOfBodyPartsByThePartInReach(GameTestHelper helper) {
-        if (!betterCombatIsActive()) {
+        if (!betterCombatDrivesTheFighting()) {
             helper.succeed();
             return;
         }

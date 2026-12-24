@@ -7,9 +7,11 @@ import java.util.function.DoubleConsumer;
 
 import javax.annotation.Nullable;
 
+import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.client.ChatDisplayConfig;
 import com.dorosz.dropzone.client.healthbar.HealthBarConfig;
 import com.dorosz.dropzone.client.healthbar.HealthBarDisplay;
+import com.dorosz.dropzone.compat.KnownModIds;
 import com.dorosz.dropzone.entity.Attentiveness;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.network.SetAttentivenessPayload;
@@ -53,12 +55,17 @@ public final class ChatConfigScreen extends DialogScreen {
 
     private int rowCount() {
         int rows = 3;
+        rows += this.showsEpicFightTargetOutline() ? 1 : 0;
         rows += ChatDisplayConfig.EVENT_BARKS_ENABLED.get() ? 2 : 1;
         rows += ChatDisplayConfig.MEMORY_CALLBACKS_ENABLED.get() ? 2 : 1;
         rows += ChatDisplayConfig.BANTER_ENABLED.get() ? 2 : 1;
         rows += 3;
         rows += 1;
         return rows;
+    }
+
+    private boolean showsEpicFightTargetOutline() {
+        return Dropzone.integrations().isActive(KnownModIds.EPIC_FIGHT);
     }
 
     private boolean showsAttentiveness() {
@@ -94,6 +101,9 @@ public final class ChatConfigScreen extends DialogScreen {
         int y = bodyTop - this.bodyScrollPixels();
 
         y = this.addHealthBarRow(x, y, w);
+        if (this.showsEpicFightTargetOutline()) {
+            y = this.addEpicFightTargetOutlineRow(x, y, w);
+        }
         y = this.addToggle(x, y, w, "dropzone.screen.chat_config.master", ChatDisplayConfig.MASTER_ENABLED);
         y = this.addToggle(x, y, w, "dropzone.screen.chat_config.bubble", ChatDisplayConfig.BUBBLE_ENABLED);
 
@@ -129,6 +139,17 @@ public final class ChatConfigScreen extends DialogScreen {
         this.addBodyWidget(new FieldRow(x, y, w, ROW_HEIGHT,
                 Component.translatable("dropzone.screen.chat_config.health_bars"),
                 Component.translatable(current.translationKey()), () -> this.selectHealthBarDisplay(current.next())));
+        return y + ROW_HEIGHT + ROW_GAP;
+    }
+
+    private int addEpicFightTargetOutlineRow(int x, int y, int w) {
+        ModConfigSpec.BooleanValue shown = HealthBarConfig.EPIC_FIGHT_TARGET_OUTLINE_ON_OWN_COMPANIONS;
+        this.addBodyWidget(new ToggleRow(x, y, w, ROW_HEIGHT,
+                Component.translatable("dropzone.screen.chat_config.epic_fight_target_outline"), shown.get(), on -> {
+            shown.set(on);
+            shown.save();
+            this.rebuild();
+        }));
         return y + ROW_HEIGHT + ROW_GAP;
     }
 

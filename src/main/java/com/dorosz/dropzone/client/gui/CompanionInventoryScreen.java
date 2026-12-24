@@ -3,6 +3,7 @@ package com.dorosz.dropzone.client.gui;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.dorosz.dropzone.client.render.CompanionPortraitDrawing;
 import com.dorosz.dropzone.compat.AccessorySlotGroup;
 import com.dorosz.dropzone.entity.CompanionAccessories;
 import com.dorosz.dropzone.entity.CompanionEntity;
@@ -273,11 +274,11 @@ public class CompanionInventoryScreen extends AbstractContainerScreen<CompanionM
         }
 
         Player viewer = Minecraft.getInstance().player;
-        InventoryScreen.renderEntityInInventoryFollowsMouse(
+        CompanionPortraitDrawing.draw(() -> InventoryScreen.renderEntityInInventoryFollowsMouse(
                 graphics,
                 x + CompanionMenu.COMPANION_PANEL_X + 26, y + 8, x + CompanionMenu.COMPANION_PANEL_X + 75, y + 78,
                 30, 0.0625F, this.xMouse, this.yMouse, this.getMenu().getCompanion()
-        );
+        ));
         if (viewer != null) {
             InventoryScreen.renderEntityInInventoryFollowsMouse(
                     graphics,

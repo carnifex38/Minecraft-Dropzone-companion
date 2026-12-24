@@ -251,6 +251,14 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> DATA_FOOD_AT_HAND =
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Integer> DATA_DODGE_STYLE =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Integer> DATA_GUARD_STYLE =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Integer> DATA_PASSIVE =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Boolean> DATA_GUARDING_WITH_ITS_WEAPON =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Integer> DATA_ATTENTIVENESS =
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Boolean> DATA_ENGAGED =
@@ -538,6 +546,10 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         builder.define(DATA_TETHER_DISTANCE, TetherDistance.DEFAULT.ordinal());
         builder.define(DATA_LOW_HEALTH_RESPONSE, LowHealthResponse.RETREAT_TO_HEAL.ordinal());
         builder.define(DATA_FOOD_AT_HAND, FoodAtHand.DEFAULT.ordinal());
+        builder.define(DATA_DODGE_STYLE, DodgeStyle.NONE.ordinal());
+        builder.define(DATA_GUARD_STYLE, GuardStyle.NONE.ordinal());
+        builder.define(DATA_PASSIVE, CompanionPassive.NONE.ordinal());
+        builder.define(DATA_GUARDING_WITH_ITS_WEAPON, false);
         builder.define(DATA_ATTENTIVENESS, Attentiveness.NORMAL.ordinal());
         builder.define(DATA_ENGAGED, false);
         builder.define(DATA_MANA_PERCENT, SpellcastingIntegration.NO_MANA_PERCENT);
@@ -757,6 +769,52 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
     public void setLowHealthResponse(LowHealthResponse response) {
         this.entityData.set(DATA_LOW_HEALTH_RESPONSE, response.ordinal());
+    }
+
+    public DodgeStyle getDodgeStyle() {
+        int ordinal = this.entityData.get(DATA_DODGE_STYLE);
+        DodgeStyle[] styles = DodgeStyle.values();
+        return ordinal >= 0 && ordinal < styles.length ? styles[ordinal] : DodgeStyle.NONE;
+    }
+
+    public void setDodgeStyle(DodgeStyle style) {
+        this.entityData.set(DATA_DODGE_STYLE, style.ordinal());
+    }
+
+    public GuardStyle getGuardStyle() {
+        int ordinal = this.entityData.get(DATA_GUARD_STYLE);
+        GuardStyle[] styles = GuardStyle.values();
+        return ordinal >= 0 && ordinal < styles.length ? styles[ordinal] : GuardStyle.NONE;
+    }
+
+    public void setGuardStyle(GuardStyle style) {
+        this.entityData.set(DATA_GUARD_STYLE, style.ordinal());
+    }
+
+    public CompanionPassive getPassive() {
+        int ordinal = this.entityData.get(DATA_PASSIVE);
+        CompanionPassive[] passives = CompanionPassive.values();
+        return ordinal >= 0 && ordinal < passives.length ? passives[ordinal] : CompanionPassive.NONE;
+    }
+
+    public void setPassive(CompanionPassive passive) {
+        this.entityData.set(DATA_PASSIVE, passive.ordinal());
+    }
+
+    private boolean heldStillByItsBody;
+
+    public void setHeldStillByItsBody(boolean held) {
+        this.heldStillByItsBody = held;
+    }
+
+    public boolean isGuardingWithItsWeapon() {
+        return this.entityData.get(DATA_GUARDING_WITH_ITS_WEAPON);
+    }
+
+    public void setGuardingWithItsWeapon(boolean guarding) {
+        if (this.isGuardingWithItsWeapon() != guarding) {
+            this.entityData.set(DATA_GUARDING_WITH_ITS_WEAPON, guarding);
+        }
     }
 
     public Attentiveness getAttentiveness() {
@@ -2154,7 +2212,9 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
     @Override
     public void travel(Vec3 travelVector) {
-        if (this.isDrawingBow()) {
+        if (this.heldStillByItsBody) {
+            super.travel(new Vec3(0.0D, travelVector.y, 0.0D));
+        } else if (this.isDrawingBow()) {
             super.travel(new Vec3(travelVector.x * BOW_DRAW_MOVEMENT_FACTOR, travelVector.y, travelVector.z * BOW_DRAW_MOVEMENT_FACTOR));
         } else {
             super.travel(travelVector);
@@ -2895,6 +2955,25 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             this.tryBark("event.mob_encounter", target.getType().getDescription().getString());
         }
         super.setTarget(target);
+    }
+
+    public boolean leavesTheReachBeyondAPlainBlowToAnimatedAttacks() {
+        return this.wieldsMeleeWeapon() && CompanionCombat.integration().distanceAnimatedAttacksMayStartFrom(this) > 0.0D;
+    }
+
+    public boolean beginAnAnimatedAttackOrNothing(LivingEntity target) {
+        CombatIntegration integration = CompanionCombat.integration();
+        if (!target.isAlive() || !this.wieldsMeleeWeapon() || integration.isDeliveringAnimatedHit()) {
+            return false;
+        }
+        if (integration.beginAnimatedAttack(this, target) != CombatIntegration.AttackStart.SCHEDULED) {
+            return false;
+        }
+        this.lowerShield();
+        this.attackStrengthTicker = 0;
+        this.debugCombatLog("combat attack: animated swing {} scheduled against {} from beyond a plain blow",
+                integration.describeLastAnimatedAttack(this), target);
+        return true;
     }
 
     @Override
@@ -3811,6 +3890,9 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         tag.putString("Profile", this.getStoredProfile().name());
         tag.putString("TetherDistance", this.getTetherDistance().name());
         tag.putString("LowHealthResponse", this.getLowHealthResponse().name());
+        tag.putString("DodgeStyle", this.getDodgeStyle().name());
+        tag.putString("GuardStyle", this.getGuardStyle().name());
+        tag.putString("Passive", this.getPassive().name());
         tag.putString("FoodAtHand", this.getFoodAtHand().name());
         tag.putString("Attentiveness", this.getAttentiveness().name());
         tag.putLongArray("Noticing", this.noticing.ledger().toArray());
@@ -3943,6 +4025,27 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
                 this.setLowHealthResponse(LowHealthResponse.valueOf(tag.getString("LowHealthResponse")));
             } catch (IllegalArgumentException ignored) {
                 this.setLowHealthResponse(LowHealthResponse.RETREAT_TO_HEAL);
+            }
+        }
+        if (tag.contains("DodgeStyle")) {
+            try {
+                this.setDodgeStyle(DodgeStyle.valueOf(tag.getString("DodgeStyle")));
+            } catch (IllegalArgumentException ignored) {
+                this.setDodgeStyle(DodgeStyle.NONE);
+            }
+        }
+        if (tag.contains("GuardStyle")) {
+            try {
+                this.setGuardStyle(GuardStyle.valueOf(tag.getString("GuardStyle")));
+            } catch (IllegalArgumentException ignored) {
+                this.setGuardStyle(GuardStyle.NONE);
+            }
+        }
+        if (tag.contains("Passive")) {
+            try {
+                this.setPassive(CompanionPassive.valueOf(tag.getString("Passive")));
+            } catch (IllegalArgumentException ignored) {
+                this.setPassive(CompanionPassive.NONE);
             }
         }
         if (tag.contains("Attentiveness")) {

@@ -59,6 +59,11 @@ public final class CompanionPoseAnimators {
         }
 
         @Override
+        public int poseStrength(CompanionEntity companion) {
+            return posing(companion).poseStrength(companion);
+        }
+
+        @Override
         public void poseModel(CompanionEntity companion, PlayerModel<CompanionEntity> model) {
             posing(companion).poseModel(companion, model);
         }

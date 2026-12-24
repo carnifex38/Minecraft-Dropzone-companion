@@ -30,6 +30,10 @@ import com.dorosz.dropzone.client.skin.SkinLibrary;
 import com.dorosz.dropzone.entity.CombatProfile;
 import com.dorosz.dropzone.entity.CombatStance;
 import com.dorosz.dropzone.entity.LowHealthResponse;
+import com.dorosz.dropzone.entity.CompanionCombat;
+import com.dorosz.dropzone.entity.DodgeStyle;
+import com.dorosz.dropzone.entity.CompanionPassive;
+import com.dorosz.dropzone.entity.GuardStyle;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.CompanionInfoPanelEvent;
 import com.dorosz.dropzone.entity.CompanionMode;
@@ -59,6 +63,9 @@ import com.dorosz.dropzone.network.SetAllWorkJobsEnabledPayload;
 import com.dorosz.dropzone.network.SetCombatProfilePayload;
 import com.dorosz.dropzone.network.SetCombatStancePayload;
 import com.dorosz.dropzone.network.SetLowHealthResponsePayload;
+import com.dorosz.dropzone.network.SetDodgeStylePayload;
+import com.dorosz.dropzone.network.SetGuardStylePayload;
+import com.dorosz.dropzone.network.SetPassivePayload;
 import com.dorosz.dropzone.network.SetCompanionModePayload;
 import com.dorosz.dropzone.network.SetCompanionNamePayload;
 import com.dorosz.dropzone.network.SetCompanionSkinPayload;
@@ -143,6 +150,10 @@ public class CompanionScreen extends Screen {
 
     private record LowHealthOption(LowHealthResponse response, Component label) {}
 
+    private record DodgeOption(DodgeStyle style, Component label) {}
+
+    private record GuardOption(GuardStyle style, Component label) {}
+
     private record ProfileOption(CombatProfile profile, Component label) {}
 
     private record DutyOption(HomeDuty duty, Component label) {}
@@ -151,9 +162,15 @@ public class CompanionScreen extends Screen {
 
     private record ChoiceEntry(Component label, boolean selected, boolean pickable, Runnable onPick, BehaviorHintPanel.Content hint) {}
 
-    private record ChoiceSection(Component number, Component subtitle, List<ChoiceEntry> entries, int firstVisible) {}
+    private enum ScrollingChoices {
+        PROFILES,
+        PASSIVES
+    }
 
-    private record ChoiceScrollRegion(int boxLeft, int boxTop, int boxRight, int boxBottom, int trackX, int trackTop, int trackHeight, int optionCount) {}
+    private record ChoiceSection(Component number, Component subtitle, List<ChoiceEntry> entries, int firstVisible, ScrollingChoices scrolledAs) {}
+
+    private record ChoiceScrollRegion(
+            int boxLeft, int boxTop, int boxRight, int boxBottom, int trackX, int trackTop, int trackHeight, int optionCount, ScrollingChoices choices) {}
 
     private record TetherDistanceOption(TetherDistance value, Component label) {}
 
@@ -178,6 +195,19 @@ public class CompanionScreen extends Screen {
             new LowHealthOption(LowHealthResponse.RETREAT_TO_HEAL, Component.translatable("dropzone.low_health.retreat_to_heal")),
             new LowHealthOption(LowHealthResponse.ALWAYS_RETREAT, Component.translatable("dropzone.low_health.always_retreat")),
             new LowHealthOption(LowHealthResponse.STAND_GROUND, Component.translatable("dropzone.low_health.stand_ground"))
+    );
+
+    private static final List<DodgeOption> DODGE_OPTIONS = List.of(
+            new DodgeOption(DodgeStyle.NONE, Component.translatable("dropzone.dodge.none")),
+            new DodgeOption(DodgeStyle.STEP, Component.translatable("dropzone.dodge.step")),
+            new DodgeOption(DodgeStyle.ROLL, Component.translatable("dropzone.dodge.roll"))
+    );
+
+    private static final List<GuardOption> GUARD_OPTIONS = List.of(
+            new GuardOption(GuardStyle.NONE, Component.translatable("dropzone.guard.none")),
+            new GuardOption(GuardStyle.GUARD, Component.translatable("dropzone.guard.guard")),
+            new GuardOption(GuardStyle.PARRYING, Component.translatable("dropzone.guard.parrying")),
+            new GuardOption(GuardStyle.IMPACT_GUARD, Component.translatable("dropzone.guard.impact_guard"))
     );
 
     private static final List<ProfileOption> PROFILE_OPTIONS = List.of(
@@ -481,8 +511,9 @@ public class CompanionScreen extends Screen {
     private float behaviorTextScale = 1.0F;
     private BehaviorHintPanel.Content behaviorOverview;
     private int profileFirstVisible = -1;
-    private ChoiceScrollRegion choiceScroll;
-    private boolean draggingChoiceScroll;
+    private int passiveFirstVisible = -1;
+    private final List<ChoiceScrollRegion> choiceScrolls = new ArrayList<>();
+    private ScrollingChoices choicesBeingDragged;
 
     private final GrowthTabPanel growthPanel;
     private Optional<GrowthClientView.Snapshot> growthSnapshot = Optional.empty();
@@ -573,7 +604,7 @@ public class CompanionScreen extends Screen {
         this.behaviorHintTargets.clear();
         this.behaviorHintPanel = null;
         this.behaviorOverview = null;
-        this.choiceScroll = null;
+        this.choiceScrolls.clear();
         this.workListWidgets.clear();
         this.skinPickerGrid = null;
         this.itemCandidateGrid = null;
@@ -735,6 +766,7 @@ public class CompanionScreen extends Screen {
         this.growthPanel.disarm();
         this.cardScrollOffset = 0;
         this.profileFirstVisible = -1;
+        this.passiveFirstVisible = -1;
         this.itemPicker = null;
         this.fieldPicker = null;
         this.bioEditing = false;
@@ -935,16 +967,22 @@ public class CompanionScreen extends Screen {
         this.profileFirstVisible = this.profileFirstVisible < 0
                 ? CanvasLayout.firstVisibleChoiceShowing(profileIndex, profileEntries.size())
                 : CanvasLayout.clampFirstVisibleChoice(this.profileFirstVisible, profileEntries.size());
-        List<ChoiceSection> sections = List.of(
+        List<ChoiceSection> sections = new ArrayList<>(List.of(
                 new ChoiceSection(Component.translatable("dropzone.screen.behavior.section.mode"),
-                        Component.translatable("dropzone.screen.behavior.section.mode.subtitle"), modeEntries, 0),
+                        Component.translatable("dropzone.screen.behavior.section.mode.subtitle"), modeEntries, 0, null),
                 new ChoiceSection(Component.translatable("dropzone.screen.behavior.section.stance"),
-                        Component.translatable("dropzone.screen.behavior.section.stance.subtitle"), stanceEntries, 0),
+                        Component.translatable("dropzone.screen.behavior.section.stance.subtitle"), stanceEntries, 0, null),
                 new ChoiceSection(Component.translatable("dropzone.screen.behavior.section.low_health"),
-                        Component.translatable("dropzone.screen.behavior.section.low_health.subtitle"), lowHealthEntries, 0),
+                        Component.translatable("dropzone.screen.behavior.section.low_health.subtitle"), lowHealthEntries, 0, null),
                 new ChoiceSection(Component.translatable("dropzone.screen.behavior.section.profile"),
-                        Component.translatable("dropzone.screen.behavior.section.profile.subtitle"), profileEntries, this.profileFirstVisible)
-        );
+                        Component.translatable("dropzone.screen.behavior.section.profile.subtitle"),
+                        profileEntries, this.profileFirstVisible, ScrollingChoices.PROFILES)
+        ));
+        if (CompanionCombat.integration().offersDodgeAndGuardStyles()) {
+            sections.add(this.dodgeSection());
+            sections.add(this.guardSection());
+            sections.add(this.passiveSection());
+        }
         int columns = CanvasLayout.choiceColumns(w, textScale);
         int columnWidth = CanvasLayout.choiceColumnWidth(w, columns);
         int lineHeight = ScaledText.lineHeight(textScale);
@@ -1040,44 +1078,63 @@ public class CompanionScreen extends Screen {
             this.behaviorHintTargets.add(new HintTarget(button, entry.hint()));
             contentY += optionHeight + CanvasLayout.CHOICE_OPTION_GAP;
         }
-        if (scrolls) {
+        if (scrolls && section.scrolledAs() != null) {
             int trackX = x + w - CanvasLayout.CHOICE_SCROLLBAR_WIDTH - 1;
             int trackHeight = contentY - CanvasLayout.CHOICE_OPTION_GAP - contentTop;
             this.addCardWidget(new ChoiceScrollBar(trackX, contentTop, trackHeight, entries.size(), firstVisible));
-            this.choiceScroll = new ChoiceScrollRegion(
-                    x, y + headingHeight, x + w, y + headingHeight + boxHeight, trackX, contentTop, trackHeight, entries.size()
-            );
+            this.choiceScrolls.add(new ChoiceScrollRegion(
+                    x, y + headingHeight, x + w, y + headingHeight + boxHeight, trackX, contentTop, trackHeight, entries.size(), section.scrolledAs()
+            ));
         }
     }
 
-    private boolean isOverChoiceScrollArea(double mouseX, double mouseY, boolean trackOnly) {
-        ChoiceScrollRegion region = this.choiceScroll;
-        if (region == null || mouseY < this.cardViewportTop || mouseY >= this.cardBottom()) {
-            return false;
+    private ChoiceScrollRegion choiceScrollAt(double mouseX, double mouseY, boolean trackOnly) {
+        if (mouseY < this.cardViewportTop || mouseY >= this.cardBottom()) {
+            return null;
         }
-        if (trackOnly) {
-            return mouseX >= region.trackX() - 1 && mouseX < region.boxRight()
-                    && mouseY >= region.trackTop() && mouseY < region.trackTop() + region.trackHeight();
+        for (ChoiceScrollRegion region : this.choiceScrolls) {
+            boolean over = trackOnly
+                    ? mouseX >= region.trackX() - 1 && mouseX < region.boxRight()
+                            && mouseY >= region.trackTop() && mouseY < region.trackTop() + region.trackHeight()
+                    : mouseX >= region.boxLeft() && mouseX < region.boxRight() && mouseY >= region.boxTop() && mouseY < region.boxBottom();
+            if (over) {
+                return region;
+            }
         }
-        return mouseX >= region.boxLeft() && mouseX < region.boxRight() && mouseY >= region.boxTop() && mouseY < region.boxBottom();
+        return null;
     }
 
-    private void showProfilesFrom(int first) {
-        ChoiceScrollRegion region = this.choiceScroll;
-        if (region == null) {
+    private ChoiceScrollRegion choiceScrollOf(ScrollingChoices choices) {
+        for (ChoiceScrollRegion region : this.choiceScrolls) {
+            if (region.choices() == choices) {
+                return region;
+            }
+        }
+        return null;
+    }
+
+    private int firstVisibleOf(ScrollingChoices choices) {
+        return choices == ScrollingChoices.PASSIVES ? this.passiveFirstVisible : this.profileFirstVisible;
+    }
+
+    private void showChoicesFrom(ChoiceScrollRegion region, int first) {
+        int clamped = CanvasLayout.clampFirstVisibleChoice(first, region.optionCount());
+        if (clamped == this.firstVisibleOf(region.choices())) {
             return;
         }
-        int clamped = CanvasLayout.clampFirstVisibleChoice(first, region.optionCount());
-        if (clamped != this.profileFirstVisible) {
+        if (region.choices() == ScrollingChoices.PASSIVES) {
+            this.passiveFirstVisible = clamped;
+        } else {
             this.profileFirstVisible = clamped;
-            this.rebuild();
         }
+        this.rebuild();
     }
 
-    private void dragProfileListTo(double mouseY) {
-        ChoiceScrollRegion region = this.choiceScroll;
+    private void dragChoicesTo(double mouseY) {
+        ChoiceScrollRegion region = this.choicesBeingDragged == null ? null : this.choiceScrollOf(this.choicesBeingDragged);
         if (region != null) {
-            this.showProfilesFrom(CanvasLayout.firstVisibleChoiceForThumbCentre(mouseY, region.trackTop(), region.trackHeight(), region.optionCount()));
+            this.showChoicesFrom(
+                    region, CanvasLayout.firstVisibleChoiceForThumbCentre(mouseY, region.trackTop(), region.trackHeight(), region.optionCount()));
         }
     }
 
@@ -2100,6 +2157,75 @@ public class CompanionScreen extends Screen {
         this.rebuild();
     }
 
+    private ChoiceSection dodgeSection() {
+        DodgeStyle chosen = this.companion.getDodgeStyle();
+        Component group = Component.translatable("dropzone.screen.behavior.dodge_label");
+        List<ChoiceEntry> entries = new ArrayList<>();
+        for (DodgeOption option : DODGE_OPTIONS) {
+            entries.add(new ChoiceEntry(
+                    option.label(), option.style() == chosen, true, () -> this.selectDodgeStyle(option.style()),
+                    this.optionHint(BehaviorHints.DODGE, option.style(), option.label(), group)
+            ));
+        }
+        return new ChoiceSection(Component.translatable("dropzone.screen.behavior.section.dodge"),
+                Component.translatable("dropzone.screen.behavior.section.dodge.subtitle"), entries, 0, null);
+    }
+
+    private ChoiceSection guardSection() {
+        GuardStyle chosen = this.companion.getGuardStyle();
+        Component group = Component.translatable("dropzone.screen.behavior.guard_label");
+        List<ChoiceEntry> entries = new ArrayList<>();
+        for (GuardOption option : GUARD_OPTIONS) {
+            entries.add(new ChoiceEntry(
+                    option.label(), option.style() == chosen, true, () -> this.selectGuardStyle(option.style()),
+                    this.optionHint(BehaviorHints.GUARD, option.style(), option.label(), group)
+            ));
+        }
+        return new ChoiceSection(Component.translatable("dropzone.screen.behavior.section.guard"),
+                Component.translatable("dropzone.screen.behavior.section.guard.subtitle"), entries, 0, null);
+    }
+
+    private ChoiceSection passiveSection() {
+        CompanionPassive chosen = this.companion.getPassive();
+        Component group = Component.translatable("dropzone.screen.behavior.passive_label");
+        List<ChoiceEntry> entries = new ArrayList<>();
+        int chosenIndex = 0;
+        for (CompanionPassive passive : CompanionPassive.values()) {
+            Component label = Component.translatable(BehaviorHints.nameKey(BehaviorHints.PASSIVE, passive));
+            if (passive == chosen) {
+                chosenIndex = entries.size();
+            }
+            entries.add(new ChoiceEntry(
+                    label, passive == chosen, true, () -> this.selectPassive(passive),
+                    this.optionHint(BehaviorHints.PASSIVE, passive, label, group)
+            ));
+        }
+        this.passiveFirstVisible = this.passiveFirstVisible < 0
+                ? CanvasLayout.firstVisibleChoiceShowing(chosenIndex, entries.size())
+                : CanvasLayout.clampFirstVisibleChoice(this.passiveFirstVisible, entries.size());
+        return new ChoiceSection(Component.translatable("dropzone.screen.behavior.section.passive"),
+                Component.translatable("dropzone.screen.behavior.section.passive.subtitle"),
+                entries, this.passiveFirstVisible, ScrollingChoices.PASSIVES);
+    }
+
+    private void selectDodgeStyle(DodgeStyle style) {
+        this.companion.setDodgeStyle(style);
+        PacketDistributor.sendToServer(new SetDodgeStylePayload(this.companion.getId(), style));
+        this.rebuild();
+    }
+
+    private void selectGuardStyle(GuardStyle style) {
+        this.companion.setGuardStyle(style);
+        PacketDistributor.sendToServer(new SetGuardStylePayload(this.companion.getId(), style));
+        this.rebuild();
+    }
+
+    private void selectPassive(CompanionPassive passive) {
+        this.companion.setPassive(passive);
+        PacketDistributor.sendToServer(new SetPassivePayload(this.companion.getId(), passive));
+        this.rebuild();
+    }
+
     private void selectProfile(CombatProfile profile) {
         this.companion.setProfile(profile);
         PacketDistributor.sendToServer(new SetCombatProfilePayload(this.companion.getId(), profile));
@@ -2163,9 +2289,10 @@ public class CompanionScreen extends Screen {
         if (this.isOverPinnedCardArea(mouseX, mouseY)) {
             return true;
         }
-        if (button == 0 && this.isOverChoiceScrollArea(mouseX, mouseY, true)) {
-            this.draggingChoiceScroll = true;
-            this.dragProfileListTo(mouseY);
+        ChoiceScrollRegion grabbed = button == 0 ? this.choiceScrollAt(mouseX, mouseY, true) : null;
+        if (grabbed != null) {
+            this.choicesBeingDragged = grabbed.choices();
+            this.dragChoicesTo(mouseY);
             return true;
         }
         return super.mouseClicked(mouseX, mouseY, button);
@@ -2173,8 +2300,8 @@ public class CompanionScreen extends Screen {
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
-        if (this.draggingChoiceScroll) {
-            this.dragProfileListTo(mouseY);
+        if (this.choicesBeingDragged != null) {
+            this.dragChoicesTo(mouseY);
             return true;
         }
         return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
@@ -2182,8 +2309,8 @@ public class CompanionScreen extends Screen {
 
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
-        if (button == 0 && this.draggingChoiceScroll) {
-            this.draggingChoiceScroll = false;
+        if (button == 0 && this.choicesBeingDragged != null) {
+            this.choicesBeingDragged = null;
             return true;
         }
         return super.mouseReleased(mouseX, mouseY, button);
@@ -2222,8 +2349,9 @@ public class CompanionScreen extends Screen {
         if (this.bioDisplay != null && this.bioDisplay.mouseScrolled(mouseX, mouseY, scrollX, scrollY)) {
             return true;
         }
-        if (this.isOverChoiceScrollArea(mouseX, mouseY, false) && scrollY != 0.0D) {
-            this.showProfilesFrom(this.profileFirstVisible - (int) Math.signum(scrollY));
+        ChoiceScrollRegion scrolled = scrollY == 0.0D ? null : this.choiceScrollAt(mouseX, mouseY, false);
+        if (scrolled != null) {
+            this.showChoicesFrom(scrolled, this.firstVisibleOf(scrolled.choices()) - (int) Math.signum(scrollY));
             return true;
         }
         if (!this.cardWidgets.isEmpty() && this.cardMaxScroll > 0 && this.isOverCard(mouseX, mouseY)) {

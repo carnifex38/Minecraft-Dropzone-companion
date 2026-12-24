@@ -9,6 +9,9 @@ final class BehaviorHints {
     static final String STANCE = "stance";
     static final String LOW_HEALTH = "low_health";
     static final String PROFILE = "profile";
+    static final String DODGE = "dodge";
+    static final String GUARD = "guard";
+    static final String PASSIVE = "passive";
 
     enum Setting {
         WANDER_RADIUS,
@@ -28,6 +31,10 @@ final class BehaviorHints {
 
     static String optionKey(String group, Enum<?> value) {
         return "dropzone.hint." + group + "." + value.name().toLowerCase(Locale.ROOT);
+    }
+
+    static String nameKey(String group, Enum<?> value) {
+        return "dropzone." + group + "." + value.name().toLowerCase(Locale.ROOT);
     }
 
     static String nounKey(Enum<?> mode) {

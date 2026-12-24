@@ -52,6 +52,7 @@ dependencies {
         transitive = false
     }
     compileOnly "maven.modrinth:better-combat:${better_combat_modrinth_version}"
+    compileOnly "maven.modrinth:epic-fight:${epic_fight_modrinth_version}"
     testImplementation 'com.google.code.gson:gson:2.10.1'
     testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
@@ -164,6 +165,7 @@ var generateModMetadata = tasks.register("generateModMetadata", ProcessResources
             sophisticated_core_version: sophisticated_core_version,
             curios_version: curios_version,
             better_combat_version: better_combat_version,
+            epic_fight_version: epic_fight_version,
     ]
     inputs.properties replaceProperties
     expand replaceProperties

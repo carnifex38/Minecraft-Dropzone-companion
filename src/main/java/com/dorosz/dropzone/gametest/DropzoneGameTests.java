@@ -101,6 +101,7 @@ import com.dorosz.dropzone.compat.AccessoryIntegration;
 import com.dorosz.dropzone.compat.AccessorySlotGroup;
 import com.dorosz.dropzone.compat.BackpackIntegration;
 import com.dorosz.dropzone.compat.CombatIntegration;
+import com.dorosz.dropzone.compat.CompanionBodyAnimation;
 import com.dorosz.dropzone.compat.KnownModIds;
 import com.dorosz.dropzone.compat.SpellcastingIntegration;
 import com.dorosz.dropzone.compat.WeaponClassifier;
@@ -126,7 +127,10 @@ import com.dorosz.dropzone.entity.LowHealthResponse;
 import com.dorosz.dropzone.entity.CompanionInfoPanelEvent;
 import com.dorosz.dropzone.entity.CompanionMode;
 import com.dorosz.dropzone.entity.CompanionSleep;
+import com.dorosz.dropzone.entity.CompanionPassive;
+import com.dorosz.dropzone.entity.DodgeStyle;
 import com.dorosz.dropzone.entity.FoodAtHand;
+import com.dorosz.dropzone.entity.GuardStyle;
 import com.dorosz.dropzone.entity.HomeDuty;
 import com.dorosz.dropzone.entity.ModEntityTypes;
 import com.dorosz.dropzone.entity.TetherDistance;
@@ -10550,8 +10554,18 @@ public final class DropzoneGameTests {
             companion.setOnGround(true);
             helper.assertTrue(companion.isAttackReady(), "test setup: the attack cooldown must have elapsed");
             goal.tick();
-            helper.assertTrue(hasStruck(companion),
-                    "expected a swing at the chaser 2.5 blocks away, inside the companion's reach and outside a zombie's");
+            if (companion.leavesTheReachBeyondAPlainBlowToAnimatedAttacks()) {
+                helper.assertFalse(hasStruck(companion),
+                        "with attack moves that start from their own distance no blow is made at a chaser 2.5 blocks away, beyond a plain blow and beyond a sword's moves");
+                helper.assertValueEqual(CompanionCombat.integration().animatedSwingCount(companion), 0, "attack moves started at a chaser 2.5 blocks away");
+                frontRunner.setPos(frontRunner.getX(), frontRunner.getY(), frontRunner.getZ() - 0.6D);
+                goal.tick();
+                helper.assertValueEqual(CompanionCombat.integration().animatedSwingCount(companion), 1, "attack moves started once the chaser is 1.9 blocks away");
+                helper.assertTrue(CompanionCombat.integration().isHeldByItsAnimatedAttack(companion), "the move holds the companion's body");
+            } else {
+                helper.assertTrue(hasStruck(companion),
+                        "expected a swing at the chaser 2.5 blocks away, inside the companion's reach and outside a zombie's");
+            }
             helper.succeed();
         });
     }
@@ -14801,11 +14815,17 @@ public final class DropzoneGameTests {
         boolean betterCombatLoaded = ModList.get().isLoaded(KnownModIds.BETTER_COMBAT);
         helper.assertValueEqual(Dropzone.integrations().isActive(KnownModIds.BETTER_COMBAT), betterCombatLoaded,
                 "Better Combat integration active exactly when the mod is loaded");
+        boolean epicFightLoaded = ModList.get().isLoaded(KnownModIds.EPIC_FIGHT);
+        helper.assertValueEqual(Dropzone.integrations().isActive(KnownModIds.EPIC_FIGHT), epicFightLoaded,
+                "Epic Fight integration active exactly when the mod is loaded");
+        helper.assertValueEqual(CompanionBodyAnimation.isTakenOver(), epicFightLoaded,
+                "the companion's whole-body animation is taken over exactly when Epic Fight is loaded");
         helper.assertTrue(Dropzone.integrations().failures().isEmpty(),
                 "no optional integration may fail to activate, but these did: " + Dropzone.integrations().failures());
-        helper.assertValueEqual(CompanionWeapons.classifiers().size(), (hackersNSlashersLoaded ? 1 : 0) + (betterCombatLoaded ? 1 : 0),
+        helper.assertValueEqual(CompanionWeapons.classifiers().size(),
+                (hackersNSlashersLoaded ? 1 : 0) + (betterCombatLoaded ? 1 : 0) + (epicFightLoaded ? 1 : 0),
                 "weapon classifiers registered by active integrations");
-        helper.assertValueEqual(CompanionCombat.integration().isPresent(), hackersNSlashersLoaded || betterCombatLoaded,
+        helper.assertValueEqual(CompanionCombat.integration().isPresent(), hackersNSlashersLoaded || betterCombatLoaded || epicFightLoaded,
                 "a combat integration is installed exactly when a combat mod is loaded");
         for (String modId : Dropzone.integrations().activeModIds()) {
             Dropzone.integrations().get(modId).orElseThrow().selfChecks().forEach((check, passed) ->
@@ -15266,15 +15286,28 @@ public final class DropzoneGameTests {
         return fight;
     }
 
+    private static final int MIN_ATTACK_MOVES_AGAINST_A_PACK_OF_FOUR = 10;
+    private static final int TICKS_UNTIL_A_KITING_FIGHT_IS_SET_UP = 10;
+
     @GameTest(template = "empty", timeoutTicks = 760)
     public static void kitingBringsDownAPackFromOneSideWhileTakingFewHits(GameTestHelper helper) {
         KitingFight fight = startKitingFight(helper, new int[][] {{9, -3}, {9, -1}, {9, 1}, {9, 3}}, 40.0F, 100.0F, 100.0F);
+        boolean[] standsItsGroundToSwingAttackMoves = {false};
+        helper.runAfterDelay(TICKS_UNTIL_A_KITING_FIGHT_IS_SET_UP,
+                () -> standsItsGroundToSwingAttackMoves[0] = fight.companion.leavesTheReachBeyondAPlainBlowToAnimatedAttacks());
         helper.runAfterDelay(600, () -> {
             fight.stopRecording();
             helper.assertValueEqual(fight.mobsLeft(), 0L, "zombies left standing after 600 ticks");
             helper.assertTrue(fight.kitingTicks >= 30, "the pack of four must have put the companion into kiting, but it kited for " + fight.kitingTicks + " ticks");
-            helper.assertTrue(fight.damageTaken <= 45.0F,
-                    "kiting a pack of four should cost at most fifteen zombie hits, but the companion took " + fight.damageTaken + " damage");
+            if (standsItsGroundToSwingAttackMoves[0]) {
+                helper.assertTrue(fight.companion.isAlive(), "a companion that stands its ground to swing its attack moves should outlive a pack of four");
+                int attackMoves = CompanionCombat.integration().animatedSwingCount(fight.companion);
+                helper.assertTrue(attackMoves >= MIN_ATTACK_MOVES_AGAINST_A_PACK_OF_FOUR,
+                        "a companion whose attack moves start from their own distance should fight the pack with them, but it started " + attackMoves);
+            } else {
+                helper.assertTrue(fight.damageTaken <= 45.0F,
+                        "kiting a pack of four should cost at most fifteen zombie hits, but the companion took " + fight.damageTaken + " damage");
+            }
             if (!CompanionCombat.integration().animatedAttacksAvailable()) {
                 helper.assertTrue(fight.hitsFromBeyondAZombiesReach >= 3,
                         "expected at least three strikes from beyond a zombie's reach, but there were " + fight.hitsFromBeyondAZombiesReach
@@ -15511,12 +15544,14 @@ public final class DropzoneGameTests {
     @GameTest(template = "empty")
     public static void hackersNSlashersStylesCountAsMeleeWeaponsAndTwoHandedStylesStowTheShield(GameTestHelper helper) {
         boolean hackersNSlashers = Dropzone.integrations().isActive(KnownModIds.HACKERS_N_SLASHERS);
-        boolean aCombatModClassifiesWeapons = hackersNSlashers || Dropzone.integrations().isActive(KnownModIds.BETTER_COMBAT);
+        boolean aCombatModClassifiesWeapons = hackersNSlashers
+                || Dropzone.integrations().isActive(KnownModIds.BETTER_COMBAT)
+                || Dropzone.integrations().isActive(KnownModIds.EPIC_FIGHT);
         ItemStack mace = new ItemStack(Items.MACE);
         helper.assertValueEqual(CompanionEntity.isMeleeWeapon(mace), aCombatModClassifiesWeapons,
-                "the mace counts as a melee weapon only through Hackers 'n Slashers or Better Combat");
+                "the mace counts as a melee weapon only through Hackers 'n Slashers, Better Combat or Epic Fight");
         helper.assertValueEqual(CompanionEntity.isMeleeWeapon(new ItemStack(Items.TRIDENT)), aCombatModClassifiesWeapons,
-                "the trident counts as a melee weapon only through Hackers 'n Slashers or Better Combat");
+                "the trident counts as a melee weapon only through Hackers 'n Slashers, Better Combat or Epic Fight");
         helper.assertValueEqual(CompanionWeapons.occupiesBothHands(mace), hackersNSlashers,
                 "the mace is two-handed only through Hackers 'n Slashers' mace preset");
         helper.assertFalse(CompanionWeapons.occupiesBothHands(new ItemStack(Items.IRON_SWORD)), "a sword stays one-handed");
@@ -15619,16 +15654,17 @@ public final class DropzoneGameTests {
     @GameTest(template = "empty")
     public static void weaponUpgradesCompareHackersNSlashersWeaponsByAttackDamage(GameTestHelper helper) {
         boolean hackersNSlashers = Dropzone.integrations().isActive(KnownModIds.HACKERS_N_SLASHERS)
-                || Dropzone.integrations().isActive(KnownModIds.BETTER_COMBAT);
+                || Dropzone.integrations().isActive(KnownModIds.BETTER_COMBAT)
+                || Dropzone.integrations().isActive(KnownModIds.EPIC_FIGHT);
 
         CompanionEntity swordsman = createCompanion(helper);
         swordsman.setProfile(CombatProfile.MELEE);
         swordsman.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.WOODEN_SWORD));
         swordsman.getInventory().setItem(0, new ItemStack(Items.MACE));
         helper.assertValueEqual(swordsman.trySwapToBetterMainhand(), hackersNSlashers,
-                "a mace replaces a wooden sword only once Hackers 'n Slashers or Better Combat makes it a comparable weapon");
+                "a mace replaces a wooden sword only once Hackers 'n Slashers, Better Combat or Epic Fight makes it a comparable weapon");
         helper.assertValueEqual(swordsman.getItemBySlot(EquipmentSlot.MAINHAND).is(Items.MACE), hackersNSlashers,
-                "main hand holds the mace only under Hackers 'n Slashers or Better Combat");
+                "main hand holds the mace only under Hackers 'n Slashers, Better Combat or Epic Fight");
 
         CompanionEntity maceBearer = createCompanion(helper);
         maceBearer.setProfile(CombatProfile.MELEE);
@@ -15637,7 +15673,7 @@ public final class DropzoneGameTests {
         helper.assertValueEqual(maceBearer.trySwapToBetterMainhand(), !hackersNSlashers,
                 "vanilla rules trade any non-sword for a sword, a combat mod's weapon rules keep the harder-hitting mace");
         helper.assertValueEqual(maceBearer.getItemBySlot(EquipmentSlot.MAINHAND).is(Items.MACE), hackersNSlashers,
-                "main hand keeps the mace only under Hackers 'n Slashers or Better Combat");
+                "main hand keeps the mace only under Hackers 'n Slashers, Better Combat or Epic Fight");
 
         CompanionEntity upgrader = createCompanion(helper);
         upgrader.setProfile(CombatProfile.MELEE);
@@ -15890,13 +15926,16 @@ public final class DropzoneGameTests {
         zombie.getAttribute(Attributes.MAX_HEALTH).setBaseValue(400.0D);
         zombie.setHealth(400.0F);
         zombie.setTarget(companion);
+        if (!Dropzone.integrations().isActive(KnownModIds.HACKERS_N_SLASHERS)) {
+            companion.setTarget(zombie);
+        }
         float healthBefore = zombie.getHealth();
 
         helper.assertTrue(companion.doHurtTarget(zombie), "the swing is accepted");
         boolean deferred = CompanionCombat.integration().isWindingUp(companion);
         if (helper.getLevel().players().isEmpty()) {
             helper.assertValueEqual(deferred, CompanionCombat.integration().animatedAttacksAvailable(),
-                    "the swing is deferred exactly when Hackers 'n Slashers animated mob combat is available");
+                    "the swing at the companion's own target is deferred exactly when a combat mod's animated attacks are available");
         }
         if (deferred && !Dropzone.integrations().isActive(KnownModIds.HACKERS_N_SLASHERS)) {
             helper.assertValueEqual(zombie.getHealth(), healthBefore, "a swing deferred by another combat mod holds its damage until the wind-up ends");
@@ -16097,7 +16136,6 @@ public final class DropzoneGameTests {
             helper.assertTrue(zombie.getHealth() < healthBefore, "the punch of a companion holding " + holding + " lands at once");
         }
 
-        boolean extendedReach = CompanionCombat.integration().animatedAttacksAvailable();
         CompanionEntity armed = createCompanion(helper);
         CompanionEntity unarmed = createCompanion(helper);
         for (int i = 0; i < 2; i++) {
@@ -16110,8 +16148,9 @@ public final class DropzoneGameTests {
         }
         Mob nearArmed = spawnStillHusk(helper, new BlockPos(2, 2, 10));
         Mob nearUnarmed = spawnStillHusk(helper, new BlockPos(8, 2, 10));
+        boolean extendedReach = CompanionCombat.integration().meleeReach(armed) >= armed.distanceTo(nearArmed);
         helper.assertValueEqual(armed.isWithinMeleeAttackRange(nearArmed), extendedReach,
-                "a companion with a sword reaches 2 blocks exactly when Hackers 'n Slashers mob combat extends the reach to 2.5");
+                "a companion with a sword reaches 2 blocks exactly when a combat mod extends the sword's reach that far");
         helper.assertFalse(unarmed.isWithinMeleeAttackRange(nearUnarmed), "a companion without a weapon reaches only as far as a fist, with or without Hackers 'n Slashers");
         helper.succeed();
     }
@@ -23721,6 +23760,59 @@ public final class DropzoneGameTests {
         old.setFoodAtHand(FoodAtHand.SIXTEEN);
         old.load(oldSave);
         helper.assertValueEqual(old.getFoodAtHand(), FoodAtHand.SIXTEEN, "a save without the setting leaves the current value alone");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void theDodgeGuardAndPassiveChoicesDefaultToNoneSurviveSavingAndLoadDefensively(GameTestHelper helper) {
+        CompanionEntity companion = createCompanion(helper);
+        helper.assertValueEqual(companion.getDodgeStyle(), DodgeStyle.NONE, "the default dodge style");
+        helper.assertValueEqual(companion.getGuardStyle(), GuardStyle.NONE, "the default guard style");
+        helper.assertValueEqual(companion.getPassive(), CompanionPassive.NONE, "the default passive");
+        companion.setDodgeStyle(DodgeStyle.ROLL);
+        companion.setGuardStyle(GuardStyle.GUARD);
+        companion.setGuardingWithItsWeapon(true);
+        CompanionEntity loaded = loadCopy(helper, companion);
+        helper.assertValueEqual(loaded.getDodgeStyle(), DodgeStyle.ROLL, "Roll survives saving");
+        helper.assertValueEqual(loaded.getGuardStyle(), GuardStyle.GUARD, "Guard survives saving");
+        helper.assertFalse(loaded.isGuardingWithItsWeapon(), "a raised guard is not saved");
+        companion.setDodgeStyle(DodgeStyle.STEP);
+        helper.assertValueEqual(loadCopy(helper, companion).getDodgeStyle(), DodgeStyle.STEP, "Step survives saving");
+        for (GuardStyle guard : GuardStyle.values()) {
+            companion.setGuardStyle(guard);
+            helper.assertValueEqual(companion.getGuardStyle(), guard, "the guard style just chosen");
+            helper.assertValueEqual(loadCopy(helper, companion).getGuardStyle(), guard, "the guard style after saving");
+        }
+        for (CompanionPassive passive : CompanionPassive.values()) {
+            companion.setPassive(passive);
+            helper.assertValueEqual(companion.getPassive(), passive, "the passive just chosen");
+            helper.assertValueEqual(loadCopy(helper, companion).getPassive(), passive, "the passive after saving");
+        }
+
+        CompoundTag oldSave = createCompanion(helper).saveWithoutId(new CompoundTag());
+        oldSave.remove("DodgeStyle");
+        oldSave.remove("GuardStyle");
+        oldSave.remove("Passive");
+        CompanionEntity old = createCompanion(helper);
+        old.setDodgeStyle(DodgeStyle.STEP);
+        old.setGuardStyle(GuardStyle.GUARD);
+        old.setPassive(CompanionPassive.BERSERKER);
+        old.load(oldSave);
+        helper.assertValueEqual(old.getDodgeStyle(), DodgeStyle.STEP, "a save without the dodge style leaves the current value alone");
+        helper.assertValueEqual(old.getGuardStyle(), GuardStyle.GUARD, "a save without the guard style leaves the current value alone");
+        helper.assertValueEqual(old.getPassive(), CompanionPassive.BERSERKER, "a save without the passive leaves the current value alone");
+
+        oldSave.putString("DodgeStyle", "CARTWHEEL");
+        oldSave.putString("GuardStyle", "WALL");
+        oldSave.putString("Passive", "JUGGLER");
+        CompanionEntity broken = createCompanion(helper);
+        broken.setDodgeStyle(DodgeStyle.ROLL);
+        broken.setGuardStyle(GuardStyle.GUARD);
+        broken.setPassive(CompanionPassive.ENDURANCE);
+        broken.load(oldSave);
+        helper.assertValueEqual(broken.getDodgeStyle(), DodgeStyle.NONE, "an unknown dodge style name");
+        helper.assertValueEqual(broken.getGuardStyle(), GuardStyle.NONE, "an unknown guard style name");
+        helper.assertValueEqual(broken.getPassive(), CompanionPassive.NONE, "an unknown passive name");
         helper.succeed();
     }
 

@@ -8,6 +8,7 @@ public final class KnownModIds {
     public static final String CURIOS = "curios";
     public static final String IRONS_SPELLBOOKS = "irons_spellbooks";
     public static final String BETTER_COMBAT = "bettercombat";
+    public static final String EPIC_FIGHT = "epicfight";
 
     private KnownModIds() {}
 }

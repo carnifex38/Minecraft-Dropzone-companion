@@ -187,7 +187,10 @@ public class CompanionKitingGoal extends Goal {
         if (primaryThreat == null) {
             return;
         }
-        this.companion.lookAt(primaryThreat, LOOK_MAX_YAW, LOOK_MAX_PITCH);
+        boolean heldByAnAttack = CompanionCombat.integration().isHeldByItsAnimatedAttack(this.companion);
+        if (!heldByAnAttack) {
+            this.companion.lookAt(primaryThreat, LOOK_MAX_YAW, LOOK_MAX_PITCH);
+        }
 
         this.refreshReachableChasers();
         if (this.companion.keepsCasterDistance() && !CompanionSpells.isCasting(this.companion)) {
@@ -197,7 +200,7 @@ public class CompanionKitingGoal extends Goal {
         if (this.companion.isAttackReady() && !this.companion.isHoldingGuard()) {
             Monster strikeTarget = this.nearestChaserWithin(this.strikeRange());
             if (strikeTarget != null) {
-                this.companion.doHurtTarget(strikeTarget);
+                this.strike(strikeTarget);
                 this.companion.debugCombatLog("kiting attack: target={} primary={}", strikeTarget, primaryThreat);
             }
         }
@@ -207,7 +210,28 @@ public class CompanionKitingGoal extends Goal {
         if (this.steeringThrottle.ready(this.companion.level().getGameTime(), STEERING_REFRESH_TICKS)) {
             this.refreshSteering();
         }
+        if (heldByAnAttack || this.standsItsGroundToSwing()) {
+            this.companion.setXxa(0.0F);
+            return;
+        }
         this.applySteering();
+    }
+
+    private boolean standsItsGroundToSwing() {
+        return this.companion.isAttackReady()
+                && !this.companion.isHoldingGuard()
+                && this.companion.leavesTheReachBeyondAPlainBlowToAnimatedAttacks()
+                && this.nearestChaserWithin(this.strikeRange()) != null;
+    }
+
+    private void strike(Monster chaser) {
+        if (this.companion.isWithinMeleeAttackRange(chaser)
+                || BodyParts.isMadeOfParts(chaser)
+                || !this.companion.leavesTheReachBeyondAPlainBlowToAnimatedAttacks()) {
+            this.companion.doHurtTarget(chaser);
+        } else {
+            this.companion.beginAnAnimatedAttackOrNothing(chaser);
+        }
     }
 
     private void refreshSteering() {

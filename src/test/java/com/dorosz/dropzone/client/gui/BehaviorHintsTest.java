@@ -12,6 +12,9 @@ import java.util.regex.Pattern;
 import com.dorosz.dropzone.entity.CombatProfile;
 import com.dorosz.dropzone.entity.CombatStance;
 import com.dorosz.dropzone.entity.CompanionMode;
+import com.dorosz.dropzone.entity.DodgeStyle;
+import com.dorosz.dropzone.entity.CompanionPassive;
+import com.dorosz.dropzone.entity.GuardStyle;
 import com.dorosz.dropzone.entity.LowHealthResponse;
 
 import org.junit.jupiter.api.Test;
@@ -64,6 +67,18 @@ class BehaviorHintsTest {
         }
         for (CombatProfile profile : CombatProfile.values()) {
             assertLine(lines, BehaviorHints.optionKey(BehaviorHints.PROFILE, profile), 0);
+        }
+        for (DodgeStyle style : DodgeStyle.values()) {
+            assertLine(lines, BehaviorHints.optionKey(BehaviorHints.DODGE, style), 0);
+            assertLine(lines, "dropzone.dodge." + style.name().toLowerCase(Locale.ROOT), 0);
+        }
+        for (GuardStyle style : GuardStyle.values()) {
+            assertLine(lines, BehaviorHints.optionKey(BehaviorHints.GUARD, style), 0);
+            assertLine(lines, "dropzone.guard." + style.name().toLowerCase(Locale.ROOT), 0);
+        }
+        for (CompanionPassive passive : CompanionPassive.values()) {
+            assertLine(lines, BehaviorHints.optionKey(BehaviorHints.PASSIVE, passive), 0);
+            assertLine(lines, BehaviorHints.nameKey(BehaviorHints.PASSIVE, passive), 0);
         }
     }
 
@@ -125,6 +140,12 @@ class BehaviorHintsTest {
         assertLine(lines, "dropzone.screen.behavior.section.low_health.subtitle", 0);
         assertLine(lines, "dropzone.screen.behavior.section.profile", 0);
         assertLine(lines, "dropzone.screen.behavior.section.profile.subtitle", 0);
+        assertLine(lines, "dropzone.screen.behavior.section.dodge", 0);
+        assertLine(lines, "dropzone.screen.behavior.section.dodge.subtitle", 0);
+        assertLine(lines, "dropzone.screen.behavior.dodge_label", 0);
+        assertLine(lines, "dropzone.screen.behavior.section.guard", 0);
+        assertLine(lines, "dropzone.screen.behavior.section.guard.subtitle", 0);
+        assertLine(lines, "dropzone.screen.behavior.guard_label", 0);
         assertLine(lines, "dropzone.screen.behavior.other_settings", 0);
     }
 
