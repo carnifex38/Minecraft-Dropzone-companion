@@ -13,6 +13,8 @@ import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.network.SparringBellActionPayload;
 import com.dorosz.dropzone.client.debug.SparringArenaDisplayState;
 import com.dorosz.dropzone.sparring.SparringArena;
+import com.dorosz.dropzone.sparring.SparringChampions;
+import com.dorosz.dropzone.sparring.SparringRecord;
 import com.dorosz.dropzone.sparring.SparringBellBlockEntity;
 import com.dorosz.dropzone.sparring.SparringBellBlockEntity.FighterView;
 import com.dorosz.dropzone.sparring.SparringBellBlockEntity.PadView;
@@ -321,6 +323,7 @@ public final class SparringBellScreen extends Screen {
             UUID me = this.minecraft.player.getUUID();
             List<PadView> pads = bell.pads();
             this.drawCentred(guiGraphics, this.statusOf(bell, pads), this.frame.status(), MUTED_TEXT_COLOR);
+            this.drawChampion(guiGraphics, bell);
             this.drawSide(guiGraphics, bell, pads, SparringRules.RED, this.frame.redHeader(), me, mouseX, mouseY);
             this.drawSide(guiGraphics, bell, pads, SparringRules.BLUE, this.frame.blueHeader(), me, mouseX, mouseY);
             tooltip = this.drawRing(guiGraphics, bell, pads, mouseX, mouseY);
@@ -392,9 +395,12 @@ public final class SparringBellScreen extends Screen {
         int firstLineTop = twoLines ? rect.top() + (rect.height() - 2 * this.font.lineHeight) / 2 : GuiTheme.centeredTextY(rect.top(), rect.height(), this.font.lineHeight - 1);
         guiGraphics.drawString(this.font, this.fitted(fighter.companionName(), textWidth), textLeft, firstLineTop, fighter.yielded() ? MUTED_TEXT_COLOR : TEXT_COLOR);
         if (twoLines) {
+            SparringRecord record = this.recordOf(fighter);
             Component second = fighter.yielded()
                     ? Component.translatable("dropzone.screen.sparring.slot.yielded")
-                    : Component.literal(fighter.ownerName());
+                    : record.isEmpty()
+                            ? Component.literal(fighter.ownerName())
+                            : Component.translatable("dropzone.screen.sparring.slot.record", fighter.ownerName(), record.wins(), record.losses());
             guiGraphics.drawString(this.font, this.fitted(second.getString(), textWidth), textLeft, firstLineTop + this.font.lineHeight,
                     mine && !fighter.yielded() ? GuiTheme.ACCENT_COLOR() : MUTED_TEXT_COLOR);
         }
@@ -474,10 +480,33 @@ public final class SparringBellScreen extends Screen {
             GuiTheme.drawPanelBorder(guiGraphics, rect.left(), rect.top(), rect.right(), rect.bottom(),
                     selected ? GuiTheme.ACCENT_COLOR() : GuiTheme.CARD_BORDER);
             if (hovered) {
-                tooltip = companion.getName();
+                SparringRecord record = companion.getSparringRecord();
+                tooltip = record.isEmpty()
+                        ? companion.getName()
+                        : Component.translatable("dropzone.screen.sparring.roster.record", companion.getName(), record.wins(), record.losses(), record.streak());
             }
         }
         return tooltip;
+    }
+
+    private void drawChampion(GuiGraphics guiGraphics, SparringBellBlockEntity bell) {
+        SparringChampions.Tally champion = bell.champion().orElse(null);
+        if (champion == null) {
+            return;
+        }
+        SparringBellLayout.Rect title = this.frame.title();
+        int room = (title.width() - this.font.width(this.title)) / 2 - SparringBellLayout.GAP;
+        String text = this.fitted(Component.translatable("dropzone.screen.sparring.champion", champion.companionName(), champion.wins()).getString(), room);
+        guiGraphics.drawString(this.font, text, title.right() - this.font.width(text), title.top(), MUTED_TEXT_COLOR);
+    }
+
+    private SparringRecord recordOf(FighterView fighter) {
+        if (this.minecraft != null && this.minecraft.level != null
+                && this.minecraft.level.getEntity(fighter.entityId()) instanceof CompanionEntity companion
+                && companion.getUUID().equals(fighter.companionId())) {
+            return companion.getSparringRecord();
+        }
+        return SparringRecord.EMPTY;
     }
 
     private ResourceLocation skinOf(FighterView fighter) {

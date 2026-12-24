@@ -138,6 +138,7 @@ import com.dorosz.dropzone.social.RelationshipTierChangeEvent;
 import com.dorosz.dropzone.social.conversation.ConversationBook;
 import com.dorosz.dropzone.social.conversation.ConversationLedger;
 import com.dorosz.dropzone.social.notice.LineMemory;
+import com.dorosz.dropzone.sparring.SparringRecord;
 import com.dorosz.dropzone.worksite.ItemIdSets;
 import com.dorosz.dropzone.worksite.WorkSiteMarkerBlockEntity;
 
@@ -467,6 +468,8 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.STRING);
     private static final EntityDataAccessor<String> DATA_WORK_CRAFTING_WHITELIST =
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<String> DATA_SPARRING_RECORD =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.STRING);
 
     private static final String DEFAULT_WORK_SETTINGS_TWO_SLIDERS = "0;2,2;";
     private static final String DEFAULT_WORK_SETTINGS_HUSBANDRY = "0;2,2,2;true,true,true,true";
@@ -615,6 +618,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         builder.define(DATA_WORK_COOKING_WHITELIST, "");
         builder.define(DATA_WORK_SMELTING_WHITELIST, "");
         builder.define(DATA_WORK_CRAFTING_WHITELIST, "");
+        builder.define(DATA_SPARRING_RECORD, "");
     }
 
     public CompanionMode getMode() {
@@ -2428,6 +2432,14 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         return this.sparring;
     }
 
+    public SparringRecord getSparringRecord() {
+        return SparringRecord.decoded(this.entityData.get(DATA_SPARRING_RECORD));
+    }
+
+    public void setSparringRecord(SparringRecord record) {
+        this.entityData.set(DATA_SPARRING_RECORD, record.encoded());
+    }
+
     @Nullable
     BlockPos wanderAnchor() {
         return this.wanderAnchor;
@@ -3930,6 +3942,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             tag.put("StayPost", NbtUtils.writeBlockPos(this.stayPost));
         }
         this.sparring.save(tag);
+        tag.putString("SparringRecord", this.entityData.get(DATA_SPARRING_RECORD));
         tag.putString("Stance", this.getStance().name());
         tag.putString("Profile", this.getStoredProfile().name());
         tag.putString("TetherDistance", this.getTetherDistance().name());
@@ -4051,6 +4064,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             NbtUtils.readBlockPos(tag, "StayPost").ifPresent(this::setStayPost);
         }
         this.sparring.load(tag);
+        this.setSparringRecord(SparringRecord.decoded(tag.getString("SparringRecord")));
         if (tag.contains("Stance")) {
             try {
                 this.setStance(CombatStance.valueOf(tag.getString("Stance")));

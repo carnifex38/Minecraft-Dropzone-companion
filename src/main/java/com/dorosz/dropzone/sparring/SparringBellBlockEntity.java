@@ -105,6 +105,7 @@ public class SparringBellBlockEntity extends BlockEntity {
     }
 
     private final List<Pad> pads = new ArrayList<>();
+    private final SparringChampions champions = new SparringChampions();
     private final Set<UUID> readyOwners = new LinkedHashSet<>();
     private int teamSize = SparringRules.MIN_TEAM_SIZE;
     private boolean restoreHealth = true;
@@ -204,6 +205,10 @@ public class SparringBellBlockEntity extends BlockEntity {
 
     public Set<UUID> readyOwners() {
         return Set.copyOf(this.readyOwners);
+    }
+
+    public Optional<SparringChampions.Tally> champion() {
+        return this.champions.champion();
     }
 
     public SparringRules.Outcome lastOutcome() {
@@ -682,6 +687,7 @@ public class SparringBellBlockEntity extends BlockEntity {
                 }
             }
         }
+        this.keepTheRecords(serverLevel, outcome);
         for (Pad pad : this.pads) {
             if (pad.fighter != null && !pad.fighter.yielded) {
                 this.sendBack(pad.fighter, this.restoreHealth);
@@ -695,6 +701,34 @@ public class SparringBellBlockEntity extends BlockEntity {
         this.readyOwners.clear();
         this.relinkPads();
         this.sync();
+    }
+
+    private void keepTheRecords(ServerLevel serverLevel, SparringRules.Outcome outcome) {
+        boolean won = outcome.kind() == SparringRules.OutcomeKind.WON;
+        if (!won && outcome.kind() != SparringRules.OutcomeKind.DRAW) {
+            return;
+        }
+        Set<UUID> owners = this.ownersOnTheBoard();
+        for (Pad pad : this.pads) {
+            Fighter fighter = pad.fighter;
+            if (fighter == null) {
+                continue;
+            }
+            boolean winner = won && pad.side == outcome.winningSide();
+            if (serverLevel.getEntity(fighter.companionId) instanceof CompanionEntity companion) {
+                SparringRecord record = companion.getSparringRecord();
+                companion.setSparringRecord(!won ? record.afterADraw() : winner ? record.afterAWin() : record.afterALoss());
+            }
+            if (winner && this.champions.recordAWin(fighter.companionId, fighter.companionName)) {
+                Component message = Component.translatable("dropzone.message.sparring.new_champion", fighter.companionName);
+                for (UUID ownerId : owners) {
+                    ServerPlayer owner = serverLevel.getServer().getPlayerList().getPlayer(ownerId);
+                    if (owner != null) {
+                        owner.displayClientMessage(message, false);
+                    }
+                }
+            }
+        }
     }
 
     private void announce(ServerLevel serverLevel, SparringRules.Outcome outcome) {
@@ -921,6 +955,16 @@ public class SparringBellBlockEntity extends BlockEntity {
             readyList.add(NbtUtils.createUUID(ownerId));
         }
         tag.put("Ready", readyList);
+        ListTag tallyList = new ListTag();
+        for (SparringChampions.Tally tally : this.champions.tallies()) {
+            CompoundTag tallyTag = new CompoundTag();
+            tallyTag.putUUID("Companion", tally.companionId());
+            tallyTag.putString("CompanionName", tally.companionName());
+            tallyTag.putInt("Wins", tally.wins());
+            tallyList.add(tallyTag);
+        }
+        tag.put("WinsHere", tallyList);
+        this.champions.champion().ifPresent(champion -> tag.putUUID("Champion", champion.companionId()));
     }
 
     @Override
@@ -968,6 +1012,14 @@ public class SparringBellBlockEntity extends BlockEntity {
         for (Tag ready : tag.getList("Ready", Tag.TAG_INT_ARRAY)) {
             this.readyOwners.add(NbtUtils.loadUUID(ready));
         }
+        List<SparringChampions.Tally> savedTallies = new ArrayList<>();
+        for (Tag saved : tag.getList("WinsHere", Tag.TAG_COMPOUND)) {
+            CompoundTag tallyTag = (CompoundTag) saved;
+            if (tallyTag.hasUUID("Companion")) {
+                savedTallies.add(new SparringChampions.Tally(tallyTag.getUUID("Companion"), tallyTag.getString("CompanionName"), tallyTag.getInt("Wins")));
+            }
+        }
+        this.champions.restore(savedTallies, tag.hasUUID("Champion") ? tag.getUUID("Champion") : null);
         this.revision++;
     }
 }

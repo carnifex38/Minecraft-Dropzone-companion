@@ -14,6 +14,7 @@ import com.dorosz.dropzone.sparring.SparringArena;
 import com.dorosz.dropzone.sparring.SparringBellBlockEntity;
 import com.dorosz.dropzone.sparring.SparringBellBlockEntity.PadView;
 import com.dorosz.dropzone.sparring.SparringDialogue;
+import com.dorosz.dropzone.sparring.SparringRecord;
 import com.dorosz.dropzone.sparring.SparringPhase;
 import com.dorosz.dropzone.sparring.SparringRules;
 import com.dorosz.dropzone.sparring.SparringRules.OutcomeKind;
@@ -439,6 +440,39 @@ public final class SparringBellGameTests {
         helper.runAfterDelay(TICKS_FOR_THE_BELL_TO_NOTICE, () -> ring.finish(() -> {
             helper.assertValueEqual(ring.bell.lastOutcome(), SparringRules.Outcome.wonBy(SparringRules.RED), "a fighter far outside the arena forfeits");
             helper.assertValueEqual(ring.bell.arena(), new SparringArena(SparringArena.Shape.SQUARE, 4), "the arena after the match");
+        }));
+    }
+
+    @GameTest(template = "empty")
+    public static void aMatchGoesOnEachFightersRecordAndTheBellKeepsItsChampion(GameTestHelper helper) {
+        Ring ring = Ring.forADuel(helper);
+        ServerPlayer owner = ring.scene.owner(15, 22);
+        CompanionEntity red = ring.fighter(owner, 12, 15, CompanionMode.WANDER, false);
+        CompanionEntity blue = ring.fighter(owner, 18, 15, CompanionMode.WANDER, false);
+        helper.assertTrue(red.getSparringRecord().isEmpty() && ring.bell.champion().isEmpty(), "nothing is on record before the first match");
+        ring.put(owner, red, SparringRules.RED, 0);
+        ring.put(owner, blue, SparringRules.BLUE, 0);
+        helper.assertValueEqual(ring.bell.ring(owner), RingResult.STARTS, "the bell starts the first match");
+        ring.bell.skipTheEntrance();
+        ring.knockDown(blue, red);
+
+        helper.runAfterDelay(TICKS_FOR_THE_BELL_TO_NOTICE, () -> {
+            helper.assertValueEqual(red.getSparringRecord(), new SparringRecord(1, 0, 0, 1, 1), "the winner's record after one match");
+            helper.assertValueEqual(blue.getSparringRecord(), new SparringRecord(0, 1, 0, 0, 0), "the loser's record after one match");
+            helper.assertValueEqual(ring.bell.champion().orElseThrow().companionId(), red.getUUID(), "the first winner is the bell's champion");
+            ring.put(owner, red, SparringRules.RED, 0);
+            ring.put(owner, blue, SparringRules.BLUE, 0);
+            helper.assertValueEqual(ring.bell.ring(owner), RingResult.STARTS, "the bell starts the second match");
+            ring.bell.skipTheEntrance();
+            ring.knockDown(red, blue);
+        });
+
+        helper.runAfterDelay(2 * TICKS_FOR_THE_BELL_TO_NOTICE, () -> ring.finish(() -> {
+            helper.assertValueEqual(red.getSparringRecord(), new SparringRecord(1, 1, 0, 0, 1), "a loss ends the streak and keeps the best one");
+            helper.assertValueEqual(blue.getSparringRecord(), new SparringRecord(1, 1, 0, 1, 1), "the second winner's record");
+            helper.assertValueEqual(ring.bell.champion().orElseThrow().companionId(), red.getUUID(), "an equal tally does not take the title");
+            helper.assertValueEqual(reloaded(ring).champion(), ring.bell.champion(), "the champion a saved bell loads with");
+            helper.assertValueEqual(reloaded(helper, blue).getSparringRecord(), blue.getSparringRecord(), "the record a saved companion loads with");
         }));
     }
 

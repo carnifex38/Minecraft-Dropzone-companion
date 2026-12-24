@@ -91,6 +91,7 @@ import com.dorosz.dropzone.network.StartHomeAssignmentPayload;
 import com.dorosz.dropzone.worksite.ModWorkSiteItems;
 import com.dorosz.dropzone.worksite.WorkSiteGuide;
 import com.dorosz.dropzone.ranger.ModRangerItems;
+import com.dorosz.dropzone.sparring.SparringRecord;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -1913,6 +1914,14 @@ public class CompanionScreen extends Screen {
 
         int defense = this.companion.getArmorValue();
         y = this.addInfoRow(x, y, w, "dropzone.screen.info.defense", Component.literal(Integer.toString(defense)));
+
+        SparringRecord sparringRecord = this.companion.getSparringRecord();
+        if (!sparringRecord.isEmpty()) {
+            y = this.addInfoRow(x, y, w, "dropzone.screen.info.sparring", Component.translatable(
+                    "dropzone.screen.info.sparring.value", sparringRecord.wins(), sparringRecord.losses(), sparringRecord.draws()));
+            y = this.addInfoRow(x, y, w, "dropzone.screen.info.sparring_streak", Component.translatable(
+                    "dropzone.screen.info.sparring_streak.value", sparringRecord.streak(), sparringRecord.bestStreak()));
+        }
 
         Map<GiftCategory, GiftAffinity> affinities = this.companion.getDisplayableGiftAffinities();
         List<GiftCategory> likes = new ArrayList<>();
