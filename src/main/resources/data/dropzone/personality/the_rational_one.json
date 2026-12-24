@@ -2004,6 +2004,13 @@
         "Won. No injuries. An efficient session.",
         "Concluded in my favor. I will review what nearly went wrong."
       ]
+    },
+    "event.sparring_cheer": {
+      "any": [
+        "Efficient strike, %s. Minimal wasted motion.",
+        "Observed: %s is gaining the advantage.",
+        "Well executed, %s. The timing was correct."
+      ]
     }
   }
 }

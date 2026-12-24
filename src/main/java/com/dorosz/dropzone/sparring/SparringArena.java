@@ -29,6 +29,10 @@ public record SparringArena(Shape shape, int size) {
     public static final int DEFAULT_SIZE = 8;
     public static final int FURTHEST_CENTRE_FROM_THE_BELL = 24;
     public static final int CENTRE_HEIGHT_LIMIT = 8;
+    public static final int SPECTATOR_SPOTS = 16;
+    public static final double SPECTATORS_STAND_THIS_FAR_OUTSIDE = 1.5D;
+
+    public record Spot(double east, double south) {}
     public static final SparringArena DEFAULT = new SparringArena(Shape.CIRCLE, DEFAULT_SIZE);
 
     public SparringArena {
@@ -52,6 +56,15 @@ public record SparringArena(Shape shape, int size) {
     public int nextSize() {
         int next = this.size + SIZE_STEP;
         return next > MAX_SIZE ? MIN_SIZE : next;
+    }
+
+    public Spot spectatorSpot(int index) {
+        double angle = 2.0D * Math.PI * Math.floorMod(index, SPECTATOR_SPOTS) / SPECTATOR_SPOTS;
+        double east = Math.cos(angle);
+        double south = Math.sin(angle);
+        double reach = this.edge() + SPECTATORS_STAND_THIS_FAR_OUTSIDE;
+        double distance = this.shape == Shape.SQUARE ? reach / Math.max(Math.abs(east), Math.abs(south)) : reach;
+        return new Spot(east * distance, south * distance);
     }
 
     public double edge() {

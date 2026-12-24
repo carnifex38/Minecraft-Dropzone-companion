@@ -1990,6 +1990,13 @@
         "The pattern held. A most instructive bout.",
         "Victory, and a page of notes besides. Time well spent."
       ]
+    },
+    "event.sparring_cheer": {
+      "any": [
+        "Remarkable. %s found the opening before I had finished calculating it.",
+        "A clean strike, %s. The angle was nearly perfect.",
+        "Noted: %s adapts faster than my model predicted."
+      ]
     }
   }
 }

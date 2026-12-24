@@ -1990,6 +1990,13 @@
         "Victory, by the grace of good training. My thanks to a worthy opponent.",
         "The field is held. I am honored by the contest."
       ]
+    },
+    "event.sparring_cheer": {
+      "any": [
+        "Well struck, %s! An honorable blow.",
+        "Bravely fought, %s. The field salutes you.",
+        "A fine strike, %s. Fairly given and fairly taken."
+      ]
     }
   }
 }

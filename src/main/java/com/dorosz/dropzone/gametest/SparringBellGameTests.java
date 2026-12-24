@@ -53,6 +53,7 @@ public final class SparringBellGameTests {
     private static final int TICKS_FOR_THE_BELL_TO_NOTICE = 3;
     private static final int TICKS_FOR_THE_LOBBY_TO_NOTICE = 25;
     private static final int TICKS_TO_WALK_TO_A_PAD = 60;
+    private static final int TICKS_FOR_A_SPECTATOR_TO_ARRIVE = 200;
     private static final float HEALTH_OF_THE_FIGHTER_MEANT_TO_LOSE = 8.0F;
 
     private static final class Ring {
@@ -476,6 +477,45 @@ public final class SparringBellGameTests {
         }));
     }
 
+    @GameTest(template = "empty", timeoutTicks = 300)
+    public static void idleCompanionsGatherOutsideTheArenaToWatchAndLeaveWhenTheMatchEnds(GameTestHelper helper) {
+        Ring ring = Ring.forADuel(helper);
+        ServerPlayer owner = ring.scene.owner(9, 22);
+        ServerPlayer stranger = ring.scene.owner(4, 4);
+        CompanionEntity red = ring.fighter(owner, 12, 15, CompanionMode.WANDER, false);
+        CompanionEntity blue = ring.fighter(owner, 18, 15, CompanionMode.WANDER, false);
+        CompanionEntity idle = ring.fighter(owner, 15, 21, CompanionMode.WANDER, true);
+        CompanionEntity following = ring.fighter(owner, 13, 21, CompanionMode.FOLLOW, false);
+        CompanionEntity someoneElses = ring.fighter(stranger, 17, 21, CompanionMode.WANDER, false);
+        ring.put(owner, red, SparringRules.RED, 0);
+        ring.put(owner, blue, SparringRules.BLUE, 0);
+        helper.assertTrue(ring.bell.spectators().isEmpty() && !idle.sparring().isWatching(), "nobody watches an empty ring");
+        helper.assertValueEqual(ring.bell.ring(owner), RingResult.STARTS, "the bell starts the match");
+        ring.bell.skipTheEntrance();
+
+        helper.assertValueEqual(ring.bell.spectators(), java.util.Set.of(idle.getUUID()), "the companions called to watch");
+        helper.assertTrue(!following.sparring().isWatching() && !someoneElses.sparring().isWatching() && !red.sparring().isWatching(),
+                "a follower, another player's companion and a fighter are not called to watch");
+        Vec3 spot = idle.sparring().watchSpot().orElseThrow();
+        Vec3 fromTheCentre = spot.subtract(Vec3.atBottomCenterOf(ring.bell.arenaCentre()));
+        helper.assertTrue(!ring.bell.arena().contains(fromTheCentre.x, fromTheCentre.z, 1.0D), "the watching spot is outside the arena");
+        helper.assertTrue(SparringDialogue.cheer(idle, red).orElse("").contains(red.getName().getString()), "a cheer names the fighter who landed the blow");
+
+        helper.runAfterDelay(TICKS_FOR_A_SPECTATOR_TO_ARRIVE, () -> {
+            helper.assertTrue(idle.position().distanceToSqr(spot) <= 1.0D, "the spectator walked to its spot, " + idle.position().distanceTo(spot) + " blocks away, at " + idle.position() + " for " + spot
+                            + ", path done " + idle.getNavigation().isDone() + ", target " + idle.getTarget() + ", watching " + idle.sparring().isWatching());
+            helper.assertTrue(looksTowards(idle, red) || looksTowards(idle, blue), "the spectator looks at a fighter");
+            helper.assertTrue(ring.bell.isWatchedBy(idle.getUUID()), "the bell knows its spectator");
+            ring.knockDown(blue, red);
+        });
+
+        helper.runAfterDelay(TICKS_FOR_A_SPECTATOR_TO_ARRIVE + TICKS_FOR_THE_LOBBY_TO_NOTICE, () -> ring.finish(() -> {
+            helper.assertValueEqual(ring.bell.lastOutcome(), SparringRules.Outcome.wonBy(SparringRules.RED), "the match ended");
+            helper.assertTrue(ring.bell.spectators().isEmpty() && !idle.sparring().isWatching(), "the spectators are let go when the match ends");
+            helper.assertValueEqual(idle.getMode(), CompanionMode.WANDER, "watching never changed the spectator's mode");
+        }));
+    }
+
     @GameTest(template = "empty")
     public static void theArenaCanBeCentredAwayFromTheBell(GameTestHelper helper) {
         Ring ring = new Ring(helper, new int[][] {{12, 15}, {18, 15}, {22, 15}});
@@ -549,6 +589,11 @@ public final class SparringBellGameTests {
             helper.assertTrue(annas.sparring().isFighting() && boriss.sparring().isFighting(), "both fighters are fighting");
             helper.assertTrue(!ring.bell.remove(anna, annas.getUUID()), "a fighter is not taken off the board during a match");
         });
+    }
+
+    private static boolean looksTowards(CompanionEntity companion, CompanionEntity other) {
+        Vec3 towards = other.position().subtract(companion.position()).multiply(1.0D, 0.0D, 1.0D).normalize();
+        return Vec3.directionFromRotation(0.0F, companion.getYHeadRot()).dot(towards) > 0.7D;
     }
 
     private static boolean facesTowards(CompanionEntity companion, CompanionEntity other) {

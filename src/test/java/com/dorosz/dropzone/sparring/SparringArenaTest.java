@@ -73,6 +73,24 @@ class SparringArenaTest {
     }
 
     @Test
+    void spectatorsStandJustOutsideTheArenaAllTheWayRound() {
+        for (SparringArena.Shape shape : SparringArena.Shape.values()) {
+            for (int size = SparringArena.MIN_SIZE; size <= SparringArena.MAX_SIZE; size += SparringArena.SIZE_STEP) {
+                SparringArena arena = new SparringArena(shape, size);
+                java.util.Set<SparringArena.Spot> spots = new java.util.HashSet<>();
+                for (int index = 0; index < SparringArena.SPECTATOR_SPOTS; index++) {
+                    SparringArena.Spot spot = arena.spectatorSpot(index);
+                    spots.add(spot);
+                    assertFalse(arena.contains(spot.east(), spot.south(), 1.0D), shape + " " + size + " spot " + index + " is clear of the arena");
+                    assertTrue(arena.contains(spot.east(), spot.south(), SparringArena.SPECTATORS_STAND_THIS_FAR_OUTSIDE + 0.01D),
+                            shape + " " + size + " spot " + index + " is close to the arena");
+                }
+                assertEquals(SparringArena.SPECTATOR_SPOTS, spots.size());
+            }
+        }
+    }
+
+    @Test
     void anUnknownSavedShapeLoadsAsACircle() {
         assertEquals(Shape.CIRCLE, Shape.byName("HEXAGON"));
         assertEquals(Shape.SQUARE, Shape.byName("SQUARE"));

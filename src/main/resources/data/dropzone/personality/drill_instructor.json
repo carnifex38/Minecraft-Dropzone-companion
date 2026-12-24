@@ -2005,6 +2005,13 @@
         "That is the standard. Meet it.",
         "Won, but I counted four mistakes of my own. Again, later."
       ]
+    },
+    "event.sparring_cheer": {
+      "any": [
+        "There! That is footwork, %s. The rest of you, take notes.",
+        "Good strike, %s. Now do it twice.",
+        "Acceptable, %s. I have seen worse from veterans."
+      ]
     }
   }
 }

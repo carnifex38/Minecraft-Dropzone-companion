@@ -2008,6 +2008,13 @@
         "Won it. Worth the bruises, I suppose.",
         "Match is over. Sharper than yesterday, and that'll do."
       ]
+    },
+    "event.sparring_cheer": {
+      "any": [
+        "Clean hit, %s. No wasted effort.",
+        "That'll do it. Good work, %s.",
+        "Solid, %s. That's the kind of practice that pays off."
+      ]
     }
   }
 }

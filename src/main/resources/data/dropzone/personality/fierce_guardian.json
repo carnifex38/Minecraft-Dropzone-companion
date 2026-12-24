@@ -2007,6 +2007,13 @@
         "That's the match. Still standing.",
         "Won. Now I know I can hold the line."
       ]
+    },
+    "event.sparring_cheer": {
+      "any": [
+        "Good hit, %s.",
+        "That's how you do it, %s.",
+        "Hah. Nice one, %s. Remember that for a real fight."
+      ]
     }
   }
 }

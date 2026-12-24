@@ -44,10 +44,10 @@ class ShippedSparringLinesTest {
     }
 
     @Test
-    void everyPersonalitySalutesAndYieldsToANamedOpponent() throws IOException {
+    void everyPersonalitySalutesYieldsToAndCheersANamedFighter() throws IOException {
         assertEquals(10, personalityFiles().size());
         for (Path file : personalityFiles()) {
-            for (String key : List.of(SparringDialogue.SALUTE_KEY, SparringDialogue.YIELD_KEY)) {
+            for (String key : List.of(SparringDialogue.SALUTE_KEY, SparringDialogue.YIELD_KEY, SparringDialogue.CHEER_KEY)) {
                 JsonArray lines = linesOf(file, key);
                 assertTrue(lines.size() >= FEWEST_LINES_A_POOL_MAY_HAVE, file.getFileName() + " " + key);
                 for (JsonElement element : lines) {

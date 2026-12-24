@@ -1990,6 +1990,13 @@
         "The contest is won! What a worthy trial!",
         "Triumph! And every blow of it made us stronger!"
       ]
+    },
+    "event.sparring_cheer": {
+      "any": [
+        "Glorious, %s! Strike like that and no evil shall stand!",
+        "Huzzah! A mighty blow, %s!",
+        "Magnificent, %s! The very bell trembles!"
+      ]
     }
   }
 }

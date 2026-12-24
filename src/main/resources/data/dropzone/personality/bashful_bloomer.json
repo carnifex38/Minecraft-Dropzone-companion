@@ -2005,6 +2005,13 @@
         "Oh! That's the match. Sorry. And also... yay.",
         "Did everyone see that? No, wait, don't look at me."
       ]
+    },
+    "event.sparring_cheer": {
+      "any": [
+        "Oh! Um - good hit, %s! Sorry, was that too loud?",
+        "Wow, %s is really good at this.",
+        "Yay, %s! I mean... quietly, yay."
+      ]
     }
   }
 }

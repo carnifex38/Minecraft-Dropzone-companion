@@ -1990,6 +1990,13 @@
         "That's the match. It was a good one.",
         "Done. I hope nobody's sore."
       ]
+    },
+    "event.sparring_cheer": {
+      "any": [
+        "Nice one, %s.",
+        "That was good, %s.",
+        "Well done, %s. Really."
+      ]
     }
   }
 }

@@ -16,6 +16,7 @@ public final class SparringDialogue {
     public static final String SALUTE_KEY = "event.sparring_salute";
     public static final String YIELD_KEY = "event.sparring_yield";
     public static final String WIN_KEY = "event.sparring_win";
+    public static final String CHEER_KEY = "event.sparring_cheer";
 
     private SparringDialogue() {}
 
@@ -25,6 +26,10 @@ public final class SparringDialogue {
 
     public static Optional<String> yieldTo(CompanionEntity speaker, CompanionEntity opponent) {
         return speak(speaker, YIELD_KEY, opponent.getName().getString());
+    }
+
+    public static Optional<String> cheer(CompanionEntity spectator, CompanionEntity whoLandedTheBlow) {
+        return speak(spectator, CHEER_KEY, whoLandedTheBlow.getName().getString());
     }
 
     public static Optional<String> win(CompanionEntity speaker) {

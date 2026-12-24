@@ -106,6 +106,7 @@ public class SparringBellBlockEntity extends BlockEntity {
 
     private final List<Pad> pads = new ArrayList<>();
     private final SparringChampions champions = new SparringChampions();
+    private final SparringSpectators spectators = new SparringSpectators();
     private final Set<UUID> readyOwners = new LinkedHashSet<>();
     private int teamSize = SparringRules.MIN_TEAM_SIZE;
     private boolean restoreHealth = true;
@@ -205,6 +206,32 @@ public class SparringBellBlockEntity extends BlockEntity {
 
     public Set<UUID> readyOwners() {
         return Set.copyOf(this.readyOwners);
+    }
+
+    public Set<UUID> spectators() {
+        return this.spectators.watching();
+    }
+
+    public boolean isWatchedBy(UUID companionId) {
+        return this.phase != SparringPhase.LOBBY && this.spectators.includes(companionId);
+    }
+
+    public static Optional<Vec3> whatToWatch(CompanionEntity spectator) {
+        BlockPos bell = spectator.sparring().watchedBell().orElse(null);
+        if (bell == null
+                || !(spectator.level() instanceof ServerLevel level)
+                || !level.isLoaded(bell)
+                || !(level.getBlockEntity(bell) instanceof SparringBellBlockEntity board)) {
+            return Optional.empty();
+        }
+        Vec3 nearest = null;
+        for (Pad pad : board.pads) {
+            if (pad.fighter != null && !pad.fighter.yielded && level.getEntity(pad.fighter.companionId) instanceof CompanionEntity fighter
+                    && (nearest == null || spectator.distanceToSqr(fighter.getEyePosition()) < spectator.distanceToSqr(nearest))) {
+                nearest = fighter.getEyePosition();
+            }
+        }
+        return Optional.of(nearest != null ? nearest : Vec3.atCenterOf(board.arenaCentre()));
     }
 
     public Optional<SparringChampions.Tally> champion() {
@@ -419,6 +446,9 @@ public class SparringBellBlockEntity extends BlockEntity {
     }
 
     public void sendEveryoneBack() {
+        if (this.level instanceof ServerLevel serverLevel) {
+            this.spectators.dismiss(serverLevel);
+        }
         boolean restore = this.phase == SparringPhase.RUNNING && this.restoreHealth;
         for (Pad pad : this.pads) {
             if (pad.fighter != null && !pad.fighter.yielded) {
@@ -531,6 +561,7 @@ public class SparringBellBlockEntity extends BlockEntity {
                 companion.sparring().commitToTheMatch();
             }
         }
+        this.spectators.invite(serverLevel, this);
         this.sync();
         return true;
     }
@@ -644,6 +675,9 @@ public class SparringBellBlockEntity extends BlockEntity {
         fighter.yielded = true;
         NeoForge.EVENT_BUS.post(new SparringYieldEvent(
                 serverLevel, this.worldPosition, fighter.companionId, fighter.ownerId, pad.side, cause, this.matchTicks, companion, broughtDownBy));
+        if (cause == SparringYieldEvent.Cause.KNOCKED_DOWN) {
+            this.spectators.cheerAKnockdown(serverLevel, broughtDownBy instanceof CompanionEntity opponent ? opponent : null);
+        }
         this.sendBack(fighter, this.restoreHealth);
     }
 
@@ -688,6 +722,10 @@ public class SparringBellBlockEntity extends BlockEntity {
             }
         }
         this.keepTheRecords(serverLevel, outcome);
+        if (outcome.kind() == SparringRules.OutcomeKind.WON) {
+            this.spectators.cheerTheWinners(serverLevel);
+        }
+        this.spectators.dismiss(serverLevel);
         for (Pad pad : this.pads) {
             if (pad.fighter != null && !pad.fighter.yielded) {
                 this.sendBack(pad.fighter, this.restoreHealth);

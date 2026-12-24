@@ -16,6 +16,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtUtils;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
@@ -43,6 +44,10 @@ public final class CompanionSparring {
     @Nullable
     private BlockPos previousWanderAnchor;
     private boolean changingModeItself;
+    @Nullable
+    private BlockPos watchedBell;
+    @Nullable
+    private Vec3 watchSpot;
 
     CompanionSparring(CompanionEntity companion) {
         this.companion = companion;
@@ -95,6 +100,7 @@ public final class CompanionSparring {
     }
 
     public void enlist(BlockPos bell, BlockPos pad, int padSide, SparringArena arenaOfTheBell, BlockPos centreOfTheArena) {
+        this.stopWatching();
         if (this.bellPos == null) {
             this.previousMode = this.companion.getMode();
             this.previousStayPost = this.companion.getStayPost().orElse(null);
@@ -175,8 +181,54 @@ public final class CompanionSparring {
         return true;
     }
 
+    public boolean isWatching() {
+        return this.watchedBell != null;
+    }
+
+    public Optional<BlockPos> watchedBell() {
+        return Optional.ofNullable(this.watchedBell);
+    }
+
+    public Optional<Vec3> watchSpot() {
+        return Optional.ofNullable(this.watchSpot);
+    }
+
+    public void watch(BlockPos bell, Vec3 spot) {
+        this.watchedBell = bell.immutable();
+        this.watchSpot = spot;
+    }
+
+    public void stopWatching() {
+        this.watchedBell = null;
+        this.watchSpot = null;
+    }
+
+    public void cheer() {
+        if (this.watchedBell == null || this.companion.getTarget() != null) {
+            return;
+        }
+        this.companion.swing(InteractionHand.MAIN_HAND, true);
+        if (this.companion.onGround()) {
+            this.companion.getJumpControl().jump();
+        }
+    }
+
+    private void checkTheMatchItWatches() {
+        Level level = this.companion.level();
+        if (this.watchedBell == null || !level.isLoaded(this.watchedBell)) {
+            return;
+        }
+        if (!(level.getBlockEntity(this.watchedBell) instanceof SparringBellBlockEntity bell) || !bell.isWatchedBy(this.companion.getUUID())) {
+            this.stopWatching();
+        }
+    }
+
     void tick() {
-        if (this.bellPos == null || this.companion.tickCount % CHECKS_ITS_BELL_EVERY_TICKS != 0) {
+        if (this.companion.tickCount % CHECKS_ITS_BELL_EVERY_TICKS != 0) {
+            return;
+        }
+        this.checkTheMatchItWatches();
+        if (this.bellPos == null) {
             return;
         }
         Level level = this.companion.level();

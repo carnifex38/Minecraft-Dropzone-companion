@@ -1990,6 +1990,13 @@
         "That's the match! Somebody write that down.",
         "Ha! Did you see that finish? I barely believe it myself."
       ]
+    },
+    "event.sparring_cheer": {
+      "any": [
+        "Did you see that? %s, that was straight out of a legend!",
+        "What a hit! %s is writing the best chapter today!",
+        "Oh, that's going in the saga. Well fought, %s!"
+      ]
     }
   }
 }
