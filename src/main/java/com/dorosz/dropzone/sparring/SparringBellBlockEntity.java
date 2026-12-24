@@ -1,0 +1,763 @@
+package com.dorosz.dropzone.sparring;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+
+import javax.annotation.Nullable;
+
+import com.dorosz.dropzone.ai.combat.NeutralMobRules;
+import com.dorosz.dropzone.entity.CompanionEntity;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.NbtUtils;
+import net.minecraft.nbt.Tag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ClientGamePacketListener;
+import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.NeoForge;
+
+public class SparringBellBlockEntity extends BlockEntity {
+    private static final int LOBBY_CHECK_INTERVAL_TICKS = 10;
+    private static final int DANGER_CHECK_INTERVAL_TICKS = 10;
+    private static final int OWNER_ATTACK_MEMORY_TICKS = 40;
+    private static final double ENLIST_REACH = SparringRules.BELL_RADIUS + 0.5D;
+    private static final float BELL_VOLUME = 2.0F;
+
+    public record FighterView(UUID companionId, UUID ownerId, String companionName, String ownerName, int entityId, boolean yielded) {}
+
+    public record PadView(BlockPos pos, int side, boolean open, @Nullable FighterView fighter) {}
+
+    private static final class Fighter {
+        private final UUID companionId;
+        private final UUID ownerId;
+        private String companionName;
+        private final String ownerName;
+        private int entityId;
+        private boolean yielded;
+        private int missingTicks;
+
+        private Fighter(UUID companionId, UUID ownerId, String companionName, String ownerName, int entityId, boolean yielded) {
+            this.companionId = companionId;
+            this.ownerId = ownerId;
+            this.companionName = companionName;
+            this.ownerName = ownerName;
+            this.entityId = entityId;
+            this.yielded = yielded;
+        }
+
+        private FighterView view() {
+            return new FighterView(this.companionId, this.ownerId, this.companionName, this.ownerName, this.entityId, this.yielded);
+        }
+    }
+
+    private static final class Pad {
+        private final BlockPos pos;
+        private int side;
+        @Nullable
+        private Fighter fighter;
+
+        private Pad(BlockPos pos, int side) {
+            this.pos = pos;
+            this.side = side;
+        }
+    }
+
+    private final List<Pad> pads = new ArrayList<>();
+    private final Set<UUID> readyOwners = new LinkedHashSet<>();
+    private int teamSize = SparringRules.MIN_TEAM_SIZE;
+    private boolean restoreHealth = true;
+    private SparringPhase phase = SparringPhase.LOBBY;
+    private int entranceTicks;
+    private int matchTicks;
+    private final SparringRules.WinRule winRule = SparringRules.LAST_SIDE_STANDING;
+    private SparringRules.Outcome lastOutcome = SparringRules.Outcome.UNDECIDED;
+    private boolean linkedSinceLoading;
+    private int revision;
+
+    public SparringBellBlockEntity(BlockPos pos, BlockState state) {
+        super(ModSparring.SPARRING_BELL_ENTITY.get(), pos, state);
+    }
+
+    public List<PadView> pads() {
+        List<Boolean> open = this.openPads();
+        List<PadView> views = new ArrayList<>(this.pads.size());
+        for (int index = 0; index < this.pads.size(); index++) {
+            Pad pad = this.pads.get(index);
+            views.add(new PadView(pad.pos, pad.side, open.get(index), pad.fighter == null ? null : pad.fighter.view()));
+        }
+        return views;
+    }
+
+    public int teamSize() {
+        return this.teamSize;
+    }
+
+    public boolean restoresHealth() {
+        return this.restoreHealth;
+    }
+
+    public SparringPhase phase() {
+        return this.phase;
+    }
+
+    public int matchTicks() {
+        return this.matchTicks;
+    }
+
+    public Set<UUID> readyOwners() {
+        return Set.copyOf(this.readyOwners);
+    }
+
+    public SparringRules.Outcome lastOutcome() {
+        return this.lastOutcome;
+    }
+
+    public int revision() {
+        return this.revision;
+    }
+
+    public Set<UUID> ownersOnTheBoard() {
+        Set<UUID> owners = new LinkedHashSet<>();
+        for (Pad pad : this.pads) {
+            if (pad.fighter != null) {
+                owners.add(pad.fighter.ownerId);
+            }
+        }
+        return owners;
+    }
+
+    public boolean everySideHasAFighter() {
+        List<Integer> sides = new ArrayList<>();
+        for (Pad pad : this.pads) {
+            if (pad.fighter != null) {
+                sides.add(pad.side);
+            }
+        }
+        return SparringRules.everySideHasAFighter(sides, SparringRules.TEAM_SIDES);
+    }
+
+    public boolean hasOnTheBoard(UUID companionId) {
+        Pad pad = this.padOf(companionId);
+        return pad != null && !pad.fighter.yielded;
+    }
+
+    public static Optional<CompanionEntity> nearestOpponentOf(CompanionEntity companion) {
+        BlockPos bell = companion.sparring().bellPos().orElse(null);
+        if (bell == null
+                || !(companion.level() instanceof ServerLevel level)
+                || !level.isLoaded(bell)
+                || !(level.getBlockEntity(bell) instanceof SparringBellBlockEntity board)) {
+            return Optional.empty();
+        }
+        CompanionEntity nearest = null;
+        double nearestDistance = Double.MAX_VALUE;
+        for (Pad pad : board.pads) {
+            if (pad.fighter == null || pad.fighter.yielded || !(level.getEntity(pad.fighter.companionId) instanceof CompanionEntity other)) {
+                continue;
+            }
+            double distance = companion.distanceToSqr(other);
+            if (other.isAlive() && distance < nearestDistance && SparringEngagement.areOpponents(companion, other)) {
+                nearest = other;
+                nearestDistance = distance;
+            }
+        }
+        return Optional.ofNullable(nearest);
+    }
+
+    public void relinkPads() {
+        if (!(this.level instanceof ServerLevel serverLevel) || this.phase != SparringPhase.LOBBY) {
+            return;
+        }
+        this.linkedSinceLoading = true;
+        List<BlockPos> found = this.padsInReach(serverLevel);
+        Map<BlockPos, Pad> known = new HashMap<>();
+        for (Pad pad : this.pads) {
+            known.put(pad.pos, pad);
+        }
+        List<Integer> sides = new ArrayList<>();
+        for (BlockPos pos : found) {
+            if (known.containsKey(pos)) {
+                sides.add(known.get(pos).side);
+            }
+        }
+        List<Pad> relinked = new ArrayList<>(found.size());
+        boolean changed = found.size() != this.pads.size();
+        for (BlockPos pos : found) {
+            Pad pad = known.remove(pos);
+            if (pad == null) {
+                pad = new Pad(pos, SparringRules.sideForANewPad(sides));
+                sides.add(pad.side);
+                changed = true;
+            }
+            relinked.add(pad);
+        }
+        for (Pad unlinked : known.values()) {
+            this.sendBack(unlinked.fighter, false);
+            changed = true;
+        }
+        for (int index = 0; index < relinked.size() && !changed; index++) {
+            changed = relinked.get(index) != this.pads.get(index);
+        }
+        this.pads.clear();
+        this.pads.addAll(relinked);
+        List<Boolean> open = this.openPads();
+        for (int index = 0; index < this.pads.size(); index++) {
+            Pad pad = this.pads.get(index);
+            if (!open.get(index) && pad.fighter != null) {
+                this.sendBack(pad.fighter, false);
+                pad.fighter = null;
+                changed = true;
+            }
+        }
+        if (changed) {
+            this.boardChanged();
+        }
+    }
+
+    public boolean assign(ServerPlayer player, BlockPos padPos, UUID companionId) {
+        if (this.phase != SparringPhase.LOBBY || !(this.level instanceof ServerLevel serverLevel)) {
+            return false;
+        }
+        int index = this.indexOfPad(padPos);
+        if (index < 0 || !this.openPads().get(index)) {
+            return false;
+        }
+        Pad pad = this.pads.get(index);
+        if (!(serverLevel.getEntity(companionId) instanceof CompanionEntity companion) || !this.mayEnlist(player, companion)) {
+            return false;
+        }
+        if (pad.fighter != null) {
+            return pad.fighter.companionId.equals(companionId);
+        }
+        Pad current = this.padOf(companionId);
+        if (current != null) {
+            current.fighter = null;
+        } else if (companion.sparring().isEnlisted() && !companion.sparring().isEnlistedAt(this.worldPosition)) {
+            return false;
+        }
+        pad.fighter = new Fighter(
+                companionId, player.getUUID(), companion.getName().getString(), player.getGameProfile().getName(), companion.getId(), false);
+        companion.sparring().enlist(this.worldPosition, pad.pos, pad.side);
+        this.boardChanged();
+        return true;
+    }
+
+    public boolean remove(ServerPlayer player, UUID companionId) {
+        Pad pad = this.padOf(companionId);
+        if (this.phase != SparringPhase.LOBBY || pad == null || !pad.fighter.ownerId.equals(player.getUUID())) {
+            return false;
+        }
+        this.sendBack(pad.fighter, false);
+        pad.fighter = null;
+        this.boardChanged();
+        return true;
+    }
+
+    public boolean setTeamSize(int requested) {
+        int size = SparringRules.clampTeamSize(requested);
+        if (this.phase != SparringPhase.LOBBY || size != requested || size == this.teamSize
+                || SparringRules.closesAnOccupiedPad(this.sides(), this.occupied(), size)) {
+            return false;
+        }
+        this.teamSize = size;
+        this.boardChanged();
+        return true;
+    }
+
+    public boolean setPadSide(BlockPos padPos, int side) {
+        int index = this.indexOfPad(padPos);
+        if (this.phase != SparringPhase.LOBBY || index < 0 || !SparringRules.isTeamSide(side)) {
+            return false;
+        }
+        Pad pad = this.pads.get(index);
+        if (pad.fighter != null || pad.side == side) {
+            return false;
+        }
+        List<Integer> sides = this.sides();
+        sides.set(index, side);
+        if (SparringRules.closesAnOccupiedPad(sides, this.occupied(), this.teamSize)) {
+            return false;
+        }
+        pad.side = side;
+        this.boardChanged();
+        return true;
+    }
+
+    public boolean setRestoreHealth(boolean restore) {
+        if (this.phase != SparringPhase.LOBBY || this.restoreHealth == restore) {
+            return false;
+        }
+        this.restoreHealth = restore;
+        this.boardChanged();
+        return true;
+    }
+
+    public SparringRules.RingResult ring(ServerPlayer player) {
+        if (this.phase != SparringPhase.LOBBY) {
+            return SparringRules.RingResult.MATCH_RUNNING;
+        }
+        SparringRules.RingResult result =
+                SparringRules.ring(player.getUUID(), this.ownersOnTheBoard(), this.readyOwners, this.everySideHasAFighter());
+        switch (result) {
+            case STARTS -> {
+                return this.start() ? SparringRules.RingResult.STARTS : SparringRules.RingResult.CANNOT_START;
+            }
+            case MARKED_READY -> {
+                this.readyOwners.add(player.getUUID());
+                this.sync();
+            }
+            case UNMARKED -> {
+                this.readyOwners.remove(player.getUUID());
+                this.sync();
+            }
+            default -> { }
+        }
+        return result;
+    }
+
+    public void sendEveryoneBack() {
+        boolean restore = this.phase == SparringPhase.RUNNING && this.restoreHealth;
+        for (Pad pad : this.pads) {
+            if (pad.fighter != null && !pad.fighter.yielded) {
+                this.sendBack(pad.fighter, restore);
+            }
+            pad.fighter = null;
+        }
+        this.phase = SparringPhase.LOBBY;
+        this.entranceTicks = 0;
+        this.matchTicks = 0;
+        this.readyOwners.clear();
+        this.setChanged();
+    }
+
+    void serverTick() {
+        if (!(this.level instanceof ServerLevel serverLevel)) {
+            return;
+        }
+        if (!this.linkedSinceLoading) {
+            this.linkedSinceLoading = true;
+            SparringBellRegistry.relinkBellsNear(serverLevel, this.worldPosition);
+        }
+        if (this.phase == SparringPhase.RUNNING) {
+            this.tickMatch(serverLevel);
+        } else if (this.phase == SparringPhase.ENTRANCE) {
+            this.tickEntrance(serverLevel);
+        } else if (serverLevel.getGameTime() % LOBBY_CHECK_INTERVAL_TICKS == 0) {
+            this.tickLobby(serverLevel);
+        }
+    }
+
+    private void tickLobby(ServerLevel serverLevel) {
+        boolean changed = false;
+        boolean refreshed = false;
+        for (Pad pad : this.pads) {
+            Fighter fighter = pad.fighter;
+            if (fighter == null) {
+                continue;
+            }
+            CompanionEntity companion = this.present(serverLevel, fighter);
+            if (this.hasLeft(fighter, companion, LOBBY_CHECK_INTERVAL_TICKS)) {
+                this.sendBack(fighter, false);
+                pad.fighter = null;
+                changed = true;
+            } else if (companion != null) {
+                refreshed |= this.refreshDisplay(fighter, companion);
+            }
+        }
+        if (changed) {
+            this.boardChanged();
+        } else if (refreshed) {
+            this.sync();
+        }
+    }
+
+    private void tickMatch(ServerLevel serverLevel) {
+        this.matchTicks++;
+        boolean changed = false;
+        for (Pad pad : this.pads) {
+            Fighter fighter = pad.fighter;
+            if (fighter == null || fighter.yielded) {
+                continue;
+            }
+            CompanionEntity companion = this.present(serverLevel, fighter);
+            boolean knockedDown = companion != null && companion.getHealth() <= SparringRules.YIELD_HEALTH;
+            if (knockedDown || this.hasLeft(fighter, companion, 1)) {
+                this.yield(serverLevel, pad, companion, knockedDown ? SparringYieldEvent.Cause.KNOCKED_DOWN : SparringYieldEvent.Cause.LEFT_THE_MATCH);
+                changed = true;
+            } else if (companion != null) {
+                changed |= this.refreshDisplay(fighter, companion);
+            }
+        }
+        SparringRules.Outcome outcome = this.winRule.outcomeAfter(this.matchTicks, this.sidesStillStanding());
+        if (!outcome.isDecided() && this.matchTicks % DANGER_CHECK_INTERVAL_TICKS == 0 && this.isInDanger(serverLevel)) {
+            outcome = SparringRules.Outcome.CALLED_OFF;
+        }
+        if (outcome.isDecided()) {
+            this.finish(serverLevel, outcome);
+        } else if (changed) {
+            this.sync();
+        }
+    }
+
+    private boolean start() {
+        if (!(this.level instanceof ServerLevel serverLevel)) {
+            return false;
+        }
+        boolean someoneLeft = false;
+        for (Pad pad : this.pads) {
+            if (pad.fighter != null && this.hasLeft(pad.fighter, this.present(serverLevel, pad.fighter), SparringRules.MISSING_FIGHTER_GRACE_TICKS + 1)) {
+                this.sendBack(pad.fighter, false);
+                pad.fighter = null;
+                someoneLeft = true;
+            }
+        }
+        if (someoneLeft) {
+            this.boardChanged();
+            return false;
+        }
+        this.phase = SparringPhase.ENTRANCE;
+        this.entranceTicks = 0;
+        this.matchTicks = 0;
+        this.readyOwners.clear();
+        this.lastOutcome = SparringRules.Outcome.UNDECIDED;
+        if (SparringRules.ENTRANCE_TICKS <= 0) {
+            this.beginTheFight(serverLevel);
+        } else {
+            this.sync();
+        }
+        return true;
+    }
+
+    private void tickEntrance(ServerLevel serverLevel) {
+        this.entranceTicks++;
+        if (this.entranceTicks >= SparringRules.ENTRANCE_TICKS) {
+            this.beginTheFight(serverLevel);
+        }
+    }
+
+    private void beginTheFight(ServerLevel serverLevel) {
+        this.phase = SparringPhase.RUNNING;
+        this.matchTicks = 0;
+        for (Pad pad : this.pads) {
+            if (pad.fighter != null && serverLevel.getEntity(pad.fighter.companionId) instanceof CompanionEntity companion) {
+                companion.sparring().beginFighting();
+            }
+        }
+        serverLevel.playSound(null, this.worldPosition, SoundEvents.BELL_BLOCK, SoundSource.BLOCKS, BELL_VOLUME, 1.0F);
+        this.sync();
+    }
+
+    private void yield(ServerLevel serverLevel, Pad pad, @Nullable CompanionEntity companion, SparringYieldEvent.Cause cause) {
+        Fighter fighter = pad.fighter;
+        LivingEntity broughtDownBy = null;
+        if (cause == SparringYieldEvent.Cause.KNOCKED_DOWN && companion != null
+                && companion.getLastHurtByMob() instanceof CompanionEntity opponent
+                && SparringEngagement.areOpponents(companion, opponent)) {
+            broughtDownBy = opponent;
+        }
+        fighter.yielded = true;
+        NeoForge.EVENT_BUS.post(new SparringYieldEvent(
+                serverLevel, this.worldPosition, fighter.companionId, fighter.ownerId, pad.side, cause, this.matchTicks, companion, broughtDownBy));
+        this.sendBack(fighter, this.restoreHealth);
+    }
+
+    private void finish(ServerLevel serverLevel, SparringRules.Outcome outcome) {
+        this.lastOutcome = outcome;
+        this.announce(serverLevel, outcome);
+        for (Pad pad : this.pads) {
+            if (pad.fighter != null && !pad.fighter.yielded) {
+                this.sendBack(pad.fighter, this.restoreHealth);
+            }
+            pad.fighter = null;
+        }
+        this.phase = SparringPhase.LOBBY;
+        this.entranceTicks = 0;
+        this.matchTicks = 0;
+        this.readyOwners.clear();
+        this.relinkPads();
+        this.sync();
+    }
+
+    private void announce(ServerLevel serverLevel, SparringRules.Outcome outcome) {
+        Component message = switch (outcome.kind()) {
+            case WON -> Component.translatable("dropzone.message.sparring.won", sideName(outcome.winningSide()));
+            case DRAW -> Component.translatable("dropzone.message.sparring.draw");
+            default -> Component.translatable("dropzone.message.sparring.called_off");
+        };
+        for (UUID ownerId : this.ownersOnTheBoard()) {
+            ServerPlayer owner = serverLevel.getServer().getPlayerList().getPlayer(ownerId);
+            if (owner != null) {
+                owner.displayClientMessage(message, false);
+            }
+        }
+    }
+
+    public static Component sideName(int side) {
+        return Component.translatable(side == SparringRules.RED ? "dropzone.sparring.side.red" : "dropzone.sparring.side.blue");
+    }
+
+    private boolean isInDanger(ServerLevel serverLevel) {
+        Set<UUID> owners = this.ownersOnTheBoard();
+        for (UUID ownerId : owners) {
+            ServerPlayer owner = serverLevel.getServer().getPlayerList().getPlayer(ownerId);
+            if (owner != null && owner.getLastHurtByMob() != null
+                    && owner.tickCount - owner.getLastHurtByMobTimestamp() <= OWNER_ATTACK_MEMORY_TICKS) {
+                return true;
+            }
+        }
+        AABB ring = new AABB(this.worldPosition).inflate(SparringRules.BELL_RADIUS);
+        for (Mob mob : serverLevel.getEntitiesOfClass(Mob.class, ring, creature -> creature.isAlive() && NeutralMobRules.isHostileKind(creature))) {
+            LivingEntity hunted = mob.getTarget();
+            if (hunted != null && (owners.contains(hunted.getUUID()) || this.padOf(hunted.getUUID()) != null)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Nullable
+    private CompanionEntity present(ServerLevel serverLevel, Fighter fighter) {
+        return serverLevel.getEntity(fighter.companionId) instanceof CompanionEntity companion ? companion : null;
+    }
+
+    private boolean hasLeft(Fighter fighter, @Nullable CompanionEntity companion, int ticksSinceTheLastLook) {
+        if (companion == null) {
+            fighter.missingTicks += ticksSinceTheLastLook;
+            return fighter.missingTicks > SparringRules.MISSING_FIGHTER_GRACE_TICKS;
+        }
+        fighter.missingTicks = 0;
+        return !companion.isAlive()
+                || !companion.isTame()
+                || !fighter.ownerId.equals(companion.getOwnerUUID())
+                || !companion.sparring().isEnlistedAt(this.worldPosition)
+                || !companion.sparring().isInsideTheRing(companion);
+    }
+
+    private boolean refreshDisplay(Fighter fighter, CompanionEntity companion) {
+        String name = companion.getName().getString();
+        if (fighter.entityId == companion.getId() && fighter.companionName.equals(name)) {
+            return false;
+        }
+        fighter.entityId = companion.getId();
+        fighter.companionName = name;
+        return true;
+    }
+
+    private void sendBack(@Nullable Fighter fighter, boolean restore) {
+        if (fighter != null
+                && this.level instanceof ServerLevel serverLevel
+                && serverLevel.getEntity(fighter.companionId) instanceof CompanionEntity companion
+                && companion.sparring().isEnlistedAt(this.worldPosition)) {
+            companion.sparring().leave(restore);
+        }
+    }
+
+    private boolean mayEnlist(ServerPlayer player, CompanionEntity companion) {
+        return companion.isAlive()
+                && companion.isTame()
+                && companion.isOwnedBy(player)
+                && !companion.isAwayRecovering()
+                && companion.position().distanceToSqr(Vec3.atCenterOf(this.worldPosition)) <= ENLIST_REACH * ENLIST_REACH;
+    }
+
+    private List<BlockPos> padsInReach(ServerLevel serverLevel) {
+        int radius = SparringRules.BELL_RADIUS;
+        List<BlockPos> found = new ArrayList<>();
+        for (BlockPos pos : BlockPos.betweenClosed(this.worldPosition.offset(-radius, -radius, -radius), this.worldPosition.offset(radius, radius, radius))) {
+            if (pos.distSqr(this.worldPosition) <= radius * radius
+                    && serverLevel.isLoaded(pos)
+                    && serverLevel.getBlockState(pos).is(ModSparring.SPARRING_PAD.get())
+                    && SparringBellRegistry.isNearestBell(serverLevel.dimension(), this.worldPosition, pos)) {
+                found.add(pos.immutable());
+            }
+        }
+        found.sort(Comparator.<BlockPos>comparingDouble(pos -> pos.distSqr(this.worldPosition)).thenComparing(Comparator.naturalOrder()));
+        return found;
+    }
+
+    private List<Integer> sides() {
+        List<Integer> sides = new ArrayList<>(this.pads.size());
+        for (Pad pad : this.pads) {
+            sides.add(pad.side);
+        }
+        return sides;
+    }
+
+    private List<Boolean> occupied() {
+        List<Boolean> occupied = new ArrayList<>(this.pads.size());
+        for (Pad pad : this.pads) {
+            occupied.add(pad.fighter != null);
+        }
+        return occupied;
+    }
+
+    private List<Boolean> openPads() {
+        return SparringRules.openPads(this.sides(), this.teamSize);
+    }
+
+    private List<Integer> sidesStillStanding() {
+        List<Integer> sides = new ArrayList<>();
+        for (Pad pad : this.pads) {
+            if (pad.fighter != null && !pad.fighter.yielded) {
+                sides.add(pad.side);
+            }
+        }
+        return sides;
+    }
+
+    private int indexOfPad(BlockPos padPos) {
+        for (int index = 0; index < this.pads.size(); index++) {
+            if (this.pads.get(index).pos.equals(padPos)) {
+                return index;
+            }
+        }
+        return -1;
+    }
+
+    @Nullable
+    private Pad padOf(UUID companionId) {
+        for (Pad pad : this.pads) {
+            if (pad.fighter != null && pad.fighter.companionId.equals(companionId)) {
+                return pad;
+            }
+        }
+        return null;
+    }
+
+    private void boardChanged() {
+        this.readyOwners.clear();
+        this.sync();
+    }
+
+    private void sync() {
+        this.setChanged();
+        if (this.level != null && !this.level.isClientSide) {
+            BlockState state = this.getBlockState();
+            this.level.sendBlockUpdated(this.worldPosition, state, state, Block.UPDATE_CLIENTS);
+        }
+    }
+
+    @Override
+    public void onLoad() {
+        super.onLoad();
+        if (this.level instanceof ServerLevel serverLevel) {
+            SparringBellRegistry.register(serverLevel.dimension(), this.worldPosition);
+        }
+    }
+
+    @Override
+    public void setRemoved() {
+        super.setRemoved();
+        if (this.level instanceof ServerLevel serverLevel) {
+            SparringBellRegistry.unregister(serverLevel.dimension(), this.worldPosition);
+        }
+    }
+
+    @Override
+    public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
+        return this.saveWithoutMetadata(registries);
+    }
+
+    @Override
+    public Packet<ClientGamePacketListener> getUpdatePacket() {
+        return ClientboundBlockEntityDataPacket.create(this);
+    }
+
+    @Override
+    protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+        super.saveAdditional(tag, registries);
+        tag.putInt("TeamSize", this.teamSize);
+        tag.putBoolean("RestoreHealth", this.restoreHealth);
+        tag.putString("Phase", this.phase.name());
+        tag.putInt("EntranceTicks", this.entranceTicks);
+        tag.putInt("MatchTicks", this.matchTicks);
+        ListTag padList = new ListTag();
+        for (Pad pad : this.pads) {
+            CompoundTag padTag = new CompoundTag();
+            padTag.put("Pos", NbtUtils.writeBlockPos(pad.pos));
+            padTag.putInt("Side", pad.side);
+            if (pad.fighter != null) {
+                CompoundTag fighterTag = new CompoundTag();
+                fighterTag.putUUID("Companion", pad.fighter.companionId);
+                fighterTag.putUUID("Owner", pad.fighter.ownerId);
+                fighterTag.putString("CompanionName", pad.fighter.companionName);
+                fighterTag.putString("OwnerName", pad.fighter.ownerName);
+                fighterTag.putInt("EntityId", pad.fighter.entityId);
+                fighterTag.putBoolean("Yielded", pad.fighter.yielded);
+                padTag.put("Fighter", fighterTag);
+            }
+            padList.add(padTag);
+        }
+        tag.put("Pads", padList);
+        ListTag readyList = new ListTag();
+        for (UUID ownerId : this.readyOwners) {
+            readyList.add(NbtUtils.createUUID(ownerId));
+        }
+        tag.put("Ready", readyList);
+    }
+
+    @Override
+    protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+        super.loadAdditional(tag, registries);
+        this.teamSize = SparringRules.clampTeamSize(tag.getInt("TeamSize"));
+        this.restoreHealth = !tag.contains("RestoreHealth") || tag.getBoolean("RestoreHealth");
+        try {
+            this.phase = SparringPhase.valueOf(tag.getString("Phase"));
+        } catch (IllegalArgumentException ignored) {
+            this.phase = SparringPhase.LOBBY;
+        }
+        this.entranceTicks = Math.max(0, tag.getInt("EntranceTicks"));
+        this.matchTicks = Math.max(0, tag.getInt("MatchTicks"));
+        this.pads.clear();
+        ListTag padList = tag.getList("Pads", Tag.TAG_COMPOUND);
+        for (int index = 0; index < padList.size(); index++) {
+            CompoundTag padTag = padList.getCompound(index);
+            Optional<BlockPos> pos = NbtUtils.readBlockPos(padTag, "Pos");
+            if (pos.isEmpty()) {
+                continue;
+            }
+            int side = padTag.getInt("Side");
+            Pad pad = new Pad(pos.get(), SparringRules.isTeamSide(side) ? side : SparringRules.RED);
+            if (padTag.contains("Fighter", Tag.TAG_COMPOUND)) {
+                CompoundTag fighterTag = padTag.getCompound("Fighter");
+                if (fighterTag.hasUUID("Companion") && fighterTag.hasUUID("Owner")) {
+                    pad.fighter = new Fighter(
+                            fighterTag.getUUID("Companion"),
+                            fighterTag.getUUID("Owner"),
+                            fighterTag.getString("CompanionName"),
+                            fighterTag.getString("OwnerName"),
+                            fighterTag.getInt("EntityId"),
+                            fighterTag.getBoolean("Yielded"));
+                }
+            }
+            this.pads.add(pad);
+        }
+        this.readyOwners.clear();
+        for (Tag ready : tag.getList("Ready", Tag.TAG_INT_ARRAY)) {
+            this.readyOwners.add(NbtUtils.loadUUID(ready));
+        }
+        this.revision++;
+    }
+}

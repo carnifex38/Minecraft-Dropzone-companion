@@ -1,0 +1,112 @@
+package com.dorosz.dropzone.client.gui;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import com.dorosz.dropzone.client.gui.SparringBellLayout.Frame;
+import com.dorosz.dropzone.client.gui.SparringBellLayout.Rect;
+import com.dorosz.dropzone.sparring.SparringRules;
+
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class SparringBellLayoutTest {
+    private static final int[][] CANVASES = {
+            {320, 240}, {427, 240}, {480, 270}, {640, 360}, {854, 480}, {960, 540}, {1920, 1080}
+    };
+    private static final int NARROWEST_USABLE_SLOT = 70;
+    private static final int LOWEST_USABLE_SLOT = 22;
+    private static final int FEWEST_ROSTER_CELLS = 8;
+    private static final int SMALLEST_USABLE_RING = 80;
+
+    private static boolean inside(Rect outer, Rect inner) {
+        return inner.left() >= outer.left() && inner.top() >= outer.top() && inner.right() <= outer.right() && inner.bottom() <= outer.bottom();
+    }
+
+    private static boolean overlap(Rect first, Rect second) {
+        return first.left() < second.right() && second.left() < first.right() && first.top() < second.bottom() && second.top() < first.bottom();
+    }
+
+    private static List<Rect> everyPart(Frame frame) {
+        List<Rect> parts = new ArrayList<>();
+        parts.add(frame.title());
+        parts.add(frame.status());
+        parts.add(frame.redHeader());
+        parts.add(frame.blueHeader());
+        parts.addAll(frame.redSlots());
+        parts.addAll(frame.blueSlots());
+        parts.add(frame.ring());
+        parts.add(frame.rosterLabel());
+        parts.addAll(frame.rosterCells());
+        parts.add(frame.sizeButton());
+        parts.add(frame.restoreButton());
+        parts.add(frame.ringButton());
+        parts.add(frame.doneButton());
+        return parts;
+    }
+
+    @Test
+    void everyPartStaysInsideThePanelAndNoTwoPartsOverlapOnAnyCanvas() {
+        for (int[] canvas : CANVASES) {
+            for (int teamSize = SparringRules.MIN_TEAM_SIZE; teamSize <= SparringRules.MAX_TEAM_SIZE; teamSize++) {
+                Frame frame = SparringBellLayout.of(canvas[0], canvas[1], teamSize);
+                String where = canvas[0] + "x" + canvas[1] + " with teams of " + teamSize;
+                assertTrue(inside(new Rect(0, 0, canvas[0], canvas[1]), frame.panel()), "panel on " + where);
+                List<Rect> parts = everyPart(frame);
+                for (int first = 0; first < parts.size(); first++) {
+                    assertTrue(inside(frame.panel(), parts.get(first)), parts.get(first) + " inside the panel on " + where);
+                    for (int second = first + 1; second < parts.size(); second++) {
+                        assertFalse(overlap(parts.get(first), parts.get(second)), parts.get(first) + " and " + parts.get(second) + " on " + where);
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    void everySideShowsOneSlotPerFighterAndTheSlotsStayUsableOnTheSmallestCanvas() {
+        for (int[] canvas : CANVASES) {
+            for (int teamSize = SparringRules.MIN_TEAM_SIZE; teamSize <= SparringRules.MAX_TEAM_SIZE; teamSize++) {
+                Frame frame = SparringBellLayout.of(canvas[0], canvas[1], teamSize);
+                assertEquals(teamSize, frame.redSlots().size());
+                assertEquals(teamSize, frame.blueSlots().size());
+                for (int side = 0; side < SparringRules.TEAM_SIDES; side++) {
+                    for (Rect slot : frame.slots(side)) {
+                        assertTrue(slot.width() >= NARROWEST_USABLE_SLOT, "slot width " + slot.width() + " on " + canvas[0] + "x" + canvas[1]);
+                        assertTrue(slot.height() >= LOWEST_USABLE_SLOT, "slot height " + slot.height() + " on " + canvas[0] + "x" + canvas[1]);
+                    }
+                }
+                assertTrue(frame.ring().width() >= SMALLEST_USABLE_RING, "ring size " + frame.ring().width());
+                assertEquals(frame.ring().width(), frame.ring().height());
+                assertTrue(frame.rosterCells().size() >= FEWEST_ROSTER_CELLS, "roster cells " + frame.rosterCells().size());
+            }
+        }
+    }
+
+    @Test
+    void theRedSideIsLeftOfTheRingAndTheBlueSideRightOfIt() {
+        Frame frame = SparringBellLayout.of(640, 360, 3);
+        assertTrue(frame.redSlots().get(0).right() <= frame.ring().left());
+        assertTrue(frame.blueSlots().get(0).left() >= frame.ring().right());
+    }
+
+    @Test
+    void aPadAtTheEdgeOfTheRadiusIsDrawnInsideTheRing() {
+        int ringSize = 120;
+        int marker = 9;
+        int offset = SparringBellLayout.padCentreOffset(SparringRules.BELL_RADIUS, ringSize, marker);
+        assertTrue(offset + marker / 2 + 1 <= ringSize / 2, "offset " + offset);
+        assertEquals(-offset, SparringBellLayout.padCentreOffset(-SparringRules.BELL_RADIUS, ringSize, marker));
+        assertEquals(0, SparringBellLayout.padCentreOffset(0, ringSize, marker));
+    }
+
+    @Test
+    void theRosterScrollsOnlyAsFarAsItsLastCompanion() {
+        assertEquals(0, SparringBellLayout.firstRosterIndexShowing(5, 4, 10));
+        assertEquals(2, SparringBellLayout.firstRosterIndexShowing(5, 12, 10));
+        assertEquals(0, SparringBellLayout.firstRosterIndexShowing(-1, 12, 10));
+    }
+}

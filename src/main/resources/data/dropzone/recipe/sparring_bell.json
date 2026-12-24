@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "SSS",
+    " G ",
+    " F "
+  ],
+  "key": {
+    "S": {
+      "item": "minecraft:stick"
+    },
+    "G": {
+      "item": "minecraft:gold_ingot"
+    },
+    "F": {
+      "tag": "minecraft:fences"
+    }
+  },
+  "result": {
+    "id": "dropzone:sparring_bell",
+    "count": 1
+  }
+}

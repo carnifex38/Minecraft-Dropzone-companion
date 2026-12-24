@@ -76,6 +76,9 @@ import com.dorosz.dropzone.network.CompanionSpellAnimationSink;
 import com.dorosz.dropzone.network.CompanionWeaponSwingPayload;
 import com.dorosz.dropzone.network.CompanionWeaponSwingSink;
 import com.dorosz.dropzone.network.CompanionSpeechSink;
+import com.dorosz.dropzone.sparring.ModSparring;
+import com.dorosz.dropzone.sparring.SparringBellRequests;
+import com.dorosz.dropzone.network.SparringBellActionPayload;
 import com.dorosz.dropzone.worksite.ModWorkSiteBlockEntities;
 import com.dorosz.dropzone.worksite.ModWorkSiteBlocks;
 import com.dorosz.dropzone.worksite.ModWorkSiteItems;
@@ -226,6 +229,7 @@ public class Dropzone {
         ModWorkSiteBlocks.BLOCKS.register(modEventBus);
         ModWorkSiteBlockEntities.BLOCK_ENTITY_TYPES.register(modEventBus);
         ModWorkSiteItems.ITEMS.register(modEventBus);
+        ModSparring.register(modEventBus);
         ModRangerComponents.DATA_COMPONENTS.register(modEventBus);
         ModRangerItems.ITEMS.register(modEventBus);
         ModGrowthItems.ITEMS.register(modEventBus);
@@ -253,6 +257,8 @@ public class Dropzone {
     private void addCreativeTabItems(BuildCreativeModeTabContentsEvent event) {
         if (event.getTabKey() == CreativeModeTabs.FUNCTIONAL_BLOCKS) {
             event.accept(ModWorkSiteItems.WORK_SITE_MARKER);
+            event.accept(ModSparring.SPARRING_BELL_ITEM);
+            event.accept(ModSparring.SPARRING_PAD_ITEM);
         }
         if (event.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES) {
             event.accept(ModRangerItems.ANIMAL_TAG);
@@ -1002,6 +1008,15 @@ public class Dropzone {
                             && loadedBlockEntity(serverPlayer.serverLevel(), payload.pos()) instanceof WorkSiteMarkerBlockEntity site
                             && site.isPlacedBy(serverPlayer)) {
                         site.setCropPlan(payload.plan());
+                    }
+                }
+        );
+        event.registrar("1").playToServer(
+                SparringBellActionPayload.TYPE,
+                SparringBellActionPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer) {
+                        SparringBellRequests.handle(serverPlayer, payload);
                     }
                 }
         );

@@ -86,6 +86,7 @@ public class CompanionEmergencyRetreatGoal extends Goal {
     public boolean canUse() {
         LowHealthResponse response = this.companion.getLowHealthResponse();
         if (this.companion.getStance() == CombatStance.PASSIVE
+                || this.companion.sparring().isFighting()
                 || response == LowHealthResponse.STAND_GROUND
                 || !this.companion.isBelowRetreatHealth()
                 || this.companion.level().getGameTime() < this.cooldownUntilTick) {
@@ -280,7 +281,7 @@ public class CompanionEmergencyRetreatGoal extends Goal {
 
     @Override
     public boolean canContinueToUse() {
-        if (this.companion.getStance() == CombatStance.PASSIVE || this.trappedWithoutHealing) {
+        if (this.companion.getStance() == CombatStance.PASSIVE || this.trappedWithoutHealing || this.companion.sparring().isFighting()) {
             return false;
         }
         return this.phase == Phase.FLEEING || this.canKeepRecovering();

@@ -1,0 +1,463 @@
+package com.dorosz.dropzone.gametest;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import com.dorosz.dropzone.Dropzone;
+import com.dorosz.dropzone.ai.combat.WideSwingTargets;
+import com.dorosz.dropzone.entity.CombatStance;
+import com.dorosz.dropzone.entity.CompanionEntity;
+import com.dorosz.dropzone.entity.CompanionMode;
+import com.dorosz.dropzone.entity.ModEntityTypes;
+import com.dorosz.dropzone.sparring.ModSparring;
+import com.dorosz.dropzone.sparring.SparringBellBlockEntity;
+import com.dorosz.dropzone.sparring.SparringBellBlockEntity.PadView;
+import com.dorosz.dropzone.sparring.SparringPhase;
+import com.dorosz.dropzone.sparring.SparringRules;
+import com.dorosz.dropzone.sparring.SparringRules.OutcomeKind;
+import com.dorosz.dropzone.sparring.SparringRules.RingResult;
+import com.dorosz.dropzone.sparring.SparringYieldEvent;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.projectile.Arrow;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+@GameTestHolder(Dropzone.MODID)
+@PrefixGameTestTemplate(false)
+public final class SparringBellGameTests {
+    private SparringBellGameTests() {}
+
+    private static final int BELL_X = 15;
+    private static final int BELL_Z = 15;
+    private static final float A_BLOW_NOTHING_SURVIVES = 1000.0F;
+    private static final float A_HARDER_BLOW_STILL = 2000.0F;
+    private static final int TICKS_FOR_THE_BELL_TO_NOTICE = 3;
+    private static final int TICKS_FOR_THE_LOBBY_TO_NOTICE = 25;
+    private static final int TICKS_TO_WALK_TO_A_PAD = 60;
+    private static final float HEALTH_OF_THE_FIGHTER_MEANT_TO_LOSE = 8.0F;
+
+    private static final class Ring {
+        private final GameTestHelper helper;
+        private final OpenFloorScene scene;
+        private final ServerLevel level;
+        private final BlockPos bellPos;
+        private final List<BlockPos> blocks = new ArrayList<>();
+        private final SparringBellBlockEntity bell;
+
+        private Ring(GameTestHelper helper, int[][] padSpots) {
+            this.helper = helper;
+            this.scene = new OpenFloorScene(helper);
+            this.level = helper.getLevel();
+            this.bellPos = this.scene.at(BELL_X, BELL_Z);
+            this.level.setBlockAndUpdate(this.bellPos, ModSparring.SPARRING_BELL.get().defaultBlockState());
+            this.blocks.add(this.bellPos);
+            for (int[] spot : padSpots) {
+                BlockPos pad = this.scene.at(spot[0], spot[1]);
+                this.level.setBlockAndUpdate(pad, ModSparring.SPARRING_PAD.get().defaultBlockState());
+                this.blocks.add(pad);
+            }
+            helper.assertTrue(this.level.getBlockEntity(this.bellPos) instanceof SparringBellBlockEntity, "test setup: the bell has its block entity");
+            this.bell = (SparringBellBlockEntity) this.level.getBlockEntity(this.bellPos);
+            this.bell.relinkPads();
+            helper.assertValueEqual(this.bell.pads().size(), padSpots.length, "pads the bell linked");
+        }
+
+        private static Ring forADuel(GameTestHelper helper) {
+            return new Ring(helper, new int[][] {{12, 15}, {18, 15}});
+        }
+
+        private static Ring forTeamsOfTwo(GameTestHelper helper) {
+            Ring ring = new Ring(helper, new int[][] {{12, 14}, {12, 16}, {18, 14}, {18, 16}});
+            ring.helper.assertTrue(ring.bell.setTeamSize(2), "test setup: the board takes teams of two");
+            return ring;
+        }
+
+        private List<BlockPos> padsOf(int side) {
+            List<BlockPos> pads = new ArrayList<>();
+            for (PadView pad : this.bell.pads()) {
+                if (pad.side() == side && pad.open()) {
+                    pads.add(pad.pos());
+                }
+            }
+            return pads;
+        }
+
+        private CompanionEntity fighter(ServerPlayer owner, int x, int z, CompanionMode mode, boolean thinks) {
+            CompanionEntity companion = this.scene.swordCompanion(owner, x, z, CombatStance.REACTIVE);
+            companion.setMode(mode);
+            companion.setNoAi(!thinks);
+            return companion;
+        }
+
+        private void put(ServerPlayer owner, CompanionEntity companion, int side, int padOfThatSide) {
+            BlockPos pad = this.padsOf(side).get(padOfThatSide);
+            this.helper.assertTrue(this.bell.assign(owner, pad, companion.getUUID()), "test setup: the board takes " + companion.getUUID());
+        }
+
+        private PadView padOf(CompanionEntity companion) {
+            for (PadView pad : this.bell.pads()) {
+                if (pad.fighter() != null && pad.fighter().companionId().equals(companion.getUUID())) {
+                    return pad;
+                }
+            }
+            return null;
+        }
+
+        private boolean boardIsEmpty() {
+            return this.bell.pads().stream().allMatch(pad -> pad.fighter() == null);
+        }
+
+        private void knockDown(CompanionEntity victim, CompanionEntity attacker) {
+            victim.hurt(this.level.damageSources().mobAttack(attacker), A_BLOW_NOTHING_SURVIVES);
+        }
+
+        private void finish(Runnable checks) {
+            this.scene.finish(() -> {
+                try {
+                    checks.run();
+                } finally {
+                    for (BlockPos block : this.blocks) {
+                        this.level.setBlockAndUpdate(block, Blocks.AIR.defaultBlockState());
+                    }
+                }
+            });
+        }
+    }
+
+    private static void assertBackTo(GameTestHelper helper, CompanionEntity companion, CompanionMode mode, String who) {
+        helper.assertTrue(!companion.sparring().isEnlisted(), who + " is off the board");
+        helper.assertValueEqual(companion.getMode(), mode, "the mode of " + who + " after the match");
+    }
+
+    @GameTest(template = "empty", batch = "sparringDuel", timeoutTicks = 2600)
+    public static void aDuelEndsWithTheLoserYieldedAtOneHealthAndEveryoneBackInTheirMode(GameTestHelper helper) {
+        Ring ring = Ring.forADuel(helper);
+        ServerPlayer owner = ring.scene.owner(15, 22);
+        CompanionEntity red = ring.fighter(owner, 11, 13, CompanionMode.FOLLOW, true);
+        CompanionEntity blue = ring.fighter(owner, 19, 13, CompanionMode.WANDER, true);
+        CompanionEntity bystander = ring.fighter(owner, 15, 17, CompanionMode.STAY, true);
+        Mob villager = ring.scene.standingStill(EntityType.VILLAGER, 15, 13);
+        helper.assertTrue(ring.bell.setRestoreHealth(false), "test setup: Restore health is switched off");
+        ring.put(owner, red, SparringRules.RED, 0);
+        ring.put(owner, blue, SparringRules.BLUE, 0);
+        helper.assertValueEqual(red.getMode(), CompanionMode.STAY, "the mode of a companion waiting on its pad");
+        boolean[] rung = new boolean[1];
+        boolean[] done = new boolean[1];
+        List<SparringYieldEvent> yields = new ArrayList<>();
+        BlockPos bellOfThisDuel = ring.bell.getBlockPos();
+        NeoForge.EVENT_BUS.addListener(SparringYieldEvent.class, event -> {
+            if (event.bell().equals(bellOfThisDuel)) {
+                yields.add(event);
+            }
+        });
+
+        helper.runAfterDelay(TICKS_TO_WALK_TO_A_PAD, () -> {
+            helper.assertTrue(red.isAtStayPost(), "the red fighter walked to its pad, it stands at " + red.position());
+            helper.assertTrue(blue.isAtStayPost(), "the blue fighter walked to its pad, it stands at " + blue.position());
+            helper.assertTrue(!red.isInSittingPose() && !blue.isInSittingPose(), "fighters stand on their pads");
+            blue.setHealth(HEALTH_OF_THE_FIGHTER_MEANT_TO_LOSE);
+            helper.assertValueEqual(ring.bell.ring(owner), RingResult.STARTS, "the only owner on the board rings the bell at once");
+            helper.assertValueEqual(ring.bell.phase(), SparringPhase.RUNNING, "the phase after the bell");
+            rung[0] = true;
+        });
+        helper.onEachTick(() -> {
+            if (!rung[0] || done[0]) {
+                return;
+            }
+            for (CompanionEntity fighter : List.of(red, blue)) {
+                helper.assertTrue(fighter.isAlive() && fighter.getHealth() >= SparringRules.YIELD_HEALTH,
+                        "a fighter never drops below 1 health, but one has " + fighter.getHealth());
+            }
+            helper.assertTrue(bystander.getTarget() == null, "the bystander companion takes no target in the match");
+            if (ring.bell.phase() != SparringPhase.LOBBY) {
+                return;
+            }
+            done[0] = true;
+            ring.finish(() -> {
+                helper.assertValueEqual(ring.bell.lastOutcome(), SparringRules.Outcome.wonBy(SparringRules.RED), "how the duel ended");
+                helper.assertValueEqual(blue.getHealth(), SparringRules.YIELD_HEALTH, "the health of the fighter who yielded");
+                helper.assertTrue(blue.isAlive() && !blue.isDeadOrDying(), "the fighter who yielded is alive");
+                helper.assertTrue(red.isAlive() && red.getHealth() > SparringRules.YIELD_HEALTH, "the winner is alive and above the yielding line");
+                helper.assertTrue(red.getHealth() < red.getMaxHealth(), "the loser landed blows on the winner, whose health is " + red.getHealth());
+                helper.assertTrue(ring.boardIsEmpty(), "the board is cleared after the match");
+                helper.assertValueEqual(yields.size(), 1, "how many fighters the match reported as yielded");
+                SparringYieldEvent yield = yields.get(0);
+                helper.assertValueEqual(yield.fighterId(), blue.getUUID(), "the fighter the yield names");
+                helper.assertValueEqual(yield.side(), SparringRules.BLUE, "the side the yield names");
+                helper.assertValueEqual(yield.cause(), SparringYieldEvent.Cause.KNOCKED_DOWN, "why the fighter yielded");
+                helper.assertTrue(yield.broughtDownBy().orElse(null) == red, "the yield names the opponent who landed the last blow");
+                assertBackTo(helper, red, CompanionMode.FOLLOW, "the red fighter");
+                assertBackTo(helper, blue, CompanionMode.WANDER, "the blue fighter");
+                helper.assertTrue(red.getTarget() == null && blue.getTarget() == null, "nobody keeps a target after the match");
+                helper.assertValueEqual(bystander.getHealth(), bystander.getMaxHealth(), "the health of the companion beside the ring");
+                helper.assertValueEqual(bystander.getMode(), CompanionMode.STAY, "the mode of the companion beside the ring");
+                helper.assertValueEqual(villager.getHealth(), villager.getMaxHealth(), "the health of the villager beside the ring");
+            });
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void aFighterIsNeverTakenBelowOneHealthByAnOpponentAHostileOrTheWorld(GameTestHelper helper) {
+        Ring ring = Ring.forADuel(helper);
+        ServerPlayer owner = ring.scene.owner(15, 22);
+        CompanionEntity red = ring.fighter(owner, 12, 15, CompanionMode.WANDER, false);
+        CompanionEntity blue = ring.fighter(owner, 18, 15, CompanionMode.WANDER, false);
+        Mob zombie = ring.scene.standingStill(EntityType.ZOMBIE, 15, 12);
+        helper.assertTrue(ring.bell.setRestoreHealth(false), "test setup: Restore health is switched off");
+        ring.put(owner, red, SparringRules.RED, 0);
+        ring.put(owner, blue, SparringRules.BLUE, 0);
+        helper.assertValueEqual(ring.bell.ring(owner), RingResult.STARTS, "the bell starts the match");
+
+        ring.knockDown(red, blue);
+        helper.assertValueEqual(red.getHealth(), SparringRules.YIELD_HEALTH, "health after an opponent's blow nothing would survive");
+        red.hurt(ring.level.damageSources().magic(), A_HARDER_BLOW_STILL);
+        helper.assertValueEqual(red.getHealth(), SparringRules.YIELD_HEALTH, "health after magic nothing would survive");
+        blue.hurt(ring.level.damageSources().mobAttack(zombie), A_BLOW_NOTHING_SURVIVES);
+        helper.assertValueEqual(blue.getHealth(), SparringRules.YIELD_HEALTH, "health after a zombie's blow nothing would survive");
+        helper.assertTrue(red.isAlive() && blue.isAlive(), "both fighters are alive");
+
+        helper.runAfterDelay(TICKS_FOR_THE_BELL_TO_NOTICE, () -> ring.finish(() -> {
+            helper.assertValueEqual(ring.bell.phase(), SparringPhase.LOBBY, "the phase once both fighters yielded");
+            helper.assertValueEqual(ring.bell.lastOutcome().kind(), OutcomeKind.DRAW, "nobody standing is a draw");
+            helper.assertValueEqual(red.getHealth(), SparringRules.YIELD_HEALTH, "health is left alone with Restore health off");
+        }));
+    }
+
+    @GameTest(template = "empty")
+    public static void fightersHurtOnlyTheirOpponentsAndOutsidersCannotHurtFighters(GameTestHelper helper) {
+        Ring ring = Ring.forTeamsOfTwo(helper);
+        ServerPlayer owner = ring.scene.owner(15, 22);
+        ServerPlayer stranger = ring.scene.owner(17, 22);
+        CompanionEntity red = ring.fighter(owner, 12, 14, CompanionMode.WANDER, false);
+        CompanionEntity secondRed = ring.fighter(owner, 12, 16, CompanionMode.WANDER, false);
+        CompanionEntity blue = ring.fighter(owner, 18, 14, CompanionMode.WANDER, false);
+        CompanionEntity secondBlue = ring.fighter(owner, 18, 16, CompanionMode.WANDER, false);
+        CompanionEntity bystander = ring.fighter(owner, 15, 18, CompanionMode.STAY, false);
+        Mob villager = ring.scene.standingStill(EntityType.VILLAGER, 15, 13);
+        ring.put(owner, red, SparringRules.RED, 0);
+        ring.put(owner, secondRed, SparringRules.RED, 1);
+        ring.put(owner, blue, SparringRules.BLUE, 0);
+        ring.put(owner, secondBlue, SparringRules.BLUE, 1);
+
+        helper.assertTrue(red.isAlliedTo(blue), "before the bell every companion of one owner is an ally");
+        helper.assertValueEqual(ring.bell.ring(owner), RingResult.STARTS, "the bell starts the match");
+        var sources = ring.level.damageSources();
+        ring.finish(() -> {
+            helper.assertTrue(!villager.hurt(sources.mobAttack(red), 5.0F), "a fighter's blow does not hurt a villager");
+            Arrow arrow = new Arrow(ring.level, red, new ItemStack(Items.ARROW), null);
+            helper.assertTrue(!villager.hurt(sources.arrow(arrow, red), 5.0F), "a fighter's arrow does not hurt a villager");
+            helper.assertTrue(!villager.hurt(sources.indirectMagic(red, red), 5.0F), "a fighter's spell does not hurt a villager");
+            helper.assertTrue(!bystander.hurt(sources.mobAttack(red), 5.0F), "a fighter's blow does not hurt a companion outside the match");
+            helper.assertTrue(!secondRed.hurt(sources.mobAttack(red), 5.0F), "a fighter's blow does not hurt its own side");
+            helper.assertTrue(!red.hurt(sources.mobAttack(bystander), 5.0F), "a companion outside the match does not hurt a fighter");
+            helper.assertTrue(!red.hurt(sources.playerAttack(stranger), 5.0F), "a player does not hurt a fighter");
+            helper.assertValueEqual(villager.getHealth(), villager.getMaxHealth(), "the villager's health");
+            helper.assertValueEqual(bystander.getHealth(), bystander.getMaxHealth(), "the bystander's health");
+            helper.assertValueEqual(red.getHealth(), red.getMaxHealth(), "the red fighter's health");
+            helper.assertValueEqual(secondRed.getHealth(), secondRed.getMaxHealth(), "the second red fighter's health");
+
+            helper.assertTrue(blue.hurt(sources.mobAttack(red), 3.0F), "a fighter's blow hurts an opponent");
+            helper.assertTrue(blue.getHealth() < blue.getMaxHealth(), "the opponent lost health");
+
+            helper.assertTrue(!red.isAlliedTo(blue), "opponents are not allies while the match runs");
+            helper.assertTrue(red.isAlliedTo(secondRed), "fighters of one side stay allies");
+            helper.assertTrue(WideSwingTargets.mayCatch(red, blue), "a wide swing may catch an opponent");
+            helper.assertTrue(!WideSwingTargets.mayCatch(red, secondRed), "a wide swing never catches the fighter's own side");
+            helper.assertTrue(!WideSwingTargets.mayCatch(red, villager), "a wide swing never catches a villager");
+            helper.assertTrue(!WideSwingTargets.mayCatch(red, bystander), "a wide swing never catches a companion outside the match");
+            helper.assertTrue(!WideSwingTargets.mayCatch(bystander, red), "an outsider's wide swing never catches a fighter");
+
+            bystander.setTarget(red);
+            helper.assertTrue(bystander.getTarget() == null, "a companion outside the match cannot target a fighter");
+            red.setTarget(bystander);
+            helper.assertTrue(red.getTarget() == null, "a fighter cannot target a companion outside the match");
+            red.setTarget(secondRed);
+            helper.assertTrue(red.getTarget() == null, "a fighter cannot target its own side");
+            red.setTarget(blue);
+            helper.assertTrue(red.getTarget() == blue, "a fighter targets an opponent");
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void aMatchOfTwoAgainstTwoEndsOnlyWhenBothFightersOfASideHaveYielded(GameTestHelper helper) {
+        Ring ring = Ring.forTeamsOfTwo(helper);
+        ServerPlayer owner = ring.scene.owner(15, 22);
+        CompanionEntity red = ring.fighter(owner, 12, 14, CompanionMode.WANDER, false);
+        CompanionEntity secondRed = ring.fighter(owner, 12, 16, CompanionMode.STAY, false);
+        CompanionEntity blue = ring.fighter(owner, 18, 14, CompanionMode.WANDER, false);
+        CompanionEntity secondBlue = ring.fighter(owner, 18, 16, CompanionMode.WANDER, false);
+        ring.put(owner, red, SparringRules.RED, 0);
+        ring.put(owner, secondRed, SparringRules.RED, 1);
+        helper.assertValueEqual(ring.bell.ring(owner), RingResult.CANNOT_START, "ringing the bell while the blue side is empty");
+        ring.put(owner, blue, SparringRules.BLUE, 0);
+        ring.put(owner, secondBlue, SparringRules.BLUE, 1);
+        helper.assertValueEqual(ring.bell.ring(owner), RingResult.STARTS, "the bell starts the match");
+        blue.hurt(ring.level.damageSources().mobAttack(red), 4.0F);
+
+        ring.knockDown(red, blue);
+        helper.runAfterDelay(TICKS_FOR_THE_BELL_TO_NOTICE, () -> {
+            helper.assertValueEqual(ring.bell.phase(), SparringPhase.RUNNING, "the phase with one red fighter still standing");
+            helper.assertTrue(ring.padOf(red) != null && ring.padOf(red).fighter().yielded(), "the board shows the first red fighter as yielded");
+            assertBackTo(helper, red, CompanionMode.WANDER, "the yielded red fighter");
+            helper.assertValueEqual(red.getHealth(), red.getMaxHealth(), "Restore health heals a fighter that yielded");
+            helper.assertTrue(!red.hurt(ring.level.damageSources().mobAttack(blue), 5.0F), "a fighter that yielded cannot be hurt by a fighter");
+            blue.setTarget(red);
+            helper.assertTrue(blue.getTarget() == null, "a fighter that yielded cannot be targeted by a fighter");
+            ring.knockDown(secondRed, secondBlue);
+        });
+        helper.runAfterDelay(2 * TICKS_FOR_THE_BELL_TO_NOTICE, () -> ring.finish(() -> {
+            helper.assertValueEqual(ring.bell.phase(), SparringPhase.LOBBY, "the phase once the whole red side yielded");
+            helper.assertValueEqual(ring.bell.lastOutcome(), SparringRules.Outcome.wonBy(SparringRules.BLUE), "the outcome");
+            helper.assertTrue(ring.boardIsEmpty(), "the board is cleared after the match");
+            assertBackTo(helper, secondRed, CompanionMode.STAY, "the second red fighter");
+            helper.assertValueEqual(secondRed.getStayPost().orElse(null), ring.scene.at(12, 16), "the post the second red fighter stays at again");
+            assertBackTo(helper, blue, CompanionMode.WANDER, "the blue fighter");
+            assertBackTo(helper, secondBlue, CompanionMode.WANDER, "the second blue fighter");
+            helper.assertValueEqual(blue.getHealth(), blue.getMaxHealth(), "Restore health heals the winners");
+        }));
+    }
+
+    @GameTest(template = "empty")
+    public static void theBoardAndItsFightersSurviveSavingAndLoading(GameTestHelper helper) {
+        Ring ring = Ring.forTeamsOfTwo(helper);
+        ServerPlayer owner = ring.scene.owner(15, 22);
+        CompanionEntity red = ring.fighter(owner, 12, 14, CompanionMode.WANDER, false);
+        CompanionEntity blue = ring.fighter(owner, 18, 14, CompanionMode.FOLLOW, false);
+        ring.finish(() -> {
+            BlockPos spare = ring.padsOf(SparringRules.RED).get(1);
+            helper.assertTrue(ring.bell.setPadSide(spare, SparringRules.BLUE), "an empty pad moves to the other side");
+            helper.assertTrue(ring.bell.setRestoreHealth(false), "Restore health is switched off");
+            ring.put(owner, red, SparringRules.RED, 0);
+            ring.put(owner, blue, SparringRules.BLUE, 0);
+
+            SparringBellBlockEntity waiting = reloaded(ring);
+            helper.assertValueEqual(waiting.pads(), ring.bell.pads(), "the loaded pads, their sides and their fighters");
+            helper.assertValueEqual(waiting.teamSize(), 2, "the loaded team size");
+            helper.assertTrue(!waiting.restoresHealth(), "the loaded Restore health switch");
+            helper.assertValueEqual(waiting.phase(), SparringPhase.LOBBY, "the loaded phase of a waiting board");
+
+            CompanionEntity waitingRed = reloaded(helper, red);
+            helper.assertTrue(waitingRed.sparring().isEnlistedAt(ring.bellPos), "a loaded fighter still belongs to its bell");
+            helper.assertTrue(!waitingRed.sparring().isFighting(), "a loaded waiting fighter is not fighting");
+            helper.assertValueEqual(waitingRed.sparring().modeToReturnTo(), CompanionMode.WANDER, "the mode a loaded fighter returns to");
+            helper.assertValueEqual(waitingRed.getMode(), CompanionMode.STAY, "the mode of a loaded waiting fighter");
+            helper.assertTrue(!waitingRed.isOrderedToSit(), "a loaded waiting fighter stands");
+
+            helper.assertValueEqual(ring.bell.ring(owner), RingResult.STARTS, "the bell starts the match");
+            SparringBellBlockEntity running = reloaded(ring);
+            helper.assertValueEqual(running.phase(), SparringPhase.RUNNING, "the loaded phase of a running match");
+            helper.assertValueEqual(running.pads(), ring.bell.pads(), "the loaded pads of a running match");
+            CompanionEntity fightingBlue = reloaded(helper, blue);
+            helper.assertTrue(fightingBlue.sparring().isFighting(), "a loaded fighter of a running match is fighting");
+            helper.assertValueEqual(fightingBlue.sparring().modeToReturnTo(), CompanionMode.FOLLOW, "the mode a loaded fighter returns to");
+        });
+    }
+
+    private static SparringBellBlockEntity reloaded(Ring ring) {
+        CompoundTag saved = ring.bell.saveWithoutMetadata(ring.level.registryAccess());
+        SparringBellBlockEntity loaded = new SparringBellBlockEntity(ring.bellPos, ring.bell.getBlockState());
+        loaded.loadWithComponents(saved, ring.level.registryAccess());
+        return loaded;
+    }
+
+    private static CompanionEntity reloaded(GameTestHelper helper, CompanionEntity companion) {
+        CompoundTag saved = companion.saveWithoutId(new CompoundTag());
+        CompanionEntity loaded = ModEntityTypes.COMPANION.get().create(helper.getLevel());
+        helper.assertTrue(loaded != null, "test setup: companion creation failed");
+        loaded.load(saved);
+        return loaded;
+    }
+
+    @GameTest(template = "empty")
+    public static void twoOwnersEachPressReadyAndNobodyMovesAnotherPlayersCompanion(GameTestHelper helper) {
+        Ring ring = Ring.forADuel(helper);
+        ServerPlayer anna = ring.scene.owner(13, 22);
+        ServerPlayer boris = ring.scene.owner(17, 22);
+        ServerPlayer onlooker = ring.scene.owner(15, 24);
+        CompanionEntity annas = ring.fighter(anna, 12, 15, CompanionMode.WANDER, false);
+        CompanionEntity boriss = ring.fighter(boris, 18, 15, CompanionMode.WANDER, false);
+        ring.finish(() -> {
+            BlockPos redPad = ring.padsOf(SparringRules.RED).get(0);
+            helper.assertTrue(!ring.bell.assign(boris, redPad, annas.getUUID()), "a player cannot put another player's companion on the board");
+            ring.put(anna, annas, SparringRules.RED, 0);
+            helper.assertTrue(!ring.bell.assign(boris, redPad, boriss.getUUID()), "a taken pad takes no second fighter");
+            helper.assertTrue(!ring.bell.remove(boris, annas.getUUID()), "a player cannot take another player's companion off the board");
+            ring.put(boris, boriss, SparringRules.BLUE, 0);
+            helper.assertValueEqual(ring.padOf(annas).fighter().ownerId(), anna.getUUID(), "the owner the board shows for a fighter");
+
+            helper.assertValueEqual(ring.bell.ring(onlooker), RingResult.NOT_ON_THE_BOARD, "a player with no fighter cannot ring the bell");
+            helper.assertValueEqual(ring.bell.ring(anna), RingResult.MARKED_READY, "the first of two owners is marked ready");
+            helper.assertValueEqual(ring.bell.phase(), SparringPhase.LOBBY, "the match waits for the second owner");
+            helper.assertTrue(ring.bell.readyOwners().contains(anna.getUUID()), "the board shows the first owner as ready");
+            helper.assertValueEqual(ring.bell.ring(boris), RingResult.STARTS, "the second owner's Ready starts the match");
+            helper.assertValueEqual(ring.bell.phase(), SparringPhase.RUNNING, "the phase once both are ready");
+            helper.assertTrue(annas.sparring().isFighting() && boriss.sparring().isFighting(), "both fighters are fighting");
+            helper.assertTrue(!ring.bell.remove(anna, annas.getUUID()), "a fighter is not taken off the board during a match");
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void aHostileHuntingAFighterCallsTheMatchOff(GameTestHelper helper) {
+        Ring ring = Ring.forADuel(helper);
+        ServerPlayer owner = ring.scene.owner(15, 22);
+        CompanionEntity red = ring.fighter(owner, 12, 15, CompanionMode.WANDER, false);
+        CompanionEntity blue = ring.fighter(owner, 18, 15, CompanionMode.FOLLOW, false);
+        Mob zombie = ring.scene.standingStill(EntityType.ZOMBIE, 15, 12);
+        ring.put(owner, red, SparringRules.RED, 0);
+        ring.put(owner, blue, SparringRules.BLUE, 0);
+        helper.assertValueEqual(ring.bell.ring(owner), RingResult.STARTS, "the bell starts the match");
+        blue.hurt(ring.level.damageSources().mobAttack(red), 6.0F);
+        zombie.setTarget(red);
+
+        helper.runAfterDelay(12, () -> ring.finish(() -> {
+            helper.assertValueEqual(ring.bell.phase(), SparringPhase.LOBBY, "the phase after a zombie went for a fighter");
+            helper.assertValueEqual(ring.bell.lastOutcome().kind(), OutcomeKind.CALLED_OFF, "how the match ended");
+            assertBackTo(helper, red, CompanionMode.WANDER, "the red fighter");
+            assertBackTo(helper, blue, CompanionMode.FOLLOW, "the blue fighter");
+            helper.assertValueEqual(blue.getHealth(), blue.getMaxHealth(), "Restore health heals the fighters of a match that was called off");
+            helper.assertTrue(zombie.hurt(ring.level.damageSources().mobAttack(red), 2.0F), "a former fighter can defend itself again");
+        }));
+    }
+
+    @GameTest(template = "empty")
+    public static void anOrderInTheLobbyTakesACompanionOffTheBoardAndAMatchIgnoresOrders(GameTestHelper helper) {
+        Ring ring = Ring.forADuel(helper);
+        ServerPlayer owner = ring.scene.owner(15, 22);
+        CompanionEntity red = ring.fighter(owner, 12, 15, CompanionMode.WANDER, false);
+        CompanionEntity blue = ring.fighter(owner, 18, 15, CompanionMode.WANDER, false);
+        ring.put(owner, red, SparringRules.RED, 0);
+        red.setMode(CompanionMode.FOLLOW);
+        helper.assertTrue(!red.sparring().isEnlisted(), "an order in the lobby takes the companion off the board");
+        helper.assertValueEqual(red.getMode(), CompanionMode.FOLLOW, "the ordered mode");
+
+        helper.runAfterDelay(TICKS_FOR_THE_LOBBY_TO_NOTICE, () -> {
+            helper.assertTrue(ring.boardIsEmpty(), "the board dropped the companion that was ordered away");
+            ring.put(owner, red, SparringRules.RED, 0);
+            ring.put(owner, blue, SparringRules.BLUE, 0);
+            helper.assertValueEqual(ring.bell.ring(owner), RingResult.STARTS, "the bell starts the match");
+            red.setMode(CompanionMode.HOME);
+            helper.assertValueEqual(red.getMode(), CompanionMode.STAY, "a fighter's mode during a match");
+            helper.assertTrue(red.sparring().isFighting(), "an order during a match changes nothing");
+        });
+        helper.runAfterDelay(TICKS_FOR_THE_LOBBY_TO_NOTICE + TICKS_FOR_THE_BELL_TO_NOTICE, () -> ring.finish(() -> {
+            ring.level.setBlockAndUpdate(ring.bellPos, Blocks.AIR.defaultBlockState());
+            assertBackTo(helper, red, CompanionMode.FOLLOW, "the red fighter of a broken bell");
+            assertBackTo(helper, blue, CompanionMode.WANDER, "the blue fighter of a broken bell");
+            LivingEntity target = red.getTarget();
+            helper.assertTrue(target == null, "nobody keeps a target once the bell is gone");
+        }));
+    }
+}

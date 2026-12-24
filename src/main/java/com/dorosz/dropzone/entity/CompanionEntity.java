@@ -65,6 +65,7 @@ import com.dorosz.dropzone.ai.combat.CompanionAttackOrder;
 import com.dorosz.dropzone.ai.combat.OwnerCredit;
 import com.dorosz.dropzone.ai.combat.OwnerStrikeMemory;
 import com.dorosz.dropzone.ai.combat.CompanionOrderedAttackGoal;
+import com.dorosz.dropzone.ai.combat.CompanionSparringTargetGoal;
 import com.dorosz.dropzone.ai.combat.CompanionDefendOwnerGoal;
 import com.dorosz.dropzone.ai.combat.CompanionEmergencyRetreatGoal;
 import com.dorosz.dropzone.ai.combat.CompanionEquipmentUpgradeGoal;
@@ -128,6 +129,8 @@ import com.dorosz.dropzone.social.PersonalityDefinition;
 import com.dorosz.dropzone.social.UndergroundDepthBand;
 import com.dorosz.dropzone.social.PersonalityRegistry;
 import com.dorosz.dropzone.social.PlayerRelations;
+import com.dorosz.dropzone.sparring.SparringEngagement;
+import com.dorosz.dropzone.sparring.SparringRules;
 import com.dorosz.dropzone.social.RelationshipData;
 import com.dorosz.dropzone.social.RelationshipMemoryEntry;
 import com.dorosz.dropzone.social.RelationshipTier;
@@ -626,7 +629,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     }
 
     public void setMode(CompanionMode mode) {
-        if (this.isAwayRecovering()) {
+        if (this.isAwayRecovering() || !this.sparring.letsTheModeChange()) {
             return;
         }
         this.ownerAbsence.forget();
@@ -713,6 +716,9 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     }
 
     public boolean isWithinStayGuardRadius(Entity entity) {
+        if (this.sparring.isEnlisted()) {
+            return this.sparring.isInsideTheRing(entity);
+        }
         return this.getMode() != CompanionMode.STAY
                 || this.stayPost == null
                 || entity.position().distanceToSqr(this.stayPostCenter()) <= STAY_GUARD_RADIUS_SQR;
@@ -736,7 +742,10 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
     @Override
     public boolean canAttack(LivingEntity target) {
-        return !this.isAllyPlayer(target) && super.canAttack(target) && this.isWithinStayGuardRadius(target);
+        return !this.isAllyPlayer(target)
+                && SparringEngagement.mayTarget(this, target)
+                && super.canAttack(target)
+                && this.isWithinStayGuardRadius(target);
     }
 
     public void resyncMode() {
@@ -2254,6 +2263,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             }
             AnimalCopyKeeper.maintain(this);
             this.pinBaseAttackDamage();
+            this.sparring.tick();
             this.syncMovementRestriction();
             this.rememberBeingAwayFromHome();
             if (CompanionCombat.integration().suspendsAiForSwing(this)) {
@@ -2406,11 +2416,25 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     private final PassiveBond passiveBond = new PassiveBond();
     private final CompanionConversation conversation = new CompanionConversation(this);
     private final CompanionSleep sleep = new CompanionSleep(this);
+    private final CompanionSparring sparring = new CompanionSparring(this);
     private final CompanionBedRest bedRest = new CompanionBedRest(this);
     private final LineMemory lineMemory = new LineMemory();
 
     public CompanionAttention attention() {
         return this.attention;
+    }
+
+    public CompanionSparring sparring() {
+        return this.sparring;
+    }
+
+    @Nullable
+    BlockPos wanderAnchor() {
+        return this.wanderAnchor;
+    }
+
+    void restoreWanderAnchor(BlockPos anchor) {
+        this.wanderAnchor = anchor;
     }
 
     public CompanionSleep sleep() {
@@ -2617,7 +2641,9 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     public static final int COMBAT_PURSUIT_MAX_EXTENSION = 32;
 
     private void syncMovementRestriction() {
-        if (this.getMode() == CompanionMode.HOME && this.getHomePos().isPresent()) {
+        if (this.sparring.isEnlisted()) {
+            this.restrictTo(this.sparring.bellPos().orElseThrow(), SparringRules.BELL_RADIUS);
+        } else if (this.getMode() == CompanionMode.HOME && this.getHomePos().isPresent()) {
             BlockPos center = this.getHomePos().get();
             int radius = this.workJobRunning ? this.getWorkRadius() : this.getHomeRadius();
             this.restrictTo(center, this.combatAwareRadius(center, radius));
@@ -2746,6 +2772,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
         this.goalSelector.addGoal(11, new RandomLookAroundGoal(this));
 
+        this.targetSelector.addGoal(0, new CompanionSparringTargetGoal(this));
         this.targetSelector.addGoal(0, new CompanionOrderedAttackGoal(this));
         this.targetSelector.addGoal(1, new CompanionDefendOwnerGoal(this));
         this.targetSelector.addGoal(2, new CompanionAssistOwnerGoal(this));
@@ -2816,6 +2843,9 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
     @Override
     public boolean isAlliedTo(Entity entity) {
+        if (SparringEngagement.areOpponents(this, entity)) {
+            return false;
+        }
         if (super.isAlliedTo(entity)) {
             return true;
         }
@@ -2843,6 +2873,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             CompanionRegistry.forget(serverLevel.getServer(), this.getUUID());
         }
 
+        this.sparring.forfeit();
         this.setTame(false, false);
         this.setOwnerUUID(null);
         this.entityData.set(DATA_HOME_POS, Optional.empty());
@@ -2955,7 +2986,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
     @Override
     public void setTarget(@Nullable LivingEntity target) {
-        if (target != null && this.isAllyPlayer(target)) {
+        if (target != null && (this.isAllyPlayer(target) || !SparringEngagement.mayTarget(this, target))) {
             return;
         }
 
@@ -3376,6 +3407,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         double reachSqr = Mth.square(this.getAttributeValue(Attributes.ENTITY_INTERACTION_RANGE));
         for (LivingEntity nearby : this.level().getEntitiesOfClass(LivingEntity.class, primaryTarget.getBoundingBox().inflate(1.0D, 0.25D, 1.0D))) {
             if (nearby == this || nearby == primaryTarget || this.isAlliedTo(nearby)
+                    || !SparringEngagement.mayStrike(this, nearby)
                     || (nearby instanceof ArmorStand armorStand && armorStand.isMarker())
                     || this.distanceToSqr(nearby) >= reachSqr) {
                 continue;
@@ -3897,6 +3929,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         if (this.stayPost != null) {
             tag.put("StayPost", NbtUtils.writeBlockPos(this.stayPost));
         }
+        this.sparring.save(tag);
         tag.putString("Stance", this.getStance().name());
         tag.putString("Profile", this.getStoredProfile().name());
         tag.putString("TetherDistance", this.getTetherDistance().name());
@@ -4017,6 +4050,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         if (this.getMode() == CompanionMode.STAY) {
             NbtUtils.readBlockPos(tag, "StayPost").ifPresent(this::setStayPost);
         }
+        this.sparring.load(tag);
         if (tag.contains("Stance")) {
             try {
                 this.setStance(CombatStance.valueOf(tag.getString("Stance")));

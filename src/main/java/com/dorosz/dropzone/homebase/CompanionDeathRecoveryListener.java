@@ -61,6 +61,7 @@ public final class CompanionDeathRecoveryListener {
         Player witnessOwner = companion.getOwner() instanceof Player player ? player : null;
 
         event.setCanceled(true);
+        companion.sparring().forfeit();
         if (witnessOwner != null) {
             CompanionConversation.recordAdventure(
                     serverLevel, witnessOwner.getUUID(), AdventureEvent.Kind.FALL, CompanionConversation.PRIORITY_FALL,

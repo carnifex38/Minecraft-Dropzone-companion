@@ -1395,6 +1395,27 @@ On 2026-12-22 the maintainer tried two pathfinding builds in the real pack, foun
 - From source: check out the row's tag and run `gradlew jar`; the build of a tag has given the same jar bytes each time it was tried. To take `master` back to the first row, revert the commits made after its tag; do not reset a pushed branch.
 - Do not give either tag a name that starts with `vanilla-v` or `integrations-v`: those names start the release workflow.
 
+## Sparring bell live check (2026-12-23)
+
+Pinned by 23 unit tests (`SparringRulesTest`, `SparringRoleTest`, `SparringBellLayoutTest`) and 8 GameTests (`SparringBellGameTests`): a duel of two thinking companions that ends with the loser at 1 health and both back in their modes while a companion and a villager beside the ring stay unhurt, the health floor against an opponent, a zombie and magic, the hit and target rules in a two-against-two, a two-against-two that ends only when a whole side has yielded, saving and loading the board and its fighters, two owners pressing Ready, a zombie calling the match off, and orders in the lobby and during a match. Nothing has been seen in a client. The duel test lowers one fighter's health before the bell, because two equal companions knock each other down in the same tick and draw.
+
+No test sees the screen, the models, the sound, or a match with Better Combat or Epic Fight. In a creative world, with two or more tame companions (`docs/IMPLEMENTATION.md`, "Sparring bell, slice 1"):
+
+1. Both blocks are in the Functional Blocks tab and craft in survival (bell: three sticks over a gold ingot over a fence; pads: three carpets over three wooden slabs, two per craft). The bell looks like a small bell on a frame, the pad like a thin target plate; both drop themselves.
+2. Place the bell and two pads within 12 blocks. Right-click the bell with an empty hand and with a block in hand: the screen opens both times and no block is placed. Sneak-right-click with a block places the block.
+3. The screen at GUI scale 1, 2, 3, 4 and Auto, windowed at 854 x 480 and full screen: nothing overlaps or leaves the panel, both columns show one slot at size 1, the middle view shows the bell and both pads in the right directions (north is up), and long companion names are cut with three dots.
+4. With no pad in reach the status line says to place pads; with no companion in reach the roster line says so.
+5. Click a companion in the roster (accent border), then a free slot: the companion walks to that pad and stands on it, its face appears in the slot and on the pad in the middle view, and its roster tile is shaded. Click the slot again: it leaves and goes back to what it was doing (try one that was following, one in Stay, one working at home).
+6. Size cycles 1 v 1, 2 v 2, 3 v 3 and adds slots; with fewer pads than slots a slot reads "No pad". Size does not go down while that would close an occupied pad. Clicking an empty pad in the middle view moves it to the other column; a tooltip says so.
+7. Ring the bell with one fighter per side: the bell sound plays, the button reads "Match running", the companions fight each other with their usual weapons, neither dies, the loser stops at half a heart, a chat line names the winning side, the board empties and both go back to what they were doing. With Restore health on both are at full health afterwards; with it off the loser stays at half a heart.
+8. During a match: a companion beside the ring, a villager and you are never hurt, also by an archer's or a caster's fighter; hitting a fighter yourself does nothing; orders from the wheel, the screen and chat to a fighter do nothing.
+9. Spawn a zombie beside the ring during a match: the match is called off with a chat line and the fighters deal with the zombie.
+10. Break the bell during a match and in the lobby: everyone goes back. Break a pad with a waiting fighter on it: that fighter goes back.
+11. Save and quit with a fighter waiting, reload: it still stands on its pad and the board still shows it.
+12. On a server with a second player: each sees the other's fighters with the owner's name and cannot remove them, each adds only their own companions, the button reads Ready for both, a green dot marks a ready owner's fighters, and the match starts when both have pressed.
+13. With Better Combat, and separately with Epic Fight: steps 7 and 8 again, watching wide swings in a two-against-two (a swing must be able to hit both opponents and never a partner or a bystander).
+14. On a dedicated server: the server starts with the jar, and steps 5 and 7 work.
+
 ## Documentation and Git hygiene
 
 - `README.md` owns newcomer setup, player-visible capabilities, and current gaps.

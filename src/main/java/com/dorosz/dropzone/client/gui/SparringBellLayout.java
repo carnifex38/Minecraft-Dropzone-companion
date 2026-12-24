@@ -1,0 +1,117 @@
+package com.dorosz.dropzone.client.gui;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import com.dorosz.dropzone.sparring.SparringRules;
+
+final class SparringBellLayout {
+    private SparringBellLayout() {}
+
+    static final int DESIRED_WIDTH = 420;
+    static final int DESIRED_HEIGHT = 262;
+    static final int PADDING = 8;
+    static final int GAP = 4;
+    static final int TEXT_LINE = 10;
+    static final int BUTTON_HEIGHT = 20;
+    static final int ROSTER_CELL = 22;
+    static final int MAX_SLOT_HEIGHT = 34;
+    static final int MAX_RING_SIZE = 150;
+    static final int FACE_SIZE = 16;
+
+    record Rect(int left, int top, int width, int height) {
+        int right() {
+            return this.left + this.width;
+        }
+
+        int bottom() {
+            return this.top + this.height;
+        }
+
+        boolean contains(double x, double y) {
+            return x >= this.left && x < this.right() && y >= this.top && y < this.bottom();
+        }
+    }
+
+    record Frame(
+            Rect panel,
+            Rect title,
+            Rect status,
+            Rect redHeader,
+            Rect blueHeader,
+            List<Rect> redSlots,
+            List<Rect> blueSlots,
+            Rect ring,
+            Rect rosterLabel,
+            List<Rect> rosterCells,
+            Rect sizeButton,
+            Rect restoreButton,
+            Rect ringButton,
+            Rect doneButton) {
+        List<Rect> slots(int side) {
+            return side == SparringRules.RED ? this.redSlots : this.blueSlots;
+        }
+    }
+
+    static Frame of(int canvasWidth, int canvasHeight, int teamSize) {
+        int size = SparringRules.clampTeamSize(teamSize);
+        CanvasLayout.Panel dialog = CanvasLayout.dialog(canvasWidth, canvasHeight, DESIRED_WIDTH, DESIRED_HEIGHT);
+        Rect panel = new Rect(dialog.left(), dialog.top(), dialog.width(), dialog.height());
+        int left = panel.left() + PADDING;
+        int width = panel.width() - 2 * PADDING;
+
+        Rect title = new Rect(left, panel.top() + PADDING, width, TEXT_LINE);
+        Rect status = new Rect(left, title.bottom(), width, TEXT_LINE);
+        int buttonsTop = panel.bottom() - PADDING - BUTTON_HEIGHT;
+        int rosterTop = buttonsTop - GAP - ROSTER_CELL;
+        Rect rosterLabel = new Rect(left, rosterTop - TEXT_LINE, width, TEXT_LINE);
+        int middleTop = status.bottom() + GAP;
+        int middleHeight = Math.max(0, rosterLabel.top() - GAP - middleTop);
+
+        int ringSize = Math.max(0, Math.min(Math.min(middleHeight, MAX_RING_SIZE), width * 2 / 5));
+        int columnWidth = Math.max(0, (width - ringSize - 2 * GAP) / 2);
+        Rect ring = new Rect(left + columnWidth + GAP + (width - 2 * columnWidth - 2 * GAP - ringSize) / 2,
+                middleTop + (middleHeight - ringSize) / 2, ringSize, ringSize);
+        int blueLeft = left + width - columnWidth;
+        Rect redHeader = new Rect(left, middleTop, columnWidth, TEXT_LINE);
+        Rect blueHeader = new Rect(blueLeft, middleTop, columnWidth, TEXT_LINE);
+        int slotsTop = middleTop + TEXT_LINE + GAP;
+        int slotHeight = Math.max(0, Math.min(MAX_SLOT_HEIGHT, (rosterLabel.top() - GAP - slotsTop - GAP * (size - 1)) / size));
+        List<Rect> redSlots = new ArrayList<>(size);
+        List<Rect> blueSlots = new ArrayList<>(size);
+        for (int slot = 0; slot < size; slot++) {
+            int top = slotsTop + slot * (slotHeight + GAP);
+            redSlots.add(new Rect(left, top, columnWidth, slotHeight));
+            blueSlots.add(new Rect(blueLeft, top, columnWidth, slotHeight));
+        }
+
+        int cellCount = Math.max(0, (width + GAP) / (ROSTER_CELL + GAP));
+        List<Rect> rosterCells = new ArrayList<>(cellCount);
+        for (int cell = 0; cell < cellCount; cell++) {
+            rosterCells.add(new Rect(left + cell * (ROSTER_CELL + GAP), rosterTop, ROSTER_CELL, ROSTER_CELL));
+        }
+
+        int usable = width - 3 * GAP;
+        int sizeWidth = usable * 24 / 100;
+        int restoreWidth = usable * 34 / 100;
+        int ringWidth = usable * 24 / 100;
+        int doneWidth = usable - sizeWidth - restoreWidth - ringWidth;
+        Rect sizeButton = new Rect(left, buttonsTop, sizeWidth, BUTTON_HEIGHT);
+        Rect restoreButton = new Rect(sizeButton.right() + GAP, buttonsTop, restoreWidth, BUTTON_HEIGHT);
+        Rect ringButton = new Rect(restoreButton.right() + GAP, buttonsTop, ringWidth, BUTTON_HEIGHT);
+        Rect doneButton = new Rect(ringButton.right() + GAP, buttonsTop, doneWidth, BUTTON_HEIGHT);
+
+        return new Frame(panel, title, status, redHeader, blueHeader, List.copyOf(redSlots), List.copyOf(blueSlots), ring,
+                rosterLabel, List.copyOf(rosterCells), sizeButton, restoreButton, ringButton, doneButton);
+    }
+
+    static int firstRosterIndexShowing(int requestedFirst, int rosterSize, int cellCount) {
+        return Math.max(0, Math.min(requestedFirst, rosterSize - cellCount));
+    }
+
+    static int padCentreOffset(int blocksFromTheBell, int ringSize, int padMarkerSize) {
+        double reach = (ringSize - padMarkerSize) / 2.0D - 1.0D;
+        int offset = (int) Math.round(Math.abs(blocksFromTheBell) * reach / SparringRules.BELL_RADIUS);
+        return blocksFromTheBell < 0 ? -offset : offset;
+    }
+}

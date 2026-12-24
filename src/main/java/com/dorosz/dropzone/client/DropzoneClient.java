@@ -21,6 +21,7 @@ import com.dorosz.dropzone.client.feedback.ClientOrderMarkers;
 import com.dorosz.dropzone.client.feedback.AttackTargetOutline;
 import com.dorosz.dropzone.client.feedback.OrderMarkerRenderer;
 import com.dorosz.dropzone.client.gui.CompanionScreen;
+import com.dorosz.dropzone.client.gui.SparringBellScreen;
 import com.dorosz.dropzone.client.gui.WorkSiteScreen;
 import com.dorosz.dropzone.client.healthbar.HealthBarRenderer;
 import com.dorosz.dropzone.client.healthbar.HealthBarTracker;
@@ -30,6 +31,7 @@ import com.dorosz.dropzone.network.CompanionListSink;
 import com.dorosz.dropzone.network.PersonalityRosterSink;
 import com.dorosz.dropzone.network.PlayerRelationsSink;
 import com.dorosz.dropzone.network.WorkSiteCompanionCandidatesSink;
+import com.dorosz.dropzone.sparring.SparringBellBlockEntity;
 import com.dorosz.dropzone.worksite.WorkSiteMarkerBlock;
 import com.dorosz.dropzone.worksite.WorkSiteMarkerBlockEntity;
 
@@ -97,6 +99,12 @@ public class DropzoneClient {
     static void onRightClickBlock(PlayerInteractEvent.RightClickBlock event) {
         Level level = event.getLevel();
         BlockPos pos = event.getPos();
+        if (level.isClientSide()
+                && !event.getEntity().isSecondaryUseActive()
+                && level.getBlockEntity(pos) instanceof SparringBellBlockEntity bell) {
+            SparringBellScreen.open(bell);
+            return;
+        }
         if (!level.isClientSide()
                 || !event.getItemStack().isEmpty()
                 || !(level.getBlockState(pos).getBlock() instanceof WorkSiteMarkerBlock)

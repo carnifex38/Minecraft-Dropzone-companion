@@ -1,6 +1,7 @@
 package com.dorosz.dropzone.ai.combat;
 
 import com.dorosz.dropzone.entity.CompanionEntity;
+import com.dorosz.dropzone.sparring.SparringEngagement;
 
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
@@ -14,6 +15,9 @@ public final class WideSwingTargets {
     public static boolean mayCatch(CompanionEntity companion, LivingEntity bystander) {
         if (bystander == companion || !bystander.isAlive() || !bystander.isAttackable() || bystander.isSpectator()) {
             return false;
+        }
+        if (companion.sparring().isFighting()) {
+            return SparringEngagement.areOpponents(companion, bystander);
         }
         if (bystander instanceof Player || bystander instanceof ArmorStand) {
             return false;
