@@ -146,6 +146,16 @@ public final class CompanionSparring {
         this.companion.setTarget(null);
     }
 
+    public void rest() {
+        if (this.bellPos == null) {
+            return;
+        }
+        this.fighting = false;
+        this.refreshRole();
+        this.companion.setTarget(null);
+        this.companion.getNavigation().stop();
+    }
+
     public void leave(boolean restoreHealth) {
         if (this.bellPos == null) {
             return;

@@ -130,11 +130,6 @@ public final class SparringRules {
         return readyWithThePresser.containsAll(ownersOnTheBoard) ? RingResult.STARTS : RingResult.MARKED_READY;
     }
 
-    @FunctionalInterface
-    public interface WinRule {
-        Outcome outcomeAfter(int matchTicks, Collection<Integer> sidesOfFightersStillStanding);
-    }
-
     public enum EntranceCue {
         NONE,
         SALUTE,
@@ -163,8 +158,6 @@ public final class SparringRules {
         int sinceTheFirstToll = ticksSinceTheFightersGathered - FIRST_TOLL_AT_TICK;
         return sinceTheFirstToll >= 0 && sinceTheFirstToll % TICKS_BETWEEN_TOLLS == 0 ? EntranceCue.TOLL : EntranceCue.NONE;
     }
-    public static final WinRule LAST_SIDE_STANDING = SparringRules::outcomeAfter;
-
     public static Outcome outcome(Collection<Integer> sidesOfFightersStillStanding) {
         Set<Integer> standing = new HashSet<>(sidesOfFightersStillStanding);
         if (standing.isEmpty()) {

@@ -77,6 +77,9 @@ public final class SparringBellScreen extends Screen {
     private static final Component WAITING_PILL = Component.translatable("dropzone.screen.sparring.pill.waiting");
     private static final Component FIGHTING_PILL = Component.translatable("dropzone.screen.sparring.pill.fighting");
     private static final Component YIELDED_PILL = Component.translatable("dropzone.screen.sparring.pill.yielded");
+    private static final Component DOWN_PILL = Component.translatable("dropzone.screen.sparring.pill.down");
+    private static final long TICKS_A_SECOND = 20L;
+    private static final long SECONDS_A_MINUTE = 60L;
     private static final double REACH = SparringRules.BOARD_REACH;
 
     private final BlockPos bellPos;
@@ -87,6 +90,7 @@ public final class SparringBellScreen extends Screen {
     private UUID selectedCompanion;
     private Button sizeButton;
     private Button restoreButton;
+    private Button matchButton;
     private Button ringButton;
     private Button arenaShapeButton;
     private Button arenaSizeButton;
@@ -117,6 +121,8 @@ public final class SparringBellScreen extends Screen {
         this.frame = SparringBellLayout.of(this.width, this.height, bell == null ? SparringRules.MIN_TEAM_SIZE : bell.teamSize());
         this.sizeButton = this.addRenderableWidget(Button.builder(Component.empty(), button -> this.cycleTeamSize())
                 .bounds(this.frame.sizeButton().left(), this.frame.sizeButton().top(), this.frame.sizeButton().width(), this.frame.sizeButton().height()).build());
+        this.matchButton = this.addRenderableWidget(Button.builder(Component.empty(), button -> this.cycleMatchRule())
+                .bounds(this.frame.matchButton().left(), this.frame.matchButton().top(), this.frame.matchButton().width(), this.frame.matchButton().height()).build());
         this.restoreButton = this.addRenderableWidget(Button.builder(Component.empty(), button -> this.toggleRestoreHealth())
                 .bounds(this.frame.restoreButton().left(), this.frame.restoreButton().top(), this.frame.restoreButton().width(), this.frame.restoreButton().height()).build());
         this.arenaShapeButton = this.addRenderableWidget(Button.builder(Component.empty(), button -> this.changeArena(true))
@@ -182,6 +188,10 @@ public final class SparringBellScreen extends Screen {
         this.moveArenaButton.active = lobby;
         this.sizeButton.setMessage(Component.translatable("dropzone.screen.sparring.size", bell.teamSize(), bell.teamSize()));
         this.sizeButton.active = lobby;
+        this.matchButton.setMessage(bell.matchRule().countsPoints()
+                ? Component.translatable("dropzone.screen.sparring.match.points", bell.matchRule().pointsMatchMinutes())
+                : Component.translatable("dropzone.screen.sparring.match.knockout"));
+        this.matchButton.active = lobby;
         this.restoreButton.setMessage(Component.translatable(bell.restoresHealth()
                 ? "dropzone.screen.sparring.restore_health.on" : "dropzone.screen.sparring.restore_health.off"));
         this.restoreButton.active = lobby;
@@ -203,6 +213,13 @@ public final class SparringBellScreen extends Screen {
         if (bell != null) {
             int next = bell.teamSize() >= SparringRules.MAX_TEAM_SIZE ? SparringRules.MIN_TEAM_SIZE : bell.teamSize() + 1;
             this.send(SparringBellActionPayload.teamSize(this.bellPos, next));
+        }
+    }
+
+    private void cycleMatchRule() {
+        SparringBellBlockEntity bell = this.bell();
+        if (bell != null) {
+            this.send(SparringBellActionPayload.matchRule(this.bellPos, bell.matchRule().next()));
         }
     }
 
@@ -391,6 +408,11 @@ public final class SparringBellScreen extends Screen {
         if (bell.phase() == SparringPhase.ENTRANCE) {
             return Component.translatable("dropzone.screen.sparring.status.entrance");
         }
+        if (bell.phase() == SparringPhase.RUNNING && bell.matchRule().countsPoints() && this.minecraft != null && this.minecraft.level != null) {
+            long secondsLeft = Math.max(0L, bell.matchEndsAtGameTime() - this.minecraft.level.getGameTime() + TICKS_A_SECOND - 1) / TICKS_A_SECOND;
+            return Component.translatable("dropzone.screen.sparring.status.points", bell.points(SparringRules.RED), bell.points(SparringRules.BLUE),
+                    secondsLeft / SECONDS_A_MINUTE, String.format("%02d", secondsLeft % SECONDS_A_MINUTE));
+        }
         if (bell.phase() == SparringPhase.RUNNING) {
             return Component.translatable("dropzone.screen.sparring.status.running");
         }
@@ -459,7 +481,7 @@ public final class SparringBellScreen extends Screen {
         PlayerFaceRenderer.draw(guiGraphics, this.skinOf(fighter), rect.left() + CARD_PADDING, faceTop, faceSize);
 
         Component pill = this.pillOf(bell, fighter);
-        int pillColor = fighter.yielded() || pill == WAITING_PILL ? MUTED_TEXT_COLOR : color;
+        int pillColor = fighter.yielded() || pill == WAITING_PILL || pill == DOWN_PILL ? MUTED_TEXT_COLOR : color;
         int pillWidth = ScaledText.width(this.font, pill, this.textScale) + 2 * PILL_PADDING + 2;
         int textLeft = rect.left() + CARD_PADDING + faceSize + CARD_PADDING;
         int textRight = rect.right() - CARD_PADDING;
@@ -493,6 +515,9 @@ public final class SparringBellScreen extends Screen {
     private Component pillOf(SparringBellBlockEntity bell, FighterView fighter) {
         if (fighter.yielded()) {
             return YIELDED_PILL;
+        }
+        if (fighter.down()) {
+            return DOWN_PILL;
         }
         if (bell.phase() != SparringPhase.LOBBY) {
             return FIGHTING_PILL;

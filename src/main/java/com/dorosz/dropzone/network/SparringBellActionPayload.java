@@ -4,6 +4,7 @@ import java.util.UUID;
 
 import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.sparring.SparringArena;
+import com.dorosz.dropzone.sparring.SparringMatchRule;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
@@ -20,7 +21,8 @@ public record SparringBellActionPayload(BlockPos bell, Action action, BlockPos p
         SET_RESTORE_HEALTH,
         RING,
         SET_ARENA,
-        SET_ARENA_CENTRE
+        SET_ARENA_CENTRE,
+        SET_MATCH_RULE
     }
 
     private static final UUID NO_COMPANION = new UUID(0L, 0L);
@@ -65,6 +67,10 @@ public record SparringBellActionPayload(BlockPos bell, Action action, BlockPos p
 
     public int arenaSize() {
         return Math.floorDiv(this.value, ARENA_SHAPES);
+    }
+
+    public static SparringBellActionPayload matchRule(BlockPos bell, SparringMatchRule rule) {
+        return new SparringBellActionPayload(bell, Action.SET_MATCH_RULE, bell, NO_COMPANION, rule.encoded());
     }
 
     public static SparringBellActionPayload ring(BlockPos bell) {

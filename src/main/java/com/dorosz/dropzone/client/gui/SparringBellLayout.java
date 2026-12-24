@@ -56,6 +56,7 @@ final class SparringBellLayout {
             Rect showArenaButton,
             Rect moveArenaButton,
             Rect sizeButton,
+            Rect matchButton,
             Rect restoreButton,
             Rect ringButton,
             Rect doneButton) {
@@ -119,18 +120,20 @@ final class SparringBellLayout {
         Rect showArenaButton = new Rect(arenaSizeButton.right() + GAP, arenaRowTop, arenaButtonWidth, BUTTON_HEIGHT);
         Rect moveArenaButton = new Rect(showArenaButton.right() + GAP, arenaRowTop, left + width - showArenaButton.right() - GAP, BUTTON_HEIGHT);
 
-        int usable = width - 3 * GAP;
-        int sizeWidth = usable * 24 / 100;
-        int restoreWidth = usable * 34 / 100;
-        int ringWidth = usable * 24 / 100;
-        int doneWidth = usable - sizeWidth - restoreWidth - ringWidth;
+        int usable = width - 4 * GAP;
+        int sizeWidth = usable * 16 / 100;
+        int matchWidth = usable * 26 / 100;
+        int restoreWidth = usable * 25 / 100;
+        int ringWidth = usable * 20 / 100;
+        int doneWidth = usable - sizeWidth - matchWidth - restoreWidth - ringWidth;
         Rect sizeButton = new Rect(left, buttonsTop, sizeWidth, BUTTON_HEIGHT);
-        Rect restoreButton = new Rect(sizeButton.right() + GAP, buttonsTop, restoreWidth, BUTTON_HEIGHT);
+        Rect matchButton = new Rect(sizeButton.right() + GAP, buttonsTop, matchWidth, BUTTON_HEIGHT);
+        Rect restoreButton = new Rect(matchButton.right() + GAP, buttonsTop, restoreWidth, BUTTON_HEIGHT);
         Rect ringButton = new Rect(restoreButton.right() + GAP, buttonsTop, ringWidth, BUTTON_HEIGHT);
         Rect doneButton = new Rect(ringButton.right() + GAP, buttonsTop, doneWidth, BUTTON_HEIGHT);
 
         return new Frame(panel, title, status, redHeader, blueHeader, List.copyOf(redSlots), List.copyOf(blueSlots), map, mapTitle, mapStatus, ring,
-                rosterLabel, List.copyOf(rosterCells), arenaShapeButton, arenaSizeButton, showArenaButton, moveArenaButton, sizeButton, restoreButton, ringButton, doneButton);
+                rosterLabel, List.copyOf(rosterCells), arenaShapeButton, arenaSizeButton, showArenaButton, moveArenaButton, sizeButton, matchButton, restoreButton, ringButton, doneButton);
     }
 
     static int firstRosterIndexShowing(int requestedFirst, int rosterSize, int cellCount) {

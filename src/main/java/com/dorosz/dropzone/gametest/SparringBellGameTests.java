@@ -14,6 +14,7 @@ import com.dorosz.dropzone.sparring.SparringArena;
 import com.dorosz.dropzone.sparring.SparringBellBlockEntity;
 import com.dorosz.dropzone.sparring.SparringBellBlockEntity.PadView;
 import com.dorosz.dropzone.sparring.SparringDialogue;
+import com.dorosz.dropzone.sparring.SparringMatchRule;
 import com.dorosz.dropzone.sparring.SparringRecord;
 import com.dorosz.dropzone.sparring.SparringPhase;
 import com.dorosz.dropzone.sparring.SparringRules;
@@ -513,6 +514,48 @@ public final class SparringBellGameTests {
             helper.assertValueEqual(ring.bell.lastOutcome(), SparringRules.Outcome.wonBy(SparringRules.RED), "the match ended");
             helper.assertTrue(ring.bell.spectators().isEmpty() && !idle.sparring().isWatching(), "the spectators are let go when the match ends");
             helper.assertValueEqual(idle.getMode(), CompanionMode.WANDER, "watching never changed the spectator's mode");
+        }));
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void aPointsMatchCountsKnockdownsAndTheFighterGetsBackUpUntilTheTimeIsOut(GameTestHelper helper) {
+        Ring ring = Ring.forADuel(helper);
+        ServerPlayer owner = ring.scene.owner(15, 22);
+        CompanionEntity red = ring.fighter(owner, 12, 15, CompanionMode.WANDER, false);
+        CompanionEntity blue = ring.fighter(owner, 18, 15, CompanionMode.WANDER, false);
+        helper.assertValueEqual(ring.bell.matchRule(), SparringMatchRule.KNOCKOUT, "the rule of a new bell");
+        helper.assertTrue(!ring.bell.setMatchRule(4), "a points match of a length that is not offered is refused");
+        helper.assertTrue(ring.bell.setMatchRule(1), "the bell takes a points match of one minute");
+        helper.assertValueEqual(reloaded(ring).matchRule(), new SparringMatchRule(1), "the rule a saved bell loads with");
+        ring.put(owner, red, SparringRules.RED, 0);
+        ring.put(owner, blue, SparringRules.BLUE, 0);
+        helper.assertValueEqual(ring.bell.ring(owner), RingResult.STARTS, "the bell starts the match");
+        ring.bell.skipTheEntrance();
+        helper.assertTrue(!ring.bell.setMatchRule(0), "the rule cannot change during a match");
+        ring.knockDown(blue, red);
+
+        helper.runAfterDelay(TICKS_FOR_THE_BELL_TO_NOTICE, () -> {
+            helper.assertValueEqual(ring.bell.phase(), SparringPhase.RUNNING, "a knockdown does not end a points match");
+            helper.assertValueEqual(ring.bell.points(SparringRules.RED), 1, "red's points after knocking blue down");
+            helper.assertValueEqual(ring.bell.points(SparringRules.BLUE), 0, "blue's points");
+            helper.assertTrue(ring.padOf(blue) != null && ring.padOf(blue).fighter().down() && !ring.padOf(blue).fighter().yielded(),
+                    "the fighter knocked down stays on the board, marked as down");
+            helper.assertValueEqual(blue.getHealth(), blue.getMaxHealth(), "a fighter knocked down is healed at once");
+            helper.assertTrue(!blue.sparring().isFighting() && red.sparring().isFighting(), "only the fighter knocked down rests");
+            ring.knockDown(blue, red);
+            helper.assertValueEqual(blue.getHealth(), blue.getMaxHealth(), "a fighter that is down cannot be hit");
+        });
+
+        helper.runAfterDelay(TICKS_FOR_THE_BELL_TO_NOTICE + SparringMatchRule.GETS_BACK_UP_AFTER_TICKS + 2, () -> {
+            helper.assertTrue(blue.sparring().isFighting() && !ring.padOf(blue).fighter().down(), "the fighter is back in the match after three seconds");
+            helper.assertValueEqual(ring.bell.points(SparringRules.RED), 1, "resting scored nothing more");
+            ring.bell.skipToTheFinalTick();
+        });
+
+        helper.runAfterDelay(2 * TICKS_FOR_THE_BELL_TO_NOTICE + SparringMatchRule.GETS_BACK_UP_AFTER_TICKS + 2, () -> ring.finish(() -> {
+            helper.assertValueEqual(ring.bell.lastOutcome(), SparringRules.Outcome.wonBy(SparringRules.RED), "the side with more points wins when the time is out");
+            helper.assertValueEqual(red.getSparringRecord(), new SparringRecord(1, 0, 0, 1, 1), "a win on points goes on the record");
+            assertBackTo(helper, blue, CompanionMode.WANDER, "the loser on points");
         }));
     }
 
