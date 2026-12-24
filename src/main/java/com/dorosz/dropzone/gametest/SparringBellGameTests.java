@@ -553,6 +553,68 @@ public final class SparringBellGameTests {
         return x * x + z * z;
     }
 
+    @GameTest(template = "empty", timeoutTicks = 700)
+    public static void spectatorsSprintToTheirSpotsRoundTheOutsideOfTheArena(GameTestHelper helper) {
+        Ring ring = Ring.forADuel(helper);
+        ServerPlayer owner = ring.scene.owner(9, 22);
+        CompanionEntity red = ring.fighter(owner, 12, 15, CompanionMode.WANDER, false);
+        CompanionEntity blue = ring.fighter(owner, 18, 15, CompanionMode.WANDER, false);
+        java.util.List<CompanionEntity> crowd = new java.util.ArrayList<>();
+        for (int x = 11; x <= 19; x += 2) {
+            crowd.add(ring.fighter(owner, x, 25, CompanionMode.WANDER, true));
+            crowd.add(ring.fighter(owner, x, 26, CompanionMode.WANDER, true));
+        }
+        ring.put(owner, red, SparringRules.RED, 0);
+        ring.put(owner, blue, SparringRules.BLUE, 0);
+        helper.assertValueEqual(ring.bell.ring(owner), RingResult.STARTS, "the bell starts the match");
+        ring.bell.skipTheEntrance();
+        helper.assertValueEqual(ring.bell.spectators().size(), crowd.size(), "every idle companion is called to watch");
+
+        Vec3 centre = Vec3.atBottomCenterOf(ring.bell.arenaCentre());
+        boolean someSpotIsOnTheFarSide = crowd.stream()
+                .anyMatch(spectator -> spectator.sparring().watchSpot().orElseThrow().z < centre.z - ring.bell.arena().edge());
+        helper.assertTrue(someSpotIsOnTheFarSide, "test setup: a spectator has a spot on the far side of the arena");
+        boolean[] someoneSprinted = new boolean[1];
+        boolean[] finished = new boolean[1];
+        String[] walkedThroughTheArena = new String[1];
+        helper.onEachTick(() -> {
+            if (finished[0]) {
+                return;
+            }
+            boolean everyoneArrived = true;
+            for (CompanionEntity spectator : crowd) {
+                Vec3 fromTheCentre = spectator.position().subtract(centre);
+                if (walkedThroughTheArena[0] == null && ring.bell.arena().contains(fromTheCentre.x, fromTheCentre.z, 0.0D)) {
+                    walkedThroughTheArena[0] = "a spectator walked through the arena at " + fromTheCentre + " on its way to "
+                            + spectator.sparring().watchSpot().orElseThrow().subtract(centre);
+                }
+                someoneSprinted[0] |= spectator.isSprinting();
+                everyoneArrived &= horizontalDistanceSquared(spectator.position(), spectator.sparring().watchSpot().orElseThrow()) <= 1.0D;
+            }
+            if (everyoneArrived || walkedThroughTheArena[0] != null) {
+                finished[0] = true;
+                ring.finish(() -> {
+                    helper.assertTrue(walkedThroughTheArena[0] == null, String.valueOf(walkedThroughTheArena[0]));
+                    helper.assertTrue(someoneSprinted[0], "a spectator sprinted on the way to its spot");
+                    helper.assertTrue(crowd.stream().noneMatch(CompanionEntity::isSprinting), "nobody sprints once everyone stands at a spot");
+                });
+            }
+        });
+        helper.runAfterDelay(TICKS_FOR_A_SPECTATOR_TO_ARRIVE_AND_HOP, () -> {
+            if (finished[0]) {
+                return;
+            }
+            StringBuilder stragglers = new StringBuilder();
+            for (CompanionEntity spectator : crowd) {
+                Vec3 spot = spectator.sparring().watchSpot().orElseThrow();
+                if (horizontalDistanceSquared(spectator.position(), spot) > 1.0D) {
+                    stragglers.append(" [at ").append(spectator.position().subtract(centre)).append(" for ").append(spot.subtract(centre)).append(']');
+                }
+            }
+            helper.fail("not every spectator reached its spot:" + stragglers);
+        });
+    }
+
     @GameTest(template = "empty", timeoutTicks = 200)
     public static void aPointsMatchCountsKnockdownsAndTheFighterGetsBackUpUntilTheTimeIsOut(GameTestHelper helper) {
         Ring ring = Ring.forADuel(helper);

@@ -32,6 +32,10 @@ public record SparringArena(Shape shape, int size) {
     public static final double SPECTATORS_STAND_THIS_FAR_OUTSIDE = 1.5D;
     public static final double SPECTATORS_KEEP_THIS_FAR_APART = 2.0D;
     public static final double SPECTATOR_ROWS_STAND_THIS_FAR_APART = 1.5D;
+    public static final double WALKERS_GO_ROUND_THIS_FAR_OUTSIDE = 2.25D;
+    public static final double WALKERS_KEEP_THIS_CLEAR_OF_THE_ARENA = 0.5D;
+    private static final double LONGEST_TURN_ROUND_THE_ARENA_IN_ONE_STEP = Math.PI / 6.0D;
+    private static final double CHECKS_A_WALK_EVERY_THIS_MANY_BLOCKS = 0.5D;
     public static final int SPECTATOR_ROWS = 3;
 
     public record Spot(double east, double south) {}
@@ -160,6 +164,35 @@ public record SparringArena(Shape shape, int size) {
             return Math.abs(east) <= reach && Math.abs(south) <= reach;
         }
         return east * east + south * south <= reach * reach;
+    }
+
+    public boolean isCrossedByAWalk(double fromEast, double fromSouth, double toEast, double toSouth) {
+        double east = toEast - fromEast;
+        double south = toSouth - fromSouth;
+        int checks = Math.max(1, (int) Math.ceil(Math.sqrt(east * east + south * south) / CHECKS_A_WALK_EVERY_THIS_MANY_BLOCKS));
+        for (int check = 0; check <= checks; check++) {
+            double walked = (double) check / checks;
+            if (this.contains(fromEast + east * walked, fromSouth + south * walked, WALKERS_KEEP_THIS_CLEAR_OF_THE_ARENA)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public Spot nextStepRoundTheOutside(double fromEast, double fromSouth, double toEast, double toSouth) {
+        if (!this.isCrossedByAWalk(fromEast, fromSouth, toEast, toSouth)) {
+            return new Spot(toEast, toSouth);
+        }
+        double reach = this.furthestPointFromTheCentre() + WALKERS_GO_ROUND_THIS_FAR_OUTSIDE;
+        double towards = Math.atan2(toSouth, toEast);
+        boolean standsOnTheCentre = fromEast == 0.0D && fromSouth == 0.0D;
+        double from = standsOnTheCentre ? towards : Math.atan2(fromSouth, fromEast);
+        if (this.contains(fromEast, fromSouth, WALKERS_KEEP_THIS_CLEAR_OF_THE_ARENA)) {
+            return new Spot(Math.cos(from) * reach, Math.sin(from) * reach);
+        }
+        double turn = Math.IEEEremainder(towards - from, 2.0D * Math.PI);
+        double step = Math.max(-LONGEST_TURN_ROUND_THE_ARENA_IN_ONE_STEP, Math.min(LONGEST_TURN_ROUND_THE_ARENA_IN_ONE_STEP, turn));
+        return new Spot(Math.cos(from + step) * reach, Math.sin(from + step) * reach);
     }
 
     public double furthestPointFromTheCentre() {

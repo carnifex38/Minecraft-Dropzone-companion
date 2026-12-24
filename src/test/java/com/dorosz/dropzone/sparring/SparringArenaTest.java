@@ -139,4 +139,63 @@ class SparringArenaTest {
         assertEquals(Shape.SQUARE, Shape.CIRCLE.next());
         assertEquals(Shape.CIRCLE, Shape.SQUARE.next());
     }
+
+    @Test
+    void aWalkAcrossTheArenaIsCrossedAndAWalkBesideItIsNot() {
+        for (Shape shape : Shape.values()) {
+            SparringArena arena = new SparringArena(shape, 6);
+            assertTrue(arena.isCrossedByAWalk(-20.0D, 0.0D, 20.0D, 0.0D), shape.name());
+            assertTrue(arena.isCrossedByAWalk(-20.0D, 3.0D, 8.0D, 3.0D), shape.name());
+            assertFalse(arena.isCrossedByAWalk(-20.0D, 12.0D, 20.0D, 12.0D), shape.name());
+            assertFalse(arena.isCrossedByAWalk(20.0D, 0.0D, 8.0D, 0.0D), shape.name());
+        }
+    }
+
+    @Test
+    void aClearWalkGoesStraightToItsSpot() {
+        SparringArena arena = new SparringArena(Shape.CIRCLE, 6);
+        SparringArena.Spot step = arena.nextStepRoundTheOutside(20.0D, 2.0D, 8.0D, 0.0D);
+        assertEquals(8.0D, step.east());
+        assertEquals(0.0D, step.south());
+    }
+
+    @Test
+    void aWalkerOnTheFarSideGoesRoundTheOutsideAndArrives() {
+        double walkedPerStep = 0.5D;
+        for (Shape shape : Shape.values()) {
+            for (int size : new int[] {SparringArena.MIN_SIZE, 8, SparringArena.MAX_SIZE}) {
+                SparringArena arena = new SparringArena(shape, size);
+                for (double startsAt : new double[] {Math.PI, Math.PI * 0.9D, -Math.PI * 0.75D, Math.PI / 2.0D}) {
+                    SparringArena.Spot spot = arena.spectatorSpot(0, 0.0D);
+                    double far = arena.furthestPointFromTheCentre() + 10.0D;
+                    double east = Math.cos(startsAt) * far;
+                    double south = Math.sin(startsAt) * far;
+                    String where = shape.name() + " " + size + " from " + startsAt;
+                    boolean arrived = false;
+                    for (int step = 0; step < 2000 && !arrived; step++) {
+                        SparringArena.Spot next = arena.nextStepRoundTheOutside(east, south, spot.east(), spot.south());
+                        double length = Math.hypot(next.east() - east, next.south() - south);
+                        if (length <= walkedPerStep) {
+                            east = next.east();
+                            south = next.south();
+                        } else {
+                            east += (next.east() - east) / length * walkedPerStep;
+                            south += (next.south() - south) / length * walkedPerStep;
+                        }
+                        assertFalse(arena.contains(east, south, 0.0D), where + " walked into the arena at " + east + ", " + south);
+                        arrived = east == spot.east() && south == spot.south();
+                    }
+                    assertTrue(arrived, where + " never arrived");
+                }
+            }
+        }
+    }
+
+    @Test
+    void aWalkerCaughtInsideTheArenaLeavesItTheShortWay() {
+        SparringArena arena = new SparringArena(Shape.CIRCLE, 6);
+        SparringArena.Spot step = arena.nextStepRoundTheOutside(-3.0D, 0.0D, 8.0D, 0.0D);
+        assertTrue(step.east() < -arena.edge());
+        assertEquals(0.0D, step.south(), 1.0E-9D);
+    }
 }
