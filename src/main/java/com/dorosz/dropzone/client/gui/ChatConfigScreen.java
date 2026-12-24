@@ -22,6 +22,8 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
+import net.neoforged.fml.ModList;
+import net.neoforged.neoforge.client.gui.ConfigurationScreen;
 import net.neoforged.neoforge.common.ModConfigSpec;
 import net.neoforged.neoforge.network.PacketDistributor;
 
@@ -124,8 +126,16 @@ public final class ChatConfigScreen extends DialogScreen {
             this.addAttentivenessRows(x, y, w);
         }
 
+        int half = (w - ROW_GAP) / 2;
+        this.addRenderableWidget(Button.builder(Component.translatable("dropzone.screen.chat_config.server_settings"), b -> this.openServerSettings())
+                .bounds(x, footerY, half, ROW_HEIGHT).build());
         this.addRenderableWidget(Button.builder(Component.translatable("gui.done"), b -> this.onClose())
-                .bounds(x, footerY, w, ROW_HEIGHT).build());
+                .bounds(x + w - half, footerY, half, ROW_HEIGHT).build());
+    }
+
+    private void openServerSettings() {
+        ModList.get().getModContainerById(Dropzone.MODID).ifPresent(container ->
+                this.minecraft.setScreen(new ConfigurationScreen(container, this)));
     }
 
     private int addToggle(int x, int y, int w, String labelKey, ModConfigSpec.BooleanValue value) {

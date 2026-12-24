@@ -37,7 +37,7 @@ public final class FarmingJobBehavior implements WorkJobBehavior {
 
     @Override
     public boolean isReservedCargo(CompanionEntity companion, ItemStack stack) {
-        return companion.isJobEnabled(WorkJob.FARMING) && CompanionFarmingController.isReplantableSeed(companion, stack);
+        return companion.mayWork(WorkJob.FARMING) && CompanionFarmingController.isReplantableSeed(companion, stack);
     }
 
     @Override

@@ -1,5 +1,6 @@
 package com.dorosz.dropzone.client.skin;
 
+import com.dorosz.dropzone.config.DropzoneServerConfig;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.DirectoryStream;
@@ -157,22 +158,26 @@ public final class SkinLibrary {
         return Optional.ofNullable(ENTRIES.get(id));
     }
 
+    private static boolean wearsASkinFromALink(CompanionEntity entity) {
+        return !entity.getSkinUrl().isEmpty() && DropzoneServerConfig.allowsSkinsFromLinks();
+    }
+
     public static boolean isSlim(CompanionEntity entity) {
-        if (!entity.getSkinUrl().isEmpty()) {
+        if (wearsASkinFromALink(entity)) {
             return entity.isSkinUrlSlim();
         }
         return resolve(entity).map(SkinEntry::slim).orElse(false);
     }
 
     public static ResourceLocation textureFor(CompanionEntity entity) {
-        if (!entity.getSkinUrl().isEmpty()) {
+        if (wearsASkinFromALink(entity)) {
             return RemoteSkinCache.textureFor(entity.getSkinUrl()).orElse(DEFAULT_TEXTURE);
         }
         return resolve(entity).map(SkinEntry::texture).orElse(DEFAULT_TEXTURE);
     }
 
     public static ResourceLocation textureFor(String skinId, String skinUrl) {
-        if (!skinUrl.isEmpty()) {
+        if (!skinUrl.isEmpty() && DropzoneServerConfig.allowsSkinsFromLinks()) {
             return RemoteSkinCache.textureFor(skinUrl).orElse(DEFAULT_TEXTURE);
         }
         return get(skinId).map(SkinEntry::texture).orElse(DEFAULT_TEXTURE);

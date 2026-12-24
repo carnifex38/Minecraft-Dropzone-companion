@@ -1432,6 +1432,17 @@ No test sees the screen, the models, the sound, or a match with Better Combat or
 13. With Better Combat, and separately with Epic Fight: steps 7 and 8 again, watching wide swings in a two-against-two (a swing must be able to hit both opponents and never a partner or a bystander).
 14. On a dedicated server: the server starts with the jar, and steps 5 and 7 work.
 
+## Server settings live check (2026-12-24)
+
+Not yet done in a running game. To check:
+
+- Mods list, Dropzone Companion, Config, then Server Settings: the screen lists World, Party, Skins and Work jobs with readable names, and the values save.
+- Set Companion houses and camps to Common in a new world and fly over new land: houses and camps appear clearly more often. Set it to Off and `/locate structure dropzone:companion_house` finds none in new land.
+- Set Followers per player to 2: a third companion is refused with the party-full line showing 2.
+- Set Companions per player to the number already owned: right-clicking an unclaimed companion shows the limit line and does not claim it.
+- Turn Skins from a web link off: a companion with a link skin shows its other skin, and setting a new link is refused in chat.
+- Turn the Mining job off: a companion with a Mining site stops working it and its Work tab switch stays as it was.
+
 ## Documentation and Git hygiene
 
 - `README.md` owns newcomer setup, player-visible capabilities, and current gaps.

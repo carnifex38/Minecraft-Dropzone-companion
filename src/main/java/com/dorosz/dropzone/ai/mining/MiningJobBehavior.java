@@ -38,7 +38,7 @@ public final class MiningJobBehavior implements WorkJobBehavior {
 
     @Override
     public boolean isReservedCargo(CompanionEntity companion, ItemStack stack) {
-        return companion.isJobEnabled(WorkJob.MINING) && stack.getItem() instanceof DiggerItem;
+        return companion.mayWork(WorkJob.MINING) && stack.getItem() instanceof DiggerItem;
     }
 
     @Override

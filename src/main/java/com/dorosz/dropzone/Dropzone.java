@@ -82,6 +82,7 @@ import com.dorosz.dropzone.network.SparringBellActionPayload;
 import com.dorosz.dropzone.worksite.ModWorkSiteBlockEntities;
 import com.dorosz.dropzone.worksite.ModWorkSiteBlocks;
 import com.dorosz.dropzone.worksite.ModWorkSiteItems;
+import com.dorosz.dropzone.config.DropzoneServerConfig;
 import com.dorosz.dropzone.worldgen.ModStructurePieceTypes;
 import com.dorosz.dropzone.worldgen.ModStructureTypes;
 import com.dorosz.dropzone.worksite.CraftingBill;
@@ -237,6 +238,7 @@ public class Dropzone {
 
         ModStructurePieceTypes.STRUCTURE_PIECE_TYPES.register(modEventBus);
         ModStructureTypes.STRUCTURE_TYPES.register(modEventBus);
+        ModStructureTypes.PLACEMENT_TYPES.register(modEventBus);
 
         WorkJobBehaviorRegistry.register(WorkJob.MINING, new MiningJobBehavior());
         WorkJobBehaviorRegistry.register(WorkJob.WOOD_CUTTING, new WoodCuttingJobBehavior());
@@ -251,6 +253,7 @@ public class Dropzone {
         modEventBus.addListener(this::registerPayloads);
         modEventBus.addListener(this::addCreativeTabItems);
 
+        modContainer.registerConfig(ModConfig.Type.SERVER, DropzoneServerConfig.SPEC);
         modContainer.registerConfig(ModConfig.Type.CLIENT, ChatDisplayConfig.SPEC);
         modContainer.registerConfig(ModConfig.Type.CLIENT, HealthBarConfig.SPEC, "dropzone-health-bars-client.toml");
     }
@@ -788,7 +791,9 @@ public class Dropzone {
                             && companion.isOwnedBy(serverPlayer)) {
 
                         String trimmed = payload.skinUrl().trim();
-                        if (trimmed.isEmpty() || isHttpUrl(trimmed)) {
+                        if (!trimmed.isEmpty() && !DropzoneServerConfig.allowsSkinsFromLinks()) {
+                            serverPlayer.displayClientMessage(Component.translatable("dropzone.message.server.skin_links_off"), false);
+                        } else if (trimmed.isEmpty() || isHttpUrl(trimmed)) {
                             companion.setSkinUrl(trimmed);
                             companion.setAutoSkinEnabled(false);
                         }
@@ -889,6 +894,9 @@ public class Dropzone {
                             && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
                             && companion.isOwnedBy(serverPlayer)) {
                         companion.setJobEnabled(payload.job(), payload.enabled());
+                        if (payload.enabled() && !DropzoneServerConfig.allowsJob(payload.job())) {
+                            serverPlayer.displayClientMessage(Component.translatable("dropzone.message.server.job_off"), false);
+                        }
                     }
                 }
         );

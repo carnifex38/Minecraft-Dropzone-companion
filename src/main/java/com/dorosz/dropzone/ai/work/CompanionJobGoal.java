@@ -75,7 +75,7 @@ public class CompanionJobGoal extends Goal {
         boolean forcedSwitch = this.companion.consumeForcedJobSwitch();
         WorkJob forcedJob = this.companion.forcedJob();
         if (forcedJob != null) {
-            if (this.companion.isJobEnabled(forcedJob) && this.isBehaviorActive(forcedJob)) {
+            if (this.companion.mayWork(forcedJob) && this.isBehaviorActive(forcedJob)) {
                 this.activeJob = forcedJob;
                 return true;
             }
@@ -120,7 +120,7 @@ public class CompanionJobGoal extends Goal {
             return false;
         }
         this.rememberHeldSite();
-        if (!this.companion.isJobEnabled(this.activeJob) || !this.isBehaviorActive(this.activeJob)) {
+        if (!this.companion.mayWork(this.activeJob) || !this.isBehaviorActive(this.activeJob)) {
             return this.startDeparture();
         }
         boolean checkpoint = this.companion.consumeWorkCheckpoint();
@@ -318,7 +318,7 @@ public class CompanionJobGoal extends Goal {
     }
 
     private void forgetIdleWaitsOfDisabledJobs() {
-        this.idleRecheckDueTicks.keySet().removeIf(job -> !this.companion.isJobEnabled(job));
+        this.idleRecheckDueTicks.keySet().removeIf(job -> !this.companion.mayWork(job));
     }
 
     private void forgetIdleWaitsUnlessAtHome() {

@@ -20,6 +20,7 @@ import java.util.stream.Stream;
 
 import javax.annotation.Nullable;
 
+import com.dorosz.dropzone.config.DropzoneServerConfig;
 import com.dorosz.dropzone.DebugSettings;
 import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.chat.ChatConfigRegistry;
@@ -1965,6 +1966,10 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
                 WorkJob.FISHING,
                 AdventureSettingsMigration.forFishing(this.isJobEnabled(WorkJob.FISHING), this.getWorkJobSettings(WorkJob.FISHING))
         );
+    }
+
+    public boolean mayWork(WorkJob job) {
+        return this.isJobEnabled(job) && DropzoneServerConfig.allowsJob(job);
     }
 
     public boolean isJobEnabled(WorkJob job) {
@@ -3937,13 +3942,17 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
         if (!this.isTame()) {
             if (player instanceof ServerPlayer serverPlayer) {
+                if (!CompanionParty.mayClaimAnother(serverPlayer.getServer(), serverPlayer.getUUID())) {
+                    player.displayClientMessage(Component.translatable("dropzone.message.server.companion_limit", DropzoneServerConfig.companionLimit()), true);
+                    return InteractionResult.SUCCESS;
+                }
                 this.tame(player);
                 if (CompanionParty.tryJoin(this, serverPlayer)) {
                     player.displayClientMessage(Component.translatable("dropzone.message.now_following"), true);
                 } else {
                     this.setMode(CompanionMode.STAY);
                     player.displayClientMessage(Component.translatable("dropzone.message.party_full_tamed", this.getName(),
-                            CompanionParty.followerCount(serverPlayer.getServer(), serverPlayer.getUUID()), CompanionParty.MAX_FOLLOWERS), true);
+                            CompanionParty.followerCount(serverPlayer.getServer(), serverPlayer.getUUID()), CompanionParty.followerLimit()), true);
                 }
             }
             return InteractionResult.SUCCESS;

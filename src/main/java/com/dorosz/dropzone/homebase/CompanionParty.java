@@ -1,5 +1,7 @@
 package com.dorosz.dropzone.homebase;
 
+import com.dorosz.dropzone.config.DropzoneServerConfig;
+import com.dorosz.dropzone.config.ServerRules;
 import java.util.Map;
 import java.util.UUID;
 
@@ -14,6 +16,14 @@ public final class CompanionParty {
     public static final int MAX_FOLLOWERS = 3;
 
     private CompanionParty() {}
+
+    public static int followerLimit() {
+        return DropzoneServerConfig.followerLimit();
+    }
+
+    public static boolean mayClaimAnother(MinecraftServer server, UUID ownerId) {
+        return ServerRules.mayClaimAnother(CompanionRegistry.ownedBy(server, ownerId).size(), DropzoneServerConfig.companionLimit());
+    }
 
     public static int followerCount(MinecraftServer server, UUID ownerId) {
         int count = 0;
@@ -30,7 +40,7 @@ public final class CompanionParty {
         if (entry != null && modeOf(server, companionId, entry) == CompanionMode.FOLLOW) {
             return true;
         }
-        return followerCount(server, ownerId) < MAX_FOLLOWERS;
+        return followerCount(server, ownerId) < followerLimit();
     }
 
     public static boolean tryJoin(CompanionEntity companion, ServerPlayer owner) {
@@ -38,7 +48,7 @@ public final class CompanionParty {
             return true;
         }
         MinecraftServer server = owner.getServer();
-        if (server != null && followerCount(server, owner.getUUID()) >= MAX_FOLLOWERS) {
+        if (server != null && followerCount(server, owner.getUUID()) >= followerLimit()) {
             companion.resyncMode();
             return false;
         }
@@ -47,7 +57,7 @@ public final class CompanionParty {
     }
 
     public static Component partyFullMessage(MinecraftServer server, ServerPlayer owner) {
-        return Component.translatable("dropzone.message.party_full", followerCount(server, owner.getUUID()), MAX_FOLLOWERS);
+        return Component.translatable("dropzone.message.party_full", followerCount(server, owner.getUUID()), followerLimit());
     }
 
     private static CompanionMode modeOf(MinecraftServer server, UUID companionId, CompanionRegistry.Entry entry) {

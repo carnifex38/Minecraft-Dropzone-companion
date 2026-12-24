@@ -293,7 +293,7 @@ public final class CompanionHusbandryController {
     }
 
     public static boolean isBreedAnimalsEnabled(CompanionEntity companion) {
-        return companion.isJobEnabled(WorkJob.HUSBANDRY) && isTaskEnabled(companion, BREED_TOGGLE_INDEX);
+        return companion.mayWork(WorkJob.HUSBANDRY) && isTaskEnabled(companion, BREED_TOGGLE_INDEX);
     }
 
     public static boolean isReservedBreedingFeed(CompanionEntity companion, ItemStack stack) {
@@ -304,7 +304,7 @@ public final class CompanionHusbandryController {
     }
 
     public static boolean isReservedMilkingBucket(CompanionEntity companion, ItemStack stack) {
-        return stack.is(Items.BUCKET) && companion.isJobEnabled(WorkJob.HUSBANDRY) && isTaskEnabled(companion, MILK_TOGGLE_INDEX);
+        return stack.is(Items.BUCKET) && companion.mayWork(WorkJob.HUSBANDRY) && isTaskEnabled(companion, MILK_TOGGLE_INDEX);
     }
 
     private static Optional<TargetAndAction> findTargetAtClaimedSite(CompanionEntity companion, ServerLevel level) {
