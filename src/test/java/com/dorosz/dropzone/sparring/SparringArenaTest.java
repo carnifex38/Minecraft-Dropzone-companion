@@ -67,7 +67,8 @@ class SparringArenaTest {
         assertTrue(SparringArena.mayCentreAt(SparringArena.FURTHEST_CENTRE_FROM_THE_BELL, 0, 0));
         assertTrue(SparringArena.mayCentreAt(-11, -SparringArena.CENTRE_HEIGHT_LIMIT, 11));
         assertFalse(SparringArena.mayCentreAt(SparringArena.FURTHEST_CENTRE_FROM_THE_BELL + 1, 0, 0));
-        assertFalse(SparringArena.mayCentreAt(12, 0, 12));
+        assertTrue(SparringArena.mayCentreAt(16, 0, 16));
+        assertFalse(SparringArena.mayCentreAt(17, 0, 17));
         assertFalse(SparringArena.mayCentreAt(0, SparringArena.CENTRE_HEIGHT_LIMIT + 1, 0));
     }
 

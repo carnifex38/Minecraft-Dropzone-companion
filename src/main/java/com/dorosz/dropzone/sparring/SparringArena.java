@@ -27,7 +27,7 @@ public record SparringArena(Shape shape, int size) {
     public static final int MAX_SIZE = SparringRules.BELL_RADIUS;
     public static final int SIZE_STEP = 2;
     public static final int DEFAULT_SIZE = 8;
-    public static final int FURTHEST_CENTRE_FROM_THE_BELL = 16;
+    public static final int FURTHEST_CENTRE_FROM_THE_BELL = 24;
     public static final int CENTRE_HEIGHT_LIMIT = 8;
     public static final SparringArena DEFAULT = new SparringArena(Shape.CIRCLE, DEFAULT_SIZE);
 
