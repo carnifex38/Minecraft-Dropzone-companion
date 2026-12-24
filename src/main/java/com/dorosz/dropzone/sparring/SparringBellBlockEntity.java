@@ -484,6 +484,9 @@ public class SparringBellBlockEntity extends BlockEntity {
         }
         for (Pad unlinked : known.values()) {
             this.sendBack(unlinked.fighter, false);
+            if (!SparringBellRegistry.anotherBellLinks(serverLevel, this.worldPosition, unlinked.pos)) {
+                SparringPadBlock.show(serverLevel, unlinked.pos, SparringPadSide.NONE);
+            }
             changed = true;
         }
         for (int index = 0; index < relinked.size() && !changed; index++) {
@@ -502,6 +505,31 @@ public class SparringBellBlockEntity extends BlockEntity {
         }
         if (changed) {
             this.boardChanged();
+        } else {
+            this.showThePadsTheirSides();
+        }
+    }
+
+    public boolean linksPad(BlockPos padPos) {
+        return this.indexOfPad(padPos) >= 0;
+    }
+
+    private void showThePadsTheirSides() {
+        if (!(this.level instanceof ServerLevel serverLevel)) {
+            return;
+        }
+        List<Boolean> open = this.openPads();
+        for (int index = 0; index < this.pads.size(); index++) {
+            Pad pad = this.pads.get(index);
+            SparringPadBlock.show(serverLevel, pad.pos, SparringPadSide.shownFor(open.get(index), pad.side));
+        }
+    }
+
+    void letGoOfThePads() {
+        if (this.level instanceof ServerLevel serverLevel) {
+            for (Pad pad : this.pads) {
+                SparringPadBlock.show(serverLevel, pad.pos, SparringPadSide.NONE);
+            }
         }
     }
 
@@ -1187,6 +1215,7 @@ public class SparringBellBlockEntity extends BlockEntity {
     }
 
     private void boardChanged() {
+        this.showThePadsTheirSides();
         this.readyOwners.clear();
         this.sync();
     }

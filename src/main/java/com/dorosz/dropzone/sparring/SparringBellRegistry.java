@@ -51,6 +51,15 @@ public final class SparringBellRegistry {
         return Optional.ofNullable(nearest);
     }
 
+    static boolean anotherBellLinks(ServerLevel level, BlockPos bell, BlockPos pad) {
+        for (BlockPos other : bellsIn(level.dimension())) {
+            if (!other.equals(bell) && level.isLoaded(other) && level.getBlockEntity(other) instanceof SparringBellBlockEntity board && board.linksPad(pad)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static boolean isNearestBell(ResourceKey<Level> dimension, BlockPos bell, BlockPos pad) {
         double own = bell.distSqr(pad);
         for (BlockPos other : bellsIn(dimension)) {

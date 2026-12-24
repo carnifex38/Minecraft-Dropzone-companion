@@ -7,14 +7,31 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 public class SparringPadBlock extends Block {
     private static final VoxelShape SHAPE = Block.box(0.0D, 0.0D, 0.0D, 16.0D, 1.0D, 16.0D);
 
+    public static final EnumProperty<SparringPadSide> SIDE = EnumProperty.create("side", SparringPadSide.class);
+
     public SparringPadBlock(BlockBehaviour.Properties properties) {
         super(properties);
+        this.registerDefaultState(this.stateDefinition.any().setValue(SIDE, SparringPadSide.NONE));
+    }
+
+    @Override
+    protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
+        builder.add(SIDE);
+    }
+
+    static void show(ServerLevel level, BlockPos pos, SparringPadSide side) {
+        BlockState state = level.getBlockState(pos);
+        if (state.getBlock() instanceof SparringPadBlock && state.getValue(SIDE) != side) {
+            level.setBlock(pos, state.setValue(SIDE, side), Block.UPDATE_CLIENTS);
+        }
     }
 
     @Override

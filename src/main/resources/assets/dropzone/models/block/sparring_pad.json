@@ -1,9 +1,9 @@
 {
   "parent": "minecraft:block/thin_block",
   "textures": {
-    "particle": "minecraft:block/target_top",
-    "top": "minecraft:block/target_top",
-    "side": "minecraft:block/target_side"
+    "particle": "dropzone:block/sparring_pad_top",
+    "top": "dropzone:block/sparring_pad_top",
+    "side": "dropzone:block/sparring_pad_side"
   },
   "elements": [
     {

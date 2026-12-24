@@ -1,7 +1,13 @@
 {
   "variants": {
-    "": {
+    "side=none": {
       "model": "dropzone:block/sparring_pad"
+    },
+    "side=red": {
+      "model": "dropzone:block/sparring_pad_red"
+    },
+    "side=blue": {
+      "model": "dropzone:block/sparring_pad_blue"
     }
   }
 }

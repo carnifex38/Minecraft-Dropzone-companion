@@ -74,6 +74,7 @@ public class SparringBellBlock extends BaseEntityBlock {
     protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean movedByPiston) {
         if (!newState.is(state.getBlock()) && level.getBlockEntity(pos) instanceof SparringBellBlockEntity bell) {
             bell.sendEveryoneBack();
+            bell.letGoOfThePads();
         }
         super.onRemove(state, level, pos, newState, movedByPiston);
     }

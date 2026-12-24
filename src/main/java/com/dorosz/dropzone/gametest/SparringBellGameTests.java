@@ -17,6 +17,8 @@ import com.dorosz.dropzone.sparring.SparringBellRegistry;
 import com.dorosz.dropzone.sparring.SparringDialogue;
 import com.dorosz.dropzone.sparring.SparringEngagement;
 import com.dorosz.dropzone.sparring.SparringMatchRule;
+import com.dorosz.dropzone.sparring.SparringPadBlock;
+import com.dorosz.dropzone.sparring.SparringPadSide;
 import com.dorosz.dropzone.sparring.SparringRecord;
 import com.dorosz.dropzone.sparring.SparringPhase;
 import com.dorosz.dropzone.sparring.SparringRules;
@@ -27,6 +29,8 @@ import com.dorosz.dropzone.sparring.SparringRules.RingResult;
 import com.dorosz.dropzone.sparring.SparringYieldEvent;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
@@ -874,6 +878,61 @@ public final class SparringBellGameTests {
             helper.assertTrue(SparringBellRegistry.nearestBell(ring.level, ring.bellPos.offset(3, 0, 0), 8).filter(found -> found == ring.bell).isPresent(),
                     "the bell is found from three blocks away once it has loaded");
             helper.assertTrue(SparringBellRegistry.nearestBell(ring.level, ring.bellPos.offset(3, 0, 0), 2).isEmpty(), "no bell is found beyond the reach asked for");
+        }));
+    }
+
+    @GameTest(template = "empty")
+    public static void aPadShowsTheSideItsBellGivesItAndGoesGreyWhenClosedOrLetGo(GameTestHelper helper) {
+        Ring ring = Ring.forTeamsOfTwo(helper);
+        for (PadView pad : ring.bell.pads()) {
+            helper.assertValueEqual(ring.level.getBlockState(pad.pos()).getValue(SparringPadBlock.SIDE),
+                    pad.side() == SparringRules.RED ? SparringPadSide.RED : SparringPadSide.BLUE, "the colour of a linked open pad");
+        }
+        BlockPos turned = ring.padsOf(SparringRules.RED).get(0);
+        helper.assertTrue(ring.bell.setTeamSize(1), "test setup: the board goes down to a duel");
+        int grey = 0;
+        for (PadView pad : ring.bell.pads()) {
+            SparringPadSide shown = ring.level.getBlockState(pad.pos()).getValue(SparringPadBlock.SIDE);
+            helper.assertTrue(pad.open() == (shown != SparringPadSide.NONE), "only an open pad keeps its colour");
+            grey += shown == SparringPadSide.NONE ? 1 : 0;
+        }
+        helper.assertValueEqual(grey, 2, "pads closed by a duel on a board of four");
+        helper.assertTrue(ring.bell.setTeamSize(2), "test setup: the board goes back to teams of two");
+        helper.assertTrue(ring.bell.setTeamSize(3), "test setup: teams of three leave room to turn a pad");
+        helper.assertTrue(ring.bell.setPadSide(turned, SparringRules.BLUE), "test setup: a red pad is turned blue");
+        helper.assertValueEqual(ring.level.getBlockState(turned).getValue(SparringPadBlock.SIDE), SparringPadSide.BLUE, "the colour of a pad turned blue");
+        ring.level.setBlockAndUpdate(ring.bellPos, Blocks.AIR.defaultBlockState());
+        for (BlockPos block : ring.blocks) {
+            if (ring.level.getBlockState(block).getBlock() instanceof SparringPadBlock) {
+                helper.assertValueEqual(ring.level.getBlockState(block).getValue(SparringPadBlock.SIDE), SparringPadSide.NONE, "a pad whose bell was broken");
+            }
+        }
+        ring.finish(() -> { });
+    }
+
+    @GameTest(template = "empty")
+    public static void fightersWalkOntoColouredPadsAndStandOnTopOfThem(GameTestHelper helper) {
+        Ring ring = Ring.forADuel(helper);
+        ServerPlayer owner = ring.scene.owner(15, 22);
+        CompanionEntity red = ring.fighter(owner, 9, 18, CompanionMode.WANDER, true);
+        CompanionEntity blue = ring.fighter(owner, 21, 12, CompanionMode.WANDER, true);
+        ring.put(owner, red, SparringRules.RED, 0);
+        ring.put(owner, blue, SparringRules.BLUE, 0);
+        for (SparringPadSide side : SparringPadSide.values()) {
+            BlockState pad = ModSparring.SPARRING_PAD.get().defaultBlockState().setValue(SparringPadBlock.SIDE, side);
+            helper.assertValueEqual(pad.getCollisionShape(ring.level, ring.bellPos).max(Direction.Axis.Y), 1.0D / 16.0D, "the height of a " + side + " pad");
+        }
+
+        helper.runAfterDelay(TICKS_TO_WALK_TO_A_PAD, () -> ring.finish(() -> {
+            for (CompanionEntity fighter : List.of(red, blue)) {
+                BlockPos pad = ring.padOf(fighter).pos();
+                String who = fighter == red ? "the red fighter" : "the blue fighter";
+                helper.assertTrue(ring.level.getBlockState(pad).getValue(SparringPadBlock.SIDE) != SparringPadSide.NONE, who + "'s pad is coloured");
+                helper.assertTrue(fighter.isAtStayPost(), who + " walked to its pad, it stands at " + fighter.position());
+                helper.assertValueEqual(fighter.blockPosition(), pad, "the block " + who + " stands in");
+                helper.assertTrue(Math.abs(fighter.getY() - (pad.getY() + 1.0D / 16.0D)) < 0.01D, who + " stands on top of the pad, feet at " + fighter.getY());
+                helper.assertTrue(fighter.onGround(), who + " rests on the pad");
+            }
         }));
     }
 }
