@@ -11,6 +11,7 @@ import javax.annotation.Nullable;
 
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.CompanionMode;
+import com.dorosz.dropzone.entity.ModEntityTypes;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -39,13 +40,21 @@ final class SparringSpectators {
 
     void invite(ServerLevel level, SparringBellBlockEntity bell) {
         this.dismiss(level);
+        SparringSpectatorRule rule = bell.spectatorRule();
+        if (!rule.callsAnyone()) {
+            return;
+        }
         BlockPos centre = bell.arenaCentre();
         SparringArena arena = bell.arena();
         Set<UUID> owners = bell.ownersOnTheBoard();
         Vec3 middle = Vec3.atBottomCenterOf(centre);
-        List<CompanionEntity> idle = level.getEntitiesOfClass(CompanionEntity.class,
-                new AABB(centre).inflate(CALL_RADIUS, CALL_HEIGHT, CALL_RADIUS),
-                companion -> mayWatch(companion, owners));
+        AABB nearTheArena = new AABB(centre).inflate(CALL_RADIUS, CALL_HEIGHT, CALL_RADIUS);
+        List<CompanionEntity> idle = new ArrayList<>(level.getEntities(ModEntityTypes.COMPANION.get(),
+                companion -> rule.calls(
+                        nearTheArena.contains(companion.position()),
+                        mayWatch(companion, owners),
+                        bell.isTheHomeBaseOf(companion),
+                        isAbleToCome(companion, owners))));
         idle.sort(Comparator.<CompanionEntity>comparingDouble(companion -> companion.position().distanceToSqr(middle))
                 .thenComparing(CompanionEntity::getUUID));
         if (idle.isEmpty()) {
@@ -60,7 +69,7 @@ final class SparringSpectators {
             }
             Vec3 nearest = null;
             for (Vec3 spot : spots) {
-                if (companion.isWithinRestriction(BlockPos.containing(spot))
+                if ((rule == SparringSpectatorRule.EVERYONE || companion.isWithinRestriction(BlockPos.containing(spot)))
                         && (nearest == null || companion.position().distanceToSqr(spot) < companion.position().distanceToSqr(nearest))) {
                     nearest = spot;
                 }
@@ -110,7 +119,7 @@ final class SparringSpectators {
         return present;
     }
 
-    private static boolean mayWatch(CompanionEntity companion, Set<UUID> owners) {
+    private static boolean isAbleToCome(CompanionEntity companion, Set<UUID> owners) {
         return companion.isAlive()
                 && companion.isTame()
                 && companion.getOwnerUUID() != null
@@ -118,7 +127,11 @@ final class SparringSpectators {
                 && (companion.getMode() == CompanionMode.WANDER || companion.getMode() == CompanionMode.HOME)
                 && !companion.sparring().isEnlisted()
                 && !companion.isSleeping()
-                && !companion.isAwayRecovering()
+                && !companion.isAwayRecovering();
+    }
+
+    private static boolean mayWatch(CompanionEntity companion, Set<UUID> owners) {
+        return isAbleToCome(companion, owners)
                 && !companion.isWorkJobRunning()
                 && !companion.isOnOrderedErrand()
                 && companion.getTarget() == null;

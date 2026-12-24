@@ -31,7 +31,7 @@ class SparringBellLayoutTest {
 
     private static List<Rect> optionRows(Frame frame) {
         return List.of(frame.arenaShapeButton(), frame.arenaSizeButton(), frame.showArenaButton(), frame.moveArenaButton(),
-                frame.sizeButton(), frame.matchButton(), frame.talentsButton(), frame.restoreButton());
+                frame.sizeButton(), frame.matchButton(), frame.talentsButton(), frame.restoreButton(), frame.spectatorsButton());
     }
 
     private static boolean inside(Rect outer, Rect inner) {
@@ -62,6 +62,7 @@ class SparringBellLayoutTest {
         parts.add(frame.showArenaButton());
         parts.add(frame.moveArenaButton());
         parts.add(frame.talentsButton());
+        parts.add(frame.spectatorsButton());
         parts.add(frame.sizeButton());
         parts.add(frame.matchButton());
         parts.add(frame.restoreButton());

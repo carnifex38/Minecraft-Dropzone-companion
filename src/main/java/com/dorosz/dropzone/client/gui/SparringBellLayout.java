@@ -27,6 +27,7 @@ final class SparringBellLayout {
     static final int SETTINGS_SHARE_PERCENT = 22;
     static final int SETTINGS_PADDING = 4;
     static final int OPTION_ROWS_A_SECTION = 4;
+    static final int MATCH_RULE_ROWS = 5;
     static final int OPTION_ROW_SPACING = 2;
     static final int HIGHEST_OPTION_ROW = 18;
     static final int RING_BUTTON_HEIGHT = 24;
@@ -71,6 +72,7 @@ final class SparringBellLayout {
             Rect sizeButton,
             Rect matchButton,
             Rect restoreButton,
+            Rect spectatorsButton,
             Rect ringButton,
             Rect doneButton) {
         List<Rect> slots(int side) {
@@ -135,7 +137,7 @@ final class SparringBellLayout {
         Rect doneButton = new Rect(optionLeft, optionsBottom - DONE_BUTTON_HEIGHT, optionWidth, DONE_BUTTON_HEIGHT);
         Rect ringButton = new Rect(optionLeft, doneButton.top() - GAP - RING_BUTTON_HEIGHT, optionWidth, RING_BUTTON_HEIGHT);
         int roomForOptionRows = ringButton.top() - GAP - optionsTop - 2 * TEXT_LINE - GAP;
-        int optionRowPitch = Math.max(OPTION_ROW_SPACING, Math.min(HIGHEST_OPTION_ROW + OPTION_ROW_SPACING, roomForOptionRows / (2 * OPTION_ROWS_A_SECTION)));
+        int optionRowPitch = Math.max(OPTION_ROW_SPACING, Math.min(HIGHEST_OPTION_ROW + OPTION_ROW_SPACING, roomForOptionRows / (OPTION_ROWS_A_SECTION + MATCH_RULE_ROWS)));
         int optionRowHeight = optionRowPitch - OPTION_ROW_SPACING;
         Rect arenaHeading = new Rect(optionLeft, optionsTop, optionWidth, TEXT_LINE);
         int arenaRowsTop = arenaHeading.bottom();
@@ -149,9 +151,10 @@ final class SparringBellLayout {
         Rect matchButton = new Rect(optionLeft, rulesRowsTop + optionRowPitch, optionWidth, optionRowHeight);
         Rect talentsButton = new Rect(optionLeft, rulesRowsTop + 2 * optionRowPitch, optionWidth, optionRowHeight);
         Rect restoreButton = new Rect(optionLeft, rulesRowsTop + 3 * optionRowPitch, optionWidth, optionRowHeight);
+        Rect spectatorsButton = new Rect(optionLeft, rulesRowsTop + 4 * optionRowPitch, optionWidth, optionRowHeight);
 
         return new Frame(panel, settings, arenaHeading, rulesHeading, title, status, redHeader, blueHeader, List.copyOf(redSlots), List.copyOf(blueSlots), map, mapTitle, mapStatus, ring,
-                rosterLabel, List.copyOf(rosterCells), arenaShapeButton, arenaSizeButton, showArenaButton, moveArenaButton, talentsButton, sizeButton, matchButton, restoreButton, ringButton, doneButton);
+                rosterLabel, List.copyOf(rosterCells), arenaShapeButton, arenaSizeButton, showArenaButton, moveArenaButton, talentsButton, sizeButton, matchButton, restoreButton, spectatorsButton, ringButton, doneButton);
     }
 
     static int firstRosterIndexShowing(int requestedFirst, int rosterSize, int cellCount) {

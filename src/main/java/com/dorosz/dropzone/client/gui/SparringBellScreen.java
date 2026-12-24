@@ -99,6 +99,7 @@ public final class SparringBellScreen extends Screen {
     private SparringOptionRow showArenaButton;
     private SparringOptionRow moveArenaButton;
     private SparringOptionRow talentsButton;
+    private SparringOptionRow spectatorsButton;
     private final ItemStack bellIcon = new ItemStack(ModSparring.SPARRING_BELL.get());
     private float textScale = 1.0F;
     private int lineHeight = SparringBellLayout.TEXT_LINE;
@@ -139,6 +140,9 @@ public final class SparringBellScreen extends Screen {
         this.talentsButton.setTooltip(Tooltip.create(Component.translatable("dropzone.screen.sparring.talents.tooltip")));
         this.restoreButton = this.addRenderableWidget(new SparringOptionRow(this.frame.restoreButton(),
                 Component.translatable("dropzone.screen.sparring.option.restore_health"), this::toggleRestoreHealth));
+        this.spectatorsButton = this.addRenderableWidget(new SparringOptionRow(this.frame.spectatorsButton(),
+                Component.translatable("dropzone.screen.sparring.option.spectators"), this::cycleSpectators));
+        this.spectatorsButton.setTooltip(Tooltip.create(Component.translatable("dropzone.screen.sparring.spectators.tooltip")));
         this.ringButton = this.addRenderableWidget(new SparringActionButton(this.frame.ringButton(),
                 Component.translatable("dropzone.screen.sparring.ring"), SparringRingTone.UNAVAILABLE, () -> this.send(SparringBellActionPayload.ring(this.bellPos))));
         this.addRenderableWidget(new SparringActionButton(this.frame.doneButton(), Component.translatable("gui.done"), SparringRingTone.PLAIN, this::onClose));
@@ -194,6 +198,9 @@ public final class SparringBellScreen extends Screen {
         this.moveArenaButton.active = lobby;
         this.talentsButton.showValue(Component.translatable("dropzone.screen.sparring.value.talents." + bell.talents().name().toLowerCase(java.util.Locale.ROOT)));
         this.talentsButton.active = lobby;
+        this.spectatorsButton.showValue(Component.translatable(
+                "dropzone.screen.sparring.value.spectators." + bell.spectatorRule().name().toLowerCase(java.util.Locale.ROOT)));
+        this.spectatorsButton.active = lobby;
         this.sizeButton.showValue(bell.isFreeForAll()
                 ? Component.translatable("dropzone.screen.sparring.value.free_for_all")
                 : Component.translatable("dropzone.screen.sparring.value.teams", bell.teamSize(), bell.teamSize()));
@@ -229,6 +236,13 @@ public final class SparringBellScreen extends Screen {
         if (bell != null) {
             int next = bell.isFreeForAll() ? SparringRules.MIN_TEAM_SIZE : bell.teamSize() + 1;
             this.send(SparringBellActionPayload.teamSize(this.bellPos, next));
+        }
+    }
+
+    private void cycleSpectators() {
+        SparringBellBlockEntity bell = this.bell();
+        if (bell != null) {
+            this.send(SparringBellActionPayload.spectators(this.bellPos, bell.spectatorRule().next()));
         }
     }
 

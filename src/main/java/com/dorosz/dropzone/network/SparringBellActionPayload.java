@@ -5,6 +5,7 @@ import java.util.UUID;
 import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.sparring.SparringArena;
 import com.dorosz.dropzone.sparring.SparringMatchRule;
+import com.dorosz.dropzone.sparring.SparringSpectatorRule;
 import com.dorosz.dropzone.sparring.SparringTalents;
 
 import net.minecraft.core.BlockPos;
@@ -24,7 +25,8 @@ public record SparringBellActionPayload(BlockPos bell, Action action, BlockPos p
         SET_ARENA,
         SET_ARENA_CENTRE,
         SET_MATCH_RULE,
-        SET_TALENTS
+        SET_TALENTS,
+        SET_SPECTATORS
     }
 
     private static final UUID NO_COMPANION = new UUID(0L, 0L);
@@ -77,6 +79,10 @@ public record SparringBellActionPayload(BlockPos bell, Action action, BlockPos p
 
     public static SparringBellActionPayload talents(BlockPos bell, SparringTalents talents) {
         return new SparringBellActionPayload(bell, Action.SET_TALENTS, bell, NO_COMPANION, talents.ordinal());
+    }
+
+    public static SparringBellActionPayload spectators(BlockPos bell, SparringSpectatorRule rule) {
+        return new SparringBellActionPayload(bell, Action.SET_SPECTATORS, bell, NO_COMPANION, rule.ordinal());
     }
 
     public static SparringBellActionPayload ring(BlockPos bell) {

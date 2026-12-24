@@ -22,6 +22,7 @@ import com.dorosz.dropzone.sparring.SparringPadSide;
 import com.dorosz.dropzone.sparring.SparringRecord;
 import com.dorosz.dropzone.sparring.SparringPhase;
 import com.dorosz.dropzone.sparring.SparringRules;
+import com.dorosz.dropzone.sparring.SparringSpectatorRule;
 import com.dorosz.dropzone.sparring.SparringTalents;
 import com.dorosz.dropzone.growth.state.GrowthLevels;
 import com.dorosz.dropzone.sparring.SparringRules.OutcomeKind;
@@ -1023,6 +1024,82 @@ public final class SparringBellGameTests {
                 north |= fromTheCentre.z < -4.0D;
             }
             helper.assertTrue(east && west && north && south, "the crowd stands on every side of the arena: " + spots);
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 300)
+    public static void aCompanionNearTheBellButOutsideASmallArenaKeepsItsPadWhileItWalksIn(GameTestHelper helper) {
+        Ring ring = Ring.forADuel(helper);
+        ServerPlayer owner = ring.scene.owner(15, 22);
+        helper.assertTrue(ring.bell.setArena(SparringArena.Shape.CIRCLE, SparringArena.MIN_SIZE), "test setup: the arena is made small");
+        CompanionEntity outside = ring.fighter(owner, 15, 25, CompanionMode.WANDER, true);
+        helper.assertTrue(ring.bell.isNearEnoughToEnlist(outside.position()), "test setup: the companion is near enough to the bell");
+        ring.put(owner, outside, SparringRules.RED, 0);
+        helper.assertTrue(ring.padOf(outside).fighter().onItsWay(), "a fighter assigned from outside the arena is on its way");
+
+        boolean[] done = new boolean[1];
+        helper.onEachTick(() -> {
+            if (done[0]) {
+                return;
+            }
+            PadView pad = ring.padOf(outside);
+            if (pad == null) {
+                done[0] = true;
+                ring.finish(() -> helper.fail("the fighter vanished from its pad while walking in, it stands at " + outside.position()));
+            } else if (!pad.fighter().onItsWay()) {
+                done[0] = true;
+                ring.finish(() -> helper.assertTrue(outside.isAtStayPost(), "the fighter counts as arrived only on its pad"));
+            }
+        });
+        helper.runAfterDelay(280, () -> {
+            if (!done[0]) {
+                done[0] = true;
+                ring.finish(() -> helper.fail("the fighter never arrived, it stands at " + outside.position()));
+            }
+        });
+    }
+
+    private static java.util.List<CompanionEntity> aBaseWithADuelReady(Ring ring, ServerPlayer owner) {
+        CompanionEntity red = ring.fighter(owner, 12, 15, CompanionMode.WANDER, false);
+        CompanionEntity blue = ring.fighter(owner, 18, 15, CompanionMode.WANDER, false);
+        CompanionEntity idle = ring.fighter(owner, 15, 26, CompanionMode.WANDER, false);
+        CompanionEntity busy = ring.fighter(owner, 17, 26, CompanionMode.WANDER, false);
+        busy.setWorkJobRunning(true);
+        CompanionEntity resident = ring.fighter(owner, 30, 30, CompanionMode.HOME, false);
+        resident.setHomePos(ring.scene.at(29, 29), ring.level.dimension());
+        resident.setWorkJobRunning(true);
+        CompanionEntity follower = ring.fighter(owner, 13, 26, CompanionMode.FOLLOW, false);
+        ring.put(owner, red, SparringRules.RED, 0);
+        ring.put(owner, blue, SparringRules.BLUE, 0);
+        return java.util.List.of(idle, busy, resident, follower);
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void withSpectatorsOffNobodyIsCalledToWatch(GameTestHelper helper) {
+        Ring ring = Ring.forADuel(helper);
+        ServerPlayer owner = ring.scene.owner(9, 22);
+        aBaseWithADuelReady(ring, owner);
+        helper.assertTrue(ring.bell.setSpectatorRule(SparringSpectatorRule.OFF.ordinal()), "the bell takes the Off rule");
+        helper.assertValueEqual(ring.bell.ring(owner), RingResult.STARTS, "the bell starts the match");
+        ring.bell.skipTheEntrance();
+        ring.finish(() -> {
+            helper.assertTrue(ring.bell.spectators().isEmpty(), "with spectators off nobody is called: " + ring.bell.spectators());
+            helper.assertTrue(!ring.bell.setSpectatorRule(SparringSpectatorRule.EVERYONE.ordinal()), "the rule is locked while a match runs");
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void theEveryoneRuleCallsTheWholeBaseToWatchEvenFromAJob(GameTestHelper helper) {
+        Ring ring = Ring.forADuel(helper);
+        ServerPlayer owner = ring.scene.owner(9, 22);
+        java.util.List<CompanionEntity> base = aBaseWithADuelReady(ring, owner);
+        helper.assertTrue(ring.bell.setSpectatorRule(SparringSpectatorRule.EVERYONE.ordinal()), "the bell takes the Everyone rule");
+        helper.assertValueEqual(ring.bell.ring(owner), RingResult.STARTS, "the bell starts the match");
+        ring.bell.skipTheEntrance();
+        ring.finish(() -> {
+            helper.assertValueEqual(ring.bell.spectators(), java.util.Set.of(base.get(0).getUUID(), base.get(1).getUUID(), base.get(2).getUUID()),
+                    "Everyone calls the idle one, the one at a job and the one at home far away");
+            helper.assertTrue(!base.get(3).sparring().isWatching(), "a follower is never called");
         });
     }
 }

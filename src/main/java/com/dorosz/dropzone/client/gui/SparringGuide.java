@@ -33,7 +33,8 @@ final class SparringGuide {
                     new Step("minecraft:iron_helmet", PREFIX + "rules.size"),
                     new Step("minecraft:clock", PREFIX + "rules.match"),
                     new Step("minecraft:experience_bottle", PREFIX + "rules.talents"),
-                    new Step("minecraft:golden_apple", PREFIX + "rules.restore")
+                    new Step("minecraft:golden_apple", PREFIX + "rules.restore"),
+                    new Step("minecraft:spyglass", PREFIX + "rules.spectators")
             )),
             new Section(PREFIX + "section.around", List.of(
                     new Step("minecraft:spyglass", PREFIX + "around.spectators"),

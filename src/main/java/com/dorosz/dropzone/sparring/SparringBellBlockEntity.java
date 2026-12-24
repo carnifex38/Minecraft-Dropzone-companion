@@ -132,6 +132,7 @@ public class SparringBellBlockEntity extends BlockEntity {
     private boolean freeForAll;
     private boolean boutOfTheirOwn;
     private SparringTalents talents = SparringTalents.DEFAULT;
+    private SparringSpectatorRule spectatorRule = SparringSpectatorRule.DEFAULT;
     private long matchEndsAtGameTime;
     private SparringRules.Outcome lastOutcome = SparringRules.Outcome.UNDECIDED;
     private boolean linkedSinceLoading;
@@ -205,10 +206,13 @@ public class SparringBellBlockEntity extends BlockEntity {
     }
 
     public boolean isNearEnoughToEnlist(Vec3 position) {
+        return position.distanceToSqr(Vec3.atCenterOf(this.worldPosition)) <= ENLIST_REACH * ENLIST_REACH || this.isInsideTheRing(position);
+    }
+
+    private boolean isInsideTheRing(Vec3 position) {
         Vec3 fromTheCentre = position.subtract(Vec3.atBottomCenterOf(this.arenaCentre()));
-        return position.distanceToSqr(Vec3.atCenterOf(this.worldPosition)) <= ENLIST_REACH * ENLIST_REACH
-                || (Math.abs(fromTheCentre.y) <= SparringRules.BELL_RADIUS
-                        && this.arena.contains(fromTheCentre.x, fromTheCentre.z, SparringRules.RING_LEASH_MARGIN));
+        return Math.abs(fromTheCentre.y) <= SparringRules.BELL_RADIUS
+                && this.arena.contains(fromTheCentre.x, fromTheCentre.z, SparringRules.RING_LEASH_MARGIN);
     }
 
     private void arenaChanged() {
@@ -245,6 +249,19 @@ public class SparringBellBlockEntity extends BlockEntity {
             return false;
         }
         this.talents = SparringTalents.byIndex(index);
+        this.sync();
+        return true;
+    }
+
+    public SparringSpectatorRule spectatorRule() {
+        return this.spectatorRule;
+    }
+
+    public boolean setSpectatorRule(int index) {
+        if (this.phase != SparringPhase.LOBBY || !SparringSpectatorRule.isAllowed(index) || index == this.spectatorRule.ordinal()) {
+            return false;
+        }
+        this.spectatorRule = SparringSpectatorRule.byIndex(index);
         this.sync();
         return true;
     }
@@ -559,7 +576,7 @@ public class SparringBellBlockEntity extends BlockEntity {
         }
         pad.fighter = new Fighter(
                 companionId, player.getUUID(), companion.getName().getString(), player.getGameProfile().getName(), companion.getId(), false);
-        pad.fighter.onItsWay = !this.isNearEnoughToEnlist(companion.position());
+        pad.fighter.onItsWay = !this.isInsideTheRing(companion.position());
         pad.fighter.blocksItHadToWalk = Math.sqrt(companion.distanceToSqr(Vec3.atBottomCenterOf(pad.pos)));
         companion.sparring().enlist(this.worldPosition, pad.pos, this.combatSide(pad), this.arena, this.arenaCentre());
         this.boardChanged();
@@ -722,7 +739,7 @@ public class SparringBellBlockEntity extends BlockEntity {
                 this.sendBack(fighter, false);
                 pad.fighter = null;
                 changed = true;
-            } else if (companion != null && fighter.onItsWay && companion.sparring().isInsideTheRing(companion)) {
+            } else if (companion != null && fighter.onItsWay && companion.isAtStayPost()) {
                 fighter.onItsWay = false;
                 refreshed = true;
             } else if (companion != null && this.gaveUpReachingItsPad(fighter, companion)) {
@@ -1291,6 +1308,7 @@ public class SparringBellBlockEntity extends BlockEntity {
         tag.putInt("TeamSize", this.teamSize);
         tag.putBoolean("FreeForAll", this.freeForAll);
         tag.putString("Talents", this.talents.name());
+        tag.putString("Spectators", this.spectatorRule.name());
         tag.putBoolean("BoutOfTheirOwn", this.boutOfTheirOwn);
         tag.putBoolean("RestoreHealth", this.restoreHealth);
         tag.putString("ArenaShape", this.arena.shape().name());
@@ -1348,6 +1366,7 @@ public class SparringBellBlockEntity extends BlockEntity {
         this.teamSize = SparringRules.clampTeamSize(tag.getInt("TeamSize"));
         this.freeForAll = tag.getBoolean("FreeForAll");
         this.talents = SparringTalents.byName(tag.getString("Talents"));
+        this.spectatorRule = SparringSpectatorRule.byName(tag.getString("Spectators"));
         this.boutOfTheirOwn = tag.getBoolean("BoutOfTheirOwn");
         this.restoreHealth = !tag.contains("RestoreHealth") || tag.getBoolean("RestoreHealth");
         this.arena = tag.contains("ArenaSize")
