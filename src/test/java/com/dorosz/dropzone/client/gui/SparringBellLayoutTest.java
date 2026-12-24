@@ -94,6 +94,31 @@ class SparringBellLayoutTest {
     }
 
     @Test
+    void theRingIsTurnedByQuarterTurnsUntilTheRedPadsAreOnTheLeft() {
+        int[][] fromRedToBlue = {{6, 0}, {-6, 0}, {0, 6}, {0, -6}, {5, 4}, {-4, -5}, {-3, 7}};
+        for (int[] direction : fromRedToBlue) {
+            int turns = SparringBellLayout.quarterTurnsPuttingRedOnTheLeft(direction[0], direction[1]);
+            SparringBellLayout.RingOffset blueSeenFromRed = SparringBellLayout.turned(direction[0], direction[1], turns);
+            assertTrue(blueSeenFromRed.right() > 0 && blueSeenFromRed.right() >= Math.abs(blueSeenFromRed.down()),
+                    "blue is drawn to the right of red for " + direction[0] + ", " + direction[1] + " but lands at " + blueSeenFromRed);
+        }
+        assertEquals(0, SparringBellLayout.quarterTurnsPuttingRedOnTheLeft(6, 0));
+        assertEquals(2, SparringBellLayout.quarterTurnsPuttingRedOnTheLeft(-6, 0));
+        assertEquals(0, SparringBellLayout.quarterTurnsPuttingRedOnTheLeft(0, 0));
+    }
+
+    @Test
+    void turningTheRingKeepsDistancesAndNeverMirrorsIt() {
+        for (int turns = 0; turns < 4; turns++) {
+            SparringBellLayout.RingOffset east = SparringBellLayout.turned(3, 0, turns);
+            SparringBellLayout.RingOffset south = SparringBellLayout.turned(0, 3, turns);
+            assertEquals(9, east.right() * east.right() + east.down() * east.down());
+            assertEquals(9, east.right() * south.down() - east.down() * south.right(), "south stays clockwise of east after " + turns + " turns");
+        }
+        assertEquals(SparringBellLayout.turned(2, 5, 1), SparringBellLayout.turned(2, 5, 5));
+    }
+
+    @Test
     void aPadAtTheEdgeOfTheRadiusIsDrawnInsideTheRing() {
         int ringSize = 120;
         int marker = 9;

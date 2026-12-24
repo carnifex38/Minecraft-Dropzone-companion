@@ -174,12 +174,29 @@ public final class SparringBellScreen extends Screen {
         return open;
     }
 
-    private SparringBellLayout.Rect markerOf(PadView pad) {
+    private static int quarterTurnsOf(List<PadView> pads) {
+        double[] east = new double[2];
+        double[] south = new double[2];
+        int[] count = new int[2];
+        for (PadView pad : pads) {
+            int side = pad.side() == SparringRules.RED ? 0 : 1;
+            east[side] += pad.pos().getX();
+            south[side] += pad.pos().getZ();
+            count[side]++;
+        }
+        if (count[0] == 0 || count[1] == 0) {
+            return 0;
+        }
+        return SparringBellLayout.quarterTurnsPuttingRedOnTheLeft(
+                east[1] / count[1] - east[0] / count[0], south[1] / count[1] - south[0] / count[0]);
+    }
+
+    private SparringBellLayout.Rect markerOf(PadView pad, int quarterTurns) {
         SparringBellLayout.Rect ring = this.frame.ring();
-        int centreX = ring.left() + ring.width() / 2
-                + SparringBellLayout.padCentreOffset(pad.pos().getX() - this.bellPos.getX(), ring.width(), PAD_MARKER);
-        int centreY = ring.top() + ring.height() / 2
-                + SparringBellLayout.padCentreOffset(pad.pos().getZ() - this.bellPos.getZ(), ring.height(), PAD_MARKER);
+        SparringBellLayout.RingOffset fromTheBell = SparringBellLayout.turned(
+                pad.pos().getX() - this.bellPos.getX(), pad.pos().getZ() - this.bellPos.getZ(), quarterTurns);
+        int centreX = ring.left() + ring.width() / 2 + SparringBellLayout.padCentreOffset(fromTheBell.right(), ring.width(), PAD_MARKER);
+        int centreY = ring.top() + ring.height() / 2 + SparringBellLayout.padCentreOffset(fromTheBell.down(), ring.height(), PAD_MARKER);
         return new SparringBellLayout.Rect(centreX - PAD_MARKER / 2, centreY - PAD_MARKER / 2, PAD_MARKER, PAD_MARKER);
     }
 
@@ -217,7 +234,7 @@ public final class SparringBellScreen extends Screen {
             }
         }
         for (PadView pad : pads) {
-            if (pad.fighter() == null && this.markerOf(pad).contains(mouseX, mouseY)) {
+            if (pad.fighter() == null && this.markerOf(pad, quarterTurnsOf(pads)).contains(mouseX, mouseY)) {
                 int otherSide = pad.side() == SparringRules.RED ? SparringRules.BLUE : SparringRules.RED;
                 this.send(SparringBellActionPayload.padSide(this.bellPos, pad.pos(), otherSide));
                 return true;
@@ -349,8 +366,9 @@ public final class SparringBellScreen extends Screen {
         guiGraphics.fill(centreX - 2, centreY - 2, centreX + 3, centreY + 3, BELL_COLOR);
         Component tooltip = null;
         boolean lobby = bell.phase() == SparringPhase.LOBBY;
+        int quarterTurns = quarterTurnsOf(pads);
         for (PadView pad : pads) {
-            SparringBellLayout.Rect marker = this.markerOf(pad);
+            SparringBellLayout.Rect marker = this.markerOf(pad, quarterTurns);
             int sideColor = pad.side() == SparringRules.RED ? RED_COLOR : BLUE_COLOR;
             guiGraphics.fill(marker.left(), marker.top(), marker.right(), marker.bottom(), pad.open() ? sideColor : CLOSED_PAD_COLOR);
             if (!pad.open()) {

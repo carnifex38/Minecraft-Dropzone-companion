@@ -109,6 +109,28 @@ final class SparringBellLayout {
         return Math.max(0, Math.min(requestedFirst, rosterSize - cellCount));
     }
 
+    record RingOffset(int right, int down) {}
+
+    static int quarterTurnsPuttingRedOnTheLeft(double fromRedToBlueEast, double fromRedToBlueSouth) {
+        double[] rightwardAfterTurns = {fromRedToBlueEast, fromRedToBlueSouth, -fromRedToBlueEast, -fromRedToBlueSouth};
+        int best = 0;
+        for (int turns = 1; turns < rightwardAfterTurns.length; turns++) {
+            if (rightwardAfterTurns[turns] > rightwardAfterTurns[best]) {
+                best = turns;
+            }
+        }
+        return best;
+    }
+
+    static RingOffset turned(int east, int south, int quarterTurns) {
+        return switch (Math.floorMod(quarterTurns, 4)) {
+            case 1 -> new RingOffset(south, -east);
+            case 2 -> new RingOffset(-east, -south);
+            case 3 -> new RingOffset(-south, east);
+            default -> new RingOffset(east, south);
+        };
+    }
+
     static int padCentreOffset(int blocksFromTheBell, int ringSize, int padMarkerSize) {
         double reach = (ringSize - padMarkerSize) / 2.0D - 1.0D;
         int offset = (int) Math.round(Math.abs(blocksFromTheBell) * reach / SparringRules.BELL_RADIUS);

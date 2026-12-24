@@ -10,6 +10,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
+import it.unimi.dsi.fastutil.ints.IntList;
+
 import javax.annotation.Nullable;
 
 import com.dorosz.dropzone.ai.combat.NeutralMobRules;
@@ -17,6 +19,7 @@ import com.dorosz.dropzone.entity.CompanionEntity;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtUtils;
@@ -31,6 +34,11 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.projectile.FireworkRocketEntity;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.FireworkExplosion;
+import net.minecraft.world.item.component.Fireworks;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -44,6 +52,14 @@ public class SparringBellBlockEntity extends BlockEntity {
     private static final int OWNER_ATTACK_MEMORY_TICKS = 40;
     private static final double ENLIST_REACH = SparringRules.BELL_RADIUS + 0.5D;
     private static final float BELL_VOLUME = 2.0F;
+    private static final int CELEBRATION_ROCKETS = 4;
+    private static final int TICKS_BETWEEN_CELEBRATION_ROCKETS = 8;
+    private static final int RED_ROCKET_COLOR = 0xE0483C;
+    private static final int BLUE_ROCKET_COLOR = 0x3C78E0;
+    private static final int ROCKET_FADE_COLOR = 0xFFF2C0;
+    private static final List<FireworkExplosion.Shape> ROCKET_SHAPES = List.of(
+            FireworkExplosion.Shape.LARGE_BALL, FireworkExplosion.Shape.STAR, FireworkExplosion.Shape.BURST, FireworkExplosion.Shape.SMALL_BALL);
+    public static final String CELEBRATION_ROCKET_TAG = "DropzoneSparringCelebration";
 
     public record FighterView(UUID companionId, UUID ownerId, String companionName, String ownerName, int entityId, boolean yielded) {}
 
@@ -94,6 +110,9 @@ public class SparringBellBlockEntity extends BlockEntity {
     private final SparringRules.WinRule winRule = SparringRules.LAST_SIDE_STANDING;
     private SparringRules.Outcome lastOutcome = SparringRules.Outcome.UNDECIDED;
     private boolean linkedSinceLoading;
+    private int celebrationRocketsLeft;
+    private int ticksUntilTheNextRocket;
+    private int celebrationColor;
     private int revision;
 
     public SparringBellBlockEntity(BlockPos pos, BlockState state) {
@@ -360,6 +379,7 @@ public class SparringBellBlockEntity extends BlockEntity {
             this.linkedSinceLoading = true;
             SparringBellRegistry.relinkBellsNear(serverLevel, this.worldPosition);
         }
+        this.tickCelebration(serverLevel);
         if (this.phase == SparringPhase.RUNNING) {
             this.tickMatch(serverLevel);
         } else if (this.phase == SparringPhase.ENTRANCE) {
@@ -483,9 +503,39 @@ public class SparringBellBlockEntity extends BlockEntity {
         this.sendBack(fighter, this.restoreHealth);
     }
 
+    private void celebrate(int winningSide) {
+        this.celebrationRocketsLeft = CELEBRATION_ROCKETS;
+        this.ticksUntilTheNextRocket = 0;
+        this.celebrationColor = winningSide == SparringRules.RED ? RED_ROCKET_COLOR : BLUE_ROCKET_COLOR;
+    }
+
+    private void tickCelebration(ServerLevel serverLevel) {
+        if (this.celebrationRocketsLeft <= 0 || this.ticksUntilTheNextRocket-- > 0) {
+            return;
+        }
+        this.ticksUntilTheNextRocket = TICKS_BETWEEN_CELEBRATION_ROCKETS;
+        this.celebrationRocketsLeft--;
+        FireworkExplosion explosion = new FireworkExplosion(
+                ROCKET_SHAPES.get(this.celebrationRocketsLeft % ROCKET_SHAPES.size()),
+                IntList.of(this.celebrationColor), IntList.of(ROCKET_FADE_COLOR), true, this.celebrationRocketsLeft % 2 == 0);
+        ItemStack rocket = new ItemStack(Items.FIREWORK_ROCKET);
+        rocket.set(DataComponents.FIREWORKS, new Fireworks(1, List.of(explosion)));
+        FireworkRocketEntity launched = new FireworkRocketEntity(
+                serverLevel,
+                this.worldPosition.getX() + 0.5D + (serverLevel.random.nextDouble() - 0.5D),
+                this.worldPosition.getY() + 1.0D,
+                this.worldPosition.getZ() + 0.5D + (serverLevel.random.nextDouble() - 0.5D),
+                rocket);
+        launched.getPersistentData().putBoolean(CELEBRATION_ROCKET_TAG, true);
+        serverLevel.addFreshEntity(launched);
+    }
+
     private void finish(ServerLevel serverLevel, SparringRules.Outcome outcome) {
         this.lastOutcome = outcome;
         this.announce(serverLevel, outcome);
+        if (outcome.kind() == SparringRules.OutcomeKind.WON) {
+            this.celebrate(outcome.winningSide());
+        }
         for (Pad pad : this.pads) {
             if (pad.fighter != null && !pad.fighter.yielded) {
                 this.sendBack(pad.fighter, this.restoreHealth);

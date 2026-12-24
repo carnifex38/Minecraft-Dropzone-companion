@@ -28,9 +28,11 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.projectile.Arrow;
+import net.minecraft.world.entity.projectile.FireworkRocketEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.AABB;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -321,6 +323,13 @@ public final class SparringBellGameTests {
         helper.runAfterDelay(2 * TICKS_FOR_THE_BELL_TO_NOTICE, () -> ring.finish(() -> {
             helper.assertValueEqual(ring.bell.phase(), SparringPhase.LOBBY, "the phase once the whole red side yielded");
             helper.assertValueEqual(ring.bell.lastOutcome(), SparringRules.Outcome.wonBy(SparringRules.BLUE), "the outcome");
+            List<FireworkRocketEntity> rockets = ring.level.getEntitiesOfClass(
+                    FireworkRocketEntity.class, new AABB(ring.bell.getBlockPos()).inflate(4.0D, 40.0D, 4.0D),
+                    rocket -> rocket.getPersistentData().getBoolean(SparringBellBlockEntity.CELEBRATION_ROCKET_TAG));
+            helper.assertTrue(!rockets.isEmpty(), "the bell fires rockets for the winning side");
+            float healthBeforeTheRocket = blue.getHealth();
+            blue.hurt(ring.level.damageSources().fireworks(rockets.get(0), null), 5.0F);
+            helper.assertValueEqual(blue.getHealth(), healthBeforeTheRocket, "the health of a companion caught by a celebration rocket");
             helper.assertTrue(ring.boardIsEmpty(), "the board is cleared after the match");
             assertBackTo(helper, secondRed, CompanionMode.STAY, "the second red fighter");
             helper.assertValueEqual(secondRed.getStayPost().orElse(null), ring.scene.at(12, 16), "the post the second red fighter stays at again");
