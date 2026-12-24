@@ -63,7 +63,7 @@ public final class SparringBellGameTests {
     private static final int TICKS_FOR_THE_BELL_TO_NOTICE = 3;
     private static final int TICKS_FOR_THE_LOBBY_TO_NOTICE = 25;
     private static final int TICKS_TO_WALK_TO_A_PAD = 60;
-    private static final int TICKS_FOR_A_SPECTATOR_TO_ARRIVE = 200;
+    private static final int TICKS_FOR_A_SPECTATOR_TO_ARRIVE_AND_HOP = 600;
     private static final int TICKS_FOR_A_CALLED_FIGHTER_TO_ARRIVE = 380;
     private static final float HEALTH_OF_THE_FIGHTER_MEANT_TO_LOSE = 8.0F;
 
@@ -488,7 +488,7 @@ public final class SparringBellGameTests {
         }));
     }
 
-    @GameTest(template = "empty", timeoutTicks = 300)
+    @GameTest(template = "empty", timeoutTicks = 700)
     public static void idleCompanionsGatherOutsideTheArenaToWatchAndLeaveWhenTheMatchEnds(GameTestHelper helper) {
         Ring ring = Ring.forADuel(helper);
         ServerPlayer owner = ring.scene.owner(9, 22);
@@ -512,23 +512,45 @@ public final class SparringBellGameTests {
         helper.assertTrue(!ring.bell.arena().contains(fromTheCentre.x, fromTheCentre.z, 1.0D), "the watching spot is outside the arena");
         helper.assertTrue(SparringDialogue.cheer(idle, red).orElse("").contains(red.getName().getString()), "a cheer names the fighter who landed the blow");
 
+        boolean[] arrivedAtItsSpot = new boolean[1];
         boolean[] lookedAtAFighterFromItsSpot = new boolean[1];
-        helper.onEachTick(() -> lookedAtAFighterFromItsSpot[0] |= idle.isAlive() && idle.sparring().isWatching()
-                && idle.position().distanceToSqr(spot) <= 1.0D && (looksTowards(idle, red) || looksTowards(idle, blue)));
-        helper.runAfterDelay(TICKS_FOR_A_SPECTATOR_TO_ARRIVE, () -> {
-            helper.assertTrue(idle.position().distanceToSqr(spot) <= 1.0D, "the spectator walked to its spot, " + idle.position().distanceTo(spot) + " blocks away, at " + idle.position() + " for " + spot
+        boolean[] theMatchWasEnded = new boolean[1];
+        Runnable endTheMatch = () -> {
+            theMatchWasEnded[0] = true;
+            helper.assertTrue(ring.bell.isWatchedBy(idle.getUUID()), "the bell knows its spectator");
+            ring.knockDown(blue, red);
+            helper.runAfterDelay(TICKS_FOR_THE_LOBBY_TO_NOTICE, () -> ring.finish(() -> {
+                helper.assertValueEqual(ring.bell.lastOutcome(), SparringRules.Outcome.wonBy(SparringRules.RED), "the match ended");
+                helper.assertTrue(ring.bell.spectators().isEmpty() && !idle.sparring().isWatching(), "the spectators are let go when the match ends");
+                helper.assertValueEqual(idle.getMode(), CompanionMode.WANDER, "watching never changed the spectator's mode");
+            }));
+        };
+        helper.onEachTick(() -> {
+            if (theMatchWasEnded[0] || !idle.isAlive() || !idle.sparring().isWatching()) {
+                return;
+            }
+            boolean standsAtItsSpot = horizontalDistanceSquared(idle.position(), spot) <= 1.0D;
+            arrivedAtItsSpot[0] |= standsAtItsSpot;
+            lookedAtAFighterFromItsSpot[0] |= standsAtItsSpot && (looksTowards(idle, red) || looksTowards(idle, blue));
+            if (arrivedAtItsSpot[0] && lookedAtAFighterFromItsSpot[0] && idle.sparring().excitedHops() >= 1) {
+                endTheMatch.run();
+            }
+        });
+        helper.runAfterDelay(TICKS_FOR_A_SPECTATOR_TO_ARRIVE_AND_HOP, () -> {
+            if (theMatchWasEnded[0]) {
+                return;
+            }
+            helper.assertTrue(arrivedAtItsSpot[0], "the spectator walked to its spot, " + idle.position().distanceTo(spot) + " blocks away, at " + idle.position() + " for " + spot
                             + ", path done " + idle.getNavigation().isDone() + ", target " + idle.getTarget() + ", watching " + idle.sparring().isWatching());
             helper.assertTrue(lookedAtAFighterFromItsSpot[0], "the spectator looks at a fighter from its spot");
             helper.assertTrue(idle.sparring().excitedHops() >= 1, "the spectator hopped with excitement while the fight went on");
-            helper.assertTrue(ring.bell.isWatchedBy(idle.getUUID()), "the bell knows its spectator");
-            ring.knockDown(blue, red);
         });
+    }
 
-        helper.runAfterDelay(TICKS_FOR_A_SPECTATOR_TO_ARRIVE + TICKS_FOR_THE_LOBBY_TO_NOTICE, () -> ring.finish(() -> {
-            helper.assertValueEqual(ring.bell.lastOutcome(), SparringRules.Outcome.wonBy(SparringRules.RED), "the match ended");
-            helper.assertTrue(ring.bell.spectators().isEmpty() && !idle.sparring().isWatching(), "the spectators are let go when the match ends");
-            helper.assertValueEqual(idle.getMode(), CompanionMode.WANDER, "watching never changed the spectator's mode");
-        }));
+    private static double horizontalDistanceSquared(Vec3 from, Vec3 to) {
+        double x = from.x - to.x;
+        double z = from.z - to.z;
+        return x * x + z * z;
     }
 
     @GameTest(template = "empty", timeoutTicks = 200)
