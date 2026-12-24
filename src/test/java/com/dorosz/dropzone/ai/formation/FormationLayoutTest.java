@@ -39,37 +39,37 @@ class FormationLayoutTest {
     }
 
     @Test
-    void singleAutomaticMemberStandsDirectlyBehind() {
+    void singleAutomaticMemberStandsInTheMiddleOfTheBackRow() {
         Map<UUID, FormationSlot> assigned = FormationLayout.assign(autos(1));
 
-        assertEquals(Map.of(id(1), new FormationSlot(0, 1)), assigned);
+        assertEquals(Map.of(id(1), new FormationSlot(0, 2)), assigned);
     }
 
     @Test
-    void twoAutomaticMembersFlankTheCentreInIdOrder() {
+    void twoAutomaticMembersTakeTheBackCornersInIdOrder() {
         Map<UUID, FormationSlot> assigned = FormationLayout.assign(autos(2));
 
-        assertEquals(new FormationSlot(-1, 1), assigned.get(id(1)));
-        assertEquals(new FormationSlot(1, 1), assigned.get(id(2)));
+        assertEquals(new FormationSlot(-2, 2), assigned.get(id(1)));
+        assertEquals(new FormationSlot(2, 2), assigned.get(id(2)));
     }
 
     @Test
-    void threeToFiveMembersFillTheRowBehindSymmetrically() {
-        assertEquals(Set.of(new FormationSlot(-1, 1), new FormationSlot(0, 1), new FormationSlot(1, 1)),
+    void threeToFiveMembersFillTheBackRowFromTheCornersInwards() {
+        assertEquals(Set.of(new FormationSlot(-2, 2), new FormationSlot(0, 2), new FormationSlot(2, 2)),
                 slotsOf(FormationLayout.assign(autos(3))));
-        assertEquals(Set.of(new FormationSlot(-2, 1), new FormationSlot(-1, 1), new FormationSlot(1, 1), new FormationSlot(2, 1)),
+        assertEquals(Set.of(new FormationSlot(-2, 2), new FormationSlot(-1, 2), new FormationSlot(1, 2), new FormationSlot(2, 2)),
                 slotsOf(FormationLayout.assign(autos(4))));
-        assertEquals(Set.of(new FormationSlot(-2, 1), new FormationSlot(-1, 1), new FormationSlot(0, 1),
-                        new FormationSlot(1, 1), new FormationSlot(2, 1)),
+        assertEquals(Set.of(new FormationSlot(-2, 2), new FormationSlot(-1, 2), new FormationSlot(0, 2),
+                        new FormationSlot(1, 2), new FormationSlot(2, 2)),
                 slotsOf(FormationLayout.assign(autos(5))));
     }
 
     @Test
-    void sixthMemberStartsTheSecondRowBehind() {
+    void sixthMemberStartsTheRowNearerTheOwner() {
         Map<UUID, FormationSlot> assigned = FormationLayout.assign(autos(6));
 
         assertEquals(6, assigned.size());
-        assertEquals(new FormationSlot(0, 2), assigned.get(id(6)));
+        assertEquals(new FormationSlot(0, 1), assigned.get(id(6)));
     }
 
     @Test
@@ -77,7 +77,7 @@ class FormationLayoutTest {
         Map<UUID, FormationSlot> assigned = FormationLayout.assign(List.of(manual(1, 0, 1), auto(2)));
 
         assertEquals(new FormationSlot(0, 1), assigned.get(id(1)));
-        assertEquals(new FormationSlot(-1, 1), assigned.get(id(2)));
+        assertEquals(new FormationSlot(0, 2), assigned.get(id(2)));
     }
 
     @Test
@@ -85,7 +85,7 @@ class FormationLayoutTest {
         Map<UUID, FormationSlot> assigned = FormationLayout.assign(List.of(manual(2, 0, 1), manual(1, 0, 1)));
 
         assertEquals(new FormationSlot(0, 1), assigned.get(id(1)));
-        assertEquals(new FormationSlot(-1, 1), assigned.get(id(2)));
+        assertEquals(new FormationSlot(0, 2), assigned.get(id(2)));
     }
 
     @Test

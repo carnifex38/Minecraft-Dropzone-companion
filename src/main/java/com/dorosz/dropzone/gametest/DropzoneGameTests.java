@@ -13747,7 +13747,7 @@ public final class DropzoneGameTests {
 
     @GameTest(template = "empty")
     @SuppressWarnings("removal")
-    public static void formationSingleFollowerTargetsTheBlockDirectlyBehindTheOwner(GameTestHelper helper) {
+    public static void formationSingleFollowerTargetsTheMiddleOfTheBackRowBehindTheOwner(GameTestHelper helper) {
         layFormationFloor(helper, 1);
         ServerPlayer owner = helper.makeMockServerPlayerInLevel();
         walkOwnerSouth(helper, owner, 8, 2, 4, 8);
@@ -13757,7 +13757,7 @@ public final class DropzoneGameTests {
             enlistFollower(companion, owner);
             Optional<BlockPos> target = FormationResolver.targetFor(companion, owner);
             helper.assertTrue(target.isPresent(), "expected a formation target on open ground");
-            helper.assertValueEqual(target.get(), helper.absolutePos(new BlockPos(8, 2, 7)), "single follower slot");
+            helper.assertValueEqual(target.get(), helper.absolutePos(new BlockPos(8, 2, 6)), "single follower slot");
             helper.assertFalse(FormationResolver.isSingleFile(owner.getUUID()), "open ground should not collapse the formation");
             helper.succeed();
         });
@@ -13768,7 +13768,7 @@ public final class DropzoneGameTests {
     public static void formationNeverPutsAFollowerOnARailTrack(GameTestHelper helper) {
         layFormationFloor(helper, 1);
         for (int x = 0; x <= 15; x++) {
-            helper.getLevel().setBlock(helper.absolutePos(new BlockPos(x, 2, 7)), Blocks.RAIL.defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+            helper.getLevel().setBlock(helper.absolutePos(new BlockPos(x, 2, 6)), Blocks.RAIL.defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
         }
         ServerPlayer owner = helper.makeMockServerPlayerInLevel();
         walkOwnerSouth(helper, owner, 8, 2, 4, 8);
@@ -13778,14 +13778,14 @@ public final class DropzoneGameTests {
             enlistFollower(companion, owner);
             Optional<BlockPos> target = FormationResolver.targetFor(companion, owner);
             helper.assertTrue(target.isPresent(), "expected a formation target behind an owner who has just crossed a track");
-            helper.assertValueEqual(target.get(), helper.absolutePos(new BlockPos(8, 2, 6)), "the follower's spot when the block behind the owner is a track");
+            helper.assertValueEqual(target.get(), helper.absolutePos(new BlockPos(8, 2, 7)), "the follower's spot when its place in the back row is a track");
             helper.succeed();
         });
     }
 
     @GameTest(template = "empty")
     @SuppressWarnings("removal")
-    public static void formationTwoFollowersFlankBehindTheOwnerOnDistinctBlocks(GameTestHelper helper) {
+    public static void formationTwoFollowersTakeTheBackCornersOnDistinctBlocks(GameTestHelper helper) {
         layFormationFloor(helper, 1);
         ServerPlayer owner = helper.makeMockServerPlayerInLevel();
         walkOwnerSouth(helper, owner, 8, 2, 4, 8);
@@ -13798,8 +13798,8 @@ public final class DropzoneGameTests {
             Set<BlockPos> targets = Set.of(
                     FormationResolver.targetFor(first, owner).orElseThrow(),
                     FormationResolver.targetFor(second, owner).orElseThrow());
-            Set<BlockPos> expected = Set.of(helper.absolutePos(new BlockPos(7, 2, 7)), helper.absolutePos(new BlockPos(9, 2, 7)));
-            helper.assertValueEqual(targets, expected, "two followers should flank the block behind the owner");
+            Set<BlockPos> expected = Set.of(helper.absolutePos(new BlockPos(6, 2, 6)), helper.absolutePos(new BlockPos(10, 2, 6)));
+            helper.assertValueEqual(targets, expected, "two followers should take the two back corners behind the owner");
             helper.succeed();
         });
     }
@@ -13808,7 +13808,7 @@ public final class DropzoneGameTests {
     @SuppressWarnings("removal")
     public static void formationStepsUpOneBlockForARaisedSlot(GameTestHelper helper) {
         layFormationFloor(helper, 1);
-        helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(7, 2, 7)), Blocks.STONE.defaultBlockState());
+        helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(6, 2, 6)), Blocks.STONE.defaultBlockState());
         ServerPlayer owner = helper.makeMockServerPlayerInLevel();
         walkOwnerSouth(helper, owner, 8, 2, 4, 8);
         CompanionEntity first = spawnFollowerCandidate(helper, new BlockPos(6, 2, 2));
@@ -13820,7 +13820,7 @@ public final class DropzoneGameTests {
             Set<BlockPos> targets = Set.of(
                     FormationResolver.targetFor(first, owner).orElseThrow(),
                     FormationResolver.targetFor(second, owner).orElseThrow());
-            Set<BlockPos> expected = Set.of(helper.absolutePos(new BlockPos(7, 3, 7)), helper.absolutePos(new BlockPos(9, 2, 7)));
+            Set<BlockPos> expected = Set.of(helper.absolutePos(new BlockPos(6, 3, 6)), helper.absolutePos(new BlockPos(10, 2, 6)));
             helper.assertValueEqual(targets, expected, "a one-block step should lift the slot rather than reject it");
             helper.assertFalse(FormationResolver.isSingleFile(owner.getUUID()), "a one-block step must not collapse the formation");
             helper.succeed();
@@ -13831,8 +13831,8 @@ public final class DropzoneGameTests {
     @SuppressWarnings("removal")
     public static void formationCollapsesToSingleFileWhenASideSlotIsWalledOff(GameTestHelper helper) {
         layFormationFloor(helper, 1);
-        helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(9, 2, 7)), Blocks.STONE.defaultBlockState());
-        helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(9, 3, 7)), Blocks.STONE.defaultBlockState());
+        helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(10, 2, 6)), Blocks.STONE.defaultBlockState());
+        helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(10, 3, 6)), Blocks.STONE.defaultBlockState());
         ServerPlayer owner = helper.makeMockServerPlayerInLevel();
         walkOwnerSouth(helper, owner, 8, 2, 4, 8);
         CompanionEntity first = spawnFollowerCandidate(helper, new BlockPos(6, 2, 2));
@@ -13908,7 +13908,7 @@ public final class DropzoneGameTests {
         helper.runAfterDelay(10, () -> {
             helper.assertTrue(companion.onGround(), "test setup: companion should have settled onto the floor by now");
             enlistFollower(companion, owner);
-            BlockPos slot = helper.absolutePos(new BlockPos(8, 2, 7));
+            BlockPos slot = helper.absolutePos(new BlockPos(8, 2, 6));
             helper.assertValueEqual(FormationResolver.targetFor(companion, owner).orElseThrow(), slot, "test setup: slot");
             helper.assertTrue(followGoal.canUse(), "expected the follow goal to want control with the slot far away");
             followGoal.start();
@@ -13924,7 +13924,7 @@ public final class DropzoneGameTests {
 
     @GameTest(template = "empty")
     @SuppressWarnings("removal")
-    public static void formationManualSlotWinsAndTheOtherFollowerFillsBesideIt(GameTestHelper helper) {
+    public static void formationManualSlotWinsAndTheOtherFollowerKeepsItsDefaultSpot(GameTestHelper helper) {
         layFormationFloor(helper, 1);
         ServerPlayer owner = helper.makeMockServerPlayerInLevel();
         walkOwnerSouth(helper, owner, 8, 2, 4, 8);
@@ -13938,7 +13938,7 @@ public final class DropzoneGameTests {
             helper.assertValueEqual(FormationResolver.targetFor(pinned, owner).orElseThrow(),
                     helper.absolutePos(new BlockPos(8, 2, 7)), "a manual slot should be honoured");
             helper.assertValueEqual(FormationResolver.targetFor(automatic, owner).orElseThrow(),
-                    helper.absolutePos(new BlockPos(9, 2, 7)), "the automatic follower should take the next free cell in the row");
+                    helper.absolutePos(new BlockPos(8, 2, 6)), "the automatic follower should keep the middle of the back row");
             helper.succeed();
         });
     }
@@ -13968,14 +13968,14 @@ public final class DropzoneGameTests {
     public static void followGoalHoldsItsSlotWhileTheOwnerKeepsMoving(GameTestHelper helper) {
         layFormationFloor(helper, 1);
         ServerPlayer owner = helper.makeMockServerPlayerInLevel();
-        CompanionEntity companion = spawnFollowerCandidate(helper, new BlockPos(8, 2, 7));
+        CompanionEntity companion = spawnFollowerCandidate(helper, new BlockPos(8, 2, 6));
         CompanionFollowGoal followGoal = new CompanionFollowGoal(companion, 1.0D, 3.0F, 1.5F);
 
         helper.runAfterDelay(10, () -> {
             walkOwnerSouth(helper, owner, 8, 2, 4, 8);
             enlistFollower(companion, owner);
             helper.assertValueEqual(FormationResolver.targetFor(companion, owner).orElseThrow(),
-                    helper.absolutePos(new BlockPos(8, 2, 7)), "test setup: slot");
+                    helper.absolutePos(new BlockPos(8, 2, 6)), "test setup: slot");
             helper.assertTrue(FormationResolver.isOwnerMoving(owner), "test setup: the owner should count as moving right after stepping");
             followGoal.start();
             helper.assertTrue(followGoal.canContinueToUse(), "standing in the slot must not end the goal while the owner is still moving");
@@ -13990,7 +13990,7 @@ public final class DropzoneGameTests {
         layFormationFloor(helper, 1);
         ServerPlayer owner = helper.makeMockServerPlayerInLevel();
         walkOwnerSouth(helper, owner, 8, 2, 4, 8);
-        CompanionEntity companion = spawnFollowerCandidate(helper, new BlockPos(8, 2, 7));
+        CompanionEntity companion = spawnFollowerCandidate(helper, new BlockPos(8, 2, 6));
         CompanionFollowGoal followGoal = new CompanionFollowGoal(companion, 1.0D, 3.0F, 1.5F);
 
         helper.runAfterDelay(30, () -> {
@@ -14008,7 +14008,7 @@ public final class DropzoneGameTests {
     public static void followGoalStartsTwoBlocksOutWhileTheOwnerIsMoving(GameTestHelper helper) {
         layFormationFloor(helper, 1);
         ServerPlayer owner = helper.makeMockServerPlayerInLevel();
-        CompanionEntity companion = spawnFollowerCandidate(helper, new BlockPos(8, 2, 5));
+        CompanionEntity companion = spawnFollowerCandidate(helper, new BlockPos(8, 2, 4));
         CompanionFollowGoal followGoal = new CompanionFollowGoal(companion, 1.0D, 3.0F, 1.5F);
 
         helper.runAfterDelay(10, () -> {
@@ -14025,7 +14025,7 @@ public final class DropzoneGameTests {
         layFormationFloor(helper, 1);
         ServerPlayer owner = helper.makeMockServerPlayerInLevel();
         walkOwnerSouth(helper, owner, 8, 2, 4, 8);
-        CompanionEntity companion = spawnFollowerCandidate(helper, new BlockPos(8, 2, 5));
+        CompanionEntity companion = spawnFollowerCandidate(helper, new BlockPos(8, 2, 4));
         CompanionFollowGoal followGoal = new CompanionFollowGoal(companion, 1.0D, 3.0F, 1.5F);
 
         helper.runAfterDelay(30, () -> {
@@ -14402,7 +14402,7 @@ public final class DropzoneGameTests {
                     followingSlots.add(entry.slot().orElseThrow());
                 }
             }
-            helper.assertValueEqual(followingSlots, Set.of(new FormationSlot(-1, 1), new FormationSlot(1, 1)),
+            helper.assertValueEqual(followingSlots, Set.of(new FormationSlot(-2, 2), new FormationSlot(2, 2)),
                     "the listing should carry the same effective slots the followers use");
             helper.succeed();
         });
@@ -14437,7 +14437,7 @@ public final class DropzoneGameTests {
     @SuppressWarnings("removal")
     public static void formationRejectsASlotThePathfinderWouldNotStandOn(GameTestHelper helper) {
         layFormationFloor(helper, 1);
-        helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(7, 1, 7)), Blocks.MAGMA_BLOCK.defaultBlockState());
+        helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(6, 1, 6)), Blocks.MAGMA_BLOCK.defaultBlockState());
         ServerPlayer owner = helper.makeMockServerPlayerInLevel();
         walkOwnerSouth(helper, owner, 8, 2, 4, 8);
         CompanionEntity first = spawnFollowerCandidate(helper, new BlockPos(6, 2, 2));
@@ -14488,8 +14488,8 @@ public final class DropzoneGameTests {
         for (int z = 4; z <= 8; z++) {
             helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(8, 1, z)), Blocks.DIRT_PATH.defaultBlockState());
         }
-        helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(7, 1, 7)), Blocks.DIRT_PATH.defaultBlockState());
-        helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(9, 2, 7)), Blocks.RED_CARPET.defaultBlockState());
+        helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(6, 1, 6)), Blocks.DIRT_PATH.defaultBlockState());
+        helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(10, 2, 6)), Blocks.RED_CARPET.defaultBlockState());
         ServerPlayer owner = helper.makeMockServerPlayerInLevel();
         walkOwnerSouth(helper, owner, 8, 1.9375D, 4, 8);
         CompanionEntity first = spawnFollowerCandidate(helper, new BlockPos(6, 2, 2));
@@ -14502,7 +14502,7 @@ public final class DropzoneGameTests {
                     FormationResolver.targetFor(first, owner).orElseThrow(),
                     FormationResolver.targetFor(second, owner).orElseThrow());
             helper.assertFalse(FormationResolver.isSingleFile(owner.getUUID()), "partial-height floors must not collapse the formation");
-            Set<BlockPos> expected = Set.of(helper.absolutePos(new BlockPos(7, 2, 7)), helper.absolutePos(new BlockPos(9, 2, 7)));
+            Set<BlockPos> expected = Set.of(helper.absolutePos(new BlockPos(6, 2, 6)), helper.absolutePos(new BlockPos(10, 2, 6)));
             helper.assertValueEqual(targets, expected, "slots should sit where the pathfinder puts its nodes: above a dirt path, inside a carpet cell");
             helper.succeed();
         });
@@ -14548,7 +14548,7 @@ public final class DropzoneGameTests {
 
         helper.runAfterDelay(10, () -> {
             enlistFollower(companion, owner);
-            BlockPos slot = helper.absolutePos(new BlockPos(8, 2, 7));
+            BlockPos slot = helper.absolutePos(new BlockPos(8, 2, 6));
             helper.assertValueEqual(FormationResolver.targetFor(companion, owner).orElseThrow(), slot, "test setup: slot");
             companion.getNavigation().moveTo(owner, 1.0D);
             companion.tryToTeleportToOwner();

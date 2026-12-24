@@ -16,12 +16,20 @@ public final class FormationLayout {
 
     public record Member(UUID id, Optional<FormationSlot> manualSlot) {}
 
-    private static final int[] ROW_FILL_ORDER = {1, 2, 0, -1, -2};
+    private static final int[] ROW_FILL_ORDER = {FormationSlot.GRID_RADIUS, 1, 0, -1, -2};
     private static final int[][] SYMMETRIC_COLUMNS = {
             {},
             {0},
             {-1, 1},
             {-1, 0, 1},
+            {-2, -1, 1, 2},
+            {-2, -1, 0, 1, 2}
+    };
+    private static final int[][] SPREAD_TO_THE_CORNERS_COLUMNS = {
+            {},
+            {0},
+            {-2, 2},
+            {-2, 0, 2},
             {-2, -1, 1, 2},
             {-2, -1, 0, 1, 2}
     };
@@ -78,7 +86,8 @@ public final class FormationLayout {
         }
         int count = Math.min(wanted, free.size());
         List<Integer> chosen = new ArrayList<>();
-        for (int col : SYMMETRIC_COLUMNS[count]) {
+        int[][] preferred = Math.abs(row) == FormationSlot.GRID_RADIUS ? SPREAD_TO_THE_CORNERS_COLUMNS : SYMMETRIC_COLUMNS;
+        for (int col : preferred[count]) {
             if (free.contains(col)) {
                 chosen.add(col);
             }

@@ -293,18 +293,18 @@ public final class DangerZoneGameTests {
         CompanionEntity companion = scene.swordCompanion(owner, MIDDLE, 6, CombatStance.PASSIVE);
         companion.setNoAi(true);
         CompanionRegistry.refresh(companion);
-        BlockPos behindTheOwner = scene.at(MIDDLE, MIDDLE - 1);
+        BlockPos inTheBackRow = scene.at(MIDDLE, MIDDLE - 2);
 
         helper.runAfterDelay(SEEN, () -> {
             Optional<BlockPos> spot = FormationResolver.targetFor(companion, owner);
-            helper.assertTrue(spot.filter(behindTheOwner::equals).isPresent(),
-                    "test setup: with no cloud about, the follower's spot is the block behind its owner, but is " + spot);
-            scene.potionCloud(MIDDLE, MIDDLE - 1, SMALL_CLOUD_RADIUS, Potions.SLOWNESS);
+            helper.assertTrue(spot.filter(inTheBackRow::equals).isPresent(),
+                    "test setup: with no cloud about, the follower's spot is the middle of the back row behind its owner, but is " + spot);
+            scene.potionCloud(MIDDLE, MIDDLE - 2, SMALL_CLOUD_RADIUS, Potions.SLOWNESS);
         });
         helper.runAfterDelay(SEEN + TICKS_UNTIL_THE_FORMATION_IS_WORKED_OUT_AGAIN, () -> scene.finish(() -> {
             try {
                 Optional<BlockPos> spot = FormationResolver.targetFor(companion, owner);
-                helper.assertFalse(spot.filter(behindTheOwner::equals).isPresent(), "the block behind the owner is in the cloud, so it is no longer the follower's spot");
+                helper.assertFalse(spot.filter(inTheBackRow::equals).isPresent(), "the middle of the back row is in the cloud, so it is no longer the follower's spot");
                 helper.assertTrue(spot.map(cell -> !DangerZones.reachesCell(helper.getLevel(), cell)).orElse(true),
                         "the follower's spot is clear of the cloud, but is " + spot);
                 if (FormationResolver.teleportToSlot(companion, owner)) {
