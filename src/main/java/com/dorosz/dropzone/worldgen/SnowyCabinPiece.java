@@ -29,8 +29,8 @@ public class SnowyCabinPiece extends TemplateStructurePiece {
     private static final ResourceLocation TEMPLATE = ResourceLocation.fromNamespaceAndPath(Dropzone.MODID, "snowy_cabin");
     private static final BlockPos COMPANION_SPAWN_OFFSET = new BlockPos(7, 1, 5);
 
-    private static final ResourceKey<LootTable> PANTRY_LOOT = lootTable("chests/companion_house/pantry");
-    private static final ResourceKey<LootTable> PERSONAL_EFFECTS_LOOT = lootTable("chests/companion_house/personal_effects");
+    private static final ResourceKey<LootTable> PANTRY_LOOT = lootTable("chests/snowy_cabin/pantry");
+    private static final ResourceKey<LootTable> PERSONAL_EFFECTS_LOOT = lootTable("chests/snowy_cabin/personal_effects");
     private static final ResourceKey<LootTable> STORAGE_LOOT = lootTable("chests/companion_house/storage");
 
     private static final BlockPos PANTRY_OFFSET = new BlockPos(4, 3, 2);
