@@ -19,7 +19,8 @@ class SparringBellLayoutTest {
     };
     private static final int NARROWEST_USABLE_SLOT = 70;
     private static final int LOWEST_USABLE_SLOT = 22;
-    private static final int FEWEST_ROSTER_CELLS = 8;
+    private static final int FEWEST_ROSTER_CELLS = 3;
+    private static final int NARROWEST_USABLE_ROSTER_CELL = 80;
     private static final int SMALLEST_USABLE_RING = 80;
 
     private static boolean inside(Rect outer, Rect inner) {
@@ -38,6 +39,8 @@ class SparringBellLayoutTest {
         parts.add(frame.blueHeader());
         parts.addAll(frame.redSlots());
         parts.addAll(frame.blueSlots());
+        parts.add(frame.mapTitle());
+        parts.add(frame.mapStatus());
         parts.add(frame.ring());
         parts.add(frame.rosterLabel());
         parts.addAll(frame.rosterCells());
@@ -86,6 +89,14 @@ class SparringBellLayoutTest {
                 assertTrue(frame.ring().width() >= SMALLEST_USABLE_RING, "ring size " + frame.ring().width());
                 assertEquals(frame.ring().width(), frame.ring().height());
                 assertTrue(frame.rosterCells().size() >= FEWEST_ROSTER_CELLS, "roster cells " + frame.rosterCells().size());
+                assertTrue(frame.rosterCells().get(0).width() >= NARROWEST_USABLE_ROSTER_CELL, "roster cell width " + frame.rosterCells().get(0).width());
+                assertTrue(inside(frame.map(), frame.ring()) && inside(frame.map(), frame.mapTitle()) && inside(frame.map(), frame.mapStatus()),
+                        "the map card holds its heading and ring on " + canvas[0] + "x" + canvas[1]);
+                for (int side = 0; side < SparringRules.TEAM_SIDES; side++) {
+                    for (Rect slot : frame.slots(side)) {
+                        assertFalse(overlap(slot, frame.map()), "a slot and the map card on " + canvas[0] + "x" + canvas[1]);
+                    }
+                }
             }
         }
     }

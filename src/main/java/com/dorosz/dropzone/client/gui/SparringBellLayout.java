@@ -8,16 +8,20 @@ import com.dorosz.dropzone.sparring.SparringRules;
 final class SparringBellLayout {
     private SparringBellLayout() {}
 
-    static final int DESIRED_WIDTH = 420;
-    static final int DESIRED_HEIGHT = 286;
+    static final int DESIRED_WIDTH = 460;
+    static final int DESIRED_HEIGHT = 310;
     static final int PADDING = 8;
     static final int GAP = 4;
     static final int TEXT_LINE = 10;
     static final int BUTTON_HEIGHT = 20;
-    static final int ROSTER_CELL = 22;
-    static final int MAX_SLOT_HEIGHT = 34;
+    static final int ROSTER_CELL_HEIGHT = 24;
+    static final int ROSTER_CELL_WIDTH = 88;
+    static final int MAX_SLOT_HEIGHT = 50;
     static final int MAX_RING_SIZE = 150;
     static final int FACE_SIZE = 16;
+    static final int LARGE_FACE_SIZE = 32;
+    static final int MAP_PADDING = 4;
+    static final int SMALLEST_RING_UNDER_A_HEADING = 96;
 
     record Rect(int left, int top, int width, int height) {
         int right() {
@@ -41,6 +45,9 @@ final class SparringBellLayout {
             Rect blueHeader,
             List<Rect> redSlots,
             List<Rect> blueSlots,
+            Rect map,
+            Rect mapTitle,
+            Rect mapStatus,
             Rect ring,
             Rect rosterLabel,
             List<Rect> rosterCells,
@@ -68,15 +75,24 @@ final class SparringBellLayout {
         Rect status = new Rect(left, title.bottom(), width, TEXT_LINE);
         int buttonsTop = panel.bottom() - PADDING - BUTTON_HEIGHT;
         int arenaRowTop = buttonsTop - GAP - BUTTON_HEIGHT;
-        int rosterTop = arenaRowTop - GAP - ROSTER_CELL;
+        int rosterTop = arenaRowTop - GAP - ROSTER_CELL_HEIGHT;
         Rect rosterLabel = new Rect(left, rosterTop - TEXT_LINE, width, TEXT_LINE);
         int middleTop = status.bottom() + GAP;
         int middleHeight = Math.max(0, rosterLabel.top() - GAP - middleTop);
 
-        int ringSize = Math.max(0, Math.min(Math.min(middleHeight, MAX_RING_SIZE), width * 2 / 5));
-        int columnWidth = Math.max(0, (width - ringSize - 2 * GAP) / 2);
-        Rect ring = new Rect(left + columnWidth + GAP + (width - 2 * columnWidth - 2 * GAP - ringSize) / 2,
-                middleTop + (middleHeight - ringSize) / 2, ringSize, ringSize);
+        int widestRing = Math.min(MAX_RING_SIZE, width * 2 / 5 - 2 * MAP_PADDING);
+        int headingHeight = 2 * TEXT_LINE + GAP;
+        boolean heading = Math.min(widestRing, middleHeight - 2 * MAP_PADDING - headingHeight) >= SMALLEST_RING_UNDER_A_HEADING;
+        int roomForTheRing = middleHeight - 2 * MAP_PADDING - (heading ? headingHeight : 0);
+        int ringSize = Math.max(0, Math.min(roomForTheRing, widestRing));
+        int mapWidth = ringSize + 2 * MAP_PADDING;
+        int columnWidth = Math.max(0, (width - mapWidth - 2 * GAP) / 2);
+        Rect map = new Rect(left + columnWidth + GAP + (width - 2 * columnWidth - 2 * GAP - mapWidth) / 2, middleTop, mapWidth, middleHeight);
+        int mapLeft = map.left() + MAP_PADDING;
+        Rect mapTitle = new Rect(mapLeft, map.top() + MAP_PADDING, ringSize, heading ? TEXT_LINE : 0);
+        Rect mapStatus = new Rect(mapLeft, mapTitle.bottom(), ringSize, heading ? TEXT_LINE : 0);
+        int ringAreaTop = mapStatus.bottom() + (heading ? GAP : 0);
+        Rect ring = new Rect(mapLeft, ringAreaTop + (map.bottom() - MAP_PADDING - ringAreaTop - ringSize) / 2, ringSize, ringSize);
         int blueLeft = left + width - columnWidth;
         Rect redHeader = new Rect(left, middleTop, columnWidth, TEXT_LINE);
         Rect blueHeader = new Rect(blueLeft, middleTop, columnWidth, TEXT_LINE);
@@ -90,10 +106,11 @@ final class SparringBellLayout {
             blueSlots.add(new Rect(blueLeft, top, columnWidth, slotHeight));
         }
 
-        int cellCount = Math.max(0, (width + GAP) / (ROSTER_CELL + GAP));
+        int cellCount = Math.max(1, (width + GAP) / (ROSTER_CELL_WIDTH + GAP));
+        int cellWidth = Math.max(0, (width - GAP * (cellCount - 1)) / cellCount);
         List<Rect> rosterCells = new ArrayList<>(cellCount);
         for (int cell = 0; cell < cellCount; cell++) {
-            rosterCells.add(new Rect(left + cell * (ROSTER_CELL + GAP), rosterTop, ROSTER_CELL, ROSTER_CELL));
+            rosterCells.add(new Rect(left + cell * (cellWidth + GAP), rosterTop, cellWidth, ROSTER_CELL_HEIGHT));
         }
 
         int arenaButtonWidth = (width - 3 * GAP) / 4;
@@ -112,7 +129,7 @@ final class SparringBellLayout {
         Rect ringButton = new Rect(restoreButton.right() + GAP, buttonsTop, ringWidth, BUTTON_HEIGHT);
         Rect doneButton = new Rect(ringButton.right() + GAP, buttonsTop, doneWidth, BUTTON_HEIGHT);
 
-        return new Frame(panel, title, status, redHeader, blueHeader, List.copyOf(redSlots), List.copyOf(blueSlots), ring,
+        return new Frame(panel, title, status, redHeader, blueHeader, List.copyOf(redSlots), List.copyOf(blueSlots), map, mapTitle, mapStatus, ring,
                 rosterLabel, List.copyOf(rosterCells), arenaShapeButton, arenaSizeButton, showArenaButton, moveArenaButton, sizeButton, restoreButton, ringButton, doneButton);
     }
 

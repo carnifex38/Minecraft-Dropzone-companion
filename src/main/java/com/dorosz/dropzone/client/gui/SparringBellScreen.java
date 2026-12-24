@@ -12,6 +12,7 @@ import com.dorosz.dropzone.client.skin.SkinLibrary;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.network.SparringBellActionPayload;
 import com.dorosz.dropzone.client.debug.SparringArenaDisplayState;
+import com.dorosz.dropzone.sparring.ModSparring;
 import com.dorosz.dropzone.sparring.SparringArena;
 import com.dorosz.dropzone.sparring.SparringChampions;
 import com.dorosz.dropzone.sparring.SparringRecord;
@@ -30,6 +31,8 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -48,11 +51,32 @@ public final class SparringBellScreen extends Screen {
     private static final int HOVER_FILL = 0x33FFFFFF;
     private static final int ON_THE_BOARD_SHADE = 0x99000000;
     private static final int RING_FILL = 0x22FFFFFF;
-    private static final int PAD_MARKER = 9;
+    private static final int PAD_MARKER = 11;
+    private static final int BELL_MARKER = 7;
     private static final int ARENA_OUTLINE_DOTS = 96;
-    private static final int ARENA_OUTLINE_COLOR = 0xFFFF7340;
-    private static final int READY_DOT = 4;
-    private static final int TEXT_INSET = 3;
+    private static final int ARENA_OUTLINE_COLOR = 0xFF7A8C8A;
+    private static final int ARENA_CORNER_NODE = 4;
+    private static final int STATUS_TEXT_COLOR = 0xFFD0D0D0;
+    private static final int CARD_FILL = 0x66101010;
+    private static final int PILL_FILL = 0xAA000000;
+    private static final int MARKER_SHADE = 0xAA000000;
+    private static final int MAP_FILL = 0xCC0B1517;
+    private static final int MAP_GRID_COLOR = 0x12FFFFFF;
+    private static final int MAP_GRID_CELLS = 8;
+    private static final int MAP_FACE_SIZE = 9;
+    private static final int MAP_LABEL_WIDTH = 48;
+    private static final int CORNER_BRACKET = 6;
+    private static final int CARD_PADDING = 4;
+    private static final int ROW_SPACING = 2;
+    private static final int PILL_PADDING = 1;
+    private static final int HEART_PIXELS = 9;
+    private static final int HEART_TEXT_GAP = 2;
+    private static final int ITEM_ICON_SIZE = 16;
+    private static final ResourceLocation HEART_SPRITE = ResourceLocation.withDefaultNamespace("hud/heart/full");
+    private static final Component READY_PILL = Component.translatable("dropzone.screen.sparring.pill.ready");
+    private static final Component WAITING_PILL = Component.translatable("dropzone.screen.sparring.pill.waiting");
+    private static final Component FIGHTING_PILL = Component.translatable("dropzone.screen.sparring.pill.fighting");
+    private static final Component YIELDED_PILL = Component.translatable("dropzone.screen.sparring.pill.yielded");
     private static final double REACH = SparringRules.BOARD_REACH;
 
     private final BlockPos bellPos;
@@ -68,6 +92,9 @@ public final class SparringBellScreen extends Screen {
     private Button arenaSizeButton;
     private Button showArenaButton;
     private Button moveArenaButton;
+    private final ItemStack bellIcon = new ItemStack(ModSparring.SPARRING_BELL.get());
+    private float textScale = 1.0F;
+    private int lineHeight = SparringBellLayout.TEXT_LINE;
 
     private SparringBellScreen(BlockPos bellPos) {
         super(Component.translatable("dropzone.screen.sparring.title"));
@@ -316,26 +343,48 @@ public final class SparringBellScreen extends Screen {
         SparringBellLayout.Rect panel = this.frame.panel();
         guiGraphics.fill(panel.left(), panel.top(), panel.right(), panel.bottom(), PANEL_FILL_COLOR);
         GuiTheme.drawPanelBorder(guiGraphics, panel.left(), panel.top(), panel.right(), panel.bottom());
-        this.drawCentred(guiGraphics, this.title, this.frame.title(), GuiTheme.ACCENT_COLOR());
+        this.textScale = ScaledText.currentScale();
+        this.lineHeight = ScaledText.lineHeight(this.textScale);
+        this.drawTitle(guiGraphics);
         SparringBellBlockEntity bell = this.bell();
         Component tooltip = null;
         if (bell != null && this.minecraft != null && this.minecraft.player != null) {
             UUID me = this.minecraft.player.getUUID();
             List<PadView> pads = bell.pads();
-            this.drawCentred(guiGraphics, this.statusOf(bell, pads), this.frame.status(), MUTED_TEXT_COLOR);
+            this.drawCentred(guiGraphics, this.statusOf(bell, pads), this.frame.status(), STATUS_TEXT_COLOR);
             this.drawChampion(guiGraphics, bell);
-            this.drawSide(guiGraphics, bell, pads, SparringRules.RED, this.frame.redHeader(), me, mouseX, mouseY);
-            this.drawSide(guiGraphics, bell, pads, SparringRules.BLUE, this.frame.blueHeader(), me, mouseX, mouseY);
-            tooltip = this.drawRing(guiGraphics, bell, pads, mouseX, mouseY);
-            Component rosterTooltip = this.drawRoster(guiGraphics, bell, mouseX, mouseY);
+            Component redTooltip = this.drawSide(guiGraphics, bell, pads, SparringRules.RED, this.frame.redHeader(), me, mouseX, mouseY);
+            Component blueTooltip = this.drawSide(guiGraphics, bell, pads, SparringRules.BLUE, this.frame.blueHeader(), me, mouseX, mouseY);
+            tooltip = redTooltip != null ? redTooltip : blueTooltip;
+            Component mapTooltip = this.drawMap(guiGraphics, bell, pads, mouseX, mouseY);
+            tooltip = mapTooltip != null ? mapTooltip : tooltip;
+            Component rosterTooltip = this.drawRoster(guiGraphics, bell, pads, mouseX, mouseY);
             tooltip = rosterTooltip != null ? rosterTooltip : tooltip;
         }
         for (Renderable renderable : this.renderables) {
             renderable.render(guiGraphics, mouseX, mouseY, partialTick);
         }
+        if (this.ringButton.active) {
+            GuiTheme.drawPanelBorder(guiGraphics, this.ringButton.getX() - 1, this.ringButton.getY() - 1,
+                    this.ringButton.getX() + this.ringButton.getWidth() + 1, this.ringButton.getY() + this.ringButton.getHeight() + 1, GuiTheme.ACCENT_COLOR());
+        }
         if (tooltip != null) {
             guiGraphics.renderTooltip(this.font, tooltip, mouseX, mouseY);
         }
+    }
+
+    private void drawTitle(GuiGraphics guiGraphics) {
+        SparringBellLayout.Rect title = this.frame.title();
+        int iconSize = title.height();
+        int startX = title.left() + (title.width() - this.font.width(this.title) - iconSize - SparringBellLayout.GAP) / 2;
+        float iconScale = iconSize / (float) ITEM_ICON_SIZE;
+        guiGraphics.pose().pushPose();
+        guiGraphics.pose().translate(startX, title.top() - 1, 0.0F);
+        guiGraphics.pose().scale(iconScale, iconScale, 1.0F);
+        guiGraphics.renderItem(this.bellIcon, 0, 0);
+        guiGraphics.pose().popPose();
+        guiGraphics.drawString(this.font, this.title, startX + iconSize + SparringBellLayout.GAP,
+                GuiTheme.centeredTextY(title.top(), title.height(), this.font.lineHeight - 1), GuiTheme.ACCENT_COLOR());
     }
 
     private Component statusOf(SparringBellBlockEntity bell, List<PadView> pads) {
@@ -352,70 +401,140 @@ public final class SparringBellScreen extends Screen {
         if (owners.size() > 1 && bell.everySideHasAFighter()) {
             return Component.translatable("dropzone.screen.sparring.status.ready_count", bell.readyOwners().size(), owners.size());
         }
+        if (bell.everySideHasAFighter()) {
+            return Component.translatable("dropzone.screen.sparring.status.assigned");
+        }
         return Component.translatable("dropzone.screen.sparring.status.lobby");
     }
 
-    private void drawSide(GuiGraphics guiGraphics, SparringBellBlockEntity bell, List<PadView> pads, int side,
-                          SparringBellLayout.Rect header, UUID me, int mouseX, int mouseY) {
+    @Nullable
+    private Component drawSide(GuiGraphics guiGraphics, SparringBellBlockEntity bell, List<PadView> pads, int side,
+                               SparringBellLayout.Rect header, UUID me, int mouseX, int mouseY) {
         int color = side == SparringRules.RED ? RED_COLOR : BLUE_COLOR;
-        this.drawCentred(guiGraphics, Component.translatable("dropzone.screen.sparring.side_header", SparringBellBlockEntity.sideName(side)), header, color);
+        this.drawRuledHeading(guiGraphics, Component.translatable("dropzone.screen.sparring.side_header", SparringBellBlockEntity.sideName(side)), header, color, true);
         List<PadView> open = openPadsOf(pads, side);
         List<SparringBellLayout.Rect> slots = this.frame.slots(side);
-        Set<UUID> ready = bell.readyOwners();
         boolean lobby = bell.phase() == SparringPhase.LOBBY;
+        Component tooltip = null;
         for (int slot = 0; slot < slots.size(); slot++) {
             SparringBellLayout.Rect rect = slots.get(slot);
             PadView pad = slot < open.size() ? open.get(slot) : null;
             FighterView fighter = pad == null ? null : pad.fighter();
             boolean mine = fighter != null && fighter.ownerId().equals(me);
             boolean clickable = lobby && pad != null && (fighter == null ? this.selectedCompanion != null : mine);
-            guiGraphics.fill(rect.left(), rect.top(), rect.right(), rect.bottom(), side == SparringRules.RED ? RED_FILL : BLUE_FILL);
-            if (clickable && rect.contains(mouseX, mouseY)) {
+            boolean hovered = rect.contains(mouseX, mouseY);
+            guiGraphics.fill(rect.left(), rect.top(), rect.right(), rect.bottom(), CARD_FILL);
+            if (fighter != null) {
+                guiGraphics.fill(rect.left(), rect.top(), rect.right(), rect.bottom(), side == SparringRules.RED ? RED_FILL : BLUE_FILL);
+            }
+            if (clickable && hovered) {
                 guiGraphics.fill(rect.left(), rect.top(), rect.right(), rect.bottom(), HOVER_FILL);
             }
-            GuiTheme.drawPanelBorder(guiGraphics, rect.left(), rect.top(), rect.right(), rect.bottom(),
-                    mine ? GuiTheme.ACCENT_COLOR() : fighter != null ? color : GuiTheme.CARD_BORDER);
+            GuiTheme.drawPanelBorder(guiGraphics, rect.left(), rect.top(), rect.right(), rect.bottom(), fighter != null ? color : dimmed(color));
             if (pad == null) {
                 this.drawCentred(guiGraphics, Component.translatable("dropzone.screen.sparring.slot.no_pad"), rect, MUTED_TEXT_COLOR);
             } else if (fighter == null) {
                 this.drawCentred(guiGraphics, Component.translatable("dropzone.screen.sparring.slot.free"), rect, MUTED_TEXT_COLOR);
             } else {
-                this.drawFighter(guiGraphics, rect, fighter, mine, ready.contains(fighter.ownerId()));
+                this.drawFighter(guiGraphics, bell, rect, fighter, side, mine);
+                SparringRecord record = this.recordOf(fighter);
+                if (hovered && !record.isEmpty()) {
+                    tooltip = Component.translatable("dropzone.screen.sparring.roster.record", fighter.companionName(), record.wins(), record.losses(), record.streak());
+                }
             }
+        }
+        return tooltip;
+    }
+
+    private void drawFighter(GuiGraphics guiGraphics, SparringBellBlockEntity bell, SparringBellLayout.Rect rect, FighterView fighter, int side, boolean mine) {
+        int color = side == SparringRules.RED ? RED_COLOR : BLUE_COLOR;
+        int heartSize = (int) Math.ceil(HEART_PIXELS * this.textScale);
+        int rowHeight = Math.max(this.lineHeight, heartSize);
+        int pillHeight = this.lineHeight + 2 * PILL_PADDING;
+        int inner = rect.height() - 2 * CARD_PADDING;
+        boolean footer = inner >= 2 * rowHeight + ROW_SPACING + pillHeight + ROW_SPACING;
+        int faceRoom = footer ? inner - pillHeight - ROW_SPACING : inner;
+        int faceSize = Math.max(0, Math.min(SparringBellLayout.LARGE_FACE_SIZE, faceRoom));
+        int faceTop = rect.top() + CARD_PADDING + (faceRoom - faceSize) / 2;
+        PlayerFaceRenderer.draw(guiGraphics, this.skinOf(fighter), rect.left() + CARD_PADDING, faceTop, faceSize);
+
+        Component pill = this.pillOf(bell, fighter);
+        int pillColor = fighter.yielded() || pill == WAITING_PILL ? MUTED_TEXT_COLOR : color;
+        int pillWidth = ScaledText.width(this.font, pill, this.textScale) + 2 * PILL_PADDING + 2;
+        int textLeft = rect.left() + CARD_PADDING + faceSize + CARD_PADDING;
+        int textRight = rect.right() - CARD_PADDING;
+        CompanionEntity entity = this.entityOf(fighter);
+        boolean twoRows = faceRoom >= 2 * rowHeight + ROW_SPACING;
+        int rowsHeight = twoRows ? 2 * rowHeight + ROW_SPACING : rowHeight;
+        int nameTop = rect.top() + CARD_PADDING + (faceRoom - rowsHeight) / 2;
+        int nameWidth = footer ? textRight - textLeft : textRight - textLeft - pillWidth - CARD_PADDING;
+        this.drawText(guiGraphics, Component.literal(fighter.companionName()), textLeft, nameTop + (rowHeight - this.lineHeight) / 2, nameWidth,
+                fighter.yielded() ? MUTED_TEXT_COLOR : TEXT_COLOR);
+        if (twoRows && entity != null) {
+            int healthTop = nameTop + rowHeight + ROW_SPACING;
+            guiGraphics.blitSprite(HEART_SPRITE, textLeft, healthTop + (rowHeight - heartSize) / 2, heartSize, heartSize);
+            this.drawText(guiGraphics, Component.literal(Mth.ceil(entity.getHealth()) + "/" + Mth.ceil(entity.getMaxHealth())),
+                    textLeft + heartSize + HEART_TEXT_GAP, healthTop + (rowHeight - this.lineHeight) / 2, textRight - textLeft - heartSize - HEART_TEXT_GAP, TEXT_COLOR);
+        }
+        int pillTop = footer ? rect.bottom() - CARD_PADDING - pillHeight : nameTop + (rowHeight - pillHeight) / 2;
+        this.drawPill(guiGraphics, pill, textRight - pillWidth, pillTop, pillColor);
+        if (footer) {
+            SparringRecord record = this.recordOf(fighter);
+            Component line = !mine
+                    ? Component.literal(fighter.ownerName())
+                    : record.isEmpty()
+                            ? Component.translatable("dropzone.screen.sparring.slot.assigned", SparringBellBlockEntity.sideName(side))
+                            : Component.translatable("dropzone.screen.sparring.slot.record", record.wins(), record.losses());
+            this.drawText(guiGraphics, line, rect.left() + CARD_PADDING, pillTop + PILL_PADDING,
+                    rect.width() - 3 * CARD_PADDING - pillWidth, MUTED_TEXT_COLOR);
         }
     }
 
-    private void drawFighter(GuiGraphics guiGraphics, SparringBellLayout.Rect rect, FighterView fighter, boolean mine, boolean ready) {
-        int faceSize = Math.min(SparringBellLayout.FACE_SIZE, rect.height() - 2 * TEXT_INSET);
-        int faceTop = rect.top() + (rect.height() - faceSize) / 2;
-        PlayerFaceRenderer.draw(guiGraphics, this.skinOf(fighter), rect.left() + TEXT_INSET, faceTop, faceSize);
-        int textLeft = rect.left() + TEXT_INSET + faceSize + TEXT_INSET;
-        int textWidth = rect.right() - TEXT_INSET - textLeft;
-        boolean twoLines = rect.height() >= 2 * this.font.lineHeight + 2 * TEXT_INSET;
-        int firstLineTop = twoLines ? rect.top() + (rect.height() - 2 * this.font.lineHeight) / 2 : GuiTheme.centeredTextY(rect.top(), rect.height(), this.font.lineHeight - 1);
-        guiGraphics.drawString(this.font, this.fitted(fighter.companionName(), textWidth), textLeft, firstLineTop, fighter.yielded() ? MUTED_TEXT_COLOR : TEXT_COLOR);
-        if (twoLines) {
-            SparringRecord record = this.recordOf(fighter);
-            Component second = fighter.yielded()
-                    ? Component.translatable("dropzone.screen.sparring.slot.yielded")
-                    : record.isEmpty()
-                            ? Component.literal(fighter.ownerName())
-                            : Component.translatable("dropzone.screen.sparring.slot.record", fighter.ownerName(), record.wins(), record.losses());
-            guiGraphics.drawString(this.font, this.fitted(second.getString(), textWidth), textLeft, firstLineTop + this.font.lineHeight,
-                    mine && !fighter.yielded() ? GuiTheme.ACCENT_COLOR() : MUTED_TEXT_COLOR);
+    private Component pillOf(SparringBellBlockEntity bell, FighterView fighter) {
+        if (fighter.yielded()) {
+            return YIELDED_PILL;
         }
-        if (ready) {
-            guiGraphics.fill(rect.right() - READY_DOT - 2, rect.top() + 2, rect.right() - 2, rect.top() + 2 + READY_DOT, READY_COLOR);
+        if (bell.phase() != SparringPhase.LOBBY) {
+            return FIGHTING_PILL;
         }
+        return bell.ownersOnTheBoard().size() <= 1 || bell.readyOwners().contains(fighter.ownerId()) ? READY_PILL : WAITING_PILL;
+    }
+
+    private void drawPill(GuiGraphics guiGraphics, Component text, int left, int top, int color) {
+        int width = ScaledText.width(this.font, text, this.textScale) + 2 * PILL_PADDING + 2;
+        int height = this.lineHeight + 2 * PILL_PADDING;
+        guiGraphics.fill(left, top, left + width, top + height, PILL_FILL);
+        GuiTheme.drawPanelBorder(guiGraphics, left, top, left + width, top + height, color);
+        ScaledText.draw(guiGraphics, this.font, text.getVisualOrderText(), left + PILL_PADDING + 1, top + PILL_PADDING, color, this.textScale);
     }
 
     @Nullable
-    private Component drawRing(GuiGraphics guiGraphics, SparringBellBlockEntity bell, List<PadView> pads, int mouseX, int mouseY) {
+    private Component drawMap(GuiGraphics guiGraphics, SparringBellBlockEntity bell, List<PadView> pads, int mouseX, int mouseY) {
+        SparringBellLayout.Rect map = this.frame.map();
         SparringBellLayout.Rect ring = this.frame.ring();
-        guiGraphics.fill(ring.left(), ring.top(), ring.right(), ring.bottom(), RING_FILL);
-        GuiTheme.drawPanelBorder(guiGraphics, ring.left(), ring.top(), ring.right(), ring.bottom());
+        guiGraphics.fill(map.left(), map.top(), map.right(), map.bottom(), MAP_FILL);
+        GuiTheme.drawPanelBorder(guiGraphics, map.left(), map.top(), map.right(), map.bottom());
+        this.drawCornerBrackets(guiGraphics, map);
+        if (this.frame.mapTitle().height() > 0) {
+            int open = 0;
+            int filled = 0;
+            for (PadView pad : pads) {
+                if (pad.open()) {
+                    open++;
+                    filled += pad.fighter() != null ? 1 : 0;
+                }
+            }
+            this.drawCentred(guiGraphics, Component.translatable("dropzone.screen.sparring.map.title"), this.frame.mapTitle(), TEXT_COLOR);
+            this.drawCentred(guiGraphics, Component.translatable("dropzone.screen.sparring.map.pads", filled, open), this.frame.mapStatus(), MUTED_TEXT_COLOR);
+        }
+        for (int line = 1; line < MAP_GRID_CELLS; line++) {
+            int offset = ring.width() * line / MAP_GRID_CELLS;
+            guiGraphics.fill(ring.left() + offset, ring.top(), ring.left() + offset + 1, ring.bottom(), MAP_GRID_COLOR);
+            guiGraphics.fill(ring.left(), ring.top() + offset, ring.right(), ring.top() + offset + 1, MAP_GRID_COLOR);
+        }
         int centreX = ring.left() + ring.width() / 2;
         int centreY = ring.top() + ring.height() / 2;
+        int arenaSize = bell.arena().size();
         if (bell.arena().shape() == SparringArena.Shape.CIRCLE) {
             double radius = ring.width() / 2.0D - 1.0D;
             for (int step = 0; step < ARENA_OUTLINE_DOTS; step++) {
@@ -424,20 +543,47 @@ public final class SparringBellScreen extends Screen {
                 int dotY = (int) Math.round(centreY + radius * Math.sin(angle));
                 guiGraphics.fill(dotX, dotY, dotX + 1, dotY + 1, ARENA_OUTLINE_COLOR);
             }
+        } else {
+            GuiTheme.drawPanelBorder(guiGraphics, ring.left(), ring.top(), ring.right(), ring.bottom(), ARENA_OUTLINE_COLOR);
+            for (int corner = 0; corner < 4; corner++) {
+                int nodeX = corner % 2 == 0 ? ring.left() : ring.right() - ARENA_CORNER_NODE;
+                int nodeY = corner < 2 ? ring.top() : ring.bottom() - ARENA_CORNER_NODE;
+                guiGraphics.fill(nodeX, nodeY, nodeX + ARENA_CORNER_NODE, nodeY + ARENA_CORNER_NODE, ARENA_OUTLINE_COLOR);
+            }
         }
-        guiGraphics.fill(centreX - 2, centreY - 2, centreX + 3, centreY + 3, BELL_COLOR);
+        int quarterTurns = quarterTurnsOf(pads);
+        BlockPos centre = bell.arenaCentre();
+        SparringBellLayout.RingOffset bellOffset = SparringBellLayout.turned(
+                Mth.clamp(this.bellPos.getX() - centre.getX(), -arenaSize, arenaSize), Mth.clamp(this.bellPos.getZ() - centre.getZ(), -arenaSize, arenaSize), quarterTurns);
+        int bellX = centreX + SparringBellLayout.padCentreOffset(bellOffset.right(), arenaSize, ring.width(), BELL_MARKER);
+        int bellY = centreY + SparringBellLayout.padCentreOffset(bellOffset.down(), arenaSize, ring.height(), BELL_MARKER);
+        guiGraphics.fill(bellX - BELL_MARKER / 2, bellY - BELL_MARKER / 2, bellX + BELL_MARKER / 2 + 1, bellY + BELL_MARKER / 2 + 1, MARKER_SHADE);
+        guiGraphics.fill(bellX - BELL_MARKER / 2 + 1, bellY - BELL_MARKER / 2 + 1, bellX + BELL_MARKER / 2, bellY + BELL_MARKER / 2, BELL_COLOR);
+
         Component tooltip = null;
         boolean lobby = bell.phase() == SparringPhase.LOBBY;
-        int quarterTurns = quarterTurnsOf(pads);
         for (PadView pad : pads) {
-            SparringBellLayout.Rect marker = this.markerOf(pad, quarterTurns, bell.arena().size());
+            SparringBellLayout.Rect marker = this.markerOf(pad, quarterTurns, arenaSize);
             int sideColor = pad.side() == SparringRules.RED ? RED_COLOR : BLUE_COLOR;
-            guiGraphics.fill(marker.left(), marker.top(), marker.right(), marker.bottom(), pad.open() ? sideColor : CLOSED_PAD_COLOR);
+            int markerColor = pad.open() ? sideColor : CLOSED_PAD_COLOR;
+            guiGraphics.fill(marker.left(), marker.top(), marker.right(), marker.bottom(), markerColor);
+            guiGraphics.fill(marker.left() + 2, marker.top() + 2, marker.right() - 2, marker.bottom() - 2, MARKER_SHADE);
+            guiGraphics.fill(marker.left() + 3, marker.top() + 3, marker.right() - 3, marker.bottom() - 3, markerColor);
             if (!pad.open()) {
                 GuiTheme.drawPanelBorder(guiGraphics, marker.left(), marker.top(), marker.right(), marker.bottom(), sideColor);
             }
             if (pad.fighter() != null) {
-                PlayerFaceRenderer.draw(guiGraphics, this.skinOf(pad.fighter()), marker.left() + 1, marker.top() + 1, PAD_MARKER - 2);
+                boolean leftOfCentre = marker.left() + marker.width() / 2 < centreX;
+                int faceLeft = leftOfCentre ? marker.left() - MAP_FACE_SIZE - 1 : marker.right() + 1;
+                faceLeft = Mth.clamp(faceLeft, map.left() + 1, map.right() - 1 - MAP_FACE_SIZE);
+                PlayerFaceRenderer.draw(guiGraphics, this.skinOf(pad.fighter()), faceLeft, marker.top() + (marker.height() - MAP_FACE_SIZE) / 2, MAP_FACE_SIZE);
+                Component name = Component.literal(pad.fighter().companionName());
+                int labelWidth = Math.min(ScaledText.width(this.font, name, this.textScale), MAP_LABEL_WIDTH) + 2 * PILL_PADDING + 2;
+                int labelLeft = Mth.clamp(marker.left() + marker.width() / 2 - labelWidth / 2, map.left() + 1, Math.max(map.left() + 1, map.right() - 1 - labelWidth));
+                int labelTop = Math.min(marker.bottom() + 2, map.bottom() - 1 - this.lineHeight - 2 * PILL_PADDING);
+                guiGraphics.fill(labelLeft, labelTop, labelLeft + labelWidth, labelTop + this.lineHeight + 2 * PILL_PADDING, PILL_FILL);
+                GuiTheme.drawPanelBorder(guiGraphics, labelLeft, labelTop, labelLeft + labelWidth, labelTop + this.lineHeight + 2 * PILL_PADDING, sideColor);
+                this.drawText(guiGraphics, name, labelLeft + PILL_PADDING + 1, labelTop + PILL_PADDING, labelWidth - 2 * PILL_PADDING - 2, sideColor);
             }
             if (marker.contains(mouseX, mouseY)) {
                 if (pad.fighter() != null) {
@@ -450,19 +596,32 @@ public final class SparringBellScreen extends Screen {
         return tooltip;
     }
 
+    private void drawCornerBrackets(GuiGraphics guiGraphics, SparringBellLayout.Rect rect) {
+        int accent = GuiTheme.ACCENT_COLOR();
+        for (int corner = 0; corner < 4; corner++) {
+            boolean right = corner % 2 == 1;
+            boolean bottom = corner >= 2;
+            int x = right ? rect.right() - CORNER_BRACKET : rect.left();
+            int y = bottom ? rect.bottom() - 1 : rect.top();
+            guiGraphics.fill(x, y, x + CORNER_BRACKET, y + 1, accent);
+            int edgeX = right ? rect.right() - 1 : rect.left();
+            int edgeY = bottom ? rect.bottom() - CORNER_BRACKET : rect.top();
+            guiGraphics.fill(edgeX, edgeY, edgeX + 1, edgeY + CORNER_BRACKET, accent);
+        }
+    }
+
     @Nullable
-    private Component drawRoster(GuiGraphics guiGraphics, SparringBellBlockEntity bell, int mouseX, int mouseY) {
+    private Component drawRoster(GuiGraphics guiGraphics, SparringBellBlockEntity bell, List<PadView> pads, int mouseX, int mouseY) {
         SparringBellLayout.Rect label = this.frame.rosterLabel();
         if (this.roster.isEmpty()) {
-            guiGraphics.drawString(this.font, this.fitted(Component.translatable("dropzone.screen.sparring.roster.none", SparringRules.BELL_RADIUS).getString(), label.width()),
-                    label.left(), label.top(), MUTED_TEXT_COLOR);
+            this.drawText(guiGraphics, Component.translatable("dropzone.screen.sparring.roster.none", SparringRules.BELL_RADIUS),
+                    label.left(), GuiTheme.centeredTextY(label.top(), label.height(), this.lineHeight), label.width(), MUTED_TEXT_COLOR);
             return null;
         }
-        guiGraphics.drawString(this.font, this.fitted(Component.translatable("dropzone.screen.sparring.roster").getString(), label.width()),
-                label.left(), label.top(), MUTED_TEXT_COLOR);
+        this.drawRuledHeading(guiGraphics, Component.translatable("dropzone.screen.sparring.roster"), label, MUTED_TEXT_COLOR, false);
         Component tooltip = null;
         List<SparringBellLayout.Rect> cells = this.frame.rosterCells();
-        int inset = (SparringBellLayout.ROSTER_CELL - SparringBellLayout.FACE_SIZE) / 2;
+        int pillHeight = this.lineHeight + 2 * PILL_PADDING;
         for (int cell = 0; cell < cells.size(); cell++) {
             int index = this.firstRosterIndex + cell;
             if (index >= this.roster.size()) {
@@ -472,13 +631,24 @@ public final class SparringBellScreen extends Screen {
             SparringBellLayout.Rect rect = cells.get(cell);
             boolean selected = companion.getUUID().equals(this.selectedCompanion);
             boolean hovered = rect.contains(mouseX, mouseY);
-            guiGraphics.fill(rect.left(), rect.top(), rect.right(), rect.bottom(), hovered ? HOVER_FILL : RING_FILL);
-            PlayerFaceRenderer.draw(guiGraphics, SkinLibrary.textureFor(companion), rect.left() + inset, rect.top() + inset, SparringBellLayout.FACE_SIZE);
-            if (bell.hasOnTheBoard(companion.getUUID())) {
-                guiGraphics.fill(rect.left() + inset, rect.top() + inset, rect.right() - inset, rect.bottom() - inset, ON_THE_BOARD_SHADE);
+            guiGraphics.fill(rect.left(), rect.top(), rect.right(), rect.bottom(), hovered ? HOVER_FILL : CARD_FILL);
+            GuiTheme.drawPanelBorder(guiGraphics, rect.left(), rect.top(), rect.right(), rect.bottom(), selected ? GuiTheme.ACCENT_COLOR() : GuiTheme.CARD_BORDER);
+            int faceTop = rect.top() + (rect.height() - SparringBellLayout.FACE_SIZE) / 2;
+            PlayerFaceRenderer.draw(guiGraphics, SkinLibrary.textureFor(companion), rect.left() + CARD_PADDING, faceTop, SparringBellLayout.FACE_SIZE);
+            int textLeft = rect.left() + CARD_PADDING + SparringBellLayout.FACE_SIZE + CARD_PADDING;
+            int textWidth = rect.right() - CARD_PADDING - textLeft;
+            int blockTop = rect.top() + Math.max(1, (rect.height() - this.lineHeight - 1 - pillHeight) / 2);
+            this.drawText(guiGraphics, companion.getName(), textLeft, blockTop, textWidth, TEXT_COLOR);
+            int side = sideOf(pads, companion.getUUID());
+            Component state = selected
+                    ? Component.translatable("dropzone.screen.sparring.roster.selected")
+                    : side < 0
+                            ? Component.translatable("dropzone.screen.sparring.roster.available")
+                            : Component.translatable("dropzone.screen.sparring.roster.assigned", SparringBellBlockEntity.sideName(side));
+            int stateColor = selected ? GuiTheme.ACCENT_COLOR() : side < 0 ? MUTED_TEXT_COLOR : side == SparringRules.RED ? RED_COLOR : BLUE_COLOR;
+            if (ScaledText.width(this.font, state, this.textScale) + 2 * PILL_PADDING + 2 <= textWidth) {
+                this.drawPill(guiGraphics, state, textLeft, blockTop + this.lineHeight + 1, stateColor);
             }
-            GuiTheme.drawPanelBorder(guiGraphics, rect.left(), rect.top(), rect.right(), rect.bottom(),
-                    selected ? GuiTheme.ACCENT_COLOR() : GuiTheme.CARD_BORDER);
             if (hovered) {
                 SparringRecord record = companion.getSparringRecord();
                 tooltip = record.isEmpty()
@@ -489,47 +659,69 @@ public final class SparringBellScreen extends Screen {
         return tooltip;
     }
 
+    private static int sideOf(List<PadView> pads, UUID companionId) {
+        for (PadView pad : pads) {
+            if (pad.fighter() != null && pad.fighter().companionId().equals(companionId)) {
+                return pad.side();
+            }
+        }
+        return -1;
+    }
+
     private void drawChampion(GuiGraphics guiGraphics, SparringBellBlockEntity bell) {
         SparringChampions.Tally champion = bell.champion().orElse(null);
         if (champion == null) {
             return;
         }
         SparringBellLayout.Rect title = this.frame.title();
-        int room = (title.width() - this.font.width(this.title)) / 2 - SparringBellLayout.GAP;
-        String text = this.fitted(Component.translatable("dropzone.screen.sparring.champion", champion.companionName(), champion.wins()).getString(), room);
-        guiGraphics.drawString(this.font, text, title.right() - this.font.width(text), title.top(), MUTED_TEXT_COLOR);
+        int room = (title.width() - this.font.width(this.title)) / 2 - SparringBellLayout.TEXT_LINE - 2 * SparringBellLayout.GAP;
+        Component text = Component.translatable("dropzone.screen.sparring.champion", champion.companionName(), champion.wins());
+        int width = Math.min(room, ScaledText.width(this.font, text, this.textScale));
+        this.drawText(guiGraphics, text, title.right() - width, GuiTheme.centeredTextY(title.top(), title.height(), this.lineHeight), room, MUTED_TEXT_COLOR);
+    }
+
+    @Nullable
+    private CompanionEntity entityOf(FighterView fighter) {
+        return this.minecraft != null && this.minecraft.level != null
+                && this.minecraft.level.getEntity(fighter.entityId()) instanceof CompanionEntity companion
+                && companion.getUUID().equals(fighter.companionId()) ? companion : null;
     }
 
     private SparringRecord recordOf(FighterView fighter) {
-        if (this.minecraft != null && this.minecraft.level != null
-                && this.minecraft.level.getEntity(fighter.entityId()) instanceof CompanionEntity companion
-                && companion.getUUID().equals(fighter.companionId())) {
-            return companion.getSparringRecord();
-        }
-        return SparringRecord.EMPTY;
+        CompanionEntity companion = this.entityOf(fighter);
+        return companion == null ? SparringRecord.EMPTY : companion.getSparringRecord();
     }
 
     private ResourceLocation skinOf(FighterView fighter) {
-        if (this.minecraft != null && this.minecraft.level != null
-                && this.minecraft.level.getEntity(fighter.entityId()) instanceof CompanionEntity companion
-                && companion.getUUID().equals(fighter.companionId())) {
-            return SkinLibrary.textureFor(companion);
-        }
-        return SkinLibrary.DEFAULT_TEXTURE;
+        CompanionEntity companion = this.entityOf(fighter);
+        return companion == null ? SkinLibrary.DEFAULT_TEXTURE : SkinLibrary.textureFor(companion);
     }
 
-    private String fitted(String text, int width) {
-        if (this.font.width(text) <= width) {
-            return text;
-        }
-        String ellipsis = "...";
-        return this.font.plainSubstrByWidth(text, Math.max(0, width - this.font.width(ellipsis))) + ellipsis;
+    private static int dimmed(int color) {
+        return (color & 0x00FFFFFF) | 0x66000000;
+    }
+
+    private void drawText(GuiGraphics guiGraphics, Component text, int left, int top, int width, int color) {
+        ScaledText.draw(guiGraphics, this.font, ScaledText.fit(this.font, text, Math.max(0, width), this.textScale), left, top, color, this.textScale);
     }
 
     private void drawCentred(GuiGraphics guiGraphics, Component text, SparringBellLayout.Rect rect, int color) {
-        String fitted = this.fitted(text.getString(), rect.width());
-        guiGraphics.drawString(this.font, fitted, rect.left() + (rect.width() - this.font.width(fitted)) / 2,
-                GuiTheme.centeredTextY(rect.top(), rect.height(), this.font.lineHeight - 1), color);
+        int width = Math.min(rect.width(), ScaledText.width(this.font, text, this.textScale));
+        this.drawText(guiGraphics, text, rect.left() + (rect.width() - width) / 2,
+                GuiTheme.centeredTextY(rect.top(), rect.height(), this.lineHeight), rect.width(), color);
+    }
+
+    private void drawRuledHeading(GuiGraphics guiGraphics, Component text, SparringBellLayout.Rect rect, int color, boolean centred) {
+        int width = Math.min(rect.width(), ScaledText.width(this.font, text, this.textScale));
+        int left = centred ? rect.left() + (rect.width() - width) / 2 : rect.left();
+        int ruleY = rect.top() + rect.height() / 2;
+        this.drawText(guiGraphics, text, left, GuiTheme.centeredTextY(rect.top(), rect.height(), this.lineHeight), rect.width(), color);
+        if (centred && left - SparringBellLayout.GAP > rect.left()) {
+            guiGraphics.fill(rect.left(), ruleY, left - SparringBellLayout.GAP, ruleY + 1, dimmed(color));
+        }
+        if (left + width + SparringBellLayout.GAP < rect.right()) {
+            guiGraphics.fill(left + width + SparringBellLayout.GAP, ruleY, rect.right(), ruleY + 1, dimmed(color));
+        }
     }
 
     @Override
