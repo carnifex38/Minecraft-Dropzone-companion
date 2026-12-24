@@ -124,6 +124,13 @@ public final class CompanionSparring {
         return this.committedToAMatch;
     }
 
+    public void takeSide(int combatSide) {
+        if (this.bellPos != null) {
+            this.side = combatSide;
+            this.refreshRole();
+        }
+    }
+
     public void commitToTheMatch() {
         if (this.bellPos != null) {
             this.committedToAMatch = true;

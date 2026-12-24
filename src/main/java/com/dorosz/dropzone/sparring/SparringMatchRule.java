@@ -1,6 +1,8 @@
 package com.dorosz.dropzone.sparring;
 
+import java.util.Collection;
 import java.util.List;
+import java.util.TreeSet;
 
 public record SparringMatchRule(int pointsMatchMinutes) {
     public static final SparringMatchRule KNOCKOUT = new SparringMatchRule(0);
@@ -33,7 +35,11 @@ public record SparringMatchRule(int pointsMatchMinutes) {
         return index >= POINTS_MATCH_LENGTHS_IN_MINUTES.size() ? KNOCKOUT : new SparringMatchRule(POINTS_MATCH_LENGTHS_IN_MINUTES.get(index));
     }
 
-    public SparringRules.Outcome outcomeAfter(int matchTicks, java.util.Collection<Integer> sidesOfFightersStillInTheMatch, int redPoints, int bluePoints) {
+    public SparringRules.Outcome outcomeAfter(int matchTicks, Collection<Integer> sidesOfFightersStillInTheMatch, int redPoints, int bluePoints) {
+        return this.outcomeAfter(matchTicks, sidesOfFightersStillInTheMatch, new int[] {redPoints, bluePoints});
+    }
+
+    public SparringRules.Outcome outcomeAfter(int matchTicks, Collection<Integer> sidesOfFightersStillInTheMatch, int[] pointsBySide) {
         if (!this.countsPoints()) {
             return SparringRules.outcomeAfter(matchTicks, sidesOfFightersStillInTheMatch);
         }
@@ -41,9 +47,21 @@ public record SparringMatchRule(int pointsMatchMinutes) {
         if (byPresence.isDecided() || matchTicks < this.lengthInTicks()) {
             return byPresence;
         }
-        if (redPoints == bluePoints) {
-            return SparringRules.Outcome.DRAW;
+        int best = SparringRules.Outcome.NO_SIDE;
+        boolean shared = false;
+        for (int side : new TreeSet<>(sidesOfFightersStillInTheMatch)) {
+            int points = pointsOf(side, pointsBySide);
+            if (best == SparringRules.Outcome.NO_SIDE || points > pointsOf(best, pointsBySide)) {
+                best = side;
+                shared = false;
+            } else if (points == pointsOf(best, pointsBySide)) {
+                shared = true;
+            }
         }
-        return SparringRules.Outcome.wonBy(redPoints > bluePoints ? SparringRules.RED : SparringRules.BLUE);
+        return shared ? SparringRules.Outcome.DRAW : SparringRules.Outcome.wonBy(best);
+    }
+
+    private static int pointsOf(int side, int[] pointsBySide) {
+        return side >= 0 && side < pointsBySide.length ? pointsBySide[side] : 0;
     }
 }

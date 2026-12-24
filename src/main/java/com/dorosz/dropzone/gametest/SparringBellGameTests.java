@@ -14,6 +14,7 @@ import com.dorosz.dropzone.sparring.SparringArena;
 import com.dorosz.dropzone.sparring.SparringBellBlockEntity;
 import com.dorosz.dropzone.sparring.SparringBellBlockEntity.PadView;
 import com.dorosz.dropzone.sparring.SparringDialogue;
+import com.dorosz.dropzone.sparring.SparringEngagement;
 import com.dorosz.dropzone.sparring.SparringMatchRule;
 import com.dorosz.dropzone.sparring.SparringRecord;
 import com.dorosz.dropzone.sparring.SparringPhase;
@@ -556,6 +557,44 @@ public final class SparringBellGameTests {
             helper.assertValueEqual(ring.bell.lastOutcome(), SparringRules.Outcome.wonBy(SparringRules.RED), "the side with more points wins when the time is out");
             helper.assertValueEqual(red.getSparringRecord(), new SparringRecord(1, 0, 0, 1, 1), "a win on points goes on the record");
             assertBackTo(helper, blue, CompanionMode.WANDER, "the loser on points");
+        }));
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void inAFreeForAllEveryFighterIsAloneAndTheLastOneStandingWins(GameTestHelper helper) {
+        Ring ring = new Ring(helper, new int[][] {{12, 14}, {12, 16}, {18, 14}, {18, 16}});
+        ServerPlayer owner = ring.scene.owner(9, 22);
+        CompanionEntity first = ring.fighter(owner, 12, 14, CompanionMode.WANDER, false);
+        CompanionEntity second = ring.fighter(owner, 12, 16, CompanionMode.WANDER, false);
+        CompanionEntity third = ring.fighter(owner, 18, 14, CompanionMode.WANDER, false);
+        helper.assertValueEqual(ring.padsOf(SparringRules.RED).size() + ring.padsOf(SparringRules.BLUE).size(), 2, "pads open in a duel");
+        helper.assertTrue(ring.bell.setTeamSize(SparringRules.FREE_FOR_ALL), "the bell takes the free-for-all");
+        helper.assertTrue(reloaded(ring).isFreeForAll(), "a saved bell loads as a free-for-all");
+        helper.assertValueEqual(ring.padsOf(SparringRules.RED).size() + ring.padsOf(SparringRules.BLUE).size(), 4, "pads open in a free-for-all");
+        ring.put(owner, first, SparringRules.RED, 0);
+        helper.assertTrue(!ring.bell.everySideHasAFighter(), "one fighter is not enough for a free-for-all");
+        ring.put(owner, second, SparringRules.RED, 1);
+        helper.assertTrue(ring.bell.everySideHasAFighter(), "two fighters on pads of one colour are enough for a free-for-all");
+        ring.put(owner, third, SparringRules.BLUE, 0);
+        helper.assertTrue(!ring.bell.setTeamSize(1), "the format cannot shrink while its pads are taken");
+        helper.assertValueEqual(ring.bell.ring(owner), RingResult.STARTS, "the bell starts the free-for-all");
+        ring.bell.skipTheEntrance();
+        helper.assertTrue(SparringEngagement.areOpponents(first, second) && SparringEngagement.areOpponents(first, third)
+                && SparringEngagement.areOpponents(second, third), "every fighter is every other fighter's opponent");
+        ring.knockDown(second, first);
+
+        helper.runAfterDelay(TICKS_FOR_THE_BELL_TO_NOTICE, () -> {
+            helper.assertValueEqual(ring.bell.phase(), SparringPhase.RUNNING, "two fighters are left, so the free-for-all goes on");
+            ring.knockDown(first, third);
+        });
+
+        helper.runAfterDelay(2 * TICKS_FOR_THE_BELL_TO_NOTICE, () -> ring.finish(() -> {
+            helper.assertValueEqual(ring.bell.phase(), SparringPhase.LOBBY, "the free-for-all ends with one fighter left");
+            helper.assertValueEqual(ring.bell.lastOutcome().kind(), SparringRules.OutcomeKind.WON, "the outcome of the free-for-all");
+            helper.assertValueEqual(third.getSparringRecord(), new SparringRecord(1, 0, 0, 1, 1), "the record of the last fighter standing");
+            helper.assertValueEqual(first.getSparringRecord(), new SparringRecord(0, 1, 0, 0, 0), "the record of a fighter knocked out of the free-for-all");
+            helper.assertValueEqual(second.getSparringRecord(), new SparringRecord(0, 1, 0, 0, 0), "the record of the first fighter out");
+            helper.assertTrue(ring.bell.champion().filter(champion -> champion.companionId().equals(third.getUUID())).isPresent(), "the winner is the bell's champion");
         }));
     }
 

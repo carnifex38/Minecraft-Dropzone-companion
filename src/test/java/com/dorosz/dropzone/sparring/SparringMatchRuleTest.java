@@ -46,6 +46,17 @@ class SparringMatchRuleTest {
     }
 
     @Test
+    void aFreeForAllOnPointsGoesToTheOneFighterStillInItWithTheMostPoints() {
+        SparringMatchRule oneMinute = new SparringMatchRule(1);
+        int end = oneMinute.lengthInTicks();
+        assertEquals(Outcome.wonBy(2), oneMinute.outcomeAfter(end, List.of(0, 1, 2), new int[] {1, 0, 3}));
+        assertEquals(Outcome.DRAW, oneMinute.outcomeAfter(end, List.of(0, 1, 2), new int[] {2, 0, 2}));
+        assertEquals(Outcome.wonBy(1), oneMinute.outcomeAfter(end, List.of(0, 1), new int[] {1, 2, 9}));
+        assertEquals(Outcome.UNDECIDED, oneMinute.outcomeAfter(end - 1, List.of(0, 1, 2), new int[] {1, 0, 3}));
+        assertEquals(Outcome.wonBy(3), SparringMatchRule.KNOCKOUT.outcomeAfter(10, List.of(3), new int[6]));
+    }
+
+    @Test
     void aKnockoutMatchIgnoresPoints() {
         assertEquals(Outcome.UNDECIDED, SparringMatchRule.KNOCKOUT.outcomeAfter(10, BOTH, 9, 0));
         assertEquals(Outcome.wonBy(SparringRules.RED), SparringMatchRule.KNOCKOUT.outcomeAfter(10, List.of(SparringRules.RED), 0, 9));

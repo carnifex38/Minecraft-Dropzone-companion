@@ -17,6 +17,9 @@ public final class SparringRules {
     public static final int RED = 0;
     public static final int BLUE = 1;
     public static final int TEAM_SIDES = 2;
+    public static final int FREE_FOR_ALL = MAX_TEAM_SIZE + 1;
+    public static final int MOST_FIGHTERS = TEAM_SIDES * MAX_TEAM_SIZE;
+    public static final int FEWEST_FIGHTERS_IN_A_FREE_FOR_ALL = 2;
     public static final float YIELD_HEALTH = 1.0F;
     public static final int MATCH_LIMIT_TICKS = 20 * 180;
     public static final int MISSING_FIGHTER_GRACE_TICKS = 100;

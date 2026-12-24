@@ -118,7 +118,7 @@ public final class SparringBellScreen extends Screen {
     @Override
     protected void init() {
         SparringBellBlockEntity bell = this.bell();
-        this.frame = SparringBellLayout.of(this.width, this.height, bell == null ? SparringRules.MIN_TEAM_SIZE : bell.teamSize());
+        this.frame = SparringBellLayout.of(this.width, this.height, bell == null ? SparringRules.MIN_TEAM_SIZE : bell.padsOpenPerColour());
         this.sizeButton = this.addRenderableWidget(Button.builder(Component.empty(), button -> this.cycleTeamSize())
                 .bounds(this.frame.sizeButton().left(), this.frame.sizeButton().top(), this.frame.sizeButton().width(), this.frame.sizeButton().height()).build());
         this.matchButton = this.addRenderableWidget(Button.builder(Component.empty(), button -> this.cycleMatchRule())
@@ -149,7 +149,7 @@ public final class SparringBellScreen extends Screen {
             this.onClose();
             return;
         }
-        if (this.frame.redSlots().size() != bell.teamSize()) {
+        if (this.frame.redSlots().size() != bell.padsOpenPerColour()) {
             this.rebuildWidgets();
             return;
         }
@@ -186,7 +186,9 @@ public final class SparringBellScreen extends Screen {
         this.showArenaButton.setMessage(Component.translatable(SparringArenaDisplayState.isShown(this.bellPos)
                 ? "dropzone.screen.sparring.show_arena.on" : "dropzone.screen.sparring.show_arena.off"));
         this.moveArenaButton.active = lobby;
-        this.sizeButton.setMessage(Component.translatable("dropzone.screen.sparring.size", bell.teamSize(), bell.teamSize()));
+        this.sizeButton.setMessage(bell.isFreeForAll()
+                ? Component.translatable("dropzone.screen.sparring.size.free_for_all")
+                : Component.translatable("dropzone.screen.sparring.size", bell.teamSize(), bell.teamSize()));
         this.sizeButton.active = lobby;
         this.matchButton.setMessage(bell.matchRule().countsPoints()
                 ? Component.translatable("dropzone.screen.sparring.match.points", bell.matchRule().pointsMatchMinutes())
@@ -211,7 +213,7 @@ public final class SparringBellScreen extends Screen {
     private void cycleTeamSize() {
         SparringBellBlockEntity bell = this.bell();
         if (bell != null) {
-            int next = bell.teamSize() >= SparringRules.MAX_TEAM_SIZE ? SparringRules.MIN_TEAM_SIZE : bell.teamSize() + 1;
+            int next = bell.isFreeForAll() ? SparringRules.MIN_TEAM_SIZE : bell.teamSize() + 1;
             this.send(SparringBellActionPayload.teamSize(this.bellPos, next));
         }
     }
@@ -410,6 +412,19 @@ public final class SparringBellScreen extends Screen {
         }
         if (bell.phase() == SparringPhase.RUNNING && bell.matchRule().countsPoints() && this.minecraft != null && this.minecraft.level != null) {
             long secondsLeft = Math.max(0L, bell.matchEndsAtGameTime() - this.minecraft.level.getGameTime() + TICKS_A_SECOND - 1) / TICKS_A_SECOND;
+            if (bell.isFreeForAll()) {
+                String leader = "";
+                int most = -1;
+                for (int index = 0; index < pads.size(); index++) {
+                    FighterView fighter = pads.get(index).fighter();
+                    if (fighter != null && !fighter.yielded() && bell.points(index) > most) {
+                        most = bell.points(index);
+                        leader = fighter.companionName();
+                    }
+                }
+                return Component.translatable("dropzone.screen.sparring.status.free_for_all_points", leader, Math.max(0, most),
+                        secondsLeft / SECONDS_A_MINUTE, String.format("%02d", secondsLeft % SECONDS_A_MINUTE));
+            }
             return Component.translatable("dropzone.screen.sparring.status.points", bell.points(SparringRules.RED), bell.points(SparringRules.BLUE),
                     secondsLeft / SECONDS_A_MINUTE, String.format("%02d", secondsLeft % SECONDS_A_MINUTE));
         }
@@ -433,7 +448,10 @@ public final class SparringBellScreen extends Screen {
     private Component drawSide(GuiGraphics guiGraphics, SparringBellBlockEntity bell, List<PadView> pads, int side,
                                SparringBellLayout.Rect header, UUID me, int mouseX, int mouseY) {
         int color = side == SparringRules.RED ? RED_COLOR : BLUE_COLOR;
-        this.drawRuledHeading(guiGraphics, Component.translatable("dropzone.screen.sparring.side_header", SparringBellBlockEntity.sideName(side)), header, color, true);
+        SparringBellBlockEntity shown = this.bell();
+        this.drawRuledHeading(guiGraphics, shown != null && shown.isFreeForAll()
+                ? Component.translatable("dropzone.screen.sparring.free_for_all_header")
+                : Component.translatable("dropzone.screen.sparring.side_header", SparringBellBlockEntity.sideName(side)), header, color, true);
         List<PadView> open = openPadsOf(pads, side);
         List<SparringBellLayout.Rect> slots = this.frame.slots(side);
         boolean lobby = bell.phase() == SparringPhase.LOBBY;
