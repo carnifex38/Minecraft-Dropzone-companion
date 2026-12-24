@@ -265,6 +265,8 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Integer> DATA_MANA_PERCENT =
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Integer> DATA_STAMINA_PERCENT =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.INT);
 
     private static final EntityDataAccessor<String> DATA_SKIN_ID =
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.STRING);
@@ -553,6 +555,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         builder.define(DATA_ATTENTIVENESS, Attentiveness.NORMAL.ordinal());
         builder.define(DATA_ENGAGED, false);
         builder.define(DATA_MANA_PERCENT, SpellcastingIntegration.NO_MANA_PERCENT);
+        builder.define(DATA_STAMINA_PERCENT, StaminaStrip.NO_STAMINA_PERCENT);
         builder.define(DATA_SKIN_ID, "");
         builder.define(DATA_SKIN_URL, "");
         builder.define(DATA_SKIN_URL_SLIM, false);
@@ -833,6 +836,14 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
     public int getManaPercent() {
         return this.entityData.get(DATA_MANA_PERCENT);
+    }
+
+    public int getStaminaPercent() {
+        return this.entityData.get(DATA_STAMINA_PERCENT);
+    }
+
+    public void setStaminaPercent(int percent) {
+        this.entityData.set(DATA_STAMINA_PERCENT, percent);
     }
 
     private void syncEngagedState() {

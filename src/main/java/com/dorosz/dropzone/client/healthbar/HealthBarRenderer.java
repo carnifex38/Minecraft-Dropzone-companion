@@ -6,6 +6,7 @@ import java.util.List;
 import com.dorosz.dropzone.compat.SpellcastingIntegration;
 import com.dorosz.dropzone.entity.CompanionBody;
 import com.dorosz.dropzone.entity.CompanionEntity;
+import com.dorosz.dropzone.entity.StaminaStrip;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -108,6 +109,7 @@ public final class HealthBarRenderer {
             HealthBarTracker.clearNameTagLifts();
             return;
         }
+        boolean showsStamina = HealthBarConfig.EPIC_FIGHT_STAMINA_STRIP.get();
         float partialTick = event.getPartialTick().getGameTimeDeltaPartialTick(true);
         long nowMs = Util.getMillis();
         Vec3 camPos = camera.getPosition();
@@ -120,6 +122,7 @@ public final class HealthBarRenderer {
             HealthBarVisibility state = HealthBarTracker.stateFor(companion.getId());
             boolean suppressed = companion.isInvisible() || companion.hasPose(Pose.SLEEPING) || !companion.isAlive();
             state.update(nowMs, companion.getHealth(), companion.getMaxHealth(), companion.isEngaged(), mode, suppressed);
+            state.updateStamina(nowMs, showsStamina ? companion.getStaminaPercent() : StaminaStrip.NO_STAMINA_PERCENT);
 
             double distance = companion.getPosition(partialTick).distanceTo(camPos);
             float distanceFade = (float) Mth.clamp((MAX_DISTANCE - distance) / (MAX_DISTANCE - FULL_ALPHA_DISTANCE), 0.0D, 1.0D);
@@ -165,13 +168,23 @@ public final class HealthBarRenderer {
         poseStack.scale(RENDER_SCALE, -RENDER_SCALE, RENDER_SCALE);
         Matrix4f pose = poseStack.last().pose();
 
+        boolean hasMana = manaFraction >= 0.0F;
+        float staminaAlpha = alpha * state.staminaAlpha();
         switch (pass) {
             case SEE_THROUGH_PASS -> {
-                drawBackShapes(quads, pose, manaFraction >= 0.0F, alpha * GHOST_ALPHA_FACTOR);
+                drawBackShapes(quads, pose, hasMana, alpha * GHOST_ALPHA_FACTOR);
+                drawStaminaBackShapes(quads, pose, hasMana, staminaAlpha * GHOST_ALPHA_FACTOR);
                 drawFrontShapes(quads, pose, state, manaFraction, alpha * GHOST_ALPHA_FACTOR);
+                drawStaminaFill(quads, pose, hasMana, state.staminaFraction(), staminaAlpha * GHOST_ALPHA_FACTOR);
             }
-            case BACK_PASS -> drawBackShapes(quads, pose, manaFraction >= 0.0F, alpha);
-            default -> drawFrontShapes(quads, pose, state, manaFraction, alpha);
+            case BACK_PASS -> {
+                drawBackShapes(quads, pose, hasMana, alpha);
+                drawStaminaBackShapes(quads, pose, hasMana, staminaAlpha);
+            }
+            default -> {
+                drawFrontShapes(quads, pose, state, manaFraction, alpha);
+                drawStaminaFill(quads, pose, hasMana, state.staminaFraction(), staminaAlpha);
+            }
         }
 
         poseStack.popPose();
@@ -196,6 +209,25 @@ public final class HealthBarRenderer {
         if (manaFraction >= 0.0F) {
             quad(quads, pose, LEFT, STRIP_TOP, LEFT + BAR_WIDTH * manaFraction, STRIP_BOTTOM, HealthBarPalette.MANA, alpha);
         }
+    }
+
+    private static void drawStaminaBackShapes(VertexConsumer quads, Matrix4f pose, boolean underAManaStrip, float alpha) {
+        if (alpha <= MIN_VISIBLE_ALPHA) {
+            return;
+        }
+        float top = HealthBarLayout.staminaStripTop(underAManaStrip);
+        float bottom = HealthBarLayout.staminaStripBottom(underAManaStrip);
+        float outerTop = underAManaStrip ? top : top - BORDER;
+        ring(quads, pose, LEFT - BORDER, outerTop, RIGHT + BORDER, bottom + BORDER, LEFT, top, RIGHT, bottom, HealthBarPalette.BORDER, alpha);
+        quad(quads, pose, LEFT, top, RIGHT, bottom, HealthBarPalette.TRACK, alpha);
+    }
+
+    private static void drawStaminaFill(VertexConsumer quads, Matrix4f pose, boolean underAManaStrip, float fraction, float alpha) {
+        if (alpha <= MIN_VISIBLE_ALPHA) {
+            return;
+        }
+        quad(quads, pose, LEFT, HealthBarLayout.staminaStripTop(underAManaStrip), LEFT + BAR_WIDTH * fraction,
+                HealthBarLayout.staminaStripBottom(underAManaStrip), HealthBarPalette.stamina(fraction), alpha);
     }
 
     private static void ring(

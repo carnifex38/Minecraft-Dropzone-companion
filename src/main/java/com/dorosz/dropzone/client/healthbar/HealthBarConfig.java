@@ -7,6 +7,7 @@ public final class HealthBarConfig {
 
     public static final ModConfigSpec.EnumValue<HealthBarDisplay> DISPLAY;
     public static final ModConfigSpec.BooleanValue EPIC_FIGHT_TARGET_OUTLINE_ON_OWN_COMPANIONS;
+    public static final ModConfigSpec.BooleanValue EPIC_FIGHT_STAMINA_STRIP;
 
     public static final ModConfigSpec SPEC;
 
@@ -23,6 +24,9 @@ public final class HealthBarConfig {
         EPIC_FIGHT_TARGET_OUTLINE_ON_OWN_COMPANIONS = builder
                 .comment("Only with the Epic Fight mod. Epic Fight outlines the creature under your crosshair while you hold a weapon, and puts a marker over your target. OFF keeps both off your own companions. ON shows them on your own companions as on any other creature. Other players' companions always get them.")
                 .define("targetOutlineOnOwnCompanions", false);
+        EPIC_FIGHT_STAMINA_STRIP = builder
+                .comment("Only with the Epic Fight mod. ON shows a thin strip under a companion's health bar while its stamina, which pays for dodging and guarding, is below full: yellow when nearly full, red when nearly spent. A full pool shows nothing. OFF never shows it. The strip appears only when the health bar itself does.")
+                .define("staminaStrip", true);
         builder.pop();
 
         SPEC = builder.build();

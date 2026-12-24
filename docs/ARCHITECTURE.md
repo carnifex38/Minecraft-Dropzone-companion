@@ -223,7 +223,7 @@ Home is intentionally not a selectable button. It represents the real “station
 
 State visible to the client is generally stored as `SynchedEntityData` and also written to NBT. This includes mode, stance, profile, attentiveness, tether, skin ID, skin URL and its slim-model flag, the auto-skin-eligible flag, lantern preference, armor visibility, home positions/radius, work radius, wander radius, breaks-enabled and break duration, duty toggles, and the dodge and guard styles and the passive skill (which only Epic Fight reads). Whether the companion is guarding with its weapon is synced so that clients can show the guard pose, and is not saved. Custom name and vanilla equipment use inherited Minecraft persistence.
 
-Two synced values are never saved because they are recomputed every few ticks: whether the companion has a live target (`DATA_ENGAGED`) and a spellcaster's mana as a percentage in steps of five, -1 when it has nothing to cast (`DATA_MANA_PERCENT`). The overhead health bar reads them, with vanilla's own synced health; see "Overhead health bars and the caster's mana strip" in `IMPLEMENTATION.md`.
+Three synced values are never saved because they are recomputed every few ticks or every tick: whether the companion has a live target (`DATA_ENGAGED`), a spellcaster's mana as a percentage in steps of five, -1 when it has nothing to cast (`DATA_MANA_PERCENT`), and, with Epic Fight, the stamina pool as a whole percentage, -1 when nothing keeps one (`DATA_STAMINA_PERCENT`, written by `EpicFightCompanionDefence`; the Minecraft-free `entity/StaminaStrip` holds the reading's rules). The overhead health bar reads them, with vanilla's own synced health; see "Overhead health bars and the caster's mana strip" in `IMPLEMENTATION.md`.
 
 The 36-slot `SimpleContainer` is written beneath `CompanionInventory`. Indices `0..8` are the AI-visible hotbar; indices `9..35` are general cargo. The menu deliberately draws the cargo grid before the hotbar but maps them back to those semantic ranges.
 
@@ -413,7 +413,7 @@ Numeric/string limits must be enforced again on the entity/server, even when the
 
 When a companion's Skin URL is non-empty it takes over the appearance slot entirely, ahead of the local skin ID: `SkinLibrary` hands resolution to `RemoteSkinCache`, and the model shape comes from the entity's own slim flag rather than the local library, since a bare URL carries no folder to infer it from. See "Rendering and skin URLs" in `IMPLEMENTATION.md` for the download/caching/validation contract.
 
-`client/healthbar` draws the overhead health bar and a spellcaster's mana strip from `RenderLevelStageEvent` the way `client/speech` draws the speech bubble. `HealthBarVisibility` and `HealthBarPalette` are plain Java so unit tests can pin them; the per-player `HealthBarConfig` (Off, When fighting, Always) lives in its own client config file and is changed from the display settings screen.
+`client/healthbar` draws the overhead health bar, a spellcaster's mana strip and, with Epic Fight, a stamina strip that shows only while stamina is below full, from `RenderLevelStageEvent` the way `client/speech` draws the speech bubble. `HealthBarVisibility` and `HealthBarPalette` are plain Java so unit tests can pin them; the per-player `HealthBarConfig` (Off, When fighting, Always) lives in its own client config file and is changed from the display settings screen.
 
 ## Build and validation
 

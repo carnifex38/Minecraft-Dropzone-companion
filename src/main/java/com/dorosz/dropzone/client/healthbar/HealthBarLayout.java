@@ -13,6 +13,8 @@ public final class HealthBarLayout {
     public static final float STRIP_TOP = STRIP_BOTTOM - STRIP_HEIGHT;
     public static final float BAR_BOTTOM = STRIP_TOP - 2.0F * BORDER;
     public static final float BAR_TOP = BAR_BOTTOM - BAR_HEIGHT;
+    public static final float SECOND_STRIP_TOP = STRIP_BOTTOM + BORDER;
+    public static final float SECOND_STRIP_BOTTOM = SECOND_STRIP_TOP + STRIP_HEIGHT;
 
     public static final float HAT_TOP_ABOVE_FIGURE_HEIGHT = 0.082F;
     public static final float CLEARANCE_ABOVE_HAT = 0.1F;
@@ -31,6 +33,14 @@ public final class HealthBarLayout {
 
     public static float topEdgeAboveFigureHeight() {
         return originAboveFigureHeight() - (BAR_TOP - BORDER) * UNIT;
+    }
+
+    public static float staminaStripTop(boolean underAManaStrip) {
+        return underAManaStrip ? SECOND_STRIP_TOP : STRIP_TOP;
+    }
+
+    public static float staminaStripBottom(boolean underAManaStrip) {
+        return underAManaStrip ? SECOND_STRIP_BOTTOM : STRIP_BOTTOM;
     }
 
     public static float nameTagLift() {

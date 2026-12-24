@@ -429,6 +429,7 @@
   "dropzone.health_bars.when_fighting": "When fighting",
   "dropzone.health_bars.always": "Always",
   "dropzone.screen.chat_config.epic_fight_target_outline": "Epic Fight Target Outline",
+  "dropzone.screen.chat_config.epic_fight_stamina_strip": "Epic Fight Stamina Bar",
   "dropzone.screen.chat_config.master": "Companion Chat",
   "dropzone.screen.chat_config.bubble": "Speech Bubble",
   "dropzone.screen.chat_config.event_barks": "Event Barks",

@@ -1,5 +1,7 @@
 package com.dorosz.dropzone.client.healthbar;
 
+import com.dorosz.dropzone.entity.StaminaStrip;
+
 public final class HealthBarVisibility {
     public static final long LINGER_MS = 5000L;
     public static final long FADE_IN_MS = 150L;
@@ -21,6 +23,9 @@ public final class HealthBarVisibility {
     private float ghostFraction = Float.NaN;
     private float shownAlpha;
     private float nameTagLift;
+    private long lastStaminaUpdateMs = NEVER;
+    private float staminaAlpha;
+    private float staminaFraction;
 
     public void update(long nowMs, float health, float maxHealth, boolean engaged, HealthBarDisplay mode, boolean suppressed) {
         long elapsedMs = this.lastUpdateMs == NEVER ? 0L : Math.max(0L, nowMs - this.lastUpdateMs);
@@ -34,6 +39,27 @@ public final class HealthBarVisibility {
         this.lastHealth = health;
         this.lastFraction = this.fraction;
         this.lastUpdateMs = nowMs;
+    }
+
+    public void updateStamina(long nowMs, int staminaPercent) {
+        long elapsedMs = this.lastStaminaUpdateMs == NEVER ? 0L : Math.max(0L, nowMs - this.lastStaminaUpdateMs);
+        if (StaminaStrip.isAStaminaReading(staminaPercent)) {
+            this.staminaFraction = StaminaStrip.fractionOf(staminaPercent);
+        }
+        if (StaminaStrip.hasSomethingToShow(staminaPercent)) {
+            this.staminaAlpha = Math.min(1.0F, this.staminaAlpha + (float) elapsedMs / FADE_IN_MS);
+        } else {
+            this.staminaAlpha = Math.max(0.0F, this.staminaAlpha - (float) elapsedMs / FADE_OUT_MS);
+        }
+        this.lastStaminaUpdateMs = nowMs;
+    }
+
+    public float staminaAlpha() {
+        return this.staminaAlpha;
+    }
+
+    public float staminaFraction() {
+        return this.staminaFraction;
     }
 
     public float alpha() {

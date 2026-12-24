@@ -19,7 +19,7 @@ class HealthBarLayoutTest {
     }
 
     @Test
-    void theOuterBottomEdgeOfTheStripIsTheLowestPointOfTheDrawing() {
+    void theOuterBottomEdgeOfTheFirstStripSitsAtTheClearanceAboveTheHat() {
         float lowestWorldHeight = HealthBarLayout.originAboveFigureHeight() - (HealthBarLayout.STRIP_BOTTOM + HealthBarLayout.BORDER) * HealthBarLayout.UNIT;
         assertEquals(HealthBarLayout.lowestEdgeAboveFigureHeight(), lowestWorldHeight, TOLERANCE);
         assertTrue(HealthBarLayout.BAR_BOTTOM < HealthBarLayout.STRIP_TOP);
@@ -30,6 +30,29 @@ class HealthBarLayoutTest {
         float barOuterBottom = HealthBarLayout.BAR_BOTTOM + HealthBarLayout.BORDER;
         float stripOuterTop = HealthBarLayout.STRIP_TOP - HealthBarLayout.BORDER;
         assertEquals(stripOuterTop, barOuterBottom, TOLERANCE);
+    }
+
+    @Test
+    void aStaminaStripTakesTheManaStripsPlaceWhenThereIsNoManaStrip() {
+        assertEquals(HealthBarLayout.STRIP_TOP, HealthBarLayout.staminaStripTop(false), TOLERANCE);
+        assertEquals(HealthBarLayout.STRIP_BOTTOM, HealthBarLayout.staminaStripBottom(false), TOLERANCE);
+    }
+
+    @Test
+    void aStaminaStripUnderAManaStripSharesOneBorderWithItAndIsAsTall() {
+        assertEquals(HealthBarLayout.STRIP_BOTTOM + HealthBarLayout.BORDER, HealthBarLayout.staminaStripTop(true), TOLERANCE);
+        assertEquals(
+                HealthBarLayout.STRIP_HEIGHT,
+                HealthBarLayout.staminaStripBottom(true) - HealthBarLayout.staminaStripTop(true),
+                TOLERANCE
+        );
+    }
+
+    @Test
+    void aStaminaStripUnderAManaStripStillClearsTheTopOfTheHatLayer() {
+        float lowestWorldHeight = HealthBarLayout.originAboveFigureHeight()
+                - (HealthBarLayout.staminaStripBottom(true) + HealthBarLayout.BORDER) * HealthBarLayout.UNIT;
+        assertTrue(lowestWorldHeight - HealthBarLayout.HAT_TOP_ABOVE_FIGURE_HEIGHT >= 0.02F);
     }
 
     @Test

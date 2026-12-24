@@ -19,6 +19,7 @@ import com.dorosz.dropzone.entity.CompanionWeapons;
 import com.dorosz.dropzone.entity.DodgeStyle;
 import com.dorosz.dropzone.entity.GuardStyle;
 import com.dorosz.dropzone.entity.ModEntityTypes;
+import com.dorosz.dropzone.entity.StaminaStrip;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
@@ -131,6 +132,10 @@ public final class EpicFightGameTests {
     private static final float STAMINA_TOO_LOW_FOR_A_STEP = 1.0F;
     private static final float CHARGE_SWEEPING_EDGE_NEEDS = 24.0F;
     private static final int TICKS_A_REFILL_IS_WATCHED = 3;
+    private static final int TICKS_UNTIL_THE_BODY_HAS_PUBLISHED_ITS_STAMINA = 5;
+    private static final int TICKS_UNTIL_SPENT_STAMINA_IS_PUBLISHED = 2;
+    private static final float STAMINA_SPENT_TO_BE_SHOWN = 6.0F;
+    private static final int PERCENT_SHOWN_AFTER_SPENDING_SIX_OF_FIFTEEN = 60;
 
     private static boolean epicFightIsActive() {
         return Dropzone.integrations().isActive(KnownModIds.EPIC_FIGHT);
@@ -2814,6 +2819,38 @@ public final class EpicFightGameTests {
                     "stamina right after buying Sweeping Edge");
             helper.assertValueEqual(EpicFightGameTestSupport.specialMovesBegun(companions[1]), 0, "special moves begun with no landed hits and no passive");
             helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void theStaminaShownToClientsIsFullAtRestFallsByWhatIsSpentAndIsFullAgainAfterTheRefillAndThereIsNoneWithoutEpicFight(GameTestHelper helper) {
+        layFloor(helper);
+        CompanionEntity companion = standingWithoutGoals(helper, CENTRE, CENTRE, new ItemStack(Items.IRON_SWORD));
+        if (!epicFightIsActive()) {
+            helper.runAfterDelay(TICKS_UNTIL_THE_BODY_HAS_PUBLISHED_ITS_STAMINA, () -> {
+                helper.assertValueEqual(companion.getStaminaPercent(), StaminaStrip.NO_STAMINA_PERCENT, "stamina shown without Epic Fight");
+                helper.succeed();
+            });
+            return;
+        }
+        int[] tick = {0};
+        boolean[] sawTheSpentStamina = {false};
+        helper.onEachTick(() -> {
+            tick[0]++;
+            if (tick[0] == TICKS_UNTIL_THE_BODY_HAS_PUBLISHED_ITS_STAMINA) {
+                helper.assertValueEqual(companion.getStaminaPercent(), StaminaStrip.FULL_PERCENT, "stamina shown at rest");
+                EpicFightGameTestSupport.spendStamina(companion, STAMINA_SPENT_TO_BE_SHOWN);
+            }
+            if (tick[0] == TICKS_UNTIL_THE_BODY_HAS_PUBLISHED_ITS_STAMINA + TICKS_UNTIL_SPENT_STAMINA_IS_PUBLISHED) {
+                helper.assertValueEqual(companion.getStaminaPercent(), PERCENT_SHOWN_AFTER_SPENDING_SIX_OF_FIFTEEN, "stamina shown after spending six of fifteen");
+                helper.assertTrue(StaminaStrip.hasSomethingToShow(companion.getStaminaPercent()), "spent stamina gives the strip something to show");
+                sawTheSpentStamina[0] = true;
+            }
+        });
+        helper.succeedWhen(() -> {
+            helper.assertTrue(sawTheSpentStamina[0], "the spent stamina has not been looked at yet");
+            helper.assertValueEqual(EpicFightGameTestSupport.stamina(companion), CompanionStamina.MOST, "stamina once it has refilled");
+            helper.assertValueEqual(companion.getStaminaPercent(), StaminaStrip.FULL_PERCENT, "stamina shown once it has refilled");
         });
     }
 }

@@ -55,7 +55,7 @@ public final class ChatConfigScreen extends DialogScreen {
 
     private int rowCount() {
         int rows = 3;
-        rows += this.showsEpicFightTargetOutline() ? 1 : 0;
+        rows += this.showsTheEpicFightSwitches() ? 2 : 0;
         rows += ChatDisplayConfig.EVENT_BARKS_ENABLED.get() ? 2 : 1;
         rows += ChatDisplayConfig.MEMORY_CALLBACKS_ENABLED.get() ? 2 : 1;
         rows += ChatDisplayConfig.BANTER_ENABLED.get() ? 2 : 1;
@@ -64,7 +64,7 @@ public final class ChatConfigScreen extends DialogScreen {
         return rows;
     }
 
-    private boolean showsEpicFightTargetOutline() {
+    private boolean showsTheEpicFightSwitches() {
         return Dropzone.integrations().isActive(KnownModIds.EPIC_FIGHT);
     }
 
@@ -101,8 +101,11 @@ public final class ChatConfigScreen extends DialogScreen {
         int y = bodyTop - this.bodyScrollPixels();
 
         y = this.addHealthBarRow(x, y, w);
-        if (this.showsEpicFightTargetOutline()) {
-            y = this.addEpicFightTargetOutlineRow(x, y, w);
+        if (this.showsTheEpicFightSwitches()) {
+            y = this.addDisplaySwitchRow(x, y, w, "dropzone.screen.chat_config.epic_fight_target_outline",
+                    HealthBarConfig.EPIC_FIGHT_TARGET_OUTLINE_ON_OWN_COMPANIONS);
+            y = this.addDisplaySwitchRow(x, y, w, "dropzone.screen.chat_config.epic_fight_stamina_strip",
+                    HealthBarConfig.EPIC_FIGHT_STAMINA_STRIP);
         }
         y = this.addToggle(x, y, w, "dropzone.screen.chat_config.master", ChatDisplayConfig.MASTER_ENABLED);
         y = this.addToggle(x, y, w, "dropzone.screen.chat_config.bubble", ChatDisplayConfig.BUBBLE_ENABLED);
@@ -142,10 +145,8 @@ public final class ChatConfigScreen extends DialogScreen {
         return y + ROW_HEIGHT + ROW_GAP;
     }
 
-    private int addEpicFightTargetOutlineRow(int x, int y, int w) {
-        ModConfigSpec.BooleanValue shown = HealthBarConfig.EPIC_FIGHT_TARGET_OUTLINE_ON_OWN_COMPANIONS;
-        this.addBodyWidget(new ToggleRow(x, y, w, ROW_HEIGHT,
-                Component.translatable("dropzone.screen.chat_config.epic_fight_target_outline"), shown.get(), on -> {
+    private int addDisplaySwitchRow(int x, int y, int w, String labelKey, ModConfigSpec.BooleanValue shown) {
+        this.addBodyWidget(new ToggleRow(x, y, w, ROW_HEIGHT, Component.translatable(labelKey), shown.get(), on -> {
             shown.set(on);
             shown.save();
             this.rebuild();

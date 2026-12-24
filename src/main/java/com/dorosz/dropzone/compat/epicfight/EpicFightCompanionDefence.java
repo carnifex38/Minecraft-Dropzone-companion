@@ -7,6 +7,7 @@ import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.CompanionSpells;
 import com.dorosz.dropzone.entity.DodgeStyle;
 import com.dorosz.dropzone.entity.GuardStyle;
+import com.dorosz.dropzone.entity.StaminaStrip;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.damagesource.DamageSource;
@@ -75,15 +76,17 @@ final class EpicFightCompanionDefence {
     }
 
     void tick() {
-        if (!inUse) {
-            return;
+        if (inUse) {
+            try {
+                this.followWhatThreatensTheCompanion();
+            } catch (RuntimeException | LinkageError failure) {
+                giveUp(failure);
+                this.standDown();
+            }
         }
-        try {
-            this.followWhatThreatensTheCompanion();
-        } catch (RuntimeException | LinkageError failure) {
-            giveUp(failure);
-            this.standDown();
-        }
+        this.companion.setStaminaPercent(inUse
+                ? StaminaStrip.percentOf(this.stamina.points(), this.stamina.most())
+                : StaminaStrip.NO_STAMINA_PERCENT);
     }
 
     boolean blocks(DamageSource blow, float damage) {

@@ -12,6 +12,8 @@ public final class HealthBarPalette {
     static final float GREEN_FROM_FRACTION = 0.6F;
     static final float AMBER_AT_FRACTION = 0.35F;
     static final float RED_UP_TO_FRACTION = 0.15F;
+    static final int STAMINA_FULL = 0xFFF2DE4A;
+    static final int STAMINA_SPENT = 0xFFE8562F;
 
     private HealthBarPalette() {}
 
@@ -26,6 +28,10 @@ public final class HealthBarPalette {
             return blend(RED, AMBER, (fraction - RED_UP_TO_FRACTION) / (AMBER_AT_FRACTION - RED_UP_TO_FRACTION));
         }
         return RED;
+    }
+
+    public static int stamina(float fraction) {
+        return blend(STAMINA_SPENT, STAMINA_FULL, Math.max(0.0F, Math.min(1.0F, fraction)));
     }
 
     private static int blend(int from, int to, float amount) {
