@@ -8,7 +8,7 @@ import com.dorosz.dropzone.sparring.SparringRules;
 final class SparringBellLayout {
     private SparringBellLayout() {}
 
-    static final int DESIRED_WIDTH = 460;
+    static final int DESIRED_WIDTH = 580;
     static final int DESIRED_HEIGHT = 310;
     static final int PADDING = 8;
     static final int GAP = 4;
@@ -22,6 +22,15 @@ final class SparringBellLayout {
     static final int LARGE_FACE_SIZE = 32;
     static final int MAP_PADDING = 4;
     static final int SMALLEST_RING_UNDER_A_HEADING = 96;
+    static final int NARROWEST_SETTINGS = 78;
+    static final int WIDEST_SETTINGS = 120;
+    static final int SETTINGS_SHARE_PERCENT = 22;
+    static final int SETTINGS_PADDING = 4;
+    static final int OPTION_ROWS_A_SECTION = 4;
+    static final int OPTION_ROW_SPACING = 2;
+    static final int HIGHEST_OPTION_ROW = 18;
+    static final int RING_BUTTON_HEIGHT = 24;
+    static final int DONE_BUTTON_HEIGHT = 18;
 
     record Rect(int left, int top, int width, int height) {
         int right() {
@@ -39,6 +48,9 @@ final class SparringBellLayout {
 
     record Frame(
             Rect panel,
+            Rect settings,
+            Rect arenaHeading,
+            Rect rulesHeading,
             Rect title,
             Rect status,
             Rect redHeader,
@@ -70,14 +82,15 @@ final class SparringBellLayout {
         int size = SparringRules.clampTeamSize(teamSize);
         CanvasLayout.Panel dialog = CanvasLayout.dialog(canvasWidth, canvasHeight, DESIRED_WIDTH, DESIRED_HEIGHT);
         Rect panel = new Rect(dialog.left(), dialog.top(), dialog.width(), dialog.height());
-        int left = panel.left() + PADDING;
-        int width = panel.width() - 2 * PADDING;
+        int inner = panel.width() - 2 * PADDING;
+        int settingsWidth = Math.max(NARROWEST_SETTINGS, Math.min(WIDEST_SETTINGS, inner * SETTINGS_SHARE_PERCENT / 100));
+        Rect settings = new Rect(panel.left() + PADDING, panel.top() + PADDING, settingsWidth, panel.height() - 2 * PADDING);
+        int left = settings.right() + PADDING;
+        int width = panel.right() - PADDING - left;
 
         Rect title = new Rect(left, panel.top() + PADDING, width, TEXT_LINE);
         Rect status = new Rect(left, title.bottom(), width, TEXT_LINE);
-        int buttonsTop = panel.bottom() - PADDING - BUTTON_HEIGHT;
-        int arenaRowTop = buttonsTop - GAP - BUTTON_HEIGHT;
-        int rosterTop = arenaRowTop - GAP - ROSTER_CELL_HEIGHT;
+        int rosterTop = panel.bottom() - PADDING - ROSTER_CELL_HEIGHT;
         Rect rosterLabel = new Rect(left, rosterTop - TEXT_LINE, width, TEXT_LINE);
         int middleTop = status.bottom() + GAP;
         int middleHeight = Math.max(0, rosterLabel.top() - GAP - middleTop);
@@ -115,26 +128,29 @@ final class SparringBellLayout {
             rosterCells.add(new Rect(left + cell * (cellWidth + GAP), rosterTop, cellWidth, ROSTER_CELL_HEIGHT));
         }
 
-        int arenaButtonWidth = (width - 4 * GAP) / 5;
-        Rect arenaShapeButton = new Rect(left, arenaRowTop, arenaButtonWidth, BUTTON_HEIGHT);
-        Rect arenaSizeButton = new Rect(arenaShapeButton.right() + GAP, arenaRowTop, arenaButtonWidth, BUTTON_HEIGHT);
-        Rect showArenaButton = new Rect(arenaSizeButton.right() + GAP, arenaRowTop, arenaButtonWidth, BUTTON_HEIGHT);
-        Rect moveArenaButton = new Rect(showArenaButton.right() + GAP, arenaRowTop, arenaButtonWidth, BUTTON_HEIGHT);
-        Rect talentsButton = new Rect(moveArenaButton.right() + GAP, arenaRowTop, left + width - moveArenaButton.right() - GAP, BUTTON_HEIGHT);
+        int optionLeft = settings.left() + SETTINGS_PADDING;
+        int optionWidth = settings.width() - 2 * SETTINGS_PADDING;
+        int optionsTop = settings.top() + SETTINGS_PADDING;
+        int optionsBottom = settings.bottom() - SETTINGS_PADDING;
+        Rect doneButton = new Rect(optionLeft, optionsBottom - DONE_BUTTON_HEIGHT, optionWidth, DONE_BUTTON_HEIGHT);
+        Rect ringButton = new Rect(optionLeft, doneButton.top() - GAP - RING_BUTTON_HEIGHT, optionWidth, RING_BUTTON_HEIGHT);
+        int roomForOptionRows = ringButton.top() - GAP - optionsTop - 2 * TEXT_LINE - GAP;
+        int optionRowPitch = Math.max(OPTION_ROW_SPACING, Math.min(HIGHEST_OPTION_ROW + OPTION_ROW_SPACING, roomForOptionRows / (2 * OPTION_ROWS_A_SECTION)));
+        int optionRowHeight = optionRowPitch - OPTION_ROW_SPACING;
+        Rect arenaHeading = new Rect(optionLeft, optionsTop, optionWidth, TEXT_LINE);
+        int arenaRowsTop = arenaHeading.bottom();
+        Rect arenaShapeButton = new Rect(optionLeft, arenaRowsTop, optionWidth, optionRowHeight);
+        Rect arenaSizeButton = new Rect(optionLeft, arenaRowsTop + optionRowPitch, optionWidth, optionRowHeight);
+        Rect showArenaButton = new Rect(optionLeft, arenaRowsTop + 2 * optionRowPitch, optionWidth, optionRowHeight);
+        Rect moveArenaButton = new Rect(optionLeft, arenaRowsTop + 3 * optionRowPitch, optionWidth, optionRowHeight);
+        Rect rulesHeading = new Rect(optionLeft, arenaRowsTop + OPTION_ROWS_A_SECTION * optionRowPitch + GAP, optionWidth, TEXT_LINE);
+        int rulesRowsTop = rulesHeading.bottom();
+        Rect sizeButton = new Rect(optionLeft, rulesRowsTop, optionWidth, optionRowHeight);
+        Rect matchButton = new Rect(optionLeft, rulesRowsTop + optionRowPitch, optionWidth, optionRowHeight);
+        Rect talentsButton = new Rect(optionLeft, rulesRowsTop + 2 * optionRowPitch, optionWidth, optionRowHeight);
+        Rect restoreButton = new Rect(optionLeft, rulesRowsTop + 3 * optionRowPitch, optionWidth, optionRowHeight);
 
-        int usable = width - 4 * GAP;
-        int sizeWidth = usable * 16 / 100;
-        int matchWidth = usable * 26 / 100;
-        int restoreWidth = usable * 25 / 100;
-        int ringWidth = usable * 20 / 100;
-        int doneWidth = usable - sizeWidth - matchWidth - restoreWidth - ringWidth;
-        Rect sizeButton = new Rect(left, buttonsTop, sizeWidth, BUTTON_HEIGHT);
-        Rect matchButton = new Rect(sizeButton.right() + GAP, buttonsTop, matchWidth, BUTTON_HEIGHT);
-        Rect restoreButton = new Rect(matchButton.right() + GAP, buttonsTop, restoreWidth, BUTTON_HEIGHT);
-        Rect ringButton = new Rect(restoreButton.right() + GAP, buttonsTop, ringWidth, BUTTON_HEIGHT);
-        Rect doneButton = new Rect(ringButton.right() + GAP, buttonsTop, doneWidth, BUTTON_HEIGHT);
-
-        return new Frame(panel, title, status, redHeader, blueHeader, List.copyOf(redSlots), List.copyOf(blueSlots), map, mapTitle, mapStatus, ring,
+        return new Frame(panel, settings, arenaHeading, rulesHeading, title, status, redHeader, blueHeader, List.copyOf(redSlots), List.copyOf(blueSlots), map, mapTitle, mapStatus, ring,
                 rosterLabel, List.copyOf(rosterCells), arenaShapeButton, arenaSizeButton, showArenaButton, moveArenaButton, talentsButton, sizeButton, matchButton, restoreButton, ringButton, doneButton);
     }
 

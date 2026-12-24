@@ -24,7 +24,6 @@ import com.dorosz.dropzone.sparring.SparringRules;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.components.PlayerFaceRenderer;
 import net.minecraft.client.gui.components.Renderable;
@@ -89,15 +88,15 @@ public final class SparringBellScreen extends Screen {
     private int firstRosterIndex;
     @Nullable
     private UUID selectedCompanion;
-    private Button sizeButton;
-    private Button restoreButton;
-    private Button matchButton;
-    private Button ringButton;
-    private Button arenaShapeButton;
-    private Button arenaSizeButton;
-    private Button showArenaButton;
-    private Button moveArenaButton;
-    private Button talentsButton;
+    private SparringOptionRow sizeButton;
+    private SparringOptionRow restoreButton;
+    private SparringOptionRow matchButton;
+    private SparringActionButton ringButton;
+    private SparringOptionRow arenaShapeButton;
+    private SparringOptionRow arenaSizeButton;
+    private SparringOptionRow showArenaButton;
+    private SparringOptionRow moveArenaButton;
+    private SparringOptionRow talentsButton;
     private final ItemStack bellIcon = new ItemStack(ModSparring.SPARRING_BELL.get());
     private float textScale = 1.0F;
     private int lineHeight = SparringBellLayout.TEXT_LINE;
@@ -121,27 +120,26 @@ public final class SparringBellScreen extends Screen {
     protected void init() {
         SparringBellBlockEntity bell = this.bell();
         this.frame = SparringBellLayout.of(this.width, this.height, bell == null ? SparringRules.MIN_TEAM_SIZE : bell.padsOpenPerColour());
-        this.sizeButton = this.addRenderableWidget(Button.builder(Component.empty(), button -> this.cycleTeamSize())
-                .bounds(this.frame.sizeButton().left(), this.frame.sizeButton().top(), this.frame.sizeButton().width(), this.frame.sizeButton().height()).build());
-        this.talentsButton = this.addRenderableWidget(Button.builder(Component.empty(), button -> this.cycleTalents())
-                .bounds(this.frame.talentsButton().left(), this.frame.talentsButton().top(), this.frame.talentsButton().width(), this.frame.talentsButton().height())
-                .tooltip(Tooltip.create(Component.translatable("dropzone.screen.sparring.talents.tooltip"))).build());
-        this.matchButton = this.addRenderableWidget(Button.builder(Component.empty(), button -> this.cycleMatchRule())
-                .bounds(this.frame.matchButton().left(), this.frame.matchButton().top(), this.frame.matchButton().width(), this.frame.matchButton().height()).build());
-        this.restoreButton = this.addRenderableWidget(Button.builder(Component.empty(), button -> this.toggleRestoreHealth())
-                .bounds(this.frame.restoreButton().left(), this.frame.restoreButton().top(), this.frame.restoreButton().width(), this.frame.restoreButton().height()).build());
-        this.arenaShapeButton = this.addRenderableWidget(Button.builder(Component.empty(), button -> this.changeArena(true))
-                .bounds(this.frame.arenaShapeButton().left(), this.frame.arenaShapeButton().top(), this.frame.arenaShapeButton().width(), this.frame.arenaShapeButton().height()).build());
-        this.arenaSizeButton = this.addRenderableWidget(Button.builder(Component.empty(), button -> this.changeArena(false))
-                .bounds(this.frame.arenaSizeButton().left(), this.frame.arenaSizeButton().top(), this.frame.arenaSizeButton().width(), this.frame.arenaSizeButton().height()).build());
-        this.showArenaButton = this.addRenderableWidget(Button.builder(Component.empty(), button -> SparringArenaDisplayState.toggle(this.bellPos))
-                .bounds(this.frame.showArenaButton().left(), this.frame.showArenaButton().top(), this.frame.showArenaButton().width(), this.frame.showArenaButton().height()).build());
-        this.moveArenaButton = this.addRenderableWidget(Button.builder(Component.translatable("dropzone.screen.sparring.move_arena"), button -> this.beginMovingTheArena())
-                .bounds(this.frame.moveArenaButton().left(), this.frame.moveArenaButton().top(), this.frame.moveArenaButton().width(), this.frame.moveArenaButton().height()).build());
-        this.ringButton = this.addRenderableWidget(Button.builder(Component.empty(), button -> this.send(SparringBellActionPayload.ring(this.bellPos)))
-                .bounds(this.frame.ringButton().left(), this.frame.ringButton().top(), this.frame.ringButton().width(), this.frame.ringButton().height()).build());
-        this.addRenderableWidget(Button.builder(Component.translatable("gui.done"), button -> this.onClose())
-                .bounds(this.frame.doneButton().left(), this.frame.doneButton().top(), this.frame.doneButton().width(), this.frame.doneButton().height()).build());
+        this.arenaShapeButton = this.addRenderableWidget(new SparringOptionRow(this.frame.arenaShapeButton(),
+                Component.translatable("dropzone.screen.sparring.option.shape"), () -> this.changeArena(true)));
+        this.arenaSizeButton = this.addRenderableWidget(new SparringOptionRow(this.frame.arenaSizeButton(),
+                Component.translatable("dropzone.screen.sparring.option.arena_size"), () -> this.changeArena(false)));
+        this.showArenaButton = this.addRenderableWidget(new SparringOptionRow(this.frame.showArenaButton(),
+                Component.translatable("dropzone.screen.sparring.option.show_arena"), () -> SparringArenaDisplayState.toggle(this.bellPos)));
+        this.moveArenaButton = this.addRenderableWidget(new SparringOptionRow(this.frame.moveArenaButton(),
+                Component.translatable("dropzone.screen.sparring.move_arena"), this::beginMovingTheArena));
+        this.sizeButton = this.addRenderableWidget(new SparringOptionRow(this.frame.sizeButton(),
+                Component.translatable("dropzone.screen.sparring.option.size"), this::cycleTeamSize));
+        this.matchButton = this.addRenderableWidget(new SparringOptionRow(this.frame.matchButton(),
+                Component.translatable("dropzone.screen.sparring.option.match"), this::cycleMatchRule));
+        this.talentsButton = this.addRenderableWidget(new SparringOptionRow(this.frame.talentsButton(),
+                Component.translatable("dropzone.screen.sparring.option.talents"), this::cycleTalents));
+        this.talentsButton.setTooltip(Tooltip.create(Component.translatable("dropzone.screen.sparring.talents.tooltip")));
+        this.restoreButton = this.addRenderableWidget(new SparringOptionRow(this.frame.restoreButton(),
+                Component.translatable("dropzone.screen.sparring.option.restore_health"), this::toggleRestoreHealth));
+        this.ringButton = this.addRenderableWidget(new SparringActionButton(this.frame.ringButton(),
+                Component.translatable("dropzone.screen.sparring.ring"), SparringRingTone.UNAVAILABLE, () -> this.send(SparringBellActionPayload.ring(this.bellPos))));
+        this.addRenderableWidget(new SparringActionButton(this.frame.doneButton(), Component.translatable("gui.done"), SparringRingTone.PLAIN, this::onClose));
         this.refresh();
     }
 
@@ -183,38 +181,43 @@ public final class SparringBellScreen extends Screen {
         UUID me = this.minecraft.player.getUUID();
         Set<UUID> owners = bell.ownersOnTheBoard();
         SparringArena arena = bell.arena();
-        this.arenaShapeButton.setMessage(Component.translatable(arena.shape() == SparringArena.Shape.SQUARE
-                ? "dropzone.screen.sparring.arena.square" : "dropzone.screen.sparring.arena.circle"));
+        this.arenaShapeButton.showValue(Component.translatable(arena.shape() == SparringArena.Shape.SQUARE
+                ? "dropzone.screen.sparring.value.square" : "dropzone.screen.sparring.value.circle"));
         this.arenaShapeButton.active = lobby;
-        this.arenaSizeButton.setMessage(Component.translatable("dropzone.screen.sparring.arena_size", arena.size()));
+        this.arenaSizeButton.showValue(Component.literal(Integer.toString(arena.size())));
         this.arenaSizeButton.active = lobby;
-        this.showArenaButton.setMessage(Component.translatable(SparringArenaDisplayState.isShown(this.bellPos)
-                ? "dropzone.screen.sparring.show_arena.on" : "dropzone.screen.sparring.show_arena.off"));
+        this.showArenaButton.showValue(onOrOff(SparringArenaDisplayState.isShown(this.bellPos)));
         this.moveArenaButton.active = lobby;
-        this.talentsButton.setMessage(Component.translatable("dropzone.screen.sparring.talents." + bell.talents().name().toLowerCase(java.util.Locale.ROOT)));
+        this.talentsButton.showValue(Component.translatable("dropzone.screen.sparring.value.talents." + bell.talents().name().toLowerCase(java.util.Locale.ROOT)));
         this.talentsButton.active = lobby;
-        this.sizeButton.setMessage(bell.isFreeForAll()
-                ? Component.translatable("dropzone.screen.sparring.size.free_for_all")
-                : Component.translatable("dropzone.screen.sparring.size", bell.teamSize(), bell.teamSize()));
+        this.sizeButton.showValue(bell.isFreeForAll()
+                ? Component.translatable("dropzone.screen.sparring.value.free_for_all")
+                : Component.translatable("dropzone.screen.sparring.value.teams", bell.teamSize(), bell.teamSize()));
         this.sizeButton.active = lobby;
-        this.matchButton.setMessage(bell.matchRule().countsPoints()
-                ? Component.translatable("dropzone.screen.sparring.match.points", bell.matchRule().pointsMatchMinutes())
-                : Component.translatable("dropzone.screen.sparring.match.knockout"));
+        this.matchButton.showValue(bell.matchRule().countsPoints()
+                ? Component.translatable("dropzone.screen.sparring.value.points", bell.matchRule().pointsMatchMinutes())
+                : Component.translatable("dropzone.screen.sparring.value.knockout"));
         this.matchButton.active = lobby;
-        this.restoreButton.setMessage(Component.translatable(bell.restoresHealth()
-                ? "dropzone.screen.sparring.restore_health.on" : "dropzone.screen.sparring.restore_health.off"));
+        this.restoreButton.showValue(onOrOff(bell.restoresHealth()));
         this.restoreButton.active = lobby;
         boolean mayRing = lobby && owners.contains(me) && bell.everySideHasAFighter();
         this.ringButton.active = mayRing;
+        boolean severalOwners = owners.size() > 1;
+        boolean markedReady = bell.readyOwners().contains(me);
+        SparringRingTone tone = SparringRingTone.of(lobby, mayRing, severalOwners, markedReady);
         if (!lobby) {
-            this.ringButton.setMessage(Component.translatable(bell.phase() == SparringPhase.ENTRANCE
-                    ? "dropzone.screen.sparring.ring.entrance" : "dropzone.screen.sparring.ring.running"));
-        } else if (owners.size() > 1) {
-            this.ringButton.setMessage(Component.translatable(bell.readyOwners().contains(me)
-                    ? "dropzone.screen.sparring.ready.cancel" : "dropzone.screen.sparring.ready"));
+            this.ringButton.show(Component.translatable(bell.phase() == SparringPhase.ENTRANCE
+                    ? "dropzone.screen.sparring.ring.entrance" : "dropzone.screen.sparring.ring.running"), tone);
+        } else if (severalOwners) {
+            this.ringButton.show(Component.translatable(markedReady
+                    ? "dropzone.screen.sparring.ready.cancel" : "dropzone.screen.sparring.ready"), tone);
         } else {
-            this.ringButton.setMessage(Component.translatable("dropzone.screen.sparring.ring"));
+            this.ringButton.show(Component.translatable("dropzone.screen.sparring.ring"), tone);
         }
+    }
+
+    private static Component onOrOff(boolean on) {
+        return Component.translatable(on ? "dropzone.screen.sparring.value.on" : "dropzone.screen.sparring.value.off");
     }
 
     private void cycleTeamSize() {
@@ -379,6 +382,10 @@ public final class SparringBellScreen extends Screen {
         this.textScale = ScaledText.currentScale();
         this.lineHeight = ScaledText.lineHeight(this.textScale);
         this.drawTitle(guiGraphics);
+        SparringBellLayout.Rect settings = this.frame.settings();
+        GuiTheme.drawPanel(guiGraphics, settings.left(), settings.top(), settings.right(), settings.bottom());
+        this.drawRuledHeading(guiGraphics, Component.translatable("dropzone.screen.sparring.heading.arena"), this.frame.arenaHeading(), MUTED_TEXT_COLOR, false);
+        this.drawRuledHeading(guiGraphics, Component.translatable("dropzone.screen.sparring.heading.rules"), this.frame.rulesHeading(), MUTED_TEXT_COLOR, false);
         SparringBellBlockEntity bell = this.bell();
         Component tooltip = null;
         if (bell != null && this.minecraft != null && this.minecraft.player != null) {
@@ -396,10 +403,6 @@ public final class SparringBellScreen extends Screen {
         }
         for (Renderable renderable : this.renderables) {
             renderable.render(guiGraphics, mouseX, mouseY, partialTick);
-        }
-        if (this.ringButton.active) {
-            GuiTheme.drawPanelBorder(guiGraphics, this.ringButton.getX() - 1, this.ringButton.getY() - 1,
-                    this.ringButton.getX() + this.ringButton.getWidth() + 1, this.ringButton.getY() + this.ringButton.getHeight() + 1, GuiTheme.ACCENT_COLOR());
         }
         if (tooltip != null) {
             guiGraphics.renderTooltip(this.font, tooltip, mouseX, mouseY);

@@ -17,11 +17,22 @@ class SparringBellLayoutTest {
     private static final int[][] CANVASES = {
             {320, 240}, {427, 240}, {480, 270}, {640, 360}, {854, 480}, {960, 540}, {1920, 1080}
     };
+    private static final int NARROWEST_CANVAS_WITH_FULL_ROOM = 427;
     private static final int NARROWEST_USABLE_SLOT = 70;
+    private static final int NARROWEST_SLOT_ON_A_CRAMPED_CANVAS = 50;
     private static final int LOWEST_USABLE_SLOT = 22;
     private static final int FEWEST_ROSTER_CELLS = 3;
+    private static final int FEWEST_ROSTER_CELLS_ON_A_CRAMPED_CANVAS = 2;
     private static final int NARROWEST_USABLE_ROSTER_CELL = 80;
     private static final int SMALLEST_USABLE_RING = 80;
+    private static final int SMALLEST_RING_ON_A_CRAMPED_CANVAS = 68;
+    private static final int LOWEST_USABLE_OPTION_ROW = 11;
+    private static final int NARROWEST_USABLE_OPTION_ROW = 70;
+
+    private static List<Rect> optionRows(Frame frame) {
+        return List.of(frame.arenaShapeButton(), frame.arenaSizeButton(), frame.showArenaButton(), frame.moveArenaButton(),
+                frame.sizeButton(), frame.matchButton(), frame.talentsButton(), frame.restoreButton());
+    }
 
     private static boolean inside(Rect outer, Rect inner) {
         return inner.left() >= outer.left() && inner.top() >= outer.top() && inner.right() <= outer.right() && inner.bottom() <= outer.bottom();
@@ -33,6 +44,8 @@ class SparringBellLayoutTest {
 
     private static List<Rect> everyPart(Frame frame) {
         List<Rect> parts = new ArrayList<>();
+        parts.add(frame.arenaHeading());
+        parts.add(frame.rulesHeading());
         parts.add(frame.title());
         parts.add(frame.status());
         parts.add(frame.redHeader());
@@ -80,17 +93,18 @@ class SparringBellLayoutTest {
         for (int[] canvas : CANVASES) {
             for (int teamSize = SparringRules.MIN_TEAM_SIZE; teamSize <= SparringRules.MAX_TEAM_SIZE; teamSize++) {
                 Frame frame = SparringBellLayout.of(canvas[0], canvas[1], teamSize);
+                boolean roomy = canvas[0] >= NARROWEST_CANVAS_WITH_FULL_ROOM;
                 assertEquals(teamSize, frame.redSlots().size());
                 assertEquals(teamSize, frame.blueSlots().size());
                 for (int side = 0; side < SparringRules.TEAM_SIDES; side++) {
                     for (Rect slot : frame.slots(side)) {
-                        assertTrue(slot.width() >= NARROWEST_USABLE_SLOT, "slot width " + slot.width() + " on " + canvas[0] + "x" + canvas[1]);
+                        assertTrue(slot.width() >= (roomy ? NARROWEST_USABLE_SLOT : NARROWEST_SLOT_ON_A_CRAMPED_CANVAS), "slot width " + slot.width() + " on " + canvas[0] + "x" + canvas[1]);
                         assertTrue(slot.height() >= LOWEST_USABLE_SLOT, "slot height " + slot.height() + " on " + canvas[0] + "x" + canvas[1]);
                     }
                 }
-                assertTrue(frame.ring().width() >= SMALLEST_USABLE_RING, "ring size " + frame.ring().width());
+                assertTrue(frame.ring().width() >= (roomy ? SMALLEST_USABLE_RING : SMALLEST_RING_ON_A_CRAMPED_CANVAS), "ring size " + frame.ring().width());
                 assertEquals(frame.ring().width(), frame.ring().height());
-                assertTrue(frame.rosterCells().size() >= FEWEST_ROSTER_CELLS, "roster cells " + frame.rosterCells().size());
+                assertTrue(frame.rosterCells().size() >= (roomy ? FEWEST_ROSTER_CELLS : FEWEST_ROSTER_CELLS_ON_A_CRAMPED_CANVAS), "roster cells " + frame.rosterCells().size());
                 assertTrue(frame.rosterCells().get(0).width() >= NARROWEST_USABLE_ROSTER_CELL, "roster cell width " + frame.rosterCells().get(0).width());
                 assertTrue(inside(frame.map(), frame.ring()) && inside(frame.map(), frame.mapTitle()) && inside(frame.map(), frame.mapStatus()),
                         "the map card holds its heading and ring on " + canvas[0] + "x" + canvas[1]);
@@ -100,6 +114,30 @@ class SparringBellLayoutTest {
                     }
                 }
             }
+        }
+    }
+
+    @Test
+    void theOptionsRunDownASidePanelLeftOfTheBoardWithTheBellAndDoneAtItsFoot() {
+        for (int[] canvas : CANVASES) {
+            Frame frame = SparringBellLayout.of(canvas[0], canvas[1], SparringRules.MAX_TEAM_SIZE);
+            String where = " on " + canvas[0] + "x" + canvas[1];
+            List<Rect> rows = optionRows(frame);
+            for (int row = 0; row < rows.size(); row++) {
+                assertTrue(inside(frame.settings(), rows.get(row)), "option row inside the side panel" + where);
+                assertTrue(rows.get(row).height() >= LOWEST_USABLE_OPTION_ROW, "option row height " + rows.get(row).height() + where);
+                assertTrue(rows.get(row).width() >= NARROWEST_USABLE_OPTION_ROW, "option row width " + rows.get(row).width() + where);
+                assertEquals(rows.get(0).left(), rows.get(row).left());
+                if (row > 0) {
+                    assertTrue(rows.get(row).top() >= rows.get(row - 1).bottom(), "option rows run downward" + where);
+                }
+            }
+            assertTrue(inside(frame.settings(), frame.ringButton()) && inside(frame.settings(), frame.doneButton()), "bell and Done in the side panel" + where);
+            assertTrue(frame.ringButton().top() >= rows.get(rows.size() - 1).bottom(), "the bell is below every option" + where);
+            assertTrue(frame.doneButton().top() >= frame.ringButton().bottom(), "Done is below the bell" + where);
+            assertTrue(frame.ringButton().height() > frame.doneButton().height(), "the bell is the larger button" + where);
+            assertTrue(frame.settings().right() <= frame.redHeader().left() && frame.settings().right() <= frame.rosterLabel().left()
+                    && frame.settings().right() <= frame.title().left(), "the side panel is left of the board" + where);
         }
     }
 
