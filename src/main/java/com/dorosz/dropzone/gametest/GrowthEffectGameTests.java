@@ -191,7 +191,7 @@ public final class GrowthEffectGameTests {
         float before = guarded.getHealth();
         guarded.hurt(guarded.damageSources().onFire(), STRIKE);
         float lost = before - guarded.getHealth();
-        assertRatio(helper, lost / STRIKE, 0.4D, "fire damage with 65 percent of reductions against a 60 percent cap");
+        assertRatio(helper, lost / STRIKE, 0.4D, "fire damage with 70 percent of reductions against a 60 percent cap");
         helper.succeed();
     }
 
@@ -200,11 +200,11 @@ public final class GrowthEffectGameTests {
         ServerPlayer owner = owner(helper, 5);
         CompanionEntity guarded = fighter(helper, owner, 2, "combat/2/ironhide");
         float blow = wound(guarded, bystander(helper), STRIKE);
-        assertRatio(helper, blow / STRIKE, 1.0D, "ordinary blow with Ironhide");
+        assertRatio(helper, blow / STRIKE, 0.95D, "ordinary blow with Ironhide");
         guarded.invulnerableTime = 0;
         float before = guarded.getHealth();
         guarded.hurt(guarded.damageSources().onFire(), STRIKE);
-        assertRatio(helper, (before - guarded.getHealth()) / STRIKE, 0.5D, "fire damage with Ironhide");
+        assertRatio(helper, (before - guarded.getHealth()) / STRIKE, 0.45D, "fire damage with Ironhide");
         helper.succeed();
     }
 
@@ -214,7 +214,7 @@ public final class GrowthEffectGameTests {
         CompanionEntity drinker = fighter(helper, owner, 2, "combat/3/siphon");
         drinker.setHealth(10.0F);
         float dealt = strike(drinker, dummy(helper, 4), 20.0F);
-        assertNear(helper, drinker.getHealth(), 10.0D + dealt * 0.05D, 0.05D, "health after a siphoned hit");
+        assertNear(helper, drinker.getHealth(), 10.0D + dealt * 0.08D, 0.05D, "health after a siphoned hit");
         helper.succeed();
     }
 
@@ -335,10 +335,10 @@ public final class GrowthEffectGameTests {
             helper.getLevel().addFreshEntity(creeper);
             crowd.add(creeper);
             if (index == 0) {
-                assertRatio(helper, strike(striker, target, STRIKE) / STRIKE, 1.1D, "hit with one enemy around");
+                assertRatio(helper, strike(striker, target, STRIKE) / STRIKE, 1.08D, "hit with one enemy around");
             }
         }
-        assertRatio(helper, strike(striker, target, STRIKE) / STRIKE, 1.3D, "hit with five enemies around, capped at three");
+        assertRatio(helper, strike(striker, target, STRIKE) / STRIKE, 1.24D, "hit with five enemies around, capped at three");
         crowd.forEach(creeper -> creeper.discard());
         helper.succeed();
     }
@@ -425,12 +425,12 @@ public final class GrowthEffectGameTests {
         ServerPlayer owner = owner(helper, 5);
         CompanionEntity patient = fighter(helper, owner, 2, "heart/1/comfort");
         patient.setHealth(10.0F);
-        for (int second = 0; second < 19; second++) {
+        for (int second = 0; second < 9; second++) {
             patient.growthRuntime().tickSecond(patient);
         }
         assertNear(helper, patient.getHealth(), 10.0D, 0.01D, "health before a full interval");
         patient.growthRuntime().tickSecond(patient);
-        assertNear(helper, patient.getHealth(), 12.0D, 0.01D, "health after twenty seconds");
+        assertNear(helper, patient.getHealth(), 12.0D, 0.01D, "health after ten seconds");
         moveTo(helper, owner, 60);
         for (int second = 0; second < 40; second++) {
             patient.growthRuntime().tickSecond(patient);
@@ -601,7 +601,7 @@ public final class GrowthEffectGameTests {
             double ratio = swiftArrow.getDeltaMovement().length() / plainArrow.getDeltaMovement().length();
             helper.assertTrue(Math.abs(ratio - 1.3D) < 0.08D, "arrow speed ratio should be about 1.3, got " + ratio);
             helper.assertValueEqual((int) plainArrow.getPierceLevel(), 0, "pierce level without Piercing Arrows");
-            helper.assertValueEqual((int) swiftArrow.getPierceLevel(), 1, "pierce level with Piercing Arrows");
+            helper.assertValueEqual((int) swiftArrow.getPierceLevel(), 2, "pierce level with Piercing Arrows");
         } finally {
             plainArrow.discard();
             swiftArrow.discard();

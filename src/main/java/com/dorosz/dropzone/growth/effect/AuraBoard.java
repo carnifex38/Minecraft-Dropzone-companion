@@ -40,7 +40,7 @@ public final class AuraBoard {
             double distanceSquared = distances.distanceSquaredTo(carrier.getKey());
             double radius = carrier.getValue().radius();
             if (distanceSquared <= radius * radius) {
-                total += carrier.getValue().reduction();
+                total = Math.max(total, carrier.getValue().reduction());
             }
         }
         return total;

@@ -828,7 +828,7 @@
   "dropzone.growth.perk.horde_breaker.description": "%1$s%% more damage for each foe within %2$s blocks, up to %3$s foes.",
   "dropzone.growth.perk.horde_breaker.suits": "Suits fighters who face crowds",
   "dropzone.growth.perk.ironhide.name": "Ironhide",
-  "dropzone.growth.perk.ironhide.description": "%1$s%% less damage from fire, falling, drowning and explosions.",
+  "dropzone.growth.perk.ironhide.description": "%1$s%% less damage from fire, falling, drowning and explosions, and %2$s%% less damage from everything.",
   "dropzone.growth.perk.ironhide.suits": "Suits adventurers who walk into hazards",
   "dropzone.growth.perk.mana_surge.name": "Mana Surge",
   "dropzone.growth.perk.mana_surge.description": "%1$s%% more spell power.",
@@ -843,7 +843,7 @@
   "dropzone.growth.perk.opening_strike.description": "%1$s%% more damage on the first hit against each foe.",
   "dropzone.growth.perk.opening_strike.suits": "Suits fighters who strike first",
   "dropzone.growth.perk.piercing_arrows.name": "Piercing Arrows",
-  "dropzone.growth.perk.piercing_arrows.description": "Arrows pass through %1$s extra foe.",
+  "dropzone.growth.perk.piercing_arrows.description": "Arrows pass through up to %1$s extra foes.",
   "dropzone.growth.perk.piercing_arrows.suits": "Suits archers facing lines of foes",
   "dropzone.growth.perk.quick_draw.name": "Quick Draw",
   "dropzone.growth.perk.quick_draw.description": "Looses a bow as often as every %1$s seconds.",
@@ -882,6 +882,6 @@
   "dropzone.growth.perk.valor.description": "Every kill grants %1$s%% more damage for %3$s seconds, stacking up to %2$s times.",
   "dropzone.growth.perk.valor.suits": "Suits fighters who chain kills",
   "dropzone.growth.perk.warding_presence.name": "Warding Presence",
-  "dropzone.growth.perk.warding_presence.description": "Allies within %2$s blocks take %1$s%% less damage.",
+  "dropzone.growth.perk.warding_presence.description": "Allies within %2$s blocks take %1$s%% less damage. Several such auras do not add up.",
   "dropzone.growth.perk.warding_presence.suits": "Suits parties with several companions"
 }

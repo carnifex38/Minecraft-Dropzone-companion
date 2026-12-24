@@ -4,7 +4,7 @@
   "effects": [
     {
       "type": "dropzone:damage_dealt",
-      "bonus": 0.1,
+      "bonus": 0.08,
       "per_enemy_within": {
         "radius": 6,
         "max": 3

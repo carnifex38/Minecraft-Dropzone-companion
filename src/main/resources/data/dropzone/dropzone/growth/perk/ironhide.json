@@ -6,6 +6,10 @@
       "type": "dropzone:damage_taken",
       "reduction": 0.5,
       "damage_tag": "dropzone:growth/hazard"
+    },
+    {
+      "type": "dropzone:damage_taken",
+      "reduction": 0.05
     }
   ]
 }

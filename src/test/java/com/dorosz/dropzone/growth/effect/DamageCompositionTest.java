@@ -57,9 +57,9 @@ class DamageCompositionTest {
         ConditionFacts facts = ShippedGrowthData.calm();
         assertEquals(6.0D, horde.enemyScanRadius(), 1.0e-9D);
         assertEquals(0.0D, horde.dealtBonus(facts, 0, timers, 0L), 1.0e-9D);
-        assertEquals(0.2D, horde.dealtBonus(facts, 2, timers, 0L), 1.0e-9D);
-        assertEquals(0.3D, horde.dealtBonus(facts, 3, timers, 0L), 1.0e-9D);
-        assertEquals(0.3D, horde.dealtBonus(facts, 12, timers, 0L), 1.0e-9D);
+        assertEquals(0.16D, horde.dealtBonus(facts, 2, timers, 0L), 1.0e-9D);
+        assertEquals(0.24D, horde.dealtBonus(facts, 3, timers, 0L), 1.0e-9D);
+        assertEquals(0.24D, horde.dealtBonus(facts, 12, timers, 0L), 1.0e-9D);
     }
 
     @Test
@@ -104,8 +104,8 @@ class DamageCompositionTest {
         ActiveGrowth ironhide = compile(RelationshipTier.STRANGER, 15, "combat/2/ironhide");
         GrowthTimers timers = new GrowthTimers();
         ConditionFacts facts = ShippedGrowthData.calm();
-        assertEquals(0.5D, ironhide.takenReduction(facts, tag -> tag.equals("dropzone:growth/hazard"), timers, 0L), 1.0e-9D);
-        assertEquals(0.0D, ironhide.takenReduction(facts, NO_TAGS, timers, 0L), 1.0e-9D);
+        assertEquals(0.55D, ironhide.takenReduction(facts, tag -> tag.equals("dropzone:growth/hazard"), timers, 0L), 1.0e-9D);
+        assertEquals(0.05D, ironhide.takenReduction(facts, NO_TAGS, timers, 0L), 1.0e-9D);
     }
 
     @Test

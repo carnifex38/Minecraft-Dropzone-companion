@@ -114,7 +114,7 @@ class ActiveGrowthCompilerTest {
         CompanionGrowth growth = ShippedGrowthData.picks("combat/0/fierce", "combat/3/siphon", "combat/4/mastery");
         ActiveGrowth active = ShippedGrowthData.compile(growth, 25, RelationshipTier.STRANGER);
         assertEquals(0.125D, active.dealtTerms()[0].bonus(), 1.0e-9D);
-        assertEquals(0.0625D, active.healOnHitFraction(), 1.0e-9D);
+        assertEquals(0.1D, active.healOnHitFraction(), 1.0e-9D);
     }
 
     @Test
@@ -143,7 +143,7 @@ class ActiveGrowthCompilerTest {
         CompanionGrowth growth = ShippedGrowthData.picks("combat/1/swift_arrows", "combat/3/piercing_arrows");
         ActiveGrowth active = ShippedGrowthData.compile(growth, 20, RelationshipTier.STRANGER);
         assertEquals(1.3D, active.arrowSpeedMultiplier(), 1.0e-9D);
-        assertEquals(1, active.arrowPierceLevel());
+        assertEquals(2, active.arrowPierceLevel());
         assertEquals(15, ShippedGrowthData.compile(ShippedGrowthData.picks("combat/1/quick_draw"), 10, RelationshipTier.STRANGER).bowIntervalOr(20));
         assertEquals(20, ActiveGrowth.NONE.bowIntervalOr(20));
     }
@@ -195,7 +195,7 @@ class ActiveGrowthCompilerTest {
         assertEquals(new ActiveGrowth.AuraSpec(0.1D, 8.0D), warding.aura());
         ActiveGrowth comfort = ShippedGrowthData.compile(ShippedGrowthData.picks("heart/1/comfort"), 1, RelationshipTier.CLOSE);
         assertEquals(2.0D, comfort.regen().healthPerInterval(), 1.0e-9D);
-        assertEquals(400, comfort.regen().intervalTicks());
+        assertEquals(200, comfort.regen().intervalTicks());
         assertTrue(comfort.needsPeriodicTick());
     }
 

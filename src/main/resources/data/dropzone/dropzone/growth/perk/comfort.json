@@ -5,7 +5,7 @@
     {
       "type": "dropzone:regen",
       "hearts": 1,
-      "interval_ticks": 400,
+      "interval_ticks": 200,
       "when": {
         "out_of_combat": true,
         "near_owner": 10

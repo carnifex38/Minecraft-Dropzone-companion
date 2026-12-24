@@ -65,15 +65,15 @@ class GrowthBoardsTest {
     }
 
     @Test
-    void twoCarriersAddAndUnregisteringStopsTheAura() {
+    void twoCarriersCountAsTheStrongestOneAndUnregisteringStopsTheAura() {
         AuraBoard auras = new AuraBoard();
         auras.register(OWNER, 1, new ActiveGrowth.AuraSpec(0.1D, 8.0D));
-        auras.register(OWNER, 2, new ActiveGrowth.AuraSpec(0.1D, 8.0D));
-        assertEquals(0.2D, auras.reductionFor(OWNER, id -> 1.0D), 1.0e-9D);
+        auras.register(OWNER, 2, new ActiveGrowth.AuraSpec(0.125D, 8.0D));
+        assertEquals(0.125D, auras.reductionFor(OWNER, id -> 1.0D), 1.0e-9D);
         assertEquals(2, auras.carrierCount());
-        auras.unregister(OWNER, 1);
-        assertEquals(0.1D, auras.reductionFor(OWNER, id -> 1.0D), 1.0e-9D);
         auras.unregister(OWNER, 2);
+        assertEquals(0.1D, auras.reductionFor(OWNER, id -> 1.0D), 1.0e-9D);
+        auras.unregister(OWNER, 1);
         assertFalse(auras.hasCarriers(OWNER));
         assertTrue(auras.carrierCount() == 0);
     }
