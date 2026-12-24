@@ -372,6 +372,8 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     public static final int MAX_WORK_RADIUS = 128;
     private static final int DEFAULT_WORK_RADIUS = 32;
 
+    private static final EntityDataAccessor<Boolean> DATA_WORK_JOB_RUNNING =
+            SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> DATA_SPARS_ON_ITS_OWN =
             SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> DATA_BREAKS_ENABLED =
@@ -403,6 +405,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     public static final int STAY_GUARD_RADIUS = 16;
     private static final double STAY_GUARD_RADIUS_SQR = (double) STAY_GUARD_RADIUS * STAY_GUARD_RADIUS;
     private static final double AT_STAY_POST_DISTANCE_SQR = 1.0D;
+    private static final double ON_A_SPARRING_PAD_DISTANCE_SQR = 0.4D * 0.4D;
     private static final double BED_REACH = 1.0D;
 
     @Nullable
@@ -584,6 +587,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         builder.define(DATA_WORK_RADIUS, DEFAULT_WORK_RADIUS);
         builder.define(DATA_BREAKS_ENABLED, true);
         builder.define(DATA_SPARS_ON_ITS_OWN, true);
+        builder.define(DATA_WORK_JOB_RUNNING, false);
         builder.define(DATA_BREAK_DURATION_TICKS, DEFAULT_BREAK_DURATION_TICKS);
         builder.define(DATA_BREAK_ENDS_AT_TICK, 0L);
         builder.define(DATA_JOB_TIMER_TICKS, DEFAULT_JOB_TIMER_TICKS);
@@ -720,7 +724,8 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     }
 
     public boolean isAtStayPost() {
-        return this.stayPost == null || this.position().distanceToSqr(this.stayPostCenter()) <= AT_STAY_POST_DISTANCE_SQR;
+        double near = this.sparring.isEnlisted() ? ON_A_SPARRING_PAD_DISTANCE_SQR : AT_STAY_POST_DISTANCE_SQR;
+        return this.stayPost == null || this.position().distanceToSqr(this.stayPostCenter()) <= near;
     }
 
     public boolean isWithinStayGuardRadius(Entity entity) {
@@ -2501,6 +2506,13 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
     public void setWorkJobRunning(boolean running) {
         this.workJobRunning = running;
+        if (this.entityData.get(DATA_WORK_JOB_RUNNING) != running) {
+            this.entityData.set(DATA_WORK_JOB_RUNNING, running);
+        }
+    }
+
+    public boolean isSeenWorking() {
+        return this.entityData.get(DATA_WORK_JOB_RUNNING);
     }
 
     private final CompanionSwingFootwork swingFootwork = new CompanionSwingFootwork();

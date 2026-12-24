@@ -167,4 +167,28 @@ class SparringRulesTest {
         assertTrue(SparringRules.gaveUpReachingItsPad(SparringRules.PAD_REACH_LIMIT_TICKS));
         assertEquals(600, SparringRules.PAD_REACH_LIMIT_TICKS);
     }
+
+    @Test
+    void aHomeCompanionBelongsToABellItsWorkRadiusReachesFromItsBed() {
+        assertTrue(SparringRules.livesWithinReachOfTheBell(true, true, 32.0D, 32));
+        assertFalse(SparringRules.livesWithinReachOfTheBell(true, true, 32.1D, 32));
+        assertFalse(SparringRules.livesWithinReachOfTheBell(false, true, 5.0D, 32));
+        assertFalse(SparringRules.livesWithinReachOfTheBell(true, false, 5.0D, 32));
+    }
+
+    @Test
+    void aFighterCalledFromFarAwayGetsLongerToReachItsPad() {
+        int limit = SparringRules.PAD_REACH_LIMIT_TICKS;
+        assertTrue(SparringRules.gaveUpReachingItsPad(limit, 0.0D));
+        assertFalse(SparringRules.gaveUpReachingItsPad(limit, 40.0D));
+        assertFalse(SparringRules.gaveUpReachingItsPad(limit + 40 * SparringRules.TICKS_ALLOWED_PER_BLOCK_OF_THE_WALK - 1, 40.0D));
+        assertTrue(SparringRules.gaveUpReachingItsPad(limit + 40 * SparringRules.TICKS_ALLOWED_PER_BLOCK_OF_THE_WALK, 40.0D));
+    }
+
+    @Test
+    void theBellWaitsForAFighterThatIsStillOnItsWay() {
+        assertTrue(SparringRules.mayBeRung(true, false));
+        assertFalse(SparringRules.mayBeRung(true, true));
+        assertFalse(SparringRules.mayBeRung(false, false));
+    }
 }

@@ -70,7 +70,8 @@ public class SparringBellBlockEntity extends BlockEntity {
             FireworkExplosion.Shape.LARGE_BALL, FireworkExplosion.Shape.STAR, FireworkExplosion.Shape.BURST, FireworkExplosion.Shape.SMALL_BALL);
     public static final String CELEBRATION_ROCKET_TAG = "DropzoneSparringCelebration";
 
-    public record FighterView(UUID companionId, UUID ownerId, String companionName, String ownerName, int entityId, boolean yielded, boolean down) {}
+    public record FighterView(UUID companionId, UUID ownerId, String companionName, String ownerName, int entityId, boolean yielded, boolean down,
+                              boolean onItsWay) {}
 
     public record PadView(BlockPos pos, int side, boolean open, @Nullable FighterView fighter) {}
 
@@ -84,6 +85,8 @@ public class SparringBellBlockEntity extends BlockEntity {
         private int missingTicks;
         private int downTicks;
         private int ticksAwayFromItsPad;
+        private boolean onItsWay;
+        private double blocksItHadToWalk;
 
         private Fighter(UUID companionId, UUID ownerId, String companionName, String ownerName, int entityId, boolean yielded) {
             this.companionId = companionId;
@@ -95,7 +98,7 @@ public class SparringBellBlockEntity extends BlockEntity {
         }
 
         private FighterView view() {
-            return new FighterView(this.companionId, this.ownerId, this.companionName, this.ownerName, this.entityId, this.yielded, this.downTicks > 0);
+            return new FighterView(this.companionId, this.ownerId, this.companionName, this.ownerName, this.entityId, this.yielded, this.downTicks > 0, this.onItsWay);
         }
     }
 
@@ -351,7 +354,7 @@ public class SparringBellBlockEntity extends BlockEntity {
     public void skipToTheLastMomentToReachThePads() {
         for (Pad pad : this.pads) {
             if (pad.fighter != null) {
-                pad.fighter.ticksAwayFromItsPad = SparringRules.PAD_REACH_LIMIT_TICKS;
+                pad.fighter.ticksAwayFromItsPad = Integer.MAX_VALUE / 2;
             }
         }
     }
@@ -556,9 +559,34 @@ public class SparringBellBlockEntity extends BlockEntity {
         }
         pad.fighter = new Fighter(
                 companionId, player.getUUID(), companion.getName().getString(), player.getGameProfile().getName(), companion.getId(), false);
+        pad.fighter.onItsWay = !this.isNearEnoughToEnlist(companion.position());
+        pad.fighter.blocksItHadToWalk = Math.sqrt(companion.distanceToSqr(Vec3.atBottomCenterOf(pad.pos)));
         companion.sparring().enlist(this.worldPosition, pad.pos, this.combatSide(pad), this.arena, this.arenaCentre());
         this.boardChanged();
         return true;
+    }
+
+    public boolean isTheHomeBaseOf(CompanionEntity companion) {
+        Optional<BlockPos> bed = companion.getHomePos();
+        boolean bedIsInThisWorld = this.level == null || companion.getHomeDimension() == null || companion.getHomeDimension().equals(this.level.dimension());
+        return SparringRules.livesWithinReachOfTheBell(
+                companion.getMode() == CompanionMode.HOME,
+                bed.isPresent() && bedIsInThisWorld,
+                bed.map(pos -> Math.sqrt(pos.distSqr(this.worldPosition))).orElse(Double.MAX_VALUE),
+                companion.getWorkRadius());
+    }
+
+    public boolean mayCall(CompanionEntity companion) {
+        return this.isNearEnoughToEnlist(companion.position()) || this.isTheHomeBaseOf(companion) || this.hasOnTheBoard(companion.getUUID());
+    }
+
+    public boolean aFighterIsStillOnItsWay() {
+        for (Pad pad : this.pads) {
+            if (pad.fighter != null && pad.fighter.onItsWay) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public boolean remove(ServerPlayer player, UUID companionId) {
@@ -624,8 +652,8 @@ public class SparringBellBlockEntity extends BlockEntity {
         if (this.phase != SparringPhase.LOBBY) {
             return SparringRules.RingResult.MATCH_RUNNING;
         }
-        SparringRules.RingResult result =
-                SparringRules.ring(player.getUUID(), this.ownersOnTheBoard(), this.readyOwners, this.everySideHasAFighter());
+        SparringRules.RingResult result = SparringRules.ring(player.getUUID(), this.ownersOnTheBoard(), this.readyOwners,
+                SparringRules.mayBeRung(this.everySideHasAFighter(), this.aFighterIsStillOnItsWay()));
         switch (result) {
             case STARTS -> {
                 return this.start() ? SparringRules.RingResult.STARTS : SparringRules.RingResult.CANNOT_START;
@@ -694,6 +722,9 @@ public class SparringBellBlockEntity extends BlockEntity {
                 this.sendBack(fighter, false);
                 pad.fighter = null;
                 changed = true;
+            } else if (companion != null && fighter.onItsWay && companion.sparring().isInsideTheRing(companion)) {
+                fighter.onItsWay = false;
+                refreshed = true;
             } else if (companion != null && this.gaveUpReachingItsPad(fighter, companion)) {
                 ServerPlayer owner = serverLevel.getServer().getPlayerList().getPlayer(fighter.ownerId);
                 if (owner != null) {
@@ -758,7 +789,7 @@ public class SparringBellBlockEntity extends BlockEntity {
             fighter.ticksAwayFromItsPad = 0;
             return false;
         }
-        boolean gaveUp = SparringRules.gaveUpReachingItsPad(fighter.ticksAwayFromItsPad);
+        boolean gaveUp = SparringRules.gaveUpReachingItsPad(fighter.ticksAwayFromItsPad, fighter.blocksItHadToWalk);
         fighter.ticksAwayFromItsPad += LOBBY_CHECK_INTERVAL_TICKS;
         return gaveUp;
     }
@@ -1119,7 +1150,7 @@ public class SparringBellBlockEntity extends BlockEntity {
                 || !companion.isTame()
                 || !fighter.ownerId.equals(companion.getOwnerUUID())
                 || !companion.sparring().isEnlistedAt(this.worldPosition)
-                || !companion.sparring().isInsideTheRing(companion);
+                || (!fighter.onItsWay && !companion.sparring().isInsideTheRing(companion));
     }
 
     private boolean refreshDisplay(Fighter fighter, CompanionEntity companion) {
@@ -1146,7 +1177,7 @@ public class SparringBellBlockEntity extends BlockEntity {
                 && companion.isTame()
                 && companion.isOwnedBy(player)
                 && !companion.isAwayRecovering()
-                && this.isNearEnoughToEnlist(companion.position());
+                && this.mayCall(companion);
     }
 
     private List<BlockPos> padsInReach(ServerLevel serverLevel) {
@@ -1288,6 +1319,7 @@ public class SparringBellBlockEntity extends BlockEntity {
                 fighterTag.putInt("EntityId", pad.fighter.entityId);
                 fighterTag.putBoolean("Yielded", pad.fighter.yielded);
                 fighterTag.putInt("DownTicks", pad.fighter.downTicks);
+                fighterTag.putBoolean("OnItsWay", pad.fighter.onItsWay);
                 padTag.put("Fighter", fighterTag);
             }
             padList.add(padTag);
@@ -1357,6 +1389,7 @@ public class SparringBellBlockEntity extends BlockEntity {
                             fighterTag.getInt("EntityId"),
                             fighterTag.getBoolean("Yielded"));
                     pad.fighter.downTicks = Math.max(0, fighterTag.getInt("DownTicks"));
+                    pad.fighter.onItsWay = fighterTag.getBoolean("OnItsWay");
                 }
             }
             this.pads.add(pad);

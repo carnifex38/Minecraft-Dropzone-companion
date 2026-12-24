@@ -32,8 +32,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.network.PacketDistributor;
 
@@ -77,6 +77,8 @@ public final class SparringBellScreen extends Screen {
     private static final Component WAITING_PILL = Component.translatable("dropzone.screen.sparring.pill.waiting");
     private static final Component FIGHTING_PILL = Component.translatable("dropzone.screen.sparring.pill.fighting");
     private static final Component YIELDED_PILL = Component.translatable("dropzone.screen.sparring.pill.yielded");
+    private static final Component ON_ITS_WAY_PILL = Component.translatable("dropzone.screen.sparring.pill.on_its_way");
+    private static final int WORKING_COLOR = 0xFF6CC5E8;
     private static final Component DOWN_PILL = Component.translatable("dropzone.screen.sparring.pill.down");
     private static final long TICKS_A_SECOND = 20L;
     private static final long SECONDS_A_MINUTE = 60L;
@@ -164,11 +166,13 @@ public final class SparringBellScreen extends Screen {
         if (bell == null || this.minecraft == null || this.minecraft.player == null || this.minecraft.level == null) {
             return;
         }
-        List<CompanionEntity> nearby = new ArrayList<>(this.minecraft.level.getEntitiesOfClass(
-                CompanionEntity.class,
-                new AABB(this.bellPos).minmax(new AABB(bell.arenaCentre())).inflate(SparringArena.MAX_SIZE + SparringRules.RING_LEASH_MARGIN + 1.0D),
-                companion -> companion.isAlive() && companion.isTame() && companion.isOwnedBy(this.minecraft.player)
-                        && bell.isNearEnoughToEnlist(companion.position())));
+        List<CompanionEntity> nearby = new ArrayList<>();
+        for (Entity entity : this.minecraft.level.entitiesForRendering()) {
+            if (entity instanceof CompanionEntity companion && companion.isAlive() && companion.isTame()
+                    && companion.isOwnedBy(this.minecraft.player) && bell.mayCall(companion)) {
+                nearby.add(companion);
+            }
+        }
         nearby.sort(Comparator.<CompanionEntity, String>comparing(companion -> companion.getName().getString())
                 .thenComparing(CompanionEntity::getUUID));
         this.roster = nearby;
@@ -200,7 +204,7 @@ public final class SparringBellScreen extends Screen {
         this.matchButton.active = lobby;
         this.restoreButton.showValue(onOrOff(bell.restoresHealth()));
         this.restoreButton.active = lobby;
-        boolean mayRing = lobby && owners.contains(me) && bell.everySideHasAFighter();
+        boolean mayRing = lobby && owners.contains(me) && SparringRules.mayBeRung(bell.everySideHasAFighter(), bell.aFighterIsStillOnItsWay());
         this.ringButton.active = mayRing;
         boolean severalOwners = owners.size() > 1;
         boolean markedReady = bell.readyOwners().contains(me);
@@ -516,7 +520,7 @@ public final class SparringBellScreen extends Screen {
         PlayerFaceRenderer.draw(guiGraphics, this.skinOf(fighter), rect.left() + CARD_PADDING, faceTop, faceSize);
 
         Component pill = this.pillOf(bell, fighter);
-        int pillColor = fighter.yielded() || pill == WAITING_PILL || pill == DOWN_PILL ? MUTED_TEXT_COLOR : color;
+        int pillColor = fighter.yielded() || pill == WAITING_PILL || pill == DOWN_PILL || pill == ON_ITS_WAY_PILL ? MUTED_TEXT_COLOR : color;
         int pillWidth = ScaledText.width(this.font, pill, this.textScale) + 2 * PILL_PADDING + 2;
         int textLeft = rect.left() + CARD_PADDING + faceSize + CARD_PADDING;
         int textRight = rect.right() - CARD_PADDING;
@@ -556,6 +560,9 @@ public final class SparringBellScreen extends Screen {
         }
         if (bell.phase() != SparringPhase.LOBBY) {
             return FIGHTING_PILL;
+        }
+        if (fighter.onItsWay()) {
+            return ON_ITS_WAY_PILL;
         }
         return bell.ownersOnTheBoard().size() <= 1 || bell.readyOwners().contains(fighter.ownerId()) ? READY_PILL : WAITING_PILL;
     }
@@ -674,7 +681,7 @@ public final class SparringBellScreen extends Screen {
     private Component drawRoster(GuiGraphics guiGraphics, SparringBellBlockEntity bell, List<PadView> pads, int mouseX, int mouseY) {
         SparringBellLayout.Rect label = this.frame.rosterLabel();
         if (this.roster.isEmpty()) {
-            this.drawText(guiGraphics, Component.translatable("dropzone.screen.sparring.roster.none", SparringRules.BELL_RADIUS),
+            this.drawText(guiGraphics, Component.translatable("dropzone.screen.sparring.roster.none"),
                     label.left(), GuiTheme.centeredTextY(label.top(), label.height(), this.lineHeight), label.width(), MUTED_TEXT_COLOR);
             return null;
         }
@@ -702,10 +709,14 @@ public final class SparringBellScreen extends Screen {
             int side = sideOf(pads, companion.getUUID());
             Component state = selected
                     ? Component.translatable("dropzone.screen.sparring.roster.selected")
-                    : side < 0
-                            ? Component.translatable("dropzone.screen.sparring.roster.available")
-                            : Component.translatable("dropzone.screen.sparring.roster.assigned", SparringBellBlockEntity.sideName(side));
-            int stateColor = selected ? GuiTheme.ACCENT_COLOR() : side < 0 ? MUTED_TEXT_COLOR : side == SparringRules.RED ? RED_COLOR : BLUE_COLOR;
+                    : side >= 0
+                            ? Component.translatable("dropzone.screen.sparring.roster.assigned", SparringBellBlockEntity.sideName(side))
+                            : companion.isSeenWorking()
+                                    ? Component.translatable("dropzone.screen.sparring.roster.working")
+                                    : Component.translatable("dropzone.mode." + companion.getMode().name().toLowerCase(java.util.Locale.ROOT));
+            int stateColor = selected ? GuiTheme.ACCENT_COLOR()
+                    : side >= 0 ? (side == SparringRules.RED ? RED_COLOR : BLUE_COLOR)
+                    : companion.isSeenWorking() ? WORKING_COLOR : CompanionModeColor.of(companion.getMode());
             if (ScaledText.width(this.font, state, this.textScale) + 2 * PILL_PADDING + 2 <= textWidth) {
                 this.drawPill(guiGraphics, state, textLeft, blockTop + this.lineHeight + 1, stateColor);
             }

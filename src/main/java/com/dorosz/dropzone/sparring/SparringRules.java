@@ -42,8 +42,22 @@ public final class SparringRules {
 
     public static final int PAD_REACH_LIMIT_TICKS = 20 * 30;
 
+    public static final int TICKS_ALLOWED_PER_BLOCK_OF_THE_WALK = 10;
+
     public static boolean gaveUpReachingItsPad(int ticksAwayFromItsPadInTheLobby) {
-        return ticksAwayFromItsPadInTheLobby >= PAD_REACH_LIMIT_TICKS;
+        return gaveUpReachingItsPad(ticksAwayFromItsPadInTheLobby, 0.0D);
+    }
+
+    public static boolean gaveUpReachingItsPad(int ticksAwayFromItsPadInTheLobby, double blocksItHadToWalk) {
+        return ticksAwayFromItsPadInTheLobby >= PAD_REACH_LIMIT_TICKS + (long) (Math.max(0.0D, blocksItHadToWalk) * TICKS_ALLOWED_PER_BLOCK_OF_THE_WALK);
+    }
+
+    public static boolean livesWithinReachOfTheBell(boolean atHome, boolean hasABed, double blocksFromTheBedToTheBell, int workRadius) {
+        return atHome && hasABed && blocksFromTheBedToTheBell <= workRadius;
+    }
+
+    public static boolean mayBeRung(boolean everySideHasAFighter, boolean aFighterIsStillOnItsWay) {
+        return everySideHasAFighter && !aFighterIsStillOnItsWay;
     }
     public static final float YIELD_HEALTH = 1.0F;
     public static final int MATCH_LIMIT_TICKS = 20 * 180;

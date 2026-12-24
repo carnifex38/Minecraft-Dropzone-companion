@@ -63,6 +63,7 @@ public final class SparringBellGameTests {
     private static final int TICKS_FOR_THE_LOBBY_TO_NOTICE = 25;
     private static final int TICKS_TO_WALK_TO_A_PAD = 60;
     private static final int TICKS_FOR_A_SPECTATOR_TO_ARRIVE = 200;
+    private static final int TICKS_FOR_A_CALLED_FIGHTER_TO_ARRIVE = 380;
     private static final float HEALTH_OF_THE_FIGHTER_MEANT_TO_LOSE = 8.0F;
 
     private static final class Ring {
@@ -510,10 +511,13 @@ public final class SparringBellGameTests {
         helper.assertTrue(!ring.bell.arena().contains(fromTheCentre.x, fromTheCentre.z, 1.0D), "the watching spot is outside the arena");
         helper.assertTrue(SparringDialogue.cheer(idle, red).orElse("").contains(red.getName().getString()), "a cheer names the fighter who landed the blow");
 
+        boolean[] lookedAtAFighterFromItsSpot = new boolean[1];
+        helper.onEachTick(() -> lookedAtAFighterFromItsSpot[0] |= idle.isAlive() && idle.sparring().isWatching()
+                && idle.position().distanceToSqr(spot) <= 1.0D && (looksTowards(idle, red) || looksTowards(idle, blue)));
         helper.runAfterDelay(TICKS_FOR_A_SPECTATOR_TO_ARRIVE, () -> {
             helper.assertTrue(idle.position().distanceToSqr(spot) <= 1.0D, "the spectator walked to its spot, " + idle.position().distanceTo(spot) + " blocks away, at " + idle.position() + " for " + spot
                             + ", path done " + idle.getNavigation().isDone() + ", target " + idle.getTarget() + ", watching " + idle.sparring().isWatching());
-            helper.assertTrue(looksTowards(idle, red) || looksTowards(idle, blue), "the spectator looks at a fighter");
+            helper.assertTrue(lookedAtAFighterFromItsSpot[0], "the spectator looks at a fighter from its spot");
             helper.assertTrue(ring.bell.isWatchedBy(idle.getUUID()), "the bell knows its spectator");
             ring.knockDown(blue, red);
         });
@@ -934,5 +938,90 @@ public final class SparringBellGameTests {
                 helper.assertTrue(fighter.onGround(), who + " rests on the pad");
             }
         }));
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void aHomeCompanionWhoseWorkRadiusReachesTheBellIsCalledFromFarAwayAndTheBellWaitsForIt(GameTestHelper helper) {
+        Ring ring = Ring.forADuel(helper);
+        ServerPlayer owner = ring.scene.owner(15, 22);
+        CompanionEntity resident = ring.fighter(owner, 30, 30, CompanionMode.HOME, true);
+        resident.setHomePos(ring.scene.at(29, 29), ring.level.dimension());
+        CompanionEntity passerBy = ring.fighter(owner, 30, 2, CompanionMode.WANDER, false);
+        CompanionEntity tooFarFromItsBed = ring.fighter(owner, 1, 30, CompanionMode.HOME, false);
+        tooFarFromItsBed.setHomePos(ring.scene.at(1, 29), ring.level.dimension());
+        tooFarFromItsBed.setWorkRadius(CompanionEntity.MIN_WORK_RADIUS);
+        CompanionEntity neighbour = ring.fighter(owner, 18, 15, CompanionMode.WANDER, false);
+        BlockPos redPad = ring.padsOf(SparringRules.RED).get(0);
+        helper.assertTrue(!ring.bell.isNearEnoughToEnlist(resident.position()), "test setup: the resident stands far from the bell");
+        helper.assertTrue(!ring.bell.assign(owner, redPad, passerBy.getUUID()), "a far companion that does not live here is not called");
+        helper.assertTrue(!ring.bell.assign(owner, redPad, tooFarFromItsBed.getUUID()), "a Home companion whose Work radius stops short of the bell is not called");
+        helper.assertTrue(ring.bell.assign(owner, redPad, resident.getUUID()), "a Home companion whose Work radius reaches the bell is called");
+        ring.put(owner, neighbour, SparringRules.BLUE, 0);
+        helper.assertTrue(ring.padOf(resident).fighter().onItsWay() && !ring.padOf(neighbour).fighter().onItsWay(), "only the called fighter is on its way");
+        helper.assertTrue(ring.bell.ring(owner) != RingResult.STARTS && ring.bell.phase() == SparringPhase.LOBBY, "the bell waits for a fighter on its way");
+        resident.setWorkJobRunning(true);
+        helper.assertTrue(resident.isSeenWorking(), "a running job is shown to the client");
+        resident.setWorkJobRunning(false);
+
+        boolean[] done = new boolean[1];
+        helper.onEachTick(() -> {
+            PadView pad = ring.padOf(resident);
+            if (done[0] || pad == null || pad.fighter().onItsWay() || resident.position().distanceTo(Vec3.atBottomCenterOf(pad.pos())) > 0.6D) {
+                return;
+            }
+            done[0] = true;
+            ring.finish(() -> helper.assertValueEqual(ring.bell.ring(owner), RingResult.STARTS, "the bell starts once the called fighter has arrived"));
+        });
+        helper.runAfterDelay(TICKS_FOR_A_CALLED_FIGHTER_TO_ARRIVE, () -> {
+            if (!done[0]) {
+                done[0] = true;
+                PadView pad = ring.padOf(resident);
+                ring.finish(() -> helper.fail("the called fighter never stood on its pad: on the board " + (pad != null)
+                        + ", on its way " + (pad != null && pad.fighter().onItsWay()) + ", at its post " + resident.isAtStayPost()
+                        + ", post " + resident.getStayPost().orElse(null) + ", mode " + resident.getMode() + ", path done " + resident.getNavigation().isDone()
+                        + ", target " + resident.getTarget() + ", it stands at " + resident.position()));
+            }
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void aCrowdOfSpectatorsIsSpreadEvenlyRoundTheArenaAndNotBunchedOnOneSide(GameTestHelper helper) {
+        Ring ring = Ring.forADuel(helper);
+        ServerPlayer owner = ring.scene.owner(9, 22);
+        CompanionEntity red = ring.fighter(owner, 12, 15, CompanionMode.WANDER, false);
+        CompanionEntity blue = ring.fighter(owner, 18, 15, CompanionMode.WANDER, false);
+        java.util.List<CompanionEntity> crowd = new java.util.ArrayList<>();
+        for (int x = 11; x <= 19; x += 2) {
+            crowd.add(ring.fighter(owner, x, 25, CompanionMode.WANDER, false));
+            crowd.add(ring.fighter(owner, x, 26, CompanionMode.WANDER, false));
+        }
+        ring.put(owner, red, SparringRules.RED, 0);
+        ring.put(owner, blue, SparringRules.BLUE, 0);
+        helper.assertValueEqual(ring.bell.ring(owner), RingResult.STARTS, "the bell starts the match");
+        ring.bell.skipTheEntrance();
+
+        ring.finish(() -> {
+            helper.assertValueEqual(ring.bell.spectators().size(), crowd.size(), "every idle companion is called to watch");
+            Vec3 centre = Vec3.atBottomCenterOf(ring.bell.arenaCentre());
+            java.util.List<Vec3> spots = new java.util.ArrayList<>();
+            boolean east = false;
+            boolean west = false;
+            boolean north = false;
+            boolean south = false;
+            for (CompanionEntity spectator : crowd) {
+                Vec3 spot = spectator.sparring().watchSpot().orElseThrow();
+                Vec3 fromTheCentre = spot.subtract(centre);
+                helper.assertTrue(!ring.bell.arena().contains(fromTheCentre.x, fromTheCentre.z, 0.5D), "a watching spot is outside the arena: " + fromTheCentre);
+                for (Vec3 other : spots) {
+                    helper.assertTrue(other.distanceTo(spot) >= 2.0D, "two spectators stand " + other.distanceTo(spot) + " blocks apart");
+                }
+                spots.add(spot);
+                east |= fromTheCentre.x > 4.0D;
+                west |= fromTheCentre.x < -4.0D;
+                south |= fromTheCentre.z > 4.0D;
+                north |= fromTheCentre.z < -4.0D;
+            }
+            helper.assertTrue(east && west && north && south, "the crowd stands on every side of the arena: " + spots);
+        });
     }
 }

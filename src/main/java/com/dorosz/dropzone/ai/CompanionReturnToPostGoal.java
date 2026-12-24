@@ -16,6 +16,7 @@ public class CompanionReturnToPostGoal extends Goal {
     private static final int REPATH_INTERVAL_TICKS = 20;
     private static final int TELEPORT_AFTER_STALLED_TICKS = 100;
     private static final double PROGRESS_PER_INTERVAL = 0.5D;
+    private static final double LAST_STEPS_WALKED_STRAIGHT = 2.0D;
 
     private final CompanionEntity companion;
     private int ticksSinceRepath;
@@ -56,6 +57,10 @@ public class CompanionReturnToPostGoal extends Goal {
             this.ticksSinceRepath = 0;
             this.pathToPost();
             return;
+        }
+        if (this.companion.getNavigation().isDone() && this.distanceToPost() <= LAST_STEPS_WALKED_STRAIGHT) {
+            Vec3 center = this.companion.stayPostCenter();
+            this.companion.getMoveControl().setWantedPosition(center.x, center.y, center.z, RETURN_SPEED);
         }
         if (++this.ticksSinceRepath < REPATH_INTERVAL_TICKS) {
             return;

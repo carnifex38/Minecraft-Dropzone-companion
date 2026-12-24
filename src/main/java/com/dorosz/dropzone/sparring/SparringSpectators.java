@@ -20,7 +20,8 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 final class SparringSpectators {
-    static final int MOST_SPECTATORS = 8;
+    static final int MOST_SPECTATORS = 24;
+    private static final double CLOSEST_TWO_SPOTS_MAY_BE = 1.0D;
     static final double CALL_RADIUS = 24.0D;
     private static final double CALL_HEIGHT = 8.0D;
     private static final int GROUND_SEARCH_HEIGHT = 3;
@@ -41,13 +42,18 @@ final class SparringSpectators {
         BlockPos centre = bell.arenaCentre();
         SparringArena arena = bell.arena();
         Set<UUID> owners = bell.ownersOnTheBoard();
-        List<Vec3> spots = standingSpots(level, centre, arena);
         Vec3 middle = Vec3.atBottomCenterOf(centre);
         List<CompanionEntity> idle = level.getEntitiesOfClass(CompanionEntity.class,
                 new AABB(centre).inflate(CALL_RADIUS, CALL_HEIGHT, CALL_RADIUS),
                 companion -> mayWatch(companion, owners));
         idle.sort(Comparator.<CompanionEntity>comparingDouble(companion -> companion.position().distanceToSqr(middle))
                 .thenComparing(CompanionEntity::getUUID));
+        if (idle.isEmpty()) {
+            return;
+        }
+        Vec3 towardsTheNearest = idle.get(0).position().subtract(middle);
+        List<Vec3> spots = standingSpots(level, centre, arena, Math.min(idle.size(), MOST_SPECTATORS),
+                arena.alongTheOutlineTowards(towardsTheNearest.x, towardsTheNearest.z));
         for (CompanionEntity companion : idle) {
             if (this.watching.size() >= MOST_SPECTATORS || spots.isEmpty()) {
                 break;
@@ -118,20 +124,39 @@ final class SparringSpectators {
                 && companion.getTarget() == null;
     }
 
-    private static List<Vec3> standingSpots(ServerLevel level, BlockPos centre, SparringArena arena) {
+    private static List<Vec3> standingSpots(ServerLevel level, BlockPos centre, SparringArena arena, int spectators, double firstPlaceAlongTheOutline) {
         List<Vec3> spots = new ArrayList<>();
-        for (int index = 0; index < SparringArena.SPECTATOR_SPOTS; index++) {
-            SparringArena.Spot spot = arena.spectatorSpot(index);
-            BlockPos column = BlockPos.containing(centre.getX() + 0.5D + spot.east(), centre.getY(), centre.getZ() + 0.5D + spot.south());
-            for (int rise = GROUND_SEARCH_HEIGHT; rise >= -GROUND_SEARCH_HEIGHT; rise--) {
-                BlockPos feet = column.above(rise);
-                if (canStandAt(level, feet)) {
-                    spots.add(Vec3.atBottomCenterOf(feet));
+        for (SparringArena.CrowdPlace place : arena.crowdPlaces(spectators, firstPlaceAlongTheOutline)) {
+            for (int row = place.row(); row < SparringArena.SPECTATOR_ROWS; row++) {
+                Vec3 spot = standingSpot(level, centre, arena.spectatorSpot(row, place.alongTheOutline()));
+                if (spot != null && isClearOf(spots, spot)) {
+                    spots.add(spot);
                     break;
                 }
             }
         }
         return spots;
+    }
+
+    @Nullable
+    private static Vec3 standingSpot(ServerLevel level, BlockPos centre, SparringArena.Spot spot) {
+        BlockPos column = BlockPos.containing(centre.getX() + 0.5D + spot.east(), centre.getY(), centre.getZ() + 0.5D + spot.south());
+        for (int rise = GROUND_SEARCH_HEIGHT; rise >= -GROUND_SEARCH_HEIGHT; rise--) {
+            BlockPos feet = column.above(rise);
+            if (canStandAt(level, feet)) {
+                return Vec3.atBottomCenterOf(feet);
+            }
+        }
+        return null;
+    }
+
+    private static boolean isClearOf(List<Vec3> taken, Vec3 spot) {
+        for (Vec3 other : taken) {
+            if (other.distanceToSqr(spot) < CLOSEST_TWO_SPOTS_MAY_BE * CLOSEST_TWO_SPOTS_MAY_BE) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static boolean canStandAt(ServerLevel level, BlockPos feet) {

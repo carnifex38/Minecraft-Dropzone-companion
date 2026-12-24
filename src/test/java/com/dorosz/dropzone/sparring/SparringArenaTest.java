@@ -72,21 +72,62 @@ class SparringArenaTest {
         assertFalse(SparringArena.mayCentreAt(0, SparringArena.CENTRE_HEIGHT_LIMIT + 1, 0));
     }
 
+    private static double apart(SparringArena.Spot first, SparringArena.Spot second) {
+        return Math.hypot(first.east() - second.east(), first.south() - second.south());
+    }
+
     @Test
-    void spectatorsStandJustOutsideTheArenaAllTheWayRound() {
+    void aCrowdStandsOutsideTheArenaSpacedApartAllTheWayRound() {
         for (SparringArena.Shape shape : SparringArena.Shape.values()) {
             for (int size = SparringArena.MIN_SIZE; size <= SparringArena.MAX_SIZE; size += SparringArena.SIZE_STEP) {
                 SparringArena arena = new SparringArena(shape, size);
-                java.util.Set<SparringArena.Spot> spots = new java.util.HashSet<>();
-                for (int index = 0; index < SparringArena.SPECTATOR_SPOTS; index++) {
-                    SparringArena.Spot spot = arena.spectatorSpot(index);
-                    spots.add(spot);
-                    assertFalse(arena.contains(spot.east(), spot.south(), 1.0D), shape + " " + size + " spot " + index + " is clear of the arena");
-                    assertTrue(arena.contains(spot.east(), spot.south(), SparringArena.SPECTATORS_STAND_THIS_FAR_OUTSIDE + 0.01D),
-                            shape + " " + size + " spot " + index + " is close to the arena");
+                for (int spectators : new int[] {1, 2, 5, 8, 13, 24, arena.roomForSpectators()}) {
+                    java.util.List<SparringArena.CrowdPlace> places = arena.crowdPlaces(spectators, 0.3D);
+                    String where = shape + " " + size + " with " + spectators;
+                    assertEquals(spectators, places.size(), where);
+                    java.util.List<SparringArena.Spot> spots = new java.util.ArrayList<>();
+                    for (SparringArena.CrowdPlace place : places) {
+                        SparringArena.Spot spot = arena.spectatorSpot(place.row(), place.alongTheOutline());
+                        assertFalse(arena.contains(spot.east(), spot.south(), 1.0D), where + ": a spot is clear of the arena");
+                        for (SparringArena.Spot other : spots) {
+                            assertTrue(apart(spot, other) >= 1.4D, where + ": two spectators stand " + apart(spot, other) + " apart");
+                        }
+                        spots.add(spot);
+                    }
                 }
-                assertEquals(SparringArena.SPECTATOR_SPOTS, spots.size());
+                assertEquals(arena.roomForSpectators(), arena.crowdPlaces(1000, 0.0D).size(), "a crowd never outgrows its rows");
             }
+        }
+    }
+
+    @Test
+    void theFirstRowFillsBeforeTheSecondAndASmallCrowdIsSpreadEvenly() {
+        SparringArena arena = new SparringArena(Shape.CIRCLE, 8);
+        java.util.List<SparringArena.CrowdPlace> six = arena.crowdPlaces(6, 0.0D);
+        for (int index = 0; index < six.size(); index++) {
+            assertEquals(0, six.get(index).row());
+            assertEquals(index / 6.0D, six.get(index).alongTheOutline(), 1.0e-9D);
+        }
+        int firstRow = arena.roomInSpectatorRow(0);
+        java.util.List<SparringArena.CrowdPlace> overflow = arena.crowdPlaces(firstRow + 3, 0.0D);
+        assertEquals(firstRow, overflow.stream().filter(place -> place.row() == 0).count());
+        assertEquals(3, overflow.stream().filter(place -> place.row() == 1).count());
+        assertTrue(arena.roomInSpectatorRow(1) > firstRow);
+    }
+
+    @Test
+    void theOutlineIsMeasuredTheSameWayItIsWalked() {
+        for (SparringArena.Shape shape : SparringArena.Shape.values()) {
+            SparringArena arena = new SparringArena(shape, 8);
+            for (int step = 0; step < 64; step++) {
+                double along = step / 64.0D;
+                SparringArena.Spot spot = arena.spectatorSpot(0, along);
+                assertEquals(along, arena.alongTheOutlineTowards(spot.east(), spot.south()), 1.0e-9D, shape + " at " + along);
+            }
+            assertEquals(0.0D, arena.alongTheOutlineTowards(5.0D, 0.0D), 1.0e-9D);
+            assertEquals(0.25D, arena.alongTheOutlineTowards(0.0D, 5.0D), 1.0e-9D);
+            assertEquals(0.5D, arena.alongTheOutlineTowards(-5.0D, 0.0D), 1.0e-9D);
+            assertEquals(0.75D, arena.alongTheOutlineTowards(0.0D, -5.0D), 1.0e-9D);
         }
     }
 
