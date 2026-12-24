@@ -31,6 +31,8 @@ public final class CompanionSparring {
     private BlockPos padPos;
     private int side;
     private SparringArena arena = SparringArena.DEFAULT;
+    @Nullable
+    private BlockPos arenaCentre;
     private boolean fighting;
     private boolean committedToAMatch;
     @Nullable
@@ -79,16 +81,20 @@ public final class CompanionSparring {
         if (this.bellPos == null) {
             return false;
         }
-        Vec3 fromTheBell = entity.position().subtract(Vec3.atBottomCenterOf(this.bellPos));
-        return Math.abs(fromTheBell.y) <= SparringRules.BELL_RADIUS
-                && this.arena.contains(fromTheBell.x, fromTheBell.z, SparringRules.RING_LEASH_MARGIN);
+        Vec3 fromTheCentre = entity.position().subtract(Vec3.atBottomCenterOf(this.arenaCentre()));
+        return Math.abs(fromTheCentre.y) <= SparringRules.BELL_RADIUS
+                && this.arena.contains(fromTheCentre.x, fromTheCentre.z, SparringRules.RING_LEASH_MARGIN);
+    }
+
+    public BlockPos arenaCentre() {
+        return this.arenaCentre != null ? this.arenaCentre : this.bellPos;
     }
 
     public int movementReach() {
         return (int) Math.ceil(this.arena.furthestPointFromTheCentre());
     }
 
-    public void enlist(BlockPos bell, BlockPos pad, int padSide, SparringArena arenaOfTheBell) {
+    public void enlist(BlockPos bell, BlockPos pad, int padSide, SparringArena arenaOfTheBell, BlockPos centreOfTheArena) {
         if (this.bellPos == null) {
             this.previousMode = this.companion.getMode();
             this.previousStayPost = this.companion.getStayPost().orElse(null);
@@ -98,6 +104,7 @@ public final class CompanionSparring {
         this.padPos = pad.immutable();
         this.side = padSide;
         this.arena = arenaOfTheBell;
+        this.arenaCentre = centreOfTheArena.immutable();
         this.fighting = false;
         this.committedToAMatch = false;
         this.refreshRole();
@@ -191,6 +198,7 @@ public final class CompanionSparring {
         tag.putInt("Side", this.side);
         tag.putString("ArenaShape", this.arena.shape().name());
         tag.putInt("ArenaSize", this.arena.size());
+        tag.put("ArenaCentre", NbtUtils.writeBlockPos(this.arenaCentre()));
         tag.putBoolean("Fighting", this.fighting);
         tag.putBoolean("Committed", this.committedToAMatch);
         tag.putString("PreviousMode", this.previousMode.name());
@@ -217,6 +225,7 @@ public final class CompanionSparring {
         this.bellPos = bell.get();
         this.padPos = pad.get();
         this.side = tag.getInt("Side");
+        this.arenaCentre = NbtUtils.readBlockPos(tag, "ArenaCentre").orElse(null);
         this.arena = tag.contains("ArenaSize")
                 ? new SparringArena(SparringArena.Shape.byName(tag.getString("ArenaShape")), tag.getInt("ArenaSize"))
                 : new SparringArena(SparringArena.Shape.CIRCLE, SparringArena.MAX_SIZE);
@@ -268,6 +277,7 @@ public final class CompanionSparring {
         this.padPos = null;
         this.side = 0;
         this.arena = SparringArena.DEFAULT;
+        this.arenaCentre = null;
         this.fighting = false;
         this.committedToAMatch = false;
         this.role = null;

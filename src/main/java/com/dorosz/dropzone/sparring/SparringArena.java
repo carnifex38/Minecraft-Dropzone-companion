@@ -27,6 +27,8 @@ public record SparringArena(Shape shape, int size) {
     public static final int MAX_SIZE = SparringRules.BELL_RADIUS;
     public static final int SIZE_STEP = 2;
     public static final int DEFAULT_SIZE = 8;
+    public static final int FURTHEST_CENTRE_FROM_THE_BELL = 16;
+    public static final int CENTRE_HEIGHT_LIMIT = 8;
     public static final SparringArena DEFAULT = new SparringArena(Shape.CIRCLE, DEFAULT_SIZE);
 
     public SparringArena {
@@ -39,6 +41,12 @@ public record SparringArena(Shape shape, int size) {
 
     public static boolean isAllowedSize(int size) {
         return size >= MIN_SIZE && size <= MAX_SIZE;
+    }
+
+    public static boolean mayCentreAt(int blocksEastOfTheBell, int blocksAboveTheBell, int blocksSouthOfTheBell) {
+        return Math.abs(blocksAboveTheBell) <= CENTRE_HEIGHT_LIMIT
+                && blocksEastOfTheBell * blocksEastOfTheBell + blocksSouthOfTheBell * blocksSouthOfTheBell
+                        <= FURTHEST_CENTRE_FROM_THE_BELL * FURTHEST_CENTRE_FROM_THE_BELL;
     }
 
     public int nextSize() {

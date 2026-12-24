@@ -33,12 +33,18 @@ import com.dorosz.dropzone.network.CompanionListSink;
 import com.dorosz.dropzone.network.PersonalityRosterSink;
 import com.dorosz.dropzone.network.PlayerRelationsSink;
 import com.dorosz.dropzone.network.WorkSiteCompanionCandidatesSink;
+import com.dorosz.dropzone.network.SparringBellActionPayload;
+import com.dorosz.dropzone.sparring.SparringArena;
 import com.dorosz.dropzone.sparring.SparringBellBlockEntity;
 import com.dorosz.dropzone.worksite.WorkSiteMarkerBlock;
 import com.dorosz.dropzone.worksite.WorkSiteMarkerBlockEntity;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.neoforged.neoforge.network.PacketDistributor;
 import net.minecraft.world.level.Level;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -102,6 +108,10 @@ public class DropzoneClient {
     static void onRightClickBlock(PlayerInteractEvent.RightClickBlock event) {
         Level level = event.getLevel();
         BlockPos pos = event.getPos();
+        if (level.isClientSide() && SparringArenaDisplayState.bellWhoseArenaIsBeingMoved().isPresent()) {
+            moveTheArenaTo(event, pos);
+            return;
+        }
         if (level.isClientSide()
                 && !event.getEntity().isSecondaryUseActive()
                 && level.getBlockEntity(pos) instanceof SparringBellBlockEntity bell) {
@@ -151,6 +161,25 @@ public class DropzoneClient {
         if (event.getEntity().level().isClientSide()) {
             clearDebugState();
         }
+    }
+
+    private static void moveTheArenaTo(PlayerInteractEvent.RightClickBlock event, BlockPos clicked) {
+        event.setCanceled(true);
+        event.setCancellationResult(InteractionResult.SUCCESS);
+        BlockPos bell = SparringArenaDisplayState.bellWhoseArenaIsBeingMoved().orElseThrow();
+        if (event.getHand() != InteractionHand.MAIN_HAND) {
+            return;
+        }
+        BlockPos fromTheBell = clicked.equals(bell) ? BlockPos.ZERO : clicked.above().subtract(bell);
+        if (!SparringArena.mayCentreAt(fromTheBell.getX(), fromTheBell.getY(), fromTheBell.getZ())) {
+            event.getEntity().displayClientMessage(
+                    Component.translatable("dropzone.message.sparring.move_arena.too_far", SparringArena.FURTHEST_CENTRE_FROM_THE_BELL), true);
+            return;
+        }
+        SparringArenaDisplayState.stopMovingTheArena();
+        PacketDistributor.sendToServer(SparringBellActionPayload.arenaCentre(bell, clicked));
+        event.getEntity().displayClientMessage(Component.translatable(clicked.equals(bell)
+                ? "dropzone.message.sparring.move_arena.reset" : "dropzone.message.sparring.move_arena.done"), true);
     }
 
     private static void clearConnectionState() {

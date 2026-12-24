@@ -442,6 +442,37 @@ public final class SparringBellGameTests {
         }));
     }
 
+    @GameTest(template = "empty")
+    public static void theArenaCanBeCentredAwayFromTheBell(GameTestHelper helper) {
+        Ring ring = new Ring(helper, new int[][] {{12, 15}, {18, 15}, {22, 15}});
+        ServerPlayer owner = ring.scene.owner(15, 22);
+        BlockPos padLeftBehind = ring.scene.at(12, 15);
+        BlockPos newCentre = ring.scene.at(22, 15);
+        CompanionEntity leftBehind = ring.fighter(owner, 12, 15, CompanionMode.WANDER, false);
+        CompanionEntity atTheNewCentre = ring.fighter(owner, 22, 15, CompanionMode.WANDER, false);
+        helper.assertValueEqual(ring.bell.arenaCentre(), ring.bellPos, "the centre of a new bell's arena");
+        helper.assertTrue(ring.bell.assign(owner, padLeftBehind, leftBehind.getUUID()), "test setup: the pad beside the bell takes a companion");
+
+        helper.assertTrue(!ring.bell.setArenaCentre(ring.bellPos.east(SparringArena.FURTHEST_CENTRE_FROM_THE_BELL + 1)), "a centre too far from the bell is refused");
+        helper.assertTrue(ring.bell.setArenaCentre(newCentre), "the arena moves seven blocks east");
+        helper.assertValueEqual(ring.bell.pads().size(), 2, "pads inside the moved arena");
+        helper.assertTrue(ring.bell.pads().stream().noneMatch(pad -> pad.pos().equals(padLeftBehind)), "the pad the arena moved away from is unlinked");
+        helper.assertTrue(!leftBehind.sparring().isEnlisted(), "a companion whose pad the arena moved away from is sent back");
+
+        helper.assertTrue(ring.bell.assign(owner, newCentre, atTheNewCentre.getUUID()), "the pad at the new centre takes a companion");
+        helper.assertValueEqual(atTheNewCentre.sparring().arenaCentre(), newCentre, "the centre a fighter keeps to");
+        helper.assertTrue(atTheNewCentre.sparring().isInsideTheRing(atTheNewCentre), "a fighter at the new centre stands inside the arena");
+        BlockPos farSideOfTheBell = ring.scene.at(8, 15);
+        leftBehind.teleportTo(farSideOfTheBell.getX() + 0.5D, farSideOfTheBell.getY(), farSideOfTheBell.getZ() + 0.5D);
+        helper.assertTrue(!atTheNewCentre.sparring().isInsideTheRing(leftBehind), "the far side of the bell is outside the moved arena");
+        helper.assertValueEqual(reloaded(ring).arenaCentre(), newCentre, "the centre a saved bell loads with");
+        helper.assertValueEqual(reloaded(helper, atTheNewCentre).sparring().arenaCentre(), newCentre, "the centre a saved fighter loads with");
+
+        helper.assertTrue(ring.bell.setArenaCentre(ring.bellPos), "the arena goes back to the bell");
+        helper.assertValueEqual(ring.bell.pads().size(), 3, "pads around the bell again");
+        ring.finish(() -> helper.assertValueEqual(ring.bell.arenaCentre(), ring.bellPos, "the centre after going back"));
+    }
+
     private static SparringBellBlockEntity reloaded(Ring ring) {
         CompoundTag saved = ring.bell.saveWithoutMetadata(ring.level.registryAccess());
         SparringBellBlockEntity loaded = new SparringBellBlockEntity(ring.bellPos, ring.bell.getBlockState());

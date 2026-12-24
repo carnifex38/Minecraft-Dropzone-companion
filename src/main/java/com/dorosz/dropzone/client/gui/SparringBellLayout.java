@@ -47,6 +47,7 @@ final class SparringBellLayout {
             Rect arenaShapeButton,
             Rect arenaSizeButton,
             Rect showArenaButton,
+            Rect moveArenaButton,
             Rect sizeButton,
             Rect restoreButton,
             Rect ringButton,
@@ -95,10 +96,11 @@ final class SparringBellLayout {
             rosterCells.add(new Rect(left + cell * (ROSTER_CELL + GAP), rosterTop, ROSTER_CELL, ROSTER_CELL));
         }
 
-        int arenaButtonWidth = (width - 2 * GAP) / 3;
+        int arenaButtonWidth = (width - 3 * GAP) / 4;
         Rect arenaShapeButton = new Rect(left, arenaRowTop, arenaButtonWidth, BUTTON_HEIGHT);
         Rect arenaSizeButton = new Rect(arenaShapeButton.right() + GAP, arenaRowTop, arenaButtonWidth, BUTTON_HEIGHT);
-        Rect showArenaButton = new Rect(arenaSizeButton.right() + GAP, arenaRowTop, left + width - arenaSizeButton.right() - GAP, BUTTON_HEIGHT);
+        Rect showArenaButton = new Rect(arenaSizeButton.right() + GAP, arenaRowTop, arenaButtonWidth, BUTTON_HEIGHT);
+        Rect moveArenaButton = new Rect(showArenaButton.right() + GAP, arenaRowTop, left + width - showArenaButton.right() - GAP, BUTTON_HEIGHT);
 
         int usable = width - 3 * GAP;
         int sizeWidth = usable * 24 / 100;
@@ -111,7 +113,7 @@ final class SparringBellLayout {
         Rect doneButton = new Rect(ringButton.right() + GAP, buttonsTop, doneWidth, BUTTON_HEIGHT);
 
         return new Frame(panel, title, status, redHeader, blueHeader, List.copyOf(redSlots), List.copyOf(blueSlots), ring,
-                rosterLabel, List.copyOf(rosterCells), arenaShapeButton, arenaSizeButton, showArenaButton, sizeButton, restoreButton, ringButton, doneButton);
+                rosterLabel, List.copyOf(rosterCells), arenaShapeButton, arenaSizeButton, showArenaButton, moveArenaButton, sizeButton, restoreButton, ringButton, doneButton);
     }
 
     static int firstRosterIndexShowing(int requestedFirst, int rosterSize, int cellCount) {

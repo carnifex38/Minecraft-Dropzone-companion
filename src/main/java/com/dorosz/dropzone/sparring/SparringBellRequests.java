@@ -13,10 +13,17 @@ public final class SparringBellRequests {
     public static void handle(ServerPlayer player, SparringBellActionPayload payload) {
         ServerLevel level = player.serverLevel();
         BlockPos pos = payload.bell();
-        if (player.isSpectator()
-                || !level.isLoaded(pos)
-                || player.distanceToSqr(Vec3.atCenterOf(pos)) > SparringRules.BOARD_REACH * SparringRules.BOARD_REACH
-                || !(level.getBlockEntity(pos) instanceof SparringBellBlockEntity bell)) {
+        if (player.isSpectator() || !level.isLoaded(pos) || !(level.getBlockEntity(pos) instanceof SparringBellBlockEntity bell)) {
+            return;
+        }
+        if (payload.action() == SparringBellActionPayload.Action.SET_ARENA_CENTRE) {
+            BlockPos clicked = payload.pad();
+            if (level.isLoaded(clicked) && player.distanceToSqr(Vec3.atCenterOf(clicked)) <= SparringRules.BOARD_REACH * SparringRules.BOARD_REACH) {
+                bell.setArenaCentre(clicked.equals(pos) ? pos : clicked.above());
+            }
+            return;
+        }
+        if (player.distanceToSqr(Vec3.atCenterOf(pos)) > SparringRules.BOARD_REACH * SparringRules.BOARD_REACH) {
             return;
         }
         switch (payload.action()) {
@@ -27,6 +34,7 @@ public final class SparringBellRequests {
             case SET_RESTORE_HEALTH -> bell.setRestoreHealth(payload.value() != 0);
             case RING -> bell.ring(player);
             case SET_ARENA -> bell.setArena(payload.arenaShape(), payload.arenaSize());
+            case SET_ARENA_CENTRE -> { }
         }
     }
 }

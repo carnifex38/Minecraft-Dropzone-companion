@@ -19,7 +19,8 @@ public record SparringBellActionPayload(BlockPos bell, Action action, BlockPos p
         SET_PAD_SIDE,
         SET_RESTORE_HEALTH,
         RING,
-        SET_ARENA
+        SET_ARENA,
+        SET_ARENA_CENTRE
     }
 
     private static final UUID NO_COMPANION = new UUID(0L, 0L);
@@ -52,6 +53,10 @@ public record SparringBellActionPayload(BlockPos bell, Action action, BlockPos p
 
     public static SparringBellActionPayload arena(BlockPos bell, SparringArena arena) {
         return new SparringBellActionPayload(bell, Action.SET_ARENA, bell, NO_COMPANION, arena.size() * ARENA_SHAPES + arena.shape().ordinal());
+    }
+
+    public static SparringBellActionPayload arenaCentre(BlockPos bell, BlockPos clickedBlock) {
+        return new SparringBellActionPayload(bell, Action.SET_ARENA_CENTRE, clickedBlock, NO_COMPANION, 0);
     }
 
     public SparringArena.Shape arenaShape() {

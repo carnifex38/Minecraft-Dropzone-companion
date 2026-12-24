@@ -65,6 +65,7 @@ public final class SparringBellScreen extends Screen {
     private Button arenaShapeButton;
     private Button arenaSizeButton;
     private Button showArenaButton;
+    private Button moveArenaButton;
 
     private SparringBellScreen(BlockPos bellPos) {
         super(Component.translatable("dropzone.screen.sparring.title"));
@@ -95,6 +96,8 @@ public final class SparringBellScreen extends Screen {
                 .bounds(this.frame.arenaSizeButton().left(), this.frame.arenaSizeButton().top(), this.frame.arenaSizeButton().width(), this.frame.arenaSizeButton().height()).build());
         this.showArenaButton = this.addRenderableWidget(Button.builder(Component.empty(), button -> SparringArenaDisplayState.toggle(this.bellPos))
                 .bounds(this.frame.showArenaButton().left(), this.frame.showArenaButton().top(), this.frame.showArenaButton().width(), this.frame.showArenaButton().height()).build());
+        this.moveArenaButton = this.addRenderableWidget(Button.builder(Component.translatable("dropzone.screen.sparring.move_arena"), button -> this.beginMovingTheArena())
+                .bounds(this.frame.moveArenaButton().left(), this.frame.moveArenaButton().top(), this.frame.moveArenaButton().width(), this.frame.moveArenaButton().height()).build());
         this.ringButton = this.addRenderableWidget(Button.builder(Component.empty(), button -> this.send(SparringBellActionPayload.ring(this.bellPos)))
                 .bounds(this.frame.ringButton().left(), this.frame.ringButton().top(), this.frame.ringButton().width(), this.frame.ringButton().height()).build());
         this.addRenderableWidget(Button.builder(Component.translatable("gui.done"), button -> this.onClose())
@@ -123,13 +126,11 @@ public final class SparringBellScreen extends Screen {
         if (bell == null || this.minecraft == null || this.minecraft.player == null || this.minecraft.level == null) {
             return;
         }
-        Vec3 centre = Vec3.atCenterOf(this.bellPos);
-        double reach = SparringRules.BELL_RADIUS + 0.5D;
         List<CompanionEntity> nearby = new ArrayList<>(this.minecraft.level.getEntitiesOfClass(
                 CompanionEntity.class,
-                new AABB(this.bellPos).inflate(SparringRules.BELL_RADIUS + 1.0D),
+                new AABB(this.bellPos).minmax(new AABB(bell.arenaCentre())).inflate(SparringArena.MAX_SIZE + SparringRules.RING_LEASH_MARGIN + 1.0D),
                 companion -> companion.isAlive() && companion.isTame() && companion.isOwnedBy(this.minecraft.player)
-                        && companion.position().distanceToSqr(centre) <= reach * reach));
+                        && bell.isNearEnoughToEnlist(companion.position())));
         nearby.sort(Comparator.<CompanionEntity, String>comparing(companion -> companion.getName().getString())
                 .thenComparing(CompanionEntity::getUUID));
         this.roster = nearby;
@@ -149,6 +150,7 @@ public final class SparringBellScreen extends Screen {
         this.arenaSizeButton.active = lobby;
         this.showArenaButton.setMessage(Component.translatable(SparringArenaDisplayState.isShown(this.bellPos)
                 ? "dropzone.screen.sparring.show_arena.on" : "dropzone.screen.sparring.show_arena.off"));
+        this.moveArenaButton.active = lobby;
         this.sizeButton.setMessage(Component.translatable("dropzone.screen.sparring.size", bell.teamSize(), bell.teamSize()));
         this.sizeButton.active = lobby;
         this.restoreButton.setMessage(Component.translatable(bell.restoresHealth()
@@ -183,6 +185,14 @@ public final class SparringBellScreen extends Screen {
                     ? new SparringArena(arena.shape().next(), arena.size())
                     : new SparringArena(arena.shape(), arena.nextSize())));
         }
+    }
+
+    private void beginMovingTheArena() {
+        SparringArenaDisplayState.beginMovingTheArenaOf(this.bellPos);
+        if (this.minecraft != null && this.minecraft.player != null) {
+            this.minecraft.player.displayClientMessage(Component.translatable("dropzone.message.sparring.move_arena.pick"), true);
+        }
+        this.onClose();
     }
 
     private void toggleRestoreHealth() {
@@ -225,8 +235,10 @@ public final class SparringBellScreen extends Screen {
 
     private SparringBellLayout.Rect markerOf(PadView pad, int quarterTurns, int arenaSize) {
         SparringBellLayout.Rect ring = this.frame.ring();
+        SparringBellBlockEntity bell = this.bell();
+        BlockPos centre = bell == null ? this.bellPos : bell.arenaCentre();
         SparringBellLayout.RingOffset fromTheBell = SparringBellLayout.turned(
-                pad.pos().getX() - this.bellPos.getX(), pad.pos().getZ() - this.bellPos.getZ(), quarterTurns);
+                pad.pos().getX() - centre.getX(), pad.pos().getZ() - centre.getZ(), quarterTurns);
         int centreX = ring.left() + ring.width() / 2 + SparringBellLayout.padCentreOffset(fromTheBell.right(), arenaSize, ring.width(), PAD_MARKER);
         int centreY = ring.top() + ring.height() / 2 + SparringBellLayout.padCentreOffset(fromTheBell.down(), arenaSize, ring.height(), PAD_MARKER);
         return new SparringBellLayout.Rect(centreX - PAD_MARKER / 2, centreY - PAD_MARKER / 2, PAD_MARKER, PAD_MARKER);

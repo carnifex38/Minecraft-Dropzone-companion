@@ -109,6 +109,8 @@ public class SparringBellBlockEntity extends BlockEntity {
     private int teamSize = SparringRules.MIN_TEAM_SIZE;
     private boolean restoreHealth = true;
     private SparringArena arena = SparringArena.DEFAULT;
+    @Nullable
+    private BlockPos arenaCentre;
     private SparringPhase phase = SparringPhase.LOBBY;
     private int entranceTicks;
     private int ticksSinceTheFightersGathered = NOT_GATHERED_YET;
@@ -149,17 +151,43 @@ public class SparringBellBlockEntity extends BlockEntity {
             return false;
         }
         this.arena = new SparringArena(shape, size);
+        this.arenaChanged();
+        return true;
+    }
+
+    public BlockPos arenaCentre() {
+        return this.arenaCentre != null ? this.arenaCentre : this.worldPosition;
+    }
+
+    public boolean setArenaCentre(BlockPos centre) {
+        BlockPos fromTheBell = centre.subtract(this.worldPosition);
+        if (this.phase != SparringPhase.LOBBY || centre.equals(this.arenaCentre())
+                || !SparringArena.mayCentreAt(fromTheBell.getX(), fromTheBell.getY(), fromTheBell.getZ())) {
+            return false;
+        }
+        this.arenaCentre = centre.equals(this.worldPosition) ? null : centre.immutable();
+        this.arenaChanged();
+        return true;
+    }
+
+    public boolean isNearEnoughToEnlist(Vec3 position) {
+        Vec3 fromTheCentre = position.subtract(Vec3.atBottomCenterOf(this.arenaCentre()));
+        return position.distanceToSqr(Vec3.atCenterOf(this.worldPosition)) <= ENLIST_REACH * ENLIST_REACH
+                || (Math.abs(fromTheCentre.y) <= SparringRules.BELL_RADIUS
+                        && this.arena.contains(fromTheCentre.x, fromTheCentre.z, SparringRules.RING_LEASH_MARGIN));
+    }
+
+    private void arenaChanged() {
         this.relinkPads();
         if (this.level instanceof ServerLevel serverLevel) {
             for (Pad pad : this.pads) {
                 if (pad.fighter != null && serverLevel.getEntity(pad.fighter.companionId) instanceof CompanionEntity companion
                         && companion.sparring().isEnlistedAt(this.worldPosition)) {
-                    companion.sparring().enlist(this.worldPosition, pad.pos, pad.side, this.arena);
+                    companion.sparring().enlist(this.worldPosition, pad.pos, pad.side, this.arena, this.arenaCentre());
                 }
             }
         }
         this.boardChanged();
-        return true;
     }
 
     public boolean restoresHealth() {
@@ -307,7 +335,7 @@ public class SparringBellBlockEntity extends BlockEntity {
         }
         pad.fighter = new Fighter(
                 companionId, player.getUUID(), companion.getName().getString(), player.getGameProfile().getName(), companion.getId(), false);
-        companion.sparring().enlist(this.worldPosition, pad.pos, pad.side, this.arena);
+        companion.sparring().enlist(this.worldPosition, pad.pos, pad.side, this.arena, this.arenaCentre());
         this.boardChanged();
         return true;
     }
@@ -697,7 +725,7 @@ public class SparringBellBlockEntity extends BlockEntity {
                 return true;
             }
         }
-        AABB ring = new AABB(this.worldPosition).inflate(SparringRules.BELL_RADIUS);
+        AABB ring = new AABB(this.arenaCentre()).inflate(SparringRules.BELL_RADIUS);
         for (Mob mob : serverLevel.getEntitiesOfClass(Mob.class, ring, creature -> creature.isAlive() && NeutralMobRules.isHostileKind(creature))) {
             LivingEntity hunted = mob.getTarget();
             if (hunted != null && (owners.contains(hunted.getUUID()) || this.padOf(hunted.getUUID()) != null)) {
@@ -749,21 +777,22 @@ public class SparringBellBlockEntity extends BlockEntity {
                 && companion.isTame()
                 && companion.isOwnedBy(player)
                 && !companion.isAwayRecovering()
-                && companion.position().distanceToSqr(Vec3.atCenterOf(this.worldPosition)) <= ENLIST_REACH * ENLIST_REACH;
+                && this.isNearEnoughToEnlist(companion.position());
     }
 
     private List<BlockPos> padsInReach(ServerLevel serverLevel) {
         int radius = this.arena.size();
         List<BlockPos> found = new ArrayList<>();
-        for (BlockPos pos : BlockPos.betweenClosed(this.worldPosition.offset(-radius, -radius, -radius), this.worldPosition.offset(radius, radius, radius))) {
-            if (this.arena.containsBlock(pos.getX() - this.worldPosition.getX(), pos.getZ() - this.worldPosition.getZ())
+        BlockPos centre = this.arenaCentre();
+        for (BlockPos pos : BlockPos.betweenClosed(centre.offset(-radius, -radius, -radius), centre.offset(radius, radius, radius))) {
+            if (this.arena.containsBlock(pos.getX() - centre.getX(), pos.getZ() - centre.getZ())
                     && serverLevel.isLoaded(pos)
                     && serverLevel.getBlockState(pos).is(ModSparring.SPARRING_PAD.get())
                     && SparringBellRegistry.isNearestBell(serverLevel.dimension(), this.worldPosition, pos)) {
                 found.add(pos.immutable());
             }
         }
-        found.sort(Comparator.<BlockPos>comparingDouble(pos -> pos.distSqr(this.worldPosition)).thenComparing(Comparator.naturalOrder()));
+        found.sort(Comparator.<BlockPos>comparingDouble(pos -> pos.distSqr(centre)).thenComparing(Comparator.naturalOrder()));
         return found;
     }
 
@@ -862,6 +891,9 @@ public class SparringBellBlockEntity extends BlockEntity {
         tag.putBoolean("RestoreHealth", this.restoreHealth);
         tag.putString("ArenaShape", this.arena.shape().name());
         tag.putInt("ArenaSize", this.arena.size());
+        if (this.arenaCentre != null) {
+            tag.put("ArenaCentre", NbtUtils.writeBlockPos(this.arenaCentre));
+        }
         tag.putString("Phase", this.phase.name());
         tag.putInt("EntranceTicks", this.entranceTicks);
         tag.putInt("TicksSinceGathered", this.ticksSinceTheFightersGathered);
@@ -899,6 +931,7 @@ public class SparringBellBlockEntity extends BlockEntity {
         this.arena = tag.contains("ArenaSize")
                 ? new SparringArena(SparringArena.Shape.byName(tag.getString("ArenaShape")), tag.getInt("ArenaSize"))
                 : SparringArena.DEFAULT;
+        this.arenaCentre = NbtUtils.readBlockPos(tag, "ArenaCentre").orElse(null);
         try {
             this.phase = SparringPhase.valueOf(tag.getString("Phase"));
         } catch (IllegalArgumentException ignored) {

@@ -2642,7 +2642,7 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
 
     private void syncMovementRestriction() {
         if (this.sparring.isEnlisted()) {
-            this.restrictTo(this.sparring.bellPos().orElseThrow(), this.sparring.movementReach());
+            this.restrictTo(this.sparring.arenaCentre(), this.sparring.movementReach());
         } else if (this.getMode() == CompanionMode.HOME && this.getHomePos().isPresent()) {
             BlockPos center = this.getHomePos().get();
             int radius = this.workJobRunning ? this.getWorkRadius() : this.getHomeRadius();

@@ -41,21 +41,22 @@ public final class SparringArenaRenderer {
                 continue;
             }
             SparringArena arena = bell.arena();
+            BlockPos centre = bell.arenaCentre();
             boolean square = arena.shape() == SparringArena.Shape.SQUARE;
             RenderType lines = RenderType.debugLineStrip(RadiusCircleRenderer.LINE_WIDTH);
             VertexConsumer lineConsumer = bufferSource.getBuffer(lines);
             if (square) {
-                RadiusCircleRenderer.drawSquare(poseStack, lineConsumer, bellPos, arena.edge(), camPos, RED, GREEN, BLUE, ALPHA);
+                RadiusCircleRenderer.drawSquare(poseStack, lineConsumer, centre, arena.edge(), camPos, RED, GREEN, BLUE, ALPHA);
             } else {
-                RadiusCircleRenderer.drawCircle(poseStack, lineConsumer, bellPos, arena.edge(), camPos, RED, GREEN, BLUE, ALPHA);
+                RadiusCircleRenderer.drawCircle(poseStack, lineConsumer, centre, arena.edge(), camPos, RED, GREEN, BLUE, ALPHA);
             }
             bufferSource.endBatch(lines);
             VertexConsumer wallConsumer = bufferSource.getBuffer(RenderType.debugQuads());
             if (square) {
-                RadiusCircleRenderer.drawSquareWall(poseStack, wallConsumer, bellPos, arena.edge(), camPos,
+                RadiusCircleRenderer.drawSquareWall(poseStack, wallConsumer, centre, arena.edge(), camPos,
                         RadiusCircleRenderer.WALL_BOTTOM_OFFSET, RadiusCircleRenderer.WALL_HEIGHT, RED, GREEN, BLUE, RadiusCircleRenderer.WALL_ALPHA);
             } else {
-                RadiusCircleRenderer.drawWall(poseStack, wallConsumer, bellPos, arena.edge(), camPos,
+                RadiusCircleRenderer.drawWall(poseStack, wallConsumer, centre, arena.edge(), camPos,
                         RadiusCircleRenderer.WALL_BOTTOM_OFFSET, RadiusCircleRenderer.WALL_HEIGHT, RED, GREEN, BLUE, RadiusCircleRenderer.WALL_ALPHA);
             }
             bufferSource.endBatch(RenderType.debugQuads());

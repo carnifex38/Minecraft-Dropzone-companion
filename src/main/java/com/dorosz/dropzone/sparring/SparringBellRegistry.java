@@ -52,7 +52,7 @@ public final class SparringBellRegistry {
     }
 
     public static void relinkBellsNear(ServerLevel level, BlockPos changed) {
-        double reach = 2.0D * SparringRules.BELL_RADIUS + 1.0D;
+        double reach = 2.0D * SparringRules.BELL_RADIUS + SparringArena.FURTHEST_CENTRE_FROM_THE_BELL + 1.0D;
         for (BlockPos bell : bellsIn(level.dimension())) {
             if (bell.distSqr(changed) <= reach * reach
                     && level.isLoaded(bell)
