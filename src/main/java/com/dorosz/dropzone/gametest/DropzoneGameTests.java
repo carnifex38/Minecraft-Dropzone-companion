@@ -212,6 +212,7 @@ import com.dorosz.dropzone.worksite.CraftingBill;
 import com.dorosz.dropzone.worksite.WorkSiteMarkerBlockEntity;
 import com.dorosz.dropzone.worksite.FoodListEntry;
 import com.dorosz.dropzone.worksite.WorkSiteKind;
+import com.dorosz.dropzone.worksite.WorkSiteLook;
 import com.dorosz.dropzone.worksite.StorehouseGeometry;
 import com.dorosz.dropzone.worksite.FurnaceSiteGeometry;
 import com.dorosz.dropzone.ranger.AnimalCopyFollowGoal;
@@ -3335,6 +3336,27 @@ public final class DropzoneGameTests {
     }
 
     @GameTest(template = "empty")
+    public static void workSiteMarkerLoadedWithAnotherLookCorrectsItselfWithoutATouch(GameTestHelper helper) {
+        BlockPos pos = helper.absolutePos(new BlockPos(1, 2, 1));
+        helper.getLevel().setBlockAndUpdate(pos, ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState());
+        WorkSiteMarkerBlockEntity site = markerAt(helper, pos);
+        site.setCategory(WorkJob.SMELTING);
+        helper.getLevel().setBlock(pos, helper.getLevel().getBlockState(pos).setValue(WorkSiteMarkerBlock.LOOK, WorkSiteLook.MINING), Block.UPDATE_CLIENTS);
+        helper.assertTrue(helper.getLevel().getBlockEntity(pos) == site, "putting the old look back replaced the marker's block entity");
+        helper.assertValueEqual(helper.getLevel().getBlockState(pos).getValue(WorkSiteMarkerBlock.LOOK), WorkSiteLook.MINING, "the marker was not put back to the look an old world saved");
+
+        site.onLoad();
+
+        helper.assertValueEqual(helper.getLevel().getBlockState(pos).getValue(WorkSiteMarkerBlock.LOOK), WorkSiteLook.MINING, "loading changed the block itself instead of waiting for the next tick");
+        helper.runAfterDelay(2, () -> {
+            helper.assertValueEqual(helper.getLevel().getBlockState(pos).getValue(WorkSiteMarkerBlock.LOOK), WorkSiteLook.SMELTING, "a marker loaded with an old look did not take the look of its job");
+            helper.assertValueEqual(site.category(), WorkJob.SMELTING, "correcting the look changed the marker's job");
+            helper.assertTrue(helper.getLevel().getBlockEntity(pos) == site, "correcting the look replaced the marker's block entity");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
     public static void workSiteMarkerCyclesCategoryAndGatesAccessToPlacer(GameTestHelper helper) {
         BlockPos pos = helper.absolutePos(new BlockPos(1, 2, 1));
         helper.getLevel().setBlockAndUpdate(pos, ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState());
@@ -3355,11 +3377,23 @@ public final class DropzoneGameTests {
         helper.assertValueEqual(site.category(), WorkJob.COOKING, "category did not cycle to Cooking");
         site.cycleCategory();
         helper.assertValueEqual(site.category(), WorkJob.SMELTING, "category did not cycle to Smelting");
+        helper.assertValueEqual(helper.getLevel().getBlockState(pos).getValue(WorkSiteMarkerBlock.LOOK), WorkSiteLook.SMELTING, "the marker did not take the Smelting look");
         site.cycleCategory();
         helper.assertTrue(site.isStorehouse(), "after the last job the marker should cycle to Storehouse");
+        helper.assertValueEqual(helper.getLevel().getBlockState(pos).getValue(WorkSiteMarkerBlock.LOOK), WorkSiteLook.STOREHOUSE, "the marker did not take the Storehouse look");
         site.cycleCategory();
         helper.assertFalse(site.isStorehouse(), "cycling past Storehouse should return to a work site");
         helper.assertValueEqual(site.category(), WorkJob.MINING, "category did not wrap back to Mining");
+        helper.assertValueEqual(helper.getLevel().getBlockState(pos).getValue(WorkSiteMarkerBlock.LOOK), WorkSiteLook.MINING, "the marker did not return to the Mining look");
+        for (WorkJob job : WorkSiteMarkerBlockEntity.SITE_CATEGORIES) {
+            site.setCategory(job);
+            helper.assertValueEqual(helper.getLevel().getBlockState(pos).getValue(WorkSiteMarkerBlock.LOOK).name(), job.name(), "the marker did not take the look of its job");
+        }
+        site.setKind(WorkSiteKind.STOREHOUSE);
+        helper.assertValueEqual(helper.getLevel().getBlockState(pos).getValue(WorkSiteMarkerBlock.LOOK), WorkSiteLook.STOREHOUSE, "a marker set to Storehouse did not take the Storehouse look");
+        site.setCategory(WorkJob.MINING);
+        helper.assertValueEqual(helper.getLevel().getBlockState(pos).getValue(WorkSiteMarkerBlock.LOOK), WorkSiteLook.MINING, "a marker set back to Mining kept the Storehouse look");
+        helper.assertTrue(helper.getLevel().getBlockEntity(pos) == site, "changing the look replaced the marker's block entity");
 
         Player placer = helper.makeMockPlayer(GameType.CREATIVE);
         Player stranger = helper.makeMockPlayer(GameType.CREATIVE);

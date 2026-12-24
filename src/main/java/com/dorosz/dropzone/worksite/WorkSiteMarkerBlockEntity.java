@@ -900,6 +900,26 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
         if (this.level != null && !this.level.isClientSide) {
             BlockState state = this.getBlockState();
             this.level.sendBlockUpdated(this.worldPosition, state, state, Block.UPDATE_CLIENTS);
+            this.showLookOfCurrentJob();
+        }
+    }
+
+    private boolean showsAnotherLookThanItsJob() {
+        BlockState placed = this.getBlockState();
+        return placed.hasProperty(WorkSiteMarkerBlock.LOOK) && placed.getValue(WorkSiteMarkerBlock.LOOK) != WorkSiteLook.of(this.kind, this.category);
+    }
+
+    public void showLookOfCurrentJob() {
+        if (this.level == null || this.level.isClientSide || this.isRemoved()) {
+            return;
+        }
+        BlockState placed = this.level.getBlockState(this.worldPosition);
+        if (!placed.hasProperty(WorkSiteMarkerBlock.LOOK)) {
+            return;
+        }
+        WorkSiteLook look = WorkSiteLook.of(this.kind, this.category);
+        if (placed.getValue(WorkSiteMarkerBlock.LOOK) != look) {
+            this.level.setBlock(this.worldPosition, placed.setValue(WorkSiteMarkerBlock.LOOK, look), Block.UPDATE_CLIENTS);
         }
     }
 
@@ -908,6 +928,9 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
         super.onLoad();
         if (this.level instanceof ServerLevel serverLevel) {
             WorkSiteRegistry.register(serverLevel.dimension(), this.worldPosition);
+            if (this.showsAnotherLookThanItsJob()) {
+                OutdatedMarkerLooks.correctAfterLoading(serverLevel, this.worldPosition);
+            }
         }
     }
 

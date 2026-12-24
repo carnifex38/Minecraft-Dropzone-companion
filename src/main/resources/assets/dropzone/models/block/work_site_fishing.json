@@ -1,0 +1,3821 @@
+{
+  "parent": "minecraft:block/block",
+  "texture_size": [
+    64,
+    64
+  ],
+  "textures": {
+    "particle": "dropzone:block/work_site_fishing",
+    "main": "dropzone:block/work_site_fishing",
+    "rod": "minecraft:item/fishing_rod"
+  },
+  "elements": [
+    {
+      "name": "table_top",
+      "from": [
+        0,
+        12,
+        0
+      ],
+      "to": [
+        16,
+        15,
+        16
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0.0,
+            4.0,
+            4.0,
+            4.75
+          ],
+          "texture": "#main"
+        },
+        "south": {
+          "uv": [
+            0.0,
+            4.0,
+            4.0,
+            4.75
+          ],
+          "texture": "#main"
+        },
+        "west": {
+          "uv": [
+            0.0,
+            4.0,
+            4.0,
+            4.75
+          ],
+          "texture": "#main"
+        },
+        "east": {
+          "uv": [
+            0.0,
+            4.0,
+            4.0,
+            4.75
+          ],
+          "texture": "#main"
+        },
+        "up": {
+          "uv": [
+            0.0,
+            0.0,
+            4.0,
+            4.0
+          ],
+          "texture": "#main"
+        },
+        "down": {
+          "uv": [
+            4.0,
+            4.0,
+            8.0,
+            8.0
+          ],
+          "texture": "#main"
+        }
+      }
+    },
+    {
+      "name": "leg_0",
+      "from": [
+        1,
+        0,
+        1
+      ],
+      "to": [
+        4,
+        12,
+        4
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            4.0,
+            0.0,
+            4.75,
+            3.0
+          ],
+          "texture": "#main"
+        },
+        "south": {
+          "uv": [
+            4.0,
+            0.0,
+            4.75,
+            3.0
+          ],
+          "texture": "#main"
+        },
+        "west": {
+          "uv": [
+            4.0,
+            0.0,
+            4.75,
+            3.0
+          ],
+          "texture": "#main"
+        },
+        "east": {
+          "uv": [
+            4.0,
+            0.0,
+            4.75,
+            3.0
+          ],
+          "texture": "#main"
+        },
+        "down": {
+          "uv": [
+            4.0,
+            3.25,
+            4.75,
+            4.0
+          ],
+          "texture": "#main"
+        }
+      }
+    },
+    {
+      "name": "leg_1",
+      "from": [
+        12,
+        0,
+        1
+      ],
+      "to": [
+        15,
+        12,
+        4
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            4.75,
+            0.0,
+            5.5,
+            3.0
+          ],
+          "texture": "#main"
+        },
+        "south": {
+          "uv": [
+            4.75,
+            0.0,
+            5.5,
+            3.0
+          ],
+          "texture": "#main"
+        },
+        "west": {
+          "uv": [
+            4.75,
+            0.0,
+            5.5,
+            3.0
+          ],
+          "texture": "#main"
+        },
+        "east": {
+          "uv": [
+            4.75,
+            0.0,
+            5.5,
+            3.0
+          ],
+          "texture": "#main"
+        },
+        "down": {
+          "uv": [
+            4.0,
+            3.25,
+            4.75,
+            4.0
+          ],
+          "texture": "#main"
+        }
+      }
+    },
+    {
+      "name": "leg_2",
+      "from": [
+        1,
+        0,
+        12
+      ],
+      "to": [
+        4,
+        12,
+        15
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            5.5,
+            0.0,
+            6.25,
+            3.0
+          ],
+          "texture": "#main"
+        },
+        "south": {
+          "uv": [
+            5.5,
+            0.0,
+            6.25,
+            3.0
+          ],
+          "texture": "#main"
+        },
+        "west": {
+          "uv": [
+            5.5,
+            0.0,
+            6.25,
+            3.0
+          ],
+          "texture": "#main"
+        },
+        "east": {
+          "uv": [
+            5.5,
+            0.0,
+            6.25,
+            3.0
+          ],
+          "texture": "#main"
+        },
+        "down": {
+          "uv": [
+            4.0,
+            3.25,
+            4.75,
+            4.0
+          ],
+          "texture": "#main"
+        }
+      }
+    },
+    {
+      "name": "leg_3",
+      "from": [
+        12,
+        0,
+        12
+      ],
+      "to": [
+        15,
+        12,
+        15
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            6.25,
+            0.0,
+            7.0,
+            3.0
+          ],
+          "texture": "#main"
+        },
+        "south": {
+          "uv": [
+            6.25,
+            0.0,
+            7.0,
+            3.0
+          ],
+          "texture": "#main"
+        },
+        "west": {
+          "uv": [
+            6.25,
+            0.0,
+            7.0,
+            3.0
+          ],
+          "texture": "#main"
+        },
+        "east": {
+          "uv": [
+            6.25,
+            0.0,
+            7.0,
+            3.0
+          ],
+          "texture": "#main"
+        },
+        "down": {
+          "uv": [
+            4.0,
+            3.25,
+            4.75,
+            4.0
+          ],
+          "texture": "#main"
+        }
+      }
+    },
+    {
+      "name": "stretcher_north",
+      "from": [
+        4,
+        3,
+        2
+      ],
+      "to": [
+        12,
+        5,
+        3
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            8.0,
+            8.0,
+            10.0,
+            8.5
+          ],
+          "texture": "#main"
+        },
+        "south": {
+          "uv": [
+            8.0,
+            8.0,
+            10.0,
+            8.5
+          ],
+          "texture": "#main"
+        },
+        "up": {
+          "uv": [
+            8.0,
+            8.0,
+            10.0,
+            8.25
+          ],
+          "texture": "#main"
+        },
+        "down": {
+          "uv": [
+            8.0,
+            8.5,
+            10.0,
+            8.75
+          ],
+          "texture": "#main"
+        }
+      }
+    },
+    {
+      "name": "stretcher_south",
+      "from": [
+        4,
+        3,
+        13
+      ],
+      "to": [
+        12,
+        5,
+        14
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            8.0,
+            8.0,
+            10.0,
+            8.5
+          ],
+          "texture": "#main"
+        },
+        "south": {
+          "uv": [
+            8.0,
+            8.0,
+            10.0,
+            8.5
+          ],
+          "texture": "#main"
+        },
+        "up": {
+          "uv": [
+            8.0,
+            8.0,
+            10.0,
+            8.25
+          ],
+          "texture": "#main"
+        },
+        "down": {
+          "uv": [
+            8.0,
+            8.5,
+            10.0,
+            8.75
+          ],
+          "texture": "#main"
+        }
+      }
+    },
+    {
+      "name": "stretcher_west",
+      "from": [
+        2,
+        3,
+        4
+      ],
+      "to": [
+        3,
+        5,
+        12
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            8.0,
+            8.0,
+            10.0,
+            8.5
+          ],
+          "texture": "#main"
+        },
+        "east": {
+          "uv": [
+            8.0,
+            8.0,
+            10.0,
+            8.5
+          ],
+          "texture": "#main"
+        },
+        "up": {
+          "uv": [
+            8.0,
+            8.0,
+            8.25,
+            8.5
+          ],
+          "texture": "#main"
+        },
+        "down": {
+          "uv": [
+            8.0,
+            8.5,
+            8.25,
+            8.75
+          ],
+          "texture": "#main"
+        }
+      }
+    },
+    {
+      "name": "stretcher_east",
+      "from": [
+        13,
+        3,
+        4
+      ],
+      "to": [
+        14,
+        5,
+        12
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            8.0,
+            8.0,
+            10.0,
+            8.5
+          ],
+          "texture": "#main"
+        },
+        "east": {
+          "uv": [
+            8.0,
+            8.0,
+            10.0,
+            8.5
+          ],
+          "texture": "#main"
+        },
+        "up": {
+          "uv": [
+            8.0,
+            8.0,
+            8.25,
+            8.5
+          ],
+          "texture": "#main"
+        },
+        "down": {
+          "uv": [
+            8.0,
+            8.5,
+            8.25,
+            8.75
+          ],
+          "texture": "#main"
+        }
+      }
+    },
+    {
+      "name": "fishing_rod_1_13",
+      "from": [
+        13,
+        15,
+        1
+      ],
+      "to": [
+        15,
+        16,
+        2
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            13,
+            1,
+            15,
+            2
+          ],
+          "texture": "#rod"
+        },
+        "down": {
+          "uv": [
+            13,
+            1,
+            15,
+            2
+          ],
+          "texture": "#rod"
+        },
+        "north": {
+          "uv": [
+            13,
+            1,
+            15,
+            2
+          ],
+          "texture": "#rod"
+        },
+        "south": {
+          "uv": [
+            13,
+            1,
+            15,
+            2
+          ],
+          "texture": "#rod"
+        },
+        "west": {
+          "uv": [
+            13,
+            1,
+            14,
+            2
+          ],
+          "texture": "#rod"
+        },
+        "east": {
+          "uv": [
+            14,
+            1,
+            15,
+            2
+          ],
+          "texture": "#rod"
+        }
+      }
+    },
+    {
+      "name": "fishing_rod_2_12",
+      "from": [
+        12,
+        15,
+        2
+      ],
+      "to": [
+        13,
+        16,
+        3
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            12,
+            2,
+            13,
+            3
+          ],
+          "texture": "#rod"
+        },
+        "down": {
+          "uv": [
+            12,
+            2,
+            13,
+            3
+          ],
+          "texture": "#rod"
+        },
+        "north": {
+          "uv": [
+            12,
+            2,
+            13,
+            3
+          ],
+          "texture": "#rod"
+        },
+        "south": {
+          "uv": [
+            12,
+            2,
+            13,
+            3
+          ],
+          "texture": "#rod"
+        },
+        "west": {
+          "uv": [
+            12,
+            2,
+            13,
+            3
+          ],
+          "texture": "#rod"
+        },
+        "east": {
+          "uv": [
+            12,
+            2,
+            13,
+            3
+          ],
+          "texture": "#rod"
+        }
+      }
+    },
+    {
+      "name": "fishing_rod_2_13",
+      "from": [
+        13,
+        15,
+        2
+      ],
+      "to": [
+        14,
+        16,
+        3
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            13,
+            2,
+            14,
+            3
+          ],
+          "texture": "#rod"
+        },
+        "down": {
+          "uv": [
+            13,
+            2,
+            14,
+            3
+          ],
+          "texture": "#rod"
+        },
+        "north": {
+          "uv": [
+            14,
+            2,
+            15,
+            3
+          ],
+          "texture": "#rod"
+        },
+        "south": {
+          "uv": [
+            14,
+            2,
+            15,
+            3
+          ],
+          "texture": "#rod"
+        },
+        "west": {
+          "uv": [
+            14,
+            2,
+            15,
+            3
+          ],
+          "texture": "#rod"
+        },
+        "east": {
+          "uv": [
+            14,
+            2,
+            15,
+            3
+          ],
+          "texture": "#rod"
+        }
+      }
+    },
+    {
+      "name": "fishing_rod_3_12",
+      "from": [
+        12,
+        15,
+        3
+      ],
+      "to": [
+        14,
+        16,
+        4
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            12,
+            3,
+            14,
+            4
+          ],
+          "texture": "#rod"
+        },
+        "down": {
+          "uv": [
+            12,
+            3,
+            14,
+            4
+          ],
+          "texture": "#rod"
+        },
+        "north": {
+          "uv": [
+            14,
+            2,
+            15,
+            3
+          ],
+          "texture": "#rod"
+        },
+        "south": {
+          "uv": [
+            14,
+            2,
+            15,
+            3
+          ],
+          "texture": "#rod"
+        },
+        "west": {
+          "uv": [
+            14,
+            2,
+            15,
+            3
+          ],
+          "texture": "#rod"
+        },
+        "east": {
+          "uv": [
+            14,
+            2,
+            15,
+            3
+          ],
+          "texture": "#rod"
+        }
+      }
+    },
+    {
+      "name": "fishing_rod_4_11",
+      "from": [
+        11,
+        15,
+        4
+      ],
+      "to": [
+        13,
+        16,
+        5
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            11,
+            4,
+            13,
+            5
+          ],
+          "texture": "#rod"
+        },
+        "down": {
+          "uv": [
+            11,
+            4,
+            13,
+            5
+          ],
+          "texture": "#rod"
+        },
+        "north": {
+          "uv": [
+            14,
+            2,
+            15,
+            3
+          ],
+          "texture": "#rod"
+        },
+        "south": {
+          "uv": [
+            14,
+            2,
+            15,
+            3
+          ],
+          "texture": "#rod"
+        },
+        "west": {
+          "uv": [
+            14,
+            2,
+            15,
+            3
+          ],
+          "texture": "#rod"
+        },
+        "east": {
+          "uv": [
+            14,
+            2,
+            15,
+            3
+          ],
+          "texture": "#rod"
+        }
+      }
+    },
+    {
+      "name": "fishing_rod_4_14",
+      "from": [
+        14,
+        15,
+        4
+      ],
+      "to": [
+        15,
+        16,
+        5
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            14,
+            4,
+            15,
+            5
+          ],
+          "texture": "#rod"
+        },
+        "down": {
+          "uv": [
+            14,
+            4,
+            15,
+            5
+          ],
+          "texture": "#rod"
+        },
+        "north": {
+          "uv": [
+            14,
+            4,
+            15,
+            5
+          ],
+          "texture": "#rod"
+        },
+        "south": {
+          "uv": [
+            14,
+            4,
+            15,
+            5
+          ],
+          "texture": "#rod"
+        },
+        "west": {
+          "uv": [
+            14,
+            4,
+            15,
+            5
+          ],
+          "texture": "#rod"
+        },
+        "east": {
+          "uv": [
+            14,
+            4,
+            15,
+            5
+          ],
+          "texture": "#rod"
+        }
+      }
+    },
+    {
+      "name": "fishing_rod_5_10",
+      "from": [
+        10,
+        15,
+        5
+      ],
+      "to": [
+        12,
+        16,
+        6
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            10,
+            5,
+            12,
+            6
+          ],
+          "texture": "#rod"
+        },
+        "down": {
+          "uv": [
+            10,
+            5,
+            12,
+            6
+          ],
+          "texture": "#rod"
+        },
+        "north": {
+          "uv": [
+            14,
+            2,
+            15,
+            3
+          ],
+          "texture": "#rod"
+        },
+        "south": {
+          "uv": [
+            14,
+            2,
+            15,
+            3
+          ],
+          "texture": "#rod"
+        },
+        "west": {
+          "uv": [
+            14,
+            2,
+            15,
+            3
+          ],
+          "texture": "#rod"
+        },
+        "east": {
+          "uv": [
+            14,
+            2,
+            15,
+            3
+          ],
+          "texture": "#rod"
+        }
+      }
+    },
+    {
+      "name": "fishing_rod_5_14",
+      "from": [
+        14,
+        15,
+        5
+      ],
+      "to": [
+        15,
+        16,
+        6
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            14,
+            5,
+            15,
+            6
+          ],
+          "texture": "#rod"
+        },
+        "down": {
+          "uv": [
+            14,
+            5,
+            15,
+            6
+          ],
+          "texture": "#rod"
+        },
+        "north": {
+          "uv": [
+            14,
+            5,
+            15,
+            6
+          ],
+          "texture": "#rod"
+        },
+        "south": {
+          "uv": [
+            14,
+            5,
+            15,
+            6
+          ],
+          "texture": "#rod"
+        },
+        "west": {
+          "uv": [
+            14,
+            5,
+            15,
+            6
+          ],
+          "texture": "#rod"
+        },
+        "east": {
+          "uv": [
+            14,
+            5,
+            15,
+            6
+          ],
+          "texture": "#rod"
+        }
+      }
+    },
+    {
+      "name": "fishing_rod_6_9",
+      "from": [
+        9,
+        15,
+        6
+      ],
+      "to": [
+        11,
+        16,
+        7
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            9,
+            6,
+            11,
+            7
+          ],
+          "texture": "#rod"
+        },
+        "down": {
+          "uv": [
+            9,
+            6,
+            11,
+            7
+          ],
+          "texture": "#rod"
+        },
+        "north": {
+          "uv": [
+            14,
+            2,
+            15,
+            3
+          ],
+          "texture": "#rod"
+        },
+        "south": {
+          "uv": [
+            14,
+            2,
+            15,
+            3
+          ],
+          "texture": "#rod"
+        },
+        "west": {
+          "uv": [
+            14,
+            2,
+            15,
+            3
+          ],
+          "texture": "#rod"
+        },
+        "east": {
+          "uv": [
+            14,
+            2,
+            15,
+            3
+          ],
+          "texture": "#rod"
+        }
+      }
+    },
+    {
+      "name": "fishing_rod_6_14",
+      "from": [
+        14,
+        15,
+        6
+      ],
+      "to": [
+        15,
+        16,
+        7
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            14,
+            6,
+            15,
+            7
+          ],
+          "texture": "#rod"
+        },
+        "down": {
+          "uv": [
+            14,
+            6,
+            15,
+            7
+          ],
+          "texture": "#rod"
+        },
+        "north": {
+          "uv": [
+            14,
+            6,
+            15,
+            7
+          ],
+          "texture": "#rod"
+        },
+        "south": {
+          "uv": [
+            14,
+            6,
+            15,
+            7
+          ],
+          "texture": "#rod"
+        },
+        "west": {
+          "uv": [
+            14,
+            6,
+            15,
+            7
+          ],
+          "texture": "#rod"
+        },
+        "east": {
+          "uv": [
+            14,
+            6,
+            15,
+            7
+          ],
+          "texture": "#rod"
+        }
+      }
+    },
+    {
+      "name": "fishing_rod_7_8",
+      "from": [
+        8,
+        15,
+        7
+      ],
+      "to": [
+        10,
+        16,
+        8
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            8,
+            7,
+            10,
+            8
+          ],
+          "texture": "#rod"
+        },
+        "down": {
+          "uv": [
+            8,
+            7,
+            10,
+            8
+          ],
+          "texture": "#rod"
+        },
+        "north": {
+          "uv": [
+            14,
+            2,
+            15,
+            3
+          ],
+          "texture": "#rod"
+        },
+        "south": {
+          "uv": [
+            14,
+            2,
+            15,
+            3
+          ],
+          "texture": "#rod"
+        },
+        "west": {
+          "uv": [
+            14,
+            2,
+            15,
+            3
+          ],
+          "texture": "#rod"
+        },
+        "east": {
+          "uv": [
+            14,
+            2,
+            15,
+            3
+          ],
+          "texture": "#rod"
+        }
+      }
+    },
+    {
+      "name": "fishing_rod_7_14",
+      "from": [
+        14,
+        15,
+        7
+      ],
+      "to": [
+        15,
+        16,
+        8
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            14,
+            7,
+            15,
+            8
+          ],
+          "texture": "#rod"
+        },
+        "down": {
+          "uv": [
+            14,
+            7,
+            15,
+            8
+          ],
+          "texture": "#rod"
+        },
+        "north": {
+          "uv": [
+            14,
+            7,
+            15,
+            8
+          ],
+          "texture": "#rod"
+        },
+        "south": {
+          "uv": [
+            14,
+            7,
+            15,
+            8
+          ],
+          "texture": "#rod"
+        },
+        "west": {
+          "uv": [
+            14,
+            7,
+            15,
+            8
+          ],
+          "texture": "#rod"
+        },
+        "east": {
+          "uv": [
+            14,
+            7,
+            15,
+            8
+          ],
+          "texture": "#rod"
+        }
+      }
+    },
+    {
+      "name": "fishing_rod_8_7",
+      "from": [
+        7,
+        15,
+        8
+      ],
+      "to": [
+        9,
+        16,
+        9
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            7,
+            8,
+            9,
+            9
+          ],
+          "texture": "#rod"
+        },
+        "down": {
+          "uv": [
+            7,
+            8,
+            9,
+            9
+          ],
+          "texture": "#rod"
+        },
+        "north": {
+          "uv": [
+            14,
+            2,
+            15,
+            3
+          ],
+          "texture": "#rod"
+        },
+        "south": {
+          "uv": [
+            14,
+            2,
+            15,
+            3
+          ],
+          "texture": "#rod"
+        },
+        "west": {
+          "uv": [
+            14,
+            2,
+            15,
+            3
+          ],
+          "texture": "#rod"
+        },
+        "east": {
+          "uv": [
+            14,
+            2,
+            15,
+            3
+          ],
+          "texture": "#rod"
+        }
+      }
+    },
+    {
+      "name": "fishing_rod_8_14",
+      "from": [
+        14,
+        15,
+        8
+      ],
+      "to": [
+        15,
+        16,
+        9
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            14,
+            8,
+            15,
+            9
+          ],
+          "texture": "#rod"
+        },
+        "down": {
+          "uv": [
+            14,
+            8,
+            15,
+            9
+          ],
+          "texture": "#rod"
+        },
+        "north": {
+          "uv": [
+            14,
+            8,
+            15,
+            9
+          ],
+          "texture": "#rod"
+        },
+        "south": {
+          "uv": [
+            14,
+            8,
+            15,
+            9
+          ],
+          "texture": "#rod"
+        },
+        "west": {
+          "uv": [
+            14,
+            8,
+            15,
+            9
+          ],
+          "texture": "#rod"
+        },
+        "east": {
+          "uv": [
+            14,
+            8,
+            15,
+            9
+          ],
+          "texture": "#rod"
+        }
+      }
+    },
+    {
+      "name": "fishing_rod_9_6",
+      "from": [
+        6,
+        15,
+        9
+      ],
+      "to": [
+        8,
+        16,
+        10
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            6,
+            9,
+            8,
+            10
+          ],
+          "texture": "#rod"
+        },
+        "down": {
+          "uv": [
+            6,
+            9,
+            8,
+            10
+          ],
+          "texture": "#rod"
+        },
+        "north": {
+          "uv": [
+            14,
+            2,
+            15,
+            3
+          ],
+          "texture": "#rod"
+        },
+        "south": {
+          "uv": [
+            14,
+            2,
+            15,
+            3
+          ],
+          "texture": "#rod"
+        },
+        "west": {
+          "uv": [
+            14,
+            2,
+            15,
+            3
+          ],
+          "texture": "#rod"
+        },
+        "east": {
+          "uv": [
+            14,
+            2,
+            15,
+            3
+          ],
+          "texture": "#rod"
+        }
+      }
+    },
+    {
+      "name": "fishing_rod_9_14",
+      "from": [
+        14,
+        15,
+        9
+      ],
+      "to": [
+        15,
+        16,
+        10
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            14,
+            9,
+            15,
+            10
+          ],
+          "texture": "#rod"
+        },
+        "down": {
+          "uv": [
+            14,
+            9,
+            15,
+            10
+          ],
+          "texture": "#rod"
+        },
+        "north": {
+          "uv": [
+            14,
+            9,
+            15,
+            10
+          ],
+          "texture": "#rod"
+        },
+        "south": {
+          "uv": [
+            14,
+            9,
+            15,
+            10
+          ],
+          "texture": "#rod"
+        },
+        "west": {
+          "uv": [
+            14,
+            9,
+            15,
+            10
+          ],
+          "texture": "#rod"
+        },
+        "east": {
+          "uv": [
+            14,
+            9,
+            15,
+            10
+          ],
+          "texture": "#rod"
+        }
+      }
+    },
+    {
+      "name": "fishing_rod_10_5",
+      "from": [
+        5,
+        15,
+        10
+      ],
+      "to": [
+        7,
+        16,
+        11
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            5,
+            10,
+            7,
+            11
+          ],
+          "texture": "#rod"
+        },
+        "down": {
+          "uv": [
+            5,
+            10,
+            7,
+            11
+          ],
+          "texture": "#rod"
+        },
+        "north": {
+          "uv": [
+            14,
+            2,
+            15,
+            3
+          ],
+          "texture": "#rod"
+        },
+        "south": {
+          "uv": [
+            14,
+            2,
+            15,
+            3
+          ],
+          "texture": "#rod"
+        },
+        "west": {
+          "uv": [
+            14,
+            2,
+            15,
+            3
+          ],
+          "texture": "#rod"
+        },
+        "east": {
+          "uv": [
+            14,
+            2,
+            15,
+            3
+          ],
+          "texture": "#rod"
+        }
+      }
+    },
+    {
+      "name": "fishing_rod_10_13",
+      "from": [
+        13,
+        15,
+        10
+      ],
+      "to": [
+        14,
+        16,
+        11
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            13,
+            10,
+            14,
+            11
+          ],
+          "texture": "#rod"
+        },
+        "down": {
+          "uv": [
+            13,
+            10,
+            14,
+            11
+          ],
+          "texture": "#rod"
+        },
+        "north": {
+          "uv": [
+            13,
+            10,
+            14,
+            11
+          ],
+          "texture": "#rod"
+        },
+        "south": {
+          "uv": [
+            13,
+            10,
+            14,
+            11
+          ],
+          "texture": "#rod"
+        },
+        "west": {
+          "uv": [
+            13,
+            10,
+            14,
+            11
+          ],
+          "texture": "#rod"
+        },
+        "east": {
+          "uv": [
+            13,
+            10,
+            14,
+            11
+          ],
+          "texture": "#rod"
+        }
+      }
+    },
+    {
+      "name": "fishing_rod_11_4",
+      "from": [
+        4,
+        15,
+        11
+      ],
+      "to": [
+        6,
+        16,
+        12
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            4,
+            11,
+            6,
+            12
+          ],
+          "texture": "#rod"
+        },
+        "down": {
+          "uv": [
+            4,
+            11,
+            6,
+            12
+          ],
+          "texture": "#rod"
+        },
+        "north": {
+          "uv": [
+            14,
+            2,
+            15,
+            3
+          ],
+          "texture": "#rod"
+        },
+        "south": {
+          "uv": [
+            14,
+            2,
+            15,
+            3
+          ],
+          "texture": "#rod"
+        },
+        "west": {
+          "uv": [
+            14,
+            2,
+            15,
+            3
+          ],
+          "texture": "#rod"
+        },
+        "east": {
+          "uv": [
+            14,
+            2,
+            15,
+            3
+          ],
+          "texture": "#rod"
+        }
+      }
+    },
+    {
+      "name": "fishing_rod_11_6",
+      "from": [
+        6,
+        15,
+        11
+      ],
+      "to": [
+        9,
+        16,
+        12
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            6,
+            11,
+            9,
+            12
+          ],
+          "texture": "#rod"
+        },
+        "down": {
+          "uv": [
+            6,
+            11,
+            9,
+            12
+          ],
+          "texture": "#rod"
+        },
+        "north": {
+          "uv": [
+            6,
+            11,
+            9,
+            12
+          ],
+          "texture": "#rod"
+        },
+        "south": {
+          "uv": [
+            6,
+            11,
+            9,
+            12
+          ],
+          "texture": "#rod"
+        },
+        "west": {
+          "uv": [
+            6,
+            11,
+            7,
+            12
+          ],
+          "texture": "#rod"
+        },
+        "east": {
+          "uv": [
+            8,
+            11,
+            9,
+            12
+          ],
+          "texture": "#rod"
+        }
+      }
+    },
+    {
+      "name": "fishing_rod_11_13",
+      "from": [
+        13,
+        15,
+        11
+      ],
+      "to": [
+        14,
+        16,
+        12
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            13,
+            11,
+            14,
+            12
+          ],
+          "texture": "#rod"
+        },
+        "down": {
+          "uv": [
+            13,
+            11,
+            14,
+            12
+          ],
+          "texture": "#rod"
+        },
+        "north": {
+          "uv": [
+            13,
+            11,
+            14,
+            12
+          ],
+          "texture": "#rod"
+        },
+        "south": {
+          "uv": [
+            13,
+            11,
+            14,
+            12
+          ],
+          "texture": "#rod"
+        },
+        "west": {
+          "uv": [
+            13,
+            11,
+            14,
+            12
+          ],
+          "texture": "#rod"
+        },
+        "east": {
+          "uv": [
+            13,
+            11,
+            14,
+            12
+          ],
+          "texture": "#rod"
+        }
+      }
+    },
+    {
+      "name": "fishing_rod_12_3",
+      "from": [
+        3,
+        15,
+        12
+      ],
+      "to": [
+        5,
+        16,
+        13
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            3,
+            12,
+            5,
+            13
+          ],
+          "texture": "#rod"
+        },
+        "down": {
+          "uv": [
+            3,
+            12,
+            5,
+            13
+          ],
+          "texture": "#rod"
+        },
+        "north": {
+          "uv": [
+            14,
+            2,
+            15,
+            3
+          ],
+          "texture": "#rod"
+        },
+        "south": {
+          "uv": [
+            14,
+            2,
+            15,
+            3
+          ],
+          "texture": "#rod"
+        },
+        "west": {
+          "uv": [
+            14,
+            2,
+            15,
+            3
+          ],
+          "texture": "#rod"
+        },
+        "east": {
+          "uv": [
+            14,
+            2,
+            15,
+            3
+          ],
+          "texture": "#rod"
+        }
+      }
+    },
+    {
+      "name": "fishing_rod_12_6",
+      "from": [
+        6,
+        15,
+        12
+      ],
+      "to": [
+        9,
+        16,
+        13
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            6,
+            12,
+            9,
+            13
+          ],
+          "texture": "#rod"
+        },
+        "down": {
+          "uv": [
+            6,
+            12,
+            9,
+            13
+          ],
+          "texture": "#rod"
+        },
+        "north": {
+          "uv": [
+            6,
+            12,
+            9,
+            13
+          ],
+          "texture": "#rod"
+        },
+        "south": {
+          "uv": [
+            6,
+            12,
+            9,
+            13
+          ],
+          "texture": "#rod"
+        },
+        "west": {
+          "uv": [
+            6,
+            12,
+            7,
+            13
+          ],
+          "texture": "#rod"
+        },
+        "east": {
+          "uv": [
+            8,
+            12,
+            9,
+            13
+          ],
+          "texture": "#rod"
+        }
+      }
+    },
+    {
+      "name": "fishing_rod_12_12",
+      "from": [
+        12,
+        15,
+        12
+      ],
+      "to": [
+        13,
+        16,
+        13
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            12,
+            12,
+            13,
+            13
+          ],
+          "texture": "#rod"
+        },
+        "down": {
+          "uv": [
+            12,
+            12,
+            13,
+            13
+          ],
+          "texture": "#rod"
+        },
+        "north": {
+          "uv": [
+            12,
+            12,
+            13,
+            13
+          ],
+          "texture": "#rod"
+        },
+        "south": {
+          "uv": [
+            12,
+            12,
+            13,
+            13
+          ],
+          "texture": "#rod"
+        },
+        "west": {
+          "uv": [
+            12,
+            12,
+            13,
+            13
+          ],
+          "texture": "#rod"
+        },
+        "east": {
+          "uv": [
+            12,
+            12,
+            13,
+            13
+          ],
+          "texture": "#rod"
+        }
+      }
+    },
+    {
+      "name": "fishing_rod_13_2",
+      "from": [
+        2,
+        15,
+        13
+      ],
+      "to": [
+        4,
+        16,
+        14
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            2,
+            13,
+            4,
+            14
+          ],
+          "texture": "#rod"
+        },
+        "down": {
+          "uv": [
+            2,
+            13,
+            4,
+            14
+          ],
+          "texture": "#rod"
+        },
+        "north": {
+          "uv": [
+            14,
+            2,
+            15,
+            3
+          ],
+          "texture": "#rod"
+        },
+        "south": {
+          "uv": [
+            14,
+            2,
+            15,
+            3
+          ],
+          "texture": "#rod"
+        },
+        "west": {
+          "uv": [
+            14,
+            2,
+            15,
+            3
+          ],
+          "texture": "#rod"
+        },
+        "east": {
+          "uv": [
+            14,
+            2,
+            15,
+            3
+          ],
+          "texture": "#rod"
+        }
+      }
+    },
+    {
+      "name": "fishing_rod_13_6",
+      "from": [
+        6,
+        15,
+        13
+      ],
+      "to": [
+        8,
+        16,
+        14
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            6,
+            13,
+            8,
+            14
+          ],
+          "texture": "#rod"
+        },
+        "down": {
+          "uv": [
+            6,
+            13,
+            8,
+            14
+          ],
+          "texture": "#rod"
+        },
+        "north": {
+          "uv": [
+            6,
+            13,
+            8,
+            14
+          ],
+          "texture": "#rod"
+        },
+        "south": {
+          "uv": [
+            6,
+            13,
+            8,
+            14
+          ],
+          "texture": "#rod"
+        },
+        "west": {
+          "uv": [
+            6,
+            13,
+            7,
+            14
+          ],
+          "texture": "#rod"
+        },
+        "east": {
+          "uv": [
+            7,
+            13,
+            8,
+            14
+          ],
+          "texture": "#rod"
+        }
+      }
+    },
+    {
+      "name": "fishing_rod_13_10",
+      "from": [
+        10,
+        15,
+        13
+      ],
+      "to": [
+        11,
+        16,
+        14
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            10,
+            13,
+            11,
+            14
+          ],
+          "texture": "#rod"
+        },
+        "down": {
+          "uv": [
+            10,
+            13,
+            11,
+            14
+          ],
+          "texture": "#rod"
+        },
+        "north": {
+          "uv": [
+            10,
+            13,
+            11,
+            14
+          ],
+          "texture": "#rod"
+        },
+        "south": {
+          "uv": [
+            10,
+            13,
+            11,
+            14
+          ],
+          "texture": "#rod"
+        },
+        "west": {
+          "uv": [
+            10,
+            13,
+            11,
+            14
+          ],
+          "texture": "#rod"
+        },
+        "east": {
+          "uv": [
+            10,
+            13,
+            11,
+            14
+          ],
+          "texture": "#rod"
+        }
+      }
+    },
+    {
+      "name": "fishing_rod_13_12",
+      "from": [
+        12,
+        15,
+        13
+      ],
+      "to": [
+        13,
+        16,
+        14
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            12,
+            13,
+            13,
+            14
+          ],
+          "texture": "#rod"
+        },
+        "down": {
+          "uv": [
+            12,
+            13,
+            13,
+            14
+          ],
+          "texture": "#rod"
+        },
+        "north": {
+          "uv": [
+            12,
+            13,
+            13,
+            14
+          ],
+          "texture": "#rod"
+        },
+        "south": {
+          "uv": [
+            12,
+            13,
+            13,
+            14
+          ],
+          "texture": "#rod"
+        },
+        "west": {
+          "uv": [
+            12,
+            13,
+            13,
+            14
+          ],
+          "texture": "#rod"
+        },
+        "east": {
+          "uv": [
+            12,
+            13,
+            13,
+            14
+          ],
+          "texture": "#rod"
+        }
+      }
+    },
+    {
+      "name": "fishing_rod_14_10",
+      "from": [
+        10,
+        15,
+        14
+      ],
+      "to": [
+        12,
+        16,
+        15
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            10,
+            14,
+            12,
+            15
+          ],
+          "texture": "#rod"
+        },
+        "down": {
+          "uv": [
+            10,
+            14,
+            12,
+            15
+          ],
+          "texture": "#rod"
+        },
+        "north": {
+          "uv": [
+            10,
+            14,
+            12,
+            15
+          ],
+          "texture": "#rod"
+        },
+        "south": {
+          "uv": [
+            10,
+            14,
+            12,
+            15
+          ],
+          "texture": "#rod"
+        },
+        "west": {
+          "uv": [
+            10,
+            14,
+            11,
+            15
+          ],
+          "texture": "#rod"
+        },
+        "east": {
+          "uv": [
+            11,
+            14,
+            12,
+            15
+          ],
+          "texture": "#rod"
+        }
+      }
+    },
+    {
+      "name": "cod_0_1",
+      "from": [
+        10,
+        11,
+        0
+      ],
+      "to": [
+        11,
+        12,
+        1
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            10.25,
+            11.0,
+            10.5,
+            11.25
+          ],
+          "texture": "#main"
+        },
+        "south": {
+          "uv": [
+            10.5,
+            11.0,
+            10.25,
+            11.25
+          ],
+          "texture": "#main"
+        },
+        "up": {
+          "uv": [
+            10.25,
+            11.0,
+            10.5,
+            11.25
+          ],
+          "texture": "#main"
+        },
+        "down": {
+          "uv": [
+            10.25,
+            11.0,
+            10.5,
+            11.25
+          ],
+          "texture": "#main"
+        },
+        "west": {
+          "uv": [
+            10.25,
+            11.0,
+            10.5,
+            11.25
+          ],
+          "texture": "#main"
+        },
+        "east": {
+          "uv": [
+            10.25,
+            11.0,
+            10.5,
+            11.25
+          ],
+          "texture": "#main"
+        }
+      }
+    },
+    {
+      "name": "cod_1_0",
+      "from": [
+        11,
+        10,
+        0
+      ],
+      "to": [
+        12,
+        11,
+        1
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            10.0,
+            11.25,
+            10.25,
+            11.5
+          ],
+          "texture": "#main"
+        },
+        "south": {
+          "uv": [
+            10.25,
+            11.25,
+            10.0,
+            11.5
+          ],
+          "texture": "#main"
+        },
+        "up": {
+          "uv": [
+            10.0,
+            11.25,
+            10.25,
+            11.5
+          ],
+          "texture": "#main"
+        },
+        "down": {
+          "uv": [
+            10.0,
+            11.25,
+            10.25,
+            11.5
+          ],
+          "texture": "#main"
+        },
+        "west": {
+          "uv": [
+            10.0,
+            11.25,
+            10.25,
+            11.5
+          ],
+          "texture": "#main"
+        },
+        "east": {
+          "uv": [
+            10.0,
+            11.25,
+            10.25,
+            11.5
+          ],
+          "texture": "#main"
+        }
+      }
+    },
+    {
+      "name": "cod_1_2",
+      "from": [
+        9,
+        10,
+        0
+      ],
+      "to": [
+        10,
+        11,
+        1
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            10.5,
+            11.25,
+            10.75,
+            11.5
+          ],
+          "texture": "#main"
+        },
+        "south": {
+          "uv": [
+            10.75,
+            11.25,
+            10.5,
+            11.5
+          ],
+          "texture": "#main"
+        },
+        "up": {
+          "uv": [
+            10.5,
+            11.25,
+            10.75,
+            11.5
+          ],
+          "texture": "#main"
+        },
+        "down": {
+          "uv": [
+            10.5,
+            11.25,
+            10.75,
+            11.5
+          ],
+          "texture": "#main"
+        },
+        "west": {
+          "uv": [
+            10.5,
+            11.25,
+            10.75,
+            11.5
+          ],
+          "texture": "#main"
+        },
+        "east": {
+          "uv": [
+            10.5,
+            11.25,
+            10.75,
+            11.5
+          ],
+          "texture": "#main"
+        }
+      }
+    },
+    {
+      "name": "cod_2_1",
+      "from": [
+        10,
+        9,
+        0
+      ],
+      "to": [
+        11,
+        10,
+        1
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            10.25,
+            11.5,
+            10.5,
+            11.75
+          ],
+          "texture": "#main"
+        },
+        "south": {
+          "uv": [
+            10.5,
+            11.5,
+            10.25,
+            11.75
+          ],
+          "texture": "#main"
+        },
+        "up": {
+          "uv": [
+            10.25,
+            11.5,
+            10.5,
+            11.75
+          ],
+          "texture": "#main"
+        },
+        "down": {
+          "uv": [
+            10.25,
+            11.5,
+            10.5,
+            11.75
+          ],
+          "texture": "#main"
+        },
+        "west": {
+          "uv": [
+            10.25,
+            11.5,
+            10.5,
+            11.75
+          ],
+          "texture": "#main"
+        },
+        "east": {
+          "uv": [
+            10.25,
+            11.5,
+            10.5,
+            11.75
+          ],
+          "texture": "#main"
+        }
+      }
+    },
+    {
+      "name": "cod_3_0",
+      "from": [
+        9,
+        8,
+        0
+      ],
+      "to": [
+        12,
+        9,
+        1
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            10.0,
+            11.75,
+            10.75,
+            12.0
+          ],
+          "texture": "#main"
+        },
+        "south": {
+          "uv": [
+            10.75,
+            11.75,
+            10.0,
+            12.0
+          ],
+          "texture": "#main"
+        },
+        "up": {
+          "uv": [
+            10.0,
+            11.75,
+            10.75,
+            12.0
+          ],
+          "texture": "#main"
+        },
+        "down": {
+          "uv": [
+            10.0,
+            11.75,
+            10.75,
+            12.0
+          ],
+          "texture": "#main"
+        },
+        "west": {
+          "uv": [
+            10.5,
+            11.75,
+            10.75,
+            12.0
+          ],
+          "texture": "#main"
+        },
+        "east": {
+          "uv": [
+            10.0,
+            11.75,
+            10.25,
+            12.0
+          ],
+          "texture": "#main"
+        }
+      }
+    },
+    {
+      "name": "cod_4_0",
+      "from": [
+        9,
+        7,
+        0
+      ],
+      "to": [
+        12,
+        8,
+        1
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            10.0,
+            12.0,
+            10.75,
+            12.25
+          ],
+          "texture": "#main"
+        },
+        "south": {
+          "uv": [
+            10.75,
+            12.0,
+            10.0,
+            12.25
+          ],
+          "texture": "#main"
+        },
+        "up": {
+          "uv": [
+            10.0,
+            12.0,
+            10.75,
+            12.25
+          ],
+          "texture": "#main"
+        },
+        "down": {
+          "uv": [
+            10.0,
+            12.0,
+            10.75,
+            12.25
+          ],
+          "texture": "#main"
+        },
+        "west": {
+          "uv": [
+            10.5,
+            12.0,
+            10.75,
+            12.25
+          ],
+          "texture": "#main"
+        },
+        "east": {
+          "uv": [
+            10.0,
+            12.0,
+            10.25,
+            12.25
+          ],
+          "texture": "#main"
+        }
+      }
+    },
+    {
+      "name": "cod_5_0",
+      "from": [
+        9,
+        6,
+        0
+      ],
+      "to": [
+        12,
+        7,
+        1
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            10.0,
+            12.25,
+            10.75,
+            12.5
+          ],
+          "texture": "#main"
+        },
+        "south": {
+          "uv": [
+            10.75,
+            12.25,
+            10.0,
+            12.5
+          ],
+          "texture": "#main"
+        },
+        "up": {
+          "uv": [
+            10.0,
+            12.25,
+            10.75,
+            12.5
+          ],
+          "texture": "#main"
+        },
+        "down": {
+          "uv": [
+            10.0,
+            12.25,
+            10.75,
+            12.5
+          ],
+          "texture": "#main"
+        },
+        "west": {
+          "uv": [
+            10.5,
+            12.25,
+            10.75,
+            12.5
+          ],
+          "texture": "#main"
+        },
+        "east": {
+          "uv": [
+            10.0,
+            12.25,
+            10.25,
+            12.5
+          ],
+          "texture": "#main"
+        }
+      }
+    },
+    {
+      "name": "cod_6_0",
+      "from": [
+        9,
+        5,
+        0
+      ],
+      "to": [
+        12,
+        6,
+        1
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            10.0,
+            12.5,
+            10.75,
+            12.75
+          ],
+          "texture": "#main"
+        },
+        "south": {
+          "uv": [
+            10.75,
+            12.5,
+            10.0,
+            12.75
+          ],
+          "texture": "#main"
+        },
+        "up": {
+          "uv": [
+            10.0,
+            12.5,
+            10.75,
+            12.75
+          ],
+          "texture": "#main"
+        },
+        "down": {
+          "uv": [
+            10.0,
+            12.5,
+            10.75,
+            12.75
+          ],
+          "texture": "#main"
+        },
+        "west": {
+          "uv": [
+            10.5,
+            12.5,
+            10.75,
+            12.75
+          ],
+          "texture": "#main"
+        },
+        "east": {
+          "uv": [
+            10.0,
+            12.5,
+            10.25,
+            12.75
+          ],
+          "texture": "#main"
+        }
+      }
+    },
+    {
+      "name": "cod_7_1",
+      "from": [
+        10,
+        4,
+        0
+      ],
+      "to": [
+        11,
+        5,
+        1
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            10.25,
+            12.75,
+            10.5,
+            13.0
+          ],
+          "texture": "#main"
+        },
+        "south": {
+          "uv": [
+            10.5,
+            12.75,
+            10.25,
+            13.0
+          ],
+          "texture": "#main"
+        },
+        "up": {
+          "uv": [
+            10.25,
+            12.75,
+            10.5,
+            13.0
+          ],
+          "texture": "#main"
+        },
+        "down": {
+          "uv": [
+            10.25,
+            12.75,
+            10.5,
+            13.0
+          ],
+          "texture": "#main"
+        },
+        "west": {
+          "uv": [
+            10.25,
+            12.75,
+            10.5,
+            13.0
+          ],
+          "texture": "#main"
+        },
+        "east": {
+          "uv": [
+            10.25,
+            12.75,
+            10.5,
+            13.0
+          ],
+          "texture": "#main"
+        }
+      }
+    },
+    {
+      "name": "salmon_string",
+      "from": [
+        6,
+        11,
+        0
+      ],
+      "to": [
+        7,
+        12,
+        1
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            12.25,
+            11.0,
+            12.5,
+            11.25
+          ],
+          "texture": "#main"
+        },
+        "south": {
+          "uv": [
+            12.25,
+            11.0,
+            12.5,
+            11.25
+          ],
+          "texture": "#main"
+        },
+        "west": {
+          "uv": [
+            12.25,
+            11.0,
+            12.5,
+            11.25
+          ],
+          "texture": "#main"
+        },
+        "east": {
+          "uv": [
+            12.25,
+            11.0,
+            12.5,
+            11.25
+          ],
+          "texture": "#main"
+        }
+      }
+    },
+    {
+      "name": "salmon_0_1",
+      "from": [
+        6,
+        10,
+        0
+      ],
+      "to": [
+        7,
+        11,
+        1
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            12.25,
+            11.0,
+            12.5,
+            11.25
+          ],
+          "texture": "#main"
+        },
+        "south": {
+          "uv": [
+            12.5,
+            11.0,
+            12.25,
+            11.25
+          ],
+          "texture": "#main"
+        },
+        "up": {
+          "uv": [
+            12.25,
+            11.0,
+            12.5,
+            11.25
+          ],
+          "texture": "#main"
+        },
+        "down": {
+          "uv": [
+            12.25,
+            11.0,
+            12.5,
+            11.25
+          ],
+          "texture": "#main"
+        },
+        "west": {
+          "uv": [
+            12.25,
+            11.0,
+            12.5,
+            11.25
+          ],
+          "texture": "#main"
+        },
+        "east": {
+          "uv": [
+            12.25,
+            11.0,
+            12.5,
+            11.25
+          ],
+          "texture": "#main"
+        }
+      }
+    },
+    {
+      "name": "salmon_1_0",
+      "from": [
+        7,
+        9,
+        0
+      ],
+      "to": [
+        8,
+        10,
+        1
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            12.0,
+            11.25,
+            12.25,
+            11.5
+          ],
+          "texture": "#main"
+        },
+        "south": {
+          "uv": [
+            12.25,
+            11.25,
+            12.0,
+            11.5
+          ],
+          "texture": "#main"
+        },
+        "up": {
+          "uv": [
+            12.0,
+            11.25,
+            12.25,
+            11.5
+          ],
+          "texture": "#main"
+        },
+        "down": {
+          "uv": [
+            12.0,
+            11.25,
+            12.25,
+            11.5
+          ],
+          "texture": "#main"
+        },
+        "west": {
+          "uv": [
+            12.0,
+            11.25,
+            12.25,
+            11.5
+          ],
+          "texture": "#main"
+        },
+        "east": {
+          "uv": [
+            12.0,
+            11.25,
+            12.25,
+            11.5
+          ],
+          "texture": "#main"
+        }
+      }
+    },
+    {
+      "name": "salmon_1_2",
+      "from": [
+        5,
+        9,
+        0
+      ],
+      "to": [
+        6,
+        10,
+        1
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            12.5,
+            11.25,
+            12.75,
+            11.5
+          ],
+          "texture": "#main"
+        },
+        "south": {
+          "uv": [
+            12.75,
+            11.25,
+            12.5,
+            11.5
+          ],
+          "texture": "#main"
+        },
+        "up": {
+          "uv": [
+            12.5,
+            11.25,
+            12.75,
+            11.5
+          ],
+          "texture": "#main"
+        },
+        "down": {
+          "uv": [
+            12.5,
+            11.25,
+            12.75,
+            11.5
+          ],
+          "texture": "#main"
+        },
+        "west": {
+          "uv": [
+            12.5,
+            11.25,
+            12.75,
+            11.5
+          ],
+          "texture": "#main"
+        },
+        "east": {
+          "uv": [
+            12.5,
+            11.25,
+            12.75,
+            11.5
+          ],
+          "texture": "#main"
+        }
+      }
+    },
+    {
+      "name": "salmon_2_1",
+      "from": [
+        6,
+        8,
+        0
+      ],
+      "to": [
+        7,
+        9,
+        1
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            12.25,
+            11.5,
+            12.5,
+            11.75
+          ],
+          "texture": "#main"
+        },
+        "south": {
+          "uv": [
+            12.5,
+            11.5,
+            12.25,
+            11.75
+          ],
+          "texture": "#main"
+        },
+        "up": {
+          "uv": [
+            12.25,
+            11.5,
+            12.5,
+            11.75
+          ],
+          "texture": "#main"
+        },
+        "down": {
+          "uv": [
+            12.25,
+            11.5,
+            12.5,
+            11.75
+          ],
+          "texture": "#main"
+        },
+        "west": {
+          "uv": [
+            12.25,
+            11.5,
+            12.5,
+            11.75
+          ],
+          "texture": "#main"
+        },
+        "east": {
+          "uv": [
+            12.25,
+            11.5,
+            12.5,
+            11.75
+          ],
+          "texture": "#main"
+        }
+      }
+    },
+    {
+      "name": "salmon_3_0",
+      "from": [
+        5,
+        7,
+        0
+      ],
+      "to": [
+        8,
+        8,
+        1
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            12.0,
+            11.75,
+            12.75,
+            12.0
+          ],
+          "texture": "#main"
+        },
+        "south": {
+          "uv": [
+            12.75,
+            11.75,
+            12.0,
+            12.0
+          ],
+          "texture": "#main"
+        },
+        "up": {
+          "uv": [
+            12.0,
+            11.75,
+            12.75,
+            12.0
+          ],
+          "texture": "#main"
+        },
+        "down": {
+          "uv": [
+            12.0,
+            11.75,
+            12.75,
+            12.0
+          ],
+          "texture": "#main"
+        },
+        "west": {
+          "uv": [
+            12.5,
+            11.75,
+            12.75,
+            12.0
+          ],
+          "texture": "#main"
+        },
+        "east": {
+          "uv": [
+            12.0,
+            11.75,
+            12.25,
+            12.0
+          ],
+          "texture": "#main"
+        }
+      }
+    },
+    {
+      "name": "salmon_4_0",
+      "from": [
+        5,
+        6,
+        0
+      ],
+      "to": [
+        8,
+        7,
+        1
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            12.0,
+            12.0,
+            12.75,
+            12.25
+          ],
+          "texture": "#main"
+        },
+        "south": {
+          "uv": [
+            12.75,
+            12.0,
+            12.0,
+            12.25
+          ],
+          "texture": "#main"
+        },
+        "up": {
+          "uv": [
+            12.0,
+            12.0,
+            12.75,
+            12.25
+          ],
+          "texture": "#main"
+        },
+        "down": {
+          "uv": [
+            12.0,
+            12.0,
+            12.75,
+            12.25
+          ],
+          "texture": "#main"
+        },
+        "west": {
+          "uv": [
+            12.5,
+            12.0,
+            12.75,
+            12.25
+          ],
+          "texture": "#main"
+        },
+        "east": {
+          "uv": [
+            12.0,
+            12.0,
+            12.25,
+            12.25
+          ],
+          "texture": "#main"
+        }
+      }
+    },
+    {
+      "name": "salmon_5_0",
+      "from": [
+        5,
+        5,
+        0
+      ],
+      "to": [
+        8,
+        6,
+        1
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            12.0,
+            12.25,
+            12.75,
+            12.5
+          ],
+          "texture": "#main"
+        },
+        "south": {
+          "uv": [
+            12.75,
+            12.25,
+            12.0,
+            12.5
+          ],
+          "texture": "#main"
+        },
+        "up": {
+          "uv": [
+            12.0,
+            12.25,
+            12.75,
+            12.5
+          ],
+          "texture": "#main"
+        },
+        "down": {
+          "uv": [
+            12.0,
+            12.25,
+            12.75,
+            12.5
+          ],
+          "texture": "#main"
+        },
+        "west": {
+          "uv": [
+            12.5,
+            12.25,
+            12.75,
+            12.5
+          ],
+          "texture": "#main"
+        },
+        "east": {
+          "uv": [
+            12.0,
+            12.25,
+            12.25,
+            12.5
+          ],
+          "texture": "#main"
+        }
+      }
+    },
+    {
+      "name": "salmon_6_0",
+      "from": [
+        5,
+        4,
+        0
+      ],
+      "to": [
+        8,
+        5,
+        1
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            12.0,
+            12.5,
+            12.75,
+            12.75
+          ],
+          "texture": "#main"
+        },
+        "south": {
+          "uv": [
+            12.75,
+            12.5,
+            12.0,
+            12.75
+          ],
+          "texture": "#main"
+        },
+        "up": {
+          "uv": [
+            12.0,
+            12.5,
+            12.75,
+            12.75
+          ],
+          "texture": "#main"
+        },
+        "down": {
+          "uv": [
+            12.0,
+            12.5,
+            12.75,
+            12.75
+          ],
+          "texture": "#main"
+        },
+        "west": {
+          "uv": [
+            12.5,
+            12.5,
+            12.75,
+            12.75
+          ],
+          "texture": "#main"
+        },
+        "east": {
+          "uv": [
+            12.0,
+            12.5,
+            12.25,
+            12.75
+          ],
+          "texture": "#main"
+        }
+      }
+    },
+    {
+      "name": "salmon_7_1",
+      "from": [
+        6,
+        3,
+        0
+      ],
+      "to": [
+        7,
+        4,
+        1
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            12.25,
+            12.75,
+            12.5,
+            13.0
+          ],
+          "texture": "#main"
+        },
+        "south": {
+          "uv": [
+            12.5,
+            12.75,
+            12.25,
+            13.0
+          ],
+          "texture": "#main"
+        },
+        "up": {
+          "uv": [
+            12.25,
+            12.75,
+            12.5,
+            13.0
+          ],
+          "texture": "#main"
+        },
+        "down": {
+          "uv": [
+            12.25,
+            12.75,
+            12.5,
+            13.0
+          ],
+          "texture": "#main"
+        },
+        "west": {
+          "uv": [
+            12.25,
+            12.75,
+            12.5,
+            13.0
+          ],
+          "texture": "#main"
+        },
+        "east": {
+          "uv": [
+            12.25,
+            12.75,
+            12.5,
+            13.0
+          ],
+          "texture": "#main"
+        }
+      }
+    }
+  ]
+}

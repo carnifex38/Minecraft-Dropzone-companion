@@ -1,18 +1,138 @@
 {
   "variants": {
-    "facing=north": {
-      "model": "dropzone:block/work_site_marker"
+    "facing=north,look=mining": {
+      "model": "dropzone:block/work_site_mining"
     },
-    "facing=east": {
-      "model": "dropzone:block/work_site_marker",
+    "facing=east,look=mining": {
+      "model": "dropzone:block/work_site_mining",
       "y": 90
     },
-    "facing=south": {
-      "model": "dropzone:block/work_site_marker",
+    "facing=south,look=mining": {
+      "model": "dropzone:block/work_site_mining",
       "y": 180
     },
-    "facing=west": {
-      "model": "dropzone:block/work_site_marker",
+    "facing=west,look=mining": {
+      "model": "dropzone:block/work_site_mining",
+      "y": 270
+    },
+    "facing=north,look=wood_cutting": {
+      "model": "dropzone:block/work_site_wood_cutting"
+    },
+    "facing=east,look=wood_cutting": {
+      "model": "dropzone:block/work_site_wood_cutting",
+      "y": 90
+    },
+    "facing=south,look=wood_cutting": {
+      "model": "dropzone:block/work_site_wood_cutting",
+      "y": 180
+    },
+    "facing=west,look=wood_cutting": {
+      "model": "dropzone:block/work_site_wood_cutting",
+      "y": 270
+    },
+    "facing=north,look=farming": {
+      "model": "dropzone:block/work_site_farming"
+    },
+    "facing=east,look=farming": {
+      "model": "dropzone:block/work_site_farming",
+      "y": 90
+    },
+    "facing=south,look=farming": {
+      "model": "dropzone:block/work_site_farming",
+      "y": 180
+    },
+    "facing=west,look=farming": {
+      "model": "dropzone:block/work_site_farming",
+      "y": 270
+    },
+    "facing=north,look=husbandry": {
+      "model": "dropzone:block/work_site_husbandry"
+    },
+    "facing=east,look=husbandry": {
+      "model": "dropzone:block/work_site_husbandry",
+      "y": 90
+    },
+    "facing=south,look=husbandry": {
+      "model": "dropzone:block/work_site_husbandry",
+      "y": 180
+    },
+    "facing=west,look=husbandry": {
+      "model": "dropzone:block/work_site_husbandry",
+      "y": 270
+    },
+    "facing=north,look=fishing": {
+      "model": "dropzone:block/work_site_fishing"
+    },
+    "facing=east,look=fishing": {
+      "model": "dropzone:block/work_site_fishing",
+      "y": 90
+    },
+    "facing=south,look=fishing": {
+      "model": "dropzone:block/work_site_fishing",
+      "y": 180
+    },
+    "facing=west,look=fishing": {
+      "model": "dropzone:block/work_site_fishing",
+      "y": 270
+    },
+    "facing=north,look=crafting": {
+      "model": "dropzone:block/work_site_crafting"
+    },
+    "facing=east,look=crafting": {
+      "model": "dropzone:block/work_site_crafting",
+      "y": 90
+    },
+    "facing=south,look=crafting": {
+      "model": "dropzone:block/work_site_crafting",
+      "y": 180
+    },
+    "facing=west,look=crafting": {
+      "model": "dropzone:block/work_site_crafting",
+      "y": 270
+    },
+    "facing=north,look=cooking": {
+      "model": "dropzone:block/work_site_cooking"
+    },
+    "facing=east,look=cooking": {
+      "model": "dropzone:block/work_site_cooking",
+      "y": 90
+    },
+    "facing=south,look=cooking": {
+      "model": "dropzone:block/work_site_cooking",
+      "y": 180
+    },
+    "facing=west,look=cooking": {
+      "model": "dropzone:block/work_site_cooking",
+      "y": 270
+    },
+    "facing=north,look=smelting": {
+      "model": "dropzone:block/work_site_smelting"
+    },
+    "facing=east,look=smelting": {
+      "model": "dropzone:block/work_site_smelting",
+      "y": 90
+    },
+    "facing=south,look=smelting": {
+      "model": "dropzone:block/work_site_smelting",
+      "y": 180
+    },
+    "facing=west,look=smelting": {
+      "model": "dropzone:block/work_site_smelting",
+      "y": 270
+    },
+    "facing=north,look=storehouse": {
+      "model": "dropzone:block/work_site_storehouse"
+    },
+    "facing=east,look=storehouse": {
+      "model": "dropzone:block/work_site_storehouse",
+      "y": 90
+    },
+    "facing=south,look=storehouse": {
+      "model": "dropzone:block/work_site_storehouse",
+      "y": 180
+    },
+    "facing=west,look=storehouse": {
+      "model": "dropzone:block/work_site_storehouse",
       "y": 270
     }
   }

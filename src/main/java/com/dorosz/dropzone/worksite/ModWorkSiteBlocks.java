@@ -13,6 +13,6 @@ public class ModWorkSiteBlocks {
     public static final DeferredBlock<WorkSiteMarkerBlock> WORK_SITE_MARKER = BLOCKS.registerBlock(
             "work_site_marker",
             WorkSiteMarkerBlock::new,
-            BlockBehaviour.Properties.of().strength(3.5F).sound(SoundType.STONE)
+            BlockBehaviour.Properties.of().strength(3.5F).sound(SoundType.STONE).noOcclusion()
     );
 }
