@@ -48,6 +48,7 @@ class SparringBellLayoutTest {
         parts.add(frame.arenaSizeButton());
         parts.add(frame.showArenaButton());
         parts.add(frame.moveArenaButton());
+        parts.add(frame.talentsButton());
         parts.add(frame.sizeButton());
         parts.add(frame.matchButton());
         parts.add(frame.restoreButton());

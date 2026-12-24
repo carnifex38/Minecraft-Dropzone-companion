@@ -31,6 +31,7 @@ public final class SparringBellRequests {
             case REMOVE -> bell.remove(player, payload.companionId());
             case SET_TEAM_SIZE -> bell.setTeamSize(payload.value());
             case SET_MATCH_RULE -> bell.setMatchRule(payload.value());
+            case SET_TALENTS -> bell.setTalents(payload.value());
             case SET_PAD_SIDE -> bell.setPadSide(payload.pad(), payload.value());
             case SET_RESTORE_HEALTH -> bell.setRestoreHealth(payload.value() != 0);
             case RING -> bell.ring(player);

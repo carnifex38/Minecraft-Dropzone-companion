@@ -19,6 +19,8 @@ import com.dorosz.dropzone.sparring.SparringMatchRule;
 import com.dorosz.dropzone.sparring.SparringRecord;
 import com.dorosz.dropzone.sparring.SparringPhase;
 import com.dorosz.dropzone.sparring.SparringRules;
+import com.dorosz.dropzone.sparring.SparringTalents;
+import com.dorosz.dropzone.growth.state.GrowthLevels;
 import com.dorosz.dropzone.sparring.SparringRules.OutcomeKind;
 import com.dorosz.dropzone.sparring.SparringRules.RingResult;
 import com.dorosz.dropzone.sparring.SparringYieldEvent;
@@ -630,6 +632,39 @@ public final class SparringBellGameTests {
             helper.assertValueEqual(first.getSparringRecord(), new SparringRecord(1, 0, 0, 1, 1), "a bout of their own goes on the record");
             assertBackTo(helper, first, CompanionMode.HOME, "the winner of the bout");
             assertBackTo(helper, second, CompanionMode.HOME, "the loser of the bout");
+        }));
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void theBellsTalentsRuleSwitchesAFightersTalentsOffForTheMatchOnly(GameTestHelper helper) {
+        Ring ring = Ring.forADuel(helper);
+        ServerPlayer owner = ring.scene.owner(9, 22);
+        CompanionEntity red = ring.fighter(owner, 12, 15, CompanionMode.WANDER, false);
+        CompanionEntity blue = ring.fighter(owner, 18, 15, CompanionMode.WANDER, false);
+        float plainHealth = red.getMaxHealth();
+        red.growth().setCombatXp(GrowthLevels.maxXp(50));
+        red.growth().recordPick("combat", 0, "dropzone:tough");
+        red.growthRuntime().refresh(red);
+        float toughHealth = red.getMaxHealth();
+        helper.assertTrue(toughHealth > plainHealth, "test setup: the Tough talent raises the fighter's health");
+        helper.assertValueEqual(ring.bell.talents(), SparringTalents.COMBAT_ONLY, "the talents rule of a new bell");
+        helper.assertTrue(ring.bell.setTalents(SparringTalents.OFF.ordinal()), "the bell takes the rule that switches talents off");
+        helper.assertTrue(!ring.bell.setTalents(7), "a rule that does not exist is refused");
+        helper.assertValueEqual(reloaded(ring).talents(), SparringTalents.OFF, "the rule a saved bell loads with");
+        ring.put(owner, red, SparringRules.RED, 0);
+        ring.put(owner, blue, SparringRules.BLUE, 0);
+        red.growthRuntime().refreshIfStale(red);
+        helper.assertValueEqual(red.getMaxHealth(), toughHealth, "talents stay on while the fighter only waits on its pad");
+        helper.assertValueEqual(ring.bell.ring(owner), RingResult.STARTS, "the bell starts the match");
+        helper.assertTrue(!ring.bell.setTalents(SparringTalents.ALL.ordinal()), "the rule cannot change during a match");
+        red.growthRuntime().refreshIfStale(red);
+        helper.assertValueEqual(red.getMaxHealth(), plainHealth, "with talents off the fighter has its plain health in the match");
+        ring.bell.skipTheEntrance();
+        ring.knockDown(blue, red);
+
+        helper.runAfterDelay(TICKS_FOR_THE_BELL_TO_NOTICE, () -> ring.finish(() -> {
+            red.growthRuntime().refreshIfStale(red);
+            helper.assertValueEqual(red.getMaxHealth(), toughHealth, "the talents are back when the match is over");
         }));
     }
 

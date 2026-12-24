@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.Predicate;
 
+import com.dorosz.dropzone.growth.GrowthMeter;
 import com.dorosz.dropzone.growth.data.GrowthDefinitions;
 import com.dorosz.dropzone.growth.data.PerkDefinition;
 import com.dorosz.dropzone.growth.data.TreeDefinition;
@@ -28,10 +29,14 @@ public final class ActiveGrowthCompiler {
     private record PickedPerk(PerkDefinition perk, int tierIndex) {}
 
     public static ActiveGrowth compile(Inputs inputs) {
+        return compile(inputs, meter -> true);
+    }
+
+    public static ActiveGrowth compile(Inputs inputs, Predicate<GrowthMeter> metersInForce) {
         if (!inputs.definitions().rules().enabled() || inputs.tree().isEmpty() || inputs.growth().pickCount() == 0) {
             return ActiveGrowth.NONE;
         }
-        List<PickedPerk> picked = pickedPerks(inputs);
+        List<PickedPerk> picked = pickedPerks(inputs, metersInForce);
         double masteryFactor = masteryFactor(picked);
         ActiveGrowth.Builder builder = new ActiveGrowth.Builder();
         for (PickedPerk entry : picked) {
@@ -48,9 +53,12 @@ public final class ActiveGrowthCompiler {
         return compiled.isInert() ? ActiveGrowth.NONE : compiled;
     }
 
-    private static List<PickedPerk> pickedPerks(Inputs inputs) {
+    private static List<PickedPerk> pickedPerks(Inputs inputs, Predicate<GrowthMeter> metersInForce) {
         List<PickedPerk> picked = new ArrayList<>();
         for (TreeDefinition.Track track : inputs.tree().get().tracks()) {
+            if (!metersInForce.test(track.meter())) {
+                continue;
+            }
             for (int tierIndex = 0; tierIndex < track.tiers().size(); tierIndex++) {
                 Optional<String> perkId = inputs.growth().pickAt(track.id(), tierIndex);
                 if (perkId.isEmpty()) {

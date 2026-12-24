@@ -12,6 +12,7 @@ import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 
+import com.dorosz.dropzone.sparring.SparringTalents;
 import com.dorosz.dropzone.growth.GrowthLane;
 import com.dorosz.dropzone.growth.GrowthMeter;
 import com.dorosz.dropzone.growth.data.GrowthDefinitions;
@@ -26,6 +27,18 @@ class ActiveGrowthCompilerTest {
 
     private static double dealt(ActiveGrowth active, ConditionFacts facts) {
         return active.dealtBonus(facts, 0, TIMERS, 0L);
+    }
+
+    @Test
+    void aSparringRuleLeavesOutTheTracksItSwitchesOff() {
+        GrowthDefinitions definitions = ShippedGrowthData.definitions();
+        ActiveGrowthCompiler.Inputs inputs = new ActiveGrowthCompiler.Inputs(
+                definitions, definitions.defaultTree(), ShippedGrowthData.picks("combat/0/fierce", "heart/1/brave_heart"),
+                50, RelationshipTier.BONDED, id -> true);
+        assertEquals(0.2D, dealt(ActiveGrowthCompiler.compile(inputs), ShippedGrowthData.calm()), 1.0e-9D);
+        assertEquals(0.2D, dealt(ActiveGrowthCompiler.compile(inputs, SparringTalents.ALL::allows), ShippedGrowthData.calm()), 1.0e-9D);
+        assertEquals(0.1D, dealt(ActiveGrowthCompiler.compile(inputs, SparringTalents.COMBAT_ONLY::allows), ShippedGrowthData.calm()), 1.0e-9D);
+        assertSame(ActiveGrowth.NONE, ActiveGrowthCompiler.compile(inputs, SparringTalents.OFF::allows));
     }
 
     @Test

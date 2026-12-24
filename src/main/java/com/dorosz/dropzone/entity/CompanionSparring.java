@@ -6,6 +6,7 @@ import java.util.UUID;
 import javax.annotation.Nullable;
 
 import com.dorosz.dropzone.homebase.CompanionParty;
+import com.dorosz.dropzone.sparring.SparringTalents;
 import com.dorosz.dropzone.sparring.SparringArena;
 import com.dorosz.dropzone.sparring.SparringBellBlockEntity;
 import com.dorosz.dropzone.sparring.SparringRole;
@@ -35,6 +36,7 @@ public final class CompanionSparring {
     @Nullable
     private BlockPos arenaCentre;
     private boolean fighting;
+    private SparringTalents talents = SparringTalents.ALL;
     private boolean committedToAMatch;
     @Nullable
     private SparringRole role;
@@ -122,6 +124,16 @@ public final class CompanionSparring {
 
     public boolean isCommittedToAMatch() {
         return this.committedToAMatch;
+    }
+
+    public SparringTalents talentsInForce() {
+        return this.bellPos != null && this.committedToAMatch ? this.talents : SparringTalents.ALL;
+    }
+
+    public void takeTalentsRule(SparringTalents rule) {
+        if (this.bellPos != null) {
+            this.talents = rule;
+        }
     }
 
     public void takeSide(int combatSide) {
@@ -270,6 +282,7 @@ public final class CompanionSparring {
         tag.put("ArenaCentre", NbtUtils.writeBlockPos(this.arenaCentre()));
         tag.putBoolean("Fighting", this.fighting);
         tag.putBoolean("Committed", this.committedToAMatch);
+        tag.putString("Talents", this.talents.name());
         tag.putString("PreviousMode", this.previousMode.name());
         if (this.previousStayPost != null) {
             tag.put("PreviousStayPost", NbtUtils.writeBlockPos(this.previousStayPost));
@@ -294,6 +307,7 @@ public final class CompanionSparring {
         this.bellPos = bell.get();
         this.padPos = pad.get();
         this.side = tag.getInt("Side");
+        this.talents = tag.contains("Talents") ? SparringTalents.byName(tag.getString("Talents")) : SparringTalents.ALL;
         this.arenaCentre = NbtUtils.readBlockPos(tag, "ArenaCentre").orElse(null);
         this.arena = tag.contains("ArenaSize")
                 ? new SparringArena(SparringArena.Shape.byName(tag.getString("ArenaShape")), tag.getInt("ArenaSize"))

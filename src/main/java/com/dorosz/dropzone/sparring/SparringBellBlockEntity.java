@@ -127,6 +127,7 @@ public class SparringBellBlockEntity extends BlockEntity {
     private final int[] points = new int[SparringRules.MOST_FIGHTERS];
     private boolean freeForAll;
     private boolean boutOfTheirOwn;
+    private SparringTalents talents = SparringTalents.DEFAULT;
     private long matchEndsAtGameTime;
     private SparringRules.Outcome lastOutcome = SparringRules.Outcome.UNDECIDED;
     private boolean linkedSinceLoading;
@@ -229,6 +230,19 @@ public class SparringBellBlockEntity extends BlockEntity {
 
     public int matchTicks() {
         return this.matchTicks;
+    }
+
+    public SparringTalents talents() {
+        return this.talents;
+    }
+
+    public boolean setTalents(int index) {
+        if (this.phase != SparringPhase.LOBBY || !SparringTalents.isAllowed(index) || index == this.talents.ordinal()) {
+            return false;
+        }
+        this.talents = SparringTalents.byIndex(index);
+        this.sync();
+        return true;
     }
 
     public boolean isABoutOfTheirOwn() {
@@ -719,6 +733,7 @@ public class SparringBellBlockEntity extends BlockEntity {
             }
             if (pad.fighter != null && serverLevel.getEntity(pad.fighter.companionId) instanceof CompanionEntity companion) {
                 companion.sparring().takeSide(this.combatSide(pad));
+                companion.sparring().takeTalentsRule(this.talents);
                 companion.sparring().commitToTheMatch();
             }
         }
@@ -1184,6 +1199,7 @@ public class SparringBellBlockEntity extends BlockEntity {
         super.saveAdditional(tag, registries);
         tag.putInt("TeamSize", this.teamSize);
         tag.putBoolean("FreeForAll", this.freeForAll);
+        tag.putString("Talents", this.talents.name());
         tag.putBoolean("BoutOfTheirOwn", this.boutOfTheirOwn);
         tag.putBoolean("RestoreHealth", this.restoreHealth);
         tag.putString("ArenaShape", this.arena.shape().name());
@@ -1239,6 +1255,7 @@ public class SparringBellBlockEntity extends BlockEntity {
         super.loadAdditional(tag, registries);
         this.teamSize = SparringRules.clampTeamSize(tag.getInt("TeamSize"));
         this.freeForAll = tag.getBoolean("FreeForAll");
+        this.talents = SparringTalents.byName(tag.getString("Talents"));
         this.boutOfTheirOwn = tag.getBoolean("BoutOfTheirOwn");
         this.restoreHealth = !tag.contains("RestoreHealth") || tag.getBoolean("RestoreHealth");
         this.arena = tag.contains("ArenaSize")

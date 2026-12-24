@@ -7,6 +7,7 @@ import java.util.UUID;
 
 import javax.annotation.Nullable;
 
+import com.dorosz.dropzone.sparring.SparringTalents;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.growth.GrowthService;
 import com.dorosz.dropzone.growth.data.GrowthDefinitions;
@@ -27,7 +28,8 @@ public final class GrowthRuntime {
             int structureRevision,
             int combatLevel,
             @Nullable UUID owner,
-            RelationshipTier bondTier
+            RelationshipTier bondTier,
+            SparringTalents talents
     ) {}
 
     private ActiveGrowth active = ActiveGrowth.NONE;
@@ -75,7 +77,7 @@ public final class GrowthRuntime {
                         current.combatLevel(),
                         current.bondTier(),
                         GrowthAttributeModifiers::isKnown
-                ));
+                ), current.talents()::allows);
         this.timers.adaptTo(this.active);
         this.resolveAttributeHolders();
         this.registerAura(current.owner(), companion.getId());
@@ -139,7 +141,8 @@ public final class GrowthRuntime {
                 growth.structureRevision(),
                 GrowthService.combatLevel(growth, definitions),
                 owner,
-                tier
+                tier,
+                companion.sparring().talentsInForce()
         );
     }
 
