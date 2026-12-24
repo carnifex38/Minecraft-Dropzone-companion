@@ -56,6 +56,20 @@ public final class SparringRules {
         return atHome && hasABed && blocksFromTheBedToTheBell <= workRadius;
     }
 
+    public static final int SHORTEST_WAIT_BETWEEN_EXCITED_HOPS_TICKS = 20 * 3;
+    public static final int LONGEST_WAIT_BETWEEN_EXCITED_HOPS_TICKS = 20 * 10;
+    public static final int SECOND_HOP_FOLLOWS_AFTER_TICKS = 12;
+    public static final float CHANCE_OF_A_SECOND_HOP = 0.3F;
+
+    public static int waitUntilTheNextExcitedHop(float roll, float secondHopRoll) {
+        if (secondHopRoll < CHANCE_OF_A_SECOND_HOP) {
+            return SECOND_HOP_FOLLOWS_AFTER_TICKS;
+        }
+        float clamped = Math.max(0.0F, Math.min(1.0F, roll));
+        return SHORTEST_WAIT_BETWEEN_EXCITED_HOPS_TICKS
+                + Math.round(clamped * (LONGEST_WAIT_BETWEEN_EXCITED_HOPS_TICKS - SHORTEST_WAIT_BETWEEN_EXCITED_HOPS_TICKS));
+    }
+
     public static boolean mayBeRung(boolean everySideHasAFighter, boolean aFighterIsStillOnItsWay) {
         return everySideHasAFighter && !aFighterIsStillOnItsWay;
     }

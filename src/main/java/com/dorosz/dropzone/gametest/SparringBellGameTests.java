@@ -518,6 +518,7 @@ public final class SparringBellGameTests {
             helper.assertTrue(idle.position().distanceToSqr(spot) <= 1.0D, "the spectator walked to its spot, " + idle.position().distanceTo(spot) + " blocks away, at " + idle.position() + " for " + spot
                             + ", path done " + idle.getNavigation().isDone() + ", target " + idle.getTarget() + ", watching " + idle.sparring().isWatching());
             helper.assertTrue(lookedAtAFighterFromItsSpot[0], "the spectator looks at a fighter from its spot");
+            helper.assertTrue(idle.sparring().excitedHops() >= 1, "the spectator hopped with excitement while the fight went on");
             helper.assertTrue(ring.bell.isWatchedBy(idle.getUUID()), "the bell knows its spectator");
             ring.knockDown(blue, red);
         });

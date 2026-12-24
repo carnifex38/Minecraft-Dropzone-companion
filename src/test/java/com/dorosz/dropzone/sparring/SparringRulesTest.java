@@ -191,4 +191,12 @@ class SparringRulesTest {
         assertFalse(SparringRules.mayBeRung(true, true));
         assertFalse(SparringRules.mayBeRung(false, false));
     }
+
+    @Test
+    void aSpectatorHopsEveryFewSecondsAndSometimesTwiceInARow() {
+        assertEquals(SparringRules.SHORTEST_WAIT_BETWEEN_EXCITED_HOPS_TICKS, SparringRules.waitUntilTheNextExcitedHop(0.0F, 1.0F));
+        assertEquals(SparringRules.LONGEST_WAIT_BETWEEN_EXCITED_HOPS_TICKS, SparringRules.waitUntilTheNextExcitedHop(1.0F, 1.0F));
+        assertEquals(SparringRules.SECOND_HOP_FOLLOWS_AFTER_TICKS, SparringRules.waitUntilTheNextExcitedHop(1.0F, 0.0F));
+        assertEquals(SparringRules.SHORTEST_WAIT_BETWEEN_EXCITED_HOPS_TICKS, SparringRules.waitUntilTheNextExcitedHop(0.5F, SparringRules.CHANCE_OF_A_SECOND_HOP) - 70);
+    }
 }

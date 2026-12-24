@@ -9,6 +9,7 @@ import com.dorosz.dropzone.homebase.CompanionParty;
 import com.dorosz.dropzone.sparring.SparringTalents;
 import com.dorosz.dropzone.sparring.SparringArena;
 import com.dorosz.dropzone.sparring.SparringBellBlockEntity;
+import com.dorosz.dropzone.sparring.SparringPhase;
 import com.dorosz.dropzone.sparring.SparringRole;
 import com.dorosz.dropzone.sparring.SparringRules;
 
@@ -50,6 +51,7 @@ public final class CompanionSparring {
     private BlockPos watchedBell;
     @Nullable
     private Vec3 watchSpot;
+    private int excitedHops;
 
     CompanionSparring(CompanionEntity companion) {
         this.companion = companion;
@@ -230,6 +232,26 @@ public final class CompanionSparring {
     public void stopWatching() {
         this.watchedBell = null;
         this.watchSpot = null;
+    }
+
+    public boolean isWatchingAFightInFullSwing() {
+        return this.watchedBell != null
+                && this.companion.level().isLoaded(this.watchedBell)
+                && this.companion.level().getBlockEntity(this.watchedBell) instanceof SparringBellBlockEntity bell
+                && bell.phase() == SparringPhase.RUNNING;
+    }
+
+    public boolean hopWithExcitement() {
+        if (this.watchedBell == null || this.companion.getTarget() != null || !this.companion.onGround()) {
+            return false;
+        }
+        this.companion.getJumpControl().jump();
+        this.excitedHops++;
+        return true;
+    }
+
+    public int excitedHops() {
+        return this.excitedHops;
     }
 
     public void cheer() {
