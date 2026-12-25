@@ -2223,6 +2223,8 @@ Live feedback after milestone 4 shipped drove several rounds of visual and scope
 
 **The character counter sits below the Bio box, not under Save Bio (2026-12-06).** Vanilla's `MultiLineEditBox` draws its `n/256` counter just below its own bottom edge (4 pixels, `VANILLA_EDIT_BOX_COUNTER_OFFSET`), outside the widget's bounds, so a Save Bio button placed straight under the box overlapped the number. The row now reserves the offset plus one text line before the button.
 
+**The Bio display takes the mouse wheel only over itself, and only with text to scroll (2026-12-25).** Vanilla's `AbstractScrollWidget.mouseScrolled` returns true wherever the pointer is, so `CompanionScreen.mouseScrolled` handing every wheel turn to `bioDisplay` first meant the Info card could never scroll; nobody saw it until the food taste rows made the card taller than the window. `ScrollableTextBox.takesTheWheelAt` (scrollbar visible and pointer over the box) now gates that hand-off, so a short bio lets the wheel through to the card even with the pointer on it.
+
 **Deliberately not built:** the previously-floated "companion randomly gives something back" idea (still underspecified); a true rich-text editor beyond vanilla's own multi-line widget (cursor/selection across wrapped lines is already handled by the vanilla widget itself; nothing beyond that was asked for).
 
 Validated by GameTest throughout the data/logic layer (gift category resolution, affinity lookup, the sync round-trip for gift affinities and both bio fields, the reward-chance mechanic checked over 100 trials); the Info tab's own layout, chip rendering, and Bio's widget-mode switching are untested client-rendering code, consistent with how this GUI package is tested throughout.

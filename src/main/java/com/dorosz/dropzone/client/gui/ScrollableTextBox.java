@@ -29,6 +29,10 @@ public final class ScrollableTextBox extends AbstractScrollWidget {
         this.lines = Minecraft.getInstance().font.split(text, w - PADDING * 2);
     }
 
+    public boolean takesTheWheelAt(double mouseX, double mouseY) {
+        return this.scrollbarVisible() && this.isMouseOver(mouseX, mouseY);
+    }
+
     @Override
     protected int getInnerHeight() {
         return this.lines.size() * Minecraft.getInstance().font.lineHeight + PADDING * 2;

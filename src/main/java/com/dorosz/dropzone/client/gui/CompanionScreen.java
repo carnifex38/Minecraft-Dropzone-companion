@@ -2411,7 +2411,8 @@ public class CompanionScreen extends Screen {
         if (this.bioEditBox != null && this.bioEditBox.isMouseOver(mouseX, mouseY) && this.bioEditBox.mouseScrolled(mouseX, mouseY, scrollX, scrollY)) {
             return true;
         }
-        if (this.bioDisplay != null && this.bioDisplay.mouseScrolled(mouseX, mouseY, scrollX, scrollY)) {
+        if (this.bioDisplay != null && this.bioDisplay.takesTheWheelAt(mouseX, mouseY)
+                && this.bioDisplay.mouseScrolled(mouseX, mouseY, scrollX, scrollY)) {
             return true;
         }
         ChoiceScrollRegion scrolled = scrollY == 0.0D ? null : this.choiceScrollAt(mouseX, mouseY, false);
