@@ -30,7 +30,7 @@ public class CompanionWatchSparringGoal extends Goal {
 
     public CompanionWatchSparringGoal(CompanionEntity companion) {
         this.companion = companion;
-        this.setFlags(EnumSet.of(Goal.Flag.MOVE, Goal.Flag.LOOK));
+        this.setFlags(EnumSet.of(Goal.Flag.MOVE));
     }
 
     @Override

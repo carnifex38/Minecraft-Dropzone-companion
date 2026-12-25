@@ -5,7 +5,9 @@ import java.util.List;
 
 import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.ai.combat.WideSwingTargets;
+import com.dorosz.dropzone.ai.CompanionWatchSparringGoal;
 import com.dorosz.dropzone.entity.CombatStance;
+import net.minecraft.world.entity.ai.goal.Goal;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.CompanionMode;
 import com.dorosz.dropzone.entity.ModEntityTypes;
@@ -555,6 +557,15 @@ public final class SparringBellGameTests {
 
     private static final int A_MATCH_LONG_ENOUGH_FOR_EVERY_SPECTATOR_TO_ARRIVE = 5;
 
+    @GameTest(template = "empty")
+    public static void aGlanceAtSomeoneNearbyCannotTakeASpectatorOffItsWalk(GameTestHelper helper) {
+        OpenFloorScene scene = new OpenFloorScene(helper);
+        CompanionEntity companion = scene.swordCompanion(scene.owner(9, 22), 12, 15, CombatStance.REACTIVE);
+        helper.assertFalse(new CompanionWatchSparringGoal(companion).getFlags().contains(Goal.Flag.LOOK),
+                "the watching goal must not need the look flag: a higher look goal would stop it and let the companion wander into the arena");
+        helper.succeed();
+    }
+
     @GameTest(template = "empty", timeoutTicks = 700)
     public static void spectatorsSprintToTheirSpotsRoundTheOutsideOfTheArena(GameTestHelper helper) {
         Ring ring = Ring.forADuel(helper);
@@ -594,8 +605,13 @@ public final class SparringBellGameTests {
             for (CompanionEntity spectator : crowd) {
                 Vec3 fromTheCentre = spectator.position().subtract(centre);
                 java.util.ArrayDeque<String> trail = trails.computeIfAbsent(spectator, ignored -> new java.util.ArrayDeque<>());
-                trail.addLast(String.format(java.util.Locale.ROOT, "(%.1f,%.1f%s%s)", fromTheCentre.x, fromTheCentre.z, spectator.isSprinting() ? " s" : "", spectator.hurtTime > 0 ? " hurt" : ""));
-                if (trail.size() > 60) {
+                trail.addLast(String.format(java.util.Locale.ROOT, "(%.1f,%.1f%s%s)", fromTheCentre.x, fromTheCentre.z, spectator.isSprinting() ? " s" : "", spectator.hurtTime > 0 ? " hurt" : "")
+                        + (spectator.getTarget() != null ? "T=" + spectator.getTarget().getClass().getSimpleName() : "")
+                        + spectator.goalSelector.getAvailableGoals().stream().filter(net.minecraft.world.entity.ai.goal.WrappedGoal::isRunning)
+                                .map(goal -> goal.getGoal().getClass().getSimpleName().replace("Companion", "").replace("Goal", ""))
+                                .filter(name -> !name.contains("Social") && !name.contains("Bark") && !name.contains("Speech"))
+                                .collect(java.util.stream.Collectors.joining("+", "[", "]")));
+                if (trail.size() > 12) {
                     trail.removeFirst();
                 }
                 if (walkedThroughTheArena[0] == null && ring.bell.arena().contains(fromTheCentre.x, fromTheCentre.z, 0.0D)) {
