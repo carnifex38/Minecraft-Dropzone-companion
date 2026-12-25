@@ -80,6 +80,9 @@ final class CompanionRosterWidget extends AbstractWidget {
         g.fill(left, top, right, top + CARD_HEIGHT, selected ? SELECTED_FILL : hovered ? HOVER_FILL : IDLE_FILL);
         GuiTheme.drawPanelBorder(g, left, top, right, top + CARD_HEIGHT, selected ? GuiTheme.ACCENT_COLOR() : GuiTheme.CARD_BORDER);
         PlayerFaceRenderer.draw(g, SkinLibrary.textureFor(entry.skinId(), entry.skinUrl()), left + HEAD_INSET, top + HEAD_INSET, HEAD_SIZE);
+        if (entry.hasAPickWaiting()) {
+            PickWaitingBadge.drawOnFaceCorner(g, left + HEAD_INSET + HEAD_SIZE, top + HEAD_INSET);
+        }
 
         float scale = ScaledText.currentScale();
         int lineHeight = ScaledText.lineHeight(scale);
@@ -263,6 +266,9 @@ final class CompanionRosterWidget extends AbstractWidget {
             g.fill(tileLeft, top, tileLeft + TILE_SIZE, top + TILE_SIZE, isSelected ? SELECTED_FILL : i == hovered ? HOVER_FILL : IDLE_FILL);
             GuiTheme.drawPanelBorder(g, tileLeft, top, tileLeft + TILE_SIZE, top + TILE_SIZE, isSelected ? GuiTheme.ACCENT_COLOR() : GuiTheme.CARD_BORDER);
             PlayerFaceRenderer.draw(g, SkinLibrary.textureFor(entry.skinId(), entry.skinUrl()), tileLeft + TILE_HEAD_INSET, top + TILE_HEAD_INSET, TILE_SIZE - 2 * TILE_HEAD_INSET);
+            if (entry.hasAPickWaiting()) {
+                PickWaitingBadge.drawOnFaceCorner(g, tileLeft + TILE_SIZE - TILE_HEAD_INSET, top + TILE_HEAD_INSET);
+            }
         }
         g.disableScissor();
         if (hovered >= 0) {

@@ -9,6 +9,7 @@ import javax.annotation.Nullable;
 
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.CompanionMode;
+import com.dorosz.dropzone.growth.GrowthService;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
@@ -34,14 +35,14 @@ public final class CompanionRegistry extends SavedData {
             "dropzone_recall_wake", Comparator.comparingLong(ChunkPos::toLong), WAKE_TICKET_TIMEOUT_TICKS);
 
     public record Entry(UUID ownerUUID, String name, String skinId, String skinUrl, ResourceKey<Level> dimension, BlockPos blockPos, CompanionMode mode,
-                        long summonReadyAt, boolean awayRecovering, boolean readyNoticeOwed) {
+                        long summonReadyAt, boolean awayRecovering, boolean readyNoticeOwed, int picksWaiting) {
         public ChunkPos chunkPos() {
             return new ChunkPos(this.blockPos);
         }
 
         private Entry withReadyNoticeOwed(boolean owed) {
             return new Entry(this.ownerUUID, this.name, this.skinId, this.skinUrl, this.dimension, this.blockPos, this.mode,
-                    this.summonReadyAt, this.awayRecovering, owed);
+                    this.summonReadyAt, this.awayRecovering, owed, this.picksWaiting);
         }
     }
 
@@ -62,7 +63,7 @@ public final class CompanionRegistry extends SavedData {
         }
         get(serverLevel.getServer()).put(companion.getUUID(), ownerUUID, companion.getName().getString(),
                 companion.getSkinId(), companion.getSkinUrl(), serverLevel.dimension(), companion.blockPosition(), companion.getMode(),
-                companion.summonReadyAt(), companion.isAwayRecovering());
+                companion.summonReadyAt(), companion.isAwayRecovering(), GrowthService.picksWaiting(companion, ownerUUID));
     }
 
     public static void oweReadyNotice(MinecraftServer server, UUID companionUUID) {
@@ -131,11 +132,11 @@ public final class CompanionRegistry extends SavedData {
     }
 
     private void put(UUID companionUUID, UUID ownerUUID, String name, String skinId, String skinUrl, ResourceKey<Level> dimension,
-                     BlockPos blockPos, CompanionMode mode, long summonReadyAt, boolean awayRecovering) {
+                     BlockPos blockPos, CompanionMode mode, long summonReadyAt, boolean awayRecovering, int picksWaiting) {
         Entry previous = this.entries.get(companionUUID);
         boolean readyNoticeOwed = previous != null && previous.readyNoticeOwed() && awayRecovering;
         this.entries.put(companionUUID, new Entry(ownerUUID, name, skinId, skinUrl, dimension, blockPos.immutable(), mode,
-                summonReadyAt, awayRecovering, readyNoticeOwed));
+                summonReadyAt, awayRecovering, readyNoticeOwed, picksWaiting));
         this.setDirty();
     }
 
@@ -166,7 +167,8 @@ public final class CompanionRegistry extends SavedData {
                 String skinUrl = entryTag.getString("SkinUrl");
                 ResourceKey<Level> dimension = ResourceKey.create(Registries.DIMENSION, ResourceLocation.parse(entryTag.getString("Dimension")));
                 data.entries.put(companionUUID, new Entry(ownerUUID, name, skinId, skinUrl, dimension, blockPosFrom(entryTag), modeFrom(entryTag),
-                        entryTag.getLong("SummonReadyAt"), entryTag.getBoolean("AwayRecovering"), entryTag.getBoolean("ReadyNoticeOwed")));
+                        entryTag.getLong("SummonReadyAt"), entryTag.getBoolean("AwayRecovering"), entryTag.getBoolean("ReadyNoticeOwed"),
+                        entryTag.getInt("PicksWaiting")));
             } catch (RuntimeException ignored) {
 
             }
@@ -211,6 +213,7 @@ public final class CompanionRegistry extends SavedData {
             entryTag.putLong("SummonReadyAt", entry.getValue().summonReadyAt());
             entryTag.putBoolean("AwayRecovering", entry.getValue().awayRecovering());
             entryTag.putBoolean("ReadyNoticeOwed", entry.getValue().readyNoticeOwed());
+            entryTag.putInt("PicksWaiting", entry.getValue().picksWaiting());
             list.add(entryTag);
         }
         tag.put("Entries", list);

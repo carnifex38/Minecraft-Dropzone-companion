@@ -330,13 +330,14 @@ public final class DefeatRecoveryGameTests {
     public static void theCompanionListCarriesTheRecoveryClockThroughItsStreamCodec(GameTestHelper helper) {
         CompanionListPayload sent = new CompanionListPayload(List.of(new CompanionListPayload.Entry(
                 UUID.randomUUID(), "Micchan", "skin", "", "minecraft:overworld", new BlockPos(1, 2, 3), false, false, 0, 0,
-                CompanionMode.STAY, 20.0F, 20.0F, 123_456_789_012L, true)));
+                CompanionMode.STAY, 20.0F, 20.0F, 123_456_789_012L, true, 3)));
         FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer());
         CompanionListPayload.STREAM_CODEC.encode(buffer, sent);
         CompanionListPayload received = CompanionListPayload.STREAM_CODEC.decode(buffer);
         helper.assertValueEqual(received, sent, "the decoded companion list");
         helper.assertValueEqual(buffer.readableBytes(), 0, "bytes left over after decoding");
         helper.assertValueEqual(received.entries().get(0).ticksUntilSummon(123_456_788_012L), 1000L, "ticks until Summon from the decoded entry");
+        helper.assertValueEqual(received.entries().get(0).picksWaiting(), 3, "picks waiting from the decoded entry");
         helper.succeed();
     }
 

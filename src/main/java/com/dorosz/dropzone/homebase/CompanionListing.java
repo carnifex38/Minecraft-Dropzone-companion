@@ -10,6 +10,8 @@ import java.util.UUID;
 import com.dorosz.dropzone.ai.formation.FormationResolver;
 import com.dorosz.dropzone.ai.formation.FormationSlot;
 import com.dorosz.dropzone.entity.CompanionEntity;
+import com.dorosz.dropzone.growth.GrowthService;
+import com.dorosz.dropzone.growth.data.GrowthRegistry;
 import com.dorosz.dropzone.network.CompanionListPayload;
 
 import net.minecraft.core.BlockPos;
@@ -42,10 +44,15 @@ public final class CompanionListing {
                     companion != null ? companion.getHealth() : CompanionListPayload.Entry.HEALTH_UNKNOWN,
                     companion != null ? companion.getMaxHealth() : CompanionListPayload.Entry.HEALTH_UNKNOWN,
                     companion != null ? companion.summonReadyAt() : location.summonReadyAt(),
-                    companion != null ? companion.isAwayRecovering() : location.awayRecovering()));
+                    companion != null ? companion.isAwayRecovering() : location.awayRecovering(),
+                    companion != null ? GrowthService.picksWaiting(companion, owner.getUUID()) : lastKnownPicksWaiting(location)));
         }
         entries.sort(DISPLAY_ORDER);
         return new CompanionListPayload(entries);
+    }
+
+    private static int lastKnownPicksWaiting(CompanionRegistry.Entry location) {
+        return GrowthRegistry.definitions().rules().enabled() ? location.picksWaiting() : 0;
     }
 
     public static void send(ServerPlayer owner) {

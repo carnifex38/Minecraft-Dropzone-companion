@@ -14,12 +14,16 @@ import com.dorosz.dropzone.growth.state.CombatProgress;
 import com.dorosz.dropzone.growth.state.CombatXpAward;
 import com.dorosz.dropzone.growth.state.GrowthLevels;
 import com.dorosz.dropzone.growth.state.GrowthPicks;
+import com.dorosz.dropzone.homebase.CompanionListing;
+import com.dorosz.dropzone.homebase.CompanionRegistry;
+import com.dorosz.dropzone.network.CompanionListPayload;
 import com.dorosz.dropzone.social.PersonalityDefinition;
 import com.dorosz.dropzone.social.PersonalityRegistry;
 import com.dorosz.dropzone.social.RelationshipTier;
 
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.ExperienceOrb;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -178,6 +182,34 @@ public final class GrowthXpGameTests {
             discardAll(companion);
         }
         helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void theCompanionListCarriesThePicksWaitingLiveAndFromTheRegistry(GameTestHelper helper) {
+        ServerPlayer owner = GrowthEffectGameTests.owner(helper, 5);
+        CompanionEntity companion = learner(helper, owner, 2);
+        MinecraftServer server = helper.getLevel().getServer();
+        try {
+            CompanionRegistry.refresh(companion);
+            helper.assertValueEqual(listed(server, owner, companion).picksWaiting(), 4, "four Heart tiers wait for a Bonded companion at level 1");
+            helper.assertTrue(listed(server, owner, companion).hasAPickWaiting(), "a waiting pick shows the badge");
+            companion.growth().setCombatXp(GrowthLevels.totalXpForLevel(25));
+            helper.assertValueEqual(listed(server, owner, companion).picksWaiting(), 9, "a loaded companion is listed with its live count");
+            helper.assertValueEqual(CompanionRegistry.entryOf(server, companion.getUUID()).picksWaiting(), 4, "the registry keeps the count of its last refresh");
+            CompanionRegistry.refresh(companion);
+            helper.assertValueEqual(CompanionRegistry.entryOf(server, companion.getUUID()).picksWaiting(), 9, "the registry count after a refresh");
+        } finally {
+            CompanionRegistry.forget(server, companion.getUUID());
+            discardAll(companion);
+        }
+        helper.succeed();
+    }
+
+    private static CompanionListPayload.Entry listed(MinecraftServer server, ServerPlayer owner, CompanionEntity companion) {
+        return CompanionListing.build(server, owner).entries().stream()
+                .filter(entry -> entry.companionId().equals(companion.getUUID()))
+                .findFirst()
+                .orElseThrow();
     }
 
     @GameTest(template = "empty")

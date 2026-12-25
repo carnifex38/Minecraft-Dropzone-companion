@@ -19,7 +19,8 @@ import net.minecraft.resources.ResourceLocation;
 public record CompanionListPayload(List<Entry> entries) implements CustomPacketPayload {
     public record Entry(UUID companionId, String name, String skinId, String skinUrl, String dimensionId, BlockPos position,
                         boolean following, boolean manualSlot, int slotCol, int slotRow,
-                        CompanionMode mode, float health, float maxHealth, long summonReadyAt, boolean awayRecovering) {
+                        CompanionMode mode, float health, float maxHealth, long summonReadyAt, boolean awayRecovering,
+                        int picksWaiting) {
         public static final float HEALTH_UNKNOWN = -1.0F;
 
         public long ticksUntilSummon(long gameTime) {
@@ -28,6 +29,10 @@ public record CompanionListPayload(List<Entry> entries) implements CustomPacketP
 
         public Optional<FormationSlot> slot() {
             return FormationSlot.of(this.slotCol, this.slotRow);
+        }
+
+        public boolean hasAPickWaiting() {
+            return this.picksWaiting > 0;
         }
 
         public boolean healthKnown() {
@@ -50,7 +55,8 @@ public record CompanionListPayload(List<Entry> entries) implements CustomPacketP
         for (int i = 0; i < count; i++) {
             entries.add(new Entry(buffer.readUUID(), buffer.readUtf(), buffer.readUtf(), buffer.readUtf(), buffer.readUtf(),
                     buffer.readBlockPos(), buffer.readBoolean(), buffer.readBoolean(), buffer.readVarInt(), buffer.readVarInt(),
-                    buffer.readEnum(CompanionMode.class), buffer.readFloat(), buffer.readFloat(), buffer.readVarLong(), buffer.readBoolean()));
+                    buffer.readEnum(CompanionMode.class), buffer.readFloat(), buffer.readFloat(), buffer.readVarLong(), buffer.readBoolean(),
+                    buffer.readVarInt()));
         }
         return entries;
     }
@@ -73,6 +79,7 @@ public record CompanionListPayload(List<Entry> entries) implements CustomPacketP
             buffer.writeFloat(entry.maxHealth());
             buffer.writeVarLong(entry.summonReadyAt());
             buffer.writeBoolean(entry.awayRecovering());
+            buffer.writeVarInt(entry.picksWaiting());
         }
     }
 
