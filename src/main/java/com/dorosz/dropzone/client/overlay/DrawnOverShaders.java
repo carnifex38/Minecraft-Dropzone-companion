@@ -21,7 +21,7 @@ public final class DrawnOverShaders {
     private DrawnOverShaders() {}
 
     public static boolean isOn() {
-        return HealthBarConfig.DRAW_OVER_SHADERS.get();
+        return HealthBarConfig.OVER_SHADER_PACKS.get().drawsOverThePicture(ShaderPackInUse.now());
     }
 
     public static RenderLevelStageEvent.Stage stage() {

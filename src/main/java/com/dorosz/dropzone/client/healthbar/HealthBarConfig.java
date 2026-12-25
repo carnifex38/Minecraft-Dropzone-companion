@@ -1,5 +1,7 @@
 package com.dorosz.dropzone.client.healthbar;
 
+import com.dorosz.dropzone.client.overlay.OverShaderPacks;
+
 import net.neoforged.neoforge.common.ModConfigSpec;
 
 public final class HealthBarConfig {
@@ -8,7 +10,7 @@ public final class HealthBarConfig {
     public static final ModConfigSpec.EnumValue<HealthBarDisplay> DISPLAY;
     public static final ModConfigSpec.BooleanValue EPIC_FIGHT_TARGET_OUTLINE_ON_OWN_COMPANIONS;
     public static final ModConfigSpec.BooleanValue EPIC_FIGHT_STAMINA_STRIP;
-    public static final ModConfigSpec.BooleanValue DRAW_OVER_SHADERS;
+    public static final ModConfigSpec.EnumValue<OverShaderPacks> OVER_SHADER_PACKS;
 
     public static final ModConfigSpec SPEC;
 
@@ -31,9 +33,9 @@ public final class HealthBarConfig {
         builder.pop();
 
         builder.push("shaders");
-        DRAW_OVER_SHADERS = builder
-                .comment("For shader packs that turn a companion's name, speech bubble and health bar dark or black in front of blocks. ON draws the three after the shader pack has finished the picture, so the pack cannot change their colours. They then show in front of everything, your own hand included, and fade when a block is in the way. OFF draws them inside the world as the game normally does.")
-                .define("drawOverShaders", false);
+        OVER_SHADER_PACKS = builder
+                .comment("Some shader packs turn name tags, speech bubbles and health bars dark or black in front of blocks. Drawing them after the shader pack has finished the picture stops the pack changing their colours; they then show in front of everything, your own hand included, and fade when a block is in the way. This covers every name tag in the game, players included. AUTOMATIC does this only while an Iris shader pack is in use. ALWAYS does it all the time. NEVER draws them inside the world as the game normally does.")
+                .defineEnum("overShaderPacks", OverShaderPacks.AUTOMATIC);
         builder.pop();
 
         SPEC = builder.build();

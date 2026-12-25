@@ -27,7 +27,7 @@ import com.dorosz.dropzone.client.gui.SparringBellScreen;
 import com.dorosz.dropzone.client.gui.WorkSiteScreen;
 import com.dorosz.dropzone.client.healthbar.HealthBarRenderer;
 import com.dorosz.dropzone.client.healthbar.HealthBarTracker;
-import com.dorosz.dropzone.client.overlay.CompanionNameTagsOverShaders;
+import com.dorosz.dropzone.client.overlay.NameTagsOverShaders;
 import com.dorosz.dropzone.client.speech.SpeechBubbleRenderer;
 import com.dorosz.dropzone.client.wheel.PartyWheelController;
 import com.dorosz.dropzone.entity.CompanionEntity;
@@ -61,6 +61,7 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.client.event.RecipesUpdatedEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+import net.neoforged.neoforge.client.event.RenderNameTagEvent;
 import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
@@ -77,6 +78,11 @@ public class DropzoneClient {
         }
     }
 
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    static void onRenderNameTag(RenderNameTagEvent event) {
+        NameTagsOverShaders.onRenderNameTag(event);
+    }
+
     @SubscribeEvent
     static void onRenderLevelStage(RenderLevelStageEvent event) {
         PathDebugRenderer.onRenderLevelStage(event);
@@ -90,7 +96,7 @@ public class DropzoneClient {
         FishingLineRenderer.onRenderLevelStage(event);
         SpeechBubbleRenderer.onRenderLevelStage(event);
         HealthBarRenderer.onRenderLevelStage(event);
-        CompanionNameTagsOverShaders.onRenderLevelStage(event);
+        NameTagsOverShaders.onRenderLevelStage(event);
         OrderMarkerRenderer.onRenderLevelStage(event);
         AttackTargetOutline.onRenderLevelStage(event);
     }

@@ -1,6 +1,8 @@
 package com.dorosz.dropzone.client.overlay;
 
 import com.dorosz.dropzone.client.healthbar.HealthBarTracker;
+import java.lang.reflect.Method;
+
 import com.dorosz.dropzone.entity.CompanionEntity;
 
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -14,12 +16,18 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityAttachment;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.fml.util.ObfuscationReflectionHelper;
+import net.neoforged.neoforge.client.ClientHooks;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+import net.neoforged.neoforge.client.event.RenderNameTagEvent;
+import net.neoforged.neoforge.common.util.TriState;
 
-public final class CompanionNameTagsOverShaders {
+public final class NameTagsOverShaders {
     private static final float RENDER_SCALE = 0.025F;
     private static final double LIFT_ABOVE_THE_ATTACHMENT = 0.5D;
     private static final float BACKGROUND_OPACITY = 0.25F;
@@ -28,12 +36,38 @@ public final class CompanionNameTagsOverShaders {
 
     private static final Int2ObjectOpenHashMap<WaitingNameTag> WAITING = new Int2ObjectOpenHashMap<>();
 
-    private CompanionNameTagsOverShaders() {}
+    private NameTagsOverShaders() {}
 
-    private record WaitingNameTag(CompanionEntity companion, Component name, int packedLight) {}
+    private static final Method SHOULD_SHOW_NAME =
+            ObfuscationReflectionHelper.findMethod(EntityRenderer.class, "shouldShowName", Entity.class);
 
-    public static void drawLater(CompanionEntity companion, Component name, int packedLight) {
-        WAITING.put(companion.getId(), new WaitingNameTag(companion, name, packedLight));
+    private record WaitingNameTag(Entity entity, Component name, int packedLight) {}
+
+    public static void drawLater(Entity entity, Component name, int packedLight) {
+        WAITING.put(entity.getId(), new WaitingNameTag(entity, name, packedLight));
+    }
+
+    public static void onRenderNameTag(RenderNameTagEvent event) {
+        Entity entity = event.getEntity();
+        if (entity instanceof CompanionEntity || !DrawnOverShaders.isOn() || !wouldBeDrawn(event)) {
+            return;
+        }
+        event.setCanRender(TriState.FALSE);
+        double distanceSquared = Minecraft.getInstance().getEntityRenderDispatcher().distanceToSqr(entity);
+        if (ClientHooks.isNameplateInRenderDistance(entity, distanceSquared)) {
+            drawLater(entity, event.getContent(), event.getPackedLight());
+        }
+    }
+
+    private static boolean wouldBeDrawn(RenderNameTagEvent event) {
+        if (!event.canRender().isDefault()) {
+            return event.canRender().isTrue();
+        }
+        try {
+            return (boolean) SHOULD_SHOW_NAME.invoke(event.getEntityRenderer(), event.getEntity());
+        } catch (ReflectiveOperationException | RuntimeException failed) {
+            return false;
+        }
     }
 
     public static void onRenderLevelStage(RenderLevelStageEvent event) {
@@ -63,17 +97,17 @@ public final class CompanionNameTagsOverShaders {
             PoseStack poseStack, MultiBufferSource.BufferSource bufferSource, Font font, ClientLevel level, Camera camera,
             WaitingNameTag waiting, int background, float partialTick
     ) {
-        CompanionEntity companion = waiting.companion();
-        Vec3 attachment = companion.getAttachments().getNullable(EntityAttachment.NAME_TAG, 0, companion.getViewYRot(partialTick));
-        if (attachment == null || companion.isRemoved()) {
+        Entity entity = waiting.entity();
+        Vec3 attachment = entity.getAttachments().getNullable(EntityAttachment.NAME_TAG, 0, entity.getViewYRot(partialTick));
+        if (attachment == null || entity.isRemoved()) {
             return;
         }
-        Vec3 anchor = companion.getPosition(partialTick).add(
+        Vec3 anchor = entity.getPosition(partialTick).add(
                 attachment.x,
-                attachment.y + LIFT_ABOVE_THE_ATTACHMENT + HealthBarTracker.nameTagLift(companion.getId()),
+                attachment.y + LIFT_ABOVE_THE_ATTACHMENT + HealthBarTracker.nameTagLift(entity.getId()),
                 attachment.z);
         boolean inPlainSight = DrawnOverShaders.isInPlainSight(level, camera, anchor);
-        if (!inPlainSight && companion.isDiscrete()) {
+        if (!inPlainSight && entity.isDiscrete()) {
             return;
         }
         Vec3 camPos = camera.getPosition();

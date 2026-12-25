@@ -3,7 +3,7 @@ package com.dorosz.dropzone.client.render;
 import java.util.function.Predicate;
 
 import com.dorosz.dropzone.client.healthbar.HealthBarTracker;
-import com.dorosz.dropzone.client.overlay.CompanionNameTagsOverShaders;
+import com.dorosz.dropzone.client.overlay.NameTagsOverShaders;
 import com.dorosz.dropzone.client.overlay.DrawnOverShaders;
 import com.dorosz.dropzone.client.skin.SkinLibrary;
 import com.dorosz.dropzone.entity.CompanionEntity;
@@ -90,7 +90,7 @@ public class CompanionRenderer extends MobRenderer<CompanionEntity, PlayerModel<
     ) {
         if (DrawnOverShaders.isOn()) {
             if (ClientHooks.isNameplateInRenderDistance(entity, this.entityRenderDispatcher.distanceToSqr(entity))) {
-                CompanionNameTagsOverShaders.drawLater(entity, displayName, packedLight);
+                NameTagsOverShaders.drawLater(entity, displayName, packedLight);
             }
             return;
         }

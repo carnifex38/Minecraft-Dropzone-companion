@@ -10,6 +10,7 @@ import javax.annotation.Nullable;
 import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.client.ChatDisplayConfig;
 import com.dorosz.dropzone.client.healthbar.HealthBarConfig;
+import com.dorosz.dropzone.client.overlay.OverShaderPacks;
 import com.dorosz.dropzone.client.healthbar.HealthBarDisplay;
 import com.dorosz.dropzone.compat.KnownModIds;
 import com.dorosz.dropzone.entity.Attentiveness;
@@ -110,7 +111,7 @@ public final class ChatConfigScreen extends DialogScreen {
             y = this.addDisplaySwitchRow(x, y, w, "dropzone.screen.chat_config.epic_fight_stamina_strip",
                     HealthBarConfig.EPIC_FIGHT_STAMINA_STRIP);
         }
-        y = this.addDisplaySwitchRow(x, y, w, "dropzone.screen.chat_config.draw_over_shaders", HealthBarConfig.DRAW_OVER_SHADERS);
+        y = this.addOverShaderPacksRow(x, y, w);
         y = this.addToggle(x, y, w, "dropzone.screen.chat_config.master", ChatDisplayConfig.MASTER_ENABLED);
         y = this.addToggle(x, y, w, "dropzone.screen.chat_config.bubble", ChatDisplayConfig.BUBBLE_ENABLED);
 
@@ -154,6 +155,18 @@ public final class ChatConfigScreen extends DialogScreen {
         this.addBodyWidget(new FieldRow(x, y, w, ROW_HEIGHT,
                 Component.translatable("dropzone.screen.chat_config.health_bars"),
                 Component.translatable(current.translationKey()), () -> this.selectHealthBarDisplay(current.next())));
+        return y + ROW_HEIGHT + ROW_GAP;
+    }
+
+    private int addOverShaderPacksRow(int x, int y, int w) {
+        OverShaderPacks current = HealthBarConfig.OVER_SHADER_PACKS.get();
+        this.addBodyWidget(new FieldRow(x, y, w, ROW_HEIGHT,
+                Component.translatable("dropzone.screen.chat_config.draw_over_shaders"),
+                Component.translatable(current.translationKey()), () -> {
+                    HealthBarConfig.OVER_SHADER_PACKS.set(current.next());
+                    HealthBarConfig.OVER_SHADER_PACKS.save();
+                    this.rebuild();
+                }));
         return y + ROW_HEIGHT + ROW_GAP;
     }
 
