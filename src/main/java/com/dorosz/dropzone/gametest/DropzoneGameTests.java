@@ -180,9 +180,11 @@ import com.dorosz.dropzone.chat.FuzzyMatch;
 import com.dorosz.dropzone.chat.NearbyCompanionResolver;
 import com.dorosz.dropzone.chat.WorldQueryCooldown;
 import com.dorosz.dropzone.social.DailyGiftAllowance;
+import com.dorosz.dropzone.social.FoodTastes;
 import com.dorosz.dropzone.social.GiftAffinity;
 import com.dorosz.dropzone.social.GiftCategory;
 import com.dorosz.dropzone.social.GiftCategoryResolver;
+import com.dorosz.dropzone.social.RankedGiftFoods;
 import com.dorosz.dropzone.social.PersonalityDefinition;
 import com.dorosz.dropzone.social.PersonalityRegistry;
 import com.dorosz.dropzone.social.PlayerRelations;
@@ -11725,7 +11727,7 @@ public final class DropzoneGameTests {
         helper.getLevel().addFreshEntity(companion);
         player.getAbilities().instabuild = false;
 
-        ItemStack likedGift = new ItemStack(Items.BREAD, 1);
+        ItemStack likedGift = new ItemStack(companion.foodTastes().liked().get(0), 1);
         player.setItemInHand(InteractionHand.MAIN_HAND, likedGift);
         InteractionResult result = companion.mobInteract(player, InteractionHand.MAIN_HAND);
         helper.assertValueEqual(result, InteractionResult.SUCCESS, "gifting an owned companion should succeed");
@@ -11829,20 +11831,55 @@ public final class DropzoneGameTests {
         helper.getLevel().addFreshEntity(companion);
 
         int giftsInADay = DailyGiftAllowance.GIFTS_THAT_RAISE_THE_BOND_EACH_DAY;
-        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BREAD, giftsInADay + 1));
+        Item likedFood = companion.foodTastes().liked().get(0);
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(likedFood, giftsInADay + 1));
         for (int gift = 0; gift < giftsInADay + 1; gift++) {
             companion.mobInteract(player, InteractionHand.MAIN_HAND);
         }
         helper.assertValueEqual(companion.getRelationship(player.getUUID()).points(), giftsInADay * GiftAffinity.LIKED.pointDelta(),
                 "only the day's first five gifts raise the bond");
         helper.assertValueEqual(player.getItemInHand(InteractionHand.MAIN_HAND).getCount(), 1, "the sixth gift stays in the player's hand");
-        helper.assertFalse(containsItem(companion, Items.BREAD), "no gift ends up in the companion's inventory");
+        helper.assertFalse(containsItem(companion, likedFood), "no gift ends up in the companion's inventory");
 
         player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.ROTTEN_FLESH, 1));
         companion.mobInteract(player, InteractionHand.MAIN_HAND);
         helper.assertValueEqual(companion.getRelationship(player.getUUID()).points(),
                 giftsInADay * GiftAffinity.LIKED.pointDelta() + GiftAffinity.HATED.pointDelta(),
                 "a hated gift still lowers the bond once the day's allowance is spent");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void eachRankedFoodGivesItsOwnBondAndTheListComesFromTheTag(GameTestHelper helper) {
+        helper.assertTrue(RankedGiftFoods.inAFixedOrder().contains(Items.BREAD), "bread is one of the ranked gift foods");
+        helper.assertTrue(RankedGiftFoods.inAFixedOrder().size() >= 10, "the ranked gift food list is loaded from its tag");
+
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        player.getAbilities().instabuild = false;
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        companion.setPersonalityId(ResourceLocation.fromNamespaceAndPath(Dropzone.MODID, "reluctant_pragmatist").toString());
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        FoodTastes<Item> tastes = companion.foodTastes();
+        helper.assertValueEqual(tastes.liked().size(), FoodTastes.likedFoodsFor(GiftAffinity.LIKED), "a personality that likes food likes three foods");
+        Item unranked = RankedGiftFoods.inAFixedOrder().stream()
+                .filter(food -> tastes.affinityFor(food) == GiftAffinity.NEUTRAL).findFirst().orElseThrow();
+
+        int expected = 0;
+        for (Item gift : List.of(tastes.favourite().orElseThrow(), tastes.liked().get(0), unranked)) {
+            player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(gift, 1));
+            companion.mobInteract(player, InteractionHand.MAIN_HAND);
+            expected += tastes.affinityFor(gift).pointDelta();
+            helper.assertValueEqual(companion.getRelationship(player.getUUID()).points(), expected, "the bond after a gift of " + gift);
+        }
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(tastes.disliked().orElseThrow(), 1));
+        companion.mobInteract(player, InteractionHand.MAIN_HAND);
+        helper.assertValueEqual(companion.getRelationship(player.getUUID()).points(), expected + GiftAffinity.DISLIKED.pointDelta(),
+                "the disliked food lowers the bond");
         helper.succeed();
     }
 

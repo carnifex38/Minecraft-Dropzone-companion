@@ -553,6 +553,8 @@ public final class SparringBellGameTests {
         return x * x + z * z;
     }
 
+    private static final int A_MATCH_LONG_ENOUGH_FOR_EVERY_SPECTATOR_TO_ARRIVE = 5;
+
     @GameTest(template = "empty", timeoutTicks = 700)
     public static void spectatorsSprintToTheirSpotsRoundTheOutsideOfTheArena(GameTestHelper helper) {
         Ring ring = Ring.forADuel(helper);
@@ -566,6 +568,7 @@ public final class SparringBellGameTests {
         }
         ring.put(owner, red, SparringRules.RED, 0);
         ring.put(owner, blue, SparringRules.BLUE, 0);
+        helper.assertTrue(ring.bell.setMatchRule(A_MATCH_LONG_ENOUGH_FOR_EVERY_SPECTATOR_TO_ARRIVE), "test setup: a points match that outlasts the walk");
         helper.assertValueEqual(ring.bell.ring(owner), RingResult.STARTS, "the bell starts the match");
         ring.bell.skipTheEntrance();
         helper.assertValueEqual(ring.bell.spectators().size(), crowd.size(), "every idle companion is called to watch");
@@ -577,16 +580,27 @@ public final class SparringBellGameTests {
         boolean[] someoneSprinted = new boolean[1];
         boolean[] finished = new boolean[1];
         String[] walkedThroughTheArena = new String[1];
+        java.util.Map<CompanionEntity, java.util.ArrayDeque<String>> trails = new java.util.HashMap<>();
         helper.onEachTick(() -> {
             if (finished[0]) {
+                return;
+            }
+            if (ring.bell.phase() != SparringPhase.RUNNING) {
+                finished[0] = true;
+                helper.fail("test setup: the match ended before every spectator had arrived");
                 return;
             }
             boolean everyoneArrived = true;
             for (CompanionEntity spectator : crowd) {
                 Vec3 fromTheCentre = spectator.position().subtract(centre);
+                java.util.ArrayDeque<String> trail = trails.computeIfAbsent(spectator, ignored -> new java.util.ArrayDeque<>());
+                trail.addLast(String.format(java.util.Locale.ROOT, "(%.1f,%.1f%s%s)", fromTheCentre.x, fromTheCentre.z, spectator.isSprinting() ? " s" : "", spectator.hurtTime > 0 ? " hurt" : ""));
+                if (trail.size() > 60) {
+                    trail.removeFirst();
+                }
                 if (walkedThroughTheArena[0] == null && ring.bell.arena().contains(fromTheCentre.x, fromTheCentre.z, 0.0D)) {
                     walkedThroughTheArena[0] = "a spectator walked through the arena at " + fromTheCentre + " on its way to "
-                            + spectator.sparring().watchSpot().orElseThrow().subtract(centre);
+                            + spectator.sparring().watchSpot().orElseThrow().subtract(centre) + " trail " + String.join("", trail);
                 }
                 someoneSprinted[0] |= spectator.isSprinting();
                 everyoneArrived &= horizontalDistanceSquared(spectator.position(), spectator.sparring().watchSpot().orElseThrow()) <= 1.0D;

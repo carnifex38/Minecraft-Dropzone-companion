@@ -465,6 +465,7 @@
   "dropzone.screen.info.sparring_streak": "Sparring streak",
   "dropzone.screen.info.sparring_streak.value": "%1$s now, best %2$s",
   "dropzone.screen.info.likes": "Likes",
+  "dropzone.screen.info.favourite_food": "%s (favourite)",
   "dropzone.screen.info.dislikes": "Dislikes",
   "dropzone.screen.info.none": "Nothing in particular",
   "dropzone.screen.info.bio": "Bio",

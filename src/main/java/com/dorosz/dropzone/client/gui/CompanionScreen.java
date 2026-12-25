@@ -49,6 +49,7 @@ import com.dorosz.dropzone.growth.network.GrowthDefinitionsSink;
 import com.dorosz.dropzone.growth.network.GrowthStatePayload;
 import com.dorosz.dropzone.growth.network.GrowthStateSink;
 import com.dorosz.dropzone.growth.network.RequestGrowthStatePayload;
+import com.dorosz.dropzone.social.FoodTastes;
 import com.dorosz.dropzone.social.GiftAffinity;
 import com.dorosz.dropzone.social.GiftCategory;
 import com.dorosz.dropzone.social.RelationshipTier;
@@ -1948,24 +1949,35 @@ public class CompanionScreen extends Screen {
         }
 
         Map<GiftCategory, GiftAffinity> affinities = this.companion.getDisplayableGiftAffinities();
-        List<GiftCategory> likes = new ArrayList<>();
-        List<GiftCategory> dislikes = new ArrayList<>();
+        List<GiftPreferenceRow.Chip> likes = new ArrayList<>();
+        List<GiftPreferenceRow.Chip> dislikes = new ArrayList<>();
+        FoodTastes<Item> foodTastes = this.companion.foodTastes();
+        foodTastes.favourite().ifPresent(food -> likes.add(new GiftPreferenceRow.Chip(
+                food, Component.translatable("dropzone.screen.info.favourite_food", food.getDescription()))));
+        for (Item food : foodTastes.liked()) {
+            likes.add(new GiftPreferenceRow.Chip(food, food.getDescription()));
+        }
+        foodTastes.disliked().ifPresent(food -> dislikes.add(new GiftPreferenceRow.Chip(food, food.getDescription())));
         for (GiftCategory category : GiftCategory.values()) {
+            if (category == GiftCategory.FOOD) {
+                continue;
+            }
             GiftAffinity affinity = affinities.get(category);
+            GiftPreferenceRow.Chip chip = new GiftPreferenceRow.Chip(giftCategoryIcon(category), Component.translatable(category.labelKey()));
             if (affinity == GiftAffinity.LOVED || affinity == GiftAffinity.LIKED) {
-                likes.add(category);
+                likes.add(chip);
             } else if (affinity == GiftAffinity.DISLIKED || affinity == GiftAffinity.HATED) {
-                dislikes.add(category);
+                dislikes.add(chip);
             }
         }
 
         this.addCardWidget(new TintedSectionHeader(x, y, w, Component.translatable("dropzone.screen.info.likes"), LIKES_HEADER_COLOR));
         y += TITLE_ROW_HEIGHT;
-        y = this.addGiftPreferenceRow(x, y, w, likes, affinities);
+        y = this.addGiftPreferenceRow(x, y, w, likes, true);
 
         this.addCardWidget(new TintedSectionHeader(x, y, w, Component.translatable("dropzone.screen.info.dislikes"), DISLIKES_HEADER_COLOR));
         y += TITLE_ROW_HEIGHT;
-        y = this.addGiftPreferenceRow(x, y, w, dislikes, affinities);
+        y = this.addGiftPreferenceRow(x, y, w, dislikes, false);
 
         y = this.addSectionLabel(x, y, w, "dropzone.screen.info.bio");
         if (this.bioEditing) {
@@ -2134,16 +2146,9 @@ public class CompanionScreen extends Screen {
         this.rebuild();
     }
 
-    private int addGiftPreferenceRow(int x, int y, int w, List<GiftCategory> categories, Map<GiftCategory, GiftAffinity> affinities) {
-        if (categories.isEmpty()) {
+    private int addGiftPreferenceRow(int x, int y, int w, List<GiftPreferenceRow.Chip> chips, boolean positive) {
+        if (chips.isEmpty()) {
             return this.addWrappedTextRow(x, y, w, Component.translatable("dropzone.screen.info.none"));
-        }
-        List<GiftPreferenceRow.Chip> chips = new ArrayList<>();
-        boolean positive = false;
-        for (GiftCategory category : categories) {
-            GiftAffinity affinity = affinities.get(category);
-            positive = affinity == GiftAffinity.LOVED || affinity == GiftAffinity.LIKED;
-            chips.add(new GiftPreferenceRow.Chip(giftCategoryIcon(category), Component.translatable(category.labelKey())));
         }
         this.addCardWidget(new GiftPreferenceRow(x, y, w, GIFT_ROW_HEIGHT, chips, positive));
         return y + GIFT_ROW_HEIGHT + ROW_GAP;

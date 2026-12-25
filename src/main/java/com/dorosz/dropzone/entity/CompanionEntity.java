@@ -122,10 +122,12 @@ import com.dorosz.dropzone.ranger.AnimalCopyKeeper;
 import com.dorosz.dropzone.social.DefeatMilestone;
 import com.dorosz.dropzone.social.DialogueDetail;
 import com.dorosz.dropzone.social.DailyGiftAllowance;
+import com.dorosz.dropzone.social.FoodTastes;
 import com.dorosz.dropzone.social.GiftAffinity;
 import com.dorosz.dropzone.social.GiftCategory;
 import com.dorosz.dropzone.social.GiftCategoryResolver;
 import com.dorosz.dropzone.social.GiftRewardPool;
+import com.dorosz.dropzone.social.RankedGiftFoods;
 import com.dorosz.dropzone.social.NotableBiome;
 import com.dorosz.dropzone.social.NotableStructure;
 import com.dorosz.dropzone.social.PassiveBond;
@@ -1298,7 +1300,9 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             points = GOLDEN_FOOD_GIFT_BONUS_POINTS;
             eatsItOnTheSpot = true;
         } else {
-            affinity = this.resolvePersonality().map(p -> p.affinityFor(category)).orElse(GiftAffinity.NEUTRAL);
+            affinity = category == GiftCategory.FOOD
+                    ? this.foodTastes().affinityFor(stack.getItem())
+                    : this.resolvePersonality().map(p -> p.affinityFor(category)).orElse(GiftAffinity.NEUTRAL);
             points = affinity.pointDelta();
             eatsItOnTheSpot = category == GiftCategory.FOOD && points > 0;
         }
@@ -1333,6 +1337,12 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         }
         this.heal(food.nutrition());
         this.eat(this.level(), singleUnit, food);
+    }
+
+    public FoodTastes<Item> foodTastes() {
+        GiftAffinity personalityFeelingAboutFood =
+                this.getDisplayableGiftAffinities().getOrDefault(GiftCategory.FOOD, GiftAffinity.NEUTRAL);
+        return RankedGiftFoods.tastesOf(this.getUUID(), personalityFeelingAboutFood);
     }
 
     public DailyGiftAllowance dailyGiftAllowance() {
