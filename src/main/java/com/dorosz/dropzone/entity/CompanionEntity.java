@@ -121,6 +121,7 @@ import com.dorosz.dropzone.ai.formation.FormationSlot;
 import com.dorosz.dropzone.ranger.AnimalCopyKeeper;
 import com.dorosz.dropzone.social.DefeatMilestone;
 import com.dorosz.dropzone.social.DialogueDetail;
+import com.dorosz.dropzone.social.DailyGiftAllowance;
 import com.dorosz.dropzone.social.GiftAffinity;
 import com.dorosz.dropzone.social.GiftCategory;
 import com.dorosz.dropzone.social.GiftCategoryResolver;
@@ -1284,35 +1285,58 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     }
 
     private static final int GOLDEN_FOOD_GIFT_BONUS_POINTS = 35;
+    private final DailyGiftAllowance dailyGiftAllowance = new DailyGiftAllowance();
     private static final float CURRENCY_REWARD_ITEM_CHANCE = 0.33F;
 
     private void receiveGift(Player player, ItemStack stack, GiftCategory category) {
         GiftAffinity affinity;
         int points;
-        boolean bankAsHealingFood;
+        boolean eatsItOnTheSpot;
 
         if (GiftCategoryResolver.isGoldenFood(stack)) {
             affinity = GiftAffinity.LOVED;
             points = GOLDEN_FOOD_GIFT_BONUS_POINTS;
-            bankAsHealingFood = true;
+            eatsItOnTheSpot = true;
         } else {
             affinity = this.resolvePersonality().map(p -> p.affinityFor(category)).orElse(GiftAffinity.NEUTRAL);
             points = affinity.pointDelta();
-            bankAsHealingFood = category == GiftCategory.FOOD && points > 0;
+            eatsItOnTheSpot = category == GiftCategory.FOOD && points > 0;
+        }
+
+        long today = DailyGiftAllowance.dayOf(this.level().getDayTime());
+        if (points > 0) {
+            if (!this.dailyGiftAllowance.hasRoomOn(today)) {
+                player.displayClientMessage(Component.translatable("dropzone.message.gift.enough_for_today", this.getDisplayName()), true);
+                return;
+            }
+            this.dailyGiftAllowance.countOneOn(today);
         }
 
         ItemStack singleUnit = stack.copyWithCount(1);
         if (!player.getAbilities().instabuild) {
             stack.shrink(1);
         }
-        if (bankAsHealingFood) {
-            this.tryBankItemInHotbar(singleUnit);
+        if (eatsItOnTheSpot) {
+            this.eatAGiftOnTheSpot(singleUnit);
         }
         if (category == GiftCategory.CURRENCY && (affinity == GiftAffinity.LIKED || affinity == GiftAffinity.LOVED)) {
             this.maybeGrantRandomRewardItem();
         }
         this.adjustRelationshipPoints(player.getUUID(), points);
         this.speakLine(player, DialogueCategory.UNGATED, "gift." + affinity.name().toLowerCase(Locale.ROOT));
+    }
+
+    private void eatAGiftOnTheSpot(ItemStack singleUnit) {
+        FoodProperties food = singleUnit.getFoodProperties(this);
+        if (food == null) {
+            return;
+        }
+        this.heal(food.nutrition());
+        this.eat(this.level(), singleUnit, food);
+    }
+
+    public DailyGiftAllowance dailyGiftAllowance() {
+        return this.dailyGiftAllowance;
     }
 
     private void maybeGrantRandomRewardItem() {
@@ -4006,6 +4030,8 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         tag.putString("PersonalityId", this.getPersonalityId());
         tag.putString("CustomBio", this.entityData.get(DATA_CUSTOM_BIO));
         tag.putInt("DefeatCount", this.defeatCount);
+        tag.putLong("GiftDay", this.dailyGiftAllowance.savedDay());
+        tag.putInt("GiftsCountedThatDay", this.dailyGiftAllowance.savedCount());
         this.defeatRecovery.save(tag);
         this.ownerAbsence.save(tag);
         ListTag seenBiomesTag = new ListTag();
@@ -4184,6 +4210,9 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
         }
         if (tag.contains("CustomBio")) {
             this.setCustomBio(tag.getString("CustomBio"));
+        }
+        if (tag.contains("GiftDay")) {
+            this.dailyGiftAllowance.restore(tag.getLong("GiftDay"), tag.getInt("GiftsCountedThatDay"));
         }
         if (tag.contains("DefeatCount")) {
             this.defeatCount = tag.getInt("DefeatCount");

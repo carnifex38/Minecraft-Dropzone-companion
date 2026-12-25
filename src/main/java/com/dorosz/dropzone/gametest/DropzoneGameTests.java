@@ -179,6 +179,7 @@ import com.dorosz.dropzone.chat.DialogueCategory;
 import com.dorosz.dropzone.chat.FuzzyMatch;
 import com.dorosz.dropzone.chat.NearbyCompanionResolver;
 import com.dorosz.dropzone.chat.WorldQueryCooldown;
+import com.dorosz.dropzone.social.DailyGiftAllowance;
 import com.dorosz.dropzone.social.GiftAffinity;
 import com.dorosz.dropzone.social.GiftCategory;
 import com.dorosz.dropzone.social.GiftCategoryResolver;
@@ -254,6 +255,7 @@ import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.util.Mth;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -11749,7 +11751,7 @@ public final class DropzoneGameTests {
     }
 
     @GameTest(template = "empty")
-    public static void goldenFoodAlwaysOverridesToLovedAndBanksAsHealingFood(GameTestHelper helper) {
+    public static void goldenFoodAlwaysOverridesToLovedAndAGiftOfFoodIsEatenOnTheSpot(GameTestHelper helper) {
         ResourceLocation personalityId = ResourceLocation.fromNamespaceAndPath(Dropzone.MODID, "reluctant_pragmatist");
         ServerPlayer player = helper.makeMockServerPlayerInLevel();
         player.getAbilities().instabuild = false;
@@ -11764,7 +11766,8 @@ public final class DropzoneGameTests {
         player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.GOLDEN_APPLE, 1));
         companion.mobInteract(player, InteractionHand.MAIN_HAND);
         helper.assertValueEqual(companion.getRelationship(player.getUUID()).points(), 35, "golden food should always grant its fixed, elevated bonus regardless of personality");
-        helper.assertTrue(containsItem(companion, Items.GOLDEN_APPLE), "a liked/loved food gift (golden food included) should be banked into the companion's own inventory as a healing item");
+        helper.assertFalse(containsItem(companion, Items.GOLDEN_APPLE), "a gift of golden food is eaten on the spot, so it must not be in the companion's inventory to take back");
+        helper.assertTrue(companion.hasEffect(MobEffects.REGENERATION), "eating the golden apple on the spot gives its own effects");
 
         int pointsBeforeRottenGift = companion.getRelationship(player.getUUID()).points();
         player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.ROTTEN_FLESH, 1));
@@ -11780,7 +11783,7 @@ public final class DropzoneGameTests {
 
         player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BREAD, 1));
         companion.mobInteract(player, InteractionHand.MAIN_HAND);
-        helper.assertTrue(containsItem(companion, Items.BREAD), "an ordinary liked food gift (not golden) should also be banked as a healing item, not just golden food");
+        helper.assertFalse(containsItem(companion, Items.BREAD), "an ordinary liked food gift is eaten on the spot too");
         helper.succeed();
     }
 
@@ -11799,6 +11802,7 @@ public final class DropzoneGameTests {
 
         boolean rewardSeen = false;
         for (int i = 0; i < 100 && !rewardSeen; i++) {
+            companion.dailyGiftAllowance().startAfresh();
             player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.EMERALD, 1));
             companion.mobInteract(player, InteractionHand.MAIN_HAND);
             for (int slot = 0; slot < CompanionEntity.HOTBAR_SIZE + CompanionEntity.MAIN_INV_SIZE; slot++) {
@@ -11809,6 +11813,36 @@ public final class DropzoneGameTests {
             }
         }
         helper.assertTrue(rewardSeen, "gifting currency repeatedly should eventually grant a random tool/weapon/armor reward item (33% chance per gift, 100 attempts)");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void onlyFiveGiftsADayRaiseTheBondAndTheSixthIsHandedBack(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        player.getAbilities().instabuild = false;
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        companion.setPersonalityId(ResourceLocation.fromNamespaceAndPath(Dropzone.MODID, "reluctant_pragmatist").toString());
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+
+        int giftsInADay = DailyGiftAllowance.GIFTS_THAT_RAISE_THE_BOND_EACH_DAY;
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BREAD, giftsInADay + 1));
+        for (int gift = 0; gift < giftsInADay + 1; gift++) {
+            companion.mobInteract(player, InteractionHand.MAIN_HAND);
+        }
+        helper.assertValueEqual(companion.getRelationship(player.getUUID()).points(), giftsInADay * GiftAffinity.LIKED.pointDelta(),
+                "only the day's first five gifts raise the bond");
+        helper.assertValueEqual(player.getItemInHand(InteractionHand.MAIN_HAND).getCount(), 1, "the sixth gift stays in the player's hand");
+        helper.assertFalse(containsItem(companion, Items.BREAD), "no gift ends up in the companion's inventory");
+
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.ROTTEN_FLESH, 1));
+        companion.mobInteract(player, InteractionHand.MAIN_HAND);
+        helper.assertValueEqual(companion.getRelationship(player.getUUID()).points(),
+                giftsInADay * GiftAffinity.LIKED.pointDelta() + GiftAffinity.HATED.pointDelta(),
+                "a hated gift still lowers the bond once the day's allowance is spent");
         helper.succeed();
     }
 
