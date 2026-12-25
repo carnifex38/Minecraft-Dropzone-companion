@@ -642,6 +642,11 @@
         <p>Press K, pick a companion, press Formation: your face in the centre and every follower's face on its square. Click a square to send that companion there (click one another companion holds and the two swap), or press Auto to hand the choice back.</p>
       </div>
       <div class="item">
+        <span class="status built">Built</span>
+        <h3>Followers start in the back row</h3>
+        <p>Left on automatic, followers now begin on the far row behind you: one in the middle, two on the outer corners, three on the corners and the middle. You can still move any of them on the Formation grid.</p>
+      </div>
+      <div class="item">
         <span class="status done">Done</span>
         <h3>Party cap</h3>
         <p>At most three companions follow one player at a time. The rest wait in Stay, Wander or Home.</p>
@@ -799,7 +804,17 @@
       <div class="item">
         <span class="status done">Done</span>
         <h3>Relationships and gifts</h3>
-        <p>A five-tier bond, Stranger through Bonded, that grows on liked and loved gifts, with banked healing food and a chance at a bonus tool, weapon or armor piece. The companion speaks up the moment the bond levels up or down, and its Info tab shows where you stand.</p>
+        <p>A five-tier bond, Stranger through Bonded, that grows on liked and loved gifts, with a chance at a bonus tool, weapon or armor piece in return. The companion speaks up the moment the bond levels up or down, and its Info tab shows where you stand.</p>
+      </div>
+      <div class="item">
+        <span class="status built">Built</span>
+        <h3>A gift is eaten on the spot</h3>
+        <p>Hand a companion food and they eat it there and then, healing as they do, so a gift can no longer be taken back out of their pack and given again. Five gifts a day raise the bond; a sixth is politely handed back.</p>
+      </div>
+      <div class="item">
+        <span class="status built">Built</span>
+        <h3>Each companion has their own taste in food</h3>
+        <p>Every companion has a favourite food, a few they like and one they would rather not be given, picked from twenty-one everyday foods and different for each of them. The Info tab lists them, with the favourite marked.</p>
       </div>
       <div class="item">
         <span class="status done">Done</span>
@@ -825,6 +840,11 @@
         <span class="status done">Done</span>
         <h3>Display Settings</h3>
         <p>Reached through the Mods menu's Config button: sliders and toggles for how much of the companion's chatter you see, per category and per player.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Names and bubbles stay readable under shader packs</h3>
+        <p>Some shader packs turned name tags, speech bubbles and health bars black in front of blocks. They are now drawn after the shader pack has finished, for companions, players and every other named creature. A Draw Over Shader Packs row in Display Settings chooses Automatic, Always or Never; Automatic turns it on whenever a shader pack is in use.</p>
       </div>
       <div class="item">
         <span class="status built">Built</span>
@@ -1137,7 +1157,7 @@
   <section>
     <div class="section-head">
       <h2>Fixes</h2>
-      <span class="count-pill">39 fixes</span>
+      <span class="count-pill">41 fixes</span>
     </div>
     <p class="section-sub">Short notes on what was broken and is now fixed. Most were found in play-testing and are covered by automated tests; not every one has been re-checked in a real game yet.</p>
     <h3 class="fix-group">Combat and casting</h3>
@@ -1184,6 +1204,8 @@
     <h3 class="fix-group">Menus and interface</h3>
     <ul class="fix-list">
       <li><b>Fits any screen size</b><span>Every screen lays out from the size of the game window, down to the smallest Minecraft allows.</span></li>
+      <li><b>Spectators stay outside the arena</b><span>A glance at a nearby player could stop a spectator on its way round the arena and send it wandering through the fight.</span></li>
+      <li><b>The Info tab scrolls</b><span>The Bio box took every turn of the mouse wheel, so a tall Info page could not be scrolled.</span></li>
       <li><b>Right-click with something in the off hand</b><span>With Epic Fight installed, holding an item in the off hand no longer stops you opening a companion, a Work Site block or the Sparring Bell with an empty main hand.</span></li>
       <li><b>Stands still for its screens</b><span>A companion waits and faces you while its options, inventory or backpack screen is open.</span></li>
       <li><b>Inventory window edge</b><span>The odd lighter edge beside the stats box no longer shows; a fill was painting over the panel's right shadow.</span></li>
@@ -1214,7 +1236,7 @@
 
   <footer>
     <span>As of December 2026.</span>
-    <span class="tags">combat &middot; homebase &middot; customization &middot; m6-foundation &middot; m6-mining &middot; m6-woodcutting &middot; m6-farming &middot; m6-fishing &middot; m6-husbandry &middot; doors-and-ladders &middot; job-optimization &middot; crafting &middot; m6-cooking &middot; polishing &middot; survival-acquisition &middot; chat-and-relationships &middot; companion-formation-v2 &middot; optimization-v3 &middot; kiting-rework &middot; integrations &middot; cleric-profile &middot; companion-attends-open-screens &middot; iron-cast-animations &middot; hns-weapon-style-animations &middot; noticing-engine &middot; sleep-state-fix &middot; gui-scale-independence &middot; dedicated-server-fixes &middot; scan-deadline-fix &middot; follow-mining &middot; farm-water &middot; work-site-guide &middot; hns-sleep-guard &middot; bed-fixes &middot; site-chest-reach &middot; fishing-card-hint &middot; farm-hotbar-seeds &middot; farm-idle-recheck &middot; kitchen-table-crafting &middot; behavior-tab-redesign &middot; player-relations &middot; courier-chest-fix &middot; retreat-half-damage &middot; ranger-animal-tag &middot; animal-copy-mending &middot; paladin-mystic-knight &middot; health-bars &middot; calm-back-off &middot; swing-footwork &middot; scout-stair-path &middot; scout-pit-falls &middot; caster-walking-back-off &middot; nearest-attacker-reflex &middot; caster-swarm-box &middot; caster-attacker-back-off &middot; reflex-every-tick &middot; food-at-hand &middot; kitchen-food-list &middot; companions-window &middot; bed-rest &middot; farmland-trample &middot; mode-pill-colours &middot; switch-columns &middot; underground-base-fixes &middot; pit-rescue &middot; woodcutting-leaves-and-replant &middot; redundancy-review &middot; inventory-crafting-grid &middot; assist-strangers-move &middot; crop-plan &middot; party-order-wheel &middot; order-feedback &middot; ender-dragon &middot; danger-zones &middot; better-combat &middot; epic-fight &middot; work-site-blocks &middot; sparring-arena &middot; server-settings &middot; new-homes</span>
+    <span class="tags">combat &middot; homebase &middot; customization &middot; m6-foundation &middot; m6-mining &middot; m6-woodcutting &middot; m6-farming &middot; m6-fishing &middot; m6-husbandry &middot; doors-and-ladders &middot; job-optimization &middot; crafting &middot; m6-cooking &middot; polishing &middot; survival-acquisition &middot; chat-and-relationships &middot; companion-formation-v2 &middot; optimization-v3 &middot; kiting-rework &middot; integrations &middot; cleric-profile &middot; companion-attends-open-screens &middot; iron-cast-animations &middot; hns-weapon-style-animations &middot; noticing-engine &middot; sleep-state-fix &middot; gui-scale-independence &middot; dedicated-server-fixes &middot; scan-deadline-fix &middot; follow-mining &middot; farm-water &middot; work-site-guide &middot; hns-sleep-guard &middot; bed-fixes &middot; site-chest-reach &middot; fishing-card-hint &middot; farm-hotbar-seeds &middot; farm-idle-recheck &middot; kitchen-table-crafting &middot; behavior-tab-redesign &middot; player-relations &middot; courier-chest-fix &middot; retreat-half-damage &middot; ranger-animal-tag &middot; animal-copy-mending &middot; paladin-mystic-knight &middot; health-bars &middot; calm-back-off &middot; swing-footwork &middot; scout-stair-path &middot; scout-pit-falls &middot; caster-walking-back-off &middot; nearest-attacker-reflex &middot; caster-swarm-box &middot; caster-attacker-back-off &middot; reflex-every-tick &middot; food-at-hand &middot; kitchen-food-list &middot; companions-window &middot; bed-rest &middot; farmland-trample &middot; mode-pill-colours &middot; switch-columns &middot; underground-base-fixes &middot; pit-rescue &middot; woodcutting-leaves-and-replant &middot; redundancy-review &middot; inventory-crafting-grid &middot; assist-strangers-move &middot; crop-plan &middot; party-order-wheel &middot; order-feedback &middot; ender-dragon &middot; danger-zones &middot; better-combat &middot; epic-fight &middot; work-site-blocks &middot; sparring-arena &middot; server-settings &middot; new-homes &middot; back-row-formation &middot; shader-packs &middot; gift-tastes</span>
   </footer>
 
 </div>
