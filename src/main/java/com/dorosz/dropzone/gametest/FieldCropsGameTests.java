@@ -8,6 +8,7 @@ import java.util.UUID;
 
 import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.ai.farming.CompanionFarmingController;
+import com.dorosz.dropzone.ai.work.ControlLossReason;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.entity.CompanionMode;
 import com.dorosz.dropzone.entity.ModEntityTypes;
@@ -644,6 +645,56 @@ public final class FieldCropsGameTests {
             helper.assertTrue(rig.stateAbove(1, 1).isAir(), "no potatoes anywhere, so that square waits");
             helper.assertTrue(rig.isWaitingBeforeAskingStorageAgain(), "only the missing potatoes make her wait");
             helper.assertFalse(CompanionFarmingController.isActive(rig.companion), "with only the missing seed left the job should rest, not hold on");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void farmerFreesTheFieldWhenSomethingElseTakesOverAndKeepsTheSeedsItStillNeeds(GameTestHelper helper) {
+        Rig rig = new Rig(helper);
+        helper.runAfterDelay(1, () -> {
+            FieldCropPlan plan = FieldCropPlan.unassigned();
+            plan.assign(0, 1, id(Blocks.WHEAT));
+            plan.assign(1, 1, id(Blocks.WHEAT));
+            leaveEverythingElseEmpty(plan, 0, 1, 1, 1);
+            rig.configure(plan);
+            rig.setGround(0, 1, FARMLAND);
+            rig.setGround(1, 1, FARMLAND);
+            rig.give(Items.WHEAT_SEEDS, 2);
+            rig.give(Items.CARROT, 2);
+
+            helper.assertTrue(CompanionFarmingController.isActive(rig.companion), "bare farmland and seeds in cargo start the job");
+            helper.assertTrue(rig.site().isClaimedBy(rig.companion), "the working farmer holds the field");
+            CompanionFarmingController.onLoseControl(rig.companion, ControlLossReason.INTERRUPTED);
+            helper.assertFalse(rig.site().isClaimed(), "a farmer pulled away must not keep the field");
+            helper.assertTrue(CompanionFarmingController.isReplantableSeed(rig.companion, new ItemStack(Items.WHEAT_SEEDS)),
+                    "seeds for squares that are still bare stay with the farmer");
+            helper.assertFalse(CompanionFarmingController.isReplantableSeed(rig.companion, new ItemStack(Items.CARROT)),
+                    "a seed the field does not plan is not kept");
+
+            rig.work();
+            helper.assertTrue(rig.stateAbove(0, 1).is(Blocks.WHEAT) && rig.stateAbove(1, 1).is(Blocks.WHEAT), "the farmer takes the field again and plants it");
+            CompanionFarmingController.onLoseControl(rig.companion, ControlLossReason.RELEASED);
+            helper.runAfterDelay(1, () -> {
+                helper.assertFalse(CompanionFarmingController.isReplantableSeed(rig.companion, new ItemStack(Items.WHEAT_SEEDS)),
+                        "once every square is planted the seeds may go to storage");
+                helper.succeed();
+            });
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void farmerDoesNotHoldAFieldItCanOnlyWaitFor(GameTestHelper helper) {
+        Rig rig = new Rig(helper);
+        helper.runAfterDelay(1, () -> {
+            FieldCropPlan plan = FieldCropPlan.unassigned();
+            plan.assign(0, 1, id(Blocks.WHEAT));
+            leaveEverythingElseEmpty(plan, 0, 1);
+            rig.configure(plan);
+            rig.setGround(0, 1, FARMLAND);
+
+            helper.assertFalse(CompanionFarmingController.isActive(rig.companion), "no seeds anywhere leaves nothing to do");
+            helper.assertFalse(rig.site().isClaimed(), "a farmer with no seeds and none in storage must leave the field free");
             helper.succeed();
         });
     }

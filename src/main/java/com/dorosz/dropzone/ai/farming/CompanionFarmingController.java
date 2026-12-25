@@ -1,10 +1,12 @@
 package com.dorosz.dropzone.ai.farming;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import javax.annotation.Nullable;
 
@@ -50,6 +52,7 @@ public final class CompanionFarmingController {
     private static final double WORK_RANGE = 5.0D;
     private static final double WORK_RANGE_SQR = WORK_RANGE * WORK_RANGE;
     private static final int APPROACH_TIMEOUT_TICKS = 100;
+    private static final int SQUARES_TRIED_PER_SEARCH = 4;
 
     private static final Map<Block, BlockState> TILLABLE = Map.of(
             Blocks.GRASS_BLOCK, Blocks.FARMLAND.defaultBlockState(),
@@ -67,6 +70,8 @@ public final class CompanionFarmingController {
         record WaitingOnSupply() implements FieldTargetResult {}
 
         record Idle() implements FieldTargetResult {}
+
+        record OutOfReach() implements FieldTargetResult {}
     }
 
     public static boolean isActive(CompanionEntity companion) {
@@ -119,6 +124,7 @@ public final class CompanionFarmingController {
             }
             if (tripOver) {
                 boolean broughtNothing = state.withdrewNothing();
+                Dropzone.LOGGER.info("[dropzone-field] {} is back from storage after {} ticks, still short of {}", companion.getUUID(), ticks, needs);
                 state.endWithdrawing();
                 state.setLastWithdrawAttemptTick(broughtNothing ? serverLevel.getGameTime() : Long.MIN_VALUE);
                 companion.markWorkCheckpoint();
@@ -167,14 +173,13 @@ public final class CompanionFarmingController {
         CompanionFarmingState state = companion.getFarmingState();
         ChestTripController.abandon(companion, state.chestVisit());
         state.clearTarget();
-        if (reason == ControlLossReason.YIELDED) {
-            WorkSiteMarkerBlockEntity site = resolveActiveFieldSite(companion, companion.level());
-            if (site != null) {
-                site.release(companion);
-            }
-            state.clearActiveSite();
-            state.endWithdrawing();
+        WorkSiteMarkerBlockEntity site = resolveActiveFieldSite(companion, companion.level());
+        if (site != null) {
+            Dropzone.LOGGER.info("[dropzone-field] {} left site {} ({}), the field is free for another farmer", companion.getUUID(), site.getBlockPos(), reason);
+            site.release(companion);
         }
+        state.clearActiveSite();
+        state.endWithdrawing();
     }
 
     public static void debugReset(CompanionEntity companion) {
@@ -185,7 +190,40 @@ public final class CompanionFarmingController {
 
     public static boolean isReplantableSeed(CompanionEntity companion, ItemStack stack) {
         WorkSiteMarkerBlockEntity site = resolveActiveFieldSite(companion, companion.level());
-        return site != null && site.plannedSeedItems(companion.level()).contains(stack.getItem());
+        if (site != null) {
+            return site.plannedSeedItems(companion.level()).contains(stack.getItem());
+        }
+        return seedsTheLastFieldStillWaitsFor(companion).contains(stack.getItem());
+    }
+
+    private static Set<Item> seedsTheLastFieldStillWaitsFor(CompanionEntity companion) {
+        CompanionFarmingState state = companion.getFarmingState();
+        BlockPos sitePos = state.lastSitePos();
+        if (sitePos == null || !(companion.level() instanceof ServerLevel level)) {
+            return Set.of();
+        }
+        return state.seedsStillWaited(level.getGameTime(), () -> seedsOfBareSquares(companion, level, sitePos));
+    }
+
+    private static Set<Item> seedsOfBareSquares(CompanionEntity companion, ServerLevel level, BlockPos sitePos) {
+        if (!level.isAreaLoaded(sitePos, 0) || !(level.getBlockEntity(sitePos) instanceof WorkSiteMarkerBlockEntity site)
+                || site.category() != WorkJob.FARMING || site.isClaimed() && !site.isClaimedBy(companion)) {
+            return Set.of();
+        }
+        Set<Item> seeds = new HashSet<>();
+        for (FieldGeometry.FieldCell cell : FieldGeometry.cells(site)) {
+            BlockPos ground = cell.ground();
+            Block planned = site.cropBlockAt(cell.side(), cell.forward());
+            FieldCropKind kind = planned == null ? null : FieldCropKind.of(planned);
+            if (kind == null || !level.isAreaLoaded(ground, 0) || !isClearOrReplaceable(level.getBlockState(ground.above()))) {
+                continue;
+            }
+            BlockState groundState = level.getBlockState(ground);
+            if (kind.acceptsGround(groundState) || kind.needsTilledGround() && isTillable(groundState)) {
+                seeds.add(FieldCropKind.seedItem(planned, level));
+            }
+        }
+        return seeds;
     }
 
     private static Optional<TargetAndAction> findFieldTarget(CompanionEntity companion, ServerLevel level) {
@@ -203,6 +241,9 @@ public final class CompanionFarmingController {
             FieldTargetResult result = findFieldWorkTarget(companion, level, candidate);
             if (result instanceof FieldTargetResult.Idle) {
                 logFieldIdle(companion, level, "[dropzone-field] {} found site at {} but nothing to do in its footprint yet", candidate.getBlockPos());
+                return Optional.empty();
+            }
+            if (!(result instanceof FieldTargetResult.Found) && !state.isWithdrawing()) {
                 return Optional.empty();
             }
             if (!candidate.tryClaim(companion)) {
@@ -266,6 +307,14 @@ public final class CompanionFarmingController {
     }
 
     private static FieldTargetResult findFieldWorkTarget(CompanionEntity companion, ServerLevel level, WorkSiteMarkerBlockEntity site) {
+        FieldTargetResult result = searchField(companion, level, site);
+        for (int tried = 1; tried < SQUARES_TRIED_PER_SEARCH && result instanceof FieldTargetResult.OutOfReach; tried++) {
+            result = searchField(companion, level, site);
+        }
+        return result;
+    }
+
+    private static FieldTargetResult searchField(CompanionEntity companion, ServerLevel level, WorkSiteMarkerBlockEntity site) {
         CompanionFarmingState state = companion.getFarmingState();
         BlockPos companionPos = companion.blockPosition();
 
@@ -382,7 +431,7 @@ public final class CompanionFarmingController {
             return new FieldTargetResult.Found(pos, action);
         }
         state.failedTargets().recordFailure(pos);
-        return new FieldTargetResult.Idle();
+        return new FieldTargetResult.OutOfReach();
     }
 
     private static boolean isReachable(CompanionEntity companion, BlockPos pos) {

@@ -2,6 +2,8 @@ package com.dorosz.dropzone.ai.farming;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.Supplier;
 
 import javax.annotation.Nullable;
 
@@ -28,6 +30,10 @@ public final class CompanionFarmingState {
 
     @Nullable
     private BlockPos activeSitePos;
+    @Nullable
+    private BlockPos lastSitePos;
+    private Set<Item> seedsStillWaited = Set.of();
+    private long seedsStillWaitedAtTick = Long.MIN_VALUE;
 
     private boolean withdrawing;
     private final Map<Item, Integer> withdrawNeeds = new LinkedHashMap<>();
@@ -69,6 +75,21 @@ public final class CompanionFarmingState {
 
     public void setActiveSite(BlockPos pos) {
         this.activeSitePos = pos;
+        this.lastSitePos = pos;
+        this.seedsStillWaitedAtTick = Long.MIN_VALUE;
+    }
+
+    @Nullable
+    public BlockPos lastSitePos() {
+        return this.lastSitePos;
+    }
+
+    public Set<Item> seedsStillWaited(long gameTime, Supplier<Set<Item>> lookAtTheField) {
+        if (this.seedsStillWaitedAtTick != gameTime) {
+            this.seedsStillWaited = lookAtTheField.get();
+            this.seedsStillWaitedAtTick = gameTime;
+        }
+        return this.seedsStillWaited;
     }
 
     public void clearActiveSite() {
@@ -127,6 +148,8 @@ public final class CompanionFarmingState {
     public void reset() {
         this.clearTarget();
         this.clearActiveSite();
+        this.lastSitePos = null;
+        this.seedsStillWaitedAtTick = Long.MIN_VALUE;
         this.failedTargets.clear();
         this.endWithdrawing();
         this.lastWithdrawAttemptTick = Long.MIN_VALUE;
