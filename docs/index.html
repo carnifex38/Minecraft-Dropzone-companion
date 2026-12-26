@@ -494,7 +494,7 @@
       <div class="item">
         <span class="status built">Built</span>
         <h3>A health bar over a fighting companion</h3>
-        <p>A thin bar floats over its head while it has a target and while it is at or below half health, shifting from green to red with a pale segment for the health just lost. Casters get a blue mana strip. Display Settings sets it to Off, When fighting or Always.</p>
+        <p>A thin bar floats over its head while it has a target and while it is at or below half health, shifting from green to red with a pale segment for the health just lost. Casters get a blue mana strip. The Settings screen sets it to Off, When fighting or Always.</p>
       </div>
       <div class="item">
         <span class="status done">Done</span>
@@ -579,7 +579,7 @@
       <div class="item">
         <span class="status done">Done</span>
         <h3>Home Base and Return to Home</h3>
-        <p>Shift-right-click to set Home or assign a storage chest, with an adjustable Home Radius and an in-world boundary you can toggle. Return to Home walks away naturally and teleports once it is out of sight or far enough, or recalls instantly if it is boxed in. It stays put once it arrives.</p>
+        <p>Choose Set Home and right-click the spot, with an adjustable Home Radius and an in-world boundary you can toggle. Return to Home walks away naturally and teleports once it is out of sight or far enough, or recalls instantly if it is boxed in. It stays put once it arrives.</p>
       </div>
       <div class="item">
         <span class="status done">Done</span>
@@ -734,7 +734,7 @@
       <div class="item">
         <span class="status done">Done</span>
         <h3>Farming</h3>
-        <p>Tills bare ground, plants, harvests mature crops and replants immediately, indefinitely. Vanilla or modded crops, and one Field can mix them.</p>
+        <p>Tills bare ground, plants, harvests mature crops and replants, indefinitely. Each square takes a moment of work: just under a second to till, half a second to plant or harvest. Vanilla or modded crops, and one Field can mix them.</p>
       </div>
       <div class="item">
         <span class="status done">Done</span>
@@ -747,6 +747,11 @@
         <p>Wheat, beetroot, carrots, potatoes, melon, pumpkin, torchflower, pitcher plant, sweet berries and nether wart all work. Melons and pumpkins are cut from beside their stems, which keep growing; sweet berries are picked without breaking the bush; torchflowers and pitcher plants are broken when ripe and replanted from seeds they carry. A ripe crop that is not the one planned for its square is harvested and replanted with the planned one, and a growing one is left alone.</p>
       </div>
       <div class="item">
+        <span class="status built">Built</span>
+        <h3>One farmer, several fields</h3>
+        <p>A farmer with more than one Field in reach works them in turn: the field left longest goes first, and a field that is waiting on seed no longer holds up the others.</p>
+      </div>
+      <div class="item">
         <span class="status done">Done</span>
         <h3>Fishing</h3>
         <p>Casts and reels a real fishing rod with the vanilla bobber at a Fishing Hole Work Site, dropping each catch into its chest. While following or wandering with the field on Auto it also casts at water within the Idle Radius when it stands still.</p>
@@ -754,7 +759,7 @@
       <div class="item">
         <span class="status done">Done</span>
         <h3>Husbandry</h3>
-        <p>Collect Milk, Shear Wool, Collect Eggs, Breed Animals and Auto-Slaughter Surplus, each toggleable, all through the real vanilla interactions. Several pens are served first come, first served.</p>
+        <p>Collect Milk, Shear Wool, Collect Eggs, Breed Animals and Auto-Slaughter Surplus, each toggleable, all through the real vanilla interactions, each taking a moment of work on the animal. A cow is milked again only after a while, and the herder carries a small supply of feed instead of emptying the store. Several pens are served first come, first served.</p>
       </div>
       <div class="item">
         <span class="status done">Done</span>
@@ -774,12 +779,22 @@
       <div class="item">
         <span class="status done">Done</span>
         <h3>Storehouse and Courier</h3>
-        <p>Storehouse markers turn chests and barrels into shared storage every job draws from and deposits into, and a missing tool is fetched from it. A Sort Storage button on the marker page tidies the whole Storehouse into creative menu order. A Courier keeps sites stocked to their Stock rules and hauls workers' chests into the Storehouse, honoring a searchable Never Collect list.</p>
+        <p>Storehouse markers turn chests and barrels into shared storage every job draws from and deposits into, and a missing tool is fetched from it. A Sort Storage button on the marker page tidies the whole Storehouse into creative menu order. A Courier keeps sites stocked to their Stock rules and hauls workers' chests into the Storehouse, honoring a searchable Never Collect list (saplings and bone meal by default).</p>
       </div>
       <div class="item">
         <span class="status built">Built</span>
         <h3>Chests around the whole work area</h3>
         <p>A site's own chests are those within four blocks of its whole work area, not just its marker, so a big Field's chest can stand beside it instead of among the crops. Turn on Show Chest Reach next to Show Preview to see the reach in violet; it is off until you do, so the preview stays readable.</p>
+      </div>
+      <div class="item">
+        <span class="status built">Built</span>
+        <h3>The Courier leaves what a site works with</h3>
+        <p>A Courier no longer carries off what a site needs. A Field keeps one stack of each seed it plants and is brought seed when it has none, a pen keeps one stack of each feed, and a Workshop, Kitchen or Smelter keeps the ingredients and fuel of its bills. Everything beyond that still goes to the Storehouse, so wheat reaches the Kitchen and the animals without anyone carrying it.</p>
+      </div>
+      <div class="item">
+        <span class="status built">Built</span>
+        <h3>A base that runs itself</h3>
+        <p>A farmer, herder, fisher, woodcutter, cook, smelter, crafter and courier sharing one base keep each other supplied: fields feed the Kitchen and the pen, the grove fuels the furnaces, and the Courier moves the rest. A long automated run of all eight together is what found the supply faults fixed in this round.</p>
       </div>
       <div class="item">
         <span class="status done">Done</span>
@@ -838,13 +853,13 @@
       </div>
       <div class="item">
         <span class="status done">Done</span>
-        <h3>Display Settings</h3>
+        <h3>Settings</h3>
         <p>Reached through the Mods menu's Config button: sliders and toggles for how much of the companion's chatter you see, per category and per player.</p>
       </div>
       <div class="item">
         <span class="status done">Done</span>
         <h3>Names and bubbles stay readable under shader packs</h3>
-        <p>Some shader packs turned name tags, speech bubbles and health bars black in front of blocks. They are now drawn after the shader pack has finished, for companions, players and every other named creature. A Draw Over Shader Packs row in Display Settings chooses Automatic, Always or Never; Automatic turns it on whenever a shader pack is in use.</p>
+        <p>Some shader packs turned name tags, speech bubbles and health bars black in front of blocks. They are now drawn after the shader pack has finished, for companions, players and every other named creature. A Draw Over Shader Packs row in Settings chooses Automatic, Always or Never; Automatic turns it on whenever a shader pack is in use.</p>
       </div>
       <div class="item">
         <span class="status built">Built</span>
@@ -917,9 +932,24 @@
         <p>Press K for a card for every companion you own, even one in another dimension: face, name, a pill for Following, At home, Staying or Wandering, health when it is near, and where it is. Select one for Summon, Send home, Manage (opens its Behavior and Work tabs, dimmed when it is too far away to be loaded) and Formation, beside a still model you can turn by dragging.</p>
       </div>
       <div class="item">
+        <span class="status built">Built</span>
+        <h3>A badge when a talent pick is waiting</h3>
+        <p>A gold plus sits on a companion's face in the Companions window while they have a Growth talent left to choose, even when they are too far away to be loaded.</p>
+      </div>
+      <div class="item">
+        <span class="status built">Built</span>
+        <h3>Right-click opens their window</h3>
+        <p>A plain right-click on a companion or a Work Site block opens its window, whatever you are holding; a gift in hand is still given, and a sneak right-click makes the companion talk. An Open Windows With row in Settings switches back to the earlier clicks.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>A name and a logo in the Mods list</h3>
+        <p>The mod is listed as Dropzone Companions, with its arched title as the logo.</p>
+      </div>
+      <div class="item">
         <span class="status done">Done</span>
         <h3>The Behavior tab</h3>
-        <p>Mode (Follow, Stay, Wander, Home), Stance, Low Health and Profile sit in boxes with a numbered label and a short description, and a panel at the top describes the companion's current stance. Hovering any option or setting says what it does. Display Settings and Allies and Enemies open from here.</p>
+        <p>Mode (Follow, Stay, Wander, Home), Stance, Low Health and Profile sit in boxes with a numbered label and a short description, and a panel at the top describes the companion's current stance. Hovering any option or setting says what it does. Settings and Allies and Enemies open from here.</p>
       </div>
       <div class="item">
         <span class="status done">Done</span>
@@ -984,7 +1014,7 @@
       <div class="item">
         <span class="status built">Built</span>
         <h3>Bouts of their own</h3>
-        <p>Idle companions at home now and then start a bout themselves, about once every two game days per bell. A Sparring switch on the Work tab keeps a companion out of it.</p>
+        <p>Idle companions in Home mode now and then start a bout themselves, about once every two game days per bell. Any of them whose Work radius reaches the bell can be picked, and the two walk to the arena first. A Sparring switch on the Work tab keeps a companion out of it.</p>
       </div>
       <div class="item">
         <span class="status built">Built</span>
@@ -1129,7 +1159,7 @@
       <div class="item">
         <span class="status done">Done</span>
         <h3>A stamina strip under the health bar</h3>
-        <p>Dodging and guarding cost stamina. While it is below full, a thin strip under the companion's health bar shows it, yellow turning red as it empties; a switch in Display Settings turns the strip off.</p>
+        <p>Dodging and guarding cost stamina. While it is below full, a thin strip under the companion's health bar shows it, yellow turning red as it empties; a switch in Settings turns the strip off.</p>
       </div>
     </div>
   </section>
@@ -1157,7 +1187,7 @@
   <section>
     <div class="section-head">
       <h2>Fixes</h2>
-      <span class="count-pill">41 fixes</span>
+      <span class="count-pill">48 fixes</span>
     </div>
     <p class="section-sub">Short notes on what was broken and is now fixed. Most were found in play-testing and are covered by automated tests; not every one has been re-checked in a real game yet.</p>
     <h3 class="fix-group">Combat and casting</h3>
@@ -1184,7 +1214,14 @@
       <li><b>Courier leaves a chest alone</b><span>The Courier no longer takes an item out of a chest and puts it back, or hands a farmer their seeds back.</span></li>
       <li><b>Farm fields keep their water</b><span>A Field marker puts a block of water in the ground beneath itself so tilled soil stops drying out before the field is finished.</span></li>
       <li><b>A farmer plants from their hotbar</b><span>Seeds in their hotbar count when they plant and replant.</span></li>
-      <li><b>An idle farmer looks once a minute</b><span>A farmer with nothing to do rechecks the field once a minute instead of every two seconds.</span></li>
+      <li><b>An idle farmer looks every five seconds</b><span>A farmer with nothing to do rechecks the field every five seconds; the earlier one-minute wait left ripe crops standing.</span></li>
+      <li><b>A field is freed when its farmer leaves</b><span>A farmer called away no longer keeps the Field claimed, skips a square it cannot reach, and keeps the seeds its bare squares still need.</span></li>
+      <li><b>A farmer no longer stands idle beside a second field</b><span>It looked only at the nearest Field; now it tries every Field in reach.</span></li>
+      <li><b>Wheat stops piling up at the pen</b><span>The Courier left every wheat, carrot and seed beside a pen and the herder took a full stack of each, so the Kitchen had none for bread.</span></li>
+      <li><b>Surplus seeds reach the Storehouse</b><span>Seeds are off the default Never Collect list now that each Field keeps its own stack.</span></li>
+      <li><b>Bills wait for materials, not ten times as long</b><span>A crafter, cook or smelter short of materials looks again after five seconds instead of thirty, and an interrupted batch is no longer lost or left holding the site.</span></li>
+      <li><b>Named and enchanted items are not ingredients</b><span>A bill never uses a renamed, enchanted or damaged item as material.</span></li>
+      <li><b>Ore already cooking counts</b><span>A do-ten-times smelting bill no longer loads a second batch while the first is still in the furnace.</span></li>
       <li><b>A mixed field plants in one go</b><span>A farmer with several crops on one Field fetches every seed in a single trip to storage instead of walking off between crops.</span></li>
       <li><b>The Fishing card says how it fishes</b><span>Its hint names both ways: a Fishing Hole at Home, or open water while following.</span></li>
       <li><b>Performance pass</b><span>A profiler (/dropzone debugprofile), cheaper pathfinding and throttled combat scans keep a party of companions from dragging the server.</span></li>
@@ -1236,7 +1273,7 @@
 
   <footer>
     <span>As of December 2026.</span>
-    <span class="tags">combat &middot; homebase &middot; customization &middot; m6-foundation &middot; m6-mining &middot; m6-woodcutting &middot; m6-farming &middot; m6-fishing &middot; m6-husbandry &middot; doors-and-ladders &middot; job-optimization &middot; crafting &middot; m6-cooking &middot; polishing &middot; survival-acquisition &middot; chat-and-relationships &middot; companion-formation-v2 &middot; optimization-v3 &middot; kiting-rework &middot; integrations &middot; cleric-profile &middot; companion-attends-open-screens &middot; iron-cast-animations &middot; hns-weapon-style-animations &middot; noticing-engine &middot; sleep-state-fix &middot; gui-scale-independence &middot; dedicated-server-fixes &middot; scan-deadline-fix &middot; follow-mining &middot; farm-water &middot; work-site-guide &middot; hns-sleep-guard &middot; bed-fixes &middot; site-chest-reach &middot; fishing-card-hint &middot; farm-hotbar-seeds &middot; farm-idle-recheck &middot; kitchen-table-crafting &middot; behavior-tab-redesign &middot; player-relations &middot; courier-chest-fix &middot; retreat-half-damage &middot; ranger-animal-tag &middot; animal-copy-mending &middot; paladin-mystic-knight &middot; health-bars &middot; calm-back-off &middot; swing-footwork &middot; scout-stair-path &middot; scout-pit-falls &middot; caster-walking-back-off &middot; nearest-attacker-reflex &middot; caster-swarm-box &middot; caster-attacker-back-off &middot; reflex-every-tick &middot; food-at-hand &middot; kitchen-food-list &middot; companions-window &middot; bed-rest &middot; farmland-trample &middot; mode-pill-colours &middot; switch-columns &middot; underground-base-fixes &middot; pit-rescue &middot; woodcutting-leaves-and-replant &middot; redundancy-review &middot; inventory-crafting-grid &middot; assist-strangers-move &middot; crop-plan &middot; party-order-wheel &middot; order-feedback &middot; ender-dragon &middot; danger-zones &middot; better-combat &middot; epic-fight &middot; work-site-blocks &middot; sparring-arena &middot; server-settings &middot; new-homes &middot; back-row-formation &middot; shader-packs &middot; gift-tastes</span>
+    <span class="tags">combat &middot; homebase &middot; customization &middot; m6-foundation &middot; m6-mining &middot; m6-woodcutting &middot; m6-farming &middot; m6-fishing &middot; m6-husbandry &middot; doors-and-ladders &middot; job-optimization &middot; crafting &middot; m6-cooking &middot; polishing &middot; survival-acquisition &middot; chat-and-relationships &middot; companion-formation-v2 &middot; optimization-v3 &middot; kiting-rework &middot; integrations &middot; cleric-profile &middot; companion-attends-open-screens &middot; iron-cast-animations &middot; hns-weapon-style-animations &middot; noticing-engine &middot; sleep-state-fix &middot; gui-scale-independence &middot; dedicated-server-fixes &middot; scan-deadline-fix &middot; follow-mining &middot; farm-water &middot; work-site-guide &middot; hns-sleep-guard &middot; bed-fixes &middot; site-chest-reach &middot; fishing-card-hint &middot; farm-hotbar-seeds &middot; farm-idle-recheck &middot; kitchen-table-crafting &middot; behavior-tab-redesign &middot; player-relations &middot; courier-chest-fix &middot; retreat-half-damage &middot; ranger-animal-tag &middot; animal-copy-mending &middot; paladin-mystic-knight &middot; health-bars &middot; calm-back-off &middot; swing-footwork &middot; scout-stair-path &middot; scout-pit-falls &middot; caster-walking-back-off &middot; nearest-attacker-reflex &middot; caster-swarm-box &middot; caster-attacker-back-off &middot; reflex-every-tick &middot; food-at-hand &middot; kitchen-food-list &middot; companions-window &middot; bed-rest &middot; farmland-trample &middot; mode-pill-colours &middot; switch-columns &middot; underground-base-fixes &middot; pit-rescue &middot; woodcutting-leaves-and-replant &middot; redundancy-review &middot; inventory-crafting-grid &middot; assist-strangers-move &middot; crop-plan &middot; party-order-wheel &middot; order-feedback &middot; ender-dragon &middot; danger-zones &middot; better-combat &middot; epic-fight &middot; work-site-blocks &middot; sparring-arena &middot; server-settings &middot; new-homes &middot; back-row-formation &middot; shader-packs &middot; gift-tastes &middot; right-click-windows &middot; farm-work-times &middot; job-review &middot; self-sustaining-base</span>
   </footer>
 
 </div>
