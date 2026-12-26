@@ -27,6 +27,7 @@ public final class CompanionFarmingState {
     @Nullable
     private Action action;
     private int approachTicks;
+    private int handsOnTicks;
 
     @Nullable
     private BlockPos activeSitePos;
@@ -56,12 +57,22 @@ public final class CompanionFarmingState {
         this.targetPos = pos;
         this.action = action;
         this.approachTicks = 0;
+        this.handsOnTicks = 0;
     }
 
     public void clearTarget() {
         this.targetPos = null;
         this.action = null;
         this.approachTicks = 0;
+        this.handsOnTicks = 0;
+    }
+
+    public boolean isWorkingTheSquare() {
+        return this.handsOnTicks > 0;
+    }
+
+    public int incrementHandsOnTicks() {
+        return ++this.handsOnTicks;
     }
 
     public int incrementApproachTicks() {

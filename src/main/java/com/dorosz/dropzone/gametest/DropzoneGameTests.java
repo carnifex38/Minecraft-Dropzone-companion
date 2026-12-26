@@ -1016,7 +1016,9 @@ public final class DropzoneGameTests {
                     helper.assertTrue(goal.canUse(), "after the idle wait the farmer must notice the bare farmland");
                     helper.assertValueEqual(goal.activeJob(), WorkJob.FARMING, "the farming job must be the one selected");
                     goal.start();
-                    goal.tick();
+                    for (int tick = 0; tick < CompanionFarmingController.PLANT_TICKS; tick++) {
+                        goal.tick();
+                    }
                     helper.assertTrue(
                             helper.getLevel().getBlockState(ground.above()).is(Blocks.WHEAT),
                             "once she has noticed the field she must plant it at once, without another wait"
@@ -2413,7 +2415,7 @@ public final class DropzoneGameTests {
             helper.assertValueEqual(companion.getFarmingState().activeSitePos(), markerPos, "companion should be tracking the claimed field site");
             helper.assertValueEqual(companion.getFarmingState().targetPos(), ground.above(), "wrong harvest target chosen");
 
-            CompanionFarmingController.tick(companion);
+            CompanionFarmingController.tickThroughTheSquareInHand(companion);
 
             helper.assertTrue(
                     helper.getLevel().getBlockState(ground.above()).is(Blocks.CARROTS), "a fresh carrot crop should have been replanted immediately"
@@ -2478,7 +2480,7 @@ public final class DropzoneGameTests {
             helper.getLevel().setBlockAndUpdate(ground.above(), Blocks.WHEAT.defaultBlockState().setValue(CropBlock.AGE, 7));
 
             helper.assertTrue(CompanionFarmingController.isActive(companion), "expected the companion to claim and target the mature wheat");
-            CompanionFarmingController.tick(companion);
+            CompanionFarmingController.tickThroughTheSquareInHand(companion);
 
             boolean gotWheat = false;
             for (int slot = CompanionEntity.HOTBAR_SIZE; slot < companion.getInventory().getContainerSize(); slot++) {
@@ -2512,7 +2514,7 @@ public final class DropzoneGameTests {
             helper.assertTrue(CompanionFarmingController.isActive(companion), "expected the companion to target the bare farmland for planting");
             helper.assertValueEqual(companion.getFarmingState().targetPos(), ground.above(), "wrong plant target chosen");
 
-            CompanionFarmingController.tick(companion);
+            CompanionFarmingController.tickThroughTheSquareInHand(companion);
 
             helper.assertTrue(helper.getLevel().getBlockState(ground.above()).is(Blocks.WHEAT), "a wheat crop should have been planted");
             helper.assertTrue(
@@ -2540,7 +2542,7 @@ public final class DropzoneGameTests {
             helper.getLevel().setBlockAndUpdate(ground.above(), Blocks.AIR.defaultBlockState());
 
             CompanionFarmingController.isActive(companion);
-            CompanionFarmingController.tick(companion);
+            CompanionFarmingController.tickThroughTheSquareInHand(companion);
 
             helper.assertTrue(helper.getLevel().getBlockState(ground.above()).isAir(), "nothing should be planted without a seed in cargo");
             helper.succeed();
@@ -2566,10 +2568,39 @@ public final class DropzoneGameTests {
             helper.getLevel().setBlockAndUpdate(ground.above(), Blocks.AIR.defaultBlockState());
 
             helper.assertTrue(CompanionFarmingController.isActive(companion), "expected the companion to target the bare dirt for tilling");
-            CompanionFarmingController.tick(companion);
+            CompanionFarmingController.tickThroughTheSquareInHand(companion);
 
             helper.assertTrue(helper.getLevel().getBlockState(ground).is(Blocks.FARMLAND), "dirt should have been tilled into farmland");
             helper.assertTrue(companion.getItemBySlot(EquipmentSlot.MAINHAND).is(Items.IRON_HOE), "hoe was not equipped from hotbar");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void farmingTakesTimeOverEachSquareInsteadOfTillingItAtOnce(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeFarmer(helper);
+        companion.getInventory().setItem(0, new ItemStack(Items.IRON_HOE));
+
+        BlockPos markerPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        placeFieldMarker(helper, markerPos);
+
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
+            site.setCategory(WorkJob.FARMING);
+            site.setFieldWidth(1);
+            site.setFieldLength(1);
+
+            BlockPos ground = helper.absolutePos(new BlockPos(1, 1, 0));
+            helper.getLevel().setBlockAndUpdate(ground, Blocks.DIRT.defaultBlockState());
+            helper.getLevel().setBlockAndUpdate(ground.above(), Blocks.AIR.defaultBlockState());
+
+            helper.assertTrue(CompanionFarmingController.isActive(companion), "expected the companion to target the bare dirt for tilling");
+            for (int tick = 1; tick < CompanionFarmingController.TILL_TICKS; tick++) {
+                CompanionFarmingController.tick(companion);
+                helper.assertTrue(helper.getLevel().getBlockState(ground).is(Blocks.DIRT), "the dirt was tilled after only " + tick + " ticks of work");
+            }
+            CompanionFarmingController.tick(companion);
+            helper.assertTrue(helper.getLevel().getBlockState(ground).is(Blocks.FARMLAND), "the dirt should be farmland once the work time is over");
             helper.succeed();
         });
     }
@@ -2594,7 +2625,7 @@ public final class DropzoneGameTests {
             helper.getLevel().setBlockAndUpdate(ground.above(), Blocks.AIR.defaultBlockState());
 
             helper.assertTrue(CompanionFarmingController.isActive(companion), "expected the companion to target the bare dirt for tilling");
-            CompanionFarmingController.tick(companion);
+            CompanionFarmingController.tickThroughTheSquareInHand(companion);
 
             helper.assertTrue(helper.getLevel().getBlockState(ground).is(Blocks.FARMLAND), "dirt should have been tilled into farmland");
             helper.assertTrue(
@@ -2627,7 +2658,7 @@ public final class DropzoneGameTests {
             helper.getLevel().setBlockAndUpdate(ground.above(), Blocks.AIR.defaultBlockState());
 
             helper.assertTrue(CompanionFarmingController.isActive(companion), "expected the companion to target the bare dirt for tilling");
-            CompanionFarmingController.tick(companion);
+            CompanionFarmingController.tickThroughTheSquareInHand(companion);
 
             helper.assertTrue(helper.getLevel().getBlockState(ground).is(Blocks.FARMLAND), "tilling must not wait for seeds");
             helper.assertTrue(helper.getLevel().getBlockState(ground.above()).isAir(), "with no seeds there is nothing to sow");
@@ -2659,7 +2690,7 @@ public final class DropzoneGameTests {
             helper.assertFalse(companion.getFarmingState().isWithdrawing(), "seeds already in the hotbar need no trip to storage");
             helper.assertValueEqual(companion.getFarmingState().targetPos(), ground.above(), "wrong plant target chosen");
 
-            CompanionFarmingController.tick(companion);
+            CompanionFarmingController.tickThroughTheSquareInHand(companion);
 
             helper.assertTrue(helper.getLevel().getBlockState(ground.above()).is(Blocks.WHEAT), "a wheat crop should have been planted");
             helper.assertTrue(
@@ -2689,7 +2720,7 @@ public final class DropzoneGameTests {
             helper.getLevel().setBlockAndUpdate(ground.above(), Blocks.AIR.defaultBlockState());
 
             helper.assertTrue(CompanionFarmingController.isActive(companion), "expected the companion to target the bare dirt for tilling");
-            CompanionFarmingController.tick(companion);
+            CompanionFarmingController.tickThroughTheSquareInHand(companion);
 
             helper.assertTrue(helper.getLevel().getBlockState(ground).is(Blocks.FARMLAND), "dirt should have been tilled into farmland");
             helper.assertTrue(
@@ -2722,7 +2753,7 @@ public final class DropzoneGameTests {
             helper.getLevel().setBlockAndUpdate(ground.above(), Blocks.AIR.defaultBlockState());
 
             helper.assertTrue(CompanionFarmingController.isActive(companion), "expected the companion to target the bare farmland for planting");
-            CompanionFarmingController.tick(companion);
+            CompanionFarmingController.tickThroughTheSquareInHand(companion);
 
             helper.assertTrue(helper.getLevel().getBlockState(ground.above()).is(Blocks.WHEAT), "a wheat crop should have been planted");
             helper.assertTrue(
@@ -2786,7 +2817,7 @@ public final class DropzoneGameTests {
 
             helper.assertTrue(CompanionFarmingController.isActive(companion), "soil put down by hand should bring her back to the field");
             helper.assertValueEqual(companion.getFarmingState().targetPos(), ground, "the new soil should be the till target");
-            CompanionFarmingController.tick(companion);
+            CompanionFarmingController.tickThroughTheSquareInHand(companion);
 
             helper.assertTrue(helper.getLevel().getBlockState(ground).is(Blocks.FARMLAND), "the new soil should have been tilled");
             helper.assertTrue(helper.getLevel().getBlockState(ground.above()).is(Blocks.WHEAT), "the new farmland should have been sown from the seeds in her hotbar");
@@ -2818,7 +2849,7 @@ public final class DropzoneGameTests {
 
             helper.assertTrue(CompanionFarmingController.isActive(companion), "farmland made by hand should bring her back to plant it");
             helper.assertValueEqual(companion.getFarmingState().targetPos(), ground.above(), "wrong plant target chosen");
-            CompanionFarmingController.tick(companion);
+            CompanionFarmingController.tickThroughTheSquareInHand(companion);
 
             helper.assertTrue(helper.getLevel().getBlockState(ground.above()).is(Blocks.WHEAT), "the farmland should have been sown from the seeds in her hotbar");
             helper.succeed();
@@ -2939,7 +2970,7 @@ public final class DropzoneGameTests {
             helper.getLevel().setBlockAndUpdate(ground.above(), Blocks.AIR.defaultBlockState());
 
             CompanionFarmingController.isActive(companion);
-            CompanionFarmingController.tick(companion);
+            CompanionFarmingController.tickThroughTheSquareInHand(companion);
 
             helper.assertTrue(helper.getLevel().getBlockState(ground).is(Blocks.DIRT), "dirt should stay untilled without a hoe available");
             helper.succeed();
@@ -2995,7 +3026,7 @@ public final class DropzoneGameTests {
             helper.assertTrue(
                     CompanionFarmingController.isActive(companion), "ripe carrots on a square planned for wheat are harvested so the planned crop can take their place"
             );
-            CompanionFarmingController.tick(companion);
+            CompanionFarmingController.tickThroughTheSquareInHand(companion);
             helper.assertTrue(helper.getLevel().getBlockState(ground.above()).isAir(), "the ripe carrots should have been harvested");
             helper.succeed();
         });
@@ -3051,7 +3082,7 @@ public final class DropzoneGameTests {
             );
             helper.assertValueEqual(companion.getFarmingState().targetPos(), ground, "wrong till target chosen");
 
-            CompanionFarmingController.tick(companion);
+            CompanionFarmingController.tickThroughTheSquareInHand(companion);
 
             helper.assertTrue(helper.getLevel().getBlockState(ground).is(Blocks.FARMLAND), "dirt should have been tilled despite the grass sitting on top");
             helper.assertTrue(
@@ -3119,7 +3150,7 @@ public final class DropzoneGameTests {
 
             companion.setPos(chestPos.getX() + 0.5, chestPos.getY(), chestPos.getZ() + 0.5);
             for (int tick = 0; tick < 20 && companion.getFarmingState().isWithdrawing(); tick++) {
-                CompanionFarmingController.tick(companion);
+                CompanionFarmingController.tickThroughTheSquareInHand(companion);
             }
 
             helper.assertFalse(
@@ -3134,7 +3165,7 @@ public final class DropzoneGameTests {
             helper.assertTrue(gotSeeds, "wheat seeds should have been withdrawn from the chest into cargo");
 
             helper.assertTrue(CompanionFarmingController.isActive(companion), "expected the companion to now target the bare farmland for planting");
-            CompanionFarmingController.tick(companion);
+            CompanionFarmingController.tickThroughTheSquareInHand(companion);
             helper.assertTrue(helper.getLevel().getBlockState(ground.above()).is(Blocks.WHEAT), "a wheat crop should have been planted with the withdrawn seed");
             helper.succeed();
         });

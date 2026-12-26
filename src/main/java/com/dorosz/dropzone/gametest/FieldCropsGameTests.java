@@ -179,7 +179,7 @@ public final class FieldCropsGameTests {
         void work() {
             for (int cycle = 0; cycle < WORK_CYCLES; cycle++) {
                 CompanionFarmingController.isActive(this.companion);
-                CompanionFarmingController.tick(this.companion);
+                CompanionFarmingController.tickThroughTheSquareInHand(this.companion);
             }
         }
     }
@@ -553,7 +553,7 @@ public final class FieldCropsGameTests {
             helper.assertTrue(CompanionFarmingController.isActive(rig.companion), "bare squares with no seeds in cargo send her to storage");
             helper.assertTrue(rig.companion.getFarmingState().isWithdrawing(), "the trip to storage has begun");
             for (int tick = 0; tick < WORK_CYCLES && rig.companion.getFarmingState().isWithdrawing(); tick++) {
-                CompanionFarmingController.tick(rig.companion);
+                CompanionFarmingController.tickThroughTheSquareInHand(rig.companion);
             }
             helper.assertFalse(rig.companion.getFarmingState().isWithdrawing(), "the first trip should finish");
             helper.assertValueEqual(rig.carried(Items.CARROT), 2, "the first trip brings the carrots for both carrot squares");

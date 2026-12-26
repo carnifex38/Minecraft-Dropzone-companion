@@ -31,6 +31,7 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.HoeItem;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -52,6 +53,10 @@ public final class CompanionFarmingController {
     private static final double WORK_RANGE = 5.0D;
     private static final double WORK_RANGE_SQR = WORK_RANGE * WORK_RANGE;
     private static final int APPROACH_TIMEOUT_TICKS = 100;
+    public static final int TILL_TICKS = 24;
+    public static final int PLANT_TICKS = 16;
+    public static final int HARVEST_TICKS = 16;
+    private static final int TICKS_BETWEEN_ARM_SWINGS = 8;
     private static final int SQUARES_TRIED_PER_SEARCH = 4;
 
     private static final Map<Block, BlockState> TILLABLE = Map.of(
@@ -157,6 +162,16 @@ public final class CompanionFarmingController {
             return;
         }
 
+        int handsOnTicks = state.incrementHandsOnTicks();
+        if (handsOnTicks < ticksToFinish(action)) {
+            companion.getNavigation().stop();
+            companion.getLookControl().setLookAt(Vec3.atCenterOf(target));
+            if (handsOnTicks % TICKS_BETWEEN_ARM_SWINGS == 1) {
+                companion.swing(InteractionHand.MAIN_HAND);
+            }
+            return;
+        }
+
         boolean succeeded = switch (action) {
             case HARVEST -> tryHarvest(companion, serverLevel, target);
             case PLANT -> tryPlant(companion, serverLevel, target);
@@ -167,6 +182,21 @@ public final class CompanionFarmingController {
         if (!succeeded) {
             state.failedTargets().recordFailure(target);
         }
+    }
+
+    public static void tickThroughTheSquareInHand(CompanionEntity companion) {
+        tick(companion);
+        while (companion.getFarmingState().isWorkingTheSquare()) {
+            tick(companion);
+        }
+    }
+
+    public static int ticksToFinish(CompanionFarmingState.Action action) {
+        return switch (action) {
+            case HARVEST -> HARVEST_TICKS;
+            case PLANT -> PLANT_TICKS;
+            case TILL -> TILL_TICKS;
+        };
     }
 
     public static void onLoseControl(CompanionEntity companion, ControlLossReason reason) {
