@@ -86,7 +86,6 @@ import com.dorosz.dropzone.network.SetTetherDistancePayload;
 import com.dorosz.dropzone.network.SetWanderRadiusPayload;
 import com.dorosz.dropzone.network.SetWorkJobEnabledPayload;
 import com.dorosz.dropzone.network.SetWorkJobTierPayload;
-import com.dorosz.dropzone.network.SetWorkJobFieldPayload;
 import com.dorosz.dropzone.network.SetWorkJobItemPayload;
 import com.dorosz.dropzone.network.SetWorkJobSliderPayload;
 import com.dorosz.dropzone.network.SetWorkJobTaskTogglePayload;
@@ -247,8 +246,6 @@ public class CompanionScreen extends Screen {
             ))
             .toList();
 
-    private record WorkFieldDef(String label, List<String> optionLabels) {}
-
     private record WorkSliderDef(String label, int[] steps, String unit) {}
 
     private record WorkChipGroupDef(String label, ItemCategory category, boolean blacklist) {}
@@ -257,7 +254,7 @@ public class CompanionScreen extends Screen {
 
     private record WorkCategoryDef(
             WorkJob job, String label, Item icon,
-            @Nullable WorkFieldDef field, List<WorkSliderDef> sliders, List<WorkToggleDef> taskToggles, List<WorkChipGroupDef> chipGroups,
+            List<WorkSliderDef> sliders, List<WorkToggleDef> taskToggles, List<WorkChipGroupDef> chipGroups,
             @Nullable String hint
     ) {}
 
@@ -289,10 +286,6 @@ public class CompanionScreen extends Screen {
         }
     }
 
-    private static final WorkFieldDef AUTO_MANUAL_FIELD = new WorkFieldDef(
-            "dropzone.screen.behavior.mode_label", List.of("dropzone.work_option.auto", "dropzone.work_option.manual")
-    );
-
     private static final Map<WorkJob, String> JOB_OFF_NOTICES = Map.of(
             WorkJob.MINING, "dropzone.work_notice.mining_off",
             WorkJob.FISHING, "dropzone.work_notice.fishing_off"
@@ -301,7 +294,6 @@ public class CompanionScreen extends Screen {
     private static final List<WorkCategoryDef> WORK_CATEGORIES = List.of(
             new WorkCategoryDef(
                     WorkJob.MINING, "dropzone.job.mining", Items.IRON_PICKAXE,
-                    new WorkFieldDef("dropzone.work_field.mining_type", List.of("dropzone.work_option.scout")),
                     List.of(
                             new WorkSliderDef("dropzone.slider.search_radius", CompanionMiningController.SEARCH_RADIUS_STEPS, "dropzone.unit.blocks"),
                             new WorkSliderDef("dropzone.slider.following_range", CompanionOpportunisticMiningGoal.RANGE_STEPS, "dropzone.unit.blocks")
@@ -318,7 +310,6 @@ public class CompanionScreen extends Screen {
             ),
             new WorkCategoryDef(
                     WorkJob.FISHING, "dropzone.job.fishing", Items.FISHING_ROD,
-                    null,
                     List.of(new WorkSliderDef("dropzone.slider.idle_radius", CompanionOpportunisticFishingGoal.IDLE_RADIUS_STEPS, "dropzone.unit.blocks")),
                     List.of(new WorkToggleDef("dropzone.work_toggle.fish_while_following")),
                     List.of(),
@@ -326,7 +317,6 @@ public class CompanionScreen extends Screen {
             ),
             new WorkCategoryDef(
                     WorkJob.FARMING, "dropzone.job.farming", Items.WHEAT,
-                    AUTO_MANUAL_FIELD,
                     List.of(new WorkSliderDef("dropzone.slider.field_radius", new int[]{8, 16, 24, 32}, "dropzone.unit.blocks")),
                     List.of(),
                     List.of(
@@ -337,7 +327,6 @@ public class CompanionScreen extends Screen {
             ),
             new WorkCategoryDef(
                     WorkJob.HUSBANDRY, "dropzone.job.husbandry", Items.EGG,
-                    AUTO_MANUAL_FIELD,
                     List.of(
                             new WorkSliderDef("dropzone.slider.slaughter_threshold", new int[]{4, 6, 8, 10, 12}, "dropzone.unit.adults")
                     ),
@@ -351,7 +340,6 @@ public class CompanionScreen extends Screen {
             ),
             new WorkCategoryDef(
                     WorkJob.WOOD_CUTTING, "dropzone.job.wood_cutting", Items.IRON_AXE,
-                    AUTO_MANUAL_FIELD,
                     List.of(new WorkSliderDef("dropzone.slider.search_radius", CompanionWoodCuttingController.SEARCH_RADIUS_STEPS, "dropzone.unit.blocks")),
                     List.of(new WorkToggleDef("dropzone.work_toggle.free_roam_wood_cutting")),
                     List.of(
@@ -362,7 +350,6 @@ public class CompanionScreen extends Screen {
             ),
             new WorkCategoryDef(
                     WorkJob.COOKING, "dropzone.job.cooking", Items.SMOKER,
-                    AUTO_MANUAL_FIELD,
                     List.of(),
                     List.of(),
                     List.of(),
@@ -370,7 +357,6 @@ public class CompanionScreen extends Screen {
             ),
             new WorkCategoryDef(
                     WorkJob.SMELTING, "dropzone.job.smelting", Items.BLAST_FURNACE,
-                    AUTO_MANUAL_FIELD,
                     List.of(),
                     List.of(),
                     List.of(),
@@ -378,7 +364,6 @@ public class CompanionScreen extends Screen {
             ),
             new WorkCategoryDef(
                     WorkJob.CRAFTING, "dropzone.job.crafting", Items.CRAFTING_TABLE,
-                    AUTO_MANUAL_FIELD,
                     List.of(),
                     List.of(),
                     List.of(),
@@ -386,7 +371,6 @@ public class CompanionScreen extends Screen {
             ),
             new WorkCategoryDef(
                     WorkJob.COURIER, "dropzone.job.courier", Items.CHEST_MINECART,
-                    AUTO_MANUAL_FIELD,
                     List.of(),
                     List.of(new WorkToggleDef("dropzone.work_toggle.collect_site_chests")),
                     List.of(),
@@ -404,14 +388,14 @@ public class CompanionScreen extends Screen {
     }
 
     private static final class WorkCategoryState {
-        final int fieldOptionIndex;
+        final int savedFieldIndex;
         final int[] sliderIndices;
         final boolean[] taskToggleStates;
         final List<Set<ResourceLocation>> chipSelections = new ArrayList<>();
 
         WorkCategoryState(CompanionEntity companion, WorkCategoryDef def) {
             WorkJobSettings settings = companion.getWorkJobSettings(def.job());
-            this.fieldOptionIndex = def.field() == null ? 0 : Mth.clamp(settings.fieldIndex(), 0, def.field().optionLabels().size() - 1);
+            this.savedFieldIndex = settings.fieldIndex();
             this.sliderIndices = padSliders(settings.sliderIndices(), def.sliders());
             this.taskToggleStates = padToggles(settings.taskToggles(), def.job(), def.taskToggles());
             for (WorkChipGroupDef group : def.chipGroups()) {
@@ -1482,17 +1466,10 @@ public class CompanionScreen extends Screen {
         this.rebuild();
     }
 
-    private void setWorkField(WorkCategoryDef def, WorkCategoryState state, int optionIndex) {
-        WorkJobSettings updated = new WorkJobSettings(optionIndex, state.sliderIndices, state.taskToggleStates);
-        this.companion.setWorkJobSettings(def.job(), updated);
-        PacketDistributor.sendToServer(new SetWorkJobFieldPayload(this.companion.getId(), def.job(), optionIndex));
-        this.rebuild();
-    }
-
     private void setWorkSliderIndex(WorkCategoryDef def, WorkCategoryState state, int sliderIndex, int stepIndex) {
         int[] sliderIndices = state.sliderIndices.clone();
         sliderIndices[sliderIndex] = stepIndex;
-        WorkJobSettings updated = new WorkJobSettings(state.fieldOptionIndex, sliderIndices, state.taskToggleStates);
+        WorkJobSettings updated = new WorkJobSettings(state.savedFieldIndex, sliderIndices, state.taskToggleStates);
         this.companion.setWorkJobSettings(def.job(), updated);
         PacketDistributor.sendToServer(new SetWorkJobSliderPayload(this.companion.getId(), def.job(), sliderIndex, stepIndex));
     }
@@ -1500,7 +1477,7 @@ public class CompanionScreen extends Screen {
     private void setWorkTaskToggle(WorkCategoryDef def, WorkCategoryState state, int toggleIndex, boolean on) {
         boolean[] taskToggles = state.taskToggleStates.clone();
         taskToggles[toggleIndex] = on;
-        WorkJobSettings updated = new WorkJobSettings(state.fieldOptionIndex, state.sliderIndices, taskToggles);
+        WorkJobSettings updated = new WorkJobSettings(state.savedFieldIndex, state.sliderIndices, taskToggles);
         this.companion.setWorkJobSettings(def.job(), updated);
         PacketDistributor.sendToServer(new SetWorkJobTaskTogglePayload(this.companion.getId(), def.job(), toggleIndex, on));
         this.rebuild();
@@ -1660,16 +1637,6 @@ public class CompanionScreen extends Screen {
         if (def.job() == WorkJob.SMELTING) {
             y = this.addWrappedTextRow(x, y, w, Component.translatable("dropzone.screen.work.smelting_bills_1"));
             return this.addWrappedTextRow(x, y, w, Component.translatable("dropzone.screen.work.station_bills_2"));
-        }
-
-        WorkFieldDef fieldDef = def.field();
-        if (fieldDef != null) {
-            List<String> fieldLabels = fieldDef.optionLabels();
-            Component fieldValue = Component.translatable(fieldLabels.get(state.fieldOptionIndex));
-            List<Component> fieldOptionComponents = fieldLabels.stream().<Component>map(Component::translatable).toList();
-            y = this.addFieldRow(x, y, w, fieldDef.label(), fieldValue, () -> this.openFieldPicker(
-                    fieldDef.label(), fieldOptionComponents, state.fieldOptionIndex, picked -> this.setWorkField(def, state, picked)
-            ));
         }
 
         if (def.hint() != null) {

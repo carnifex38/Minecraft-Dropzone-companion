@@ -159,7 +159,6 @@ import com.dorosz.dropzone.network.SetJobTimerPayload;
 import com.dorosz.dropzone.network.SetAllWorkJobsEnabledPayload;
 import com.dorosz.dropzone.network.SetWorkJobEnabledPayload;
 import com.dorosz.dropzone.network.SetWorkJobTierPayload;
-import com.dorosz.dropzone.network.SetWorkJobFieldPayload;
 import com.dorosz.dropzone.network.SetWorkJobItemPayload;
 import com.dorosz.dropzone.network.SetWorkJobSliderPayload;
 import com.dorosz.dropzone.network.SetWorkJobTaskTogglePayload;
@@ -924,21 +923,6 @@ public class Dropzone {
                             && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
                             && companion.isOwnedBy(serverPlayer)) {
                         companion.setAllJobsEnabled(payload.enabled());
-                    }
-                }
-        );
-        event.registrar("1").playToServer(
-                SetWorkJobFieldPayload.TYPE,
-                SetWorkJobFieldPayload.STREAM_CODEC,
-                (payload, context) -> {
-                    if (context.player() instanceof ServerPlayer serverPlayer
-                            && serverPlayer.level().getEntity(payload.entityId()) instanceof CompanionEntity companion
-                            && companion.isOwnedBy(serverPlayer)) {
-                        WorkJobSettings current = companion.getWorkJobSettings(payload.job());
-                        companion.setWorkJobSettings(
-                                payload.job(),
-                                new WorkJobSettings(payload.fieldIndex(), current.sliderIndices(), current.taskToggles())
-                        );
                     }
                 }
         );

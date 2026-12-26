@@ -616,10 +616,6 @@
   "dropzone.job.courier": "Courier",
   "dropzone.job.storehouse": "Storehouse",
 
-  "dropzone.work_field.mining_type": "Mining Type",
-  "dropzone.work_option.scout": "Scout",
-  "dropzone.work_option.auto": "Auto",
-  "dropzone.work_option.manual": "Manual",
   "dropzone.work_hint.fishing": "Requires 3x3 open water, minimum. At Home the companion needs a Fishing Hole Work Site near that water. With Fish While Following on, they also cast at water within Idle Radius when they stand still while following you or wandering, if they carry a rod.",
   "dropzone.work_hint.mining": "At Home the companion scouts for ore. While following you they also mine safe ore near you, within Following Range, if they carry a pickaxe and Mine While Following is on. The ore lists apply to both.",
   "dropzone.work_hint.courier": "Stocks each marker's chests to its Stock rules and hauls their output to the Storehouse",
