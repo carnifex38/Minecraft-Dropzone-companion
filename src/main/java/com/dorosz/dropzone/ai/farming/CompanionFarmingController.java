@@ -47,7 +47,7 @@ import net.minecraft.world.phys.Vec3;
 public final class CompanionFarmingController {
     private CompanionFarmingController() {}
 
-    public static final int IDLE_RECHECK_TICKS = 1200;
+    public static final int IDLE_RECHECK_TICKS = 100;
     private static final int RECURRING_LOG_SAMPLE_TICKS = 100;
     private static final double SPEED_MODIFIER = 1.0D;
     private static final double WORK_RANGE = 5.0D;

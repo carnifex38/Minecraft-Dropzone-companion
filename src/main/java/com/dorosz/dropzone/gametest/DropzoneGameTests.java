@@ -808,10 +808,10 @@ public final class DropzoneGameTests {
     }
 
     @GameTest(template = "empty")
-    public static void farmingChecksAnIdleFieldOnlyOncePerMinute(GameTestHelper helper) {
+    public static void farmingChecksAnIdleFieldEveryFiveSeconds(GameTestHelper helper) {
         helper.assertValueEqual(
-                new FarmingJobBehavior().idleRecheckTicks(), 1200L,
-                "a farmer with nothing to do must wait a full minute of game ticks before looking at her field again"
+                new FarmingJobBehavior().idleRecheckTicks(), 100L,
+                "a farmer with nothing to do waits five seconds of game ticks before looking at the field again"
         );
         helper.succeed();
     }
@@ -985,7 +985,7 @@ public final class DropzoneGameTests {
     }
 
     @GameTest(template = "empty", timeoutTicks = CompanionFarmingController.IDLE_RECHECK_TICKS + 300)
-    public static void jobGoalLeavesAnEmptyFieldAloneForAMinuteThenPlantsItAtOnce(GameTestHelper helper) {
+    public static void jobGoalLeavesAnEmptyFieldAloneForFiveSecondsThenPlantsIt(GameTestHelper helper) {
         CompanionEntity companion = setUpHomeFarmer(helper);
         companion.getInventory().setItem(0, new ItemStack(Items.IRON_HOE));
         companion.getInventory().setItem(1, new ItemStack(Items.WHEAT_SEEDS, 4));
