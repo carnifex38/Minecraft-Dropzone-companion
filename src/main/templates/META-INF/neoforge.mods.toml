@@ -9,8 +9,8 @@ displayName="${mod_name}"
 logoFile="dropzone_logo.png"
 logoBlur=false
 description='''
-Adds a persistent humanoid companion with configurable movement and combat, equipment and
-storage, parkour-aware navigation, home-base behavior, survival instincts, and customization.
+A companion who fights beside you, keeps your base running while you are away, and has
+something to say about it.
 '''
 
 [[dependencies.${mod_id}]]
