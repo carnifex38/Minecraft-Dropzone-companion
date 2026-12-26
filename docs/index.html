@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Dropzone Companion Log</title>
-<meta name="claude:search" content="A development log for Dropzone Companion, a NeoForge 1.21.1 companion mod for Minecraft. It lists what the companion can do today as cards grouped by what a player cares about: combat, combat profiles and magic, home base, following and movement, work and jobs, personality and chat, customizing and managing companions, and mod support. Fixes are kept in a separate short list, and the page ends with ideas that are not scheduled yet. Also called a changelog or project status page.">
+<meta name="claude:search" content="A development log for Dropzone Companion, a NeoForge 1.21.1 companion mod for Minecraft. It lists what the companion can do today as cards grouped by what a player cares about: combat, combat profiles and magic, home base, following and movement, work and jobs, personality and chat, customizing and managing companions, the sparring arena, server settings, mod support and performance. Each section ends with the fixes made to it, and the page ends with ideas that are not scheduled yet. Also called a changelog or project status page.">
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -359,8 +359,6 @@
     color: var(--muted);
   }
 
-  .fix-group:first-of-type { margin-top: 0; }
-
   .fix-list {
     list-style: none;
     margin: 0;
@@ -398,7 +396,7 @@
   <div class="masthead">
     <div class="eyebrow">Dropzone &middot; NeoForge 1.21.1 &middot; Companion Mod</div>
     <h1>Development Log</h1>
-    <p>What the companion can do today, written for the people who play with it. Fixes have their own short list near the end.</p>
+    <p>What the companion can do today, written for the people who play with it. Each section ends with the fixes made to it.</p>
   </div>
 
   <div class="overview">
@@ -432,7 +430,7 @@
     </div>
   </div>
 
-  <p class="legend"><b class="done-word">Done</b> means confirmed working in a real game. <b class="built-word">Built</b> means finished and passing its automated tests, waiting to be seen in a real game.</p>
+  <p class="legend"><b class="done-word">Done</b> means confirmed working in a real game. <b class="built-word">Built</b> means finished and passing its automated tests, waiting to be seen in a real game. Fixes are covered by automated tests; not every one has been re-checked in a real game.</p>
 
   <section>
     <div class="section-head">
@@ -448,70 +446,61 @@
       </div>
       <div class="item">
         <span class="status done">Done</span>
-        <h3>Gear upgrades, crits and sweeps</h3>
-        <p>Swaps to better gear it is carrying. Falling attacks crit and swords sweep, the same mechanics a player gets.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Eats, drinks and heals mid-fight</h3>
-        <p>Eats, drinks and throws potions with the real animations, regenerates when well fed, and flees to heal when critically hurt and outnumbered.</p>
+        <h3>Fights like a player</h3>
+        <p>Swaps to better gear it is carrying, crits on a falling attack, sweeps with a sword, and eats, drinks and throws potions with the real animations.</p>
       </div>
       <div class="item">
         <span class="status done">Done</span>
         <h3>Low Health setting</h3>
-        <p>Choose per companion: Retreat to heal (only with food in its hotbar), Always retreat, or Stand your ground. A retreat is one flee, one bite, then holding its distance on a five-second cooldown; a wounded companion that does not retreat fights carefully, kiting even a single zombie.</p>
+        <p>Choose per companion: Retreat to heal (only with food in its hotbar), Always retreat, or Stand your ground. A wounded companion that stays fights carefully and kites even a single zombie.</p>
       </div>
       <div class="item">
         <span class="status built">Built</span>
         <h3>Half damage while retreating</h3>
-        <p>A companion in an emergency retreat takes half of the damage from blows and arrows until it has recovered. Fire, lava and falls are not halved.</p>
+        <p>A retreating companion takes half damage from blows and arrows until it has recovered. Fire, lava and falls are not halved.</p>
       </div>
       <div class="item">
         <span class="status done">Done</span>
-        <h3>Swarm kiting</h3>
-        <p>Against three or more pursuers it fights the way a player does: it strikes whoever steps into reach, backs off only when one gets too close, and checks the ground behind it before every step. Archers do not count as pursuers. Against real chasing zombies kiting cut the damage taken by 65 to 97 percent in vanilla.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Surrounded, trapped, and finishing the fight</h3>
-        <p>Surrounded, it sprints through the widest gap between pursuers. With nowhere left to run it fights back, weakest attacker first. Once its target drops it finishes whatever is still chasing before it goes back to following or wandering. /dropzone debugkiting draws the pack, the gap and the reach rings.</p>
+        <h3>Swarm kiting and last stands</h3>
+        <p>Against three or more pursuers it strikes whoever steps into reach, backs off when one gets too close and checks the ground behind it first. Surrounded, it sprints through the widest gap; cornered, it fights the weakest attacker first, and it finishes whatever is still chasing before it returns to you.</p>
       </div>
       <div class="item">
         <span class="status done">Done</span>
         <h3>Hostile mobs go after companions</h3>
-        <p>Zombies, skeletons and every other always-hostile mob notice and attack a companion, though a real player nearby is still preferred. Endermen and Zombified Piglins keep their neutral-until-provoked behavior.</p>
+        <p>Every always-hostile mob notices and attacks a companion, though a player nearby is still preferred. Endermen and Zombified Piglins stay neutral until provoked.</p>
       </div>
       <div class="item">
         <span class="status done">Done</span>
         <h3>Companions back each other up</h3>
-        <p>A companion under attack, or already fighting, gets help from any nearby companion of the same owner whose hands are free, whether they follow you together or share a home base. Companions of different owners never join each other's fights.</p>
+        <p>A companion in a fight gets help from nearby companions of the same owner whose hands are free. Companions of different owners never join each other's fights.</p>
       </div>
       <div class="item">
         <span class="status built">Built</span>
         <h3>Allies and enemies</h3>
-        <p>The Allies and Enemies screen, opened from the Behavior tab, keeps two lists of players per owner, 32 names each. Allies are never attacked, never fought back against and cannot hurt your companions. Enemies are fought like hostile mobs: Aggressive companions go for one within 16 blocks, Reactive ones within 8, Passive ones not at all. The screen also holds three switches: Friendly Fire, which is off unless you turn it on and then lets your own blows hurt them; Retaliate Against Players; and Assist Strangers, which makes a companion that is not Passive step in when a monster is attacking another player or companion within 24 blocks.</p>
+        <p>Two lists of players per owner, opened from the Behavior tab. Allies are never attacked and cannot hurt your companions; enemies are fought like hostile mobs. The same screen holds Friendly Fire, Retaliate Against Players and Assist Strangers.</p>
       </div>
       <div class="item">
         <span class="status built">Built</span>
         <h3>A health bar over a fighting companion</h3>
-        <p>A thin bar floats over its head while it has a target and while it is at or below half health, shifting from green to red with a pale segment for the health just lost. Casters get a blue mana strip. The Settings screen sets it to Off, When fighting or Always.</p>
+        <p>A thin bar over its head while it has a target or is at half health or less, with a blue mana strip for casters. Settings chooses Off, When fighting or Always.</p>
       </div>
       <div class="item">
         <span class="status done">Done</span>
-        <h3>Fights the Ender Dragon with you</h3>
-        <p>Aim the order wheel at any part of the Ender Dragon, or simply hit it yourself, and your companions join in. Their sword blows and arrows on the dragon count and are credited to you, so the kill is yours.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Keeps out of dragon breath</h3>
-        <p>Companions walk around dragon breath and harmful lingering potion clouds, leave at once when one lands on them, wait at the edge while you stand inside, and are never teleported or summoned into one. A sword companion does not follow its target in, while archers keep shooting from outside.</p>
+        <h3>The Ender Dragon</h3>
+        <p>Aim the order wheel at the dragon, or hit it yourself, and your companions join in; their blows are credited to you. They walk around dragon breath and harmful potion clouds and are never teleported into one.</p>
       </div>
       <div class="item">
         <span class="status built">Built</span>
         <h3>Hunts every hostile kind</h3>
-        <p>Aggressive companions go for slimes, magma cubes, phantoms, shulkers, hoglins and ghasts too, not only the usual monsters.</p>
+        <p>Aggressive companions go for slimes, magma cubes, phantoms, shulkers, hoglins and ghasts too.</p>
       </div>
     </div>
+    <h3 class="fix-group">Fixes</h3>
+    <ul class="fix-list">
+      <li><b>Hits back at the one that bites</b><span>A companion fighting one zombie now swings at a second one biting them.</span></li>
+      <li><b>Archers are not a swarm</b><span>Skeletons and other shooters no longer send the companion kiting with nothing to back away from.</span></li>
+      <li><b>No more wobble after a recovery</b><span>A companion saved from death no longer keeps tilting between upright and leaning.</span></li>
+    </ul>
   </section>
 
   <section>
@@ -529,44 +518,40 @@
       <div class="item">
         <span class="status built">Built</span>
         <h3>Archers keep their distance</h3>
-        <p>Rangers and Pure Ranged companions keep an 8-block standoff: when an enemy comes closer they step away at walking pace and keep shooting, unless cornered or on Stay. Drawing a bow slows them to a fifth of their speed, as it does a player.</p>
+        <p>Rangers and Pure Ranged companions hold an 8-block standoff, stepping away at a walk while they keep shooting. Drawing a bow slows them, as it does a player.</p>
       </div>
       <div class="item">
         <span class="status done">Done</span>
         <h3>A Ranger with an animal companion</h3>
-        <p>Craft an Animal Tag and right-click a tame animal of yours with it; put the tag in the Animal slot of a Ranger's inventory and a copy of the animal appears beside the Ranger. The copy follows the Ranger's stance, mends on its own out of combat, ignores your blows while Friendly Fire is off, teleports to keep up and returns after 2 minutes if it falls. Take the tag out and the copy goes.</p>
+        <p>Use an Animal Tag on a tame animal of yours and put the tag in a Ranger's Animal slot: a copy of the animal fights beside the Ranger, mends out of combat and returns two minutes after it falls.</p>
       </div>
       <div class="item">
         <span class="status done">Done</span>
         <h3>Casting from a spellbook or staff</h3>
-        <p>With Iron's Spells 'n Spellbooks, the attack and healing spells of the book in the companion's spellbook slot, or of a spell-imbued staff in hand, are cast in combat with its own mana pool, cooldowns and cast times: bolts between sword swings, a heal when it is hurt.</p>
+        <p>The attack and healing spells of the companion's spellbook, or of a staff in hand, are cast in combat with its own mana, cooldowns and cast times.</p>
       </div>
       <div class="item">
         <span class="status done">Done</span>
-        <h3>Spellcaster</h3>
-        <p>Holds 6 to 14 blocks from its target and casts, steps away from anything that closes in, and hands the fight to melee while its mana recovers. It never swaps what is in its hand by itself.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Cleric</h3>
-        <p>The party's healer. It heals the neediest of its owner, its fellow companions and itself, casts Fortify and Haste once a fight starts, attacks with Guiding Bolt, Wisp and Sunbeam, and keeps enough mana back to heal.</p>
+        <h3>Spellcaster and Cleric</h3>
+        <p>The Spellcaster holds 6 to 14 blocks from its target and casts. The Cleric heals the neediest of you, its fellow companions and itself, buffs the party when a fight starts, and keeps mana back to heal.</p>
       </div>
       <div class="item">
         <span class="status built">Built</span>
         <h3>Paladin and Mystic Knight</h3>
-        <p>The Paladin heals like a Cleric, fortifies its allies and fights at sword range with holy attacks. The Mystic Knight buffs itself before a fight, strikes with Flaming Strike and bursts a crowd of two or more with Heat Surge, Frostwave, Shockwave or Stomp. Only these four classes cast; a melee, ranged or Ranger companion ignores a spellbook or staff.</p>
+        <p>The Paladin heals, fortifies its allies and fights at sword range with holy attacks. The Mystic Knight buffs itself, strikes with Flaming Strike and bursts a crowd. Only these four classes cast.</p>
       </div>
       <div class="item">
         <span class="status done">Done</span>
-        <h3>See what a class can cast</h3>
-        <p>The Behavior tab lists the spells the selected class can cast: green with its level when the companion's book or staff holds the spell, grey when not, and a gold line for carried spells the class ignores.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Cast animations</h3>
-        <p>A casting companion plays Iron's own animation for each spell: a quick flick for an instant spell, a held two-armed pose for a timed one, and a short release when the spell lands.</p>
+        <h3>Spell list and cast animations</h3>
+        <p>The Behavior tab lists what the selected class can cast and marks the spells the companion carries. Casting plays Iron's own animation for each spell.</p>
       </div>
     </div>
+    <h3 class="fix-group">Fixes</h3>
+    <ul class="fix-list">
+      <li><b>Casters back away at a walk</b><span>Spellcasters and Clerics retreat at walking pace instead of crawling.</span></li>
+      <li><b>Casters cast from inside a swarm</b><span>They keep six blocks off a swarm, cast at the nearest zombie, and step away from one that is biting.</span></li>
+      <li><b>The Cleric heals the neediest</b><span>It heals whoever has the lowest health fraction first, not a random one.</span></li>
+    </ul>
   </section>
 
   <section>
@@ -579,39 +564,43 @@
       <div class="item">
         <span class="status done">Done</span>
         <h3>Home Base and Return to Home</h3>
-        <p>Choose Set Home and right-click the spot, with an adjustable Home Radius and an in-world boundary you can toggle. Return to Home walks away naturally and teleports once it is out of sight or far enough, or recalls instantly if it is boxed in. It stays put once it arrives.</p>
+        <p>Choose Set Home and right-click the spot, with an adjustable Home Radius you can show in the world. Return to Home walks off naturally and teleports once out of sight, or at once if it is boxed in.</p>
       </div>
       <div class="item">
         <span class="status done">Done</span>
         <h3>A defeat sends it home</h3>
-        <p>Instead of dying, a companion heals to full and teleports Home with everything it was carrying still equipped. A forced kill or the void is still final.</p>
+        <p>Instead of dying, a companion heals to full and teleports Home with everything it was carrying. A forced kill is still final.</p>
       </div>
       <div class="item">
         <span class="status done">Done</span>
-        <h3>Idle base life</h3>
-        <p>Wanders near Home when there is nothing else to do, finds a real bed to sleep through the night, and wakes at dawn or the moment a hostile enters its territory.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Base defense</h3>
-        <p>Fights hostiles that enter the Home Radius, and can step briefly past the boundary to close in on something attacking from just outside it. The step is bounded, so a kiting attacker cannot lure it away indefinitely.</p>
+        <h3>Base life and base defense</h3>
+        <p>It wanders near Home, sleeps in a real bed through the night and wakes at dawn or when a hostile comes close. It fights hostiles inside the Home Radius and steps a bounded distance past it to reach one attacking from outside.</p>
       </div>
       <div class="item">
         <span class="status built">Built</span>
         <h3>Rests in bed when badly hurt</h3>
-        <p>A Home companion below half health with nothing to eat walks to their bed after sitting idle by day for 90 seconds and heals half a heart every eight seconds until whole. A hit, a monster that can see the bed, a job to do, food handed to them or you opening their screen gets them up. A night's sleep heals the same way.</p>
+        <p>A Home companion below half health with nothing to eat goes to bed by day and heals slowly until whole. A hit, a job, food or opening their screen gets them up.</p>
       </div>
       <div class="item">
         <span class="status built">Built</span>
         <h3>Food at Hand</h3>
-        <p>A Behavior tab setting (Off, 3, 5, 8, 12 or 16 items, 5 by default) for how much food a Home companion keeps. When the hotbar runs low the companion walks to a chest at a Kitchen inside the Work Radius, takes what they are short of, and goes back to what they were doing. At home they eat below 75 percent health and never take or eat food that makes them ill. The Kitchen's screen has a Food Left in the Chest list of items and item tags that they leave alone.</p>
+        <p>A Behavior tab setting for how much food a Home companion keeps (5 items by default). When they run low they restock from a Kitchen chest, and never take food that makes them ill.</p>
       </div>
       <div class="item">
         <span class="status done">Done</span>
         <h3>Digs out of a pit</h3>
-        <p>A companion stuck in a pit they cannot walk out of waits about ten seconds, then digs a staircase through natural terrain (at most 16 blocks) and walks out. With nothing to dig they are sent Home, or to you when following, with a chat line. It leaves Stay, sleeping, riding, fighting and mine-site work alone.</p>
+        <p>A companion stuck in a pit waits about ten seconds, then digs a staircase out through natural terrain. With nothing to dig they are sent Home, or to you when following.</p>
       </div>
     </div>
+    <h3 class="fix-group">Fixes</h3>
+    <ul class="fix-list">
+      <li><b>Beds for a whole household</b><span>Companions claim separate beds, no longer shove each other in a doorway, and search further for a bed behind a wall.</span></li>
+      <li><b>Bed without the flicker</b><span>They no longer lie down and get up every few seconds because a monster keeps coming into view.</span></li>
+      <li><b>No more lying on the ground</b><span>A companion left in bed while the server kept running no longer wakes at dawn lying on bare ground.</span></li>
+      <li><b>Home and Summon land on solid ground</b><span>Setting Home on a bed no longer stores the roof above it, and Summon works from carpet, slabs, paths and farmland.</span></li>
+      <li><b>Far Summon and Home wait for the chunk</b><span>Both now load the chunk they need instead of failing or ending in "Home is blocked".</span></li>
+      <li><b>Pit rescue and underground bases</b><span>A companion trapped again after being sent Home still digs out, and Home wander stays inside the Home Radius in a rock base.</span></li>
+    </ul>
   </section>
 
   <section>
@@ -624,69 +613,53 @@
       <div class="item">
         <span class="status done">Done</span>
         <h3>Walks like a player</h3>
-        <p>Takes real jump shortcuts and safe drops, opens wooden doors and fence gates on the way through and closes them behind it, and climbs ladders and vines.</p>
+        <p>Takes jump shortcuts and safe drops, opens doors and fence gates and closes them behind it, and climbs ladders and vines.</p>
       </div>
       <div class="item">
         <span class="status done">Done</span>
         <h3>A row behind you, not a crowd on your heels</h3>
-        <p>Followers take squares in a 5x5 grid around you, one directly behind and more fanning out along the row. The grid turns with the direction you are walking, never with where you are looking, and followers keep walking while you do.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Squares that read the ground</h3>
-        <p>A square has to be on your level and somewhere the pathfinder would stand, never over a drop, inside a wall or on a fence top. Where any square is unusable, such as a one-wide bridge or a tunnel, the group drops into single file along the blocks you just walked and fans back out in open ground.</p>
+        <p>Followers take squares in a 5x5 grid that turns with the direction you walk. A square must be safe ground on your level; on a bridge or in a tunnel the group drops into single file and fans back out in the open.</p>
       </div>
       <div class="item">
         <span class="status done">Done</span>
         <h3>Place followers yourself</h3>
-        <p>Press K, pick a companion, press Formation: your face in the centre and every follower's face on its square. Click a square to send that companion there (click one another companion holds and the two swap), or press Auto to hand the choice back.</p>
+        <p>Press K, pick a companion, press Formation, and click a square to send that companion there. Auto hands the choice back.</p>
       </div>
       <div class="item">
         <span class="status built">Built</span>
         <h3>Followers start in the back row</h3>
-        <p>Left on automatic, followers now begin on the far row behind you: one in the middle, two on the outer corners, three on the corners and the middle. You can still move any of them on the Formation grid.</p>
+        <p>Left on automatic, followers begin on the far row behind you: one in the middle, two on the corners, three on the corners and the middle.</p>
       </div>
       <div class="item">
         <span class="status done">Done</span>
-        <h3>Party cap</h3>
-        <p>At most three companions follow one player at a time. The rest wait in Stay, Wander or Home.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Tether Distance</h3>
-        <p>Three presets, Default, Large and Max, for how far behind you a companion can fall before it teleports to catch up.</p>
+        <h3>Party cap and Tether Distance</h3>
+        <p>At most three companions follow one player. Tether Distance (Default, Large or Max) sets how far one can fall behind before it teleports to catch up.</p>
       </div>
       <div class="item">
         <span class="status done">Done</span>
         <h3>Wander and Stay</h3>
-        <p>Wander stays within an adjustable radius of where it was set. Stay makes the block you pick its post: it sits there, stands up to fight anything within 16 blocks, eats when wounded, then walks back to that exact block. The post survives a save and reload.</p>
+        <p>Wander keeps it within a radius of where it was set. Stay makes the block you pick its post: it sits there, fights anything within 16 blocks, then walks back.</p>
       </div>
       <div class="item">
         <span class="status done">Done</span>
         <h3>Crosses dimensions on its own</h3>
-        <p>Falling behind you in the Nether, being sent home from one, or recovering from a defeat while away: the companion makes the crossing itself and arrives beside you or at its stored home.</p>
+        <p>Falling behind you in the Nether, being sent home, or recovering from a defeat: the companion makes the crossing itself.</p>
       </div>
       <div class="item">
         <span class="status done">Done</span>
         <h3>A command wheel for your party</h3>
-        <p>Hold the Party Order Wheel key (the backtick key unless you change it in Controls) and a ring opens over the game while your mouse steers a cursor in it. The centre chooses who you are commanding, All or one of up to three companions shown by their faces (scroll or press 1 to 4); the ring gives Attack, Follow, Hold, Move There and Stance, and the Stance slice steps the stance and shows the one they are in, or Mix when they differ. Click a slice or release the key on it to give the order; a quick tap of the key repeats the last order, and your hand never swings.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Point, then order</h3>
-        <p>Aim before you open the wheel. Attack sends the companion after the creature under your crosshair, up to 48 blocks away; Attack on an ore within 32 blocks has it mine the whole connected vein (up to 64 blocks, deepslate included) if it carries a pickaxe that can break it. Move There sends it to the ground you are looking at and holds it there, and each companion answers in its own voice.</p>
+        <p>Hold the Party Order Wheel key (backtick by default) for Attack, Follow, Hold, Move There and Stance, for all followers or one. Aim first: Attack goes for the creature under your crosshair, or mines the whole ore vein you are looking at, and Move There sends them to that spot. A quick tap repeats the last order.</p>
       </div>
       <div class="item">
         <span class="status built">Built</span>
-        <h3>A new order replaces the old one</h3>
-        <p>Give an order and the companion drops what it was doing: Move cancels a walk or a fight, and Follow ends an attack or a mine order that was still running. While an Attack or Mine order runs the tether does not pull it back, so it can go as far as the fight or the vein takes it; the tether brings it home once the order is over.</p>
-      </div>
-      <div class="item">
-        <span class="status built">Built</span>
-        <h3>Orders show where they are going</h3>
-        <p>Once a companion accepts an order you can see it. Move There raises a mint beam, five blocks tall, over the spot the companion will stand on, with a pulsing outline of that square. Attack outlines the creature in red, following its shape, and keeps the outline on the target as it moves. Mine puts amber boxes on every ore block of the vein, and each one drops away as it is mined. All of it shows through walls and fades by itself: five seconds for the beam, four for the outline, half a minute for a vein. A new order for the same companions replaces the old marker, and Follow or Hold clears it. An order a companion refuses shows nothing.</p>
+        <h3>Orders replace each other and show where they go</h3>
+        <p>A new order cancels the one before it. Move There raises a mint beam over the spot, Attack outlines the target in red, and Mine boxes each ore block of the vein until it is mined.</p>
       </div>
     </div>
+    <h3 class="fix-group">Fixes</h3>
+    <ul class="fix-list">
+      <li><b>Hanging vines</b><span>Vines and cave vines hanging from a ceiling are climbable, so they no longer trap the companion.</span></li>
+    </ul>
   </section>
 
   <section>
@@ -699,177 +672,173 @@
       <div class="item">
         <span class="status done">Done</span>
         <h3>The Work tab and its scheduler</h3>
-        <p>Per-job settings that persist, a Work Radius (32 blocks by default), and a scheduler that runs jobs by priority with a Job Timer, takes breaks between jobs, deposits cargo at the base, and yields to higher priority work.</p>
-      </div>
-      <div class="item">
-        <span class="status built">Built</span>
-        <h3>Controls &amp; Menus page</h3>
-        <p>A Controls &amp; Menus row under the Info tab names the Companions window, the Party Order Wheel (hold, tap to repeat, number keys to pick who) and the right-click menus. Key names come straight from your Controls settings, so they stay right after a rebind, and a key you have not bound says so instead of showing "Not bound".</p>
+        <p>Per-job settings, a Work Radius (32 blocks by default), and a scheduler that runs jobs by priority, takes breaks, deposits cargo and yields to more important work.</p>
       </div>
       <div class="item">
         <span class="status built">Built</span>
         <h3>Work Sites and the Work Site Guide</h3>
-        <p>A Work Site marker is a survival recipe: a sign on top of two fences, any wood. The Work Site Guide row on the Work tab walks through placing one, picking its job and size, turning on Show Preview, putting chests within reach and switching the job on, and opens by itself for a companion with no job enabled.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Mining</h3>
-        <p>A Scout mines exposed, allowed, fluid-safe ore near the companion. Placed markers define a Room, a Branch mine that builds its own multi-floor spiral staircase, or a Quarry with a perimeter staircase, each with an in-world preview of the dig.</p>
-      </div>
-      <div class="item">
-        <span class="status built">Built</span>
-        <h3>Mining while following</h3>
-        <p>A following companion with a pickaxe mines safe ore near you as you walk, keeps the drops, and comes back when done. The Mining card has a Following Range slider (4, 6, 8 or 12 blocks) and a Mine While Following toggle, on by default. They never go past their Tether Distance and gives up if you walk off.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Wood Cutting</h3>
-        <p>Fells a whole trunk one log at a time. A Grove Work Site clears every grown tree in a plot, a renewable farm that is never done.</p>
-      </div>
-      <div class="item">
-        <span class="status built">Built</span>
-        <h3>Through leaves, and replanting every tree</h3>
-        <p>A log wrapped in leaves can be chopped from up to 7 blocks away when the sight line crosses only leaves, logs and non-solid blocks; stone still blocks it, and leaves are never broken. Every felled tree is replanted with its own sapling, in a Grove and in free roam. Modded trees work when their sapling can be worked out from the trunk's name.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Farming</h3>
-        <p>Tills bare ground, plants, harvests mature crops and replants, indefinitely. Each square takes a moment of work: just under a second to till, half a second to plant or harvest. Vanilla or modded crops, and one Field can mix them.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>A different crop on every square</h3>
-        <p>The Crops row on a Field marker opens the Plan Field window: the field's plot with a seed list under it, where a click or a drag paints a crop onto squares or leaves them empty. One Field can grow carrots, potatoes, wheat and more side by side, and a crop that needs soul sand is never planted on ordinary soil. The farmer fetches every seed the field needs from storage in one trip, taking only as many as the squares call for.</p>
-      </div>
-      <div class="item">
-        <span class="status built">Built</span>
-        <h3>Every vanilla crop, planted and harvested</h3>
-        <p>Wheat, beetroot, carrots, potatoes, melon, pumpkin, torchflower, pitcher plant, sweet berries and nether wart all work. Melons and pumpkins are cut from beside their stems, which keep growing; sweet berries are picked without breaking the bush; torchflowers and pitcher plants are broken when ripe and replanted from seeds they carry. A ripe crop that is not the one planned for its square is harvested and replanted with the planned one, and a growing one is left alone.</p>
-      </div>
-      <div class="item">
-        <span class="status built">Built</span>
-        <h3>One farmer, several fields</h3>
-        <p>A farmer with more than one Field in reach works them in turn: the field left longest goes first, and a field that is waiting on seed no longer holds up the others.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Fishing</h3>
-        <p>Casts and reels a real fishing rod with the vanilla bobber at a Fishing Hole Work Site, dropping each catch into its chest. While following or wandering with the field on Auto it also casts at water within the Idle Radius when it stands still.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Husbandry</h3>
-        <p>Collect Milk, Shear Wool, Collect Eggs, Breed Animals and Auto-Slaughter Surplus, each toggleable, all through the real vanilla interactions, each taking a moment of work on the animal. A cow is milked again only after a while, and the herder carries a small supply of feed instead of emptying the store. Several pens are served first come, first served.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Crafting</h3>
-        <p>A Workshop marker with a real crafting table and bills set on the marker: do 10 times, or until you have 64. The companion fetches the materials from storage, crafts at the table and delivers the results.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Cooking and the Kitchen</h3>
-        <p>A Kitchen marker with a smoker, a furnace, a crafting table, or any mix. Cooked food uses real cook time and an explicit Fuel list; bread, stews, pies, cookies, cake and other crafted food are made at the table from the same bill list. Stews need bowls, which come from a Workshop bill or from you.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Smelting</h3>
-        <p>A blast furnace or furnace makes anything smelting or blasting produces that is not food, choosing the right station per bill and smelting a full stack at a time.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Storehouse and Courier</h3>
-        <p>Storehouse markers turn chests and barrels into shared storage every job draws from and deposits into, and a missing tool is fetched from it. A Sort Storage button on the marker page tidies the whole Storehouse into creative menu order. A Courier keeps sites stocked to their Stock rules and hauls workers' chests into the Storehouse, honoring a searchable Never Collect list (saplings and bone meal by default).</p>
-      </div>
-      <div class="item">
-        <span class="status built">Built</span>
-        <h3>Chests around the whole work area</h3>
-        <p>A site's own chests are those within four blocks of its whole work area, not just its marker, so a big Field's chest can stand beside it instead of among the crops. Turn on Show Chest Reach next to Show Preview to see the reach in violet; it is off until you do, so the preview stays readable.</p>
-      </div>
-      <div class="item">
-        <span class="status built">Built</span>
-        <h3>The Courier leaves what a site works with</h3>
-        <p>A Courier no longer carries off what a site needs. A Field keeps one stack of each seed it plants and is brought seed when it has none, a pen keeps one stack of each feed, and a Workshop, Kitchen or Smelter keeps the ingredients and fuel of its bills. Everything beyond that still goes to the Storehouse, so wheat reaches the Kitchen and the animals without anyone carrying it.</p>
-      </div>
-      <div class="item">
-        <span class="status built">Built</span>
-        <h3>A base that runs itself</h3>
-        <p>A farmer, herder, fisher, woodcutter, cook, smelter, crafter and courier sharing one base keep each other supplied: fields feed the Kitchen and the pen, the grove fuels the furnaces, and the Courier moves the rest. A long automated run of all eight together is what found the supply faults fixed in this round.</p>
+        <p>A Work Site marker is a survival recipe: a sign on top of two fences. The Work Site Guide on the Work tab walks through placing one, picking its job and size, and adding chests.</p>
       </div>
       <div class="item">
         <span class="status done">Done</span>
         <h3>A block for every job</h3>
-        <p>A Work Site marker now looks like its job: a stone bin with a pickaxe for Mining, a stump with an axe sunk into it for Wood Cutting, a planter for Farming, a hay-topped barrel for Husbandry, a fishing table, a workbench with a blueprint for Crafting, a kitchen counter for Cooking, a brick smelter with a live fire for Smelting and a chest for the Storehouse. Change the job and the block changes with it; markers placed before this update switch to their own look by themselves, and the item in your hand shows the Mining block a new marker starts as.</p>
+        <p>A marker looks like its job, from a stone bin with a pickaxe for Mining to a brick smelter with a live fire for Smelting. Change the job and the block changes with it.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Mining</h3>
+        <p>A Scout mines exposed, safe ore nearby. Markers define a Room, a Branch mine with its own spiral staircase, or a Quarry, each with a preview of the dig.</p>
+      </div>
+      <div class="item">
+        <span class="status built">Built</span>
+        <h3>Mining while following</h3>
+        <p>A following companion with a pickaxe mines safe ore near you as you walk and comes back when done. The Mining card sets the range and turns it off.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Wood Cutting</h3>
+        <p>Fells a whole trunk one log at a time. A Grove Work Site clears every grown tree in a plot, over and over.</p>
+      </div>
+      <div class="item">
+        <span class="status built">Built</span>
+        <h3>Through leaves, and replanting every tree</h3>
+        <p>A log wrapped in leaves is chopped from up to 7 blocks away without breaking the leaves, and every felled tree is replanted with its own sapling.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Farming</h3>
+        <p>Tills, plants, harvests and replants, indefinitely, taking a moment of work per square. The Plan Field window paints a crop onto each square, so one Field can grow several side by side.</p>
+      </div>
+      <div class="item">
+        <span class="status built">Built</span>
+        <h3>Every vanilla crop</h3>
+        <p>Wheat, beetroot, carrots, potatoes, melon, pumpkin, torchflower, pitcher plant, sweet berries and nether wart, each harvested the way it should be.</p>
+      </div>
+      <div class="item">
+        <span class="status built">Built</span>
+        <h3>One farmer, several fields</h3>
+        <p>A farmer with more than one Field in reach works them in turn, longest-waiting first, and a field waiting on seed does not hold up the others.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Fishing</h3>
+        <p>Casts and reels a real fishing rod at a Fishing Hole Work Site and drops each catch into its chest. While following it can also cast at nearby water when it stands still.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Husbandry</h3>
+        <p>Collect Milk, Shear Wool, Collect Eggs, Breed Animals and Auto-Slaughter Surplus, each toggleable and done through the real vanilla interactions.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Crafting</h3>
+        <p>A Workshop marker with a crafting table and bills: do 10 times, or until you have 64. The companion fetches materials, crafts and delivers.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Cooking and the Kitchen</h3>
+        <p>A Kitchen marker with a smoker, a furnace, a crafting table, or any mix. Cooked food uses real cook time and fuel; bread, stews, pies and cake are made at the table.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Smelting</h3>
+        <p>A furnace or blast furnace makes anything smelting produces that is not food, a full stack at a time.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>Storehouse and Courier</h3>
+        <p>Storehouse markers turn chests and barrels into shared storage for every job, with a Sort Storage button. A Courier keeps sites stocked to their Stock rules and hauls their output to the Storehouse, honoring a Never Collect list.</p>
+      </div>
+      <div class="item">
+        <span class="status built">Built</span>
+        <h3>Chests around the whole work area</h3>
+        <p>A site's own chests are those within four blocks of its whole work area, not just its marker. Show Chest Reach draws the reach in violet.</p>
+      </div>
+      <div class="item">
+        <span class="status built">Built</span>
+        <h3>The Courier leaves what a site works with</h3>
+        <p>A Field keeps a stack of each seed it plants, a pen a stack of each feed, and a Workshop, Kitchen or Smelter the ingredients and fuel of its bills. Everything beyond that goes to the Storehouse.</p>
+      </div>
+      <div class="item">
+        <span class="status built">Built</span>
+        <h3>A base that runs itself</h3>
+        <p>A farmer, herder, fisher, woodcutter, cook, smelter, crafter and courier sharing one base keep each other supplied: fields feed the Kitchen and the pen, and the grove fuels the furnaces.</p>
       </div>
     </div>
+    <h3 class="fix-group">Fixes</h3>
+    <ul class="fix-list">
+      <li><b>Scouts take the stairs and keep their footing</b><span>A Scout walks down a pit's steps to ore in the wall, and no longer mines the block it is about to step on.</span></li>
+      <li><b>Mines from where they can reach</b><span>A miner picks a spot it can mine from, finishes a vein it started, and gives up an unreachable ore at once.</span></li>
+      <li><b>Scans keep what is beside them</b><span>A miner or woodcutter no longer skips an ore or log next to it when the server hiccups.</span></li>
+      <li><b>Fields keep their water and their soil</b><span>A Field marker waters the ground beneath itself, and a companion landing on a field no longer tramples it.</span></li>
+      <li><b>Seeds from the hotbar, in one trip</b><span>Hotbar seeds count for planting, and a mixed field's seeds are fetched in a single trip to storage.</span></li>
+      <li><b>An idle farmer looks every five seconds</b><span>The earlier one-minute wait left ripe crops standing.</span></li>
+      <li><b>A field is freed when its farmer leaves</b><span>A farmer called away no longer keeps the Field claimed, and one beside a second Field no longer stands idle.</span></li>
+      <li><b>The Courier stops undoing itself</b><span>It no longer takes an item out of a chest and puts it back, or hands a farmer their seeds back.</span></li>
+      <li><b>Wheat and seeds reach the Storehouse</b><span>Wheat no longer piles up at the pen while the Kitchen has none, and surplus seeds are collected now that each Field keeps its own stack.</span></li>
+      <li><b>Bills retry sooner</b><span>A crafter, cook or smelter short of materials looks again after five seconds instead of thirty, and an interrupted batch is no longer lost.</span></li>
+      <li><b>Bills count the right items</b><span>A bill never uses a renamed, enchanted or damaged item, and ore already in the furnace counts toward it.</span></li>
+      <li><b>The Fishing card says how it fishes</b><span>Its hint names both ways: a Fishing Hole at Home, or open water while following.</span></li>
+      <li><b>A chest lid no longer stays open</b><span>A companion unloaded or removed while it had a chest open left the lid up until the server restarted.</span></li>
+    </ul>
   </section>
 
   <section>
     <div class="section-head">
       <h2>Personality and chat</h2>
-      <span class="count-pill">voices &middot; bonds &middot; chatter</span>
+      <span class="count-pill">voices &middot; bonds &middot; growth</span>
     </div>
-    <p class="section-sub">Who the companion is, and how it talks to you.</p>
+    <p class="section-sub">Who the companion is, how it talks to you, and how it grows.</p>
     <div class="items">
       <div class="item">
         <span class="status done">Done</span>
         <h3>Ten personalities</h3>
-        <p>Ten archetypes, each with its own voice, gift preferences and how chatty or sentimental it is, from a formal, dutiful Knight to a stammering, warming-up Bashful Bloomer.</p>
+        <p>Ten archetypes, each with its own way of speaking, gift preferences and how chatty or sentimental it is.</p>
       </div>
       <div class="item">
         <span class="status done">Done</span>
         <h3>Relationships and gifts</h3>
-        <p>A five-tier bond, Stranger through Bonded, that grows on liked and loved gifts, with a chance at a bonus tool, weapon or armor piece in return. The companion speaks up the moment the bond levels up or down, and its Info tab shows where you stand.</p>
+        <p>A five-tier bond, Stranger through Bonded, that grows on gifts it likes, with a chance at a tool, weapon or armor piece in return. The Info tab shows where you stand.</p>
       </div>
       <div class="item">
         <span class="status built">Built</span>
-        <h3>A gift is eaten on the spot</h3>
-        <p>Hand a companion food and they eat it there and then, healing as they do, so a gift can no longer be taken back out of their pack and given again. Five gifts a day raise the bond; a sixth is politely handed back.</p>
+        <h3>Gifts are eaten, and tastes differ</h3>
+        <p>A gift of food is eaten on the spot, and five gifts a day raise the bond. Every companion has a favourite food, a few they like and one they would rather not get, listed on the Info tab.</p>
       </div>
       <div class="item">
         <span class="status built">Built</span>
-        <h3>Each companion has their own taste in food</h3>
-        <p>Every companion has a favourite food, a few they like and one they would rather not be given, picked from twenty-one everyday foods and different for each of them. The Info tab lists them, with the favourite marked.</p>
+        <h3>Growth and talents</h3>
+        <p>A companion grows by fighting beside you and by your bond. The Growth tab opens a pick between two talents at each new tier of its Combat and Bond tracks, and a reset is free.</p>
       </div>
       <div class="item">
         <span class="status done">Done</span>
         <h3>Talks about what happens</h3>
-        <p>Unprompted, in-character comments on real moments, such as ore struck, a mob downed, a new biome or structure, or day breaking, that it can bring back up later the way a person would.</p>
+        <p>In-character comments on real moments, such as ore struck, a mob downed or a new biome, that it can bring up again later. Two of your companions near each other strike up small talk.</p>
       </div>
       <div class="item">
         <span class="status done">Done</span>
         <h3>Chat commands and questions</h3>
-        <p>Typed commands (follow me, go home, a stance change) and questions (nearest ore, have you found a village yet) in plain English, matched by rules with no LLM involved. Replies land after a believable pause, while a command or a call for help in a fight still happens right away.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Companions chat with each other</h3>
-        <p>Two of the same owner's companions strike up small talk when they are near each other, friendlier or more of a rivalry depending on how their personalities match.</p>
+        <p>Typed commands (follow me, go home, a stance change) and questions (nearest ore, have you found a village yet) in plain English, matched by rules.</p>
       </div>
       <div class="item">
         <span class="status done">Done</span>
         <h3>A real speech bubble</h3>
-        <p>Dialogue is a bubble in the world above the companion's head, with a tail pointing back at the speaker, not just a line of chat.</p>
+        <p>Dialogue is a bubble above the companion's head, not just a line of chat. Settings, under the Mods menu's Config button, controls how much chatter you see.</p>
       </div>
       <div class="item">
         <span class="status done">Done</span>
-        <h3>Settings</h3>
-        <p>Reached through the Mods menu's Config button: sliders and toggles for how much of the companion's chatter you see, per category and per player.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Names and bubbles stay readable under shader packs</h3>
-        <p>Some shader packs turned name tags, speech bubbles and health bars black in front of blocks. They are now drawn after the shader pack has finished, for companions, players and every other named creature. A Draw Over Shader Packs row in Settings chooses Automatic, Always or Never; Automatic turns it on whenever a shader pack is in use.</p>
+        <h3>Readable under shader packs</h3>
+        <p>Name tags, speech bubbles and health bars are drawn after a shader pack has finished, so they no longer turn black in front of blocks. A Settings row chooses Automatic, Always or Never.</p>
       </div>
       <div class="item">
         <span class="status built">Built</span>
         <h3>Notices you coming and going</h3>
-        <p>A companion reacts when you come back after a while, wake in the morning or go to bed: most moments pass in silence, some earn a turn of the head or a speech bubble, and after a day away a few words in chat. A per-companion Attentiveness setting (Reserved, Normal, Attentive) in creative mode, and a Config switch, control how often.</p>
+        <p>A companion may react when you come back after a while, wake up or go to bed, with a turn of the head, a bubble or a few words.</p>
       </div>
       <div class="item">
         <span class="status done">Done</span>
         <h3>Creative-mode personality override</h3>
-        <p>In creative mode, swap a companion's personality from its Info tab. It is locked in survival so it stays something the companion earns.</p>
+        <p>In creative mode, swap a companion's personality from its Info tab. It is locked in survival.</p>
       </div>
     </div>
   </section>
@@ -884,62 +853,57 @@
       <div class="item">
         <span class="status done">Done</span>
         <h3>Finding one in the wild</h3>
-        <p>A small house generates in plains and forest-family biomes, about as rare as a village, with one untamed companion waiting beside it to tame the normal way. It wears one of your custom skins if you have any.</p>
+        <p>A small house generates in plains and forest biomes, about as rare as a village, with one untamed companion waiting beside it.</p>
       </div>
       <div class="item">
         <span class="status built">Built</span>
         <h3>A desert hut and a snowy cabin</h3>
-        <p>Two more homes to find a companion in: a sandstone hut with a rooftop shelter in deserts, and a stone-and-spruce cabin with a hearth in snowy plains, snowy taiga and groves. The cabin is stocked with bread, fish, an iron axe and pieces of iron armour.</p>
+        <p>Two more homes to find a companion in: a sandstone hut in deserts and a stone-and-spruce cabin in snowy biomes, stocked with food and iron gear.</p>
       </div>
       <div class="item">
         <span class="status done">Done</span>
         <h3>Skins, body type and name</h3>
-        <p>The Customize tab has a searchable gallery of live, rotating 3D skin previews from a drop-in folder, slim or classic body with armor that fits either, and a name shown above its head.</p>
+        <p>The Customize tab has a searchable gallery of 3D skin previews from a drop-in folder or a pasted link to a PNG, a slim or classic body, and a name shown above its head.</p>
       </div>
       <div class="item">
         <span class="status done">Done</span>
-        <h3>Skins from a URL</h3>
-        <p>Paste a link to a PNG instead of dropping a file in the skins folder. Every client fetches it itself, so it survives a reinstall or a different PC.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Armor visibility toggle</h3>
-        <p>A small corner dot on each equipment slot hides a worn armor piece from view without touching its armor value.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Lantern</h3>
-        <p>Equips a real lantern in its offhand, swapping a shield out, whenever it is awake somewhere dark, and puts it away the instant it sleeps.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>A head that looks around</h3>
-        <p>Glances at nearby players, snaps to whatever it is fighting, and watches you while its inventory screen is open.</p>
+        <h3>Small touches</h3>
+        <p>A dot on each equipment slot hides a worn armor piece, a lantern comes out in the dark, and its head follows nearby players and whatever it is fighting.</p>
       </div>
       <div class="item">
         <span class="status done">Done</span>
         <h3>A real inventory screen</h3>
-        <p>A drag-and-drop container with the hotbar, general storage and six equipment slots, each drawn as a real slot box.</p>
+        <p>A drag-and-drop container with the hotbar, general storage and six equipment slots.</p>
       </div>
       <div class="item">
         <span class="status built">Built</span>
         <h3>Crafting in the companion's window</h3>
-        <p>The 2x2 grid on the player's half of the inventory screen works like the one in your own inventory: put items in, take the result, and shift-click the result to craft repeatedly into your inventory. Whatever is left in the grid comes back to you when you close the window. The grid is yours and is not saved with the companion.</p>
+        <p>The 2x2 grid on your half of the inventory screen works like the one in your own inventory.</p>
       </div>
       <div class="item">
         <span class="status done">Done</span>
         <h3>The Companions window</h3>
-        <p>Press K for a card for every companion you own, even one in another dimension: face, name, a pill for Following, At home, Staying or Wandering, health when it is near, and where it is. Select one for Summon, Send home, Manage (opens its Behavior and Work tabs, dimmed when it is too far away to be loaded) and Formation, beside a still model you can turn by dragging.</p>
+        <p>Press K for a card for every companion you own, even one in another dimension, with its mode, health and location. Select one for Summon, Send home, Manage and Formation.</p>
       </div>
       <div class="item">
         <span class="status built">Built</span>
         <h3>A badge when a talent pick is waiting</h3>
-        <p>A gold plus sits on a companion's face in the Companions window while they have a Growth talent left to choose, even when they are too far away to be loaded.</p>
+        <p>A gold plus sits on a companion's face in the Companions window while they have a Growth talent left to choose.</p>
       </div>
       <div class="item">
         <span class="status built">Built</span>
         <h3>Right-click opens their window</h3>
-        <p>A plain right-click on a companion or a Work Site block opens its window, whatever you are holding; a gift in hand is still given, and a sneak right-click makes the companion talk. An Open Windows With row in Settings switches back to the earlier clicks.</p>
+        <p>A plain right-click on a companion or a Work Site block opens its window; a gift in hand is still given, and a sneak right-click makes the companion talk. Settings can switch back to the earlier clicks.</p>
+      </div>
+      <div class="item">
+        <span class="status built">Built</span>
+        <h3>Controls &amp; Menus page</h3>
+        <p>A page under the Info tab names the Companions window, the Party Order Wheel and the right-click menus, with key names taken from your Controls settings.</p>
+      </div>
+      <div class="item">
+        <span class="status done">Done</span>
+        <h3>The Behavior tab</h3>
+        <p>Mode, Stance, Low Health and Profile in labelled boxes with a short description of each, and hover text on every option.</p>
       </div>
       <div class="item">
         <span class="status done">Done</span>
@@ -948,15 +912,19 @@
       </div>
       <div class="item">
         <span class="status done">Done</span>
-        <h3>The Behavior tab</h3>
-        <p>Mode (Follow, Stay, Wander, Home), Stance, Low Health and Profile sit in boxes with a numbered label and a short description, and a panel at the top describes the companion's current stance. Hovering any option or setting says what it does. Settings and Allies and Enemies open from here.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
         <h3>Release Companion</h3>
-        <p>Give up ownership with a two-click confirm: the companion becomes untamed and free to be tamed by anyone, or is genuinely killed, dropping everything it carried.</p>
+        <p>Give up ownership with a two-click confirm: the companion becomes untamed, or is killed and drops everything it carried.</p>
       </div>
     </div>
+    <h3 class="fix-group">Fixes</h3>
+    <ul class="fix-list">
+      <li><b>Fits any screen size</b><span>Every screen lays out from the size of the game window, down to the smallest Minecraft allows.</span></li>
+      <li><b>The Info tab scrolls</b><span>The Bio box took every turn of the mouse wheel, so a tall Info page could not be scrolled.</span></li>
+      <li><b>Stands still for its screens</b><span>A companion waits and faces you while one of its screens is open.</span></li>
+      <li><b>Inventory window tidied</b><span>A stray lighter edge beside the stats box is gone, and your armor no longer shows upside down.</span></li>
+      <li><b>A Profile list that scrolls</b><span>Option boxes show six rows and scroll for the rest.</span></li>
+      <li><b>The Companions window keeps up</b><span>It refreshes every second, so mode and health stay current.</span></li>
+    </ul>
   </section>
 
   <section>
@@ -969,32 +937,22 @@
       <div class="item">
         <span class="status done">Done</span>
         <h3>A ring where companions fight</h3>
-        <p>Place a Sparring Bell and Sparring Pads, open the bell, put companions on the red and blue pads (one, two or three a side) and ring it. Other players can add theirs to the same board. Nobody dies: a fighter stops at half a heart, steps out and goes back to what they were doing, and bystanders are never hurt.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Red on the left, blue on the right, rockets for the winner</h3>
-        <p>The bell's screen shows the two sides facing each other with each fighter's health, and a few fireworks go up from the bell when a side wins.</p>
+        <p>Place a Sparring Bell and Sparring Pads, put companions on the red and blue pads (up to three a side) and ring the bell. Nobody dies: a fighter stops at half a heart and steps out. The bell's screen shows both sides, and fireworks go up for the winner.</p>
       </div>
       <div class="item">
         <span class="status built">Built</span>
-        <h3>An entrance and a countdown</h3>
-        <p>When the bell rings the fighters walk to their pads, salute, and a countdown starts the fight.</p>
+        <h3>An entrance, a countdown and a few words</h3>
+        <p>Fighters walk to their pads, salute, and a countdown starts the fight. They speak when they salute, yield and win, each in their own personality.</p>
       </div>
       <div class="item">
         <span class="status built">Built</span>
         <h3>An arena you shape and place</h3>
-        <p>The arena is a circle or a square from 4 to 12 blocks, drawn on the ground like the Home and Work radius when Show arena is on, so you can build around it. Move arena puts its centre on any block up to 24 blocks from the bell.</p>
+        <p>A circle or a square from 4 to 12 blocks, drawn on the ground so you can build around it, with its centre up to 24 blocks from the bell.</p>
       </div>
       <div class="item">
         <span class="status built">Built</span>
-        <h3>Timed matches for points</h3>
-        <p>Besides a knockout, a match can run 1, 2, 3 or 5 minutes: a knockdown scores a point, the fighter rests three seconds and gets back up, and the side with more points wins.</p>
-      </div>
-      <div class="item">
-        <span class="status built">Built</span>
-        <h3>Free-for-all</h3>
-        <p>Up to six fighters, each for themselves.</p>
+        <h3>Timed matches and free-for-all</h3>
+        <p>Besides a knockout, a match can run 1 to 5 minutes for points, a point per knockdown. Free-for-all puts up to six fighters in, each for themselves.</p>
       </div>
       <div class="item">
         <span class="status built">Built</span>
@@ -1004,34 +962,28 @@
       <div class="item">
         <span class="status built">Built</span>
         <h3>A crowd round the arena</h3>
-        <p>Idle companions in Wander or Home mode come to watch, up to 24 of them. They sprint over, run round the outside of the arena to reach a spot on the far side, spread evenly round it, hop now and then while the fight is on, and cheer a knockdown and the winner. A Spectators row on the bell picks who comes: the idle ones, nobody, or everyone at the base.</p>
+        <p>Idle companions come to watch, spread evenly round the outside, hop now and then and cheer. A Spectators row on the bell picks the idle ones, nobody, or everyone at the base.</p>
       </div>
       <div class="item">
         <span class="status built">Built</span>
-        <h3>Called from home</h3>
-        <p>The bell lists companions near it and those in Home mode whose bed is within their Work radius of it, each with what they are doing. One called from far away walks in, and the bell waits for them.</p>
-      </div>
-      <div class="item">
-        <span class="status built">Built</span>
-        <h3>Bouts of their own</h3>
-        <p>Idle companions in Home mode now and then start a bout themselves, about once every two game days per bell. Any of them whose Work radius reaches the bell can be picked, and the two walk to the arena first. A Sparring switch on the Work tab keeps a companion out of it.</p>
+        <h3>Called from home, and bouts of their own</h3>
+        <p>The bell lists every Home companion whose Work radius reaches it. Now and then two idle ones start a bout themselves; a Sparring switch on the Work tab keeps a companion out.</p>
       </div>
       <div class="item">
         <span class="status built">Built</span>
         <h3>Talents in the ring, by rule</h3>
-        <p>Each bell says whether Growth talents count in a match: combat talents only, all of them, or none. Another row restores the fighters' health when the match ends.</p>
-      </div>
-      <div class="item">
-        <span class="status built">Built</span>
-        <h3>Salutes, yields and boasts</h3>
-        <p>Fighters speak when they salute, yield and win, in the voice of each of the ten personalities.</p>
+        <p>Each bell says whether Growth talents count: combat talents only, all of them, or none.</p>
       </div>
       <div class="item">
         <span class="status built">Built</span>
         <h3>Pads that show their side</h3>
-        <p>A pad is a thin mat that turns red or blue when its bell gives it a side, and fighters stand on it to start.</p>
+        <p>A pad is a thin mat that turns red or blue when its bell gives it a side.</p>
       </div>
     </div>
+    <h3 class="fix-group">Fixes</h3>
+    <ul class="fix-list">
+      <li><b>Spectators stay outside the arena</b><span>A glance at a nearby player could send a spectator wandering through the fight.</span></li>
+    </ul>
   </section>
 
   <section>
@@ -1039,32 +991,22 @@
       <h2>Server settings</h2>
       <span class="count-pill">houses &middot; limits &middot; switches</span>
     </div>
-    <p class="section-sub">Settings a server owner can change for the whole world. They live in the world's own settings file and open from the Server Settings button in the mod's settings screen.</p>
+    <p class="section-sub">Settings a server owner can change for the whole world, from the Server Settings button in the mod's settings screen.</p>
     <div class="items">
       <div class="item">
         <span class="status built">Built</span>
-        <h3>How often homes appear</h3>
-        <p>Companion houses, camps, huts and cabins can be set to Off, Rare, Uncommon or Common. Rare is the default.</p>
+        <h3>Homes and limits</h3>
+        <p>How often companion homes appear (Off, Rare, Uncommon or Common), followers per player from one to three, and how many companions one player may own.</p>
       </div>
       <div class="item">
         <span class="status built">Built</span>
-        <h3>Party and companion limits</h3>
-        <p>Followers per player from one to three, and a cap on how many companions one player may own. Lowering a limit leaves the companions a player already has alone.</p>
-      </div>
-      <div class="item">
-        <span class="status built">Built</span>
-        <h3>Jobs, skins and travel</h3>
+        <h3>Switches</h3>
         <p>Each job can be switched off for the whole server, along with skins from links, following across dimensions, and Summon.</p>
       </div>
       <div class="item">
         <span class="status built">Built</span>
-        <h3>Defeat and damage</h3>
-        <p>Defeat can be made permanent, the wait before a defeated companion can be summoned is adjustable, and the damage companions deal and take each has a multiplier. Sparring matches are not affected.</p>
-      </div>
-      <div class="item">
-        <span class="status built">Built</span>
-        <h3>Reach, growth and bouts</h3>
-        <p>The largest Home and Work radius, the rate companions earn Growth experience, and how often idle companions start a sparring bout of their own.</p>
+        <h3>Defeat, damage and rates</h3>
+        <p>Defeat can be made permanent, and the Summon wait, damage dealt and taken, the largest Home and Work radius, Growth experience and how often companions spar by themselves are all adjustable.</p>
       </div>
     </div>
   </section>
@@ -1079,34 +1021,36 @@
       <div class="item">
         <span class="status done">Done</span>
         <h3>Every Hackers 'n Slashers weapon counts</h3>
-        <p>Any weapon style the mod recognises, maces, tridents and modded blades included, is a melee weapon in the companion's hands. Two-handed styles stow its shield, and it still defends you from players and keeps its own target.</p>
+        <p>Any weapon style the mod recognises, maces, tridents and modded blades included, is a melee weapon in the companion's hands.</p>
       </div>
       <div class="item">
         <span class="status done">Done</span>
         <h3>Weapon-by-weapon swings</h3>
-        <p>The companion plays the mod's player attack animations for each of its eighteen melee styles: swords and axes alternate left and right, a katana runs a four-step combo, daggers stab, spears and tridents thrust, maces smash. A modded weapon is matched to its style by name, so Simply Swords' katanas, claymores and halberds work. Between swings it holds the weapon's ready, walking and sprinting stances, the mod's trails and sounds follow the blade, and the hit lands inside the move's own attack window.</p>
+        <p>The companion plays the mod's attack animations for each of its eighteen melee styles, holds each weapon's stances between swings, and lands the hit inside the move's own attack window.</p>
       </div>
       <div class="item">
         <span class="status built">Built</span>
-        <h3>Power attacks wind up first</h3>
-        <p>A power attack is no longer an instant lunge: the companion plays the weapon's charge-up pose and releases about 0.6 seconds later, with the hit landing after the wind-up. A chakram's power attack is its throw.</p>
-      </div>
-      <div class="item">
-        <span class="status built">Built</span>
-        <h3>Reach follows the weapon</h3>
-        <p>Each style has its own reach, from 2.5 blocks for the sword family and 3.0 for staffs and maces to 3.5 for a greatsword, and the companion swings, lands hits and picks its kiting distance from it, so a halberd out-reaches a sword.</p>
+        <h3>Power attacks and reach</h3>
+        <p>A power attack winds up before it lands, and each style has its own reach, so a halberd out-reaches a sword.</p>
       </div>
       <div class="item">
         <span class="status built">Built</span>
         <h3>Bows get their draw pose</h3>
-        <p>A companion with a bow holds the bow preset's idle, walking and sprinting stances, and its arms follow its head while it draws. Main-hand, right-handed bows only.</p>
+        <p>A companion with a bow holds the bow's stances, and its arms follow its head while it draws.</p>
       </div>
       <div class="item">
         <span class="status done">Done</span>
         <h3>Shield guard, parry and riposte</h3>
-        <p>With a shield in its offhand the companion raises guard as attackers close in, parries inside the window to stagger whoever hit it, answers with a riposte for extra damage, and lowers the shield to swing.</p>
+        <p>With a shield it raises guard as attackers close in, parries to stagger whoever hit it, and answers with a riposte.</p>
       </div>
     </div>
+    <h3 class="fix-group">Fixes</h3>
+    <ul class="fix-list">
+      <li><b>Keeps backing away through swings</b><span>A kiting companion no longer stands in the swarm while its swing animation plays.</span></li>
+      <li><b>Damage stays where it belongs</b><span>Attack damage no longer grows with every swing.</span></li>
+      <li><b>Rods are not staves</b><span>Fishing, blaze, end and lightning rods are no longer read as two-handed staves.</span></li>
+      <li><b>Stays asleep</b><span>The mod's stealth system no longer wakes a sleeping companion beside you.</span></li>
+    </ul>
   </section>
 
   <section>
@@ -1119,7 +1063,7 @@
       <div class="item">
         <span class="status done">Done</span>
         <h3>Fights through Better Combat's combos</h3>
-        <p>Every weapon Better Combat gives attacks to is a melee weapon in the companion's hands, with that weapon's reach, combo, wind-up, speed and swing sound, and the mod's own attack animations and stances. A wide swing hits every enemy in its arc and never you, another player, a party member, a pet or a calm neutral mob.</p>
+        <p>Every weapon Better Combat gives attacks to works in the companion's hands, with that weapon's reach, combo, speed and animations. A wide swing hits every enemy in its arc and never you, a party member or a pet.</p>
       </div>
     </div>
   </section>
@@ -1134,34 +1078,33 @@
       <div class="item">
         <span class="status done">Done</span>
         <h3>Drawn and animated by Epic Fight</h3>
-        <p>A companion stands, walks, runs, climbs, rides, sleeps, draws a bow and raises a shield with Epic Fight's animations, carries each weapon the way a player does, and staggers or is knocked down when an Epic Fight attack stuns it. It keeps its own skin, armor, name tag and health bar.</p>
+        <p>A companion stands, walks, climbs, rides, sleeps and fights with Epic Fight's animations, and staggers or is knocked down when stunned. It keeps its own skin, armor, name tag and health bar.</p>
       </div>
       <div class="item">
         <span class="status built">Built</span>
         <h3>Attacks with the weapon's own moves</h3>
-        <p>A melee companion strikes with the attack moves Epic Fight gives that weapon. The hit lands as the weapon comes round, on what it passes through, never on you, other companions, pets or bystanders.</p>
+        <p>A melee companion strikes with the attack moves Epic Fight gives that weapon, never hitting you, other companions or pets.</p>
       </div>
       <div class="item">
         <span class="status done">Done</span>
         <h3>Special moves</h3>
-        <p>A companion uses the special move of the weapon in its hand, the one a player performs with the skill key: Sweeping Edge, Dancing Edge, Heartpiercer, The Guillotine, Battojutsu, the greatsword's Steel Whirlwind, Eviscerate with a dagger and Rushing Tempo with a tachi. A move is earned by five landed hits and comes at most once every eight seconds.</p>
+        <p>A companion uses the special move of the weapon in its hand, earned by five landed hits and at most once every eight seconds.</p>
       </div>
       <div class="item">
         <span class="status done">Done</span>
-        <h3>Dodge and Guard, your choice</h3>
-        <p>The Behavior tab offers a Dodge (Step or Roll) and a Guard for each companion, both off until you pick one. It steps or rolls clear of a blow or an arrow, only onto safe ground, or blocks with its shield or its weapon's guard pose.</p>
-      </div>
-      <div class="item">
-        <span class="status done">Done</span>
-        <h3>Parrying, Impact Guard and passive skills</h3>
-        <p>Two stronger guards for the weapons that have them: Parrying knocks a hit aside at the last moment, and Impact Guard also stands up to arrows and a creeper's blast. A Passive box gives each companion one of Epic Fight's fourteen passive skills.</p>
+        <h3>Dodge, Guard and passive skills</h3>
+        <p>The Behavior tab offers a Dodge (Step or Roll) and a Guard for each companion, with Parrying and Impact Guard for weapons that have them, and one of Epic Fight's passive skills.</p>
       </div>
       <div class="item">
         <span class="status done">Done</span>
         <h3>A stamina strip under the health bar</h3>
-        <p>Dodging and guarding cost stamina. While it is below full, a thin strip under the companion's health bar shows it, yellow turning red as it empties; a switch in Settings turns the strip off.</p>
+        <p>Dodging and guarding cost stamina, shown as a thin strip while it is below full.</p>
       </div>
     </div>
+    <h3 class="fix-group">Fixes</h3>
+    <ul class="fix-list">
+      <li><b>Right-click with something in the off hand</b><span>Holding an item in the off hand no longer stops you opening a companion, a Work Site block or the Sparring Bell.</span></li>
+    </ul>
   </section>
 
   <section>
@@ -1174,81 +1117,33 @@
       <div class="item">
         <span class="status done">Done</span>
         <h3>Cargo in a Sophisticated Backpack</h3>
-        <p>A backpack in the companion's chest slot is its backpack: everything it picks up and every job's cargo goes into it first, and deposit trips empty it. A Backpack button on the inventory screen grows the window with the pack's slots, with a Full screen button for that mod's own screen.</p>
+        <p>A backpack in the companion's chest slot holds everything it picks up and every job's cargo. A Backpack button on the inventory screen shows the pack's slots.</p>
       </div>
       <div class="item">
         <span class="status done">Done</span>
         <h3>Curios slots beside the inventory</h3>
-        <p>The ten default Curios slot types (head, necklace, back, body, bracelet, hands, ring, belt, charm, curio) sit as a column beside its inventory. What it wears takes effect and shows on its model unless hidden, and a Sophisticated Backpack worn in the back slot works as cargo.</p>
+        <p>The ten default Curios slot types sit beside its inventory. What it wears takes effect and shows on its model.</p>
       </div>
     </div>
   </section>
 
   <section>
     <div class="section-head">
-      <h2>Fixes</h2>
-      <span class="count-pill">48 fixes</span>
+      <h2>Performance and memory</h2>
+      <span class="count-pill">server load &middot; memory</span>
     </div>
-    <p class="section-sub">Short notes on what was broken and is now fixed. Most were found in play-testing and are covered by automated tests; not every one has been re-checked in a real game yet.</p>
-    <h3 class="fix-group">Combat and casting</h3>
+    <p class="section-sub">Keeping a base full of companions light on the game.</p>
+    <div class="items">
+      <div class="item">
+        <span class="status built">Built</span>
+        <h3>Light on the server</h3>
+        <p>Cheaper pathfinding and throttled combat scans keep a party of companions from dragging the server, and /dropzone debugprofile shows what they cost.</p>
+      </div>
+    </div>
+    <h3 class="fix-group">Fixes</h3>
     <ul class="fix-list">
-      <li><b>Hits back at the one that bites</b><span>A companion fighting one zombie now swings at a second one biting them instead of ignoring it.</span></li>
-      <li><b>Casters back away at a walk</b><span>Spellcasters and Clerics retreat at walking pace, and at half that through a spell with a cast time, instead of crawling.</span></li>
-      <li><b>Casters cast from inside a swarm</b><span>They keep six blocks off a swarm, cast at the nearest zombie, and step away from one that is biting.</span></li>
-      <li><b>Archers are not a swarm</b><span>Skeletons and other shooters no longer send the companion kiting with nothing to back away from.</span></li>
-      <li><b>Keeps backing away through swings</b><span>With Hackers 'n Slashers' animated swings on, a kiting companion no longer stands in the swarm: damage taken in a twelve-zombie test fell from 72 to about 15.</span></li>
-      <li><b>Damage stays where it belongs</b><span>With Hackers 'n Slashers, attack damage no longer grows with every swing; one companion reached 998 and killed a warden in one hit.</span></li>
-      <li><b>Rods are not staves</b><span>Fishing, blaze, end and lightning rods and sugar cane are no longer read as two-handed staves.</span></li>
-      <li><b>The Cleric heals the neediest</b><span>It heals whoever has the lowest health fraction first, not a random one.</span></li>
-      <li><b>No more wobble after a recovery</b><span>A companion saved from death no longer keeps tilting between upright and leaning.</span></li>
-      <li><b>Companions no longer trample farmland</b><span>Landing on a field no longer turns the soil to dirt and uproots the crop.</span></li>
-    </ul>
-    <h3 class="fix-group">Mining, farming and work</h3>
-    <ul class="fix-list">
-      <li><b>Scouts take the stairs</b><span>A Scout walks down a pit's steps to ore in the wall instead of standing on the rim looking down.</span></li>
-      <li><b>Scouts stay on their feet</b><span>No more mining the block they are about to step on, or planning a jump from under a low ceiling and falling into the shaft.</span></li>
-      <li><b>Stands where they can mine</b><span>A mining companion picks a spot they can actually mine from and gives up an unreachable ore at once.</span></li>
-      <li><b>Partly mined veins and eye reach</b><span>Scouts finish the rest of a vein they started and stop waiting on ore just out of eye reach.</span></li>
-      <li><b>Scans keep what is beside them</b><span>A miner or woodcutter no longer skips an ore or log next to it when the server hiccups mid-scan.</span></li>
-      <li><b>Hanging vines</b><span>Vines and cave vines hanging from a ceiling are climbable, so they no longer trap the companion.</span></li>
-      <li><b>Courier leaves a chest alone</b><span>The Courier no longer takes an item out of a chest and puts it back, or hands a farmer their seeds back.</span></li>
-      <li><b>Farm fields keep their water</b><span>A Field marker puts a block of water in the ground beneath itself so tilled soil stops drying out before the field is finished.</span></li>
-      <li><b>A farmer plants from their hotbar</b><span>Seeds in their hotbar count when they plant and replant.</span></li>
-      <li><b>An idle farmer looks every five seconds</b><span>A farmer with nothing to do rechecks the field every five seconds; the earlier one-minute wait left ripe crops standing.</span></li>
-      <li><b>A field is freed when its farmer leaves</b><span>A farmer called away no longer keeps the Field claimed, skips a square it cannot reach, and keeps the seeds its bare squares still need.</span></li>
-      <li><b>A farmer no longer stands idle beside a second field</b><span>It looked only at the nearest Field; now it tries every Field in reach.</span></li>
-      <li><b>Wheat stops piling up at the pen</b><span>The Courier left every wheat, carrot and seed beside a pen and the herder took a full stack of each, so the Kitchen had none for bread.</span></li>
-      <li><b>Surplus seeds reach the Storehouse</b><span>Seeds are off the default Never Collect list now that each Field keeps its own stack.</span></li>
-      <li><b>Bills wait for materials, not ten times as long</b><span>A crafter, cook or smelter short of materials looks again after five seconds instead of thirty, and an interrupted batch is no longer lost or left holding the site.</span></li>
-      <li><b>Named and enchanted items are not ingredients</b><span>A bill never uses a renamed, enchanted or damaged item as material.</span></li>
-      <li><b>Ore already cooking counts</b><span>A do-ten-times smelting bill no longer loads a second batch while the first is still in the furnace.</span></li>
-      <li><b>A mixed field plants in one go</b><span>A farmer with several crops on one Field fetches every seed in a single trip to storage instead of walking off between crops.</span></li>
-      <li><b>The Fishing card says how it fishes</b><span>Its hint names both ways: a Fishing Hole at Home, or open water while following.</span></li>
-      <li><b>Performance pass</b><span>A profiler (/dropzone debugprofile), cheaper pathfinding and throttled combat scans keep a party of companions from dragging the server.</span></li>
-      <li><b>Integration memory leaks</b><span>Two leaks are fixed (swing animations after a dimension change, a spell mid-cast), and refused pickups are retried less often.</span></li>
-    </ul>
-    <h3 class="fix-group">Home, beds and travel</h3>
-    <ul class="fix-list">
-      <li><b>Beds for a whole household</b><span>Companions claim separate beds, no longer shove each other in a doorway, and search further for a bed behind a wall.</span></li>
-      <li><b>Bed without the flicker</b><span>They no longer lie down and get up every few seconds because a monster keeps coming into view.</span></li>
-      <li><b>Stays asleep</b><span>With Hackers 'n Slashers installed, its stealth system no longer wakes a sleeping companion beside you.</span></li>
-      <li><b>No more lying on the ground</b><span>A companion left in bed when the server kept running no longer wakes at dawn lying on bare ground.</span></li>
-      <li><b>Home and Summon land on solid ground</b><span>Setting Home on a bed no longer stores the roof above it, and Summon works from carpet, slabs, paths and farmland.</span></li>
-      <li><b>Far Summon and Home wait for the chunk</b><span>Summon waits up to 30 seconds for the companion's chunk, and Home now loads its chunk instead of ending in "Home is blocked".</span></li>
-      <li><b>Pit rescue after a teleport</b><span>A companion trapped again after being sent Home still digs out.</span></li>
-      <li><b>Underground Home wander</b><span>Home wander stays inside the Home Radius in a rock base and walks back when outside it.</span></li>
-    </ul>
-    <h3 class="fix-group">Menus and interface</h3>
-    <ul class="fix-list">
-      <li><b>Fits any screen size</b><span>Every screen lays out from the size of the game window, down to the smallest Minecraft allows.</span></li>
-      <li><b>Spectators stay outside the arena</b><span>A glance at a nearby player could stop a spectator on its way round the arena and send it wandering through the fight.</span></li>
-      <li><b>The Info tab scrolls</b><span>The Bio box took every turn of the mouse wheel, so a tall Info page could not be scrolled.</span></li>
-      <li><b>Right-click with something in the off hand</b><span>With Epic Fight installed, holding an item in the off hand no longer stops you opening a companion, a Work Site block or the Sparring Bell with an empty main hand.</span></li>
-      <li><b>Stands still for its screens</b><span>A companion waits and faces you while its options, inventory or backpack screen is open.</span></li>
-      <li><b>Inventory window edge</b><span>The odd lighter edge beside the stats box no longer shows; a fill was painting over the panel's right shadow.</span></li>
-      <li><b>Armor panel in the right order</b><span>Your armor in the companion's inventory screen no longer shows upside down.</span></li>
-      <li><b>A Profile list that scrolls</b><span>Option boxes show six rows and scroll for the rest.</span></li>
-      <li><b>The Companions window keeps up</b><span>It refreshes every second, so mode and health stay current.</span></li>
+      <li><b>Memory let go when you leave a world</b><span>The health bars held on to the last world you played, and each companion's Growth data stayed until you logged out. Both are now dropped.</span></li>
+      <li><b>Mod integration leaks</b><span>Two leaks are fixed: swing animations after a dimension change, and a spell interrupted mid-cast.</span></li>
     </ul>
   </section>
 
@@ -1273,7 +1168,6 @@
 
   <footer>
     <span>As of December 2026.</span>
-    <span class="tags">combat &middot; homebase &middot; customization &middot; m6-foundation &middot; m6-mining &middot; m6-woodcutting &middot; m6-farming &middot; m6-fishing &middot; m6-husbandry &middot; doors-and-ladders &middot; job-optimization &middot; crafting &middot; m6-cooking &middot; polishing &middot; survival-acquisition &middot; chat-and-relationships &middot; companion-formation-v2 &middot; optimization-v3 &middot; kiting-rework &middot; integrations &middot; cleric-profile &middot; companion-attends-open-screens &middot; iron-cast-animations &middot; hns-weapon-style-animations &middot; noticing-engine &middot; sleep-state-fix &middot; gui-scale-independence &middot; dedicated-server-fixes &middot; scan-deadline-fix &middot; follow-mining &middot; farm-water &middot; work-site-guide &middot; hns-sleep-guard &middot; bed-fixes &middot; site-chest-reach &middot; fishing-card-hint &middot; farm-hotbar-seeds &middot; farm-idle-recheck &middot; kitchen-table-crafting &middot; behavior-tab-redesign &middot; player-relations &middot; courier-chest-fix &middot; retreat-half-damage &middot; ranger-animal-tag &middot; animal-copy-mending &middot; paladin-mystic-knight &middot; health-bars &middot; calm-back-off &middot; swing-footwork &middot; scout-stair-path &middot; scout-pit-falls &middot; caster-walking-back-off &middot; nearest-attacker-reflex &middot; caster-swarm-box &middot; caster-attacker-back-off &middot; reflex-every-tick &middot; food-at-hand &middot; kitchen-food-list &middot; companions-window &middot; bed-rest &middot; farmland-trample &middot; mode-pill-colours &middot; switch-columns &middot; underground-base-fixes &middot; pit-rescue &middot; woodcutting-leaves-and-replant &middot; redundancy-review &middot; inventory-crafting-grid &middot; assist-strangers-move &middot; crop-plan &middot; party-order-wheel &middot; order-feedback &middot; ender-dragon &middot; danger-zones &middot; better-combat &middot; epic-fight &middot; work-site-blocks &middot; sparring-arena &middot; server-settings &middot; new-homes &middot; back-row-formation &middot; shader-packs &middot; gift-tastes &middot; right-click-windows &middot; farm-work-times &middot; job-review &middot; self-sustaining-base</span>
   </footer>
 
 </div>
