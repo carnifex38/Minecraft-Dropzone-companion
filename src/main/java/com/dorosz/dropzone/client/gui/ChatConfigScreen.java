@@ -9,6 +9,8 @@ import javax.annotation.Nullable;
 
 import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.client.ChatDisplayConfig;
+import com.dorosz.dropzone.client.InteractionStyleSync;
+import com.dorosz.dropzone.interaction.InteractionStyle;
 import com.dorosz.dropzone.client.healthbar.HealthBarConfig;
 import com.dorosz.dropzone.client.overlay.OverShaderPacks;
 import com.dorosz.dropzone.client.healthbar.HealthBarDisplay;
@@ -57,7 +59,7 @@ public final class ChatConfigScreen extends DialogScreen {
     }
 
     private int rowCount() {
-        int rows = 3;
+        int rows = 4;
         rows += this.showsTheEpicFightSwitches() ? 2 : 0;
         rows += 1;
         rows += ChatDisplayConfig.EVENT_BARKS_ENABLED.get() ? 2 : 1;
@@ -104,6 +106,7 @@ public final class ChatConfigScreen extends DialogScreen {
                 bodyRows * ROW_HEIGHT + (bodyRows - 1) * ROW_GAP + this.attentivenessExtraHeight(w));
         int y = bodyTop - this.bodyScrollPixels();
 
+        y = this.addInteractionStyleRow(x, y, w);
         y = this.addHealthBarRow(x, y, w);
         if (this.showsTheEpicFightSwitches()) {
             y = this.addDisplaySwitchRow(x, y, w, "dropzone.screen.chat_config.epic_fight_target_outline",
@@ -147,6 +150,19 @@ public final class ChatConfigScreen extends DialogScreen {
             value.save();
             this.applyAndRebuild();
         }));
+        return y + ROW_HEIGHT + ROW_GAP;
+    }
+
+    private int addInteractionStyleRow(int x, int y, int w) {
+        InteractionStyle current = ChatDisplayConfig.INTERACTION_STYLE.get();
+        this.addBodyWidget(new FieldRow(x, y, w, ROW_HEIGHT,
+                Component.translatable("dropzone.screen.chat_config.interaction_style"),
+                Component.translatable(current.translationKey(), Component.keybind("key.sneak")), () -> {
+                    ChatDisplayConfig.INTERACTION_STYLE.set(current.next());
+                    ChatDisplayConfig.INTERACTION_STYLE.save();
+                    InteractionStyleSync.tellTheServer();
+                    this.rebuild();
+                }));
         return y + ROW_HEIGHT + ROW_GAP;
     }
 

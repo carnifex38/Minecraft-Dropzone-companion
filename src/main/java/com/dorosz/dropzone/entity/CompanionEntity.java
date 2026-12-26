@@ -106,6 +106,8 @@ import com.dorosz.dropzone.growth.state.CompanionGrowth;
 import com.dorosz.dropzone.growth.state.CompanionGrowthTag;
 import com.dorosz.dropzone.growth.state.GrowthKeepsake;
 import com.dorosz.dropzone.homebase.HomePositioning;
+import com.dorosz.dropzone.interaction.CompanionClick;
+import com.dorosz.dropzone.interaction.InteractionStyles;
 import com.dorosz.dropzone.homebase.AssignedStorage;
 import com.dorosz.dropzone.homebase.CompanionParty;
 import com.dorosz.dropzone.homebase.CompanionRegistry;
@@ -3961,18 +3963,23 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
     @Override
     public InteractionResult mobInteract(Player player, InteractionHand hand) {
         ItemStack stack = player.getItemInHand(hand);
-        if (!stack.isEmpty()) {
-            if (this.isTame() && this.isOwnedBy(player) && !player.isShiftKeyDown()) {
-                Optional<GiftCategory> category = GiftCategoryResolver.resolve(stack);
-                if (!this.level().isClientSide()) {
-                    if (category.isPresent()) {
-                        this.receiveGift(player, stack, category.get());
-                    } else {
-                        this.speakLine(player, DialogueCategory.UNGATED, "greeting");
-                    }
-                }
-                return InteractionResult.SUCCESS;
+        if (this.isTame() && this.isOwnedBy(player)) {
+            Optional<GiftCategory> gift = GiftCategoryResolver.resolve(stack);
+            CompanionClick.Action action = CompanionClick.byTheOwner(
+                    InteractionStyles.of(player.getUUID()), player.isShiftKeyDown(), stack.isEmpty(), gift.isPresent());
+            if (action == CompanionClick.Action.NOTHING) {
+                return super.mobInteract(player, hand);
             }
+            if (!this.level().isClientSide()) {
+                if (action == CompanionClick.Action.GIVE) {
+                    this.receiveGift(player, stack, gift.get());
+                } else if (action == CompanionClick.Action.TALK) {
+                    this.speakLine(player, DialogueCategory.UNGATED, "greeting");
+                }
+            }
+            return InteractionResult.SUCCESS;
+        }
+        if (!stack.isEmpty()) {
             return super.mobInteract(player, hand);
         }
 
@@ -3990,13 +3997,6 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
                     player.displayClientMessage(Component.translatable("dropzone.message.party_full_tamed", this.getName(),
                             CompanionParty.followerCount(serverPlayer.getServer(), serverPlayer.getUUID()), CompanionParty.followerLimit()), true);
                 }
-            }
-            return InteractionResult.SUCCESS;
-        }
-
-        if (this.isOwnedBy(player)) {
-            if (!player.isShiftKeyDown() && !this.level().isClientSide()) {
-                this.speakLine(player, DialogueCategory.UNGATED, "greeting");
             }
             return InteractionResult.SUCCESS;
         }

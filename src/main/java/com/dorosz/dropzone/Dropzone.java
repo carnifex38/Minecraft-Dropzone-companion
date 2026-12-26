@@ -165,6 +165,8 @@ import com.dorosz.dropzone.network.SetWorkJobSliderPayload;
 import com.dorosz.dropzone.network.SetWorkJobTaskTogglePayload;
 import com.dorosz.dropzone.network.StartHomeAssignmentPayload;
 import com.dorosz.dropzone.network.SyncChatConfigPayload;
+import com.dorosz.dropzone.network.SetInteractionStylePayload;
+import com.dorosz.dropzone.interaction.InteractionStyles;
 import com.dorosz.dropzone.network.WorkSiteCompanionCandidatesPayload;
 import com.dorosz.dropzone.network.WorkSiteCompanionCandidatesSink;
 import com.dorosz.dropzone.ranger.ModRangerComponents;
@@ -1236,6 +1238,16 @@ public class Dropzone {
                 (payload, context) -> {
                     if (context.player() instanceof ServerPlayer serverPlayer) {
                         ChatConfigRegistry.update(serverPlayer.getUUID(), payload.snapshot());
+                    }
+                }
+        );
+
+        event.registrar("1").playToServer(
+                SetInteractionStylePayload.TYPE,
+                SetInteractionStylePayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer serverPlayer) {
+                        InteractionStyles.update(serverPlayer.getUUID(), payload.style());
                     }
                 }
         );

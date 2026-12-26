@@ -200,6 +200,8 @@ import com.dorosz.dropzone.social.notice.NoticeLedger;
 import com.dorosz.dropzone.social.notice.NoticeMoment;
 import com.dorosz.dropzone.social.notice.NoticePlanner;
 import com.dorosz.dropzone.network.SyncChatConfigPayload;
+import com.dorosz.dropzone.interaction.InteractionStyle;
+import com.dorosz.dropzone.interaction.InteractionStyles;
 import com.dorosz.dropzone.worksite.BranchGeometry;
 import com.dorosz.dropzone.worksite.FieldGeometry;
 import com.dorosz.dropzone.worksite.ModWorkSiteBlocks;
@@ -11656,6 +11658,38 @@ public final class DropzoneGameTests {
         InteractionResult plainResult = companion.mobInteract(player, InteractionHand.MAIN_HAND);
         helper.assertValueEqual(plainResult, InteractionResult.SUCCESS, "plain interact with an owned companion should succeed");
         helper.assertFalse(companion.getPersonalityId().isEmpty(), "plain interact should have triggered speech, auto-assigning a personality as a side effect");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void withRightClickOpeningTheWindowOnlyASneakClickMakesTheCompanionTalk(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CompanionEntity companion = createCompanion(helper);
+        companion.setOwnerUUID(player.getUUID());
+        companion.setTame(true, false);
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        companion.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(companion);
+        InteractionStyles.update(player.getUUID(), InteractionStyle.RIGHT_CLICK_OPENS);
+        try {
+            player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.STICK));
+            InteractionResult plainResult = companion.mobInteract(player, InteractionHand.MAIN_HAND);
+            helper.assertValueEqual(plainResult, InteractionResult.SUCCESS, "a plain right-click on an owned companion should succeed");
+            helper.assertTrue(companion.getPersonalityId().isEmpty(), "a plain right-click opens the window, so it must not make the companion talk");
+
+            player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BREAD, 2));
+            companion.mobInteract(player, InteractionHand.MAIN_HAND);
+            helper.assertFalse(companion.getPersonalityId().isEmpty(), "a plain right-click with food should give it as a gift, which the companion answers");
+
+            player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+            companion.setPersonalityId("");
+            player.setShiftKeyDown(true);
+            InteractionResult sneakResult = companion.mobInteract(player, InteractionHand.MAIN_HAND);
+            helper.assertValueEqual(sneakResult, InteractionResult.SUCCESS, "a sneak right-click on an owned companion should succeed");
+            helper.assertFalse(companion.getPersonalityId().isEmpty(), "a sneak right-click should make the companion talk, which gives it a personality");
+        } finally {
+            InteractionStyles.clear(player.getUUID());
+        }
         helper.succeed();
     }
 

@@ -46,6 +46,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.ItemStack;
+import com.dorosz.dropzone.interaction.CompanionClick;
+import com.dorosz.dropzone.social.GiftCategoryResolver;
 import net.minecraft.world.InteractionResult;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.minecraft.world.level.Level;
@@ -109,14 +112,18 @@ public class DropzoneClient {
     @SubscribeEvent
     static void onEntityInteract(PlayerInteractEvent.EntityInteract event) {
         if (!event.getEntity().level().isClientSide()
-                || !event.getItemStack().isEmpty()
                 || !(event.getTarget() instanceof CompanionEntity companion)
                 || !companion.isTame()
-                || !companion.isOwnedBy(event.getEntity())
-                || !event.getEntity().isShiftKeyDown()) {
+                || !companion.isOwnedBy(event.getEntity())) {
             return;
         }
-        CompanionScreen.open(companion);
+        ItemStack held = event.getItemStack();
+        CompanionClick.Action action = CompanionClick.byTheOwner(
+                InteractionStyleSync.chosen(), event.getEntity().isShiftKeyDown(), held.isEmpty(),
+                GiftCategoryResolver.resolve(held).isPresent());
+        if (action == CompanionClick.Action.OPEN_WINDOW) {
+            CompanionScreen.open(companion);
+        }
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST, receiveCanceled = true)
@@ -166,7 +173,8 @@ public class DropzoneClient {
             return;
         }
         if (!level.isClientSide()
-                || !event.getItemStack().isEmpty()
+                || !CompanionClick.opensAWorkSite(InteractionStyleSync.chosen(), event.getEntity().isShiftKeyDown(),
+                        event.getHand() == InteractionHand.MAIN_HAND, event.getItemStack().isEmpty())
                 || !(level.getBlockState(pos).getBlock() instanceof WorkSiteMarkerBlock)
                 || !(level.getBlockEntity(pos) instanceof WorkSiteMarkerBlockEntity site)
                 || !site.isPlacedBy(event.getEntity())) {
@@ -191,6 +199,7 @@ public class DropzoneClient {
     static void onClientLoggingIn(ClientPlayerNetworkEvent.LoggingIn event) {
         clearConnectionState();
         ChatDisplayConfig.sendToServer();
+        InteractionStyleSync.tellTheServer();
     }
 
     @SubscribeEvent

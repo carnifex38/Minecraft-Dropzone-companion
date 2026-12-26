@@ -5,6 +5,7 @@ import java.util.Map;
 
 import com.dorosz.dropzone.chat.ChatConfigSnapshot;
 import com.dorosz.dropzone.chat.DialogueCategory;
+import com.dorosz.dropzone.interaction.InteractionStyle;
 import com.dorosz.dropzone.network.SyncChatConfigPayload;
 
 import net.neoforged.neoforge.common.ModConfigSpec;
@@ -24,6 +25,7 @@ public final class ChatDisplayConfig {
     public static final ModConfigSpec.BooleanValue CHAT_RESPONSES_ENABLED;
     public static final ModConfigSpec.BooleanValue COMMAND_ACKNOWLEDGMENTS_ENABLED;
     public static final ModConfigSpec.BooleanValue NOTICING_ENABLED;
+    public static final ModConfigSpec.EnumValue<InteractionStyle> INTERACTION_STYLE;
 
     public static final ModConfigSpec SPEC;
 
@@ -83,6 +85,12 @@ public final class ChatDisplayConfig {
                 .define("enabled", true);
         builder.pop();
 
+        builder.pop();
+
+        builder.push("controls");
+        INTERACTION_STYLE = builder
+                .comment("What a right-click does to your own companion and to a Work Site you placed. RIGHT_CLICK_OPENS: a right-click opens the window, whatever you hold; holding something the companion accepts as a gift gives it instead; sneaking while you right-click a companion makes them talk. SNEAK_RIGHT_CLICK_OPENS, the way it was before: a right-click makes the companion talk or gives the held gift, sneaking while you right-click with an empty hand opens the companion's window, and a Work Site opens only with an empty hand.")
+                .defineEnum("interactionStyle", InteractionStyle.RIGHT_CLICK_OPENS);
         builder.pop();
 
         SPEC = builder.build();
