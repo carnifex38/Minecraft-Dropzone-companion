@@ -53,9 +53,9 @@ public final class CompanionFarmingController {
     private static final double WORK_RANGE = 5.0D;
     private static final double WORK_RANGE_SQR = WORK_RANGE * WORK_RANGE;
     private static final int APPROACH_TIMEOUT_TICKS = 100;
-    public static final int TILL_TICKS = 24;
-    public static final int PLANT_TICKS = 16;
-    public static final int HARVEST_TICKS = 16;
+    public static final int TILL_TICKS = 16;
+    public static final int PLANT_TICKS = 10;
+    public static final int HARVEST_TICKS = 10;
     private static final int TICKS_BETWEEN_ARM_SWINGS = 8;
     private static final int SQUARES_TRIED_PER_SEARCH = 4;
 
