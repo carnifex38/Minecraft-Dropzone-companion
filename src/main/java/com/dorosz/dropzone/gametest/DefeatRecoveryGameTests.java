@@ -304,6 +304,54 @@ public final class DefeatRecoveryGameTests {
         helper.succeed();
     }
 
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void aCompanionGoneForGoodLeavesItsOwnersSavedList(GameTestHelper helper) {
+        SummonTestSupport.layFloor(helper);
+        ServerLevel level = helper.getLevel();
+        MinecraftServer server = level.getServer();
+        ServerPlayer owner = SummonTestSupport.ownerAt(helper, 2, 2);
+        CompanionEntity killed = SummonTestSupport.ownedCompanion(helper, owner, SummonTestSupport.standingAt(helper, 5, 5));
+        CompanionEntity deleted = SummonTestSupport.ownedCompanion(helper, owner, SummonTestSupport.standingAt(helper, 9, 9));
+        CompanionEntity defeated = SummonTestSupport.ownedCompanion(helper, owner, SummonTestSupport.standingAt(helper, 5, 9));
+        Runnable cleanUp = () -> {
+            for (CompanionEntity companion : new CompanionEntity[] {killed, deleted, defeated}) {
+                CompanionRegistry.forget(server, companion.getUUID());
+                companion.discard();
+            }
+            level.getEntitiesOfClass(ItemEntity.class, killed.getBoundingBox().inflate(16.0D)).forEach(Entity::discard);
+        };
+        try {
+            for (CompanionEntity companion : new CompanionEntity[] {killed, deleted, defeated}) {
+                helper.assertTrue(CompanionRegistry.entryOf(server, companion.getUUID()) != null, "test setup: every companion starts on the saved list");
+            }
+            deleted.discard();
+            helper.assertTrue(CompanionRegistry.entryOf(server, deleted.getUUID()) == null, "a companion deleted outright leaves the saved list at once");
+            defeat(defeated);
+            killed.kill();
+        } catch (RuntimeException failure) {
+            cleanUp.run();
+            throw failure;
+        }
+        helper.onEachTick(() -> {
+            if (!killed.isRemoved()) {
+                return;
+            }
+            try {
+                helper.assertTrue(
+                        CompanionRegistry.entryOf(server, killed.getUUID()) == null,
+                        "a companion killed for good leaves the saved list once its body is gone"
+                );
+                helper.assertTrue(
+                        CompanionRegistry.entryOf(server, defeated.getUUID()) != null,
+                        "a defeated companion is still alive, so it stays on the saved list"
+                );
+            } finally {
+                cleanUp.run();
+            }
+            helper.succeed();
+        });
+    }
+
     @GameTest(template = "empty")
     public static void theRecoveryClockSurvivesSavingAndLoading(GameTestHelper helper) {
         SummonTestSupport.layFloor(helper);
