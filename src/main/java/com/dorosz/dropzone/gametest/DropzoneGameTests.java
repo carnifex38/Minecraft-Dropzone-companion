@@ -9959,6 +9959,40 @@ public final class DropzoneGameTests {
         });
     }
 
+    @GameTest(template = "empty")
+    public static void courierLeavesWhatAWorkshopsBillsAreMadeFromAndStillTakesTheFinishedGoods(GameTestHelper helper) {
+        CompanionEntity courier = setUpHomeCourier(helper);
+        BlockPos siteChest = helper.absolutePos(new BlockPos(6, 2, 7));
+        BlockPos workshopMarker = helper.absolutePos(new BlockPos(8, 2, 8));
+        BlockPos storeMarker = helper.absolutePos(new BlockPos(12, 2, 2));
+        BlockPos storeChest = helper.absolutePos(new BlockPos(13, 2, 2));
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            placeChest(helper, siteChest).setItem(0, new ItemStack(Items.OAK_PLANKS, 20));
+            placeFieldMarker(helper, workshopMarker);
+            WorkSiteMarkerBlockEntity workshop = markerAt(helper, workshopMarker);
+            workshop.setPlacedBy(courier.getOwnerUUID());
+            workshop.setCategory(WorkJob.CRAFTING);
+            workshop.setCraftingBills(List.of(bill(Items.STICK, CraftingBill.Mode.UNTIL_HAVE, 16)));
+            placeStorehouse(helper, courier, storeMarker, 3, 3, 3);
+            placeChest(helper, storeChest);
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            helper.assertFalse(CompanionCourierController.isActive(courier), "planks beside a Workshop that makes sticks are its materials and must stay");
+
+            Container chest = AssignedStorage.resolveContainerAt(helper.getLevel(), siteChest).orElseThrow();
+            chest.setItem(1, new ItemStack(Items.STICK, 8));
+            helper.assertTrue(CompanionCourierController.isActive(courier), "the finished sticks are output and are still carried to the storehouse");
+            CompanionCourierController.debugReset(courier);
+
+            markerAt(helper, workshopMarker).setCraftingBills(List.of());
+            chest.setItem(1, ItemStack.EMPTY);
+            helper.assertTrue(CompanionCourierController.isActive(courier), "with the bill gone the planks are ordinary output again");
+            CompanionCourierController.debugReset(courier);
+            helper.succeed();
+        });
+    }
+
     @GameTest(template = "empty", timeoutTicks = 400)
     public static void courierHaulsSiteChestOutputToTheStorehouseButLeavesStockAndNeverCollectItems(GameTestHelper helper) {
         CompanionEntity courier = setUpHomeCourier(helper);

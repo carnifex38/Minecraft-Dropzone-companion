@@ -165,7 +165,8 @@ public final class CompanionCourierController {
     private static Map<BlockPos, Set<ResourceLocation>> stockItemsByChest(ServerLevel level, List<WorkSiteMarkerBlockEntity> jobSites, long now) {
         Map<BlockPos, Set<ResourceLocation>> stockItems = new HashMap<>();
         for (WorkSiteMarkerBlockEntity site : jobSites) {
-            Set<ResourceLocation> siteStockItems = site.stockRuleItems();
+            Set<ResourceLocation> siteStockItems = new HashSet<>(site.stockRuleItems());
+            siteStockItems.addAll(SiteWorkingMaterials.of(level, site));
             if (siteStockItems.isEmpty()) {
                 continue;
             }
