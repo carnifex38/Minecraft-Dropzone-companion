@@ -261,32 +261,28 @@ public final class CompanionFarmingController {
         WorkSiteMarkerBlockEntity site = resolveActiveFieldSite(companion, level);
 
         if (site == null) {
-            Optional<WorkSiteMarkerBlockEntity> found = WorkSiteFinder.findClaimableSite(
-                    companion, level, WorkJob.FARMING, null, companion.getWorkRadius()
-            );
-            if (found.isEmpty()) {
-                return Optional.empty();
+            for (WorkSiteMarkerBlockEntity candidate : WorkSiteFinder.claimableSites(companion, level, WorkJob.FARMING, null, companion.getWorkRadius())) {
+                FieldTargetResult result = findFieldWorkTarget(companion, level, candidate);
+                if (result instanceof FieldTargetResult.Idle) {
+                    logFieldIdle(companion, level, "[dropzone-field] {} found site at {} but nothing to do in its footprint yet", candidate.getBlockPos());
+                    continue;
+                }
+                if (!(result instanceof FieldTargetResult.Found) && !state.isWithdrawing()) {
+                    continue;
+                }
+                if (!candidate.tryClaim(companion)) {
+                    state.endWithdrawing();
+                    continue;
+                }
+                state.setActiveSite(candidate.getBlockPos());
+                FieldWater.ensureBeneathMarker(level, candidate.getBlockPos());
+                Dropzone.LOGGER.info(
+                        "[dropzone-field] {} claimed site at {} (width={}, length={}, crop={})",
+                        companion.getUUID(), candidate.getBlockPos(), candidate.fieldWidth(), candidate.fieldLength(), candidate.cropBlockId()
+                );
+                return asTarget(result);
             }
-            WorkSiteMarkerBlockEntity candidate = found.get();
-            FieldTargetResult result = findFieldWorkTarget(companion, level, candidate);
-            if (result instanceof FieldTargetResult.Idle) {
-                logFieldIdle(companion, level, "[dropzone-field] {} found site at {} but nothing to do in its footprint yet", candidate.getBlockPos());
-                return Optional.empty();
-            }
-            if (!(result instanceof FieldTargetResult.Found) && !state.isWithdrawing()) {
-                return Optional.empty();
-            }
-            if (!candidate.tryClaim(companion)) {
-                state.endWithdrawing();
-                return Optional.empty();
-            }
-            state.setActiveSite(candidate.getBlockPos());
-            FieldWater.ensureBeneathMarker(level, candidate.getBlockPos());
-            Dropzone.LOGGER.info(
-                    "[dropzone-field] {} claimed site at {} (width={}, length={}, crop={})",
-                    companion.getUUID(), candidate.getBlockPos(), candidate.fieldWidth(), candidate.fieldLength(), candidate.cropBlockId()
-            );
-            return asTarget(result);
+            return Optional.empty();
         }
 
         site.renewClaim(companion);
@@ -433,14 +429,15 @@ public final class CompanionFarmingController {
             CompanionEntity companion, ServerLevel level, WorkSiteMarkerBlockEntity site, Map<Item, Integer> squaresMissingSeed
     ) {
         CompanionFarmingState state = companion.getFarmingState();
-        if (ChestTripController.isOnCooldown(level, state.lastWithdrawAttemptTick())) {
+        if (ChestTripController.isOnCooldown(level, state.lastWithdrawAttemptTick())
+                || ChestTripController.isOnCooldown(level, state.lastTickStorageHadNoSeedsFor(site.getBlockPos()))) {
             return;
         }
         Map<Item, Integer> needs = new LinkedHashMap<>();
         squaresMissingSeed.forEach((seed, squares) -> needs.put(seed, Math.min(squares, CargoSupplyController.WITHDRAW_STACK_CAP)));
         List<BlockPos> route = StorageNetwork.planWithdrawalRoute(StorageNetwork.sources(companion, level, site), needs);
         if (route.isEmpty()) {
-            state.setLastWithdrawAttemptTick(level.getGameTime());
+            state.markStorageHadNoSeedsFor(site.getBlockPos(), level.getGameTime());
             return;
         }
         Dropzone.LOGGER.info(

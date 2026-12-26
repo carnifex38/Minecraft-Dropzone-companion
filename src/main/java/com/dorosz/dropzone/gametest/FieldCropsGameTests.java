@@ -158,7 +158,9 @@ public final class FieldCropsGameTests {
         }
 
         boolean isWaitingBeforeAskingStorageAgain() {
-            return ChestTripController.isOnCooldown(this.helper.getLevel(), this.companion.getFarmingState().lastWithdrawAttemptTick());
+            return ChestTripController.isOnCooldown(
+                    this.helper.getLevel(), this.companion.getFarmingState().lastTickStorageHadNoSeedsFor(this.markerPos)
+            );
         }
 
         void giveHoe() {
@@ -596,6 +598,46 @@ public final class FieldCropsGameTests {
             }
             helper.assertValueEqual(AssignedStorage.countItem(chest, Items.CARROT), 61, "three squares need three carrots, the rest stays in the chest");
             helper.assertValueEqual(rig.carried(Items.CARROT), 0, "nothing is left over in cargo");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void farmerWorksAFartherFieldWhenTheNearestOneHasNothingItCanDo(GameTestHelper helper) {
+        Rig rig = new Rig(helper);
+        BlockPos fartherMarker = helper.absolutePos(new BlockPos(1, 2, 6));
+        helper.getLevel().setBlockAndUpdate(
+                fartherMarker, ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH)
+        );
+        helper.runAfterDelay(1, () -> {
+            FieldCropPlan nearPlan = FieldCropPlan.unassigned();
+            nearPlan.assign(0, 1, id(Blocks.CARROTS));
+            leaveEverythingElseEmpty(nearPlan, 0, 1);
+            rig.configure(nearPlan);
+            rig.setGround(0, 1, FARMLAND);
+
+            BlockPos fartherSquare = helper.absolutePos(new BlockPos(1, 1, 5));
+            if (!(helper.getLevel().getBlockEntity(fartherMarker) instanceof WorkSiteMarkerBlockEntity farther)) {
+                throw new GameTestAssertException("the farther Work Site marker is missing");
+            }
+            FieldCropPlan fartherPlan = FieldCropPlan.unassigned();
+            fartherPlan.assign(0, 1, id(Blocks.WHEAT));
+            leaveEverythingElseEmpty(fartherPlan, 0, 1);
+            farther.setCategory(WorkJob.FARMING);
+            farther.setFieldWidth(3);
+            farther.setFieldLength(3);
+            farther.setCropPlan(fartherPlan);
+            helper.getLevel().setBlock(fartherSquare, FARMLAND, Block.UPDATE_CLIENTS);
+            helper.getLevel().setBlock(fartherSquare.above(), AIR, Block.UPDATE_CLIENTS);
+            rig.give(Items.WHEAT_SEEDS, 4);
+
+            rig.work();
+
+            helper.assertTrue(rig.stateAbove(0, 1).isAir(), "there are no carrots anywhere, so the nearest field stays bare");
+            helper.assertTrue(
+                    helper.getLevel().getBlockState(fartherSquare.above()).is(Blocks.WHEAT),
+                    "the farther field has a square the farmer holds seed for, so it is planted, found " + helper.getLevel().getBlockState(fartherSquare.above())
+            );
             helper.succeed();
         });
     }

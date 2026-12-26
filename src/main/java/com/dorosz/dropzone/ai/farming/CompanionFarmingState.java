@@ -1,5 +1,6 @@
 package com.dorosz.dropzone.ai.farming;
 
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
@@ -41,6 +42,7 @@ public final class CompanionFarmingState {
     private int withdrawRequested;
     private int withdrawTicksElapsed;
     private long lastWithdrawAttemptTick = Long.MIN_VALUE;
+    private final Map<BlockPos, Long> lastTickStorageHadNoSeeds = new HashMap<>();
     private final ChestVisit chestVisit = new ChestVisit();
 
     @Nullable
@@ -144,6 +146,14 @@ public final class CompanionFarmingState {
         return ++this.withdrawTicksElapsed;
     }
 
+    public long lastTickStorageHadNoSeedsFor(BlockPos site) {
+        return this.lastTickStorageHadNoSeeds.getOrDefault(site, Long.MIN_VALUE);
+    }
+
+    public void markStorageHadNoSeedsFor(BlockPos site, long tick) {
+        this.lastTickStorageHadNoSeeds.put(site.immutable(), tick);
+    }
+
     public long lastWithdrawAttemptTick() {
         return this.lastWithdrawAttemptTick;
     }
@@ -164,6 +174,7 @@ public final class CompanionFarmingState {
         this.failedTargets.clear();
         this.endWithdrawing();
         this.lastWithdrawAttemptTick = Long.MIN_VALUE;
+        this.lastTickStorageHadNoSeeds.clear();
         this.chestVisit.clear();
     }
 }
