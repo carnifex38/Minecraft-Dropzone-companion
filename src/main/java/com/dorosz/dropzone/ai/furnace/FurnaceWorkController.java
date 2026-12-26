@@ -112,7 +112,7 @@ public final class FurnaceWorkController {
         }
 
         state.pruneExpiredBlockedBills(now);
-        Map<Item, Integer> cargoCounts = AssignedStorage.cargoCounts(companion);
+        Map<Item, Integer> cargoCounts = AssignedStorage.cargoMaterialCounts(companion);
         FurnaceRecipeIndex recipes = FurnaceRecipeIndex.of(level, this.profile);
 
         for (WorkSiteMarkerBlockEntity site : sites) {
@@ -142,7 +142,7 @@ public final class FurnaceWorkController {
             }
             List<StorageNetwork.Source> sources = StorageNetwork.sources(companion, level, site);
             Map<Item, Integer> available = new HashMap<>(cargoCounts);
-            StorageNetwork.counts(sources).forEach((item, count) -> available.merge(item, count, Integer::sum));
+            StorageNetwork.materialCounts(sources).forEach((item, count) -> available.merge(item, count, Integer::sum));
             for (CraftingBill bill : bills) {
                 if (state.isBillBlocked(bill.item(), now)) {
                     continue;
@@ -152,6 +152,9 @@ public final class FurnaceWorkController {
                     continue;
                 }
                 int wanted = wantedItems(bill, available.getOrDefault(item, 0));
+                if (bill.mode() == CraftingBill.Mode.TIMES) {
+                    wanted -= alreadyCooking(level, recipes, found, item);
+                }
                 if (wanted <= 0) {
                     continue;
                 }
@@ -170,7 +173,7 @@ public final class FurnaceWorkController {
                     break;
                 }
                 beginBatch(state, bill.item(), planned);
-                List<BlockPos> supplyRoute = StorageNetwork.planWithdrawalRoute(sources, missingSupplies(state, cargoCounts));
+                List<BlockPos> supplyRoute = StorageNetwork.planMaterialWithdrawalRoute(sources, missingSupplies(state, cargoCounts));
                 boolean needsSupply = !supplyRoute.isEmpty();
                 state.setPhase(needsSupply ? FurnaceWorkState.Phase.SUPPLY : FurnaceWorkState.Phase.APPROACH);
                 if (needsSupply) {
@@ -186,6 +189,26 @@ public final class FurnaceWorkController {
             this.releaseSite(companion, level, state);
         }
         return false;
+    }
+
+    private static int alreadyCooking(ServerLevel level, FurnaceRecipeIndex recipes, FurnaceSiteGeometry.Stations stations, Item product) {
+        int cooking = 0;
+        for (BlockPos pos : stations.positions().values()) {
+            boolean lit = level.getBlockState(pos).getOptionalValue(AbstractFurnaceBlock.LIT).orElse(false);
+            if (!lit || !(level.getBlockEntity(pos) instanceof Container station)) {
+                continue;
+            }
+            ItemStack input = station.getItem(INPUT_SLOT);
+            if (input.isEmpty()) {
+                continue;
+            }
+            boolean becomesTheProduct = recipes.recipesFor(product).stream()
+                    .anyMatch(option -> option.holder().value().getIngredients().stream().anyMatch(ingredient -> ingredient.test(input)));
+            if (becomesTheProduct) {
+                cooking += input.getCount();
+            }
+        }
+        return cooking;
     }
 
     private static FurnaceSiteGeometry.Stations withoutFailedStations(FurnaceSiteGeometry.Stations found, FurnaceWorkState state, long now) {
@@ -358,7 +381,7 @@ public final class FurnaceWorkController {
             this.finishTableSupplyTrip(companion, level, state);
             return;
         }
-        Map<Item, Integer> cargo = AssignedStorage.cargoCounts(companion);
+        Map<Item, Integer> cargo = AssignedStorage.cargoMaterialCounts(companion);
         Item ingredient = state.ingredient();
         Item fuel = state.fuelItem();
         int items = ingredient == null ? 0 : Math.min(state.itemsPlanned(), cargo.getOrDefault(ingredient, 0));
@@ -375,7 +398,7 @@ public final class FurnaceWorkController {
     }
 
     private void finishTableSupplyTrip(CompanionEntity companion, ServerLevel level, FurnaceWorkState state) {
-        int crafts = Math.min(state.craftsRemaining(), CraftPlanner.maxCraftsFor(state.perCraft(), AssignedStorage.cargoCounts(companion)));
+        int crafts = Math.min(state.craftsRemaining(), CraftPlanner.maxCraftsFor(state.perCraft(), AssignedStorage.cargoMaterialCounts(companion)));
         if (crafts <= 0) {
             this.blockCurrentBill(companion, level, state, "the supply trip did not yield enough materials");
             finishBatch(companion, state);
@@ -390,7 +413,7 @@ public final class FurnaceWorkController {
             TableCrafting.withdrawMaterials(companion, chest, state.perCraft(), state.craftsRemaining());
             return;
         }
-        Map<Item, Integer> cargo = AssignedStorage.cargoCounts(companion);
+        Map<Item, Integer> cargo = AssignedStorage.cargoMaterialCounts(companion);
         withdraw(companion, chest, state.ingredient(), state.itemsPlanned() - cargo.getOrDefault(state.ingredient(), 0));
         withdraw(companion, chest, state.fuelItem(), state.fuelUnits() - cargo.getOrDefault(state.fuelItem(), 0));
     }
@@ -399,7 +422,7 @@ public final class FurnaceWorkController {
         if (item == null || wanted <= 0) {
             return;
         }
-        ItemStack extracted = AssignedStorage.extract(chest, item, wanted);
+        ItemStack extracted = AssignedStorage.extractMaterial(chest, item, wanted);
         if (extracted.isEmpty()) {
             return;
         }
@@ -588,7 +611,7 @@ public final class FurnaceWorkController {
         if (want <= 0) {
             return 0;
         }
-        ItemStack extracted = AssignedStorage.extractFromCargo(companion, item, want);
+        ItemStack extracted = AssignedStorage.extractMaterialFromCargo(companion, item, want);
         if (extracted.isEmpty()) {
             return 0;
         }

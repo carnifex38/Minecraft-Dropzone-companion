@@ -71,7 +71,7 @@ public final class CompanionCraftingController {
         }
 
         state.pruneExpiredBlockedBills(now);
-        Map<Item, Integer> cargoCounts = AssignedStorage.cargoCounts(companion);
+        Map<Item, Integer> cargoCounts = AssignedStorage.cargoMaterialCounts(companion);
         CraftingRecipes recipes = CraftingRecipes.of(level);
 
         for (WorkSiteMarkerBlockEntity workshop : workshops) {
@@ -86,7 +86,7 @@ public final class CompanionCraftingController {
             }
             List<StorageNetwork.Source> sources = StorageNetwork.sources(companion, level, workshop);
             Map<Item, Integer> available = new HashMap<>(cargoCounts);
-            StorageNetwork.counts(sources).forEach((item, count) -> available.merge(item, count, Integer::sum));
+            StorageNetwork.materialCounts(sources).forEach((item, count) -> available.merge(item, count, Integer::sum));
             for (CraftingBill bill : bills) {
                 if (state.isBillBlocked(bill.item(), now)) {
                     continue;
@@ -120,7 +120,7 @@ public final class CompanionCraftingController {
                     workshop.renewClaim(companion);
                 }
                 state.beginBatch(bill.item(), plan.get(), table.get());
-                List<BlockPos> supplyRoute = StorageNetwork.planWithdrawalRoute(
+                List<BlockPos> supplyRoute = StorageNetwork.planMaterialWithdrawalRoute(
                         sources, TableCrafting.missingMaterials(plan.get().perCraft(), plan.get().crafts(), cargoCounts)
                 );
                 boolean needsSupply = !supplyRoute.isEmpty();
@@ -180,7 +180,7 @@ public final class CompanionCraftingController {
         if (!tripOver) {
             return;
         }
-        int crafts = Math.min(state.craftsRemaining(), CraftPlanner.maxCraftsFor(state.perCraft(), AssignedStorage.cargoCounts(companion)));
+        int crafts = Math.min(state.craftsRemaining(), CraftPlanner.maxCraftsFor(state.perCraft(), AssignedStorage.cargoMaterialCounts(companion)));
         if (crafts <= 0) {
             blockCurrentBill(companion, level, state, "the supply trip did not yield enough materials");
             finishBatch(companion, state);

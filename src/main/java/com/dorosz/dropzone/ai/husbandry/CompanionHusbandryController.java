@@ -369,7 +369,18 @@ public final class CompanionHusbandryController {
         if (!isBreedAnimalsEnabled(companion)) {
             return false;
         }
-        return stack.is(Items.WHEAT) || stack.is(Items.CARROT) || stack.is(Items.WHEAT_SEEDS);
+        boolean isFeed = stack.is(Items.WHEAT) || stack.is(Items.CARROT) || stack.is(Items.WHEAT_SEEDS);
+        return isFeed && isFirstCargoStackOfItsKind(companion, stack);
+    }
+
+    private static boolean isFirstCargoStackOfItsKind(CompanionEntity companion, ItemStack stack) {
+        for (int slot = CompanionEntity.HOTBAR_SIZE; slot < companion.getInventory().getContainerSize(); slot++) {
+            ItemStack carried = companion.getInventory().getItem(slot);
+            if (carried.is(stack.getItem())) {
+                return carried == stack;
+            }
+        }
+        return false;
     }
 
     public static boolean isReservedMilkingBucket(CompanionEntity companion, ItemStack stack) {

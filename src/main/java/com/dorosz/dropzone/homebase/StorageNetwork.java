@@ -10,6 +10,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
+import java.util.function.ToIntBiFunction;
 
 import javax.annotation.Nullable;
 
@@ -94,10 +95,10 @@ public final class StorageNetwork {
         return level.getBlockEntity(sitePos.get()) instanceof WorkSiteMarkerBlockEntity site && !site.isStorehouse() ? site : null;
     }
 
-    public static Map<Item, Integer> counts(List<Source> sources) {
+    public static Map<Item, Integer> materialCounts(List<Source> sources) {
         Map<Item, Integer> counts = new LinkedHashMap<>();
         for (Source source : sources) {
-            AssignedStorage.containerCounts(source.container()).forEach((item, count) -> counts.merge(item, count, Integer::sum));
+            AssignedStorage.containerMaterialCounts(source.container()).forEach((item, count) -> counts.merge(item, count, Integer::sum));
         }
         return counts;
     }
@@ -142,6 +143,14 @@ public final class StorageNetwork {
     }
 
     public static List<BlockPos> planWithdrawalRoute(List<Source> sources, Map<Item, Integer> needs) {
+        return planWithdrawalRoute(sources, needs, AssignedStorage::countItem);
+    }
+
+    public static List<BlockPos> planMaterialWithdrawalRoute(List<Source> sources, Map<Item, Integer> needs) {
+        return planWithdrawalRoute(sources, needs, AssignedStorage::countMaterial);
+    }
+
+    private static List<BlockPos> planWithdrawalRoute(List<Source> sources, Map<Item, Integer> needs, ToIntBiFunction<Container, Item> countIn) {
         Map<Item, Integer> remaining = new HashMap<>();
         needs.forEach((item, count) -> {
             if (count > 0) {
@@ -155,7 +164,7 @@ public final class StorageNetwork {
             }
             boolean useful = false;
             for (Map.Entry<Item, Integer> need : new ArrayList<>(remaining.entrySet())) {
-                int available = AssignedStorage.countItem(source.container(), need.getKey());
+                int available = countIn.applyAsInt(source.container(), need.getKey());
                 if (available <= 0) {
                     continue;
                 }

@@ -34,7 +34,11 @@ public final class HusbandrySupplyController {
     }
 
     private static void withdrawIfAvailable(CompanionEntity companion, Container chest, Item item) {
-        ItemStack extracted = AssignedStorage.extract(chest, item, WITHDRAW_STACK_CAP);
+        int wanted = WITHDRAW_STACK_CAP - AssignedStorage.cargoCounts(companion).getOrDefault(item, 0);
+        if (wanted <= 0) {
+            return;
+        }
+        ItemStack extracted = AssignedStorage.extract(chest, item, wanted);
         if (extracted.isEmpty()) {
             return;
         }

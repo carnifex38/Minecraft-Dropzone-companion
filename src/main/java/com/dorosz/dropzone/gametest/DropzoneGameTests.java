@@ -245,7 +245,9 @@ import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.level.block.AbstractFurnaceBlock;
 import net.minecraft.network.chat.contents.KeybindContents;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.ResourceLocation;
@@ -6743,6 +6745,23 @@ public final class DropzoneGameTests {
     }
 
     @GameTest(template = "empty")
+    public static void husbandryHoldsBackOnlyOneStackOfEachBreedingFeed(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeHusbandryCompanion(helper);
+        companion.setWorkJobSettings(WorkJob.HUSBANDRY, new WorkJobSettings(0, new int[] {0}, new boolean[] {false, false, false, false, true}));
+        companion.getInventory().setItem(CompanionEntity.HOTBAR_SIZE, new ItemStack(Items.WHEAT, 64));
+        companion.getInventory().setItem(CompanionEntity.HOTBAR_SIZE + 1, new ItemStack(Items.WHEAT, 64));
+        companion.getInventory().setItem(CompanionEntity.HOTBAR_SIZE + 2, new ItemStack(Items.CARROT, 10));
+
+        ItemStack firstWheat = companion.getInventory().getItem(CompanionEntity.HOTBAR_SIZE);
+        ItemStack secondWheat = companion.getInventory().getItem(CompanionEntity.HOTBAR_SIZE + 1);
+        ItemStack carrots = companion.getInventory().getItem(CompanionEntity.HOTBAR_SIZE + 2);
+        helper.assertTrue(CompanionHusbandryController.isReservedBreedingFeed(companion, firstWheat), "the first stack of wheat is kept for breeding");
+        helper.assertFalse(CompanionHusbandryController.isReservedBreedingFeed(companion, secondWheat), "a second stack of wheat is harvest to hand in");
+        helper.assertTrue(CompanionHusbandryController.isReservedBreedingFeed(companion, carrots), "the first stack of carrots is kept too");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void husbandryNeverMilksBabyCow(GameTestHelper helper) {
         CompanionEntity companion = setUpHomeHusbandryCompanion(helper);
         companion.setWorkJobSettings(WorkJob.HUSBANDRY, new WorkJobSettings(0, new int[] {0}, new boolean[] {true, false, false, false}));
@@ -7741,6 +7760,40 @@ public final class DropzoneGameTests {
             helper.assertValueEqual(AssignedStorage.countItem(chest, Items.BUCKET), 3, "the three milk buckets should come back as empty buckets");
             helper.assertValueEqual(AssignedStorage.countItem(chest, Items.MILK_BUCKET), 0, "the milk should be consumed");
             helper.assertValueEqual(AssignedStorage.countItem(chest, Items.SUGAR), 0, "both sugar should be consumed");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void craftingNeverUsesANamedEnchantedOrDamagedItemAsAnIngredient(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeCrafter(helper);
+        BlockPos chestPos = helper.absolutePos(new BlockPos(0, 2, 1));
+        BlockPos markerPos = helper.absolutePos(new BlockPos(3, 2, 3));
+        BlockPos tablePos = helper.absolutePos(new BlockPos(4, 2, 3));
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            ItemStack keepsake = new ItemStack(Items.OAK_PLANKS, 8);
+            keepsake.set(DataComponents.CUSTOM_NAME, Component.literal("From the first house"));
+            placeChest(helper, chestPos).setItem(0, keepsake);
+            placeWorkshop(helper, markerPos, tablePos);
+            markerAt(helper, markerPos).setCraftingBills(List.of(bill(Items.STICK, CraftingBill.Mode.TIMES, 4)));
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            workshopAt(helper, markerPos, chestPos, tablePos);
+            Container chest = AssignedStorage.resolveContainerAt(helper.getLevel(), chestPos).orElseThrow();
+
+            helper.assertFalse(CompanionCraftingController.isActive(companion), "named planks are a keepsake, not material for sticks");
+            helper.assertValueEqual(chest.getItem(0).getCount(), 8, "named planks left in the chest");
+            helper.assertTrue(AssignedStorage.extractMaterial(chest, Items.OAK_PLANKS, 8).isEmpty(), "a material withdrawal must skip the named stack");
+
+            ItemStack worn = new ItemStack(Items.IRON_PICKAXE);
+            worn.setDamageValue(10);
+            helper.assertFalse(AssignedStorage.isPlainMaterial(worn), "a damaged tool is not a plain material");
+            helper.assertTrue(AssignedStorage.isPlainMaterial(new ItemStack(Items.IRON_PICKAXE)), "an untouched tool is");
+
+            chest.setItem(1, new ItemStack(Items.OAK_PLANKS, 8));
+            CompanionCraftingController.debugReset(companion);
+            helper.assertTrue(CompanionCraftingController.isActive(companion), "plain planks beside the named ones are used");
+            CompanionCraftingController.debugReset(companion);
             helper.succeed();
         });
     }
@@ -8753,6 +8806,38 @@ public final class DropzoneGameTests {
             helper.assertFalse(SMELTER.isActive(companion), "with only a blast furnace there is no way to make glass");
             helper.assertTrue(state.isBillBlocked(glass, helper.getLevel().getGameTime()), "the glass bill is set aside rather than retried every tick");
             helper.assertFalse(smelter.isClaimed(), "no batch means no claim");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void smelterCountsOreAlreadyCookingTowardADoTimesBill(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeFurnaceWorker(helper, WorkJob.SMELTING);
+        BlockPos markerPos = helper.absolutePos(new BlockPos(3, 2, 3));
+        BlockPos blastPos = helper.absolutePos(new BlockPos(4, 2, 3));
+        BlockPos chestPos = helper.absolutePos(new BlockPos(3, 2, 5));
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            placeFieldMarker(helper, markerPos);
+            helper.getLevel().setBlockAndUpdate(blastPos, Blocks.BLAST_FURNACE.defaultBlockState().setValue(AbstractFurnaceBlock.LIT, true));
+            Container chest = placeChest(helper, chestPos);
+            chest.setItem(0, new ItemStack(Items.RAW_IRON, 8));
+            chest.setItem(1, new ItemStack(Items.COAL, 2));
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            WorkSiteMarkerBlockEntity smelter = furnaceSiteAt(helper, markerPos, WorkJob.SMELTING);
+            smelter.setCraftingBills(List.of(bill(Items.IRON_INGOT, CraftingBill.Mode.TIMES, 4)));
+            Container blastFurnace = (Container) helper.getLevel().getBlockEntity(blastPos);
+            blastFurnace.setItem(0, new ItemStack(Items.RAW_IRON, 4));
+            helper.getLevel().setBlockAndUpdate(blastPos, helper.getLevel().getBlockState(blastPos).setValue(AbstractFurnaceBlock.LIT, true));
+
+            helper.assertFalse(SMELTER.isActive(companion), "four raw iron already cooking cover a bill for four ingots; no second batch");
+
+            blastFurnace.setItem(0, new ItemStack(Items.RAW_IRON, 1));
+            SMELTER.debugReset(companion);
+            helper.assertTrue(SMELTER.isActive(companion), "with one cooking, three more are still owed");
+            helper.assertValueEqual(companion.getFurnaceWorkState(WorkJob.SMELTING).itemsPlanned(), 3, "items planned for the rest of the bill");
+            SMELTER.debugReset(companion);
             helper.succeed();
         });
     }

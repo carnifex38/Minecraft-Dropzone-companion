@@ -25,10 +25,10 @@ final class HandlerCargo {
         return guarded(() -> ItemHandlerHelper.insertItemStacked(handler, stack.copy(), false), stack);
     }
 
-    static ItemStack extract(IItemHandler handler, Item item, int maxCount) {
+    static ItemStack extract(IItemHandler handler, Item item, int maxCount, Predicate<ItemStack> usable) {
         ItemStack result = ItemStack.EMPTY;
         for (int slot = 0; slot < slots(handler) && result.getCount() < maxCount; slot++) {
-            if (!stackIn(handler, slot).is(item)) {
+            if (!stackIn(handler, slot).is(item) || !usable.test(stackIn(handler, slot))) {
                 continue;
             }
             while (result.getCount() < maxCount) {
@@ -55,10 +55,10 @@ final class HandlerCargo {
         return false;
     }
 
-    static void addCounts(IItemHandler handler, Map<Item, Integer> counts) {
+    static void addCounts(IItemHandler handler, Map<Item, Integer> counts, Predicate<ItemStack> usable) {
         for (int slot = 0; slot < slots(handler); slot++) {
             ItemStack stack = stackIn(handler, slot);
-            if (!stack.isEmpty() && isExtractable(handler, slot)) {
+            if (!stack.isEmpty() && usable.test(stack) && isExtractable(handler, slot)) {
                 counts.merge(stack.getItem(), stack.getCount(), Integer::sum);
             }
         }

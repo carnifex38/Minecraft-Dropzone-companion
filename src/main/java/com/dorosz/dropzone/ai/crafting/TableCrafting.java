@@ -41,13 +41,13 @@ public final class TableCrafting {
     }
 
     public static void withdrawMaterials(CompanionEntity companion, Container chest, Map<Item, Integer> perCraft, int crafts) {
-        Map<Item, Integer> cargo = AssignedStorage.cargoCounts(companion);
+        Map<Item, Integer> cargo = AssignedStorage.cargoMaterialCounts(companion);
         for (Map.Entry<Item, Integer> need : perCraft.entrySet()) {
             int wanted = need.getValue() * crafts - cargo.getOrDefault(need.getKey(), 0);
             if (wanted <= 0) {
                 continue;
             }
-            ItemStack extracted = AssignedStorage.extract(chest, need.getKey(), wanted);
+            ItemStack extracted = AssignedStorage.extractMaterial(chest, need.getKey(), wanted);
             if (extracted.isEmpty()) {
                 continue;
             }
@@ -66,7 +66,7 @@ public final class TableCrafting {
         if (holder.isEmpty() || !(holder.get().value() instanceof CraftingRecipe recipe)) {
             return false;
         }
-        CraftPlanner.Layout layout = CraftPlanner.layout(recipe, AssignedStorage.cargoCounts(companion));
+        CraftPlanner.Layout layout = CraftPlanner.layout(recipe, AssignedStorage.cargoMaterialCounts(companion));
         if (layout == null) {
             return false;
         }
@@ -81,7 +81,7 @@ public final class TableCrafting {
         }
         NonNullList<ItemStack> leftovers = recipe.getRemainingItems(input);
         for (ItemStack used : layout.items()) {
-            if (!used.isEmpty() && AssignedStorage.extractFromCargo(companion, used.getItem(), 1).isEmpty()) {
+            if (!used.isEmpty() && AssignedStorage.extractMaterialFromCargo(companion, used.getItem(), 1).isEmpty()) {
                 return false;
             }
         }

@@ -11,6 +11,7 @@ import com.dorosz.dropzone.entity.CompanionBackpacks;
 import com.dorosz.dropzone.entity.CompanionEntity;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.Container;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.item.Item;
@@ -181,15 +182,27 @@ public final class AssignedStorage {
         return depositedAny;
     }
 
+    public static boolean isPlainMaterial(ItemStack stack) {
+        return !stack.isEnchanted() && !stack.isDamaged() && !stack.has(DataComponents.CUSTOM_NAME);
+    }
+
     public static ItemStack extract(Container source, Item item, int maxCount) {
         return extract(source, item, maxCount, 0, source.getContainerSize());
     }
 
+    public static ItemStack extractMaterial(Container source, Item item, int maxCount) {
+        return extract(source, item, maxCount, 0, source.getContainerSize(), AssignedStorage::isPlainMaterial);
+    }
+
     public static ItemStack extract(Container source, Item item, int maxCount, int fromSlot, int toSlotExclusive) {
+        return extract(source, item, maxCount, fromSlot, toSlotExclusive, stack -> true);
+    }
+
+    private static ItemStack extract(Container source, Item item, int maxCount, int fromSlot, int toSlotExclusive, Predicate<ItemStack> usable) {
         ItemStack result = ItemStack.EMPTY;
         for (int slot = fromSlot; slot < toSlotExclusive && result.getCount() < maxCount; slot++) {
             ItemStack stack = source.getItem(slot);
-            if (stack.isEmpty() || !stack.is(item)) {
+            if (stack.isEmpty() || !stack.is(item) || !usable.test(stack)) {
                 continue;
             }
             int take = Math.min(maxCount - result.getCount(), stack.getCount());
@@ -205,8 +218,16 @@ public final class AssignedStorage {
     }
 
     public static ItemStack extractFromCargo(CompanionEntity companion, Item item, int maxCount) {
+        return extractFromCargo(companion, item, maxCount, stack -> true);
+    }
+
+    public static ItemStack extractMaterialFromCargo(CompanionEntity companion, Item item, int maxCount) {
+        return extractFromCargo(companion, item, maxCount, AssignedStorage::isPlainMaterial);
+    }
+
+    private static ItemStack extractFromCargo(CompanionEntity companion, Item item, int maxCount, Predicate<ItemStack> usable) {
         SimpleContainer cargo = companion.getInventory();
-        ItemStack result = extract(cargo, item, maxCount, CompanionEntity.HOTBAR_SIZE, cargo.getContainerSize());
+        ItemStack result = extract(cargo, item, maxCount, CompanionEntity.HOTBAR_SIZE, cargo.getContainerSize(), usable);
         if (result.getCount() >= maxCount) {
             return result;
         }
@@ -214,7 +235,7 @@ public final class AssignedStorage {
         if (backpack.isEmpty()) {
             return result;
         }
-        ItemStack fromBackpack = HandlerCargo.extract(backpack.get(), item, maxCount - result.getCount());
+        ItemStack fromBackpack = HandlerCargo.extract(backpack.get(), item, maxCount - result.getCount(), usable);
         if (fromBackpack.isEmpty()) {
             return result;
         }
@@ -252,10 +273,18 @@ public final class AssignedStorage {
     }
 
     public static int countItem(Container container, Item item) {
+        return countItem(container, item, stack -> true);
+    }
+
+    public static int countMaterial(Container container, Item item) {
+        return countItem(container, item, AssignedStorage::isPlainMaterial);
+    }
+
+    private static int countItem(Container container, Item item, Predicate<ItemStack> usable) {
         int total = 0;
         for (int slot = 0; slot < container.getContainerSize(); slot++) {
             ItemStack stack = container.getItem(slot);
-            if (!stack.isEmpty() && stack.is(item)) {
+            if (!stack.isEmpty() && stack.is(item) && usable.test(stack)) {
                 total += stack.getCount();
             }
         }
@@ -263,21 +292,33 @@ public final class AssignedStorage {
     }
 
     public static Map<Item, Integer> containerCounts(Container container) {
-        return counts(container, 0, container.getContainerSize());
+        return counts(container, 0, container.getContainerSize(), stack -> true);
+    }
+
+    public static Map<Item, Integer> containerMaterialCounts(Container container) {
+        return counts(container, 0, container.getContainerSize(), AssignedStorage::isPlainMaterial);
     }
 
     public static Map<Item, Integer> cargoCounts(CompanionEntity companion) {
+        return cargoCounts(companion, stack -> true);
+    }
+
+    public static Map<Item, Integer> cargoMaterialCounts(CompanionEntity companion) {
+        return cargoCounts(companion, AssignedStorage::isPlainMaterial);
+    }
+
+    private static Map<Item, Integer> cargoCounts(CompanionEntity companion, Predicate<ItemStack> usable) {
         SimpleContainer cargo = companion.getInventory();
-        Map<Item, Integer> counts = counts(cargo, CompanionEntity.HOTBAR_SIZE, cargo.getContainerSize());
-        CompanionBackpacks.storage(companion).ifPresent(backpack -> HandlerCargo.addCounts(backpack, counts));
+        Map<Item, Integer> counts = counts(cargo, CompanionEntity.HOTBAR_SIZE, cargo.getContainerSize(), usable);
+        CompanionBackpacks.storage(companion).ifPresent(backpack -> HandlerCargo.addCounts(backpack, counts, usable));
         return counts;
     }
 
-    private static Map<Item, Integer> counts(Container container, int fromSlot, int toSlotExclusive) {
+    private static Map<Item, Integer> counts(Container container, int fromSlot, int toSlotExclusive, Predicate<ItemStack> usable) {
         Map<Item, Integer> counts = new LinkedHashMap<>();
         for (int slot = fromSlot; slot < toSlotExclusive; slot++) {
             ItemStack stack = container.getItem(slot);
-            if (!stack.isEmpty()) {
+            if (!stack.isEmpty() && usable.test(stack)) {
                 counts.merge(stack.getItem(), stack.getCount(), Integer::sum);
             }
         }
