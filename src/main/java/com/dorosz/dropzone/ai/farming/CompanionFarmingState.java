@@ -43,6 +43,7 @@ public final class CompanionFarmingState {
     private int withdrawTicksElapsed;
     private long lastWithdrawAttemptTick = Long.MIN_VALUE;
     private final Map<BlockPos, Long> lastTickStorageHadNoSeeds = new HashMap<>();
+    private final Map<BlockPos, Long> lastTickFieldWasTaken = new HashMap<>();
     private final ChestVisit chestVisit = new ChestVisit();
 
     @Nullable
@@ -146,6 +147,14 @@ public final class CompanionFarmingState {
         return ++this.withdrawTicksElapsed;
     }
 
+    public long lastTickFieldWasTaken(BlockPos site) {
+        return this.lastTickFieldWasTaken.getOrDefault(site, Long.MIN_VALUE);
+    }
+
+    public void markFieldTaken(BlockPos site, long tick) {
+        this.lastTickFieldWasTaken.put(site.immutable(), tick);
+    }
+
     public long lastTickStorageHadNoSeedsFor(BlockPos site) {
         return this.lastTickStorageHadNoSeeds.getOrDefault(site, Long.MIN_VALUE);
     }
@@ -175,6 +184,7 @@ public final class CompanionFarmingState {
         this.endWithdrawing();
         this.lastWithdrawAttemptTick = Long.MIN_VALUE;
         this.lastTickStorageHadNoSeeds.clear();
+        this.lastTickFieldWasTaken.clear();
         this.chestVisit.clear();
     }
 }

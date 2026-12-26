@@ -1,5 +1,7 @@
 package com.dorosz.dropzone.ai.farming;
 
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -261,7 +263,11 @@ public final class CompanionFarmingController {
         WorkSiteMarkerBlockEntity site = resolveActiveFieldSite(companion, level);
 
         if (site == null) {
-            for (WorkSiteMarkerBlockEntity candidate : WorkSiteFinder.claimableSites(companion, level, WorkJob.FARMING, null, companion.getWorkRadius())) {
+            List<WorkSiteMarkerBlockEntity> fieldsLongestLeftFirst = new ArrayList<>(
+                    WorkSiteFinder.claimableSites(companion, level, WorkJob.FARMING, null, companion.getWorkRadius())
+            );
+            fieldsLongestLeftFirst.sort(Comparator.comparingLong(field -> state.lastTickFieldWasTaken(field.getBlockPos())));
+            for (WorkSiteMarkerBlockEntity candidate : fieldsLongestLeftFirst) {
                 FieldTargetResult result = findFieldWorkTarget(companion, level, candidate);
                 if (result instanceof FieldTargetResult.Idle) {
                     logFieldIdle(companion, level, "[dropzone-field] {} found site at {} but nothing to do in its footprint yet", candidate.getBlockPos());
@@ -275,6 +281,7 @@ public final class CompanionFarmingController {
                     continue;
                 }
                 state.setActiveSite(candidate.getBlockPos());
+                state.markFieldTaken(candidate.getBlockPos(), level.getGameTime());
                 FieldWater.ensureBeneathMarker(level, candidate.getBlockPos());
                 Dropzone.LOGGER.info(
                         "[dropzone-field] {} claimed site at {} (width={}, length={}, crop={})",

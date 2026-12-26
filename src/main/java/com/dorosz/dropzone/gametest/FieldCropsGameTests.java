@@ -643,6 +643,47 @@ public final class FieldCropsGameTests {
     }
 
     @GameTest(template = "empty")
+    public static void farmerTakesTheFieldItHasLeftLongestBeforeTheNearestOne(GameTestHelper helper) {
+        Rig rig = new Rig(helper);
+        BlockPos fartherMarker = helper.absolutePos(new BlockPos(1, 2, 6));
+        helper.getLevel().setBlockAndUpdate(
+                fartherMarker, ModWorkSiteBlocks.WORK_SITE_MARKER.get().defaultBlockState().setValue(WorkSiteMarkerBlock.FACING, Direction.SOUTH)
+        );
+        helper.runAfterDelay(1, () -> {
+            FieldCropPlan nearPlan = FieldCropPlan.unassigned();
+            nearPlan.assign(0, 1, id(Blocks.WHEAT));
+            leaveEverythingElseEmpty(nearPlan, 0, 1);
+            rig.configure(nearPlan);
+            rig.setGround(0, 1, FARMLAND);
+
+            BlockPos fartherSquare = helper.absolutePos(new BlockPos(1, 1, 5));
+            if (!(helper.getLevel().getBlockEntity(fartherMarker) instanceof WorkSiteMarkerBlockEntity farther)) {
+                throw new GameTestAssertException("the farther Work Site marker is missing");
+            }
+            FieldCropPlan fartherPlan = FieldCropPlan.unassigned();
+            fartherPlan.assign(0, 1, id(Blocks.WHEAT));
+            leaveEverythingElseEmpty(fartherPlan, 0, 1);
+            farther.setCategory(WorkJob.FARMING);
+            farther.setFieldWidth(3);
+            farther.setFieldLength(3);
+            farther.setCropPlan(fartherPlan);
+            helper.getLevel().setBlock(fartherSquare, FARMLAND, Block.UPDATE_CLIENTS);
+            helper.getLevel().setBlock(fartherSquare.above(), AIR, Block.UPDATE_CLIENTS);
+            rig.give(Items.WHEAT_SEEDS, 4);
+            rig.companion.getFarmingState().markFieldTaken(rig.markerPos, helper.getLevel().getGameTime());
+
+            helper.assertTrue(CompanionFarmingController.isActive(rig.companion), "both fields have a square to plant");
+            helper.assertValueEqual(
+                    rig.companion.getFarmingState().activeSitePos(), fartherMarker, "the field the farmer has not been to goes before the nearest one"
+            );
+            CompanionFarmingController.debugReset(rig.companion);
+            helper.assertTrue(CompanionFarmingController.isActive(rig.companion), "both fields still have a square to plant");
+            helper.assertValueEqual(rig.companion.getFarmingState().activeSitePos(), rig.markerPos, "with no history the nearest field goes first");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
     public static void farmerWaitsBeforeAskingStorageAgainWhenItHadNoSeeds(GameTestHelper helper) {
         Rig rig = new Rig(helper);
         helper.runAfterDelay(1, () -> {

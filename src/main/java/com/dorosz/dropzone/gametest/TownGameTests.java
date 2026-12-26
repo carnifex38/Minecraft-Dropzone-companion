@@ -292,6 +292,15 @@ public final class TownGameTests {
             }
             WorkSiteMarkerBlockEntity marker = level.getBlockEntity(site.marker()) instanceof WorkSiteMarkerBlockEntity found ? found : null;
             Dropzone.LOGGER.info(LOG + "t={} chest {} claimed={} holds {}", tick, site.name(), marker != null && marker.isClaimed(), names(held));
+            if (marker != null && marker.category() == WorkJob.FARMING) {
+                Map<String, Integer> squares = new TreeMap<>();
+                for (FieldGeometry.FieldCell cell : FieldGeometry.cells(marker)) {
+                    BlockState above = level.getBlockState(cell.ground().above());
+                    String square = above.getBlock() instanceof CropBlock crop ? (crop.isMaxAge(above) ? "ripe" : "growing") : above.isAir() ? "bare" : "other";
+                    squares.merge(square, 1, Integer::sum);
+                }
+                Dropzone.LOGGER.info(LOG + "t={} field {} squares {}", tick, site.name(), squares);
+            }
         }
     }
 
