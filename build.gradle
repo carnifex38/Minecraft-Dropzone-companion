@@ -72,11 +72,25 @@ sourceSets.main.resources {
 }
 
 base {
-    archivesName = mod_id
+    archivesName = jar_base_name
 }
 
 tasks.named('jar', Jar).configure {
-    archiveClassifier = 'integrations'
+    archiveClassifier = 'dev'
+}
+
+def productionJar = tasks.register('productionJar', Jar) {
+    group = 'build'
+    description = 'The jar for players: no debug commands except debugprofile, no test classes.'
+    archiveClassifier = ''
+    from sourceSets.main.output
+    exclude 'dropzone_development_build.marker'
+    exclude 'com/dorosz/dropzone/gametest/**'
+    exclude 'data/dropzone/structure/empty.nbt'
+}
+
+tasks.named('assemble').configure {
+    dependsOn productionJar
 }
 
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)

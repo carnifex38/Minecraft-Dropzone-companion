@@ -261,6 +261,18 @@ public final class GrowthGameTests {
     }
 
     @GameTest(template = "empty")
+    public static void theDebugCommandsExistOnlyInADevelopmentBuildAndTheProfilerAlways(GameTestHelper helper) {
+        var dropzone = helper.getLevel().getServer().getCommands().getDispatcher().getRoot().getChild("dropzone");
+        helper.assertTrue(dropzone != null && dropzone.getChild("debugprofile") != null, "debugprofile must be in every build");
+        helper.assertTrue(com.dorosz.dropzone.BuildKind.hasDebugTools(), "the tests must run against a development build");
+        for (String name : java.util.List.of("debugpath", "debugcombat", "debugstraight", "debugmining", "debugbark", "debugkiting",
+                "debugbarkforce", "debugpersonality", "debugnotice", "debugsparbout", "debugrelationship", "growth")) {
+            helper.assertTrue(dropzone.getChild(name) != null, name + " must be in a development build");
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
     @SuppressWarnings("removal")
     public static void theGrowthCommandGrantsExperiencePicksAndClears(GameTestHelper helper) {
         floor(helper, 10);

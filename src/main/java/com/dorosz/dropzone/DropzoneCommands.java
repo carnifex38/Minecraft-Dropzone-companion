@@ -1,5 +1,6 @@
 package com.dorosz.dropzone;
 
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
@@ -35,8 +36,20 @@ public class DropzoneCommands {
     @SubscribeEvent
     static void onRegisterCommands(RegisterCommandsEvent event) {
         CommandDispatcher<CommandSourceStack> dispatcher = event.getDispatcher();
-        dispatcher.register(
-                Commands.literal("dropzone")
+        LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal("dropzone")
+                .then(
+                        Commands.literal("debugprofile")
+                                .requires(source -> source.hasPermission(2))
+                                .executes(DropzoneCommands::toggleDebugProfile)
+                );
+        if (BuildKind.hasDebugTools()) {
+            addDebugTools(root);
+        }
+        dispatcher.register(root);
+    }
+
+    private static void addDebugTools(LiteralArgumentBuilder<CommandSourceStack> root) {
+        root
                         .then(
                                 Commands.literal("debugpath")
                                         .requires(source -> source.isPlayer() && source.hasPermission(2))
@@ -51,11 +64,6 @@ public class DropzoneCommands {
                                 Commands.literal("debugstraight")
                                         .requires(source -> source.hasPermission(2))
                                         .executes(DropzoneCommands::toggleDebugStraight)
-                        )
-                        .then(
-                                Commands.literal("debugprofile")
-                                        .requires(source -> source.hasPermission(2))
-                                        .executes(DropzoneCommands::toggleDebugProfile)
                         )
                         .then(
                                 Commands.literal("debugmining")
@@ -105,8 +113,7 @@ public class DropzoneCommands {
                                                 Commands.argument("points", IntegerArgumentType.integer())
                                                         .executes(DropzoneCommands::debugRelationshipAdjust)
                                         )
-                        )
-        );
+                        );
     }
 
     private static final int DEBUG_BOUT_BELL_REACH = 32;

@@ -1,5 +1,6 @@
 package com.dorosz.dropzone.growth.command;
 
+import com.dorosz.dropzone.BuildKind;
 import java.util.Map;
 import java.util.Optional;
 
@@ -37,6 +38,9 @@ public final class GrowthCommand {
 
     @SubscribeEvent
     static void onRegisterCommands(RegisterCommandsEvent event) {
+        if (!BuildKind.hasDebugTools()) {
+            return;
+        }
         event.getDispatcher().register(
                 Commands.literal("dropzone").then(
                         Commands.literal("growth")
