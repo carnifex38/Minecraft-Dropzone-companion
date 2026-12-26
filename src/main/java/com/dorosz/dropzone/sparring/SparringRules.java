@@ -46,6 +46,8 @@ public final class SparringRules {
         return ticksAwayFromItsPadInTheLobby >= PAD_REACH_LIMIT_TICKS + (long) (Math.max(0.0D, blocksItHadToWalk) * TICKS_ALLOWED_PER_BLOCK_OF_THE_WALK);
     }
 
+    public static final double FARTHEST_A_HOME_COMPANION_CAN_BE_FROM_ITS_BELL = 2.0D * com.dorosz.dropzone.config.CompanionRadiusLimits.MAX_WORK_RADIUS;
+
     public static boolean livesWithinReachOfTheBell(boolean atHome, boolean hasABed, double blocksFromTheBedToTheBell, int workRadius) {
         return atHome && hasABed && blocksFromTheBedToTheBell <= workRadius;
     }

@@ -303,7 +303,10 @@ public class SparringBellBlockEntity extends BlockEntity {
         if (!serverLevel.getEntitiesOfClass(Mob.class, around, creature -> creature.isAlive() && NeutralMobRules.isHostileKind(creature)).isEmpty()) {
             return SparringRules.OwnBoutResult.DANGER_NEAR;
         }
-        List<CompanionEntity> willing = serverLevel.getEntitiesOfClass(CompanionEntity.class, around, this::maySparOnItsOwn);
+        double farthestAHomeCompanionCanBe = SparringRules.FARTHEST_A_HOME_COMPANION_CAN_BE_FROM_ITS_BELL;
+        List<CompanionEntity> willing = serverLevel.getEntitiesOfClass(
+                CompanionEntity.class, new AABB(this.worldPosition).inflate(farthestAHomeCompanionCanBe), this::maySparOnItsOwn
+        );
         if (willing.size() < 2) {
             return SparringRules.OwnBoutResult.TOO_FEW_WILLING_COMPANIONS;
         }
@@ -315,13 +318,28 @@ public class SparringBellBlockEntity extends BlockEntity {
             ServerPlayer owner = serverLevel.getServer().getPlayerList().getPlayer(companion.getOwnerUUID());
             pad.fighter = new Fighter(companion.getUUID(), companion.getOwnerUUID(), companion.getName().getString(),
                     owner == null ? "" : owner.getGameProfile().getName(), companion.getId(), false);
+            pad.fighter.onItsWay = !this.isInsideTheRing(companion.position());
             companion.sparring().enlist(this.worldPosition, pad.pos, this.combatSide(pad), this.arena, this.arenaCentre());
-            names.add(companion.getName());
         }
         this.boutOfTheirOwn = true;
-        if (!this.start()) {
+        if (this.aFighterIsStillOnItsWay()) {
+            this.boardChanged();
+            return SparringRules.OwnBoutResult.STARTED;
+        }
+        return this.startTheBoutOfTheirOwn(serverLevel) ? SparringRules.OwnBoutResult.STARTED : SparringRules.OwnBoutResult.COULD_NOT_START;
+    }
+
+    private boolean startTheBoutOfTheirOwn(ServerLevel serverLevel) {
+        List<Component> names = new ArrayList<>();
+        for (Pad pad : this.pads) {
+            if (pad.fighter != null) {
+                names.add(Component.literal(pad.fighter.companionName));
+            }
+        }
+        if (names.size() < 2 || !this.start()) {
             this.sendEveryoneBack();
-            return SparringRules.OwnBoutResult.COULD_NOT_START;
+            this.boardChanged();
+            return false;
         }
         Component message = Component.translatable("dropzone.message.sparring.bout_of_their_own", names.get(0), names.get(1));
         for (UUID ownerId : this.ownersOnTheBoard()) {
@@ -330,7 +348,7 @@ public class SparringBellBlockEntity extends BlockEntity {
                 owner.displayClientMessage(message, false);
             }
         }
-        return SparringRules.OwnBoutResult.STARTED;
+        return true;
     }
 
     private boolean maySparOnItsOwn(CompanionEntity companion) {
@@ -344,7 +362,7 @@ public class SparringBellBlockEntity extends BlockEntity {
         return companion.isAlive()
                 && companion.isTame()
                 && companion.getOwnerUUID() != null
-                && this.isNearEnoughToEnlist(companion.position())
+                && (this.isNearEnoughToEnlist(companion.position()) || this.isTheHomeBaseOf(companion))
                 && SparringRules.maySparOnItsOwn(companion.sparsOnItsOwn(), companion.getMode() == CompanionMode.HOME, busy,
                         companion.getHealth() < companion.getMaxHealth());
     }
@@ -760,6 +778,12 @@ public class SparringBellBlockEntity extends BlockEntity {
             this.boardChanged();
         } else if (refreshed) {
             this.sync();
+        }
+        if (this.boutOfTheirOwn) {
+            if (!this.aFighterIsStillOnItsWay()) {
+                this.startTheBoutOfTheirOwn(serverLevel);
+            }
+            return;
         }
         int daysBetweenBouts = DropzoneServerConfig.daysBetweenBoutsOfTheirOwn();
         if (serverLevel.isDay()

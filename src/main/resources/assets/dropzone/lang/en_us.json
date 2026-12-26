@@ -537,7 +537,7 @@
   "dropzone.guide.sparring.section.around": "Around the arena",
   "dropzone.guide.sparring.around.spectators": "Your idle companions in Wander or Home mode nearby walk over, stand outside the outline, watch and cheer.",
   "dropzone.guide.sparring.around.records": "Wins, losses and winning streaks are kept for each companion, here on the Info tab and on the bell's screen. Each bell names its champion.",
-  "dropzone.guide.sparring.around.own_bouts": "Now and then, about once in two days, two idle companions in Home mode have a bout at a nearby bell on their own. Turn Sparring off on a companion's Work tab to keep that companion out of it.",
+  "dropzone.guide.sparring.around.own_bouts": "Now and then, about once in two days, two idle companions in Home mode have a bout on their own at a bell within their Work radius, and walk there if they are not close by. Turn Sparring off on a companion's Work tab to keep that companion out of it.",
   "dropzone.guide.sparring.around.safety": "A match is called off when a monster goes after a fighter or an owner is attacked. A fighter that leaves the arena gives up the match.",
   "dropzone.guide.worksite.title": "Work Site Guide",
   "dropzone.guide.worksite.intro": "Companions do their jobs at Work Sites. Switching a job on is not enough: a companion also needs a Work Site, a marker block you place where the work should happen.",

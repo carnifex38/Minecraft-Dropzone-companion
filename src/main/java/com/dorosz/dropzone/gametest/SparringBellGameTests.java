@@ -1056,6 +1056,32 @@ public final class SparringBellGameTests {
         }));
     }
 
+    @GameTest(template = "empty", timeoutTicks = 600)
+    public static void homeCompanionsFarFromTheBellWalkThereForABoutOfTheirOwn(GameTestHelper helper) {
+        Ring ring = Ring.forADuel(helper);
+        ServerPlayer owner = ring.scene.owner(15, 22);
+        CompanionEntity resident = ring.fighter(owner, 30, 30, CompanionMode.HOME, true);
+        resident.setHomePos(ring.scene.at(29, 29), ring.level.dimension());
+        CompanionEntity neighbour = ring.fighter(owner, 1, 30, CompanionMode.HOME, true);
+        neighbour.setHomePos(ring.scene.at(1, 29), ring.level.dimension());
+        CompanionEntity livesElsewhere = ring.fighter(owner, 30, 2, CompanionMode.HOME, false);
+        livesElsewhere.setHomePos(ring.scene.at(30, 1), ring.level.dimension());
+        livesElsewhere.setWorkRadius(CompanionEntity.MIN_WORK_RADIUS);
+        helper.assertTrue(
+                !ring.bell.isNearEnoughToEnlist(resident.position()) && !ring.bell.isNearEnoughToEnlist(neighbour.position()),
+                "test setup: both companions stand far from the bell"
+        );
+
+        helper.assertValueEqual(ring.bell.tryABoutOfTheirOwn(), SparringRules.OwnBoutResult.STARTED, "two Home companions whose Work radius reaches the bell");
+        helper.assertTrue(resident.sparring().isEnlisted() && neighbour.sparring().isEnlisted(), "both are on the board");
+        helper.assertTrue(!livesElsewhere.sparring().isEnlisted(), "a companion whose Work radius stops short of the bell is left alone");
+        helper.assertTrue(ring.padOf(resident).fighter().onItsWay() && ring.padOf(neighbour).fighter().onItsWay(), "both are on their way");
+        helper.assertValueEqual(ring.bell.phase(), SparringPhase.LOBBY, "the bout waits until they have walked to the arena");
+        helper.assertTrue(ring.bell.isABoutOfTheirOwn(), "the bell knows the bout is the companions' own");
+
+        helper.succeedWhen(() -> helper.assertTrue(ring.bell.phase() != SparringPhase.LOBBY, "the bout starts once both have arrived"));
+    }
+
     @GameTest(template = "empty", timeoutTicks = 400)
     public static void aHomeCompanionWhoseWorkRadiusReachesTheBellIsCalledFromFarAwayAndTheBellWaitsForIt(GameTestHelper helper) {
         Ring ring = Ring.forADuel(helper);
