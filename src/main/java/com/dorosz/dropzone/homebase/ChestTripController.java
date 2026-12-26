@@ -14,8 +14,6 @@ public final class ChestTripController {
     private ChestTripController() {}
 
     private static final double SPEED_MODIFIER = 1.0D;
-    private static final double ARRIVAL_DISTANCE = 1.75D;
-    private static final double ARRIVAL_DISTANCE_SQR = ARRIVAL_DISTANCE * ARRIVAL_DISTANCE;
     public static final int REPATH_INTERVAL_TICKS = 20;
 
     public static final int WITHDRAW_RETRY_COOLDOWN_TICKS = 200;
@@ -51,7 +49,7 @@ public final class ChestTripController {
         }
         int ticksAtStop = ticksElapsed - visit.stopStartedTick();
         if (readyToRepath(companion, ticksAtStop)) {
-            walkTo(companion, StandingSpots.approachTarget(companion, pos));
+            walkTo(companion, StandingSpots.reachTarget(companion, pos));
         }
         if (ticksAtStop >= timeoutTicks) {
             visit.endRoute();
@@ -77,10 +75,10 @@ public final class ChestTripController {
     }
 
     private static boolean hasArrivedBeside(CompanionEntity companion, BlockPos pos) {
-        if (companion.distanceToSqr(Vec3.atBottomCenterOf(pos)) > ARRIVAL_DISTANCE_SQR) {
+        if (!StandingSpots.canReach(companion, pos)) {
             return false;
         }
-        return !StandingSpots.isStandingOnStation(companion) || StandingSpots.findBeside(companion, pos).isEmpty();
+        return !StandingSpots.isStandingOnStation(companion) || StandingSpots.findWithinReach(companion, pos).isEmpty();
     }
 
     public static void abandon(CompanionEntity companion, ChestVisit visit) {

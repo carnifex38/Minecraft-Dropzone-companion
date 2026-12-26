@@ -43,7 +43,7 @@ public final class CompanionBreakController {
         visit.clear();
         visit.endRoute();
         if (planDepositRoute(companion, visit)) {
-            Vec3 target = StandingSpots.approachTarget(companion, visit.currentTarget());
+            Vec3 target = StandingSpots.reachTarget(companion, visit.currentTarget());
             companion.getNavigation().moveTo(target.x, target.y, target.z, SPEED_MODIFIER);
         }
     }

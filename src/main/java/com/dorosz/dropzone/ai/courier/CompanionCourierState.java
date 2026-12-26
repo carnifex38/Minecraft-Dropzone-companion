@@ -1,7 +1,9 @@
 package com.dorosz.dropzone.ai.courier;
 
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
+import java.util.Map;
 import java.util.Set;
 
 import javax.annotation.Nullable;
@@ -38,6 +40,34 @@ public final class CompanionCourierState {
     private final Set<Item> seedsKeptAtTheChest = new HashSet<>();
     private int tripTicks;
     private final ChestVisit chestVisit = new ChestVisit();
+    @Nullable
+    private BlockPos pickupChest;
+    private boolean pickupChestOpened;
+    private final Map<BlockPos, Long> chestsNotReachedUntil = new HashMap<>();
+
+    public void beginPickupAt(BlockPos chest) {
+        this.pickupChest = chest.immutable();
+        this.pickupChestOpened = false;
+    }
+
+    public void pickupChestOpened() {
+        this.pickupChestOpened = true;
+    }
+
+    public void rememberIfThePickupChestWasNeverReached(long untilTick) {
+        if (this.pickupChest != null && !this.pickupChestOpened) {
+            this.chestsNotReachedUntil.put(this.pickupChest, untilTick);
+        }
+    }
+
+    public Set<BlockPos> chestsNotReached(long now) {
+        this.chestsNotReachedUntil.values().removeIf(until -> until <= now);
+        return this.chestsNotReachedUntil.keySet();
+    }
+
+    public void forgetChestsNotReached() {
+        this.chestsNotReachedUntil.clear();
+    }
 
     public Phase phase() {
         return this.phase;
@@ -85,6 +115,8 @@ public final class CompanionCourierState {
         this.haulItems.clear();
         this.protectedItems.clear();
         this.seedsKeptAtTheChest.clear();
+        this.pickupChest = null;
+        this.pickupChestOpened = false;
         this.setPhase(Phase.IDLE);
     }
 

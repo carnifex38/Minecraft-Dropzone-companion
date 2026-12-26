@@ -37,6 +37,7 @@ public final class CompanionCourierController {
     public static final int MAX_HAUL_STACKS_PER_TRIP = 9;
     private static final int COLLECT_CHESTS_TOGGLE_INDEX = 0;
     private static final int TRIP_TIMEOUT_TICKS = 600;
+    public static final int CHEST_NOT_REACHED_TICKS = 6000;
     private static final int RECURRING_LOG_SAMPLE_TICKS = 100;
 
     public static boolean isActive(CompanionEntity companion) {
@@ -86,12 +87,13 @@ public final class CompanionCourierController {
                 if (sources == null) {
                     sources = StorageNetwork.sources(companion, level, null);
                 }
-                Optional<StorageNetwork.Source> source = findSourceOutside(level, sources, containers, item);
+                Optional<StorageNetwork.Source> source = findSourceOutside(level, sources, containers, state.chestsNotReached(now), item);
                 if (source.isEmpty() || !site.tryClaimDelivery(rule.item(), companion.getUUID(), now)) {
                     continue;
                 }
                 state.beginDelivery(site.getBlockPos(), item, Math.min(shortfall, MAX_CARRY_PER_TRIP));
                 state.setPhase(CompanionCourierState.Phase.PICKUP);
+                state.beginPickupAt(source.get().pos());
                 state.chestVisit().beginRoute(List.of(source.get().pos()));
                 Dropzone.LOGGER.info(
                         "[dropzone-courier] {} delivering {} x {} to the site at {} from {}",
@@ -116,11 +118,11 @@ public final class CompanionCourierController {
     }
 
     private static Optional<StorageNetwork.Source> findSourceOutside(
-            ServerLevel level, List<StorageNetwork.Source> sources, List<BlockPos> destinationChests, Item item
+            ServerLevel level, List<StorageNetwork.Source> sources, List<BlockPos> destinationChests, Set<BlockPos> chestsNotReached, Item item
     ) {
         for (StorageNetwork.Source source : sources) {
             boolean isDestination = destinationChests.stream().anyMatch(chest -> AssignedStorage.isSameContainer(level, chest, source.pos()));
-            if (!isDestination && AssignedStorage.hasItem(source.container(), item)) {
+            if (!isDestination && !isSupplyChest(level, source.pos(), chestsNotReached) && AssignedStorage.hasItem(source.container(), item)) {
                 return Optional.of(source);
             }
         }
@@ -147,7 +149,7 @@ public final class CompanionCourierController {
                 continue;
             }
             for (BlockPos chestPos : site.siteContainerPositions(level, now)) {
-                if (isSupplyChest(level, chestPos, storehouseChests)) {
+                if (isSupplyChest(level, chestPos, storehouseChests) || isSupplyChest(level, chestPos, state.chestsNotReached(now))) {
                     continue;
                 }
                 Optional<Container> chest = AssignedStorage.resolveContainerAt(level, chestPos);
@@ -166,6 +168,7 @@ public final class CompanionCourierController {
                 }
                 state.beginHaul(site.getBlockPos(), keptAtChest, seedsKeptAtChest);
                 state.setPhase(CompanionCourierState.Phase.PICKUP);
+                state.beginPickupAt(chestPos);
                 state.chestVisit().beginRoute(List.of(chestPos));
                 Dropzone.LOGGER.info(
                         "[dropzone-courier] {} collecting {} stacks of output from the chest at {} beside the site at {} for the storehouse",
@@ -316,6 +319,7 @@ public final class CompanionCourierController {
                 ? haulDestination(companion, level, state)
                 : deliveryDestination(companion, level, state);
         if (destination.isEmpty()) {
+            state.rememberIfThePickupChestWasNeverReached(level.getGameTime() + CHEST_NOT_REACHED_TICKS);
             finishTask(companion, level, state, false, "nothing could be picked up or nowhere to put it");
             return;
         }
@@ -324,6 +328,7 @@ public final class CompanionCourierController {
     }
 
     private static void pickUp(CompanionEntity companion, Container chest, CompanionCourierState state) {
+        state.pickupChestOpened();
         if (state.taskKind() == CompanionCourierState.TaskKind.HAUL) {
             pickUpHaul(companion, chest, state);
             return;
@@ -486,6 +491,7 @@ public final class CompanionCourierController {
             releaseClaims(companion, level, state);
         }
         state.clearTask();
+        state.forgetChestsNotReached();
     }
 
     public static boolean isReservedGoods(CompanionEntity companion, ItemStack stack) {

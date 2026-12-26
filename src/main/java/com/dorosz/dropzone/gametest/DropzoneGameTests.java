@@ -7907,6 +7907,107 @@ public final class DropzoneGameTests {
     }
 
     @GameTest(template = "empty")
+    public static void aCompanionOnTheFloorOpensAChestThreeRowsUpTheWayAPlayerReaches(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeCrafter(helper);
+        BlockPos bottomChest = helper.absolutePos(new BlockPos(2, 2, 2));
+        BlockPos topChest = bottomChest.above(2);
+        BlockPos overhead = bottomChest.east().above(2);
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            layStoneFloor(helper, 0, 0, 5, 5);
+            placeChest(helper, bottomChest);
+            placeChest(helper, bottomChest.above());
+            placeChest(helper, topChest);
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            var level = helper.getLevel();
+            ChestVisit visit = new ChestVisit();
+            visit.beginRoute(List.of(topChest));
+
+            companion.setPos(bottomChest.getX() + 3.5, bottomChest.getY(), bottomChest.getZ() + 0.5);
+            companion.setOnGround(true);
+            helper.assertTrue(StandingSpots.findBeside(companion, topChest).isEmpty(), "test setup: nothing to stand on level with the top chest");
+            BlockPos spot = StandingSpots.findWithinReach(companion, topChest).orElseThrow();
+            helper.assertValueEqual(spot, bottomChest.east(), "the floor beside the stack is where the top chest is reached from");
+            helper.assertFalse(ChestTripController.tick(companion, 1, 600, visit, chest -> {}), "three blocks away is not arrived");
+            helper.assertFalse(visit.isOpen(), "the top chest must not open from three blocks away");
+
+            companion.setPos(bottomChest.getX() + 1.5, bottomChest.getY(), bottomChest.getZ() + 0.5);
+            level.setBlockAndUpdate(overhead, Blocks.STONE.defaultBlockState());
+            helper.assertFalse(StandingSpots.canReach(companion, topChest), "a block over the companion's head is in the way of reaching up");
+            level.setBlockAndUpdate(overhead, Blocks.AIR.defaultBlockState());
+
+            helper.assertTrue(StandingSpots.canReach(companion, topChest), "from the floor beside the stack the third row is within a player's reach");
+            helper.assertFalse(ChestTripController.tick(companion, 2, 600, visit, chest -> {}), "arrival opens the lid and holds it, so the trip is not over yet");
+            helper.assertTrue(visit.isOpen(), "the top chest should open for a companion standing on the floor beside the stack");
+            helper.assertValueEqual(visit.pos(), topChest, "the chest that opened is the top one");
+            ChestTripController.abandon(companion, visit);
+
+            BlockPos sixthRow = bottomChest.above(5);
+            BlockPos seventhRow = bottomChest.above(6);
+            helper.assertTrue(StandingSpots.canReach(companion, sixthRow), "the sixth row is the highest a player's reach gets to");
+            helper.assertFalse(StandingSpots.canReach(companion, seventhRow), "the seventh row is out of reach");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void courierSkipsAChestItCouldNotReachAndTakesTheNext(GameTestHelper helper) {
+        CompanionEntity courier = setUpHomeCourier(helper);
+        BlockPos fieldMarker = at(helper, 6, 2, 6);
+        BlockPos fieldChest = at(helper, 7, 2, 6);
+        BlockPos storeMarker = at(helper, 12, 2, 2);
+        BlockPos firstStoreChest = at(helper, 13, 2, 2);
+        BlockPos secondStoreChest = at(helper, 11, 2, 2);
+        BlockPos farAway = at(helper, 1, 2, 12);
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            placeStockedSite(helper, courier, fieldMarker, Items.WHEAT_SEEDS, 16);
+            placeChest(helper, fieldChest);
+            placeStorehouse(helper, courier, storeMarker, 3, 3, 3);
+            placeChest(helper, firstStoreChest).setItem(0, new ItemStack(Items.WHEAT_SEEDS, 64));
+            placeChest(helper, secondStoreChest).setItem(0, new ItemStack(Items.WHEAT_SEEDS, 64));
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            CompanionCourierState state = courier.getCourierState();
+            helper.assertTrue(CompanionCourierController.isActive(courier), "seeds in the storehouse and a short field chest are courier work");
+            BlockPos firstTried = state.chestVisit().currentTarget();
+            helper.assertTrue(firstTried != null, "the delivery starts with a pickup chest");
+
+            int ticks = 0;
+            while (state.phase() != CompanionCourierState.Phase.IDLE && ticks < 700) {
+                courier.setPos(farAway.getX() + 0.5, farAway.getY(), farAway.getZ() + 0.5);
+                CompanionCourierController.tick(courier);
+                ticks++;
+            }
+            helper.assertValueEqual(state.phase(), CompanionCourierState.Phase.IDLE, "a pickup that never reaches its chest gives up");
+
+            helper.assertTrue(CompanionCourierController.isActive(courier), "the other storehouse chest still holds seeds, so the rule is still work");
+            BlockPos secondTried = state.chestVisit().currentTarget();
+            helper.assertTrue(
+                    secondTried != null && !secondTried.equals(firstTried),
+                    "the chest that was never reached is skipped and the next one tried, got " + secondTried + " after " + firstTried
+            );
+
+            ticks = 0;
+            while (state.phase() != CompanionCourierState.Phase.IDLE && ticks < 700) {
+                courier.setPos(farAway.getX() + 0.5, farAway.getY(), farAway.getZ() + 0.5);
+                CompanionCourierController.tick(courier);
+                ticks++;
+            }
+            helper.assertFalse(
+                    CompanionCourierController.isActive(courier),
+                    "with every source chest unreached the rule is left alone instead of being tried again at once"
+            );
+
+            CompanionCourierController.debugReset(courier);
+            helper.assertTrue(CompanionCourierController.isActive(courier), "a reset forgets the chests that were not reached");
+            CompanionCourierController.debugReset(courier);
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
     public static void standingSpotsPreferGroundLevelBesideAStationAndNeverAnotherStation(GameTestHelper helper) {
         CompanionEntity companion = createCompanion(helper);
         BlockPos table = helper.absolutePos(new BlockPos(3, 2, 3));
