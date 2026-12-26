@@ -17,6 +17,10 @@ public final class GrowthStateSink {
         return Optional.ofNullable(LATEST.get(entityId));
     }
 
+    public static void forget(int entityId) {
+        LATEST.remove(entityId);
+    }
+
     public static void clear() {
         LATEST.clear();
     }

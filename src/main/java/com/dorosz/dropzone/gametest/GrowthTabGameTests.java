@@ -299,6 +299,10 @@ public final class GrowthTabGameTests {
             helper.assertTrue(GrowthStateSink.get(987_001).orElseThrow() == first, "an equal state must not replace the stored one");
             GrowthStateSink.handle(changed);
             helper.assertTrue(GrowthStateSink.get(987_001).orElseThrow() == changed, "a changed state must replace it");
+            GrowthStateSink.handle(new GrowthStatePayload(987_002, 1, 2, "dropzone:default", List.of(), ""));
+            GrowthStateSink.forget(987_001);
+            helper.assertTrue(GrowthStateSink.get(987_001).isEmpty(), "a companion that left the world must not keep its stored state");
+            helper.assertTrue(GrowthStateSink.get(987_002).isPresent(), "forgetting one companion must leave the others");
         } finally {
             GrowthStateSink.clear();
         }
