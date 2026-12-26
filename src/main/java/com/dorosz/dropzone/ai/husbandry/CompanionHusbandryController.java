@@ -57,6 +57,17 @@ public final class CompanionHusbandryController {
     private static final double WORK_RANGE_SQR = 25.0D;
     private static final double TIGHT_RANGE_SQR = 4.0D;
     private static final int APPROACH_TIMEOUT_TICKS = 100;
+    public static final int MILK_TICKS = 16;
+    public static final int SHEAR_TICKS = 16;
+    public static final int SLAUGHTER_TICKS = 16;
+    public static final int FEED_TICKS = 10;
+    public static final int COAX_AN_EGG_TICKS = 10;
+    public static final int EGG_PICKUP_PATIENCE_TICKS = 40;
+    private static final int TICKS_BETWEEN_ARM_SWINGS = 8;
+    public static final long MILK_AGAIN_AFTER_TICKS = 6000L;
+    public static final long COAX_AN_EGG_AGAIN_AFTER_TICKS = 3000L;
+    private static final String MILKED_AT_TAG = "dropzone_milked_at";
+    private static final String COAXED_AN_EGG_AT_TAG = "dropzone_coaxed_an_egg_at";
     private static final int DROPS_TRAVEL_TIMEOUT_TICKS = 60;
     private static final int DROPS_SETTLE_TICKS = 10;
     private static final long SLAUGHTER_STARVATION_TICKS = 200L;
@@ -168,11 +179,33 @@ public final class CompanionHusbandryController {
             return;
         }
 
+        int handsOnTicks = state.incrementHandsOnTicks();
+        if (action == CompanionHusbandryState.Action.COLLECT_EGG) {
+            if (handsOnTicks < EGG_PICKUP_PATIENCE_TICKS) {
+                if (ChestTripController.readyToRepath(companion, handsOnTicks)) {
+                    companion.getNavigation().moveTo(target.getX(), target.getY(), target.getZ(), SPEED_MODIFIER);
+                }
+                return;
+            }
+            state.failedTargets().recordFailure(targetUuid);
+            state.clearTarget();
+            companion.markWorkCheckpoint();
+            return;
+        }
+        if (handsOnTicks < ticksToFinish(action)) {
+            companion.getNavigation().stop();
+            companion.getLookControl().setLookAt(target);
+            if (handsOnTicks % TICKS_BETWEEN_ARM_SWINGS == 1) {
+                companion.swing(InteractionHand.MAIN_HAND);
+            }
+            return;
+        }
+
         boolean succeeded = switch (action) {
             case MILK -> target instanceof Cow cow && tryMilk(companion, level, cow);
             case SHEAR -> target instanceof Sheep sheep && tryShear(companion, level, sheep);
             case COLLECT_EGG -> true;
-            case FORCE_LAY -> target instanceof Chicken chicken && tryForceLay(chicken);
+            case FORCE_LAY -> target instanceof Chicken chicken && tryForceLay(level, chicken);
             case BREED -> target instanceof Animal animal && tryBreed(companion, level, animal);
             case SLAUGHTER -> target instanceof Animal animal && trySlaughter(companion, level, animal, state);
         };
@@ -183,6 +216,28 @@ public final class CompanionHusbandryController {
         if (state.pendingDropsPos() == null) {
             companion.markWorkCheckpoint();
         }
+    }
+
+    public static int ticksToFinish(CompanionHusbandryState.Action action) {
+        return switch (action) {
+            case MILK -> MILK_TICKS;
+            case SHEAR -> SHEAR_TICKS;
+            case SLAUGHTER -> SLAUGHTER_TICKS;
+            case BREED -> FEED_TICKS;
+            case FORCE_LAY -> COAX_AN_EGG_TICKS;
+            case COLLECT_EGG -> EGG_PICKUP_PATIENCE_TICKS;
+        };
+    }
+
+    public static void tickThroughTheTargetInHand(CompanionEntity companion) {
+        tick(companion);
+        while (companion.getHusbandryState().isWorkingTheTarget()) {
+            tick(companion);
+        }
+    }
+
+    private static boolean isRestedSince(Entity animal, String tag, long now, long restTicks) {
+        return !animal.getPersistentData().contains(tag) || now - animal.getPersistentData().getLong(tag) >= restTicks;
     }
 
     private static void tickDropsLoiter(CompanionEntity companion, CompanionHusbandryState state, BlockPos dropsPos) {
@@ -207,7 +262,7 @@ public final class CompanionHusbandryController {
         CompanionHusbandryState state = companion.getHusbandryState();
         ChestTripController.abandon(companion, state.chestVisit());
         state.clearTarget();
-        if (reason == ControlLossReason.YIELDED) {
+        if (reason != ControlLossReason.INTERRUPTED) {
             WorkSiteMarkerBlockEntity site = resolveActiveHusbandrySite(companion, companion.level());
             if (site != null) {
                 site.release(companion);
@@ -245,10 +300,10 @@ public final class CompanionHusbandryController {
             return false;
         }
         return switch (action) {
-            case MILK -> target instanceof Cow cow && cow.getType() == EntityType.COW && isEligibleAnimal(cow);
+            case MILK -> target instanceof Cow cow && isMilkable(level, cow);
             case SHEAR -> target instanceof Sheep sheep && isEligibleAnimal(sheep) && sheep.readyForShearing();
             case COLLECT_EGG -> target instanceof ItemEntity itemEntity && itemEntity.getItem().is(Items.EGG);
-            case FORCE_LAY -> target instanceof Chicken chicken && isEligibleAnimal(chicken) && !chicken.isChickenJockey();
+            case FORCE_LAY -> target instanceof Chicken chicken && canBeCoaxedToLay(level, chicken);
             case BREED -> target instanceof Animal animal && isBreedable(animal);
             case SLAUGHTER -> target instanceof Animal animal && isEligibleAnimal(animal);
         };
@@ -256,6 +311,20 @@ public final class CompanionHusbandryController {
 
     private static boolean isEligibleAnimal(Animal animal) {
         return animal.isAlive() && !animal.isBaby() && !animal.hasCustomName() && !animal.isLeashed();
+    }
+
+    private static boolean isMilkable(ServerLevel level, Cow cow) {
+        return cow.getType() == EntityType.COW && isEligibleAnimal(cow)
+                && isRestedSince(cow, MILKED_AT_TAG, level.getGameTime(), MILK_AGAIN_AFTER_TICKS);
+    }
+
+    private static boolean canBeCoaxedToLay(ServerLevel level, Chicken chicken) {
+        return !chicken.isChickenJockey() && isEligibleAnimal(chicken)
+                && isRestedSince(chicken, COAXED_AN_EGG_AT_TAG, level.getGameTime(), COAX_AN_EGG_AGAIN_AFTER_TICKS);
+    }
+
+    public static boolean isMilkingEnabled(CompanionEntity companion) {
+        return companion.mayWork(WorkJob.HUSBANDRY) && isTaskEnabled(companion, MILK_TOGGLE_INDEX);
     }
 
     private static boolean isBreedable(Animal animal) {
@@ -491,11 +560,14 @@ public final class CompanionHusbandryController {
             CompanionEntity companion, ServerLevel level, WorkSiteMarkerBlockEntity site, ProbeBudget budget
     ) {
         CompanionHusbandryState state = companion.getHusbandryState();
+        if (level.getEntitiesOfClass(Cow.class, HusbandryGeometry.penBounds(site), cow -> isMilkable(level, cow)).isEmpty()) {
+            return Optional.empty();
+        }
         if (triggerWithdrawIfMissing(companion, level, state, site, Items.BUCKET)) {
             return Optional.empty();
         }
         return findTargetInPen(companion, state, level, site, budget, Cow.class,
-                cow -> cow.getType() == EntityType.COW && isEligibleAnimal(cow), CompanionHusbandryState.Action.MILK);
+                cow -> isMilkable(level, cow), CompanionHusbandryState.Action.MILK);
     }
 
     private static Optional<TargetAndAction> findShearTarget(
@@ -522,7 +594,7 @@ public final class CompanionHusbandryController {
     ) {
         CompanionHusbandryState state = companion.getHusbandryState();
         return findTargetInPen(companion, state, level, site, budget, Chicken.class,
-                chicken -> !chicken.isChickenJockey() && isEligibleAnimal(chicken), CompanionHusbandryState.Action.FORCE_LAY);
+                chicken -> canBeCoaxedToLay(level, chicken), CompanionHusbandryState.Action.FORCE_LAY);
     }
 
     private static Optional<TargetAndAction> findBreedTarget(
@@ -609,14 +681,15 @@ public final class CompanionHusbandryController {
         if (AssignedStorage.hasInCargo(companion, item)) {
             return false;
         }
-        if (!ChestTripController.isOnCooldown(level, state.lastWithdrawAttemptTick())) {
+        if (!ChestTripController.isOnCooldown(level, state.lastWithdrawAttemptTick())
+                && !ChestTripController.isOnCooldown(level, state.lastTickStorageHadNone(item))) {
             if (StorageNetwork.beginWithdrawRoute(companion, level, state.chestVisit(), item, site)) {
                 Dropzone.LOGGER.info(
                         "[dropzone-husbandry] {} has no {} in cargo, fetching some from storage", companion.getUUID(), item.getDescriptionId()
                 );
                 state.setWithdrawing(true);
             } else {
-                state.setLastWithdrawAttemptTick(level.getGameTime());
+                state.markStorageHadNone(item, level.getGameTime());
                 if (level.getGameTime() % RECURRING_LOG_SAMPLE_TICKS == 0) {
                     Dropzone.LOGGER.info(
                             "[dropzone-husbandry] {} has no {} in cargo and none in storage", companion.getUUID(), item.getDescriptionId()
@@ -673,6 +746,7 @@ public final class CompanionHusbandryController {
             AssignedStorage.insertIntoCargo(companion, bucket);
             return false;
         }
+        cow.getPersistentData().putLong(MILKED_AT_TAG, level.getGameTime());
         ItemStack remainder = AssignedStorage.insertIntoCargo(companion, result);
         if (!remainder.isEmpty()) {
             Block.popResource(level, companion.blockPosition(), remainder);
@@ -702,8 +776,9 @@ public final class CompanionHusbandryController {
         return true;
     }
 
-    private static boolean tryForceLay(Chicken chicken) {
+    private static boolean tryForceLay(ServerLevel level, Chicken chicken) {
         chicken.eggTime = 1;
+        chicken.getPersistentData().putLong(COAXED_AN_EGG_AT_TAG, level.getGameTime());
         return true;
     }
 

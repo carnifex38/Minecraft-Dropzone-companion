@@ -1,5 +1,7 @@
 package com.dorosz.dropzone.ai.husbandry;
 
+import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
 
 import javax.annotation.Nullable;
@@ -8,6 +10,7 @@ import com.dorosz.dropzone.ai.work.RecentFailures;
 import com.dorosz.dropzone.homebase.ChestVisit;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.item.Item;
 
 public final class CompanionHusbandryState {
     public enum Action {
@@ -29,6 +32,7 @@ public final class CompanionHusbandryState {
     @Nullable
     private Action action;
     private int approachTicks;
+    private int handsOnTicks;
 
     @Nullable
     private BlockPos pendingDropsPos;
@@ -38,6 +42,7 @@ public final class CompanionHusbandryState {
     private boolean withdrawing;
     private int withdrawTicksElapsed;
     private long lastWithdrawAttemptTick = Long.MIN_VALUE;
+    private final Map<Item, Long> lastTickStorageHadNone = new HashMap<>();
     private final ChestVisit chestVisit = new ChestVisit();
 
     private long lastSlaughterConsiderationTick = Long.MIN_VALUE;
@@ -71,12 +76,22 @@ public final class CompanionHusbandryState {
         this.targetEntityUuid = entityUuid;
         this.action = action;
         this.approachTicks = 0;
+        this.handsOnTicks = 0;
     }
 
     public void clearTarget() {
         this.targetEntityUuid = null;
         this.action = null;
         this.approachTicks = 0;
+        this.handsOnTicks = 0;
+    }
+
+    public boolean isWorkingTheTarget() {
+        return this.handsOnTicks > 0;
+    }
+
+    public int incrementHandsOnTicks() {
+        return ++this.handsOnTicks;
     }
 
     public int incrementApproachTicks() {
@@ -134,6 +149,14 @@ public final class CompanionHusbandryState {
         this.lastWithdrawAttemptTick = tick;
     }
 
+    public long lastTickStorageHadNone(Item item) {
+        return this.lastTickStorageHadNone.getOrDefault(item, Long.MIN_VALUE);
+    }
+
+    public void markStorageHadNone(Item item, long tick) {
+        this.lastTickStorageHadNone.put(item, tick);
+    }
+
     public ChestVisit chestVisit() {
         return this.chestVisit;
     }
@@ -170,6 +193,7 @@ public final class CompanionHusbandryState {
         this.withdrawing = false;
         this.withdrawTicksElapsed = 0;
         this.lastWithdrawAttemptTick = Long.MIN_VALUE;
+        this.lastTickStorageHadNone.clear();
         this.chestVisit.clear();
         this.lastSlaughterConsiderationTick = Long.MIN_VALUE;
         this.lastCargoDepositCheckTick = Long.MIN_VALUE;

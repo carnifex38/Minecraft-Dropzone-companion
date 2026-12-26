@@ -22,7 +22,9 @@ public final class HusbandrySupplyController {
     public static boolean tick(CompanionEntity companion, int ticksElapsed, ChestVisit visit) {
         return ChestTripController.tick(companion, ticksElapsed, WITHDRAW_TIMEOUT_TICKS, visit, chest -> {
             CompanionBreakController.depositCargoAtStop(companion, visit, chest);
-            withdrawIfAvailable(companion, chest, Items.BUCKET);
+            if (CompanionHusbandryController.isMilkingEnabled(companion)) {
+                withdrawIfAvailable(companion, chest, Items.BUCKET);
+            }
             if (CompanionHusbandryController.isBreedAnimalsEnabled(companion)) {
                 for (Item food : BREEDING_FEED_ITEMS) {
                     withdrawIfAvailable(companion, chest, food);

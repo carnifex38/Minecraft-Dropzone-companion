@@ -6643,7 +6643,7 @@ public final class DropzoneGameTests {
 
             helper.succeedWhen(() -> {
                 helper.assertTrue(CompanionHusbandryController.isActive(companion), "expected the companion to claim the pen and target the cow");
-                CompanionHusbandryController.tick(companion);
+                CompanionHusbandryController.tickThroughTheTargetInHand(companion);
                 boolean gotMilk = false;
                 for (int slot = CompanionEntity.HOTBAR_SIZE; slot < companion.getInventory().getContainerSize(); slot++) {
                     if (companion.getInventory().getItem(slot).is(Items.MILK_BUCKET)) {
@@ -6652,6 +6652,93 @@ public final class DropzoneGameTests {
                 }
                 helper.assertTrue(gotMilk, "no milk bucket deposited into cargo yet");
             });
+        });
+    }
+
+    private static int milkBucketsCarried(CompanionEntity companion) {
+        int count = 0;
+        for (int slot = CompanionEntity.HOTBAR_SIZE; slot < companion.getInventory().getContainerSize(); slot++) {
+            if (companion.getInventory().getItem(slot).is(Items.MILK_BUCKET)) {
+                count += companion.getInventory().getItem(slot).getCount();
+            }
+        }
+        return count;
+    }
+
+    @GameTest(template = "empty")
+    public static void husbandryTakesTimeToMilkACowAndLeavesItAloneAfterwards(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeHusbandryCompanion(helper);
+        companion.setWorkJobSettings(WorkJob.HUSBANDRY, new WorkJobSettings(0, new int[] {0}, new boolean[] {true, false, false, false}));
+        companion.getInventory().setItem(CompanionEntity.HOTBAR_SIZE, new ItemStack(Items.BUCKET, 3));
+
+        BlockPos markerPos = helper.absolutePos(new BlockPos(0, 2, 3));
+        placeHusbandryMarker(helper, markerPos);
+        BlockPos cowPos = helper.absolutePos(new BlockPos(2, 2, 1));
+
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
+            site.setCategory(WorkJob.HUSBANDRY);
+            site.setHusbandryWidth(16);
+            site.setHusbandryLength(16);
+
+            Cow cow = EntityType.COW.create(helper.getLevel());
+            helper.assertTrue(cow != null, "cow entity creation failed");
+            cow.setPos(cowPos.getX() + 0.5, cowPos.getY(), cowPos.getZ() + 0.5);
+            cow.setNoAi(true);
+            helper.getLevel().addFreshEntity(cow);
+            companion.setPos(cowPos.getX() + 0.5, cowPos.getY(), cowPos.getZ() + 1.5);
+
+            helper.assertTrue(CompanionHusbandryController.isActive(companion), "expected the companion to target the cow");
+            for (int tick = 1; tick < CompanionHusbandryController.MILK_TICKS; tick++) {
+                CompanionHusbandryController.tick(companion);
+                helper.assertValueEqual(milkBucketsCarried(companion), 0, "milk buckets after only " + tick + " ticks at the cow");
+            }
+            CompanionHusbandryController.tick(companion);
+            helper.assertValueEqual(milkBucketsCarried(companion), 1, "milk buckets once the milking time is over");
+
+            for (int tick = 0; tick < 60; tick++) {
+                if (CompanionHusbandryController.isActive(companion)) {
+                    CompanionHusbandryController.tick(companion);
+                }
+            }
+            helper.assertValueEqual(milkBucketsCarried(companion), 1, "milk buckets a few seconds later: the same cow must not be milked again so soon");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void husbandryStillFetchesBreedingFeedWhenThereAreNoBucketsForMilking(GameTestHelper helper) {
+        CompanionEntity companion = setUpHomeHusbandryCompanion(helper);
+        companion.setWorkJobSettings(WorkJob.HUSBANDRY, new WorkJobSettings(0, new int[] {0}, new boolean[] {true, false, false, false, true}));
+
+        BlockPos chestPos = helper.absolutePos(new BlockPos(0, 2, 1));
+        helper.getLevel().setBlockAndUpdate(chestPos, Blocks.CHEST.defaultBlockState());
+        AssignedStorage.resolveContainerAt(helper.getLevel(), chestPos).orElseThrow().setItem(0, new ItemStack(Items.WHEAT, 4));
+
+        BlockPos markerPos = helper.absolutePos(new BlockPos(0, 2, 3));
+        placeHusbandryMarker(helper, markerPos);
+        BlockPos cowPos = helper.absolutePos(new BlockPos(3, 2, 1));
+
+        helper.runAfterDelay(1, () -> {
+            WorkSiteMarkerBlockEntity site = markerAt(helper, markerPos);
+            site.setCategory(WorkJob.HUSBANDRY);
+            site.setHusbandryWidth(16);
+            site.setHusbandryLength(16);
+
+            Cow cowA = EntityType.COW.create(helper.getLevel());
+            Cow cowB = EntityType.COW.create(helper.getLevel());
+            helper.assertTrue(cowA != null && cowB != null, "cow entity creation failed");
+            cowA.setPos(cowPos.getX() + 0.5, cowPos.getY(), cowPos.getZ() + 0.5);
+            cowB.setPos(cowPos.getX() + 1.5, cowPos.getY(), cowPos.getZ() + 0.5);
+            helper.getLevel().addFreshEntity(cowA);
+            helper.getLevel().addFreshEntity(cowB);
+
+            CompanionHusbandryController.isActive(companion);
+            helper.assertTrue(
+                    companion.getHusbandryState().isWithdrawing(),
+                    "with no bucket anywhere and wheat in the pen chest the companion must still set off for the wheat"
+            );
+            helper.succeed();
         });
     }
 
@@ -6710,7 +6797,7 @@ public final class DropzoneGameTests {
 
             helper.assertTrue(CompanionHusbandryController.isActive(companion), "expected the companion to target the shearable sheep");
             for (int tick = 0; tick < 5 && !sheep.isSheared(); tick++) {
-                CompanionHusbandryController.tick(companion);
+                CompanionHusbandryController.tickThroughTheTargetInHand(companion);
             }
             helper.assertTrue(sheep.isSheared(), "the sheep should be sheared now");
             boolean gotDrop = false;
@@ -6747,7 +6834,7 @@ public final class DropzoneGameTests {
             companion.setPos(eggPos.getX() + 0.5, eggPos.getY(), eggPos.getZ() + 0.5);
 
             helper.assertTrue(CompanionHusbandryController.isActive(companion), "expected the companion to target the dropped egg");
-            CompanionHusbandryController.tick(companion);
+            CompanionHusbandryController.tickThroughTheTargetInHand(companion);
             helper.assertTrue(
                     companion.getHusbandryState().targetEntityUuid() == null,
                     "arriving at the egg should clear the target immediately, handing off to the companion's own passive pickup"
@@ -6790,7 +6877,7 @@ public final class DropzoneGameTests {
             helper.assertTrue(
                     CompanionHusbandryController.isActive(companion), "expected the companion to target the chicken to nudge its lay timer"
             );
-            CompanionHusbandryController.tick(companion);
+            CompanionHusbandryController.tickThroughTheTargetInHand(companion);
             helper.assertTrue(chicken.eggTime <= 1, "expected the chicken's lay timer to be nudged down to fire on its own next tick");
             helper.succeed();
         });
@@ -6823,7 +6910,7 @@ public final class DropzoneGameTests {
 
             helper.succeedWhen(() -> {
                 CompanionHusbandryController.isActive(companion);
-                CompanionHusbandryController.tick(companion);
+                CompanionHusbandryController.tickThroughTheTargetInHand(companion);
                 helper.assertTrue(cowA.isInLove() && cowB.isInLove(), "expected both cows to have been fed wheat into love mode");
             });
         });
@@ -6887,14 +6974,14 @@ public final class DropzoneGameTests {
             helper.getLevel().addFreshEntity(cowB);
 
             CompanionHusbandryController.isActive(companion);
-            CompanionHusbandryController.tick(companion);
+            CompanionHusbandryController.tickThroughTheTargetInHand(companion);
             helper.assertTrue(
                     companion.getHusbandryState().isWithdrawing(), "with no wheat anywhere the companion should head to its home chest"
             );
 
             companion.setPos(chestPos.getX() + 0.5, chestPos.getY(), chestPos.getZ() + 0.5);
             for (int tick = 0; tick < 20 && companion.getHusbandryState().isWithdrawing(); tick++) {
-                CompanionHusbandryController.tick(companion);
+                CompanionHusbandryController.tickThroughTheTargetInHand(companion);
             }
             helper.assertFalse(
                     companion.getHusbandryState().isWithdrawing(), "the withdraw trip should finish once the companion has arrived and withdrawn"
@@ -6938,7 +7025,7 @@ public final class DropzoneGameTests {
 
             helper.succeedWhen(() -> {
                 CompanionHusbandryController.isActive(companion);
-                CompanionHusbandryController.tick(companion);
+                CompanionHusbandryController.tickThroughTheTargetInHand(companion);
                 long alive = chickens.stream().filter(Entity::isAlive).count();
                 helper.assertTrue(alive >= 6, "population should never drop below the threshold of 6");
                 helper.assertTrue(alive == 6, "population has not yet converged to the threshold");
@@ -6988,7 +7075,7 @@ public final class DropzoneGameTests {
 
             helper.succeedWhen(() -> {
                 CompanionHusbandryController.isActive(companion);
-                CompanionHusbandryController.tick(companion);
+                CompanionHusbandryController.tickThroughTheTargetInHand(companion);
                 long aliveCows = cows.stream().filter(Entity::isAlive).count();
                 long alivePigs = pigs.stream().filter(Entity::isAlive).count();
                 helper.assertTrue(aliveCows >= 4, "cow population should never drop below the threshold of 4");
@@ -7038,7 +7125,7 @@ public final class DropzoneGameTests {
 
             helper.succeedWhen(() -> {
                 CompanionHusbandryController.isActive(companion);
-                CompanionHusbandryController.tick(companion);
+                CompanionHusbandryController.tickThroughTheTargetInHand(companion);
                 long alivePlain = List.of(plainA, plainB, plainC).stream().filter(Entity::isAlive).count();
                 helper.assertTrue(named.isAlive(), "a named chicken must never be slaughtered");
                 helper.assertTrue(leashed.isAlive(), "a leashed chicken must never be slaughtered");
@@ -7074,14 +7161,14 @@ public final class DropzoneGameTests {
             helper.getLevel().addFreshEntity(cow);
 
             CompanionHusbandryController.isActive(companion);
-            CompanionHusbandryController.tick(companion);
+            CompanionHusbandryController.tickThroughTheTargetInHand(companion);
             helper.assertTrue(
                     companion.getHusbandryState().isWithdrawing(), "with no bucket anywhere on the companion it should head to its home chest"
             );
 
             companion.setPos(chestPos.getX() + 0.5, chestPos.getY(), chestPos.getZ() + 0.5);
             for (int tick = 0; tick < 20 && companion.getHusbandryState().isWithdrawing(); tick++) {
-                CompanionHusbandryController.tick(companion);
+                CompanionHusbandryController.tickThroughTheTargetInHand(companion);
             }
             helper.assertFalse(
                     companion.getHusbandryState().isWithdrawing(), "the withdraw trip should finish once the companion has arrived and withdrawn"
@@ -7153,7 +7240,7 @@ public final class DropzoneGameTests {
             BlockPos farPos = helper.absolutePos(new BlockPos(30, 2, 1));
             sheep.setPos(farPos.getX() + 0.5, farPos.getY(), farPos.getZ() + 0.5);
 
-            CompanionHusbandryController.tick(companion);
+            CompanionHusbandryController.tickThroughTheTargetInHand(companion);
             helper.assertTrue(
                     companion.getHusbandryState().targetEntityUuid() == null,
                     "a sheep that wandered outside the pen area mid-approach should be dropped as a target, not chased"
@@ -7366,7 +7453,7 @@ public final class DropzoneGameTests {
                 helper.getLevel().addFreshEntity(cow);
             }
 
-            CompanionHusbandryController.tick(companion);
+            CompanionHusbandryController.tickThroughTheTargetInHand(companion);
             helper.assertValueEqual(
                     companion.getHusbandryState().activeSitePos(), markerAPos,
                     "ranch A still has a second cow waiting to be fed - the companion must not abandon it just because ranch B also has work"
