@@ -94,7 +94,7 @@ public final class DefeatRecoveryGameTests {
                             "a Summon that reaches the queue during the wait must leave the companion at home");
                     helper.assertValueEqual(companion.getMode(), CompanionMode.HOME, "mode after a refused Summon");
                     helper.assertValueEqual(client.chatCount(DefeatMessages.DEFEATED_AT_HOME), 1L, "defeat messages for a companion with a Home");
-                    helper.assertValueEqual(client.chatCount(DefeatMessages.HOME_TIP), 0L, "Home tips for a companion that has a Home");
+                    helper.assertValueEqual(client.chatCount(DefeatMessages.HOME_TIP) + client.chatCount(DefeatMessages.HOME_TIP_SNEAKING), 0L, "Home tips for a companion that has a Home");
                     helper.assertValueEqual(client.chatCount(DefeatMessages.STILL_RECOVERING), 2L, "refusals, one direct and one from the queue");
                     FarTeleportVisibilityGameTests.assertDrawnWhereItStands(helper, client, companion);
                     companion.delaySummonUntil(level.getGameTime());
@@ -161,7 +161,7 @@ public final class DefeatRecoveryGameTests {
                 if (tick == 30L) {
                     helper.assertFalse(client.shows(companionId), "an away companion must be gone from the client; " + client.describe(companionId));
                     helper.assertValueEqual(client.chatCount(DefeatMessages.DEFEATED_WITHOUT_HOME), 1L, "defeat messages without a Home");
-                    helper.assertValueEqual(client.chatCount(DefeatMessages.HOME_TIP), 1L, "Home tips after a defeat without a Home");
+                    helper.assertValueEqual(client.chatCount(DefeatMessages.HOME_TIP_SNEAKING), 1L, "Home tips after a defeat without a Home");
                     helper.assertFalse(zombie.canAttack(companion), "a monster must not be able to pick an away companion as its target");
                     helper.assertFalse(companion.hurt(companion.damageSources().mobAttack(zombie), 5.0F), "an away companion takes no damage");
                     helper.assertFalse(companion.isPickable(), "an away companion cannot be hit or clicked");

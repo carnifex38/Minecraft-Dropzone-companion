@@ -1,5 +1,6 @@
 package com.dorosz.dropzone.homebase;
 
+import com.dorosz.dropzone.interaction.InteractionStyle;
 import java.util.Set;
 import java.util.UUID;
 
@@ -9,6 +10,12 @@ import net.minecraft.server.level.ServerPlayer;
 
 public final class PendingAssignmentLifecycle {
     private PendingAssignmentLifecycle() {}
+
+    public static Component homeInstruction(InteractionStyle style) {
+        return style == InteractionStyle.RIGHT_CLICK_OPENS
+                ? Component.translatable("dropzone.message.right_click_home")
+                : homeInstruction();
+    }
 
     public static Component homeInstruction() {
         return Component.translatable("dropzone.message.sneak_right_click_home", Component.keybind("key.sneak"));

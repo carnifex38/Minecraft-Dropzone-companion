@@ -24,6 +24,10 @@ public final class CompanionClick {
         return companionAcceptsTheItem ? Action.GIVE : Action.TALK;
     }
 
+    public static boolean picksTheHomeSpot(InteractionStyle style, boolean sneaking) {
+        return sneaking || style == InteractionStyle.RIGHT_CLICK_OPENS;
+    }
+
     public static boolean opensAWorkSite(InteractionStyle style, boolean sneaking, boolean withTheMainHand, boolean handEmpty) {
         if (style == InteractionStyle.RIGHT_CLICK_OPENS) {
             return !sneaking && withTheMainHand;

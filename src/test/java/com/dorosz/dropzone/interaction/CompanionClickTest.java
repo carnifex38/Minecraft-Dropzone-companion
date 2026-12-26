@@ -53,6 +53,14 @@ class CompanionClickTest {
     }
 
     @Test
+    void theHomeSpotIsPickedWithAPlainRightClickUnlessTheEarlierStyleIsChosen() {
+        assertTrue(CompanionClick.picksTheHomeSpot(NEW, false));
+        assertTrue(CompanionClick.picksTheHomeSpot(NEW, true));
+        assertTrue(CompanionClick.picksTheHomeSpot(OLD, true));
+        assertFalse(CompanionClick.picksTheHomeSpot(OLD, false));
+    }
+
+    @Test
     void aPlayerWhoseGameHasNotSaidYetGetsTheEarlierStyle() {
         assertEquals(OLD, InteractionStyles.of(java.util.UUID.randomUUID()));
     }

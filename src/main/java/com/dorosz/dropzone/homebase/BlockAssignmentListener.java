@@ -6,6 +6,8 @@ import java.util.UUID;
 import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.homebase.PendingAssignmentState.LookupResult;
+import com.dorosz.dropzone.interaction.CompanionClick;
+import com.dorosz.dropzone.interaction.InteractionStyles;
 import com.dorosz.dropzone.homebase.PendingAssignmentState.LookupStatus;
 import com.dorosz.dropzone.homebase.PendingAssignmentState.PendingAssignment;
 
@@ -31,7 +33,8 @@ public final class BlockAssignmentListener {
 
     @SubscribeEvent
     static void onRightClickBlock(PlayerInteractEvent.RightClickBlock event) {
-        if (!(event.getEntity() instanceof ServerPlayer serverPlayer) || !serverPlayer.isShiftKeyDown()) {
+        if (!(event.getEntity() instanceof ServerPlayer serverPlayer)
+                || !CompanionClick.picksTheHomeSpot(InteractionStyles.of(serverPlayer.getUUID()), serverPlayer.isShiftKeyDown())) {
             return;
         }
         LookupResult lookup = PendingAssignmentState.lookup(

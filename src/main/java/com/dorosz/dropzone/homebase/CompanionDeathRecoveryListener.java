@@ -1,5 +1,6 @@
 package com.dorosz.dropzone.homebase;
 
+import com.dorosz.dropzone.interaction.InteractionStyles;
 import com.dorosz.dropzone.config.DropzoneServerConfig;
 import java.util.List;
 import java.util.Optional;
@@ -106,7 +107,7 @@ public final class CompanionDeathRecoveryListener {
         } else {
             if (ownerPlayer != null) {
                 ownerPlayer.displayClientMessage(DefeatMessages.defeatedWithoutHome(recovered.getName()), false);
-                ownerPlayer.displayClientMessage(DefeatMessages.homeTip(), false);
+                ownerPlayer.displayClientMessage(DefeatMessages.homeTip(InteractionStyles.of(ownerPlayer.getUUID())), false);
                 milestone.ifPresent(reached -> recovered.speakLine(ownerPlayer, DialogueCategory.EVENT_BARK, reached.triggerKey()));
             }
             CompanionDimensionTravel.playTeleportEffects(serverLevel, recovered.position());

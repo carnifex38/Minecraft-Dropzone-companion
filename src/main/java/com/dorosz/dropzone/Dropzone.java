@@ -548,7 +548,7 @@ public class Dropzone {
                                 serverPlayer.getUUID(), companion.getUUID(), PendingAssignmentState.AssignmentType.HOME,
                                 serverPlayer.level().dimension(), serverPlayer.getServer().getTickCount()
                         );
-                        serverPlayer.displayClientMessage(PendingAssignmentLifecycle.homeInstruction(), true);
+                        serverPlayer.displayClientMessage(PendingAssignmentLifecycle.homeInstruction(InteractionStyles.of(serverPlayer.getUUID())), true);
                     }
                 }
         );
