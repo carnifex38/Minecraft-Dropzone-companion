@@ -62,6 +62,7 @@ import com.dorosz.dropzone.ai.furnace.FurnaceWorkProfile;
 import com.dorosz.dropzone.ai.furnace.FurnaceWorkState;
 import com.dorosz.dropzone.ai.courier.CompanionCourierController;
 import com.dorosz.dropzone.ai.courier.CompanionCourierState;
+import com.dorosz.dropzone.ai.courier.FieldSeedReserve;
 import com.dorosz.dropzone.ai.crafting.CompanionCraftingController;
 import com.dorosz.dropzone.ai.crafting.CompanionCraftingState;
 import com.dorosz.dropzone.ai.crafting.CraftPlanner;
@@ -10028,6 +10029,8 @@ public final class DropzoneGameTests {
             helper.assertFalse(CompanionCourierController.isActive(courier), "a chest holding only Never Collect items is not a haul");
             WorkSiteMarkerBlockEntity storehouse = markerAt(helper, storeMarker);
             storehouse.setNeverCollect(Set.of());
+            helper.assertFalse(CompanionCourierController.isActive(courier), "a wheat field keeps a stack of its own seed whatever the list says");
+            markerAt(helper, fieldMarker).setCrop(BuiltInRegistries.BLOCK.getKey(Blocks.CARROTS));
             helper.assertTrue(CompanionCourierController.isActive(courier), "clearing the storehouse's list makes the seeds fair game");
             CompanionCourierController.debugReset(courier);
 
@@ -10073,6 +10076,50 @@ public final class DropzoneGameTests {
             markerAt(helper, workshopMarker).setCraftingBills(List.of());
             chest.setItem(1, ItemStack.EMPTY);
             helper.assertTrue(CompanionCourierController.isActive(courier), "with the bill gone the planks are ordinary output again");
+            CompanionCourierController.debugReset(courier);
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void courierLeavesAStackOfAFieldsSeedAndBringsSeedWhenTheFieldHasNone(GameTestHelper helper) {
+        CompanionEntity courier = setUpHomeCourier(helper);
+        BlockPos fieldMarker = helper.absolutePos(new BlockPos(8, 2, 8));
+        BlockPos fieldChest = helper.absolutePos(new BlockPos(9, 2, 8));
+        BlockPos storeMarker = helper.absolutePos(new BlockPos(12, 2, 2));
+        BlockPos storeChest = helper.absolutePos(new BlockPos(13, 2, 2));
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            placeFieldMarker(helper, fieldMarker);
+            WorkSiteMarkerBlockEntity field = markerAt(helper, fieldMarker);
+            field.setPlacedBy(ownerOf(courier));
+            field.setCategory(WorkJob.FARMING);
+            field.setCrop(BuiltInRegistries.BLOCK.getKey(Blocks.CARROTS));
+            placeChest(helper, fieldChest).setItem(0, new ItemStack(Items.CARROT, 40));
+            placeStorehouse(helper, courier, storeMarker, 3, 3, 3);
+            placeChest(helper, storeChest);
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            Container chest = AssignedStorage.resolveContainerAt(helper.getLevel(), fieldChest).orElseThrow();
+            Container store = AssignedStorage.resolveContainerAt(helper.getLevel(), storeChest).orElseThrow();
+            CompanionCourierState state = courier.getCourierState();
+
+            helper.assertFalse(CompanionCourierController.isActive(courier), "forty carrots beside a carrot field are its seed and must stay");
+
+            chest.setItem(1, new ItemStack(Items.CARROT, 64));
+            helper.assertTrue(CompanionCourierController.isActive(courier), "carrots beyond one stack are harvest and are carried to the storehouse");
+            helper.assertValueEqual(state.taskKind(), CompanionCourierState.TaskKind.HAUL, "the surplus is a haul");
+            int ticks = runCourierUntilIdle(courier, fieldChest, 400);
+            helper.assertTrue(ticks < 400, "the haul should finish");
+            helper.assertValueEqual(
+                    AssignedStorage.countItem(chest, Items.CARROT), FieldSeedReserve.KEPT_PER_SEED, "one stack of carrots stays beside the field"
+            );
+            helper.assertValueEqual(AssignedStorage.countItem(store, Items.CARROT), 40, "the rest reaches the storehouse");
+
+            chest.clearContent();
+            helper.assertTrue(CompanionCourierController.isActive(courier), "a carrot field with no carrots beside it is brought some from the storehouse");
+            helper.assertValueEqual(state.taskKind(), CompanionCourierState.TaskKind.DELIVERY, "the missing seed is a delivery");
+            helper.assertValueEqual(state.item(), Items.CARROT, "carrots are what the field plants");
             CompanionCourierController.debugReset(courier);
             helper.succeed();
         });
@@ -10128,6 +10175,8 @@ public final class DropzoneGameTests {
             helper.assertFalse(CompanionCourierController.isActive(courier), "only protected stock remains");
 
             field.setStockRules(List.of());
+            helper.assertFalse(CompanionCourierController.isActive(courier), "a wheat field keeps a stack of its own seed without any rule");
+            field.setCrop(BuiltInRegistries.BLOCK.getKey(Blocks.CARROTS));
             helper.assertTrue(CompanionCourierController.isActive(courier), "without the rule or the list the seeds are output like anything else");
             helper.assertValueEqual(courier.getCourierState().taskKind(), CompanionCourierState.TaskKind.HAUL, "and they leave by haul");
             CompanionCourierController.debugReset(courier);

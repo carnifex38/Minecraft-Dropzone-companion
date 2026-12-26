@@ -64,7 +64,8 @@ public final class CompanionCourierController {
     ) {
         List<StorageNetwork.Source> sources = null;
         for (WorkSiteMarkerBlockEntity site : jobSites) {
-            if (site.stockRules().isEmpty()) {
+            Set<Item> plannedSeeds = FieldSeedReserve.plannedSeeds(level, site);
+            if (site.stockRules().isEmpty() && plannedSeeds.isEmpty()) {
                 continue;
             }
             List<BlockPos> containers = site.siteContainerPositions(level, now);
@@ -72,7 +73,7 @@ public final class CompanionCourierController {
                 continue;
             }
             Map<Item, Integer> stock = siteStock(level, containers);
-            for (CraftingBill rule : site.stockRules()) {
+            for (CraftingBill rule : wantedAtTheSite(site, plannedSeeds, stock)) {
                 Item item = BuiltInRegistries.ITEM.get(rule.item());
                 if (item == Items.AIR) {
                     continue;
@@ -102,6 +103,18 @@ public final class CompanionCourierController {
         return false;
     }
 
+    private static List<CraftingBill> wantedAtTheSite(WorkSiteMarkerBlockEntity site, Set<Item> plannedSeeds, Map<Item, Integer> stock) {
+        List<CraftingBill> wanted = new ArrayList<>(site.stockRules());
+        Set<ResourceLocation> stocked = site.stockRuleItems();
+        for (Item seed : plannedSeeds) {
+            ResourceLocation seedId = BuiltInRegistries.ITEM.getKey(seed);
+            if (!stocked.contains(seedId) && stock.getOrDefault(seed, 0) == 0) {
+                wanted.add(new CraftingBill(seedId, CraftingBill.Mode.UNTIL_HAVE, FieldSeedReserve.KEPT_PER_SEED));
+            }
+        }
+        return wanted;
+    }
+
     private static Optional<StorageNetwork.Source> findSourceOutside(
             ServerLevel level, List<StorageNetwork.Source> sources, List<BlockPos> destinationChests, Item item
     ) {
@@ -128,6 +141,7 @@ public final class CompanionCourierController {
             return false;
         }
         Map<BlockPos, Set<ResourceLocation>> stockItemsByChest = stockItemsByChest(level, jobSites, now);
+        Map<BlockPos, Set<Item>> fieldSeedsByChest = fieldSeedsByChest(level, jobSites, now);
         for (WorkSiteMarkerBlockEntity site : jobSites) {
             if (site.isHaulClaimedByAnother(companion.getUUID(), now)) {
                 continue;
@@ -142,14 +156,15 @@ public final class CompanionCourierController {
                 }
                 Set<ResourceLocation> keptAtChest = new HashSet<>(neverCollect);
                 keptAtChest.addAll(stockItemsByChest.getOrDefault(chestPos, Set.of()));
-                List<ItemStack> haulable = haulableStacks(keptAtChest, chest.get());
+                Set<Item> seedsKeptAtChest = fieldSeedsByChest.getOrDefault(chestPos, Set.of());
+                List<ItemStack> haulable = haulableStacks(keptAtChest, seedsKeptAtChest, chest.get());
                 if (haulable.isEmpty() || !anyStorehouseAccepts(level, storehouses, haulable, now)) {
                     continue;
                 }
                 if (!site.tryClaimHaul(companion.getUUID(), now)) {
                     break;
                 }
-                state.beginHaul(site.getBlockPos(), keptAtChest);
+                state.beginHaul(site.getBlockPos(), keptAtChest, seedsKeptAtChest);
                 state.setPhase(CompanionCourierState.Phase.PICKUP);
                 state.chestVisit().beginRoute(List.of(chestPos));
                 Dropzone.LOGGER.info(
@@ -177,6 +192,20 @@ public final class CompanionCourierController {
         return stockItems;
     }
 
+    private static Map<BlockPos, Set<Item>> fieldSeedsByChest(ServerLevel level, List<WorkSiteMarkerBlockEntity> jobSites, long now) {
+        Map<BlockPos, Set<Item>> seedsByChest = new HashMap<>();
+        for (WorkSiteMarkerBlockEntity site : jobSites) {
+            Set<Item> seeds = FieldSeedReserve.plannedSeeds(level, site);
+            if (seeds.isEmpty()) {
+                continue;
+            }
+            for (BlockPos chestPos : site.siteContainerPositions(level, now)) {
+                seedsByChest.computeIfAbsent(chestPos, pos -> new HashSet<>()).addAll(seeds);
+            }
+        }
+        return seedsByChest;
+    }
+
     private static boolean isSupplyChest(ServerLevel level, BlockPos chestPos, Set<BlockPos> supplyChests) {
         for (BlockPos supply : supplyChests) {
             if (AssignedStorage.isSameContainer(level, supply, chestPos)) {
@@ -197,15 +226,38 @@ public final class CompanionCourierController {
         return false;
     }
 
-    private static List<ItemStack> haulableStacks(Set<ResourceLocation> protectedItems, Container chest) {
+    private static List<ItemStack> haulableStacks(Set<ResourceLocation> protectedItems, Set<Item> seedsKeptAtChest, Container chest) {
         List<ItemStack> stacks = new ArrayList<>();
+        Map<Item, Integer> seedStillToLeave = seedStillToLeave(seedsKeptAtChest);
         for (int slot = 0; slot < chest.getContainerSize(); slot++) {
             ItemStack stack = chest.getItem(slot);
-            if (!stack.isEmpty() && !isProtected(protectedItems, stack)) {
-                stacks.add(stack);
+            if (stack.isEmpty() || isProtected(protectedItems, stack)) {
+                continue;
+            }
+            int movable = stack.getCount() - leaveSeedBehind(seedStillToLeave, stack);
+            if (movable > 0) {
+                stacks.add(stack.copyWithCount(movable));
             }
         }
         return stacks;
+    }
+
+    private static Map<Item, Integer> seedStillToLeave(Set<Item> seedsKeptAtChest) {
+        Map<Item, Integer> stillToLeave = new HashMap<>();
+        for (Item seed : seedsKeptAtChest) {
+            stillToLeave.put(seed, FieldSeedReserve.KEPT_PER_SEED);
+        }
+        return stillToLeave;
+    }
+
+    private static int leaveSeedBehind(Map<Item, Integer> seedStillToLeave, ItemStack stack) {
+        int stillToLeave = seedStillToLeave.getOrDefault(stack.getItem(), 0);
+        if (stillToLeave <= 0 || !AssignedStorage.isPlainMaterial(stack)) {
+            return 0;
+        }
+        int left = Math.min(stillToLeave, stack.getCount());
+        seedStillToLeave.put(stack.getItem(), stillToLeave - left);
+        return left;
     }
 
     private static boolean isProtected(Set<ResourceLocation> protectedItems, ItemStack stack) {
@@ -298,17 +350,22 @@ public final class CompanionCourierController {
 
     private static void pickUpHaul(CompanionEntity companion, Container chest, CompanionCourierState state) {
         int taken = 0;
+        Map<Item, Integer> seedStillToLeave = seedStillToLeave(state.seedsKeptAtTheChest());
         for (int slot = 0; slot < chest.getContainerSize() && taken < MAX_HAUL_STACKS_PER_TRIP; slot++) {
             ItemStack stack = chest.getItem(slot);
             if (stack.isEmpty() || isProtected(state.protectedItems(), stack)) {
                 continue;
             }
-            ItemStack moving = stack.copy();
-            ItemStack remainder = AssignedStorage.insertIntoCargo(companion, moving);
-            if (remainder.getCount() == moving.getCount()) {
+            int left = leaveSeedBehind(seedStillToLeave, stack);
+            int movable = stack.getCount() - left;
+            if (movable <= 0) {
+                continue;
+            }
+            ItemStack remainder = AssignedStorage.insertIntoCargo(companion, stack.copyWithCount(movable));
+            if (remainder.getCount() == movable) {
                 break;
             }
-            chest.setItem(slot, remainder);
+            chest.setItem(slot, stack.copyWithCount(left + remainder.getCount()));
             state.haulItems().add(stack.getItem());
             taken++;
         }

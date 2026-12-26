@@ -35,6 +35,7 @@ public final class CompanionCourierState {
     private int loaded;
     private final Set<Item> haulItems = new HashSet<>();
     private final Set<ResourceLocation> protectedItems = new LinkedHashSet<>();
+    private final Set<Item> seedsKeptAtTheChest = new HashSet<>();
     private int tripTicks;
     private final ChestVisit chestVisit = new ChestVisit();
 
@@ -60,12 +61,18 @@ public final class CompanionCourierState {
         this.loaded = 0;
     }
 
-    public void beginHaul(BlockPos sitePos, Set<ResourceLocation> protectedItems) {
+    public void beginHaul(BlockPos sitePos, Set<ResourceLocation> protectedItems, Set<Item> seedsKeptAtTheChest) {
         this.taskKind = TaskKind.HAUL;
         this.sitePos = sitePos.immutable();
         this.haulItems.clear();
         this.protectedItems.clear();
         this.protectedItems.addAll(protectedItems);
+        this.seedsKeptAtTheChest.clear();
+        this.seedsKeptAtTheChest.addAll(seedsKeptAtTheChest);
+    }
+
+    public Set<Item> seedsKeptAtTheChest() {
+        return this.seedsKeptAtTheChest;
     }
 
     public void clearTask() {
@@ -77,6 +84,7 @@ public final class CompanionCourierState {
         this.loaded = 0;
         this.haulItems.clear();
         this.protectedItems.clear();
+        this.seedsKeptAtTheChest.clear();
         this.setPhase(Phase.IDLE);
     }
 
