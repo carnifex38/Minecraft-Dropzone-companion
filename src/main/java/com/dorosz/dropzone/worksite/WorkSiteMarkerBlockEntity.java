@@ -85,8 +85,7 @@ public class WorkSiteMarkerBlockEntity extends BlockEntity {
     public static final int MAX_STOREHOUSE_HEIGHT = 8;
     public static final int STOREHOUSE_RESCAN_TICKS = 100;
     public static final int DELIVERY_CLAIM_TICKS = 1200;
-    public static final String DEFAULT_NEVER_COLLECT = "minecraft:wheat_seeds,minecraft:beetroot_seeds,minecraft:melon_seeds,minecraft:pumpkin_seeds,"
-            + "minecraft:torchflower_seeds,minecraft:pitcher_pod,minecraft:oak_sapling,minecraft:spruce_sapling,minecraft:birch_sapling,"
+    public static final String DEFAULT_NEVER_COLLECT = "minecraft:oak_sapling,minecraft:spruce_sapling,minecraft:birch_sapling,"
             + "minecraft:jungle_sapling,minecraft:acacia_sapling,minecraft:dark_oak_sapling,minecraft:cherry_sapling,minecraft:mangrove_propagule,"
             + "minecraft:bone_meal";
     public static final String DEFAULT_STATION_FUEL = "minecraft:coal,minecraft:charcoal,minecraft:coal_block,minecraft:dried_kelp_block,minecraft:blaze_rod";
