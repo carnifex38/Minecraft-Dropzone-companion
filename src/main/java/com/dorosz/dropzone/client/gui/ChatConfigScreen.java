@@ -22,10 +22,12 @@ import com.dorosz.dropzone.network.SetAttentivenessPayload;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
-import net.neoforged.fml.ModList;
+import net.neoforged.fml.config.ModConfig;
+import net.neoforged.fml.config.ModConfigs;
 import net.neoforged.neoforge.client.gui.ConfigurationScreen;
 import net.neoforged.neoforge.common.ModConfigSpec;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -133,15 +135,49 @@ public final class ChatConfigScreen extends DialogScreen {
         }
 
         int half = (w - ROW_GAP) / 2;
-        this.addRenderableWidget(Button.builder(Component.translatable("dropzone.screen.chat_config.server_settings"), b -> this.openServerSettings())
-                .bounds(x, footerY, half, ROW_HEIGHT).build());
+        Button serverSettings = this.addRenderableWidget(
+                Button.builder(Component.translatable("dropzone.screen.chat_config.server_settings"), b -> this.openServerSettings())
+                        .bounds(x, footerY, half, ROW_HEIGHT).build());
+        Component whyNot = this.whyServerSettingsCannotBeEdited();
+        if (whyNot != null) {
+            serverSettings.active = false;
+            serverSettings.setTooltip(Tooltip.create(whyNot));
+        }
         this.addRenderableWidget(Button.builder(Component.translatable("gui.done"), b -> this.onClose())
                 .bounds(x + w - half, footerY, half, ROW_HEIGHT).build());
     }
 
+    @Nullable
+    private static ModConfig serverSettingsFile() {
+        for (ModConfig config : ModConfigs.getConfigSet(ModConfig.Type.SERVER)) {
+            if (config.getModId().equals(Dropzone.MODID)) {
+                return config;
+            }
+        }
+        return null;
+    }
+
+    @Nullable
+    private Component whyServerSettingsCannotBeEdited() {
+        ModConfig file = serverSettingsFile();
+        if (file == null || !((ModConfigSpec) file.getSpec()).isLoaded()) {
+            return ConfigurationScreen.TOOLTIP_CANNOT_EDIT_NOT_LOADED;
+        }
+        if (this.minecraft.getCurrentServer() != null && !this.minecraft.isSingleplayer()) {
+            return ConfigurationScreen.TOOLTIP_CANNOT_EDIT_THIS_WHILE_ONLINE;
+        }
+        if (this.minecraft.hasSingleplayerServer() && this.minecraft.getSingleplayerServer().isPublished()) {
+            return ConfigurationScreen.TOOLTIP_CANNOT_EDIT_THIS_WHILE_OPEN_TO_LAN;
+        }
+        return null;
+    }
+
     private void openServerSettings() {
-        ModList.get().getModContainerById(Dropzone.MODID).ifPresent(container ->
-                this.minecraft.setScreen(new ConfigurationScreen(container, this)));
+        ModConfig file = serverSettingsFile();
+        if (file != null && this.whyServerSettingsCannotBeEdited() == null) {
+            this.minecraft.setScreen(new ConfigurationScreen.ConfigurationSectionScreen(
+                    this, ModConfig.Type.SERVER, file, Component.translatable("dropzone.configuration.section.dropzone.server.toml.title")));
+        }
     }
 
     private int addToggle(int x, int y, int w, String labelKey, ModConfigSpec.BooleanValue value) {
