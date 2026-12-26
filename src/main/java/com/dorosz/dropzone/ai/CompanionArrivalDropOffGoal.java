@@ -6,12 +6,13 @@ import java.util.List;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.homebase.ChestTripController;
 import com.dorosz.dropzone.homebase.ChestVisit;
+import com.dorosz.dropzone.homebase.OpenChestHolder;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.ai.goal.Goal;
 
-public class CompanionArrivalDropOffGoal extends Goal {
+public class CompanionArrivalDropOffGoal extends Goal implements OpenChestHolder {
     private static final int TRIP_TIMEOUT_TICKS = 600;
 
     private final CompanionEntity companion;
@@ -70,6 +71,11 @@ public class CompanionArrivalDropOffGoal extends Goal {
 
     @Override
     public void stop() {
+        this.closeOpenChests();
+    }
+
+    @Override
+    public void closeOpenChests() {
         ChestTripController.abandon(this.companion, this.visit);
     }
 }

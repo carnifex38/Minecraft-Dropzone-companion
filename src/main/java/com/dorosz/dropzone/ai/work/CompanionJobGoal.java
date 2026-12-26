@@ -14,6 +14,7 @@ import com.dorosz.dropzone.entity.CompanionMode;
 import com.dorosz.dropzone.entity.WorkJob;
 import com.dorosz.dropzone.homebase.ChestTripController;
 import com.dorosz.dropzone.homebase.ChestVisit;
+import com.dorosz.dropzone.homebase.OpenChestHolder;
 import com.dorosz.dropzone.homebase.ToolSupply;
 
 import net.minecraft.core.BlockPos;
@@ -21,7 +22,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.item.Item;
 
-public class CompanionJobGoal extends Goal {
+public class CompanionJobGoal extends Goal implements OpenChestHolder {
     private static final long EVALUATION_INTERVAL_TICKS = 40L;
     public static final long CHECKPOINT_INTERVAL_TICKS = 100L;
 
@@ -227,6 +228,12 @@ public class CompanionJobGoal extends Goal {
         }
         behavior.tick(this.companion);
         this.rememberHeldSite();
+    }
+
+    @Override
+    public void closeOpenChests() {
+        ChestTripController.abandon(this.companion, this.depositVisit);
+        ChestTripController.abandon(this.companion, this.toolVisit);
     }
 
     @Override

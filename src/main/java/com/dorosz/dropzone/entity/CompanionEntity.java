@@ -106,6 +106,7 @@ import com.dorosz.dropzone.growth.state.CompanionGrowth;
 import com.dorosz.dropzone.growth.state.CompanionGrowthTag;
 import com.dorosz.dropzone.growth.state.GrowthKeepsake;
 import com.dorosz.dropzone.homebase.HomePositioning;
+import com.dorosz.dropzone.homebase.OpenChestHolder;
 import com.dorosz.dropzone.interaction.CompanionClick;
 import com.dorosz.dropzone.interaction.InteractionStyles;
 import com.dorosz.dropzone.homebase.AssignedStorage;
@@ -3034,6 +3035,11 @@ public class CompanionEntity extends TamableAnimal implements MenuProvider, Rang
             WorkJobBehavior behavior = WorkJobBehaviorRegistry.get(job);
             if (behavior != null) {
                 behavior.debugReset(this);
+            }
+        }
+        for (WrappedGoal wrapped : this.goalSelector.getAvailableGoals()) {
+            if (wrapped.getGoal() instanceof OpenChestHolder holder) {
+                holder.closeOpenChests();
             }
         }
     }

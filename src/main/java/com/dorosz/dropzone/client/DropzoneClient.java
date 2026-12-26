@@ -252,6 +252,7 @@ public class DropzoneClient {
         WorkRadiusDebugState.clear();
         WorkSitePreviewState.clear();
         HealthBarTracker.clear();
+        HealthBarRenderer.forgetDrawnCompanions();
         WorkSiteCompanionCandidatesSink.clear();
         CompanionListSink.clear();
         PlayerRelationsSink.clear();

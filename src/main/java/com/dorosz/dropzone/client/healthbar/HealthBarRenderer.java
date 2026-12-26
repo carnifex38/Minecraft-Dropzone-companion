@@ -99,6 +99,10 @@ public final class HealthBarRenderer {
 
     private HealthBarRenderer() {}
 
+    public static void forgetDrawnCompanions() {
+        VISIBLE.clear();
+    }
+
     public static void onRenderLevelStage(RenderLevelStageEvent event) {
         if (event.getStage() != DrawnOverShaders.stage()) {
             return;

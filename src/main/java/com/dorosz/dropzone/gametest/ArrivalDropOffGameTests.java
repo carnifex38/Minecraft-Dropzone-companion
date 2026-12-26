@@ -15,6 +15,7 @@ import com.dorosz.dropzone.entity.ModEntityTypes;
 import com.dorosz.dropzone.entity.WorkJob;
 import com.dorosz.dropzone.homebase.AssignedStorage;
 import com.dorosz.dropzone.homebase.ChestVisit;
+import com.dorosz.dropzone.homebase.ContainerAnimation;
 import com.dorosz.dropzone.worksite.ModWorkSiteBlocks;
 import com.dorosz.dropzone.worksite.WorkSiteKind;
 import com.dorosz.dropzone.worksite.WorkSiteMarkerBlock;
@@ -641,6 +642,30 @@ public final class ArrivalDropOffGameTests {
             helper.assertValueEqual(AssignedStorage.countItem(chest, Items.COBBLESTONE), 0, "nothing is stored without an arrival");
             helper.assertValueEqual(AssignedStorage.cargoCounts(companion).getOrDefault(Items.COBBLESTONE, 0), 20, "the bag is untouched");
             companion.discard();
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", batch = DAY_BATCH)
+    public static void aCompanionRemovedWhileItsDropOffChestIsOpenClosesTheLid(GameTestHelper helper) {
+        Rig rig = new Rig(helper);
+        BlockPos chestPos = rig.at(0, 2, 2);
+        rig.placeChest(chestPos);
+        helper.getLevel().addFreshEntity(rig.companion);
+        rig.companion.goalSelector.addGoal(6, rig.goal);
+
+        helper.runAfterDelay(1, () -> {
+            ContainerAnimation.open(helper.getLevel(), chestPos);
+            rig.visit.open(chestPos, 0);
+            helper.assertTrue(ContainerAnimation.isHeldOpen(helper.getLevel(), chestPos), "expected the chest to be held open before removal");
+
+            rig.companion.discard();
+
+            helper.assertFalse(
+                    ContainerAnimation.isHeldOpen(helper.getLevel(), chestPos),
+                    "a goal that makes its own chest trip must close its chest when the companion is removed mid-visit"
+            );
+            helper.assertFalse(rig.visit.isOpen(), "the visit must be cleared with the lid");
             helper.succeed();
         });
     }

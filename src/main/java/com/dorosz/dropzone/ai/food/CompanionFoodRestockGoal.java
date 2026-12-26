@@ -7,12 +7,13 @@ import java.util.Set;
 import com.dorosz.dropzone.entity.CompanionEntity;
 import com.dorosz.dropzone.homebase.ChestTripController;
 import com.dorosz.dropzone.homebase.ChestVisit;
+import com.dorosz.dropzone.homebase.OpenChestHolder;
 import com.dorosz.dropzone.worksite.FoodListEntry;
 
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.ai.goal.Goal;
 
-public class CompanionFoodRestockGoal extends Goal {
+public class CompanionFoodRestockGoal extends Goal implements OpenChestHolder {
     private static final long CHECK_INTERVAL_TICKS = 40L;
     private static final int TRIP_TIMEOUT_TICKS = 600;
 
@@ -69,7 +70,12 @@ public class CompanionFoodRestockGoal extends Goal {
 
     @Override
     public void stop() {
-        ChestTripController.abandon(this.companion, this.visit);
+        this.closeOpenChests();
         this.companion.markFoodRestockAttempt(this.companion.level().getGameTime());
+    }
+
+    @Override
+    public void closeOpenChests() {
+        ChestTripController.abandon(this.companion, this.visit);
     }
 }

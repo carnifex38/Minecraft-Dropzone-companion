@@ -10,11 +10,12 @@ import com.dorosz.dropzone.entity.CompanionMode;
 import com.dorosz.dropzone.entity.CompanionSleep;
 import com.dorosz.dropzone.homebase.ChestTripController;
 import com.dorosz.dropzone.homebase.ChestVisit;
+import com.dorosz.dropzone.homebase.OpenChestHolder;
 
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.ai.goal.Goal;
 
-public class CompanionFisherBedtimeDropOffGoal extends Goal {
+public class CompanionFisherBedtimeDropOffGoal extends Goal implements OpenChestHolder {
     private final CompanionEntity companion;
     private final ToLongFunction<ServerLevel> dayTime;
     private final ChestVisit visit = new ChestVisit();
@@ -76,7 +77,12 @@ public class CompanionFisherBedtimeDropOffGoal extends Goal {
 
     @Override
     public void stop() {
-        ChestTripController.abandon(this.companion, this.visit);
+        this.closeOpenChests();
         CompanionFishingController.catchStillHeld(this.companion);
+    }
+
+    @Override
+    public void closeOpenChests() {
+        ChestTripController.abandon(this.companion, this.visit);
     }
 }
