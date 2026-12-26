@@ -22,13 +22,18 @@ import net.minecraft.world.item.crafting.Recipe;
 public final class SiteWorkingMaterials {
     private SiteWorkingMaterials() {}
 
-    private static final Item[] PEN_SUPPLIES = {Items.WHEAT, Items.CARROT, Items.WHEAT_SEEDS, Items.BUCKET, Items.SHEARS};
+    private static final Item[] PEN_TOOLS = {Items.BUCKET, Items.SHEARS};
+    private static final Set<Item> PEN_FEED = Set.of(Items.WHEAT, Items.CARROT, Items.WHEAT_SEEDS);
+
+    public static Set<Item> keptByTheStack(ServerLevel level, WorkSiteMarkerBlockEntity site) {
+        return site.category() == WorkJob.HUSBANDRY ? PEN_FEED : FieldSeedReserve.plannedSeeds(level, site);
+    }
 
     public static Set<ResourceLocation> of(ServerLevel level, WorkSiteMarkerBlockEntity site) {
         Set<ResourceLocation> materials = new HashSet<>();
         WorkJob job = site.category();
         if (job == WorkJob.HUSBANDRY) {
-            for (Item supply : PEN_SUPPLIES) {
+            for (Item supply : PEN_TOOLS) {
                 materials.add(BuiltInRegistries.ITEM.getKey(supply));
             }
             return materials;

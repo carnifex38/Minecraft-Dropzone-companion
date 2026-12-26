@@ -10082,6 +10082,42 @@ public final class DropzoneGameTests {
     }
 
     @GameTest(template = "empty")
+    public static void courierLeavesOneStackOfFeedBesideAPenAndCarriesTheRestToTheStorehouse(GameTestHelper helper) {
+        CompanionEntity courier = setUpHomeCourier(helper);
+        BlockPos penMarker = helper.absolutePos(new BlockPos(8, 2, 8));
+        BlockPos penChest = helper.absolutePos(new BlockPos(9, 2, 8));
+        BlockPos storeMarker = helper.absolutePos(new BlockPos(12, 2, 2));
+        BlockPos storeChest = helper.absolutePos(new BlockPos(13, 2, 2));
+
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK, () -> {
+            placeFieldMarker(helper, penMarker);
+            WorkSiteMarkerBlockEntity pen = markerAt(helper, penMarker);
+            pen.setPlacedBy(ownerOf(courier));
+            pen.setCategory(WorkJob.HUSBANDRY);
+            Container chest = placeChest(helper, penChest);
+            chest.setItem(0, new ItemStack(Items.WHEAT, 64));
+            chest.setItem(1, new ItemStack(Items.SHEARS));
+            placeStorehouse(helper, courier, storeMarker, 3, 3, 3);
+            placeChest(helper, storeChest);
+        });
+        helper.runAfterDelay(WORKSHOP_PLACEMENT_TICK + 1, () -> {
+            Container chest = AssignedStorage.resolveContainerAt(helper.getLevel(), penChest).orElseThrow();
+            Container store = AssignedStorage.resolveContainerAt(helper.getLevel(), storeChest).orElseThrow();
+
+            helper.assertFalse(CompanionCourierController.isActive(courier), "one stack of wheat and the shears beside a pen are its supplies and must stay");
+
+            chest.setItem(2, new ItemStack(Items.WHEAT, 30));
+            helper.assertTrue(CompanionCourierController.isActive(courier), "wheat beyond one stack is harvest and is carried to the storehouse");
+            int ticks = runCourierUntilIdle(courier, penChest, 400);
+            helper.assertTrue(ticks < 400, "the haul should finish");
+            helper.assertValueEqual(AssignedStorage.countItem(chest, Items.WHEAT), FieldSeedReserve.KEPT_PER_SEED, "one stack of wheat stays beside the pen");
+            helper.assertValueEqual(AssignedStorage.countItem(store, Items.WHEAT), 30, "the rest reaches the storehouse");
+            helper.assertValueEqual(AssignedStorage.countItem(chest, Items.SHEARS), 1, "the shears stay");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
     public static void courierLeavesAStackOfAFieldsSeedAndBringsSeedWhenTheFieldHasNone(GameTestHelper helper) {
         CompanionEntity courier = setUpHomeCourier(helper);
         BlockPos fieldMarker = helper.absolutePos(new BlockPos(8, 2, 8));

@@ -15,7 +15,8 @@ public final class HusbandrySupplyController {
     private HusbandrySupplyController() {}
 
     private static final int WITHDRAW_TIMEOUT_TICKS = 600;
-    private static final int WITHDRAW_STACK_CAP = 64;
+    private static final int BUCKETS_CARRIED = 64;
+    public static final int FEED_CARRIED = 16;
 
     private static final Item[] BREEDING_FEED_ITEMS = {Items.WHEAT, Items.CARROT, Items.WHEAT_SEEDS};
 
@@ -23,18 +24,18 @@ public final class HusbandrySupplyController {
         return ChestTripController.tick(companion, ticksElapsed, WITHDRAW_TIMEOUT_TICKS, visit, chest -> {
             CompanionBreakController.depositCargoAtStop(companion, visit, chest);
             if (CompanionHusbandryController.isMilkingEnabled(companion)) {
-                withdrawIfAvailable(companion, chest, Items.BUCKET);
+                withdrawIfAvailable(companion, chest, Items.BUCKET, BUCKETS_CARRIED);
             }
             if (CompanionHusbandryController.isBreedAnimalsEnabled(companion)) {
                 for (Item food : BREEDING_FEED_ITEMS) {
-                    withdrawIfAvailable(companion, chest, food);
+                    withdrawIfAvailable(companion, chest, food, FEED_CARRIED);
                 }
             }
         });
     }
 
-    private static void withdrawIfAvailable(CompanionEntity companion, Container chest, Item item) {
-        int wanted = WITHDRAW_STACK_CAP - AssignedStorage.cargoCounts(companion).getOrDefault(item, 0);
+    private static void withdrawIfAvailable(CompanionEntity companion, Container chest, Item item, int carried) {
+        int wanted = carried - AssignedStorage.cargoCounts(companion).getOrDefault(item, 0);
         if (wanted <= 0) {
             return;
         }

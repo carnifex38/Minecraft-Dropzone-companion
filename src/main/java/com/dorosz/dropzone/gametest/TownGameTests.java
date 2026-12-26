@@ -125,7 +125,6 @@ public final class TownGameTests {
             pen.setCategory(WorkJob.HUSBANDRY);
             pen.setHusbandryWidth(5);
             pen.setHusbandryLength(5);
-            pen.setStockRules(List.of(keep(Items.WHEAT, 8), keep(Items.CARROT, 8), keep(Items.WHEAT_SEEDS, 8)));
             pens.add(pen);
             TunnelGeometry.Bounds penBounds = HusbandryGeometry.previewBounds(pen);
             Dropzone.LOGGER.info(LOG + "pen bounds {} to {} (test origin {})", rel(helper, penBounds.min()), rel(helper, penBounds.max()), at(helper, 0, 0, 0));

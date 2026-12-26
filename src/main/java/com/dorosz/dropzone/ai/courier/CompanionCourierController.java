@@ -195,7 +195,7 @@ public final class CompanionCourierController {
     private static Map<BlockPos, Set<Item>> fieldSeedsByChest(ServerLevel level, List<WorkSiteMarkerBlockEntity> jobSites, long now) {
         Map<BlockPos, Set<Item>> seedsByChest = new HashMap<>();
         for (WorkSiteMarkerBlockEntity site : jobSites) {
-            Set<Item> seeds = FieldSeedReserve.plannedSeeds(level, site);
+            Set<Item> seeds = SiteWorkingMaterials.keptByTheStack(level, site);
             if (seeds.isEmpty()) {
                 continue;
             }
