@@ -43,6 +43,9 @@ import net.minecraft.world.phys.Vec3;
 
 public final class FurnaceWorkController {
     public static final int BILL_BLOCKED_TICKS = 600;
+    public static final int WAITING_FOR_MATERIALS_TICKS = 100;
+    private static final double STILL_AT_THE_STATION_SQR = 9.0D;
+    private static final int CLAIM_RENEWAL_INTERVAL_TICKS = 200;
     public static final int STALL_TICKS = 400;
     public static final int COLLECT_TIMEOUT_TICKS = 100;
     private static final int TEND_GRACE_TICKS = 1200;
@@ -96,13 +99,9 @@ public final class FurnaceWorkController {
         }
         FurnaceWorkState state = this.state(companion);
         if (state.phase() != FurnaceWorkState.Phase.IDLE) {
-            return true;
+            return companion.mayWork(this.profile.job());
         }
         long now = level.getGameTime();
-        if (state.stationFailedUntilTick() > now) {
-            this.releaseSite(companion, level, state);
-            return false;
-        }
 
         WorkSiteMarkerBlockEntity claimed = this.resolveActiveSite(companion, level);
         List<WorkSiteMarkerBlockEntity> sites = claimed != null
@@ -117,11 +116,12 @@ public final class FurnaceWorkController {
         FurnaceRecipeIndex recipes = FurnaceRecipeIndex.of(level, this.profile);
 
         for (WorkSiteMarkerBlockEntity site : sites) {
-            FurnaceSiteGeometry.Stations stations = FurnaceSiteGeometry.findStations(level, site, this.profile.stations(), this.profile.usesCraftingTable());
-            if (!stations.hasProcessingStation() && stations.craftingTable() == null) {
+            FurnaceSiteGeometry.Stations found = FurnaceSiteGeometry.findStations(level, site, this.profile.stations(), this.profile.usesCraftingTable());
+            if (!found.hasProcessingStation() && found.craftingTable() == null) {
                 this.logIdle(companion, level, "{} {} {} at {} has no station of its kind within reach of the marker", site.getBlockPos());
                 continue;
             }
+            FurnaceSiteGeometry.Stations stations = withoutFailedStations(found, state, now);
             Optional<BlockPos> waiting = stations.stationNeedingCollection(level);
             if (waiting.isPresent()) {
                 StationKind kind = FurnaceSiteGeometry.kindAt(level, waiting.get(), this.profile.stations());
@@ -157,9 +157,15 @@ public final class FurnaceWorkController {
                 }
                 BillPlan planned = this.planBill(recipes, level, stations, item, available, wanted, site.stationFuel());
                 if (!planned.isPlanned()) {
-                    this.blockBill(companion, state, bill.item(), now, planned.failureReason());
+                    if (state.startWaitingForMaterials(bill.item(), now + WAITING_FOR_MATERIALS_TICKS)) {
+                        Dropzone.LOGGER.info(
+                                "{} {} cannot make {}: {}, looking again every {} ticks",
+                                this.logPrefix, companion.getUUID(), bill.item(), planned.failureReason(), WAITING_FOR_MATERIALS_TICKS
+                        );
+                    }
                     continue;
                 }
+                state.stopWaitingForMaterials(bill.item());
                 if (!this.claimSite(companion, state, site, claimed)) {
                     break;
                 }
@@ -180,6 +186,17 @@ public final class FurnaceWorkController {
             this.releaseSite(companion, level, state);
         }
         return false;
+    }
+
+    private static FurnaceSiteGeometry.Stations withoutFailedStations(FurnaceSiteGeometry.Stations found, FurnaceWorkState state, long now) {
+        Map<StationKind, BlockPos> usable = new HashMap<>();
+        found.positions().forEach((kind, pos) -> {
+            if (!state.isStationFailed(pos, now)) {
+                usable.put(kind, pos);
+            }
+        });
+        BlockPos table = found.craftingTable();
+        return new FurnaceSiteGeometry.Stations(found.order(), usable, table != null && state.isStationFailed(table, now) ? null : table);
     }
 
     private BillPlan planBill(
@@ -312,6 +329,12 @@ public final class FurnaceWorkController {
             return;
         }
         FurnaceWorkState state = this.state(companion);
+        if (state.phase() != FurnaceWorkState.Phase.IDLE && level.getGameTime() % CLAIM_RENEWAL_INTERVAL_TICKS == 0) {
+            WorkSiteMarkerBlockEntity site = this.resolveActiveSite(companion, level);
+            if (site != null) {
+                site.renewClaim(companion);
+            }
+        }
         switch (state.phase()) {
             case IDLE -> {
             }
@@ -431,12 +454,19 @@ public final class FurnaceWorkController {
             this.abandonStation(companion, level, state, "the station is gone");
             return;
         }
+        if (companion.distanceToSqr(Vec3.atBottomCenterOf(station)) > STILL_AT_THE_STATION_SQR) {
+            state.setPhase(FurnaceWorkState.Phase.APPROACH);
+            return;
+        }
         companion.getLookControl().setLookAt(Vec3.atCenterOf(station));
         int ticks = state.incrementTendTicks();
         this.collectOutput(companion, level, furnace, state);
         collectSpentFuelContainer(companion, level, furnace, kind, state);
         if (state.isCollectOnly()) {
-            if (!FurnaceSiteGeometry.needsCollection(furnace, kind) || ticks > COLLECT_TIMEOUT_TICKS) {
+            if (!FurnaceSiteGeometry.needsCollection(furnace, kind)) {
+                this.finishTending(companion, level, state);
+            } else if (ticks > COLLECT_TIMEOUT_TICKS) {
+                state.markStationFailed(station, level.getGameTime() + STATION_FAILED_TICKS);
                 this.finishTending(companion, level, state);
             }
             return;
@@ -472,6 +502,10 @@ public final class FurnaceWorkController {
             this.abandonStation(companion, level, state, "the crafting table is gone");
             return;
         }
+        if (companion.distanceToSqr(Vec3.atBottomCenterOf(table)) > STILL_AT_THE_STATION_SQR) {
+            state.setPhase(FurnaceWorkState.Phase.APPROACH);
+            return;
+        }
         companion.getLookControl().setLookAt(Vec3.atCenterOf(table));
         if (state.incrementCraftTimer() < TableCrafting.CRAFT_INTERVAL_TICKS) {
             return;
@@ -484,7 +518,7 @@ public final class FurnaceWorkController {
         companion.swing(InteractionHand.MAIN_HAND, true);
         level.playSound(null, table, SoundEvents.ITEM_PICKUP, SoundSource.NEUTRAL, 0.5F, 1.1F);
         state.completeCraft();
-        this.applyBillProgress(companion, level, state, state.resultCount());
+        this.applyBillProgress(companion, level, state.billItem(), state, state.resultCount());
         if (state.craftsRemaining() > 0) {
             return;
         }
@@ -509,8 +543,10 @@ public final class FurnaceWorkController {
         }
         companion.swing(InteractionHand.MAIN_HAND, true);
         level.playSound(null, state.stationPos(), SoundEvents.ITEM_PICKUP, SoundSource.NEUTRAL, 0.5F, 1.1F);
-        if (taken.is(state.result())) {
-            this.applyBillProgress(companion, level, state, moved);
+        if (state.isCollectOnly()) {
+            this.applyBillProgress(companion, level, BuiltInRegistries.ITEM.getKey(taken.getItem()), state, moved);
+        } else if (taken.is(state.result())) {
+            this.applyBillProgress(companion, level, state.billItem(), state, moved);
         }
     }
 
@@ -568,11 +604,17 @@ public final class FurnaceWorkController {
         Item ingredient = state.ingredient();
         Item fuel = state.fuelItem();
         if (ingredient != null && furnace.getItem(INPUT_SLOT).is(ingredient)) {
-            AssignedStorage.insertIntoCargo(companion, AssignedStorage.extract(furnace, ingredient, furnace.getItem(INPUT_SLOT).getCount(), INPUT_SLOT, INPUT_SLOT + 1));
+            takeBackWhatFits(companion, furnace, INPUT_SLOT);
         }
         if (fuel != null && furnace.getItem(FUEL_SLOT).is(fuel)) {
-            AssignedStorage.insertIntoCargo(companion, AssignedStorage.extract(furnace, fuel, furnace.getItem(FUEL_SLOT).getCount(), FUEL_SLOT, FUEL_SLOT + 1));
+            takeBackWhatFits(companion, furnace, FUEL_SLOT);
         }
+    }
+
+    private static void takeBackWhatFits(CompanionEntity companion, Container furnace, int slot) {
+        ItemStack taken = furnace.getItem(slot).copy();
+        furnace.setItem(slot, AssignedStorage.insertIntoCargo(companion, taken));
+        furnace.setChanged();
     }
 
     private void finishTending(CompanionEntity companion, ServerLevel level, FurnaceWorkState state) {
@@ -596,8 +638,7 @@ public final class FurnaceWorkController {
         furnace.recipesUsed.clear();
     }
 
-    private void applyBillProgress(CompanionEntity companion, ServerLevel level, FurnaceWorkState state, int produced) {
-        ResourceLocation billItem = state.billItem();
+    private void applyBillProgress(CompanionEntity companion, ServerLevel level, @Nullable ResourceLocation billItem, FurnaceWorkState state, int produced) {
         WorkSiteMarkerBlockEntity site = this.resolveActiveSite(companion, level);
         if (billItem == null || site == null) {
             return;
@@ -640,7 +681,10 @@ public final class FurnaceWorkController {
 
     private void abandonStation(CompanionEntity companion, ServerLevel level, FurnaceWorkState state, String reason) {
         Dropzone.LOGGER.info("{} {} abandoning its batch: {}", this.logPrefix, companion.getUUID(), reason);
-        state.markStationFailed(level.getGameTime() + STATION_FAILED_TICKS);
+        BlockPos station = state.stationPos();
+        if (station != null) {
+            state.markStationFailed(station, level.getGameTime() + STATION_FAILED_TICKS);
+        }
         finishBatch(companion, state);
     }
 
@@ -660,9 +704,12 @@ public final class FurnaceWorkController {
         FurnaceWorkState state = this.state(companion);
         ChestTripController.abandon(companion, state.chestVisit());
         if (reason == ControlLossReason.INTERRUPTED) {
+            if (state.phase() == FurnaceWorkState.Phase.SUPPLY) {
+                state.clearBatch();
+            }
             return;
         }
-        if (reason == ControlLossReason.YIELDED && companion.level() instanceof ServerLevel level) {
+        if (companion.level() instanceof ServerLevel level) {
             this.releaseSite(companion, level, state);
         }
         state.clearBatch();
@@ -676,7 +723,7 @@ public final class FurnaceWorkController {
 
     public boolean isReservedSupply(CompanionEntity companion, ItemStack stack) {
         FurnaceWorkState state = this.state(companion);
-        if (state.isCollectOnly()) {
+        if (state.isCollectOnly() || !companion.mayWork(this.profile.job())) {
             return false;
         }
         return switch (state.phase()) {

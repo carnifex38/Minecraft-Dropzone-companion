@@ -7764,11 +7764,25 @@ public final class DropzoneGameTests {
 
             CompanionCraftingController.onLoseControl(companion, ControlLossReason.INTERRUPTED);
             helper.assertTrue(site.isClaimedBy(companion), "a combat interruption keeps the workshop claim");
-            helper.assertTrue(companion.getCraftingState().phase() != CompanionCraftingState.Phase.IDLE, "an interruption keeps the batch to resume");
+            helper.assertValueEqual(
+                    companion.getCraftingState().phase(), CompanionCraftingState.Phase.IDLE,
+                    "an interruption on the walk to the chest drops the plan, since the route is gone"
+            );
+            helper.assertTrue(CompanionCraftingController.isActive(companion), "the bill must be planned again at once, not set aside");
 
             CompanionCraftingController.onLoseControl(companion, ControlLossReason.YIELDED);
             helper.assertFalse(site.isClaimed(), "yielding at a checkpoint must release the workshop for another crafter");
             helper.assertValueEqual(companion.getCraftingState().phase(), CompanionCraftingState.Phase.IDLE, "a yield drops the batch");
+
+            companion.getInventory().setItem(CompanionEntity.HOTBAR_SIZE, new ItemStack(Items.OAK_PLANKS, 8));
+            helper.assertTrue(CompanionCraftingController.isActive(companion), "expected a batch from the planks in cargo");
+            CompanionCraftingController.onLoseControl(companion, ControlLossReason.INTERRUPTED);
+            helper.assertValueEqual(
+                    companion.getCraftingState().phase(), CompanionCraftingState.Phase.APPROACH, "an interruption with the materials in hand keeps the batch"
+            );
+            CompanionCraftingController.onLoseControl(companion, ControlLossReason.RELEASED);
+            helper.assertFalse(site.isClaimed(), "leaving Home mode must release the workshop");
+            helper.assertValueEqual(companion.getCraftingState().phase(), CompanionCraftingState.Phase.IDLE, "leaving Home mode drops the batch");
             helper.succeed();
         });
     }
@@ -8594,7 +8608,16 @@ public final class DropzoneGameTests {
 
             COOK.onLoseControl(companion, ControlLossReason.INTERRUPTED);
             helper.assertTrue(kitchen.isClaimedBy(companion), "a combat interruption keeps the kitchen claim");
-            helper.assertTrue(state.isTableBatch() && state.phase() != FurnaceWorkState.Phase.IDLE, "an interruption keeps the table batch to resume");
+            helper.assertValueEqual(state.phase(), FurnaceWorkState.Phase.IDLE, "an interruption on the walk to the chest drops the plan, since the route is gone");
+            helper.assertTrue(COOK.isActive(companion), "the bill must be planned again at once, not set aside");
+
+            COOK.onLoseControl(companion, ControlLossReason.RELEASED);
+            helper.assertFalse(kitchen.isClaimed(), "leaving Home mode must release the kitchen");
+
+            companion.getInventory().setItem(CompanionEntity.HOTBAR_SIZE, new ItemStack(Items.WHEAT, 9));
+            helper.assertTrue(COOK.isActive(companion), "expected a table batch from the wheat in cargo");
+            COOK.onLoseControl(companion, ControlLossReason.INTERRUPTED);
+            helper.assertTrue(state.isTableBatch() && state.phase() == FurnaceWorkState.Phase.APPROACH, "an interruption with the materials in hand keeps the table batch");
 
             COOK.onLoseControl(companion, ControlLossReason.YIELDED);
             helper.assertFalse(kitchen.isClaimed(), "yielding at a checkpoint releases the kitchen for another cook");

@@ -1,8 +1,10 @@
 package com.dorosz.dropzone.ai.crafting;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 
 import javax.annotation.Nullable;
 
@@ -41,6 +43,7 @@ public final class CompanionCraftingState {
     private final ChestVisit chestVisit = new ChestVisit();
 
     private final Map<ResourceLocation, Long> blockedBillsUntil = new HashMap<>();
+    private final Set<ResourceLocation> billsWaitingForMaterials = new HashSet<>();
     private long tableFailedUntilTick = Long.MIN_VALUE;
 
     @Nullable
@@ -141,6 +144,15 @@ public final class CompanionCraftingState {
         return this.chestVisit;
     }
 
+    public boolean startWaitingForMaterials(ResourceLocation item, long untilTick) {
+        this.blockedBillsUntil.put(item, untilTick);
+        return this.billsWaitingForMaterials.add(item);
+    }
+
+    public void stopWaitingForMaterials(ResourceLocation item) {
+        this.billsWaitingForMaterials.remove(item);
+    }
+
     public void blockBill(ResourceLocation item, long untilTick) {
         this.blockedBillsUntil.put(item, untilTick);
     }
@@ -173,6 +185,7 @@ public final class CompanionCraftingState {
         this.clearBatch();
         this.clearActiveSite();
         this.blockedBillsUntil.clear();
+        this.billsWaitingForMaterials.clear();
         this.tableFailedUntilTick = Long.MIN_VALUE;
     }
 }

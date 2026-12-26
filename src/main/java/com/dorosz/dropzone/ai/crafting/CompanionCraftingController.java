@@ -38,6 +38,9 @@ public final class CompanionCraftingController {
     private CompanionCraftingController() {}
 
     public static final int BILL_BLOCKED_TICKS = 600;
+    public static final int WAITING_FOR_MATERIALS_TICKS = 100;
+    private static final double STILL_AT_THE_TABLE_SQR = 9.0D;
+    private static final int CLAIM_RENEWAL_INTERVAL_TICKS = 200;
     private static final double TABLE_ARRIVAL_SQR = 3.0625D;
     private static final double SPEED_MODIFIER = 1.0D;
     private static final int APPROACH_TIMEOUT_TICKS = 200;
@@ -51,7 +54,7 @@ public final class CompanionCraftingController {
         }
         CompanionCraftingState state = companion.getCraftingState();
         if (state.phase() != CompanionCraftingState.Phase.IDLE) {
-            return true;
+            return companion.mayWork(WorkJob.CRAFTING);
         }
         long now = level.getGameTime();
         if (state.tableFailedUntilTick() > now) {
@@ -98,13 +101,15 @@ public final class CompanionCraftingController {
                 }
                 Optional<CraftPlanner.Plan> plan = CraftPlanner.plan(recipes, level.registryAccess(), item, available, wanted, TableCrafting.MAX_CRAFTS_PER_BATCH);
                 if (plan.isEmpty()) {
-                    state.blockBill(bill.item(), now + BILL_BLOCKED_TICKS);
-                    Dropzone.LOGGER.info(
-                            "[dropzone-crafting] {} cannot craft {}: no recipe is satisfiable from cargo and the assigned chest, retrying in {} ticks",
-                            companion.getUUID(), bill.item(), BILL_BLOCKED_TICKS
-                    );
+                    if (state.startWaitingForMaterials(bill.item(), now + WAITING_FOR_MATERIALS_TICKS)) {
+                        Dropzone.LOGGER.info(
+                                "[dropzone-crafting] {} cannot craft {}: no recipe is satisfiable from cargo and the assigned chest, looking again every {} ticks",
+                                companion.getUUID(), bill.item(), WAITING_FOR_MATERIALS_TICKS
+                        );
+                    }
                     continue;
                 }
+                state.stopWaitingForMaterials(bill.item());
                 if (workshop != claimed) {
                     if (!workshop.tryClaim(companion)) {
                         break;
@@ -150,6 +155,12 @@ public final class CompanionCraftingController {
             return;
         }
         CompanionCraftingState state = companion.getCraftingState();
+        if (state.phase() != CompanionCraftingState.Phase.IDLE && level.getGameTime() % CLAIM_RENEWAL_INTERVAL_TICKS == 0) {
+            WorkSiteMarkerBlockEntity workshop = resolveActiveWorkshop(companion, level);
+            if (workshop != null) {
+                workshop.renewClaim(companion);
+            }
+        }
         switch (state.phase()) {
             case IDLE -> {
             }
@@ -209,6 +220,10 @@ public final class CompanionCraftingController {
         BlockPos table = state.tablePos();
         if (table == null || !TableCrafting.isCraftingTable(level, table)) {
             abandonTable(companion, level, state, "the crafting table is gone");
+            return;
+        }
+        if (companion.distanceToSqr(Vec3.atBottomCenterOf(table)) > STILL_AT_THE_TABLE_SQR) {
+            state.setPhase(CompanionCraftingState.Phase.APPROACH);
             return;
         }
         companion.getLookControl().setLookAt(Vec3.atCenterOf(table));
@@ -290,9 +305,12 @@ public final class CompanionCraftingController {
         CompanionCraftingState state = companion.getCraftingState();
         ChestTripController.abandon(companion, state.chestVisit());
         if (reason == ControlLossReason.INTERRUPTED) {
+            if (state.phase() == CompanionCraftingState.Phase.SUPPLY) {
+                state.clearBatch();
+            }
             return;
         }
-        if (reason == ControlLossReason.YIELDED && companion.level() instanceof ServerLevel level) {
+        if (companion.level() instanceof ServerLevel level) {
             releaseWorkshop(companion, level, state);
         }
         state.clearBatch();
@@ -306,6 +324,9 @@ public final class CompanionCraftingController {
 
     public static boolean isReservedMaterial(CompanionEntity companion, ItemStack stack) {
         CompanionCraftingState state = companion.getCraftingState();
+        if (!companion.mayWork(WorkJob.CRAFTING)) {
+            return false;
+        }
         return switch (state.phase()) {
             case SUPPLY, APPROACH, CRAFT -> state.perCraft().containsKey(stack.getItem());
             case IDLE, DELIVER -> false;

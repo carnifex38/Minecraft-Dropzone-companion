@@ -344,6 +344,16 @@ public final class CompanionCourierController {
     }
 
     private static void tickDeliver(CompanionEntity companion, ServerLevel level, CompanionCourierState state) {
+        if (!state.chestVisit().isOpen() && !state.chestVisit().hasRoute()) {
+            Optional<BlockPos> destination = state.taskKind() == CompanionCourierState.TaskKind.HAUL
+                    ? haulDestination(companion, level, state)
+                    : deliveryDestination(companion, level, state);
+            if (destination.isEmpty()) {
+                finishTask(companion, level, state, false, "the goods could not be taken the rest of the way after an interruption");
+                return;
+            }
+            state.chestVisit().beginRoute(List.of(destination.get()));
+        }
         int ticks = state.incrementTripTicks();
         boolean tripOver = ChestTripController.tick(companion, ticks, TRIP_TIMEOUT_TICKS, state.chestVisit(), chest -> deliver(companion, chest, state));
         if (tripOver) {

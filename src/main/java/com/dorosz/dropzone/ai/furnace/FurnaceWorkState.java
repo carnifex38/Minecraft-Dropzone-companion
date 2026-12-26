@@ -1,8 +1,10 @@
 package com.dorosz.dropzone.ai.furnace;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 
 import javax.annotation.Nullable;
 
@@ -63,7 +65,8 @@ public final class FurnaceWorkState {
     private final ChestVisit chestVisit = new ChestVisit();
 
     private final Map<ResourceLocation, Long> blockedBillsUntil = new HashMap<>();
-    private long stationFailedUntilTick = Long.MIN_VALUE;
+    private final Set<ResourceLocation> billsWaitingForMaterials = new HashSet<>();
+    private final Map<BlockPos, Long> stationsFailedUntil = new HashMap<>();
 
     @Nullable
     public BlockPos activeSitePos() {
@@ -287,6 +290,15 @@ public final class FurnaceWorkState {
         return this.chestVisit;
     }
 
+    public boolean startWaitingForMaterials(ResourceLocation item, long untilTick) {
+        this.blockedBillsUntil.put(item, untilTick);
+        return this.billsWaitingForMaterials.add(item);
+    }
+
+    public void stopWaitingForMaterials(ResourceLocation item) {
+        this.billsWaitingForMaterials.remove(item);
+    }
+
     public void blockBill(ResourceLocation item, long untilTick) {
         this.blockedBillsUntil.put(item, untilTick);
     }
@@ -307,18 +319,27 @@ public final class FurnaceWorkState {
         this.blockedBillsUntil.values().removeIf(until -> until <= now);
     }
 
-    public long stationFailedUntilTick() {
-        return this.stationFailedUntilTick;
+    public boolean isStationFailed(BlockPos station, long now) {
+        Long until = this.stationsFailedUntil.get(station);
+        if (until == null) {
+            return false;
+        }
+        if (until <= now) {
+            this.stationsFailedUntil.remove(station);
+            return false;
+        }
+        return true;
     }
 
-    public void markStationFailed(long untilTick) {
-        this.stationFailedUntilTick = untilTick;
+    public void markStationFailed(BlockPos station, long untilTick) {
+        this.stationsFailedUntil.put(station.immutable(), untilTick);
     }
 
     public void reset() {
         this.clearBatch();
         this.clearActiveSite();
         this.blockedBillsUntil.clear();
-        this.stationFailedUntilTick = Long.MIN_VALUE;
+        this.billsWaitingForMaterials.clear();
+        this.stationsFailedUntil.clear();
     }
 }
