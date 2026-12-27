@@ -34,9 +34,9 @@ public final class WorkSitePreviewRenderer {
 
     private record ColorSet(float fillR, float fillG, float fillB, float fillA, float outlineR, float outlineG, float outlineB, float outlineA) {}
 
-    private static final ColorSet CORE_COLORS = new ColorSet(0.2F, 0.8F, 1.0F, 0.6F, 0.15F, 0.35F, 1.0F, 0.75F);
-    private static final ColorSet BRANCH_COLORS = new ColorSet(0.3F, 1.0F, 0.3F, 0.6F, 0.2F, 0.85F, 0.2F, 0.75F);
-    private static final ColorSet STAIRCASE_COLORS = new ColorSet(1.0F, 0.65F, 0.15F, 0.6F, 1.0F, 0.5F, 0.05F, 0.75F);
+    private static final ColorSet CORE_COLORS = new ColorSet(0.2F, 0.8F, 1.0F, 0.2F, 0.15F, 0.35F, 1.0F, 0.75F);
+    private static final ColorSet BRANCH_COLORS = new ColorSet(0.3F, 1.0F, 0.3F, 0.2F, 0.2F, 0.85F, 0.2F, 0.75F);
+    private static final ColorSet STAIRCASE_COLORS = new ColorSet(1.0F, 0.65F, 0.15F, 0.2F, 1.0F, 0.5F, 0.05F, 0.75F);
     private static final ColorSet SITE_STORAGE_COLORS = new ColorSet(0.8F, 0.4F, 1.0F, 0.0F, 0.7F, 0.3F, 0.95F, 0.6F);
 
     private static final double OUTLINE_HALF_THICKNESS = 0.03D;
