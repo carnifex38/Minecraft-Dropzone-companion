@@ -26,25 +26,23 @@ import net.minecraft.client.renderer.RenderStateShard;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.debug.DebugRenderer;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 
 public final class WorkSitePreviewRenderer {
     private WorkSitePreviewRenderer() {}
 
-    private record ColorSet(float fillR, float fillG, float fillB, float fillA, float gridR, float gridG, float gridB, float gridA) {}
+    private record ColorSet(float fillR, float fillG, float fillB, float fillA, float outlineR, float outlineG, float outlineB, float outlineA) {}
 
     private static final ColorSet CORE_COLORS = new ColorSet(0.2F, 0.8F, 1.0F, 0.6F, 0.15F, 0.35F, 1.0F, 0.75F);
     private static final ColorSet BRANCH_COLORS = new ColorSet(0.3F, 1.0F, 0.3F, 0.6F, 0.2F, 0.85F, 0.2F, 0.75F);
     private static final ColorSet STAIRCASE_COLORS = new ColorSet(1.0F, 0.65F, 0.15F, 0.6F, 1.0F, 0.5F, 0.05F, 0.75F);
-    private static final ColorSet SITE_STORAGE_COLORS = new ColorSet(0.8F, 0.4F, 1.0F, 0.25F, 0.7F, 0.3F, 0.95F, 0.6F);
+    private static final ColorSet SITE_STORAGE_COLORS = new ColorSet(0.8F, 0.4F, 1.0F, 0.0F, 0.7F, 0.3F, 0.95F, 0.6F);
 
-    private static final double GRID_LINE_HALF_THICKNESS = 0.02D;
-    private static final double GRID_FACE_OFFSET = 0.05D;
+    private static final double OUTLINE_HALF_THICKNESS = 0.03D;
 
-    private static final RenderType GRID_RENDER_TYPE = RenderType.create(
-            "dropzone_worksite_preview_grid",
+    private static final RenderType OUTLINE_RENDER_TYPE = RenderType.create(
+            "dropzone_worksite_preview_outline",
             DefaultVertexFormat.POSITION_COLOR,
             VertexFormat.Mode.QUADS,
             256,
@@ -139,82 +137,62 @@ public final class WorkSitePreviewRenderer {
     private static void renderPiece(
             PoseStack poseStack, MultiBufferSource.BufferSource bufferSource, Camera camera, TunnelGeometry.Bounds bounds, ColorSet colors
     ) {
-        DebugRenderer.renderFilledBox(
-                poseStack, bufferSource, bounds.min(), bounds.max(), colors.fillR(), colors.fillG(), colors.fillB(), colors.fillA()
-        );
-        renderGrid(poseStack, bufferSource, camera, bounds, colors);
-    }
-
-    private static void renderGrid(PoseStack poseStack, MultiBufferSource.BufferSource bufferSource, Camera camera, TunnelGeometry.Bounds bounds, ColorSet colors) {
-        double minX = bounds.min().getX();
-        double maxX = bounds.max().getX() + 1;
-        double minY = bounds.min().getY();
-        double maxY = bounds.max().getY() + 1;
-        double minZ = bounds.min().getZ();
-        double maxZ = bounds.max().getZ() + 1;
-
-        VertexConsumer consumer = bufferSource.getBuffer(GRID_RENDER_TYPE);
-        Vec3 cameraOffset = camera.getPosition().reverse();
-
-        renderFace(poseStack, consumer, cameraOffset, Direction.Axis.X, minX - GRID_FACE_OFFSET, minY, maxY, minZ, maxZ, colors);
-        renderFace(poseStack, consumer, cameraOffset, Direction.Axis.X, maxX + GRID_FACE_OFFSET, minY, maxY, minZ, maxZ, colors);
-        renderFace(poseStack, consumer, cameraOffset, Direction.Axis.Y, minY - GRID_FACE_OFFSET, minX, maxX, minZ, maxZ, colors);
-        renderFace(poseStack, consumer, cameraOffset, Direction.Axis.Y, maxY + GRID_FACE_OFFSET, minX, maxX, minZ, maxZ, colors);
-        renderFace(poseStack, consumer, cameraOffset, Direction.Axis.Z, minZ - GRID_FACE_OFFSET, minX, maxX, minY, maxY, colors);
-        renderFace(poseStack, consumer, cameraOffset, Direction.Axis.Z, maxZ + GRID_FACE_OFFSET, minX, maxX, minY, maxY, colors);
-    }
-
-    private static void renderFace(
-            PoseStack poseStack, VertexConsumer consumer, Vec3 cameraOffset, Direction.Axis fixedAxis,
-            double fixedValue, double aMin, double aMax, double bMin, double bMax, ColorSet colors
-    ) {
-        for (double aBoundary = aMin + 1; aBoundary < aMax; aBoundary += 1) {
-            renderGridQuad(poseStack, consumer, cameraOffset, fixedAxis, fixedValue, aBoundary - GRID_LINE_HALF_THICKNESS, aBoundary + GRID_LINE_HALF_THICKNESS, bMin, bMax, colors);
+        if (colors.fillA() > 0.0F) {
+            DebugRenderer.renderFilledBox(
+                    poseStack, bufferSource, bounds.min(), bounds.max(), colors.fillR(), colors.fillG(), colors.fillB(), colors.fillA()
+            );
         }
-        for (double bBoundary = bMin + 1; bBoundary < bMax; bBoundary += 1) {
-            renderGridQuad(poseStack, consumer, cameraOffset, fixedAxis, fixedValue, aMin, aMax, bBoundary - GRID_LINE_HALF_THICKNESS, bBoundary + GRID_LINE_HALF_THICKNESS, colors);
-        }
+        renderOutline(poseStack, bufferSource, camera, bounds, colors);
     }
 
-    private static void renderGridQuad(
-            PoseStack poseStack, VertexConsumer consumer, Vec3 cameraOffset, Direction.Axis fixedAxis,
-            double fixedValue, double aMin, double aMax, double bMin, double bMax, ColorSet colors
-    ) {
+    private static void renderOutline(PoseStack poseStack, MultiBufferSource.BufferSource bufferSource, Camera camera, TunnelGeometry.Bounds bounds, ColorSet colors) {
+        Vec3 cameraPosition = camera.getPosition();
+        float minX = (float) (bounds.min().getX() - cameraPosition.x);
+        float maxX = (float) (bounds.max().getX() + 1 - cameraPosition.x);
+        float minY = (float) (bounds.min().getY() - cameraPosition.y);
+        float maxY = (float) (bounds.max().getY() + 1 - cameraPosition.y);
+        float minZ = (float) (bounds.min().getZ() - cameraPosition.z);
+        float maxZ = (float) (bounds.max().getZ() + 1 - cameraPosition.z);
+        float t = (float) OUTLINE_HALF_THICKNESS;
+
+        VertexConsumer consumer = bufferSource.getBuffer(OUTLINE_RENDER_TYPE);
         PoseStack.Pose pose = poseStack.last();
-        switch (fixedAxis) {
-            case X -> {
-                float x = (float) (fixedValue + cameraOffset.x);
-                float y0 = (float) (aMin + cameraOffset.y);
-                float y1 = (float) (aMax + cameraOffset.y);
-                float z0 = (float) (bMin + cameraOffset.z);
-                float z1 = (float) (bMax + cameraOffset.z);
-                consumer.addVertex(pose, x, y0, z0).setColor(colors.gridR(), colors.gridG(), colors.gridB(), colors.gridA());
-                consumer.addVertex(pose, x, y0, z1).setColor(colors.gridR(), colors.gridG(), colors.gridB(), colors.gridA());
-                consumer.addVertex(pose, x, y1, z1).setColor(colors.gridR(), colors.gridG(), colors.gridB(), colors.gridA());
-                consumer.addVertex(pose, x, y1, z0).setColor(colors.gridR(), colors.gridG(), colors.gridB(), colors.gridA());
-            }
-            case Y -> {
-                float y = (float) (fixedValue + cameraOffset.y);
-                float x0 = (float) (aMin + cameraOffset.x);
-                float x1 = (float) (aMax + cameraOffset.x);
-                float z0 = (float) (bMin + cameraOffset.z);
-                float z1 = (float) (bMax + cameraOffset.z);
-                consumer.addVertex(pose, x0, y, z0).setColor(colors.gridR(), colors.gridG(), colors.gridB(), colors.gridA());
-                consumer.addVertex(pose, x0, y, z1).setColor(colors.gridR(), colors.gridG(), colors.gridB(), colors.gridA());
-                consumer.addVertex(pose, x1, y, z1).setColor(colors.gridR(), colors.gridG(), colors.gridB(), colors.gridA());
-                consumer.addVertex(pose, x1, y, z0).setColor(colors.gridR(), colors.gridG(), colors.gridB(), colors.gridA());
-            }
-            case Z -> {
-                float z = (float) (fixedValue + cameraOffset.z);
-                float x0 = (float) (aMin + cameraOffset.x);
-                float x1 = (float) (aMax + cameraOffset.x);
-                float y0 = (float) (bMin + cameraOffset.y);
-                float y1 = (float) (bMax + cameraOffset.y);
-                consumer.addVertex(pose, x0, y0, z).setColor(colors.gridR(), colors.gridG(), colors.gridB(), colors.gridA());
-                consumer.addVertex(pose, x1, y0, z).setColor(colors.gridR(), colors.gridG(), colors.gridB(), colors.gridA());
-                consumer.addVertex(pose, x1, y1, z).setColor(colors.gridR(), colors.gridG(), colors.gridB(), colors.gridA());
-                consumer.addVertex(pose, x0, y1, z).setColor(colors.gridR(), colors.gridG(), colors.gridB(), colors.gridA());
+
+        for (float y : new float[] {minY, maxY}) {
+            for (float z : new float[] {minZ, maxZ}) {
+                addBeam(consumer, pose, minX - t, y - t, z - t, maxX + t, y + t, z + t, colors);
             }
         }
+        for (float x : new float[] {minX, maxX}) {
+            for (float z : new float[] {minZ, maxZ}) {
+                addBeam(consumer, pose, x - t, minY + t, z - t, x + t, maxY - t, z + t, colors);
+            }
+        }
+        for (float x : new float[] {minX, maxX}) {
+            for (float y : new float[] {minY, maxY}) {
+                addBeam(consumer, pose, x - t, y - t, minZ + t, x + t, y + t, maxZ - t, colors);
+            }
+        }
+    }
+
+    private static void addBeam(
+            VertexConsumer consumer, PoseStack.Pose pose, float x0, float y0, float z0, float x1, float y1, float z1, ColorSet colors
+    ) {
+        addQuad(consumer, pose, colors, x0, y0, z0, x0, y0, z1, x0, y1, z1, x0, y1, z0);
+        addQuad(consumer, pose, colors, x1, y0, z0, x1, y0, z1, x1, y1, z1, x1, y1, z0);
+        addQuad(consumer, pose, colors, x0, y0, z0, x0, y0, z1, x1, y0, z1, x1, y0, z0);
+        addQuad(consumer, pose, colors, x0, y1, z0, x0, y1, z1, x1, y1, z1, x1, y1, z0);
+        addQuad(consumer, pose, colors, x0, y0, z0, x1, y0, z0, x1, y1, z0, x0, y1, z0);
+        addQuad(consumer, pose, colors, x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1);
+    }
+
+    private static void addQuad(
+            VertexConsumer consumer, PoseStack.Pose pose, ColorSet colors,
+            float ax, float ay, float az, float bx, float by, float bz, float cx, float cy, float cz, float dx, float dy, float dz
+    ) {
+        consumer.addVertex(pose, ax, ay, az).setColor(colors.outlineR(), colors.outlineG(), colors.outlineB(), colors.outlineA());
+        consumer.addVertex(pose, bx, by, bz).setColor(colors.outlineR(), colors.outlineG(), colors.outlineB(), colors.outlineA());
+        consumer.addVertex(pose, cx, cy, cz).setColor(colors.outlineR(), colors.outlineG(), colors.outlineB(), colors.outlineA());
+        consumer.addVertex(pose, dx, dy, dz).setColor(colors.outlineR(), colors.outlineG(), colors.outlineB(), colors.outlineA());
     }
 }

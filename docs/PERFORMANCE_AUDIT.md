@@ -263,7 +263,7 @@ Update the Status of an entry whenever it is fixed, dismissed, or re-measured, a
 
 ### C5 - Work-site preview mesh rebuilt per frame (client)
 
-- Where: `client/debug/WorkSitePreviewRenderer.java` `renderGrid` (144) emits every grid quad for every visible site each frame (a maximum branch mine is about 20k quads).
+- Where: `client/debug/WorkSitePreviewRenderer.java` `renderGrid` (144) emitted every grid quad for every visible site each frame (a maximum branch mine was about 20k quads). Since 2026-12-27 the grid is gone: `renderOutline` emits 72 quads per piece (twelve edge beams), still rebuilt each frame.
 - Fix: cache a `VertexBuffer` keyed by the marker's `settingsVersion`.
 - Status: Open
 
