@@ -34,6 +34,7 @@ public class CompanionFollowGoal extends FollowOwnerGoal {
     private long lastFailedRepathTick = Long.MIN_VALUE;
     private long lastRepathTick = Long.MIN_VALUE;
     private boolean canContinueToUseJustReturnedFalse;
+    private boolean catchingUp;
 
     public CompanionFollowGoal(CompanionEntity companion, double speedModifier, float startDistance, float stopDistance) {
         super(companion, speedModifier, startDistance, stopDistance);
@@ -70,6 +71,7 @@ public class CompanionFollowGoal extends FollowOwnerGoal {
     public void start() {
         super.start();
         this.timeToRecalcPath = 0;
+        this.catchingUp = false;
         if (DebugSettings.hasPathDebugViewers()) {
             Dropzone.LOGGER.info("[dropzone-follow] {} start()", this.companion.getUUID());
         }
@@ -93,7 +95,9 @@ public class CompanionFollowGoal extends FollowOwnerGoal {
                 this.moveToFollowTarget(owner);
             }
         }
-        this.companion.setSprintToMatchOwner(owner.isSprinting());
+        this.catchingUp = CatchUpSprint.keepsSprinting(this.catchingUp, this.companion.distanceToSqr(owner),
+                this.companion.distanceToSqr(followTarget(this.companion, owner)));
+        this.companion.setSprintToMatchOwner(owner.isSprinting() || this.catchingUp);
     }
 
     @Override
@@ -122,6 +126,7 @@ public class CompanionFollowGoal extends FollowOwnerGoal {
             }
         }
         this.canContinueToUseJustReturnedFalse = false;
+        this.catchingUp = false;
         this.companion.setSprintToMatchOwner(false);
         super.stop();
     }
