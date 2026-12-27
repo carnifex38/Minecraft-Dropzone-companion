@@ -3296,3 +3296,7 @@ Pinned by `BranchMineStaircaseGameTests` (Height 2 with three floors, Height 4 w
 ## Work tab switch hints (2026-12-27)
 
 The maintainer asked for "a hint for free roam mining and what it exactly does" and "a tip for mining while following and how this and fishing still works even if the job is turned off". `WorkToggleDef` takes an optional hint key, shown as a hover tooltip on the switch row: Free-Roam Mining, Mine While Following and Fish While Following have one (`dropzone.work_toggle.*.hint`). Not seen in the game.
+
+## Sparring bell blocks routes (2026-12-27)
+
+The maintainer asked whether companions "know that the bell and worksites are blocks". Work Site markers are full cubes, so the pathfinder already treats them as solid. The bell's collision is a 10-pixel post, and vanilla `isPathfindable` calls any block whose collision is not a full cube open for land routes, so a route could go through the bell's cell and the companion bumped into the post. `SparringBellBlock.isPathfindable` now returns false, which makes the cell `BLOCKED`. Sparring pads are left open on purpose ("ignore the sparring pads, they work just fine"). Pinned by `SparringBellPathfindingGameTests` (a route across a floor with a bell in the straight line; before the fix it failed with "the route walks through the bell's own block at step 3"). Not seen in the game.
