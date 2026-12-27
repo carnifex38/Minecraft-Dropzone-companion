@@ -250,7 +250,11 @@ public class CompanionScreen extends Screen {
 
     private record WorkChipGroupDef(String label, ItemCategory category, boolean blacklist) {}
 
-    private record WorkToggleDef(String label) {}
+    private record WorkToggleDef(String label, String hint) {
+        WorkToggleDef(String label) {
+            this(label, null);
+        }
+    }
 
     private record WorkCategoryDef(
             WorkJob job, String label, Item icon,
@@ -299,8 +303,8 @@ public class CompanionScreen extends Screen {
                             new WorkSliderDef("dropzone.slider.following_range", CompanionOpportunisticMiningGoal.RANGE_STEPS, "dropzone.unit.blocks")
                     ),
                     List.of(
-                            new WorkToggleDef("dropzone.work_toggle.free_roam_mining"),
-                            new WorkToggleDef("dropzone.work_toggle.mine_while_following")
+                            new WorkToggleDef("dropzone.work_toggle.free_roam_mining", "dropzone.work_toggle.free_roam_mining.hint"),
+                            new WorkToggleDef("dropzone.work_toggle.mine_while_following", "dropzone.work_toggle.mine_while_following.hint")
                     ),
                     List.of(
                             new WorkChipGroupDef("dropzone.chip_group.white_ores", ItemCategory.ORES, false),
@@ -311,7 +315,7 @@ public class CompanionScreen extends Screen {
             new WorkCategoryDef(
                     WorkJob.FISHING, "dropzone.job.fishing", Items.FISHING_ROD,
                     List.of(new WorkSliderDef("dropzone.slider.idle_radius", CompanionOpportunisticFishingGoal.IDLE_RADIUS_STEPS, "dropzone.unit.blocks")),
-                    List.of(new WorkToggleDef("dropzone.work_toggle.fish_while_following")),
+                    List.of(new WorkToggleDef("dropzone.work_toggle.fish_while_following", "dropzone.work_toggle.fish_while_following.hint")),
                     List.of(),
                     "dropzone.work_hint.fishing"
             ),
@@ -1664,10 +1668,13 @@ public class CompanionScreen extends Screen {
         }
 
         for (int toggleIndex = 0; toggleIndex < def.taskToggles().size(); toggleIndex++) {
-            String labelKey = def.taskToggles().get(toggleIndex).label();
+            WorkToggleDef toggleDef = def.taskToggles().get(toggleIndex);
             boolean on = state.taskToggleStates[toggleIndex];
             int currentToggleIndex = toggleIndex;
-            y = this.addToggleRow(x, y, w, labelKey, on, value -> this.setWorkTaskToggle(def, state, currentToggleIndex, value));
+            y = this.addToggleRow(x, y, w, toggleDef.label(), on, value -> this.setWorkTaskToggle(def, state, currentToggleIndex, value));
+            if (toggleDef.hint() != null) {
+                this.cardWidgets.get(this.cardWidgets.size() - 1).setTooltip(Tooltip.create(Component.translatable(toggleDef.hint())));
+            }
         }
 
         for (int groupIndex = 0; groupIndex < def.chipGroups().size(); groupIndex++) {

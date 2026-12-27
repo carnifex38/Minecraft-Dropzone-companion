@@ -1253,6 +1253,8 @@ public final class DropzoneGameTests {
         helper.succeed();
     }
 
+    private static final int BLOCKS_ABOVE_A_STAIR_CELL_TO_WORK_IT_FROM = 2;
+
     private static CompanionEntity setUpHomeMiner(GameTestHelper helper) {
         CompanionEntity companion = createCompanion(helper);
         BlockPos home = helper.absolutePos(new BlockPos(0, 2, 0));
@@ -4043,7 +4045,7 @@ public final class DropzoneGameTests {
             while (CompanionMiningController.isActive(companion) && iterations < maxIterations) {
                 BlockPos target = companion.getMiningState().targetPos();
                 if (target != null) {
-                    companion.setPos(target.getX() + 0.5, target.getY(), target.getZ() + 0.5);
+                    companion.setPos(target.getX() + 0.5, target.getY() + BLOCKS_ABOVE_A_STAIR_CELL_TO_WORK_IT_FROM, target.getZ() + 0.5);
                 }
                 CompanionMiningController.tick(companion);
                 iterations++;
@@ -4134,7 +4136,7 @@ public final class DropzoneGameTests {
                 }
                 BlockPos target = companion.getMiningState().targetPos();
                 if (target != null) {
-                    companion.setPos(target.getX() + 0.5, target.getY(), target.getZ() + 0.5);
+                    companion.setPos(target.getX() + 0.5, target.getY() + BLOCKS_ABOVE_A_STAIR_CELL_TO_WORK_IT_FROM, target.getZ() + 0.5);
                 }
                 CompanionMiningController.tick(companion);
                 iterations++;
@@ -4209,7 +4211,7 @@ public final class DropzoneGameTests {
                 } else {
                     BlockPos target = companion.getMiningState().targetPos();
                     if (target != null) {
-                        companion.setPos(target.getX() + 0.5, target.getY(), target.getZ() + 0.5);
+                        companion.setPos(target.getX() + 0.5, target.getY() + BLOCKS_ABOVE_A_STAIR_CELL_TO_WORK_IT_FROM, target.getZ() + 0.5);
                     }
                 }
                 CompanionMiningController.tick(companion);

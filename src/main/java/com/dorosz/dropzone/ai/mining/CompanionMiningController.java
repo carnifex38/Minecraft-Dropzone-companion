@@ -82,6 +82,7 @@ public final class CompanionMiningController {
     private static final float SCOUT_PROBE_RANGE = 72.0F;
     private static final int SCOUT_PROBE_NODES = 1024;
     private static final int APPROACH_TIMEOUT_TICKS = 100;
+    private static final int STEP_ASIDE_RETRY_TICKS = 10;
     private static final double SUPPORT_PROBE_DEPTH = 1.0E-3D;
     private static final int TICKS_PER_APPROACH_BLOCK = 5;
     private static final int STUCK_WARNING_TICKS = 40;
@@ -227,6 +228,10 @@ public final class CompanionMiningController {
         if (state.activeSitePos() == null) {
             companion.getNavigation().stop();
         }
+        if (state.activeSiteTask() == WorkSiteJobType.BRANCH && wouldPlaceABlockOnItself(companion, serverLevel, target)) {
+            stepOutOfTheCellToFill(companion, serverLevel, state, target);
+            return;
+        }
         SiteBreak siteBreak = advanceSiteBreak(companion, serverLevel, state, target);
         if (siteBreak == SiteBreak.WORKING) {
             return;
@@ -254,6 +259,45 @@ public final class CompanionMiningController {
             companion.recordOreDiscovered(oreState);
             companion.tryBark("event.ore_found", oreState.getBlock().getName().getString());
         }
+    }
+
+    private static boolean wouldPlaceABlockOnItself(CompanionEntity companion, ServerLevel level, BlockPos target) {
+        return level.getBlockState(target).isAir() && companion.getBoundingBox().intersects(new AABB(target));
+    }
+
+    private static void stepOutOfTheCellToFill(CompanionEntity companion, ServerLevel level, CompanionMiningState state, BlockPos target) {
+        int ticks = state.incrementApproachTicks();
+        if (ticks >= APPROACH_TIMEOUT_TICKS) {
+            Dropzone.LOGGER.info("{} {} could not step out of {} to fill it, marking failed", logPrefix(state), companion.getUUID(), target);
+            state.failedTargets().recordFailure(target);
+            state.clearTarget();
+            companion.markWorkCheckpoint();
+            return;
+        }
+        if ((ticks - 1) % STEP_ASIDE_RETRY_TICKS != 0) {
+            return;
+        }
+        BlockPos feet = companion.blockPosition();
+        BlockPos spot = isClearOfTheCellToFill(feet, target) ? feet : null;
+        for (Direction direction : Direction.Plane.HORIZONTAL) {
+            BlockPos beside = feet.relative(direction);
+            if (spot == null && isClearOfTheCellToFill(beside, target) && canStandIn(level, beside)) {
+                spot = beside;
+            }
+        }
+        if (spot == null) {
+            return;
+        }
+        companion.getNavigation().stop();
+        companion.getMoveControl().setWantedPosition(spot.getX() + 0.5D, spot.getY(), spot.getZ() + 0.5D, SPEED_MODIFIER);
+    }
+
+    private static boolean isClearOfTheCellToFill(BlockPos standing, BlockPos target) {
+        return !standing.equals(target) && !standing.above().equals(target);
+    }
+
+    private static boolean canStandIn(ServerLevel level, BlockPos pos) {
+        return level.getBlockState(pos).isAir() && level.getBlockState(pos.above()).isAir() && !level.getBlockState(pos.below()).isAir();
     }
 
     private static String logPrefix(CompanionMiningState state) {
@@ -594,6 +638,12 @@ public final class CompanionMiningController {
                 companion.getUUID(), build.floorIndex(), site.getBlockPos(), scan.outcome(), scan.pos()
         ));
         if (scan.outcome() == TunnelGeometry.ScanOutcome.COMPLETE) {
+            if (!BranchGeometry.hasStaircaseFlightBelow(site, build.floorIndex())) {
+                site.markComplete();
+                site.release(companion);
+                state.clearActiveSite();
+                return Optional.empty();
+            }
             build.setPhase(DigBuildPhase.BUILDING);
             return findStaircaseBuildTarget(companion, level, site, state, build);
         }

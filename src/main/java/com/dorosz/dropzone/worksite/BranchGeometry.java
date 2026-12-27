@@ -151,6 +151,11 @@ public final class BranchGeometry {
         int topY = staircaseColumn(site).max().getY();
         StaircaseSlot[] rotation = staircaseRotation();
 
+        BlockPos landing = nearestLandingCell(level, xzRef, forward, side, floorOrigin.getY(), target);
+        if (landing != null) {
+            return landing;
+        }
+
         BlockPos best = null;
         double bestDistSqr = Double.MAX_VALUE;
         for (int treadRow = previousSegment.min().getY(); treadRow <= previousSegment.max().getY(); treadRow++) {
@@ -170,6 +175,25 @@ public final class BranchGeometry {
             return best;
         }
         return floorOrigin.relative(side, SHAFT_HALF_SPAN);
+    }
+
+    @Nullable
+    private static BlockPos nearestLandingCell(Level level, BlockPos xzRef, Direction forward, Direction side, int landingY, BlockPos target) {
+        BlockPos best = null;
+        double bestDistSqr = Double.MAX_VALUE;
+        for (StaircaseSlot slot : staircaseRotation()) {
+            BlockPos xz = xzRef.relative(forward, slot.localForward()).relative(side, slot.localSide());
+            BlockPos candidate = new BlockPos(xz.getX(), landingY, xz.getZ());
+            if (!level.getBlockState(candidate).isAir() || !level.getBlockState(candidate.above()).isAir() || level.getBlockState(candidate.below()).isAir()) {
+                continue;
+            }
+            double distSqr = candidate.distSqr(target);
+            if (best == null || distSqr < bestDistSqr) {
+                best = candidate;
+                bestDistSqr = distSqr;
+            }
+        }
+        return best;
     }
 
     private static BlockPos branchApproachWaypoint(BlockPos floorOrigin, BlockPos target, Direction forward, Direction side, boolean positiveSide) {
@@ -416,21 +440,29 @@ public final class BranchGeometry {
         return TunnelGeometry.Bounds.of(corner1, corner2);
     }
 
+    public static boolean hasStaircaseFlightBelow(WorkSiteMarkerBlockEntity site, int floorIndex) {
+        return floorIndex >= 0 && floorIndex < site.floorCount() - 1;
+    }
+
     public static TunnelGeometry.Bounds staircaseSegmentBounds(WorkSiteMarkerBlockEntity site, int floorIndex) {
+        if (!hasStaircaseFlightBelow(site, floorIndex)) {
+            throw new IllegalArgumentException("floor " + floorIndex + " of " + site.floorCount() + " has no staircase flight below it");
+        }
         Direction forward = TunnelGeometry.forward(site);
         Direction side = TunnelGeometry.side(site);
         BlockPos floorOrigin = floorOrigin(site, floorIndex);
+        BlockPos nextFloorOrigin = floorOrigin(site, floorIndex + 1);
         int sideOffset = SHAFT_HALF_SPAN + 1;
-        int bottomOffset = floorIndex < site.floorCount() - 1 ? -FLOOR_GAP : 0;
+        int topY = floorIndex == 0 ? floorOrigin.getY() + site.height() - 1 : floorOrigin.getY() - 1;
 
-        BlockPos corner1 = floorOrigin.relative(side, sideOffset).above(site.height() - 1);
-        BlockPos corner2 = floorOrigin.relative(forward, STAIRCASE_SIZE - 1).relative(side, sideOffset + STAIRCASE_SIZE - 1).above(bottomOffset);
+        BlockPos corner1 = floorOrigin.relative(side, sideOffset).atY(topY);
+        BlockPos corner2 = nextFloorOrigin.relative(forward, STAIRCASE_SIZE - 1).relative(side, sideOffset + STAIRCASE_SIZE - 1);
 
         return TunnelGeometry.Bounds.of(corner1, corner2);
     }
 
     public static boolean isWithinStaircaseSegment(WorkSiteMarkerBlockEntity site, int floorIndex, BlockPos pos) {
-        return isWithin(staircaseSegmentBounds(site, floorIndex), pos);
+        return hasStaircaseFlightBelow(site, floorIndex) && isWithin(staircaseSegmentBounds(site, floorIndex), pos);
     }
 
     private record StaircaseSlot(int localForward, int localSide) {}
@@ -497,6 +529,9 @@ public final class BranchGeometry {
             WorkSiteMarkerBlockEntity site, int floorIndex, Level level, BlockPos companionPos, Block material,
             Predicate<BlockPos> isPermanentlyFailed, Predicate<BlockPos> isRecentlyFailed
     ) {
+        if (!hasStaircaseFlightBelow(site, floorIndex)) {
+            return new StaircaseScanResult(TunnelGeometry.ScanOutcome.COMPLETE, null, null);
+        }
         TunnelGeometry.Bounds segment = staircaseSegmentBounds(site, floorIndex);
         return findNextIncompleteStaircaseCellInRange(
                 site, segment.max().getY(), segment.min().getY(), level, companionPos, material, isPermanentlyFailed, isRecentlyFailed
@@ -516,6 +551,8 @@ public final class BranchGeometry {
             BlockPos nearest = null;
             BlockState nearestExpected = null;
             double nearestDistSqr = Double.MAX_VALUE;
+            BlockPos cellToFillWhereTheCompanionStands = null;
+            BlockState expectedWhereTheCompanionStands = null;
             for (int localForward = 0; localForward < STAIRCASE_SIZE; localForward++) {
                 for (int localSide = 0; localSide < STAIRCASE_SIZE; localSide++) {
                     BlockPos pos = staircaseCellPos(site, forward, side, localForward, localSide, y);
@@ -539,6 +576,11 @@ public final class BranchGeometry {
                         sawRecentFailure = true;
                         continue;
                     }
+                    if (current.isAir() && pos.getX() == companionPos.getX() && pos.getZ() == companionPos.getZ() && Math.abs(pos.getY() - companionPos.getY()) <= 1) {
+                        cellToFillWhereTheCompanionStands = pos;
+                        expectedWhereTheCompanionStands = expected;
+                        continue;
+                    }
                     double distSqr = pos.distSqr(companionPos);
                     if (nearest == null || distSqr < nearestDistSqr) {
                         nearest = pos;
@@ -549,6 +591,9 @@ public final class BranchGeometry {
             }
             if (nearest != null) {
                 return new StaircaseScanResult(TunnelGeometry.ScanOutcome.FOUND, nearest, nearestExpected);
+            }
+            if (cellToFillWhereTheCompanionStands != null) {
+                return new StaircaseScanResult(TunnelGeometry.ScanOutcome.FOUND, cellToFillWhereTheCompanionStands, expectedWhereTheCompanionStands);
             }
         }
 
@@ -563,14 +608,43 @@ public final class BranchGeometry {
         if (level.getBlockState(above).isAir()) {
             return above;
         }
+        BlockPos besideAbove = nearestOpenStaircaseCellInRow(site, level, above);
+        if (besideAbove != null) {
+            return besideAbove;
+        }
         return staircaseShaftFallbackWaypoint(site, target);
+    }
+
+    @Nullable
+    private static BlockPos nearestOpenStaircaseCellInRow(WorkSiteMarkerBlockEntity site, Level level, BlockPos near) {
+        TunnelGeometry.Bounds column = staircaseColumn(site);
+        if (near.getY() > column.max().getY()) {
+            return null;
+        }
+        BlockPos best = null;
+        double bestDistSqr = Double.MAX_VALUE;
+        for (int x = column.min().getX(); x <= column.max().getX(); x++) {
+            for (int z = column.min().getZ(); z <= column.max().getZ(); z++) {
+                BlockPos candidate = new BlockPos(x, near.getY(), z);
+                if (!level.getBlockState(candidate).isAir() || !level.getBlockState(candidate.above()).isAir()) {
+                    continue;
+                }
+                double distSqr = candidate.distSqr(near);
+                if (best == null || distSqr < bestDistSqr) {
+                    best = candidate;
+                    bestDistSqr = distSqr;
+                }
+            }
+        }
+        return best;
     }
 
     private static BlockPos staircaseShaftFallbackWaypoint(WorkSiteMarkerBlockEntity site, BlockPos target) {
         Direction forward = TunnelGeometry.forward(site);
         Direction side = TunnelGeometry.side(site);
         int topY = staircaseColumn(site).max().getY();
-        int floorIndex = (topY - target.getY()) / (site.height() + FLOOR_GAP);
+        int blocksBelowTheTopFloor = topY - (site.height() - 1) - target.getY();
+        int floorIndex = blocksBelowTheTopFloor <= 0 ? 0 : (blocksBelowTheTopFloor - 1) / (site.height() + FLOOR_GAP);
         BlockPos floorOrigin = floorOrigin(site, floorIndex);
 
         int dx = target.getX() - floorOrigin.getX();
