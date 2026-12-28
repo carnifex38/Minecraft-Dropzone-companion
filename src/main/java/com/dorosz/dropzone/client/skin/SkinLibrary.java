@@ -22,6 +22,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import com.dorosz.dropzone.Dropzone;
 import com.dorosz.dropzone.entity.CompanionEntity;
+import com.dorosz.dropzone.skin.BuiltInSkins;
 import com.mojang.blaze3d.platform.NativeImage;
 
 import net.minecraft.client.Minecraft;
@@ -37,8 +38,8 @@ public final class SkinLibrary {
     public static final ResourceLocation DEFAULT_TEXTURE =
             ResourceLocation.withDefaultNamespace("textures/entity/player/wide/steve.png");
 
-    private static final String CLASSIC_DIR = "classic";
-    private static final String SLIM_DIR = "slim";
+    private static final String CLASSIC_DIR = BuiltInSkins.CLASSIC_VARIANT;
+    private static final String SLIM_DIR = BuiltInSkins.SLIM_VARIANT;
 
     private static final Map<String, SkinEntry> ENTRIES = new LinkedHashMap<>();
 
@@ -50,6 +51,7 @@ public final class SkinLibrary {
         Set<String> loaded = new HashSet<>();
         scanVariant(skinsRoot.resolve(CLASSIC_DIR), false, found, loaded);
         scanVariant(skinsRoot.resolve(SLIM_DIR), true, found, loaded);
+        addBuiltInSkinsNotReplacedByAFile(found);
 
         Minecraft minecraft = Minecraft.getInstance();
         for (String id : Set.copyOf(REGISTERED_TEXTURE_IDS)) {
@@ -61,6 +63,13 @@ public final class SkinLibrary {
 
         ENTRIES.clear();
         ENTRIES.putAll(found);
+    }
+
+    private static void addBuiltInSkinsNotReplacedByAFile(Map<String, SkinEntry> found) {
+        for (BuiltInSkins.BuiltInSkin skin : BuiltInSkins.ALL) {
+            found.computeIfAbsent(skin.id(), id -> new SkinEntry(id, skin.slim(), skin.displayName(),
+                    ResourceLocation.fromNamespaceAndPath(Dropzone.MODID, skin.texturePath())));
+        }
     }
 
     private static void scanVariant(Path dir, boolean slim, Map<String, SkinEntry> found, Set<String> loaded) {
