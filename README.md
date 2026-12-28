@@ -6,14 +6,13 @@ The repository has moved well beyond the original M0-M4 outline that used to be 
 
 This is still a development project rather than a finished player release. See [Current state](#current-state) for what works and the important gaps.
 
-## Release lines
+## Releases
 
-Until 2026-11-07 the mod shipped as two lines that were never merged into each other. `master` now carries the integration layer as well, and the vanilla-only state stays in its history:
+Builds for players are published under [Releases](https://github.com/carnifex38/Minecraft-Dropzone-companion/releases). Download `dropzone-companions-neoforge-1.21.1-<version>.jar` from the newest one and put it in the `mods` folder of a Minecraft 1.21.1 profile with NeoForge 21.1.248 or newer; a server and every player on it need the same jar. No other mod is required. The integrations (Hackers 'n Slashers 2.0-beta3 with Player Animation Library 1.1.6, Sophisticated Backpacks 3.26.3, Curios 9.5.1, Iron's Spells 'n Spellbooks 3.16.3, Better Combat 2.4.0, which cannot be installed together with Hackers 'n Slashers, and Epic Fight 21.17.3.1) each wake up only when that mod is installed.
 
-- **Vanilla baseline**: the companion on its own, with no other mods involved. The last vanilla-only commit of `master` is `abde914`. Tags `vanilla-v*` (latest `vanilla-v0.1.0`), jar `dropzone-<version>.jar`.
-- **Mod integrations** (what `master` builds now): the same companion plus an optional integration layer that only activates when a supported mod is installed (currently Hackers 'n Slashers 2.0-beta3 with Player Animation Library 1.1.6, Sophisticated Backpacks 3.26.3, Curios 9.5.1, and Iron's Spells 'n Spellbooks 3.16.3, Better Combat 2.4.0, which cannot be installed together with Hackers 'n Slashers, and Epic Fight 21.17.3.1). Without that mod the jar behaves exactly like the vanilla baseline. Tags `integrations-v*`, jar `dropzone-<version>-integrations.jar`, which is also the name a build of `master` gets while the classifier stays in `build.gradle`. The `integrations` branch stays at `e9d705d`, an ancestor of `master`.
+A release is a tag `v<version>` on `master`. Every build makes two jars: the one for players, and `...-<version>-dev.jar` with the debug commands and test classes, which is never published.
 
-Both jars carry the mod id `dropzone`, so install one or the other, never both. Builds for each tag are published under [Releases](https://github.com/carnifex38/Minecraft-Dropzone-companion/releases).
+The two releases of 2026-11-06, `vanilla-v0.1.0` and `integrations-v0.1.0`, come from the time when the mod shipped as two lines; `master` has carried both since 2026-11-07 (last commit without the integrations: `abde914`; the `integrations` branch stays at `e9d705d`). Remove an old `dropzone-0.1.0*.jar` before installing a newer one: both carry the mod id `dropzone`.
 
 ## Highlights
 

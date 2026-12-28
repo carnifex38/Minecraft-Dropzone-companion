@@ -3,8 +3,7 @@ name: Release
 on:
   push:
     tags:
-      - 'vanilla-v*'
-      - 'integrations-v*'
+      - 'v*'
 
 permissions:
   contents: write
@@ -27,16 +26,19 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Build the jar
+      - name: Build the jars
         run: ./gradlew build
 
-      - name: Attach the jar to the release for this tag
+      - name: Attach the jar for players to the release for this tag
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag="${GITHUB_REF_NAME}"
+          version="${tag#v}"
+          players_jar="$(find build/libs -maxdepth 1 -name "*-${version}.jar")"
+          test -f "$players_jar"
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$tag" build/libs/*.jar --repo "$GITHUB_REPOSITORY" --clobber
+            gh release upload "$tag" "$players_jar" --repo "$GITHUB_REPOSITORY" --clobber
           else
-            gh release create "$tag" build/libs/*.jar --repo "$GITHUB_REPOSITORY" --title "$tag" --generate-notes
+            gh release create "$tag" "$players_jar" --repo "$GITHUB_REPOSITORY" --title "$tag" --generate-notes
           fi
